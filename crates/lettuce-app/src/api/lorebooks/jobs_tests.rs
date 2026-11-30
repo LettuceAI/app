@@ -155,13 +155,22 @@ async fn keyword_draft_times_out_native_and_fallback_requests() {
         }
         let cancellation = work.cancellation();
         let runtime = harness.context.backend().inference_runtime();
-        runtime.register_cancellation(job_id, cancellation.clone()).expect("register cancellation");
         let running = tokio::spawn(work.run(harness.context.clone(), Arc::new(Progress)));
         harness.provider.entered.notified().await;
+        assert!(
+            matches!(
+                runtime.register_cancellation(job_id, cancellation.clone()),
+                Err(lettuce_inference::InferenceRuntimeError::AlreadyRegistered)
+            ),
+            "running lorebook job must register its cancellation token with the inference runtime"
+        );
         tokio::time::advance(std::time::Duration::from_secs(121)).await;
         running.await.expect("join").expect("timeout settles the job");
-        runtime.unregister_cancellation(job_id).expect("unregister cancellation");
         assert!(cancellation.is_cancelled(), "the provider must be stopped");
+        assert!(
+            !runtime.request_cancel(job_id).expect("cancel check"),
+            "finished lorebook job must unregister its cancellation token"
+        );
         let view = job_get(&harness.context, dto::JobGetRequest { job_id: accepted.job_id })
             .await.expect("job view");
         assert_eq!(view.state, dto::JobStateDto::Failed);

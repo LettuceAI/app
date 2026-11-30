@@ -250,7 +250,21 @@ impl ClaimedJob for ClaimedSoul {
                 return Ok(());
             }
         };
+        struct RuntimeCancellation<'a> {
+            runtime: &'a lettuce_inference::InferenceRuntime,
+            job_id: lettuce_types::JobId,
+        }
+        impl Drop for RuntimeCancellation<'_> {
+            fn drop(&mut self) {
+                let _ = self.runtime.unregister_cancellation(self.job_id);
+            }
+        }
         let runtime = context.backend().inference_runtime();
+        let job_id = self.0.handle.id();
+        runtime
+            .register_cancellation(job_id, self.0.handle.cancellation_token())
+            .map_err(internal)?;
+        let _cancellation = RuntimeCancellation { runtime, job_id };
         let sink = RequestId::new();
         let receiver = runtime.register_stream(sink).map_err(internal)?;
         let forwarder = tokio::spawn(forward(receiver, progress));

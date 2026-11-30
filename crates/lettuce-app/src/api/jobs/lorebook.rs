@@ -176,6 +176,28 @@ async fn forward(
     }
 }
 
+struct RuntimeCancellation<'a> {
+    runtime: &'a lettuce_inference::InferenceRuntime,
+    job_id: lettuce_types::JobId,
+}
+
+impl Drop for RuntimeCancellation<'_> {
+    fn drop(&mut self) {
+        let _ = self.runtime.unregister_cancellation(self.job_id);
+    }
+}
+
+fn register_cancellation<'a>(
+    runtime: &'a lettuce_inference::InferenceRuntime,
+    handle: &lettuce_jobs::handle::JobHandle,
+) -> Result<RuntimeCancellation<'a>, ApiError> {
+    let job_id = handle.id();
+    runtime
+        .register_cancellation(job_id, handle.cancellation_token())
+        .map_err(internal)?;
+    Ok(RuntimeCancellation { runtime, job_id })
+}
+
 struct ClaimedEntry(crate::LorebookEntryClaimedWork);
 #[async_trait]
 impl ClaimedJob for ClaimedEntry {
@@ -189,6 +211,7 @@ impl ClaimedJob for ClaimedEntry {
     ) -> Result<(), ApiError> {
         let db = context.backend().database();
         let runtime = context.backend().inference_runtime();
+        let _cancellation = register_cancellation(runtime, &self.0.handle)?;
         let sink = RequestId::new();
         let receiver = runtime.register_stream(sink).map_err(internal)?;
         let forwarder = tokio::spawn(forward(receiver, progress));
@@ -270,6 +293,7 @@ impl ClaimedJob for ClaimedKeyword {
     ) -> Result<(), ApiError> {
         let db = context.backend().database();
         let runtime = context.backend().inference_runtime();
+        let _cancellation = register_cancellation(runtime, &self.0.handle)?;
         let sink = RequestId::new();
         let receiver = runtime.register_stream(sink).map_err(internal)?;
         let forwarder = tokio::spawn(forward(receiver, progress));
@@ -348,6 +372,7 @@ impl ClaimedJob for ClaimedWriter {
             return Ok(());
         };
         let runtime = context.backend().inference_runtime();
+        let _cancellation = register_cancellation(runtime, &self.0.handle)?;
         let sink = RequestId::new();
         let receiver = runtime.register_stream(sink).map_err(internal)?;
         let forwarder = tokio::spawn(forward(receiver, progress));
@@ -416,6 +441,7 @@ impl ClaimedJob for ClaimedCoherence {
             return Ok(());
         };
         let runtime = context.backend().inference_runtime();
+        let _cancellation = register_cancellation(runtime, &self.0.handle)?;
         let sink = RequestId::new();
         let receiver = runtime.register_stream(sink).map_err(internal)?;
         let forwarder = tokio::spawn(forward(receiver, progress));
@@ -483,6 +509,7 @@ impl ClaimedJob for ClaimedPlanner {
             return Ok(());
         };
         let runtime = context.backend().inference_runtime();
+        let _cancellation = register_cancellation(runtime, &self.0.handle)?;
         let sink = RequestId::new();
         let receiver = runtime.register_stream(sink).map_err(internal)?;
         let forwarder = tokio::spawn(forward(receiver, progress));
