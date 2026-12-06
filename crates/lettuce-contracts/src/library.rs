@@ -293,6 +293,16 @@ pub struct PersonaSaveRequest {
     pub client_operation_id: String,
 }
 
+/// Copies a persona and its avatar/media into a new one; lorebook bindings are
+/// not carried over and the copy never becomes the default persona.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[serde(deny_unknown_fields)]
+pub struct PersonaDuplicateRequest {
+    pub persona_id: String,
+    pub client_operation_id: String,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(deny_unknown_fields)]

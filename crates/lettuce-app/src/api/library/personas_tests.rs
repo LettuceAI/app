@@ -141,3 +141,144 @@ async fn persona_save_rejects_shutdown_before_writing() {
             .is_none()
     );
 }
+
+#[tokio::test]
+async fn duplicate_copies_fields_but_leaves_bindings_and_default_behind() {
+    let harness = harness(Reply::Text("unused"));
+    let source = persona_save(
+        &harness.context,
+        dto::PersonaSaveRequest {
+            persona_id: None,
+            draft: draft(),
+            expected_revision: None,
+            client_operation_id: "create".into(),
+        },
+    )
+    .await
+    .expect("create persona");
+    let source_id = source.id.clone();
+
+    // Bind a lorebook and make the source the default persona.
+    let book = crate::api::lorebooks::tests::create(&harness, "book", "Book", Vec::new())
+        .await
+        .lorebook
+        .id;
+    persona_lorebooks_bind(
+        &harness.context,
+        dto::PersonaLorebookBindRequest {
+            persona_id: source_id.clone(),
+            lorebook_id: book,
+            expected_revision: source.revision,
+            client_operation_id: "bind".into(),
+            target_ordinal: None,
+        },
+    )
+    .await
+    .expect("bind");
+    let default_revision = personas_list(&harness.context, dto::PersonasListRequest::default())
+        .await
+        .expect("list")
+        .default_persona
+        .revision;
+    persona_default_set(
+        &harness.context,
+        dto::PersonaDefaultSetRequest {
+            persona_id: source_id.clone(),
+            expected_revision: default_revision,
+            client_operation_id: "default".into(),
+        },
+    )
+    .await
+    .expect("set default");
+
+    let copy = persona_duplicate(
+        &harness.context,
+        dto::PersonaDuplicateRequest {
+            persona_id: source_id.clone(),
+            client_operation_id: "dup".into(),
+        },
+    )
+    .await
+    .expect("duplicate");
+
+    assert_ne!(copy.id, source_id);
+    assert_eq!(copy.draft.title, "Writer (Copy)");
+    assert_eq!(copy.draft.nickname, source.draft.nickname);
+    assert_eq!(copy.draft.image_recommendation, source.draft.image_recommendation);
+    assert_eq!(copy.revision, 1);
+    assert!(!copy.archived);
+
+    // The copy stays off the default slot, which still points at the source.
+    let listed = personas_list(&harness.context, dto::PersonasListRequest::default())
+        .await
+        .expect("list");
+    assert_eq!(
+        listed.default_persona.persona_id.as_deref(),
+        Some(source_id.as_str()),
+    );
+
+    // The copy is unbound.
+    assert!(
+        persona_lorebooks_list(
+            &harness.context,
+            dto::PersonaLorebooksListRequest {
+                persona_id: copy.id.clone(),
+            },
+        )
+        .await
+        .expect("list bindings")
+        .is_empty()
+    );
+
+    // The operation key replays the first copy, but conflicts for another persona.
+    assert_eq!(
+        persona_duplicate(
+            &harness.context,
+            dto::PersonaDuplicateRequest {
+                persona_id: source_id.clone(),
+                client_operation_id: "dup".into(),
+            },
+        )
+        .await
+        .expect("replay"),
+        copy,
+    );
+    let other = persona_save(
+        &harness.context,
+        dto::PersonaSaveRequest {
+            persona_id: None,
+            draft: draft(),
+            expected_revision: None,
+            client_operation_id: "other".into(),
+        },
+    )
+    .await
+    .expect("other persona")
+    .id;
+    assert_eq!(
+        persona_duplicate(
+            &harness.context,
+            dto::PersonaDuplicateRequest {
+                persona_id: other,
+                client_operation_id: "dup".into(),
+            },
+        )
+        .await
+        .expect_err("changed digest")
+        .code,
+        ApiErrorCode::Conflict,
+    );
+    assert_eq!(
+        persona_duplicate(
+            &harness.context,
+            dto::PersonaDuplicateRequest {
+                persona_id: lettuce_types::PersonaId::new().to_string(),
+                client_operation_id: "missing".into(),
+            },
+        )
+        .await
+        .expect_err("missing source")
+        .code,
+        ApiErrorCode::NotFound,
+    );
+}

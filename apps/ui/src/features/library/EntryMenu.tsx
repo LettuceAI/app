@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { BookOpen, Download, MessageSquarePlus, Pencil, Radar, Trash2, UserCheck } from "lucide-react";
+import { BookOpen, Copy, Download, MessageSquarePlus, Pencil, Radar, Trash2, UserCheck } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Avatar, Button, icon, ListGroup, ListRowButton, Sheet, toast } from "@lettuceai/crisp";
 import { isApiFailure, type ApiClient } from "@/api/client";
@@ -9,6 +9,7 @@ import type { LorebookExportFormat, PersonaDefaultView } from "@/api/generated/b
 import { useChatNavigation } from "@/features/conversations";
 import { CreatorStartRow } from "@/features/creator";
 import { FailureState } from "@/shared/ui/FailureState";
+import { duplicateCharacter } from "@/features/characters/data/actions";
 import { deleteEntry, exportEntry, refreshLibrary } from "./data/actions";
 import { entryQuery, type Entry } from "./data/queries";
 import { LorebookExportSheet } from "./lorebook-editor/LorebookExportSheet";
@@ -28,6 +29,7 @@ export function EntryMenu({
 }) {
   const { t } = useTranslation("library");
   const { t: common } = useTranslation();
+  const { t: dup } = useTranslation(["settings", "characters"]);
   const queryClient = useQueryClient();
   const detail = useQuery({ ...entryQuery(api, entry), enabled: open });
   const [mode, setMode] = useState<"menu" | "delete">("menu");
@@ -36,13 +38,28 @@ export function EntryMenu({
   const chats = useChatNavigation();
   const navigate = useNavigate();
   const mutation = useMutation({
-    mutationFn: async (action: "delete" | "export" | "default" | LorebookExportFormat) => {
+    mutationFn: async (action: "delete" | "duplicate" | "export" | "default" | LorebookExportFormat) => {
       if (action === "export" || action === "uec" || action === "world_info") {
         const result = await exportEntry(api, entry, action === "export" ? undefined : action);
         if (!result) return false;
         if (result.warnings.length)
           toast.warning(t("toast.warnings", { count: result.warnings.length }));
         else toast.success(t("toast.exported"));
+      } else if (action === "duplicate" && entry.kind === "character") {
+        const copy = await duplicateCharacter(api, entry.id);
+        toast.success(dup("characters:edit.duplicated", { name: copy.name }));
+      } else if (action === "duplicate" && entry.kind === "lorebook") {
+        const copy = await api.call("lorebookDuplicate", {
+          lorebook_id: entry.id,
+          client_operation_id: crypto.randomUUID(),
+        });
+        toast.success(dup("characters:edit.duplicated", { name: copy.lorebook.name }));
+      } else if (action === "duplicate" && entry.kind === "persona") {
+        const copy = await api.call("personaDuplicate", {
+          persona_id: entry.id,
+          client_operation_id: crypto.randomUUID(),
+        });
+        toast.success(dup("characters:edit.duplicated", { name: copy.draft.title }));
       } else if (action === "delete" && detail.data) {
         await deleteEntry(api, detail.data, operationId);
         toast.success(t("toast.deleted", { name: entry.name }));
@@ -189,6 +206,14 @@ export function EntryMenu({
                 onClick={() => mutation.mutate("default")}
               />
             )}
+            <ListRowButton
+              icon={<Copy size={icon.lg} />}
+              title={dup("manage.duplicate")}
+              description={dup("models.duplicateHint")}
+              chevron={false}
+              disabled={busy}
+              onClick={() => mutation.mutate("duplicate")}
+            />
             <ListRowButton
               icon={<Download size={icon.lg} />}
               title={t("menu.export")}

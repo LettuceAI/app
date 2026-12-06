@@ -172,6 +172,57 @@ pub async fn persona_save(
         .await
 }
 
+/// Copies a persona and its avatar/media into a new one with a fresh id and
+/// revision; lorebook bindings are not carried over and the copy never becomes
+/// the default persona. The operation key makes a retry return the first copy.
+pub async fn persona_duplicate(
+    context: &ApiContext,
+    request: dto::PersonaDuplicateRequest,
+) -> Result<dto::PersonaView, ApiError> {
+    let id: PersonaId = parse_id(&request.persona_id, "persona_id")?;
+    let digest = crate::api::jobs::local::digest(&request)?;
+    let key = request.client_operation_id;
+    context
+        .blocking(move |context| {
+            if context.shutdown_token().is_cancelled() {
+                return Err(api_error(
+                    ApiErrorCode::Cancelled,
+                    "shutdown interrupted persona duplication",
+                ));
+            }
+            let source = PersonaRepository::get(context.backend().database(), id)
+                .map_err(IntoApiError::into_api_error)?
+                .ok_or_else(|| api_error(ApiErrorCode::NotFound, "persona not found"))?;
+            let draft = PersonaDraftUpdate {
+                title: format!("{} (Copy)", source.title),
+                description: source.description,
+                intro: source.intro,
+                nickname: source.nickname,
+                design_description: source.design_description,
+                avatar_crop: source.avatar_crop,
+                image_recommendation: source.image_recommendation,
+            };
+            let media = source.media;
+            context
+                .backend()
+                .database()
+                .commit_api_operation(
+                    "persona_duplicate",
+                    &key,
+                    &digest,
+                    context.now(),
+                    |scope| {
+                        let persona = scope
+                            .save_persona(None, None, draft, media, context.now())
+                            .map_err(|error| Failure(error.into_api_error()))?;
+                        Ok(view(context, persona))
+                    },
+                )
+                .map_err(|failure: Failure| failure.0)
+        })
+        .await
+}
+
 pub async fn personas_list(
     context: &ApiContext,
     request: dto::PersonasListRequest,

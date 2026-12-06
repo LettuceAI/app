@@ -1479,3 +1479,124 @@ async fn editor_trigger_preview_applies_secondary_keywords_and_reports_them() {
     assert_eq!(calm.entries[0].title, "Calm");
     assert!(calm.entries[0].matched_secondary_keywords.is_empty());
 }
+
+#[tokio::test]
+async fn duplicate_copies_entries_with_fresh_ids_and_leaves_bindings_behind() {
+    let harness = harness(Reply::Text("unused"));
+    let source = create(
+        &harness,
+        "src",
+        "Guide",
+        vec![
+            entry("Alpha", "A body", Some("alpha")),
+            entry("Beta", "B body", None),
+        ],
+    )
+    .await;
+    let source_id = source.lorebook.id.clone();
+    let persona =
+        crate::launch::tests::seed_persona(harness.context.backend().database(), "Persona")
+            .to_string();
+    persona_lorebooks_bind(
+        &harness.context,
+        dto::PersonaLorebookBindRequest {
+            persona_id: persona.clone(),
+            lorebook_id: source_id.clone(),
+            expected_revision: 1,
+            target_ordinal: None,
+            client_operation_id: "bind".into(),
+        },
+    )
+    .await
+    .expect("bind");
+
+    let copy = lorebook_duplicate(
+        &harness.context,
+        dto::LorebookDuplicateRequest {
+            client_operation_id: "dup".into(),
+            lorebook_id: source_id.clone(),
+        },
+    )
+    .await
+    .expect("duplicate");
+
+    assert_ne!(copy.lorebook.id, source_id);
+    assert_eq!(copy.lorebook.name, "Guide (Copy)");
+    assert_eq!(copy.lorebook.revision, 1);
+    assert_eq!(copy.lorebook.detection, source.lorebook.detection);
+    assert_eq!(
+        copy.entries
+            .iter()
+            .map(|entry| entry.title.clone())
+            .collect::<Vec<_>>(),
+        vec!["Alpha", "Beta"],
+    );
+    assert_eq!(copy.entries[0].content, "A body");
+    assert_eq!(copy.entries[0].keywords, vec!["alpha".to_string()]);
+    assert!(copy.entries[1].always_active);
+    for (original, duplicated) in source.entries.iter().zip(&copy.entries) {
+        assert_ne!(original.id, duplicated.id);
+        assert_eq!(duplicated.revision, 1);
+    }
+
+    // The copy is unbound: the persona still points only at the source.
+    let bindings = persona_lorebooks_list(
+        &harness.context,
+        dto::PersonaLorebooksListRequest {
+            persona_id: persona.clone(),
+        },
+    )
+    .await
+    .expect("list bindings");
+    assert_eq!(
+        bindings
+            .iter()
+            .map(|binding| binding.lorebook_id.clone())
+            .collect::<Vec<_>>(),
+        vec![source_id.clone()],
+    );
+
+    // The operation key replays the first copy, but conflicts for another book.
+    assert_eq!(
+        lorebook_duplicate(
+            &harness.context,
+            dto::LorebookDuplicateRequest {
+                client_operation_id: "dup".into(),
+                lorebook_id: source_id.clone(),
+            },
+        )
+        .await
+        .expect("replay"),
+        copy,
+    );
+    let other = create(&harness, "other", "Other", Vec::new())
+        .await
+        .lorebook
+        .id;
+    assert_eq!(
+        lorebook_duplicate(
+            &harness.context,
+            dto::LorebookDuplicateRequest {
+                client_operation_id: "dup".into(),
+                lorebook_id: other,
+            },
+        )
+        .await
+        .expect_err("changed digest")
+        .code,
+        ApiErrorCode::Conflict,
+    );
+    assert_eq!(
+        lorebook_duplicate(
+            &harness.context,
+            dto::LorebookDuplicateRequest {
+                client_operation_id: "missing".into(),
+                lorebook_id: LorebookId::new().to_string(),
+            },
+        )
+        .await
+        .expect_err("missing source")
+        .code,
+        ApiErrorCode::NotFound,
+    );
+}

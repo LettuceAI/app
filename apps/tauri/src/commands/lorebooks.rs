@@ -34,6 +34,16 @@ pub async fn lorebook_create(
 
 #[tauri::command]
 #[specta::specta]
+pub async fn lorebook_duplicate(
+    context: State<'_, ApiContextSlot>,
+    request: dto::LorebookDuplicateRequest,
+) -> Result<dto::LorebookView, ApiError> {
+    let context = context.snapshot()?;
+    api::lorebook_duplicate(&context, request).await
+}
+
+#[tauri::command]
+#[specta::specta]
 pub async fn lorebook_update_metadata(
     context: State<'_, ApiContextSlot>,
     request: dto::LorebookUpdateMetadataRequest,

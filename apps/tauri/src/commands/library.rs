@@ -204,6 +204,16 @@ pub async fn persona_save(
 
 #[tauri::command]
 #[specta::specta]
+pub async fn persona_duplicate(
+    context: State<'_, ApiContextSlot>,
+    request: lettuce_contracts::PersonaDuplicateRequest,
+) -> Result<lettuce_contracts::PersonaView, ApiError> {
+    let context = context.snapshot()?;
+    api::persona_duplicate(&context, request).await
+}
+
+#[tauri::command]
+#[specta::specta]
 pub async fn persona_default_set(
     context: State<'_, ApiContextSlot>,
     request: lettuce_contracts::PersonaDefaultSetRequest,

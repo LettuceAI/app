@@ -39,6 +39,16 @@ export async function hideCharacter(services: HomeServices, latest: Conversation
   await refresh(services);
 }
 
+/** Duplicates a character (profile, avatar, visual references; no chats) and resolves the copy. */
+export async function duplicateCharacter(services: HomeServices, character: CharacterSummary): Promise<CharacterSummary> {
+  const copy = await services.api.call("characterDuplicate", {
+    character_id: character.id,
+    client_operation_id: crypto.randomUUID(),
+  });
+  await refresh(services);
+  return copy;
+}
+
 export async function deleteCharacter(services: HomeServices, character: CharacterSummary): Promise<void> {
   await services.api.call("characterDelete", {
     character_id: character.id,

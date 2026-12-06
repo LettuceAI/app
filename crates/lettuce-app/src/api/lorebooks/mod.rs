@@ -288,6 +288,52 @@ pub async fn lorebook_create(
         .await
 }
 
+/// Copies a lorebook and all its entries into a new, unbound book with fresh
+/// ids and revisions; bindings to characters, personas and groups are not
+/// carried over. The operation key makes a retry return the first copy.
+pub async fn lorebook_duplicate(
+    context: &ApiContext,
+    request: dto::LorebookDuplicateRequest,
+) -> Result<dto::LorebookView, ApiError> {
+    let digest = super::jobs::local::digest(&request)?;
+    let id = parse_id(&request.lorebook_id, "lorebook_id")?;
+    let key = request.client_operation_id;
+    context
+        .blocking(move |context| {
+            let source = LorebookRepository::get(context.backend().database(), id)
+                .map_err(IntoApiError::into_api_error)?
+                .ok_or_else(|| api_error(ApiErrorCode::NotFound, "lorebook not found"))?;
+            let metadata = LorebookMetadataDraft {
+                name: format!("{} (Copy)", source.book.name),
+                detection_policy: source.book.detection_policy,
+                icon_asset_id: source.book.icon_asset_id,
+                behavior_version: source.book.behavior_version,
+            };
+            let mut entries = source.entries;
+            entries.sort_by_key(|entry| entry.ordinal);
+            let entries: Vec<LorebookEntryDraft> =
+                entries.into_iter().map(LorebookEntryDraft::from).collect();
+            let now = context.now();
+            context
+                .backend()
+                .database()
+                .commit_api_operation(
+                    "lorebook_duplicate",
+                    &key,
+                    &digest,
+                    now,
+                    |scope| {
+                        let details = scope
+                            .create_lorebook(metadata, entries, now)
+                            .map_err(|error| Failure(error.into_api_error()))?;
+                        Ok::<_, Failure>(view(context, &details))
+                    },
+                )
+                .map_err(|failure| failure.0)
+        })
+        .await
+}
+
 pub async fn lorebook_update_metadata(
     context: &ApiContext,
     request: dto::LorebookUpdateMetadataRequest,

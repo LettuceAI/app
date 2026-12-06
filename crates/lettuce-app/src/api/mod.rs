@@ -126,9 +126,9 @@ pub use library::prompts::{
     prompt_preview, prompt_update, prompt_validate, prompts_builtin_updates_pending, prompts_list,
 };
 pub use lorebooks::{
-    lorebook_archive, lorebook_create, lorebook_delete, lorebook_entries_mutate, lorebook_get,
-    lorebook_restore, lorebook_trigger_preview, lorebook_update_metadata, lorebooks_list,
-    tokens_count,
+    lorebook_archive, lorebook_create, lorebook_delete, lorebook_duplicate,
+    lorebook_entries_mutate, lorebook_get, lorebook_restore, lorebook_trigger_preview,
+    lorebook_update_metadata, lorebooks_list, tokens_count,
 };
 pub use memory::models::{
     companion_emotion_install, companion_emotion_remove, companion_emotion_status,
@@ -241,7 +241,7 @@ pub use library::bindings::{
 
 pub use library::duplicate::character_duplicate;
 
-pub use library::personas::{persona_get, persona_save, personas_list};
+pub use library::personas::{persona_duplicate, persona_get, persona_save, personas_list};
 
 pub use library::persona_default::{persona_default_clear, persona_default_set};
 

@@ -1,13 +1,13 @@
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { Download, EyeOff, History, Pencil, FileCode, Package, Trash2 } from "lucide-react";
+import { Copy, Download, EyeOff, History, Pencil, FileCode, Package, Trash2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Avatar, confirm, icon, ListGroup, ListRowButton, relativeTime, Sheet, toast } from "@lettuceai/crisp";
 import type { ApiClient } from "@/api/client";
 import { isApiFailure } from "@/api/client";
 import type { CharacterExportFormat } from "@/api/generated/bindings";
-import { deleteCharacter, exportCharacter, hideCharacter } from "../data/actions";
+import { deleteCharacter, duplicateCharacter, exportCharacter, hideCharacter } from "../data/actions";
 import type { HomeCharacter } from "../data/home-characters";
 
 const formats: readonly { format: CharacterExportFormat; icon: React.ReactNode }[] = [
@@ -20,6 +20,7 @@ const formats: readonly { format: CharacterExportFormat; icon: React.ReactNode }
 export function CharacterMenu({ api, home, onClose }: { api: ApiClient; home: HomeCharacter | null; onClose: () => void }) {
   const { t, i18n } = useTranslation("home");
   const { t: common } = useTranslation("common");
+  const { t: dup } = useTranslation(["settings", "characters"]);
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const services = { api, queryClient };
@@ -77,6 +78,20 @@ export function CharacterMenu({ api, home, onClose }: { api: ApiClient; home: Ho
                 onClick={() => {
                   onClose();
                   void navigate({ to: "/characters/$characterId/edit", params: { characterId: character.id } });
+                }}
+              />
+              <ListRowButton
+                icon={<Copy size={icon.lg} />}
+                title={dup("manage.duplicate")}
+                description={dup("models.duplicateHint")}
+                chevron={false}
+                disabled={busy}
+                onClick={() => {
+                  void run(async () => {
+                    const copy = await duplicateCharacter(services, character);
+                    onClose();
+                    toast.success(dup("characters:edit.duplicated", { name: copy.name }));
+                  });
                 }}
               />
               <ListRowButton

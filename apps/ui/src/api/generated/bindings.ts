@@ -127,6 +127,7 @@ export const commands = {
 	personaGet: (request: PersonaGetRequest) => typedError<PersonaView_Serialize, ApiError_Serialize>(__TAURI_INVOKE("persona_get", { request })),
 	personasList: (request: PersonasListRequest_Deserialize) => typedError<PersonaPage_Serialize, ApiError_Serialize>(__TAURI_INVOKE("personas_list", { request })),
 	personaSave: (request: PersonaSaveRequest_Deserialize) => typedError<PersonaView_Serialize, ApiError_Serialize>(__TAURI_INVOKE("persona_save", { request })),
+	personaDuplicate: (request: PersonaDuplicateRequest) => typedError<PersonaView_Serialize, ApiError_Serialize>(__TAURI_INVOKE("persona_duplicate", { request })),
 	personaDefaultSet: (request: PersonaDefaultSetRequest) => typedError<PersonaDefaultView, ApiError_Serialize>(__TAURI_INVOKE("persona_default_set", { request })),
 	personaDefaultClear: (request: PersonaDefaultClearRequest) => typedError<PersonaDefaultView, ApiError_Serialize>(__TAURI_INVOKE("persona_default_clear", { request })),
 	groupsList: (request: GroupsListRequest) => typedError<GroupPage_Serialize, ApiError_Serialize>(__TAURI_INVOKE("groups_list", { request })),
@@ -165,6 +166,7 @@ export const commands = {
 	lorebooksList: (request: LorebooksListRequest) => typedError<LorebookPage_Serialize, ApiError_Serialize>(__TAURI_INVOKE("lorebooks_list", { request })),
 	lorebookGet: (request: LorebookGetRequest) => typedError<LorebookView_Serialize, ApiError_Serialize>(__TAURI_INVOKE("lorebook_get", { request })),
 	lorebookCreate: (request: LorebookCreateRequest_Deserialize) => typedError<LorebookView_Serialize, ApiError_Serialize>(__TAURI_INVOKE("lorebook_create", { request })),
+	lorebookDuplicate: (request: LorebookDuplicateRequest) => typedError<LorebookView_Serialize, ApiError_Serialize>(__TAURI_INVOKE("lorebook_duplicate", { request })),
 	lorebookUpdateMetadata: (request: LorebookUpdateMetadataRequest) => typedError<LorebookView_Serialize, ApiError_Serialize>(__TAURI_INVOKE("lorebook_update_metadata", { request })),
 	lorebookEntriesMutate: (request: LorebookEntriesMutateRequest_Deserialize) => typedError<LorebookView_Serialize, ApiError_Serialize>(__TAURI_INVOKE("lorebook_entries_mutate", { request })),
 	lorebookArchive: (request: LorebookRevisionRequest) => typedError<LorebookView_Serialize, ApiError_Serialize>(__TAURI_INVOKE("lorebook_archive", { request })),
@@ -6060,6 +6062,12 @@ export type LorebookDraftView = {
 	revisions: LorebookDraftRevisionView[],
 };
 
+/**  Copies a lorebook and all its entries into a new, unbound book. */
+export type LorebookDuplicateRequest = {
+	client_operation_id: string,
+	lorebook_id: string,
+};
+
 /**
  *  Applies every mutation in order under one revision check; nothing is
  *  written when one of them fails.
@@ -7667,6 +7675,15 @@ export type PersonaDraft_Serialize = {
 	avatar_crop: LibraryCrop | null,
 	image_recommendation: LibraryImageRecommendation | null,
 	media: PersonaMediaLink[],
+};
+
+/**
+ *  Copies a persona and its avatar/media into a new one; lorebook bindings are
+ *  not carried over and the copy never becomes the default persona.
+ */
+export type PersonaDuplicateRequest = {
+	persona_id: string,
+	client_operation_id: string,
 };
 
 export type PersonaGetRequest = {
