@@ -1556,6 +1556,131 @@ pub(crate) fn discard_turn_effect_draft_in(
     Ok(())
 }
 
+/// Invalidates every still-processing companion turn effect whose user or
+/// assistant source message is among `message_ids`. A plain message delete
+/// tombstones a message off the branch without a memory rewind, so without this
+/// a post-turn memory batch stays wedged forever on a source it can never
+/// resolve. Already-invalidated effects are left untouched.
+pub(crate) fn invalidate_processing_effects_for_messages_in(
+    tx: &Transaction<'_>,
+    conversation_id: ConversationId,
+    message_ids: &[MessageId],
+) -> Result<(), lettuce_conversations::ConversationRepositoryError> {
+    let storage =
+        |error: rusqlite::Error| lettuce_conversations::ConversationRepositoryError::Storage {
+            reason: error.to_string(),
+        };
+    if message_ids.is_empty() {
+        return Ok(());
+    }
+    let ids_json = serde_json::to_string(
+        &message_ids.iter().map(ToString::to_string).collect::<Vec<_>>(),
+    )
+    .map_err(
+        |error| lettuce_conversations::ConversationRepositoryError::Storage {
+            reason: error.to_string(),
+        },
+    )?;
+    let effect_ids = {
+        let mut statement = tx
+            .prepare(
+                "SELECT id FROM companion_turn_effects
+                 WHERE conversation_id = ?1 AND status = 'processing'
+                   AND (assistant_message_id IN (SELECT value FROM json_each(?2))
+                        OR user_message_id IN (SELECT value FROM json_each(?2)))
+                   AND NOT EXISTS (
+                       SELECT 1 FROM companion_turn_effect_invalidations invalidation
+                       WHERE invalidation.effect_id = companion_turn_effects.id
+                   )
+                 ORDER BY created_at, id",
+            )
+            .map_err(storage)?;
+        statement
+            .query_map(params![conversation_id.to_string(), ids_json], |row| {
+                row.get::<_, String>(0)
+            })
+            .map_err(storage)?
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(storage)?
+    };
+    for effect_id in &effect_ids {
+        let operation_id = OperationRecordId::new();
+        tx.execute(
+            "INSERT INTO companion_turn_effect_invalidations
+               (operation_id, conversation_id, effect_id, ordinal) VALUES (?1, ?2, ?3, 0)",
+            params![
+                operation_id.to_string(),
+                conversation_id.to_string(),
+                effect_id
+            ],
+        )
+        .map_err(storage)?;
+    }
+    Ok(())
+}
+
+impl Database {
+    /// Invalidates processing companion turn effects whose user or assistant
+    /// source message is tombstoned, i.e. a plain message delete orphaned them
+    /// off the branch and left a post-turn memory batch wedged forever. Returns
+    /// the conversations it touched so their stuck memory jobs can be cancelled
+    /// and rebuilt. Idempotent: effects that already carry an invalidation are
+    /// skipped.
+    pub fn backfill_orphaned_effect_invalidations(
+        &self,
+    ) -> Result<Vec<ConversationId>, CompanionTurnEffectRepositoryError> {
+        let mut connection = self.connection().map_err(effect_failure)?;
+        let tx = connection
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(effect_failure)?;
+        let rows: Vec<(String, String)> = {
+            let mut statement = tx
+                .prepare(
+                    "SELECT e.conversation_id, e.id
+                     FROM companion_turn_effects e
+                     JOIN conversation_messages m
+                       ON m.conversation_id = e.conversation_id
+                      AND m.id IN (e.assistant_message_id, e.user_message_id)
+                     WHERE e.status = 'processing'
+                       AND m.visibility = 'tombstoned'
+                       AND NOT EXISTS (
+                           SELECT 1 FROM companion_turn_effect_invalidations invalidation
+                           WHERE invalidation.effect_id = e.id
+                       )
+                     GROUP BY e.id
+                     ORDER BY e.conversation_id, e.created_at, e.id",
+                )
+                .map_err(effect_failure)?;
+            statement
+                .query_map([], |row| {
+                    Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+                })
+                .map_err(effect_failure)?
+                .collect::<Result<Vec<_>, _>>()
+                .map_err(effect_failure)?
+        };
+        for (conversation_id, effect_id) in &rows {
+            let operation_id = OperationRecordId::new();
+            tx.execute(
+                "INSERT INTO companion_turn_effect_invalidations
+                   (operation_id, conversation_id, effect_id, ordinal) VALUES (?1, ?2, ?3, 0)",
+                params![operation_id.to_string(), conversation_id, effect_id],
+            )
+            .map_err(effect_failure)?;
+        }
+        tx.commit().map_err(effect_failure)?;
+        let mut conversations = Vec::new();
+        let mut seen = std::collections::BTreeSet::new();
+        for (conversation_id, _) in rows {
+            let id = ConversationId::from_str(&conversation_id).map_err(effect_corrupt)?;
+            if seen.insert(id) {
+                conversations.push(id);
+            }
+        }
+        Ok(conversations)
+    }
+}
+
 fn load_effect_vector(
     connection: &Connection,
     conversation_id: ConversationId,

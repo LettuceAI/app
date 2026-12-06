@@ -3381,6 +3381,11 @@ fn delete_message_with(
                 return branch_around_message(transaction, context, command);
             }
             let staged = tombstone_staged(transaction, context, command, false)?;
+            crate::conversation::state_adapter::invalidate_processing_effects_for_messages_in(
+                transaction,
+                context.conversation_id,
+                &[command.message_id],
+            )?;
             Ok(kernel::Staged {
                 value: DeleteMessageOutcome::Tombstoned(staged.value),
                 result: staged.result,

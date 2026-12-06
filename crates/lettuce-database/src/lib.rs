@@ -314,6 +314,11 @@ const MIGRATION_49: Migration = Migration {
     sql: include_str!("../migrations/0049_gemini_audio_provider.sql"),
 };
 
+const MIGRATION_50: Migration = Migration {
+    id: 50,
+    sql: include_str!("../migrations/0050_decouple_effect_invalidations.sql"),
+};
+
 const MIGRATIONS: &[Migration] = &[
     MIGRATION_1,
     MIGRATION_2,
@@ -364,6 +369,7 @@ const MIGRATIONS: &[Migration] = &[
     MIGRATION_47,
     MIGRATION_48,
     MIGRATION_49,
+    MIGRATION_50,
 ];
 
 const PROVIDER_CONFIG_FORMAT_VERSION: u32 = 1;
@@ -642,7 +648,7 @@ fn apply_migrations(
         [], |row| row.get(0),
     )?;
     let mut rebuild = false;
-    for migration in migrations.iter().filter(|migration| matches!(migration.id, 26 | 27 | 35 | 45 | 48 | 49)) {
+    for migration in migrations.iter().filter(|migration| matches!(migration.id, 26 | 27 | 35 | 45 | 48 | 49 | 50)) {
         let applied = history_exists && connection.query_row(
             "SELECT EXISTS(SELECT 1 FROM schema_migrations WHERE id = ?1)",
             [migration.id], |row| row.get::<_, bool>(0),

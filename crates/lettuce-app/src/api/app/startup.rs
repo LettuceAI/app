@@ -187,6 +187,13 @@ pub async fn startup(context: &ApiContext) -> Result<ApiWorkers, ApiError> {
     crate::api::usage::billing::recover_at_startup(context).await;
     complete_pending_rewinds(context).await?;
     record(&steps, StartupStep::CompletePendingRewinds);
+    if let Err(error) = heal_orphaned_companion_effects(context).await {
+        tracing::warn!(
+            code = ?error.code,
+            message = %error.message,
+            "orphaned companion effects could not be healed at startup"
+        );
+    }
     let detected = context
         .blocking(|context| {
             Ok(matches!(super::legacy_state::detect(context), Ok(lettuce_contracts::LegacyState::Ready { .. })))
@@ -344,6 +351,46 @@ pub(in crate::api) async fn complete_pending_rewinds(context: &ApiContext) -> Re
             "a memory rewind a delete-after owes could not finish; it is retried when the chat's memory is next used"
         );
     }
+    Ok(())
+}
+
+/// Heals companion memory effects a plain message delete left orphaned: a
+/// deleted message's effect stays `processing` and references a source that is
+/// no longer on the branch, which wedges the chat's whole post-turn memory
+/// batch into an endless retry. Invalidates those effects and cancels the stuck
+/// jobs so the next cycle rebuilds from the survivors. Best-effort: a failure is
+/// logged by the caller and does not block startup.
+async fn heal_orphaned_companion_effects(context: &ApiContext) -> Result<(), ApiError> {
+    let conversations = context
+        .blocking(|context| {
+            context
+                .backend()
+                .database()
+                .backfill_orphaned_effect_invalidations()
+                .map_err(|error| {
+                    api_error(
+                        ApiErrorCode::Internal,
+                        format!("orphaned companion effects could not be healed: {error:?}"),
+                    )
+                })
+        })
+        .await?;
+    if conversations.is_empty() {
+        return Ok(());
+    }
+    tracing::info!(
+        count = conversations.len(),
+        "invalidated companion effects a message delete left orphaned"
+    );
+    for conversation_id in conversations {
+        context
+            .blocking(move |context| {
+                crate::api::conversations::delete::cancel_memory_work(context, conversation_id)
+                    .map(|_| ())
+            })
+            .await?;
+    }
+    context.jobs().wake();
     Ok(())
 }
 

@@ -353,7 +353,23 @@ pub async fn message_delete(
             message_id.to_string().as_bytes(),
         ],
     )?;
-    context
+    let replay = {
+        let operation = operation.clone();
+        context
+            .blocking(move |context| {
+                Ok(replayed(
+                    context,
+                    conversation_id,
+                    OperationKind::Tombstone,
+                    &operation,
+                )?)
+            })
+            .await?
+    };
+    if !replay {
+        stop_memory_work(context, conversation_id).await?;
+    }
+    let deleted = context
         .blocking(move |context| {
             let replay = replayed(context, conversation_id, OperationKind::Tombstone, &operation)?;
             if !replay {
@@ -397,7 +413,9 @@ pub async fn message_delete(
                 }
             })
         })
-        .await
+        .await?;
+    context.jobs().wake();
+    Ok(deleted)
 }
 
 /// Deletes every message after one on the selected branch and rewinds
