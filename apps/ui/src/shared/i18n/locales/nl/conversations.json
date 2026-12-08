@@ -206,6 +206,8 @@
     "rewindHint_other": "Verwijdert de {{count}} berichten erna",
     "delete": "Bericht verwijderen",
     "deleteHint": "Zet het eerst los",
+    "editOnlyLast": "Alleen het laatste bericht kan worden bewerkt",
+    "deleteOnlyLast": "Alleen het laatste bericht kan worden verwijderd",
     "branch": "Vanaf hier vertakken",
     "branchHint": "Opent een nieuwe chat met het verhaal tot hier",
     "branchGroup": "Eén-op-één voortzetten",

@@ -93,6 +93,7 @@ impl ConversationGenerationWorker {
             None => &UnstoredReplyMedia,
         };
         let embedding = context.embedding();
+        let emotion = context.emotion();
         let event_context = context.clone();
         let event_turn = next.turn_id;
         let runner = backend
@@ -101,6 +102,7 @@ impl ConversationGenerationWorker {
                 context.inference(),
                 reply_media,
             )
+            .with_emotion(emotion.as_ref())
             .with_live_events(super::events::GenerationLiveEvents::new(move |event| {
                 event_context.live_generation_event(event_turn, event);
             }));

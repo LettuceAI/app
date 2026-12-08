@@ -319,6 +319,16 @@ const MIGRATION_50: Migration = Migration {
     sql: include_str!("../migrations/0050_decouple_effect_invalidations.sql"),
 };
 
+const MIGRATION_51: Migration = Migration {
+    id: 51,
+    sql: include_str!("../migrations/0051_companion_effect_actor_prestate.sql"),
+};
+
+const MIGRATION_52: Migration = Migration {
+    id: 52,
+    sql: include_str!("../migrations/0052_companion_effect_actor_key.sql"),
+};
+
 const MIGRATIONS: &[Migration] = &[
     MIGRATION_1,
     MIGRATION_2,
@@ -370,6 +380,8 @@ const MIGRATIONS: &[Migration] = &[
     MIGRATION_48,
     MIGRATION_49,
     MIGRATION_50,
+    MIGRATION_51,
+    MIGRATION_52,
 ];
 
 const PROVIDER_CONFIG_FORMAT_VERSION: u32 = 1;
@@ -648,7 +660,7 @@ fn apply_migrations(
         [], |row| row.get(0),
     )?;
     let mut rebuild = false;
-    for migration in migrations.iter().filter(|migration| matches!(migration.id, 26 | 27 | 35 | 45 | 48 | 49 | 50)) {
+    for migration in migrations.iter().filter(|migration| matches!(migration.id, 26 | 27 | 35 | 45 | 48 | 49 | 50 | 52)) {
         let applied = history_exists && connection.query_row(
             "SELECT EXISTS(SELECT 1 FROM schema_migrations WHERE id = ?1)",
             [migration.id], |row| row.get::<_, bool>(0),

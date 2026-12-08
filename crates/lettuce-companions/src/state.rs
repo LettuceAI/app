@@ -1,12 +1,14 @@
 use lettuce_types::{
-    CharacterId, ConversationId, OperationRecordId, PersonaId, Revision, TimestampMillis,
+    CharacterId, ConversationId, GenerationAttemptId, GenerationTurnId, OperationRecordId,
+    PersonaId, Revision, TimestampMillis, UsageEventId,
 };
 use serde::{Deserialize, Serialize};
 
 use lettuce_conversations::{
-    ContinueConversation, ContinueConversationResult, ConversationKind,
-    ConversationRepositoryError, CreateConversationResult, PreparedConversationLaunch,
-    SendConversation, SendConversationResult,
+    ChooseCandidate, ChooseCandidateResult, ContinueConversation, ContinueConversationResult,
+    ConversationKind, ConversationRepositoryError, CreateConversationResult, EditMessage,
+    EditMessageResult, FinalizationDraft, GenerationFinalizationResult, OperationToken,
+    PreparedConversationLaunch, SendConversation, SendConversationResult,
 };
 
 use crate::effect::CompanionTurnEffectSeed;
@@ -564,6 +566,146 @@ pub trait CompanionConversationSender: Send + Sync {
         prepared: PreparedCompanionSend,
         now: TimestampMillis,
     ) -> Result<SendConversationResult, CompanionSendRepositoryError>;
+}
+
+/// The companion half of finalizing a generated reply: the state the reply moves
+/// the companion to and the effect it seeds (`actor = Companion`, its `pre_state`
+/// the post-user checkpoint). Written in the same transaction as the reply so the
+/// message and its emotional effect commit together, mirroring `PreparedCompanionSend`.
+#[derive(Debug)]
+pub struct PreparedCompanionReply {
+    owner: CompanionStateOwner,
+    replacement: CompanionStateReplacement,
+    effect_seed: CompanionTurnEffectSeed,
+}
+
+impl PreparedCompanionReply {
+    pub fn new(
+        owner: CompanionStateOwner,
+        replacement: CompanionStateReplacement,
+        effect_seed: CompanionTurnEffectSeed,
+    ) -> Result<Self, CompanionFinalizeRepositoryError> {
+        if validate_runtime_state(&replacement.state).is_err() || effect_seed.validate().is_err() {
+            return Err(CompanionFinalizeRepositoryError::Invalid {
+                reason: "the reply replacement state or effect seed does not validate".to_owned(),
+            });
+        }
+        Ok(Self {
+            owner,
+            replacement,
+            effect_seed,
+        })
+    }
+
+    #[must_use]
+    pub fn into_parts(
+        self,
+    ) -> (
+        CompanionStateOwner,
+        CompanionStateReplacement,
+        CompanionTurnEffectSeed,
+    ) {
+        (self.owner, self.replacement, self.effect_seed)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum CompanionFinalizeRepositoryError {
+    Conversation(ConversationRepositoryError),
+    Invalid { reason: String },
+}
+
+/// Finalizes a generated reply and commits the companion's own emotional effect
+/// in one transaction. The plain `finalize_generation` stays for non-companion
+/// chats; this is its companion-aware twin, parallel to `begin_companion_send`.
+pub trait CompanionConversationFinalizer: Send + Sync {
+    #[allow(clippy::too_many_arguments)]
+    fn finalize_companion_generation(
+        &self,
+        turn_id: GenerationTurnId,
+        attempt_id: GenerationAttemptId,
+        expected_conversation_revision: Revision,
+        expected_turn_revision: Revision,
+        operation: &OperationToken,
+        draft: FinalizationDraft,
+        usage_event_id: UsageEventId,
+        prepared: PreparedCompanionReply,
+        now: TimestampMillis,
+    ) -> Result<GenerationFinalizationResult, CompanionFinalizeRepositoryError>;
+}
+
+/// The companion half of editing a reply: the state the recomputed reply moves
+/// the companion to (from the fixed `pre_state`) and the effect it reseeds on the
+/// turn whose draft carries that checkpoint. Written in the edit's transaction so
+/// the new text and its effect commit together.
+#[derive(Debug)]
+pub struct PreparedCompanionEdit {
+    owner: CompanionStateOwner,
+    replacement: CompanionStateReplacement,
+    effect_seed: CompanionTurnEffectSeed,
+    turn_id: GenerationTurnId,
+}
+
+impl PreparedCompanionEdit {
+    pub fn new(
+        owner: CompanionStateOwner,
+        replacement: CompanionStateReplacement,
+        effect_seed: CompanionTurnEffectSeed,
+        turn_id: GenerationTurnId,
+    ) -> Result<Self, CompanionEditRepositoryError> {
+        if validate_runtime_state(&replacement.state).is_err() || effect_seed.validate().is_err() {
+            return Err(CompanionEditRepositoryError::Invalid {
+                reason: "the edit replacement state or effect seed does not validate".to_owned(),
+            });
+        }
+        Ok(Self {
+            owner,
+            replacement,
+            effect_seed,
+            turn_id,
+        })
+    }
+
+    #[must_use]
+    pub fn into_parts(
+        self,
+    ) -> (
+        CompanionStateOwner,
+        CompanionStateReplacement,
+        CompanionTurnEffectSeed,
+        GenerationTurnId,
+    ) {
+        (self.owner, self.replacement, self.effect_seed, self.turn_id)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum CompanionEditRepositoryError {
+    Conversation(ConversationRepositoryError),
+    Invalid { reason: String },
+}
+
+/// Edits a companion reply and recomputes its emotional effect from the fixed
+/// pre-state in one transaction. The plain `edit_message` stays for everything
+/// else; this is its companion-aware twin, parallel to `begin_companion_send`
+/// and `finalize_companion_generation`.
+pub trait CompanionConversationEditor: Send + Sync {
+    fn edit_message_with_companion(
+        &self,
+        command: &EditMessage,
+        prepared: PreparedCompanionEdit,
+        now: TimestampMillis,
+    ) -> Result<EditMessageResult, CompanionEditRepositoryError>;
+
+    /// Switches a companion reply to another candidate (a swipe-back) and
+    /// recomputes its effect from the fixed pre-state in the same transaction.
+    /// `prepared` carries the recompute for the chosen candidate's text.
+    fn choose_candidate_with_companion(
+        &self,
+        command: &ChooseCandidate,
+        prepared: PreparedCompanionEdit,
+        now: TimestampMillis,
+    ) -> Result<ChooseCandidateResult, CompanionEditRepositoryError>;
 }
 
 #[derive(Debug)]

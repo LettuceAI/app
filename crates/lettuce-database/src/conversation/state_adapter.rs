@@ -3,19 +3,21 @@ use std::str::FromStr;
 use blake3::Hasher;
 use lettuce_companions::{
     CompanionContinueRepositoryError, CompanionContinuityEpisode, CompanionConversationContinuer,
-    CompanionConversationCreator, CompanionConversationSender, CompanionEffectSourceWindow,
+    CompanionConversationCreator, CompanionConversationEditor, CompanionConversationFinalizer,
+    CompanionConversationSender, CompanionEditRepositoryError, CompanionFinalizeRepositoryError,
+    PreparedCompanionEdit, PreparedCompanionReply, CompanionEffectSourceWindow,
     CompanionEmotionDelta, CompanionLaunchRepositoryError, CompanionMemoryChanges,
     CompanionRuntimeState, CompanionSendRepositoryError, CompanionSignalChanges,
     CompanionStateApplyReceipt, CompanionStateOwner, CompanionStateReplacement,
     CompanionStateRepository, CompanionStateRepositoryError, CompanionStateSnapshot,
     CompanionTurnEffect, CompanionTurnEffectOutcome, CompanionTurnEffectRepository,
     CompanionTurnEffectRepositoryError, CompanionTurnEffectSeed, CompanionTurnEffectStatus,
-    EmotionVector, EmotionalState, PreparedCompanionContinue, PreparedCompanionLaunch,
+    EffectActor, EmotionVector, EmotionalState, PreparedCompanionContinue, PreparedCompanionLaunch,
     PreparedCompanionSend, RelationshipDelta, RelationshipState, validate_runtime_state,
 };
 use lettuce_types::{
-    CharacterId, CompanionEffectId, ConversationId, GenerationTurnId, MemoryId, MessageId,
-    OperationRecordId, PersonaId, Revision, TimestampMillis,
+    CharacterId, CompanionEffectId, ConversationId, GenerationAttemptId, GenerationTurnId, MemoryId,
+    MessageId, OperationRecordId, PersonaId, Revision, TimestampMillis, UsageEventId,
 };
 use rusqlite::{Connection, OptionalExtension, Transaction, TransactionBehavior, params};
 
@@ -1193,6 +1195,103 @@ impl CompanionConversationSender for Database {
     }
 }
 
+impl CompanionConversationFinalizer for Database {
+    fn finalize_companion_generation(
+        &self,
+        turn_id: GenerationTurnId,
+        attempt_id: GenerationAttemptId,
+        expected_conversation_revision: Revision,
+        expected_turn_revision: Revision,
+        operation: &lettuce_conversations::OperationToken,
+        draft: lettuce_conversations::FinalizationDraft,
+        usage_event_id: UsageEventId,
+        prepared: PreparedCompanionReply,
+        now: TimestampMillis,
+    ) -> Result<lettuce_conversations::GenerationFinalizationResult, CompanionFinalizeRepositoryError>
+    {
+        let (owner, replacement, effect_seed) = prepared.into_parts();
+        self.finalize_generation_with_hook(
+            turn_id,
+            attempt_id,
+            expected_conversation_revision,
+            expected_turn_revision,
+            operation,
+            draft,
+            usage_event_id,
+            now,
+            |tx, turn_id, assistant_message_id| {
+                replace_in(tx, owner, &replacement).map_err(conversation_state_error)?;
+                insert_effect_draft_in(
+                    tx,
+                    owner.conversation_id,
+                    turn_id,
+                    Some(assistant_message_id),
+                    &effect_seed,
+                    now,
+                )
+                .map_err(effect_conversation_error)
+            },
+        )
+        .map_err(CompanionFinalizeRepositoryError::Conversation)
+    }
+}
+
+impl CompanionConversationEditor for Database {
+    fn edit_message_with_companion(
+        &self,
+        command: &lettuce_conversations::EditMessage,
+        prepared: PreparedCompanionEdit,
+        now: TimestampMillis,
+    ) -> Result<lettuce_conversations::EditMessageResult, CompanionEditRepositoryError> {
+        let (owner, replacement, effect_seed, turn_id) = prepared.into_parts();
+        crate::conversation::conversation_mutations::edit_message_with_hook(
+            self,
+            command,
+            now,
+            |tx, message_id| {
+                replace_in(tx, owner, &replacement).map_err(conversation_state_error)?;
+                rewrite_companion_effect_draft_in(
+                    tx,
+                    owner.conversation_id,
+                    turn_id,
+                    Some(message_id),
+                    &effect_seed,
+                    now,
+                )
+                .map_err(effect_conversation_error)
+            },
+        )
+        .map_err(CompanionEditRepositoryError::Conversation)
+    }
+
+    fn choose_candidate_with_companion(
+        &self,
+        command: &lettuce_conversations::ChooseCandidate,
+        prepared: PreparedCompanionEdit,
+        now: TimestampMillis,
+    ) -> Result<lettuce_conversations::ChooseCandidateResult, CompanionEditRepositoryError> {
+        let (owner, replacement, effect_seed, turn_id) = prepared.into_parts();
+        crate::conversation::conversation_mutations::choose_candidate_with_hook(
+            self,
+            command,
+            now,
+            |tx, message_id| {
+                replace_in(tx, owner, &replacement).map_err(conversation_state_error)?;
+                rewrite_companion_effect_draft_in(
+                    tx,
+                    owner.conversation_id,
+                    turn_id,
+                    Some(message_id),
+                    &effect_seed,
+                    now,
+                )
+                .map_err(effect_conversation_error)
+            },
+        )
+        .map_err(CompanionEditRepositoryError::Conversation)
+    }
+}
+
 impl CompanionConversationContinuer for Database {
     fn begin_companion_continue(
         &self,
@@ -1250,18 +1349,20 @@ fn insert_effect_vector(
     tx: &Transaction<'_>,
     conversation_id: ConversationId,
     turn_id: GenerationTurnId,
+    actor: &str,
     kind: &str,
     vector: &EmotionVector,
 ) -> Result<(), CompanionTurnEffectRepositoryError> {
     let values = vector_values(vector);
     tx.execute(
         "INSERT INTO companion_turn_effect_emotion_deltas (
-           conversation_id, turn_id, kind, warmth, trust, calm, vulnerability, longing,
+           conversation_id, turn_id, actor, kind, warmth, trust, calm, vulnerability, longing,
            hurt, tension, irritation, affection_intensity, reassurance_need
-         ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)",
+         ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)",
         params![
             conversation_id.to_string(),
             turn_id.to_string(),
+            actor,
             kind,
             values[0],
             values[1],
@@ -1279,27 +1380,50 @@ fn insert_effect_vector(
     Ok(())
 }
 
+/// Serialises the seed's pre-turn checkpoint for `pre_state_json`.
+fn encode_pre_state(
+    seed: &CompanionTurnEffectSeed,
+) -> Result<Option<String>, CompanionTurnEffectRepositoryError> {
+    seed.pre_state
+        .as_ref()
+        .map(serde_json::to_string)
+        .transpose()
+        .map_err(effect_failure)
+}
+
+/// Parses a stored `pre_state_json` checkpoint back into a runtime state.
+fn decode_pre_state(
+    json: Option<String>,
+) -> Result<Option<CompanionRuntimeState>, CompanionTurnEffectRepositoryError> {
+    json.map(|value| serde_json::from_str(&value))
+        .transpose()
+        .map_err(effect_corrupt)
+}
+
 pub(crate) fn insert_effect_draft_in(
     tx: &Transaction<'_>,
     conversation_id: ConversationId,
     turn_id: GenerationTurnId,
-    user_message_id: Option<MessageId>,
+    message_id: Option<MessageId>,
     seed: &CompanionTurnEffectSeed,
     now: TimestampMillis,
 ) -> Result<(), CompanionTurnEffectRepositoryError> {
     seed.validate()?;
     let effect_id = CompanionEffectId::new();
     let delta = &seed.relationship_delta;
+    let pre_state_json = encode_pre_state(seed)?;
     tx.execute(
         "INSERT INTO companion_turn_effect_drafts (
-           conversation_id, turn_id, effect_id, user_message_id, closeness_delta,
+           conversation_id, turn_id, effect_id, message_id, actor, pre_state_json, closeness_delta,
            trust_delta, affection_delta, tension_delta, stability_delta, created_at
-         ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+         ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
         params![
             conversation_id.to_string(),
             turn_id.to_string(),
             effect_id.to_string(),
-            user_message_id.map(|value| value.to_string()),
+            message_id.map(|value| value.to_string()),
+            seed.actor.as_db_str(),
+            pre_state_json,
             delta.closeness,
             delta.trust,
             delta.affection,
@@ -1309,12 +1433,13 @@ pub(crate) fn insert_effect_draft_in(
         ],
     )
     .map_err(effect_failure)?;
+    let actor = seed.actor.as_db_str();
     for (kind, vector) in [
         ("felt", &seed.emotion_delta.felt),
         ("expressed", &seed.emotion_delta.expressed),
         ("blocked", &seed.emotion_delta.blocked),
     ] {
-        insert_effect_vector(tx, conversation_id, turn_id, kind, vector)?;
+        insert_effect_vector(tx, conversation_id, turn_id, actor, kind, vector)?;
     }
     for (change_kind, values) in [
         ("added", &seed.signal_changes.added),
@@ -1323,11 +1448,12 @@ pub(crate) fn insert_effect_draft_in(
         for (ordinal, value) in values.iter().enumerate() {
             tx.execute(
                 "INSERT INTO companion_turn_effect_signal_changes
-                   (conversation_id, turn_id, change_kind, ordinal, value)
-                 VALUES (?1, ?2, ?3, ?4, ?5)",
+                   (conversation_id, turn_id, actor, change_kind, ordinal, value)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
                 params![
                     conversation_id.to_string(),
                     turn_id.to_string(),
+                    actor,
                     change_kind,
                     i64::try_from(ordinal).map_err(effect_corrupt)?,
                     value
@@ -1337,6 +1463,27 @@ pub(crate) fn insert_effect_draft_in(
         }
     }
     Ok(())
+}
+
+/// Replaces a turn's companion draft with a freshly computed one (its delta
+/// child rows cascade away on delete), used when the companion reply changes and
+/// its effect is recomputed from the fixed pre-state. The user draft and any head
+/// are untouched (the companion draft is never promoted, so no RESTRICT applies).
+pub(crate) fn rewrite_companion_effect_draft_in(
+    tx: &Transaction<'_>,
+    conversation_id: ConversationId,
+    turn_id: GenerationTurnId,
+    message_id: Option<MessageId>,
+    seed: &CompanionTurnEffectSeed,
+    now: TimestampMillis,
+) -> Result<(), CompanionTurnEffectRepositoryError> {
+    tx.execute(
+        "DELETE FROM companion_turn_effect_drafts
+         WHERE conversation_id = ?1 AND turn_id = ?2 AND actor = 'companion'",
+        params![conversation_id.to_string(), turn_id.to_string()],
+    )
+    .map_err(effect_failure)?;
+    insert_effect_draft_in(tx, conversation_id, turn_id, message_id, seed, now)
 }
 
 /// Writes a backed-up companion turn effect: its draft, the effect while
@@ -1349,16 +1496,19 @@ pub(crate) fn insert_restored_effect_in(
 ) -> Result<(), CompanionTurnEffectRepositoryError> {
     let seed = &effect.seed;
     let delta = &seed.relationship_delta;
+    let pre_state_json = encode_pre_state(seed)?;
     tx.execute(
         "INSERT INTO companion_turn_effect_drafts (
-           conversation_id, turn_id, effect_id, user_message_id, closeness_delta,
+           conversation_id, turn_id, effect_id, message_id, actor, pre_state_json, closeness_delta,
            trust_delta, affection_delta, tension_delta, stability_delta, created_at
-         ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+         ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
         params![
             effect.conversation_id.to_string(),
             effect.turn_id.to_string(),
             effect.id.to_string(),
             effect.user_message_id.map(|value| value.to_string()),
+            seed.actor.as_db_str(),
+            pre_state_json,
             delta.closeness,
             delta.trust,
             delta.affection,
@@ -1368,12 +1518,13 @@ pub(crate) fn insert_restored_effect_in(
         ],
     )
     .map_err(effect_failure)?;
+    let actor = seed.actor.as_db_str();
     for (kind, vector) in [
         ("felt", &seed.emotion_delta.felt),
         ("expressed", &seed.emotion_delta.expressed),
         ("blocked", &seed.emotion_delta.blocked),
     ] {
-        insert_effect_vector(tx, effect.conversation_id, effect.turn_id, kind, vector)?;
+        insert_effect_vector(tx, effect.conversation_id, effect.turn_id, actor, kind, vector)?;
     }
     for (change_kind, values) in [
         ("added", &seed.signal_changes.added),
@@ -1382,11 +1533,12 @@ pub(crate) fn insert_restored_effect_in(
         for (ordinal, value) in values.iter().enumerate() {
             tx.execute(
                 "INSERT INTO companion_turn_effect_signal_changes
-                   (conversation_id, turn_id, change_kind, ordinal, value)
-                 VALUES (?1, ?2, ?3, ?4, ?5)",
+                   (conversation_id, turn_id, actor, change_kind, ordinal, value)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
                 params![
                     effect.conversation_id.to_string(),
                     effect.turn_id.to_string(),
+                    actor,
                     change_kind,
                     i64::try_from(ordinal).map_err(effect_corrupt)?,
                     value
@@ -1481,8 +1633,8 @@ pub(crate) fn finalize_turn_effect_in(
 ) -> Result<(), lettuce_conversations::ConversationRepositoryError> {
     let draft = tx
         .query_row(
-            "SELECT effect_id, user_message_id FROM companion_turn_effect_drafts
-             WHERE conversation_id = ?1 AND turn_id = ?2",
+            "SELECT effect_id, message_id FROM companion_turn_effect_drafts
+             WHERE conversation_id = ?1 AND turn_id = ?2 AND actor = 'user'",
             params![conversation_id.to_string(), turn_id.to_string()],
             |row| Ok((row.get::<_, String>(0)?, row.get::<_, Option<String>>(1)?)),
         )
@@ -1528,9 +1680,152 @@ pub(crate) fn retry_turn_effect_draft_in(
         |error: rusqlite::Error| lettuce_conversations::ConversationRepositoryError::Storage {
             reason: error.to_string(),
         };
-    tx.execute("INSERT INTO companion_turn_effect_drafts (conversation_id, turn_id, effect_id, user_message_id, closeness_delta, trust_delta, affection_delta, tension_delta, stability_delta, created_at) SELECT conversation_id, ?3, ?4, user_message_id, closeness_delta, trust_delta, affection_delta, tension_delta, stability_delta, ?5 FROM companion_turn_effect_drafts WHERE conversation_id = ?1 AND turn_id = ?2", params![conversation_id.to_string(), source_turn_id.to_string(), retry_turn_id.to_string(), CompanionEffectId::new().to_string(), now.get()]).map_err(storage)?;
-    tx.execute("INSERT INTO companion_turn_effect_emotion_deltas (conversation_id, turn_id, kind, warmth, trust, calm, vulnerability, longing, hurt, tension, irritation, affection_intensity, reassurance_need) SELECT conversation_id, ?3, kind, warmth, trust, calm, vulnerability, longing, hurt, tension, irritation, affection_intensity, reassurance_need FROM companion_turn_effect_emotion_deltas WHERE conversation_id = ?1 AND turn_id = ?2", params![conversation_id.to_string(), source_turn_id.to_string(), retry_turn_id.to_string()]).map_err(storage)?;
-    tx.execute("INSERT INTO companion_turn_effect_signal_changes (conversation_id, turn_id, change_kind, ordinal, value) SELECT conversation_id, ?3, change_kind, ordinal, value FROM companion_turn_effect_signal_changes WHERE conversation_id = ?1 AND turn_id = ?2", params![conversation_id.to_string(), source_turn_id.to_string(), retry_turn_id.to_string()]).map_err(storage)?;
+    tx.execute("INSERT INTO companion_turn_effect_drafts (conversation_id, turn_id, effect_id, message_id, actor, pre_state_json, closeness_delta, trust_delta, affection_delta, tension_delta, stability_delta, created_at) SELECT conversation_id, ?3, ?4, message_id, actor, pre_state_json, closeness_delta, trust_delta, affection_delta, tension_delta, stability_delta, ?5 FROM companion_turn_effect_drafts WHERE conversation_id = ?1 AND turn_id = ?2", params![conversation_id.to_string(), source_turn_id.to_string(), retry_turn_id.to_string(), CompanionEffectId::new().to_string(), now.get()]).map_err(storage)?;
+    tx.execute("INSERT INTO companion_turn_effect_emotion_deltas (conversation_id, turn_id, actor, kind, warmth, trust, calm, vulnerability, longing, hurt, tension, irritation, affection_intensity, reassurance_need) SELECT conversation_id, ?3, actor, kind, warmth, trust, calm, vulnerability, longing, hurt, tension, irritation, affection_intensity, reassurance_need FROM companion_turn_effect_emotion_deltas WHERE conversation_id = ?1 AND turn_id = ?2", params![conversation_id.to_string(), source_turn_id.to_string(), retry_turn_id.to_string()]).map_err(storage)?;
+    tx.execute("INSERT INTO companion_turn_effect_signal_changes (conversation_id, turn_id, actor, change_kind, ordinal, value) SELECT conversation_id, ?3, actor, change_kind, ordinal, value FROM companion_turn_effect_signal_changes WHERE conversation_id = ?1 AND turn_id = ?2", params![conversation_id.to_string(), source_turn_id.to_string(), retry_turn_id.to_string()]).map_err(storage)?;
+    Ok(())
+}
+
+fn cancel_storage(error: impl std::fmt::Debug) -> lettuce_conversations::ConversationRepositoryError {
+    lettuce_conversations::ConversationRepositoryError::Storage {
+        reason: format!("{error:?}"),
+    }
+}
+
+/// Reverts the conversation's companion state to the aborted turn's pre-turn
+/// checkpoint, so a fully cancelled turn leaves no emotional trace. A no-op when
+/// there is no checkpoint (non-dynamic chat) or no companion state.
+///
+/// KNOWN LIMITATION (shared relationship): this restores the whole snapshot,
+/// including the relationship half, which lives in `companion_relationship_states`
+/// keyed by character+persona and is **shared across every conversation** of that
+/// character. With one active chat at a time this is exact — the send moved the
+/// shared row, the cancel restores it. But if a *second* conversation with the
+/// same character writes the shared relationship between this turn's send and its
+/// cancel, the restore overwrites that concurrent progress, because the revision
+/// CAS is taken within this transaction and always matches. That window needs two
+/// parallel chats of one character, so it does not occur in the single-active-chat
+/// UX. The proper fix (CAS against the send-time relationship revision, falling
+/// back instead of clobbering) belongs to the relationship recompute step; see the
+/// "Known limitation" note in `lettuce-companions`' README.
+pub(crate) fn revert_companion_state_to_pre_turn_in(
+    tx: &Transaction<'_>,
+    conversation_id: ConversationId,
+    turn_id: GenerationTurnId,
+    now: TimestampMillis,
+) -> Result<(), lettuce_conversations::ConversationRepositoryError> {
+    let pre_state_json: Option<Option<String>> = tx
+        .query_row(
+            "SELECT pre_state_json FROM companion_turn_effect_drafts
+             WHERE conversation_id = ?1 AND turn_id = ?2 AND actor = 'user'",
+            params![conversation_id.to_string(), turn_id.to_string()],
+            |row| row.get(0),
+        )
+        .optional()
+        .map_err(cancel_storage)?;
+    let Some(Some(json)) = pre_state_json else {
+        return Ok(());
+    };
+    let pre_state: CompanionRuntimeState = serde_json::from_str(&json).map_err(cancel_storage)?;
+    let owner: Option<(String, Option<String>)> = tx
+        .query_row(
+            "SELECT character_id, persona_id FROM companion_session_states
+             WHERE conversation_id = ?1",
+            params![conversation_id.to_string()],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .optional()
+        .map_err(cancel_storage)?;
+    let Some((character_id, persona_id)) = owner else {
+        return Ok(());
+    };
+    let owner = CompanionStateOwner {
+        conversation_id,
+        character_id: CharacterId::from_str(&character_id).map_err(cancel_storage)?,
+        persona_id: persona_id
+            .map(|id| PersonaId::from_str(&id))
+            .transpose()
+            .map_err(cancel_storage)?,
+    };
+    // No companion state (reset/deleted since send) → nothing to revert.
+    let Some(current) = get_in(tx, owner).map_err(cancel_storage)? else {
+        return Ok(());
+    };
+    replace_in(
+        tx,
+        owner,
+        &CompanionStateReplacement {
+            expected_session_revision: current.session_revision,
+            expected_relationship_revision: current.relationship_revision,
+            state: pre_state,
+            applied_at: now,
+        },
+    )
+    .map_err(cancel_storage)?;
+    Ok(())
+}
+
+/// Reverts the conversation's companion state to the checkpoint stored with a
+/// message's effect draft — the state as it stood before that message's turn.
+/// Used when the message is deleted as the branch tail: the companion effect of
+/// the removed reply (or user turn) is undone by restoring its pre-state. A
+/// no-op when the message has no draft/checkpoint (older or non-companion chats)
+/// or the companion state is gone — then the current state simply stays. Shares
+/// the known shared-relationship limitation of `revert_companion_state_to_pre_turn_in`.
+pub(crate) fn revert_companion_state_to_message_pre_state_in(
+    tx: &Transaction<'_>,
+    conversation_id: ConversationId,
+    message_id: MessageId,
+    now: TimestampMillis,
+) -> Result<(), lettuce_conversations::ConversationRepositoryError> {
+    let pre_state_json: Option<String> = tx
+        .query_row(
+            "SELECT pre_state_json FROM companion_turn_effect_drafts
+             WHERE conversation_id = ?1 AND message_id = ?2 AND pre_state_json IS NOT NULL
+             ORDER BY created_at LIMIT 1",
+            params![conversation_id.to_string(), message_id.to_string()],
+            |row| row.get(0),
+        )
+        .optional()
+        .map_err(cancel_storage)?;
+    let Some(json) = pre_state_json else {
+        return Ok(());
+    };
+    let pre_state: CompanionRuntimeState = serde_json::from_str(&json).map_err(cancel_storage)?;
+    let owner: Option<(String, Option<String>)> = tx
+        .query_row(
+            "SELECT character_id, persona_id FROM companion_session_states
+             WHERE conversation_id = ?1",
+            params![conversation_id.to_string()],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .optional()
+        .map_err(cancel_storage)?;
+    let Some((character_id, persona_id)) = owner else {
+        return Ok(());
+    };
+    let owner = CompanionStateOwner {
+        conversation_id,
+        character_id: CharacterId::from_str(&character_id).map_err(cancel_storage)?,
+        persona_id: persona_id
+            .map(|id| PersonaId::from_str(&id))
+            .transpose()
+            .map_err(cancel_storage)?,
+    };
+    let Some(current) = get_in(tx, owner).map_err(cancel_storage)? else {
+        return Ok(());
+    };
+    replace_in(
+        tx,
+        owner,
+        &CompanionStateReplacement {
+            expected_session_revision: current.session_revision,
+            expected_relationship_revision: current.relationship_revision,
+            state: pre_state,
+            applied_at: now,
+        },
+    )
+    .map_err(cancel_storage)?;
     Ok(())
 }
 
@@ -1685,6 +1980,7 @@ fn load_effect_vector(
     connection: &Connection,
     conversation_id: ConversationId,
     turn_id: GenerationTurnId,
+    actor: &str,
     kind: &str,
 ) -> Result<EmotionVector, CompanionTurnEffectRepositoryError> {
     connection
@@ -1692,8 +1988,8 @@ fn load_effect_vector(
             "SELECT warmth, trust, calm, vulnerability, longing, hurt, tension,
                     irritation, affection_intensity, reassurance_need
              FROM companion_turn_effect_emotion_deltas
-             WHERE conversation_id = ?1 AND turn_id = ?2 AND kind = ?3",
-            params![conversation_id.to_string(), turn_id.to_string(), kind],
+             WHERE conversation_id = ?1 AND turn_id = ?2 AND actor = ?3 AND kind = ?4",
+            params![conversation_id.to_string(), turn_id.to_string(), actor, kind],
             |row| {
                 Ok(EmotionVector {
                     warmth: row.get(0)?,
@@ -1753,7 +2049,7 @@ pub(crate) fn load_effect(
             "SELECT e.id, e.turn_id, e.user_message_id, e.status, e.summary,
                     e.enqueued_at, e.created_at, e.updated_at,
                     d.closeness_delta, d.trust_delta, d.affection_delta,
-                    d.tension_delta, d.stability_delta
+                    d.tension_delta, d.stability_delta, d.actor, d.pre_state_json
              FROM companion_turn_effects e
              JOIN companion_turn_effect_drafts d
                ON d.conversation_id = e.conversation_id AND d.turn_id = e.turn_id
@@ -1778,6 +2074,8 @@ pub(crate) fn load_effect(
                     row.get::<_, f64>(10)?,
                     row.get::<_, f64>(11)?,
                     row.get::<_, f64>(12)?,
+                    row.get::<_, String>(13)?,
+                    row.get::<_, Option<String>>(14)?,
                 ))
             },
         )
@@ -1792,6 +2090,16 @@ pub(crate) fn load_effect(
         .2
         .map(|value| MessageId::from_str(&value).map_err(effect_corrupt))
         .transpose()?;
+    let actor = match row.13.as_str() {
+        "user" => EffectActor::User,
+        "companion" => EffectActor::Companion,
+        _ => {
+            return Err(CompanionTurnEffectRepositoryError::Corrupt {
+                reason: "a stored effect actor is not recognised".to_owned(),
+            });
+        }
+    };
+    let pre_state = decode_pre_state(row.14)?;
     let stored_status = match row.3.as_str() {
         "processing" => CompanionTurnEffectStatus::Processing,
         "ready" => CompanionTurnEffectStatus::Ready,
@@ -1803,13 +2111,13 @@ pub(crate) fn load_effect(
         }
     };
     let signal_sql = "SELECT value FROM companion_turn_effect_signal_changes
-                      WHERE conversation_id = ?1 AND turn_id = ?2 AND change_kind = ?3
+                      WHERE conversation_id = ?1 AND turn_id = ?2 AND actor = ?3 AND change_kind = ?4
                       ORDER BY ordinal";
     let mut signal_statement = connection.prepare(signal_sql).map_err(effect_failure)?;
     let mut load_signals = |kind: &str| -> Result<Vec<String>, CompanionTurnEffectRepositoryError> {
         signal_statement
             .query_map(
-                params![conversation_id.to_string(), turn_id.to_string(), kind],
+                params![conversation_id.to_string(), turn_id.to_string(), actor.as_db_str(), kind],
                 |row| row.get(0),
             )
             .map_err(effect_failure)?
@@ -1857,14 +2165,16 @@ pub(crate) fn load_effect(
                 stability: row.12,
             },
             emotion_delta: CompanionEmotionDelta {
-                felt: load_effect_vector(connection, conversation_id, turn_id, "felt")?,
-                expressed: load_effect_vector(connection, conversation_id, turn_id, "expressed")?,
-                blocked: load_effect_vector(connection, conversation_id, turn_id, "blocked")?,
+                felt: load_effect_vector(connection, conversation_id, turn_id, actor.as_db_str(), "felt")?,
+                expressed: load_effect_vector(connection, conversation_id, turn_id, actor.as_db_str(), "expressed")?,
+                blocked: load_effect_vector(connection, conversation_id, turn_id, actor.as_db_str(), "blocked")?,
             },
             signal_changes: CompanionSignalChanges {
                 added: added_signals,
                 removed: removed_signals,
             },
+            actor,
+            pre_state,
         },
         memory_changes: CompanionMemoryChanges {
             added: parse_memories("added")?,
@@ -1930,6 +2240,42 @@ pub(crate) fn load_effect(
 }
 
 impl CompanionTurnEffectRepository for Database {
+    fn companion_pre_state_for_message(
+        &self,
+        conversation_id: ConversationId,
+        assistant_message_id: MessageId,
+    ) -> Result<
+        Option<(GenerationTurnId, Option<CompanionRuntimeState>)>,
+        CompanionTurnEffectRepositoryError,
+    > {
+        let connection = self.connection().map_err(effect_failure)?;
+        let row: Option<(String, Option<String>)> = connection
+            .query_row(
+                "SELECT t.id,
+                        (SELECT d.pre_state_json FROM companion_turn_effect_drafts d
+                         WHERE d.conversation_id = t.conversation_id AND d.turn_id = t.id
+                           AND d.actor = 'companion' AND d.pre_state_json IS NOT NULL
+                         LIMIT 1)
+                 FROM conversation_turns t
+                 WHERE t.conversation_id = ?1 AND t.target_message_id = ?2
+                 ORDER BY t.created_at, t.id
+                 LIMIT 1",
+                params![
+                    conversation_id.to_string(),
+                    assistant_message_id.to_string()
+                ],
+                |row| Ok((row.get::<_, String>(0)?, row.get::<_, Option<String>>(1)?)),
+            )
+            .optional()
+            .map_err(effect_failure)?;
+        let Some((turn_id, pre_state_json)) = row else {
+            return Ok(None);
+        };
+        let turn_id = GenerationTurnId::from_str(&turn_id).map_err(effect_corrupt)?;
+        let pre_state = decode_pre_state(pre_state_json)?;
+        Ok(Some((turn_id, pre_state)))
+    }
+
     fn active_branch_for_conversation(
         &self,
         conversation_id: ConversationId,

@@ -204,6 +204,8 @@
     "rewindHint_other": "Menghapus {{count}} pesan setelahnya",
     "delete": "Hapus pesan",
     "deleteHint": "Lepas sematan dulu",
+    "editOnlyLast": "Hanya pesan terakhir yang dapat diedit",
+    "deleteOnlyLast": "Hanya pesan terakhir yang dapat dihapus",
     "branch": "Cabangkan dari sini",
     "branchHint": "Membuka obrolan baru dengan cerita hingga sini",
     "branchGroup": "Lanjutkan pribadi",

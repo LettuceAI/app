@@ -208,6 +208,8 @@
     "rewindHint_other": "Elimina los {{count}} mensajes que hay después",
     "delete": "Eliminar mensaje",
     "deleteHint": "Deja de fijarlo primero",
+    "editOnlyLast": "Solo se puede editar el último mensaje",
+    "deleteOnlyLast": "Solo se puede eliminar el último mensaje",
     "branch": "Ramificar desde aquí",
     "branchHint": "Abre un chat nuevo con la historia hasta aquí",
     "branchGroup": "Continuar en individual",

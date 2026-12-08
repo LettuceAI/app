@@ -204,6 +204,8 @@
     "rewindHint_other": "會移除其後的 {{count}} 則訊息",
     "delete": "刪除訊息",
     "deleteHint": "請先取消標記",
+    "editOnlyLast": "只能編輯最後一則訊息",
+    "deleteOnlyLast": "只能刪除最後一則訊息",
     "branch": "從此處分支",
     "branchHint": "開啟包含到此處故事的新對話",
     "branchGroup": "繼續一對一",

@@ -208,6 +208,8 @@
     "rewindHint_other": "Supprime les {{count}} messages qui suivent",
     "delete": "Supprimer le message",
     "deleteHint": "Désépinglez-le d'abord",
+    "editOnlyLast": "Seul le dernier message peut être modifié",
+    "deleteOnlyLast": "Seul le dernier message peut être supprimé",
     "branch": "Créer une branche ici",
     "branchHint": "Ouvre une nouvelle discussion avec l'histoire jusqu'ici",
     "branchGroup": "Continuer en tête-à-tête",

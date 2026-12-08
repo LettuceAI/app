@@ -953,6 +953,10 @@ function ConversationScreen({ conversationId }: { conversationId: string }) {
               conversationId={conversationId}
               message={shownMenu}
               companion={companion}
+              companionTailOnly={
+                companion &&
+                !(!timeline.windowed && shownMenu.id === messages[messages.length - 1]?.id)
+              }
               groupCompanion={groupCompanion}
               onCompanionEffect={() => { setMenuId(null); setEffectMessage(shownMenu); }}
               onAudience={() => { setMenuId(null); setAudienceMessage(shownMenu); }}

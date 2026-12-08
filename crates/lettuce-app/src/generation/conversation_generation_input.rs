@@ -171,14 +171,23 @@ pub(crate) enum ConversationGenerationInputError {
     InvalidTurn,
 }
 
-#[derive(Debug)]
 pub struct PreparedConversationGenerationJobRunner<'a, E: ?Sized, R: ?Sized, I: ?Sized> {
     embedding: &'a E,
     repository: &'a R,
     inference: &'a I,
     inference_runtime: Option<&'a InferenceRuntime>,
     reply_media: Option<&'a dyn crate::ReplyMediaStore>,
+    emotion: Option<&'a dyn crate::CompanionEmotionEngine>,
     live_events: Option<crate::api::events::GenerationLiveEvents>,
+}
+
+impl<E: ?Sized, R: ?Sized, I: ?Sized> std::fmt::Debug
+    for PreparedConversationGenerationJobRunner<'_, E, R, I>
+{
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("PreparedConversationGenerationJobRunner")
+            .finish_non_exhaustive()
+    }
 }
 
 impl<'a, E: ?Sized, R: ?Sized, I: ?Sized> PreparedConversationGenerationJobRunner<'a, E, R, I> {
@@ -189,8 +198,16 @@ impl<'a, E: ?Sized, R: ?Sized, I: ?Sized> PreparedConversationGenerationJobRunne
             inference,
             inference_runtime: None,
             reply_media: None,
+            emotion: None,
             live_events: None,
         }
+    }
+
+    /// The engine that classifies the companion's own reply at finalize time.
+    #[must_use]
+    pub fn with_emotion(mut self, emotion: &'a dyn crate::CompanionEmotionEngine) -> Self {
+        self.emotion = Some(emotion);
+        self
     }
 
     /// Stores the images a model returns with its reply; without it a reply
@@ -246,6 +263,8 @@ where
         + MemoryRetrievalRepository
         + MemorySummaryRepository
         + lettuce_settings::GlobalSettingsStore
+        + lettuce_companions::CompanionConversationFinalizer
+        + lettuce_companions::CompanionTurnEffectRepository
         + lettuce_context::PromptRepository
         + lettuce_characters::GroupRepository
         + lettuce_context::LorebookRepository
@@ -453,6 +472,7 @@ where
         if admission.job.state == lettuce_jobs::JobState::Succeeded {
             let result = ConversationGenerationJobRunner::new(self.repository, self.inference)
                 .with_reply_media(self.reply_media)
+                .with_emotion(self.emotion)
                 .replay_succeeded_attempt(
                     request.conversation_id,
                     request.turn_id,
@@ -484,6 +504,7 @@ where
             if admission.job.state == lettuce_jobs::JobState::Succeeded {
                 let result = ConversationGenerationJobRunner::new(self.repository, self.inference)
                     .with_reply_media(self.reply_media)
+                    .with_emotion(self.emotion)
                     .replay_succeeded_attempt(
                         request.conversation_id,
                         request.turn_id,
@@ -537,7 +558,8 @@ where
         now: TimestampMillis,
     ) -> Result<ConversationGenerationRunResult, ConversationGenerationRunError> {
         let runner = ConversationGenerationJobRunner::new(self.repository, self.inference)
-            .with_reply_media(self.reply_media);
+            .with_reply_media(self.reply_media)
+            .with_emotion(self.emotion);
         if let Some(replay) = runner.replay_terminal(work)? {
             return Ok(replay);
         }

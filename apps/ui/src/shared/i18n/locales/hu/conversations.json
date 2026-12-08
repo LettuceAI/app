@@ -206,6 +206,8 @@
     "rewindHint_other": "Eltávolítja az utána lévő {{count}} üzenetet",
     "delete": "Üzenet törlése",
     "deleteHint": "Előbb oldd fel a rögzítést",
+    "editOnlyLast": "Csak az utolsó üzenet szerkeszthető",
+    "deleteOnlyLast": "Csak az utolsó üzenet törölhető",
     "branch": "Elágazás innen",
     "branchHint": "Új beszélgetést nyit a történettel eddig",
     "branchGroup": "Folytatás egyénileg",

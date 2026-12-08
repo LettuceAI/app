@@ -1634,6 +1634,7 @@ fn legacy_companion_effect(
             .ok()?,
         signal_changes: serde_json::from_value::<CompanionSignalChanges>(json("signal_changes")?)
             .ok()?,
+        ..Default::default()
     };
     seed.validate().ok()?;
     let memory_ids = record

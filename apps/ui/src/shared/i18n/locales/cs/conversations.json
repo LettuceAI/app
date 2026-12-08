@@ -210,6 +210,8 @@
     "rewindHint_other": "Odebere {{count}} zpráv za tím",
     "delete": "Smazat zprávu",
     "deleteHint": "Nejdřív ji odepni",
+    "editOnlyLast": "Upravit lze jen poslední zprávu",
+    "deleteOnlyLast": "Smazat lze jen poslední zprávu",
     "branch": "Vytvořit větev odsud",
     "branchHint": "Otevře nový chat s příběhem až sem",
     "branchGroup": "Pokračovat jedna na jednoho",

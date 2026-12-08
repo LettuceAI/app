@@ -206,6 +206,8 @@
     "rewindHint_other": "Removes the {{count}} messages after it",
     "delete": "Delete message",
     "deleteHint": "Unpin it first",
+    "editOnlyLast": "Only the last message can be edited",
+    "deleteOnlyLast": "Only the last message can be deleted",
     "branch": "Branch from here",
     "branchHint": "Opens a new chat with the story up to here",
     "branchGroup": "Continue one-on-one",

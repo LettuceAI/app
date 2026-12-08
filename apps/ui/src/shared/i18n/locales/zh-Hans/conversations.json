@@ -204,6 +204,8 @@
     "rewindHint_other": "会移除其后的 {{count}} 条消息",
     "delete": "删除消息",
     "deleteHint": "请先取消固定",
+    "editOnlyLast": "只能编辑最后一条消息",
+    "deleteOnlyLast": "只能删除最后一条消息",
     "branch": "从这里分支",
     "branchHint": "与故事一起开启新聊天",
     "branchGroup": "继续一对一",

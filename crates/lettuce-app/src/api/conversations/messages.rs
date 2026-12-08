@@ -306,28 +306,70 @@ pub async fn message_edit(
                 return Err(api_error(ApiErrorCode::NotFound, "the message was deleted"));
             }
             let parts = edited_parts(mapping::shown_parts(&item), text, &keep)?;
-            let edited = ConversationRepository::edit_message(
-                context.backend().database(),
-                &EditMessage {
-                    conversation_id,
-                    message_id,
-                    expected_revision,
-                    operation,
-                    draft: MessageEditDraft {
-                        parts,
-                        visibility: item.message.visibility,
-                        pinned: item.message.pinned,
-                        scene_edited: item.message.role == MessageRole::Scene,
-                    },
+            let command = EditMessage {
+                conversation_id,
+                message_id,
+                expected_revision,
+                operation,
+                draft: MessageEditDraft {
+                    parts,
+                    visibility: item.message.visibility,
+                    pinned: item.message.pinned,
+                    scene_edited: item.message.role == MessageRole::Scene,
                 },
-                context.now(),
-            )
-            .map_err(|error| match error {
+            };
+            let edit_error = |error: ConversationRepositoryError| match error {
                 ConversationRepositoryError::Invalid(ValidationError::TooLarge { .. }) => {
                     invalid_field("text", "the message text is too long")
                 }
                 error => error.into_api_error(),
-            })?;
+            };
+            let database = context.backend().database();
+            // Editing the companion's own tail reply recomputes its effect from the
+            // reply's fixed pre-state. A failure here never blocks the edit.
+            let emotion = context.emotion();
+            let new_text =
+                crate::companion::companion_turn::classification_text(&command.draft.parts);
+            let companion = match crate::companion::companion_turn::recompute_companion_tail(
+                database,
+                Some(emotion.as_ref()),
+                conversation_id,
+                message_id,
+                item.message.role,
+                &new_text,
+                &lettuce_jobs::handle::CancellationToken::new(),
+                context.now(),
+            ) {
+                Ok(prepared) => prepared,
+                Err(error) => {
+                    tracing::warn!(%conversation_id, %message_id, %error, "companion effect skipped on edit");
+                    None
+                }
+            };
+            // The companion recompute commits in the edit's own transaction. If it
+            // loses a race (the shared relationship moved under it), fall back to
+            // committing the plain edit — the user's edit must never be blocked by
+            // the emotion write. The failed transaction rolled back cleanly and did
+            // not record the operation, so the plain retry with the same token is safe.
+            let edited = match companion {
+                Some(prepared) => {
+                    match lettuce_companions::CompanionConversationEditor::edit_message_with_companion(
+                        database,
+                        &command,
+                        prepared,
+                        context.now(),
+                    ) {
+                        Ok(edited) => edited,
+                        Err(error) => {
+                            tracing::warn!(%conversation_id, %message_id, ?error, "companion edit effect skipped; applying the plain edit");
+                            ConversationRepository::edit_message(database, &command, context.now())
+                                .map_err(edit_error)?
+                        }
+                    }
+                }
+                None => ConversationRepository::edit_message(database, &command, context.now())
+                    .map_err(edit_error)?,
+            };
             let revision = committed_revision(&edited.outbox);
             changed(context, edited.value.message, revision)
         })
@@ -653,18 +695,67 @@ pub async fn message_candidate_select(
     )?;
     context
         .blocking(move |context| {
-            let chosen = ConversationRepository::choose_candidate(
-                context.backend().database(),
-                &ChooseCandidate {
-                    conversation_id,
-                    message_id,
-                    candidate_id,
-                    expected_revision,
-                    operation,
-                },
-                context.now(),
-            )
-            .map_err(IntoApiError::into_api_error)?;
+            let database = context.backend().database();
+            let command = ChooseCandidate {
+                conversation_id,
+                message_id,
+                candidate_id,
+                expected_revision,
+                operation,
+            };
+            // Switching the companion's tail reply to another candidate recomputes
+            // its effect from the reply's fixed pre-state, using the chosen
+            // candidate's text. Candidates only exist on assistant replies. A
+            // failure here never blocks the switch.
+            let emotion = context.emotion();
+            // Only recompute when we can read the chosen candidate's text; a fetch
+            // failure means no reliable text, so switch plainly rather than seed an
+            // effect from empty text.
+            let companion = match ConversationReader::get_candidate(database, candidate_id) {
+                Ok(candidate) => {
+                    let new_text =
+                        crate::companion::companion_turn::classification_text(&candidate.parts);
+                    match crate::companion::companion_turn::recompute_companion_tail(
+                        database,
+                        Some(emotion.as_ref()),
+                        conversation_id,
+                        message_id,
+                        MessageRole::Assistant,
+                        &new_text,
+                        &lettuce_jobs::handle::CancellationToken::new(),
+                        context.now(),
+                    ) {
+                        Ok(prepared) => prepared,
+                        Err(error) => {
+                            tracing::warn!(%conversation_id, %message_id, %error, "companion effect skipped on candidate switch");
+                            None
+                        }
+                    }
+                }
+                Err(_) => None,
+            };
+            // Like the edit path: if the companion recompute loses a race in its own
+            // transaction, fall back to the plain switch so the user's choice is never
+            // blocked by the emotion write.
+            let chosen = match companion {
+                Some(prepared) => {
+                    match lettuce_companions::CompanionConversationEditor::choose_candidate_with_companion(
+                        database,
+                        &command,
+                        prepared,
+                        context.now(),
+                    ) {
+                        Ok(chosen) => chosen,
+                        Err(error) => {
+                            tracing::warn!(%conversation_id, %message_id, ?error, "companion switch effect skipped; applying the plain switch");
+                            ConversationRepository::choose_candidate(database, &command, context.now())
+                                .map_err(IntoApiError::into_api_error)?
+                        }
+                    }
+                }
+                None => ConversationRepository::choose_candidate(database, &command, context.now())
+                    .map_err(IntoApiError::into_api_error)?,
+            };
             let revision = committed_revision(&chosen.outbox);
             changed(context, chosen.value, revision)
         })

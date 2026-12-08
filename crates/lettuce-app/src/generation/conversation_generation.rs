@@ -29,7 +29,16 @@ use lettuce_types::{
 };
 use lettuce_usage::{JobInferenceUsageResult, JobUsageLedger, UsageLedger, UsageLedgerError};
 
-use crate::{ConversationInitialInferenceCoordinator, ConversationInitialInferenceError};
+use lettuce_characters::{CharacterRepository, GroupRepository};
+use lettuce_companions::{
+    CompanionConversationFinalizer, CompanionStateRepository, CompanionTurnEffectRepository,
+    PreparedCompanionReply,
+};
+use lettuce_settings::GlobalSettingsStore;
+
+use crate::{
+    CompanionEmotionEngine, ConversationInitialInferenceCoordinator, ConversationInitialInferenceError,
+};
 
 const STAGE_LABEL: &str = "conversation-generation";
 const UNRESOLVABLE_JOB_LEASE: Duration = Duration::from_secs(60);
@@ -538,11 +547,18 @@ fn provider_terminal(error: &PortError) -> ConversationGenerationTerminalFailure
     }
 }
 
-#[derive(Debug)]
 pub struct ConversationGenerationJobRunner<'a, R: ?Sized, I: ?Sized> {
     repository: &'a R,
     inference: &'a I,
     reply_media: Option<&'a dyn super::reply_media::ReplyMediaStore>,
+    emotion: Option<&'a dyn CompanionEmotionEngine>,
+}
+
+impl<R: ?Sized, I: ?Sized> std::fmt::Debug for ConversationGenerationJobRunner<'_, R, I> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ConversationGenerationJobRunner")
+            .finish_non_exhaustive()
+    }
 }
 
 impl<'a, R: ?Sized, I: ?Sized> ConversationGenerationJobRunner<'a, R, I> {
@@ -552,6 +568,7 @@ impl<'a, R: ?Sized, I: ?Sized> ConversationGenerationJobRunner<'a, R, I> {
             repository,
             inference,
             reply_media: None,
+            emotion: None,
         }
     }
 
@@ -564,6 +581,18 @@ impl<'a, R: ?Sized, I: ?Sized> ConversationGenerationJobRunner<'a, R, I> {
         self.reply_media = reply_media;
         self
     }
+
+    /// The engine that classifies the companion's own reply so its effect is
+    /// committed with the reply. Without it a reply commits with no companion
+    /// effect (the plain finalize path).
+    #[must_use]
+    pub const fn with_emotion(
+        mut self,
+        emotion: Option<&'a dyn CompanionEmotionEngine>,
+    ) -> Self {
+        self.emotion = emotion;
+        self
+    }
 }
 
 impl<
@@ -572,6 +601,12 @@ impl<
         + ProviderReplayArtifactPort
         + JobUsageLedger
         + UsagePort
+        + CompanionConversationFinalizer
+        + CompanionStateRepository
+        + CompanionTurnEffectRepository
+        + CharacterRepository
+        + GroupRepository
+        + GlobalSettingsStore
         + ?Sized,
     I: InferencePort + ?Sized,
 > ConversationGenerationJobRunner<'_, R, I>
@@ -897,12 +932,38 @@ impl<
                         })?,
                 };
                 let attempt = attempt_of(&turn, work.attempt_id)?;
+                let reply_text =
+                    crate::companion::companion_turn::classification_text(&candidate.parts);
+                let cancellation = work.handle.cancellation_token();
+                // A regenerate (swipe) replies to an existing message; its effect is
+                // recomputed from the exchange's pre-state instead of stacking.
+                let existing_message_id = match turn.target {
+                    GenerationTarget::ExistingCandidate { message_id, .. } => Some(message_id),
+                    GenerationTarget::NewAssistant { .. } => None,
+                };
+                let companion_reply = match crate::companion::companion_turn::prepare_companion_reply(
+                    self.repository,
+                    self.emotion,
+                    &aggregate.conversation,
+                    conversation_id,
+                    existing_message_id,
+                    &reply_text,
+                    &cancellation,
+                    now,
+                ) {
+                    Ok(prepared) => prepared,
+                    Err(error) => {
+                        tracing::warn!(%conversation_id, %error, "companion reply effect skipped");
+                        None
+                    }
+                };
                 let finalized = self
                     .finalize(
                         &attempt,
                         &input.profile,
                         candidate,
                         usage,
+                        companion_reply,
                         FinalizationContext {
                             conversation_id,
                             expected_conversation_revision: aggregate.conversation.revision,
@@ -954,6 +1015,7 @@ impl<
         profile: &ResolvedInferenceProfile,
         candidate: lettuce_conversations::InferenceCandidate,
         usage: UsageCounters,
+        companion_reply: Option<PreparedCompanionReply>,
         context: FinalizationContext,
         evidence: GenerationUsageEvidence,
     ) -> Result<GenerationFinalizationResult, ConversationGenerationRunError> {
@@ -1003,25 +1065,52 @@ impl<
         )
         .await
         .map_err(|error| ConversationGenerationRunError::Usage { error, evidence })?;
-        Ok(
-            ConversationManager::new(self.repository).finalize_generation_ref(
+        let draft = FinalizationDraft {
+            parts: candidate.parts,
+            ordinal: candidate.ordinal,
+            model: context.model,
+            replay: candidate.provider_replay,
+            outcome: GenerationCheckpointEvent::Completed,
+            scene_follow_up: context.scene_follow_up,
+        };
+        // The companion reply commits with its own effect in one transaction. If
+        // that transaction loses a race (the shared relationship moved under it),
+        // fall back to committing the reply alone rather than failing the whole
+        // generation — a generated reply is never lost to an emotion write.
+        if let Some(prepared) = companion_reply {
+            match self.repository.finalize_companion_generation(
                 attempt.turn_id,
                 attempt.id,
                 context.expected_conversation_revision,
                 context.expected_turn_revision,
                 &context.operation,
-                FinalizationDraft {
-                    parts: candidate.parts,
-                    ordinal: candidate.ordinal,
-                    model: context.model,
-                    replay: candidate.provider_replay,
-                    outcome: GenerationCheckpointEvent::Completed,
-                    scene_follow_up: context.scene_follow_up,
-                },
+                draft.clone(),
+                usage_event_id,
+                prepared,
+                context.finalized_at,
+            ) {
+                Ok(result) => return Ok(result),
+                Err(error) => {
+                    tracing::warn!(
+                        conversation_id = %context.conversation_id,
+                        error = ?error,
+                        "committing the reply without its companion effect after a finalize conflict",
+                    );
+                }
+            }
+        }
+        ConversationManager::new(self.repository)
+            .finalize_generation_ref(
+                attempt.turn_id,
+                attempt.id,
+                context.expected_conversation_revision,
+                context.expected_turn_revision,
+                &context.operation,
+                draft,
                 usage_event_id,
                 context.finalized_at,
-            )?,
-        )
+            )
+            .map_err(ConversationGenerationRunError::from)
     }
 
     fn dispatch_evidence(

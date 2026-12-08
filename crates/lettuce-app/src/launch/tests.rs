@@ -15,7 +15,8 @@ use lettuce_companions::{
     CompanionConsolidationRunRepository, CompanionConversationSender, CompanionGrowthRunRepository,
     CompanionScheduledNoteRepository, CompanionSoulWriterRunRepository, CompanionStateOwner,
     CompanionStateReplacement, CompanionStateRepository, CompanionTurnEffectRepository,
-    CompanionTurnEffectStatus, CompanionTurnInput, EmotionClassification, EmotionLabelScore,
+    CompanionTurnEffectStatus, CompanionTurnInput, EffectActor, EmotionClassification,
+    EmotionLabelScore,
     GroupCompanionEffectReason, GroupCompanionRepository, GroupScheduledNoteRepository,
     PreparedCompanionSend, SoulRepository, apply_turn,
 };
@@ -1527,6 +1528,18 @@ async fn companion_effect_appears_once_with_the_finalized_assistant_message() {
     .expect("processing effect");
     assert_eq!(effect.status, CompanionTurnEffectStatus::Processing);
     assert_eq!(effect.user_message_id, Some(user_message_id));
+    // The seed carries the user actor and a checkpoint of the state as it stood
+    // before this turn's apply_turn, read back through the draft columns.
+    assert_eq!(effect.seed.actor, EffectActor::User);
+    let pre_state = effect
+        .seed
+        .pre_state
+        .as_ref()
+        .expect("the draft stores the pre-turn checkpoint");
+    assert_eq!(
+        pre_state.relationship_state.interaction_count, 0,
+        "the checkpoint predates the turn that incremented interaction_count"
+    );
     assert_eq!(
         CompanionTurnEffectRepository::list_processing(&database, 512)
             .expect("list processing effects")
@@ -3792,6 +3805,1295 @@ impl CompanionEmotionEngine for ScenarioEmotionEngine {
     }
 }
 
+#[tokio::test]
+async fn a_finalized_companion_reply_commits_its_own_effect_and_advances_the_state() {
+    use lettuce_companions::CompanionConversationFinalizer;
+    let database = database_with_builtins();
+    let model_id = seed_model(&database, ProviderProtocol::Ollama, "companion-reply-effect");
+    set_application_default_model(&database, model_id);
+    let character_id = seed_character(&database, Vec::new(), Vec::new(), Vec::new(), |defaults| {
+        defaults.interaction_mode = InteractionMode::Companion;
+        defaults.memory_policy = MemoryPolicy::Dynamic;
+        defaults.companion_soul = Some(lettuce_companions::CompanionSoulConfig::default());
+    });
+    let launched = ConversationLaunchPlanner::new(&database)
+        .launch_direct(&request(character_id, "companion-reply-launch"), NOW)
+        .expect("launch companion");
+    // The user sends a warm message: the user effect is drafted and the state
+    // advances once, the pre-companion checkpoint.
+    let user_emotion = ScenarioEmotionEngine::new(Ok(Some(EmotionClassification {
+        labels: vec![EmotionLabelScore {
+            label: "love".into(),
+            score: 1.0,
+            threshold: 0.0,
+        }],
+        confidence: 1.0,
+    })));
+    let sent = CompanionTurnCoordinator::new(&database, Some(&user_emotion))
+        .begin_send(
+            &direct_send_command(
+                &launched.value.conversation,
+                "companion-reply-send",
+                "I missed you.",
+            ),
+            TimestampMillis::new(NOW.get() + 1),
+            &CancellationToken::new(),
+        )
+        .expect("send companion message");
+    let turn_id = sent.value.turn.id;
+    let attempt_id = sent.value.attempt.id;
+    let mut turn = sent.value.turn;
+    let operation = |value: &str| OperationToken {
+        key: key(value),
+        request_digest: ContentHash::parse("ef".repeat(32)).expect("digest"),
+    };
+    for (sequence, status) in [
+        GenerationTurnStatus::Preparing,
+        GenerationTurnStatus::ContextPrepared,
+        GenerationTurnStatus::Running,
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        turn = database
+            .append_event(
+                turn_id,
+                turn.revision,
+                &operation(&format!("companion-reply-stage-{sequence}")),
+                GenerationCheckpointEnvelope {
+                    turn_id,
+                    attempt_id,
+                    job_id: None,
+                    correlation_id: None,
+                    sequence: u64::try_from(sequence + 1).expect("sequence"),
+                    event: GenerationCheckpointEvent::Stage { status },
+                },
+                TimestampMillis::new(NOW.get() + 2 + i64::try_from(sequence).expect("time")),
+            )
+            .expect("advance companion turn")
+            .value;
+    }
+    let conversation = ConversationReader::get(&database, launched.value.conversation.id)
+        .expect("current conversation")
+        .conversation;
+    let ConversationKind::Direct(details) = &conversation.kind else {
+        panic!("expected direct conversation");
+    };
+    let model = match &details.model {
+        SnapshotSelection::Inherited(model) | SnapshotSelection::Explicit(model) => model.clone(),
+        SnapshotSelection::Disabled => panic!("expected resolved model"),
+    };
+    // The companion's own reply goes through the same engine and apply_turn maths
+    // as the user's message, starting from the post-user state.
+    let owner = crate::companion::companion_clock::companion_state_owner(&conversation)
+        .expect("companion owner");
+    let post_user = CompanionStateRepository::get(&database, owner)
+        .expect("state")
+        .expect("companion state");
+    let reply_emotion = ScenarioEmotionEngine::new(Ok(Some(EmotionClassification {
+        labels: vec![EmotionLabelScore {
+            label: "love".into(),
+            score: 1.0,
+            threshold: 0.0,
+        }],
+        confidence: 1.0,
+    })));
+    let transition = crate::companion::companion_turn::companion_turn_transition(
+        Some(&reply_emotion),
+        "I missed you too.",
+        &CancellationToken::new(),
+        conversation.id,
+        &post_user.state,
+        &lettuce_companions::CompanionSoulConfig::default(),
+        TimestampMillis::new(NOW.get() + 6),
+    )
+    .expect("companion transition");
+    let mut effect_seed =
+        lettuce_companions::CompanionTurnEffectSeed::from_transition(&transition);
+    effect_seed.actor = EffectActor::Companion;
+    let expected_state = transition.current.clone();
+    let prepared = lettuce_companions::PreparedCompanionReply::new(
+        owner,
+        lettuce_companions::CompanionStateReplacement {
+            expected_session_revision: post_user.session_revision,
+            expected_relationship_revision: post_user.relationship_revision,
+            state: transition.current,
+            applied_at: TimestampMillis::new(NOW.get() + 10),
+        },
+        effect_seed,
+    )
+    .expect("prepared companion reply");
+    let finalization_draft = FinalizationDraft {
+        parts: vec![MessagePart::Text {
+            text: "I missed you too.".into(),
+        }],
+        ordinal: 0,
+        model,
+        replay: None,
+        outcome: GenerationCheckpointEvent::Completed,
+        scene_follow_up: None,
+    };
+    let finalized = database
+        .finalize_companion_generation(
+            turn_id,
+            attempt_id,
+            conversation.revision,
+            turn.revision,
+            &operation("companion-reply-finalize"),
+            finalization_draft,
+            UsageEventId::new(),
+            prepared,
+            TimestampMillis::new(NOW.get() + 10),
+        )
+        .expect("finalize companion reply");
+    // The user-side effect head is unchanged (actor User), and the companion's
+    // own reply advanced the state a second time, committed with the reply.
+    let effect = CompanionTurnEffectRepository::get_for_message(
+        &database,
+        conversation.id,
+        finalized.value.assistant_message.id,
+    )
+    .expect("load effect")
+    .expect("processing effect");
+    assert_eq!(effect.seed.actor, EffectActor::User);
+    let settled = CompanionStateRepository::get(&database, owner)
+        .expect("state")
+        .expect("companion state");
+    assert_eq!(
+        settled.state, expected_state,
+        "the companion reply advances the state through the same apply_turn maths"
+    );
+    assert_ne!(
+        settled.state, post_user.state,
+        "the companion reply changed the state beyond the user turn"
+    );
+}
+
+#[tokio::test]
+async fn editing_the_companion_tail_recomputes_its_effect_from_the_pre_state() {
+    use lettuce_companions::{CompanionConversationEditor, CompanionConversationFinalizer};
+    let database = database_with_builtins();
+    let model_id = seed_model(&database, ProviderProtocol::Ollama, "companion-edit-effect");
+    set_application_default_model(&database, model_id);
+    let character_id = seed_character(&database, Vec::new(), Vec::new(), Vec::new(), |defaults| {
+        defaults.interaction_mode = InteractionMode::Companion;
+        defaults.memory_policy = MemoryPolicy::Dynamic;
+        defaults.companion_soul = Some(lettuce_companions::CompanionSoulConfig::default());
+    });
+    let launched = ConversationLaunchPlanner::new(&database)
+        .launch_direct(&request(character_id, "companion-edit-launch"), NOW)
+        .expect("launch companion");
+    let love = || {
+        ScenarioEmotionEngine::new(Ok(Some(EmotionClassification {
+            labels: vec![EmotionLabelScore {
+                label: "love".into(),
+                score: 1.0,
+                threshold: 0.0,
+            }],
+            confidence: 1.0,
+        })))
+    };
+    let sent = CompanionTurnCoordinator::new(&database, Some(&love()))
+        .begin_send(
+            &direct_send_command(&launched.value.conversation, "companion-edit-send", "I missed you."),
+            TimestampMillis::new(NOW.get() + 1),
+            &CancellationToken::new(),
+        )
+        .expect("send companion message");
+    let turn_id = sent.value.turn.id;
+    let attempt_id = sent.value.attempt.id;
+    let mut turn = sent.value.turn;
+    let operation = |value: &str| OperationToken {
+        key: key(value),
+        request_digest: ContentHash::parse("ef".repeat(32)).expect("digest"),
+    };
+    for (sequence, status) in [
+        GenerationTurnStatus::Preparing,
+        GenerationTurnStatus::ContextPrepared,
+        GenerationTurnStatus::Running,
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        turn = database
+            .append_event(
+                turn_id,
+                turn.revision,
+                &operation(&format!("companion-edit-stage-{sequence}")),
+                GenerationCheckpointEnvelope {
+                    turn_id,
+                    attempt_id,
+                    job_id: None,
+                    correlation_id: None,
+                    sequence: u64::try_from(sequence + 1).expect("sequence"),
+                    event: GenerationCheckpointEvent::Stage { status },
+                },
+                TimestampMillis::new(NOW.get() + 2 + i64::try_from(sequence).expect("time")),
+            )
+            .expect("advance companion turn")
+            .value;
+    }
+    let conversation = ConversationReader::get(&database, launched.value.conversation.id)
+        .expect("conversation")
+        .conversation;
+    let ConversationKind::Direct(details) = &conversation.kind else {
+        panic!("expected direct conversation");
+    };
+    let model = match &details.model {
+        SnapshotSelection::Inherited(model) | SnapshotSelection::Explicit(model) => model.clone(),
+        SnapshotSelection::Disabled => panic!("expected resolved model"),
+    };
+    let owner = crate::companion::companion_clock::companion_state_owner(&conversation)
+        .expect("companion owner");
+    let post_user = CompanionStateRepository::get(&database, owner)
+        .expect("state")
+        .expect("companion state");
+    let reply_transition = crate::companion::companion_turn::companion_turn_transition(
+        Some(&love()),
+        "I missed you too.",
+        &CancellationToken::new(),
+        conversation.id,
+        &post_user.state,
+        &lettuce_companions::CompanionSoulConfig::default(),
+        TimestampMillis::new(NOW.get() + 6),
+    )
+    .expect("reply transition");
+    let mut reply_seed =
+        lettuce_companions::CompanionTurnEffectSeed::from_transition(&reply_transition);
+    reply_seed.actor = EffectActor::Companion;
+    let reply_prepared = lettuce_companions::PreparedCompanionReply::new(
+        owner,
+        lettuce_companions::CompanionStateReplacement {
+            expected_session_revision: post_user.session_revision,
+            expected_relationship_revision: post_user.relationship_revision,
+            state: reply_transition.current.clone(),
+            applied_at: TimestampMillis::new(NOW.get() + 10),
+        },
+        reply_seed,
+    )
+    .expect("reply prepared");
+    let finalized = database
+        .finalize_companion_generation(
+            turn_id,
+            attempt_id,
+            conversation.revision,
+            turn.revision,
+            &operation("companion-edit-finalize"),
+            FinalizationDraft {
+                parts: vec![MessagePart::Text {
+                    text: "I missed you too.".into(),
+                }],
+                ordinal: 0,
+                model: model.clone(),
+                replay: None,
+                outcome: GenerationCheckpointEvent::Completed,
+                scene_follow_up: None,
+            },
+            UsageEventId::new(),
+            reply_prepared,
+            TimestampMillis::new(NOW.get() + 10),
+        )
+        .expect("finalize companion reply");
+    let assistant_message_id = finalized.value.assistant_message.id;
+    // The post-reply state (S2) and the fixed pre-state (S1) the companion draft keeps.
+    let post_reply = CompanionStateRepository::get(&database, owner)
+        .expect("state")
+        .expect("companion state");
+    let (_turn, pre_state) = lettuce_companions::CompanionTurnEffectRepository::companion_pre_state_for_message(
+        &database,
+        conversation.id,
+        assistant_message_id,
+    )
+    .expect("pre-state lookup")
+    .expect("the message has a generating turn");
+    let pre_state = pre_state.expect("companion draft has a checkpoint");
+    assert_eq!(
+        pre_state, post_user.state,
+        "the companion draft's pre-state is the post-user checkpoint"
+    );
+    // Edit the companion tail reply to an angry line and recompute.
+    let after_reply = ConversationReader::get(&database, conversation.id)
+        .expect("conversation")
+        .conversation;
+    let anger = ScenarioEmotionEngine::new(Ok(Some(EmotionClassification {
+        labels: vec![EmotionLabelScore {
+            label: "anger".into(),
+            score: 1.0,
+            threshold: 0.0,
+        }],
+        confidence: 1.0,
+    })));
+    let new_text = "Leave me alone.";
+    let command = lettuce_conversations::EditMessage {
+        conversation_id: conversation.id,
+        message_id: assistant_message_id,
+        expected_revision: after_reply.revision,
+        operation: operation("companion-edit-apply"),
+        draft: lettuce_conversations::MessageEditDraft {
+            parts: vec![MessagePart::Text {
+                text: new_text.into(),
+            }],
+            visibility: lettuce_conversations::MessageVisibility::Visible,
+            pinned: false,
+            scene_edited: false,
+        },
+    };
+    let prepared = crate::companion::companion_turn::recompute_companion_tail(
+        &database,
+        Some(&anger),
+        conversation.id,
+        assistant_message_id,
+        lettuce_conversations::MessageRole::Assistant,
+        new_text,
+        &CancellationToken::new(),
+        TimestampMillis::new(NOW.get() + 20),
+    )
+    .expect("recompute")
+    .expect("companion tail edit recomputes");
+    database
+        .edit_message_with_companion(&command, prepared, TimestampMillis::new(NOW.get() + 20))
+        .expect("edit with companion");
+    let edited = CompanionStateRepository::get(&database, owner)
+        .expect("state")
+        .expect("companion state");
+    // Recomputed from S1 with the angry text — not stacked on the love reply.
+    let expected = crate::companion::companion_turn::companion_turn_transition(
+        Some(&ScenarioEmotionEngine::new(Ok(Some(EmotionClassification {
+            labels: vec![EmotionLabelScore {
+                label: "anger".into(),
+                score: 1.0,
+                threshold: 0.0,
+            }],
+            confidence: 1.0,
+        })))),
+        new_text,
+        &CancellationToken::new(),
+        conversation.id,
+        &pre_state,
+        &lettuce_companions::CompanionSoulConfig::default(),
+        TimestampMillis::new(NOW.get() + 20),
+    )
+    .expect("expected transition")
+    .current;
+    assert_eq!(
+        edited.state, expected,
+        "the edit recomputes the companion effect from the pre-state"
+    );
+    assert_ne!(
+        edited.state, post_reply.state,
+        "the angry edit moved the state away from the love reply"
+    );
+    assert_eq!(
+        edited.state.relationship_state.interaction_count,
+        post_reply.state.relationship_state.interaction_count,
+        "the edit recomputes from S1 (one application), it does not stack on the prior reply"
+    );
+}
+
+#[tokio::test]
+async fn regenerating_a_companion_reply_recomputes_from_the_pre_state_not_the_live_state() {
+    use lettuce_companions::CompanionConversationFinalizer;
+    let database = database_with_builtins();
+    let model_id = seed_model(&database, ProviderProtocol::Ollama, "companion-swipe-effect");
+    set_application_default_model(&database, model_id);
+    let character_id = seed_character(&database, Vec::new(), Vec::new(), Vec::new(), |defaults| {
+        defaults.interaction_mode = InteractionMode::Companion;
+        defaults.memory_policy = MemoryPolicy::Dynamic;
+        defaults.companion_soul = Some(lettuce_companions::CompanionSoulConfig::default());
+    });
+    let launched = ConversationLaunchPlanner::new(&database)
+        .launch_direct(&request(character_id, "companion-swipe-launch"), NOW)
+        .expect("launch companion");
+    let love = || {
+        ScenarioEmotionEngine::new(Ok(Some(EmotionClassification {
+            labels: vec![EmotionLabelScore {
+                label: "love".into(),
+                score: 1.0,
+                threshold: 0.0,
+            }],
+            confidence: 1.0,
+        })))
+    };
+    let sent = CompanionTurnCoordinator::new(&database, Some(&love()))
+        .begin_send(
+            &direct_send_command(&launched.value.conversation, "companion-swipe-send", "I missed you."),
+            TimestampMillis::new(NOW.get() + 1),
+            &CancellationToken::new(),
+        )
+        .expect("send companion message");
+    let turn_id = sent.value.turn.id;
+    let attempt_id = sent.value.attempt.id;
+    let mut turn = sent.value.turn;
+    let operation = |value: &str| OperationToken {
+        key: key(value),
+        request_digest: ContentHash::parse("ef".repeat(32)).expect("digest"),
+    };
+    for (sequence, status) in [
+        GenerationTurnStatus::Preparing,
+        GenerationTurnStatus::ContextPrepared,
+        GenerationTurnStatus::Running,
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        turn = database
+            .append_event(
+                turn_id,
+                turn.revision,
+                &operation(&format!("companion-swipe-stage-{sequence}")),
+                GenerationCheckpointEnvelope {
+                    turn_id,
+                    attempt_id,
+                    job_id: None,
+                    correlation_id: None,
+                    sequence: u64::try_from(sequence + 1).expect("sequence"),
+                    event: GenerationCheckpointEvent::Stage { status },
+                },
+                TimestampMillis::new(NOW.get() + 2 + i64::try_from(sequence).expect("time")),
+            )
+            .expect("advance companion turn")
+            .value;
+    }
+    let conversation = ConversationReader::get(&database, launched.value.conversation.id)
+        .expect("conversation")
+        .conversation;
+    let ConversationKind::Direct(details) = &conversation.kind else {
+        panic!("expected direct conversation");
+    };
+    let model = match &details.model {
+        SnapshotSelection::Inherited(model) | SnapshotSelection::Explicit(model) => model.clone(),
+        SnapshotSelection::Disabled => panic!("expected resolved model"),
+    };
+    let owner = crate::companion::companion_clock::companion_state_owner(&conversation)
+        .expect("companion owner");
+    let post_user = CompanionStateRepository::get(&database, owner)
+        .expect("state")
+        .expect("companion state");
+    let reply_transition = crate::companion::companion_turn::companion_turn_transition(
+        Some(&love()),
+        "I missed you too.",
+        &CancellationToken::new(),
+        conversation.id,
+        &post_user.state,
+        &lettuce_companions::CompanionSoulConfig::default(),
+        TimestampMillis::new(NOW.get() + 6),
+    )
+    .expect("reply transition");
+    let mut reply_seed =
+        lettuce_companions::CompanionTurnEffectSeed::from_transition(&reply_transition);
+    reply_seed.actor = EffectActor::Companion;
+    let reply_prepared = lettuce_companions::PreparedCompanionReply::new(
+        owner,
+        lettuce_companions::CompanionStateReplacement {
+            expected_session_revision: post_user.session_revision,
+            expected_relationship_revision: post_user.relationship_revision,
+            state: reply_transition.current.clone(),
+            applied_at: TimestampMillis::new(NOW.get() + 10),
+        },
+        reply_seed,
+    )
+    .expect("reply prepared");
+    let finalized = database
+        .finalize_companion_generation(
+            turn_id,
+            attempt_id,
+            conversation.revision,
+            turn.revision,
+            &operation("companion-swipe-finalize"),
+            FinalizationDraft {
+                parts: vec![MessagePart::Text {
+                    text: "I missed you too.".into(),
+                }],
+                ordinal: 0,
+                model: model.clone(),
+                replay: None,
+                outcome: GenerationCheckpointEvent::Completed,
+                scene_follow_up: None,
+            },
+            UsageEventId::new(),
+            reply_prepared,
+            TimestampMillis::new(NOW.get() + 10),
+        )
+        .expect("finalize companion reply");
+    let assistant_message_id = finalized.value.assistant_message.id;
+    let post_reply = CompanionStateRepository::get(&database, owner)
+        .expect("state")
+        .expect("companion state");
+    let after_reply = ConversationReader::get(&database, conversation.id)
+        .expect("conversation")
+        .conversation;
+    // A swipe/regenerate of the same message: prepare the companion reply with the
+    // existing message id and an angry text. It must base on the pre-state S1.
+    let anger = ScenarioEmotionEngine::new(Ok(Some(EmotionClassification {
+        labels: vec![EmotionLabelScore {
+            label: "anger".into(),
+            score: 1.0,
+            threshold: 0.0,
+        }],
+        confidence: 1.0,
+    })));
+    let prepared = crate::companion::companion_turn::prepare_companion_reply(
+        &database,
+        Some(&anger),
+        &after_reply,
+        conversation.id,
+        Some(assistant_message_id),
+        "Leave me alone.",
+        &CancellationToken::new(),
+        TimestampMillis::new(NOW.get() + 20),
+    )
+    .expect("prepare swipe")
+    .expect("companion swipe recomputes");
+    let (_owner, replacement, _seed) = prepared.into_parts();
+    let expected = crate::companion::companion_turn::companion_turn_transition(
+        Some(&ScenarioEmotionEngine::new(Ok(Some(EmotionClassification {
+            labels: vec![EmotionLabelScore {
+                label: "anger".into(),
+                score: 1.0,
+                threshold: 0.0,
+            }],
+            confidence: 1.0,
+        })))),
+        "Leave me alone.",
+        &CancellationToken::new(),
+        conversation.id,
+        &post_user.state,
+        &lettuce_companions::CompanionSoulConfig::default(),
+        TimestampMillis::new(NOW.get() + 20),
+    )
+    .expect("expected transition")
+    .current;
+    assert_eq!(
+        replacement.state, expected,
+        "the swipe recomputes from the post-user pre-state, not the live state"
+    );
+    assert_ne!(
+        replacement.state, post_reply.state,
+        "the angry swipe differs from the love reply it replaces"
+    );
+    assert_eq!(
+        replacement.state.relationship_state.interaction_count,
+        post_reply.state.relationship_state.interaction_count,
+        "the swipe starts from S1 (one application), it does not stack on the prior reply"
+    );
+}
+
+#[tokio::test]
+async fn switching_a_companion_candidate_recomputes_its_effect_from_the_pre_state() {
+    use lettuce_companions::{CompanionConversationEditor, CompanionConversationFinalizer};
+    let database = database_with_builtins();
+    let model_id = seed_model(&database, ProviderProtocol::Ollama, "companion-choose-effect");
+    set_application_default_model(&database, model_id);
+    let character_id = seed_character(&database, Vec::new(), Vec::new(), Vec::new(), |defaults| {
+        defaults.interaction_mode = InteractionMode::Companion;
+        defaults.memory_policy = MemoryPolicy::Dynamic;
+        defaults.companion_soul = Some(lettuce_companions::CompanionSoulConfig::default());
+    });
+    let launched = ConversationLaunchPlanner::new(&database)
+        .launch_direct(&request(character_id, "companion-choose-launch"), NOW)
+        .expect("launch companion");
+    let love = || {
+        ScenarioEmotionEngine::new(Ok(Some(EmotionClassification {
+            labels: vec![EmotionLabelScore {
+                label: "love".into(),
+                score: 1.0,
+                threshold: 0.0,
+            }],
+            confidence: 1.0,
+        })))
+    };
+    let sent = CompanionTurnCoordinator::new(&database, Some(&love()))
+        .begin_send(
+            &direct_send_command(&launched.value.conversation, "companion-choose-send", "I missed you."),
+            TimestampMillis::new(NOW.get() + 1),
+            &CancellationToken::new(),
+        )
+        .expect("send companion message");
+    let turn_id = sent.value.turn.id;
+    let attempt_id = sent.value.attempt.id;
+    let mut turn = sent.value.turn;
+    let operation = |value: &str| OperationToken {
+        key: key(value),
+        request_digest: ContentHash::parse("ef".repeat(32)).expect("digest"),
+    };
+    for (sequence, status) in [
+        GenerationTurnStatus::Preparing,
+        GenerationTurnStatus::ContextPrepared,
+        GenerationTurnStatus::Running,
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        turn = database
+            .append_event(
+                turn_id,
+                turn.revision,
+                &operation(&format!("companion-choose-stage-{sequence}")),
+                GenerationCheckpointEnvelope {
+                    turn_id,
+                    attempt_id,
+                    job_id: None,
+                    correlation_id: None,
+                    sequence: u64::try_from(sequence + 1).expect("sequence"),
+                    event: GenerationCheckpointEvent::Stage { status },
+                },
+                TimestampMillis::new(NOW.get() + 2 + i64::try_from(sequence).expect("time")),
+            )
+            .expect("advance companion turn")
+            .value;
+    }
+    let conversation = ConversationReader::get(&database, launched.value.conversation.id)
+        .expect("conversation")
+        .conversation;
+    let ConversationKind::Direct(details) = &conversation.kind else {
+        panic!("expected direct conversation");
+    };
+    let model = match &details.model {
+        SnapshotSelection::Inherited(model) | SnapshotSelection::Explicit(model) => model.clone(),
+        SnapshotSelection::Disabled => panic!("expected resolved model"),
+    };
+    let owner = crate::companion::companion_clock::companion_state_owner(&conversation)
+        .expect("companion owner");
+    let post_user = CompanionStateRepository::get(&database, owner)
+        .expect("state")
+        .expect("companion state");
+    let reply_transition = crate::companion::companion_turn::companion_turn_transition(
+        Some(&love()),
+        "I missed you too.",
+        &CancellationToken::new(),
+        conversation.id,
+        &post_user.state,
+        &lettuce_companions::CompanionSoulConfig::default(),
+        TimestampMillis::new(NOW.get() + 6),
+    )
+    .expect("reply transition");
+    let mut reply_seed =
+        lettuce_companions::CompanionTurnEffectSeed::from_transition(&reply_transition);
+    reply_seed.actor = EffectActor::Companion;
+    let reply_prepared = lettuce_companions::PreparedCompanionReply::new(
+        owner,
+        lettuce_companions::CompanionStateReplacement {
+            expected_session_revision: post_user.session_revision,
+            expected_relationship_revision: post_user.relationship_revision,
+            state: reply_transition.current.clone(),
+            applied_at: TimestampMillis::new(NOW.get() + 10),
+        },
+        reply_seed,
+    )
+    .expect("reply prepared");
+    let finalized = database
+        .finalize_companion_generation(
+            turn_id,
+            attempt_id,
+            conversation.revision,
+            turn.revision,
+            &operation("companion-choose-finalize"),
+            FinalizationDraft {
+                parts: vec![MessagePart::Text {
+                    text: "I missed you too.".into(),
+                }],
+                ordinal: 0,
+                model: model.clone(),
+                replay: None,
+                outcome: GenerationCheckpointEvent::Completed,
+                scene_follow_up: None,
+            },
+            UsageEventId::new(),
+            reply_prepared,
+            TimestampMillis::new(NOW.get() + 10),
+        )
+        .expect("finalize companion reply");
+    let assistant_message_id = finalized.value.assistant_message.id;
+    let candidate_id = finalized.value.candidate.id;
+    let post_reply = CompanionStateRepository::get(&database, owner)
+        .expect("state")
+        .expect("companion state");
+    let after_reply = ConversationReader::get(&database, conversation.id)
+        .expect("conversation")
+        .conversation;
+    // Switch the candidate (here back to the finalized one) with an angry recompute;
+    // the effect must come from the pre-state S1, not the live post-reply state.
+    let anger = ScenarioEmotionEngine::new(Ok(Some(EmotionClassification {
+        labels: vec![EmotionLabelScore {
+            label: "anger".into(),
+            score: 1.0,
+            threshold: 0.0,
+        }],
+        confidence: 1.0,
+    })));
+    let new_text = "Leave me alone.";
+    let command = lettuce_conversations::ChooseCandidate {
+        conversation_id: conversation.id,
+        message_id: assistant_message_id,
+        candidate_id,
+        expected_revision: after_reply.revision,
+        operation: operation("companion-choose-apply"),
+    };
+    let prepared = crate::companion::companion_turn::recompute_companion_tail(
+        &database,
+        Some(&anger),
+        conversation.id,
+        assistant_message_id,
+        lettuce_conversations::MessageRole::Assistant,
+        new_text,
+        &CancellationToken::new(),
+        TimestampMillis::new(NOW.get() + 20),
+    )
+    .expect("recompute")
+    .expect("companion candidate switch recomputes");
+    database
+        .choose_candidate_with_companion(&command, prepared, TimestampMillis::new(NOW.get() + 20))
+        .expect("choose with companion");
+    let switched = CompanionStateRepository::get(&database, owner)
+        .expect("state")
+        .expect("companion state");
+    let expected = crate::companion::companion_turn::companion_turn_transition(
+        Some(&ScenarioEmotionEngine::new(Ok(Some(EmotionClassification {
+            labels: vec![EmotionLabelScore {
+                label: "anger".into(),
+                score: 1.0,
+                threshold: 0.0,
+            }],
+            confidence: 1.0,
+        })))),
+        new_text,
+        &CancellationToken::new(),
+        conversation.id,
+        &post_user.state,
+        &lettuce_companions::CompanionSoulConfig::default(),
+        TimestampMillis::new(NOW.get() + 20),
+    )
+    .expect("expected transition")
+    .current;
+    assert_eq!(
+        switched.state, expected,
+        "the candidate switch recomputes the companion effect from the pre-state"
+    );
+    assert_eq!(
+        switched.state.relationship_state.interaction_count,
+        post_reply.state.relationship_state.interaction_count,
+        "the switch recomputes from S1 (one application), it does not stack"
+    );
+}
+
+#[tokio::test]
+async fn deleting_the_companion_tail_reverts_to_its_pre_state() {
+    use lettuce_companions::CompanionConversationFinalizer;
+    let database = database_with_builtins();
+    let model_id = seed_model(&database, ProviderProtocol::Ollama, "companion-delete-effect");
+    set_application_default_model(&database, model_id);
+    let character_id = seed_character(&database, Vec::new(), Vec::new(), Vec::new(), |defaults| {
+        defaults.interaction_mode = InteractionMode::Companion;
+        defaults.memory_policy = MemoryPolicy::Dynamic;
+        defaults.companion_soul = Some(lettuce_companions::CompanionSoulConfig::default());
+    });
+    let launched = ConversationLaunchPlanner::new(&database)
+        .launch_direct(&request(character_id, "companion-delete-launch"), NOW)
+        .expect("launch companion");
+    let love = || {
+        ScenarioEmotionEngine::new(Ok(Some(EmotionClassification {
+            labels: vec![EmotionLabelScore {
+                label: "love".into(),
+                score: 1.0,
+                threshold: 0.0,
+            }],
+            confidence: 1.0,
+        })))
+    };
+    let sent = CompanionTurnCoordinator::new(&database, Some(&love()))
+        .begin_send(
+            &direct_send_command(&launched.value.conversation, "companion-delete-send", "I missed you."),
+            TimestampMillis::new(NOW.get() + 1),
+            &CancellationToken::new(),
+        )
+        .expect("send companion message");
+    let turn_id = sent.value.turn.id;
+    let attempt_id = sent.value.attempt.id;
+    let mut turn = sent.value.turn;
+    let operation = |value: &str| OperationToken {
+        key: key(value),
+        request_digest: ContentHash::parse("ef".repeat(32)).expect("digest"),
+    };
+    for (sequence, status) in [
+        GenerationTurnStatus::Preparing,
+        GenerationTurnStatus::ContextPrepared,
+        GenerationTurnStatus::Running,
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        turn = database
+            .append_event(
+                turn_id,
+                turn.revision,
+                &operation(&format!("companion-delete-stage-{sequence}")),
+                GenerationCheckpointEnvelope {
+                    turn_id,
+                    attempt_id,
+                    job_id: None,
+                    correlation_id: None,
+                    sequence: u64::try_from(sequence + 1).expect("sequence"),
+                    event: GenerationCheckpointEvent::Stage { status },
+                },
+                TimestampMillis::new(NOW.get() + 2 + i64::try_from(sequence).expect("time")),
+            )
+            .expect("advance companion turn")
+            .value;
+    }
+    let conversation = ConversationReader::get(&database, launched.value.conversation.id)
+        .expect("conversation")
+        .conversation;
+    let ConversationKind::Direct(details) = &conversation.kind else {
+        panic!("expected direct conversation");
+    };
+    let model = match &details.model {
+        SnapshotSelection::Inherited(model) | SnapshotSelection::Explicit(model) => model.clone(),
+        SnapshotSelection::Disabled => panic!("expected resolved model"),
+    };
+    let owner = crate::companion::companion_clock::companion_state_owner(&conversation)
+        .expect("companion owner");
+    let post_user = CompanionStateRepository::get(&database, owner)
+        .expect("state")
+        .expect("companion state");
+    let reply_transition = crate::companion::companion_turn::companion_turn_transition(
+        Some(&love()),
+        "I missed you too.",
+        &CancellationToken::new(),
+        conversation.id,
+        &post_user.state,
+        &lettuce_companions::CompanionSoulConfig::default(),
+        TimestampMillis::new(NOW.get() + 6),
+    )
+    .expect("reply transition");
+    let mut reply_seed =
+        lettuce_companions::CompanionTurnEffectSeed::from_transition(&reply_transition);
+    reply_seed.actor = EffectActor::Companion;
+    let reply_prepared = lettuce_companions::PreparedCompanionReply::new(
+        owner,
+        lettuce_companions::CompanionStateReplacement {
+            expected_session_revision: post_user.session_revision,
+            expected_relationship_revision: post_user.relationship_revision,
+            state: reply_transition.current.clone(),
+            applied_at: TimestampMillis::new(NOW.get() + 10),
+        },
+        reply_seed,
+    )
+    .expect("reply prepared");
+    let finalized = database
+        .finalize_companion_generation(
+            turn_id,
+            attempt_id,
+            conversation.revision,
+            turn.revision,
+            &operation("companion-delete-finalize"),
+            FinalizationDraft {
+                parts: vec![MessagePart::Text {
+                    text: "I missed you too.".into(),
+                }],
+                ordinal: 0,
+                model: model.clone(),
+                replay: None,
+                outcome: GenerationCheckpointEvent::Completed,
+                scene_follow_up: None,
+            },
+            UsageEventId::new(),
+            reply_prepared,
+            TimestampMillis::new(NOW.get() + 10),
+        )
+        .expect("finalize companion reply");
+    let assistant_message_id = finalized.value.assistant_message.id;
+    let post_reply = CompanionStateRepository::get(&database, owner)
+        .expect("state")
+        .expect("companion state");
+    assert_ne!(
+        post_reply.state, post_user.state,
+        "the reply advanced the state away from the post-user checkpoint"
+    );
+    // Delete the companion tail reply → the companion state reverts to its
+    // pre-state (the post-user checkpoint S1).
+    let after_reply = ConversationReader::get(&database, conversation.id)
+        .expect("conversation")
+        .conversation;
+    ConversationRepository::delete_message(
+        &database,
+        &lettuce_conversations::TombstoneMessage {
+            conversation_id: conversation.id,
+            message_id: assistant_message_id,
+            expected_revision: after_reply.revision,
+            operation: operation("companion-delete-apply"),
+            descendants: lettuce_conversations::DescendantPolicy::Preserve,
+        },
+        TimestampMillis::new(NOW.get() + 20),
+    )
+    .expect("delete companion tail");
+    let reverted = CompanionStateRepository::get(&database, owner)
+        .expect("state")
+        .expect("companion state");
+    assert_eq!(
+        reverted.state, post_user.state,
+        "deleting the companion tail reverts to the reply's pre-state (post-user)"
+    );
+}
+
+#[tokio::test]
+async fn editing_a_companion_tail_without_a_checkpoint_tracks_from_the_current_state() {
+    // Simulates an existing/pre-patch chat: a companion reply committed via the
+    // plain finalize (no companion draft, no pre-state). Editing that tail must
+    // not skip silently — it bases on the current state and writes a first
+    // checkpoint so the message starts tracking.
+    use lettuce_companions::{CompanionConversationEditor, CompanionTurnEffectRepository};
+    let database = database_with_builtins();
+    let model_id = seed_model(&database, ProviderProtocol::Ollama, "companion-nocp-effect");
+    set_application_default_model(&database, model_id);
+    let character_id = seed_character(&database, Vec::new(), Vec::new(), Vec::new(), |defaults| {
+        defaults.interaction_mode = InteractionMode::Companion;
+        defaults.memory_policy = MemoryPolicy::Dynamic;
+        defaults.companion_soul = Some(lettuce_companions::CompanionSoulConfig::default());
+    });
+    let launched = ConversationLaunchPlanner::new(&database)
+        .launch_direct(&request(character_id, "companion-nocp-launch"), NOW)
+        .expect("launch companion");
+    let love = ScenarioEmotionEngine::new(Ok(Some(EmotionClassification {
+        labels: vec![EmotionLabelScore {
+            label: "love".into(),
+            score: 1.0,
+            threshold: 0.0,
+        }],
+        confidence: 1.0,
+    })));
+    let sent = CompanionTurnCoordinator::new(&database, Some(&love))
+        .begin_send(
+            &direct_send_command(&launched.value.conversation, "companion-nocp-send", "I missed you."),
+            TimestampMillis::new(NOW.get() + 1),
+            &CancellationToken::new(),
+        )
+        .expect("send companion message");
+    let turn_id = sent.value.turn.id;
+    let attempt_id = sent.value.attempt.id;
+    let mut turn = sent.value.turn;
+    let operation = |value: &str| OperationToken {
+        key: key(value),
+        request_digest: ContentHash::parse("ef".repeat(32)).expect("digest"),
+    };
+    for (sequence, status) in [
+        GenerationTurnStatus::Preparing,
+        GenerationTurnStatus::ContextPrepared,
+        GenerationTurnStatus::Running,
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        turn = database
+            .append_event(
+                turn_id,
+                turn.revision,
+                &operation(&format!("companion-nocp-stage-{sequence}")),
+                GenerationCheckpointEnvelope {
+                    turn_id,
+                    attempt_id,
+                    job_id: None,
+                    correlation_id: None,
+                    sequence: u64::try_from(sequence + 1).expect("sequence"),
+                    event: GenerationCheckpointEvent::Stage { status },
+                },
+                TimestampMillis::new(NOW.get() + 2 + i64::try_from(sequence).expect("time")),
+            )
+            .expect("advance companion turn")
+            .value;
+    }
+    let conversation = ConversationReader::get(&database, launched.value.conversation.id)
+        .expect("conversation")
+        .conversation;
+    let ConversationKind::Direct(details) = &conversation.kind else {
+        panic!("expected direct conversation");
+    };
+    let model = match &details.model {
+        SnapshotSelection::Inherited(model) | SnapshotSelection::Explicit(model) => model.clone(),
+        SnapshotSelection::Disabled => panic!("expected resolved model"),
+    };
+    let owner = crate::companion::companion_clock::companion_state_owner(&conversation)
+        .expect("companion owner");
+    // PLAIN finalize → assistant message with NO companion draft (pre-patch style).
+    let finalized = database
+        .finalize_generation(
+            turn_id,
+            attempt_id,
+            conversation.revision,
+            turn.revision,
+            &operation("companion-nocp-finalize"),
+            FinalizationDraft {
+                parts: vec![MessagePart::Text {
+                    text: "I missed you too.".into(),
+                }],
+                ordinal: 0,
+                model,
+                replay: None,
+                outcome: GenerationCheckpointEvent::Completed,
+                scene_follow_up: None,
+            },
+            UsageEventId::new(),
+            TimestampMillis::new(NOW.get() + 10),
+        )
+        .expect("plain finalize");
+    let assistant_message_id = finalized.value.assistant_message.id;
+    let current = CompanionStateRepository::get(&database, owner)
+        .expect("state")
+        .expect("companion state");
+    // No companion checkpoint exists for the message yet.
+    let (_turn, pre_state) = CompanionTurnEffectRepository::companion_pre_state_for_message(
+        &database,
+        conversation.id,
+        assistant_message_id,
+    )
+    .expect("lookup")
+    .expect("the message has a generating turn");
+    assert!(pre_state.is_none(), "a plain-finalized reply has no companion checkpoint");
+    // Edit the tail: with no checkpoint it bases on the current state and tracks.
+    let after = ConversationReader::get(&database, conversation.id)
+        .expect("conversation")
+        .conversation;
+    let anger = ScenarioEmotionEngine::new(Ok(Some(EmotionClassification {
+        labels: vec![EmotionLabelScore {
+            label: "anger".into(),
+            score: 1.0,
+            threshold: 0.0,
+        }],
+        confidence: 1.0,
+    })));
+    let new_text = "Leave me alone.";
+    let command = lettuce_conversations::EditMessage {
+        conversation_id: conversation.id,
+        message_id: assistant_message_id,
+        expected_revision: after.revision,
+        operation: operation("companion-nocp-edit"),
+        draft: lettuce_conversations::MessageEditDraft {
+            parts: vec![MessagePart::Text {
+                text: new_text.into(),
+            }],
+            visibility: lettuce_conversations::MessageVisibility::Visible,
+            pinned: false,
+            scene_edited: false,
+        },
+    };
+    let prepared = crate::companion::companion_turn::recompute_companion_tail(
+        &database,
+        Some(&anger),
+        conversation.id,
+        assistant_message_id,
+        lettuce_conversations::MessageRole::Assistant,
+        new_text,
+        &CancellationToken::new(),
+        TimestampMillis::new(NOW.get() + 20),
+    )
+    .expect("recompute")
+    .expect("tracks from current state when there is no checkpoint");
+    database
+        .edit_message_with_companion(&command, prepared, TimestampMillis::new(NOW.get() + 20))
+        .expect("edit with companion");
+    let tracked = CompanionStateRepository::get(&database, owner)
+        .expect("state")
+        .expect("companion state");
+    let expected = crate::companion::companion_turn::companion_turn_transition(
+        Some(&ScenarioEmotionEngine::new(Ok(Some(EmotionClassification {
+            labels: vec![EmotionLabelScore {
+                label: "anger".into(),
+                score: 1.0,
+                threshold: 0.0,
+            }],
+            confidence: 1.0,
+        })))),
+        new_text,
+        &CancellationToken::new(),
+        conversation.id,
+        &current.state,
+        &lettuce_companions::CompanionSoulConfig::default(),
+        TimestampMillis::new(NOW.get() + 20),
+    )
+    .expect("expected transition")
+    .current;
+    assert_eq!(
+        tracked.state, expected,
+        "with no checkpoint the edit tracks from the current state"
+    );
+    // A first checkpoint now exists for the message.
+    let (_turn, pre_state_after) = CompanionTurnEffectRepository::companion_pre_state_for_message(
+        &database,
+        conversation.id,
+        assistant_message_id,
+    )
+    .expect("lookup")
+    .expect("the message has a generating turn");
+    assert_eq!(
+        pre_state_after.expect("a first checkpoint was written"),
+        current.state,
+        "the first checkpoint is the state the edit based on"
+    );
+}
+
+#[tokio::test]
+async fn rewinding_past_the_companion_reply_reverts_the_state_to_the_anchor() {
+    use lettuce_companions::CompanionConversationFinalizer;
+    let database = database_with_builtins();
+    let model_id = seed_model(&database, ProviderProtocol::Ollama, "companion-rewind-effect");
+    set_application_default_model(&database, model_id);
+    let character_id = seed_character(&database, Vec::new(), Vec::new(), Vec::new(), |defaults| {
+        defaults.interaction_mode = InteractionMode::Companion;
+        defaults.memory_policy = MemoryPolicy::Dynamic;
+        defaults.companion_soul = Some(lettuce_companions::CompanionSoulConfig::default());
+    });
+    let launched = ConversationLaunchPlanner::new(&database)
+        .launch_direct(&request(character_id, "companion-rewind-launch"), NOW)
+        .expect("launch companion");
+    let love = || {
+        ScenarioEmotionEngine::new(Ok(Some(EmotionClassification {
+            labels: vec![EmotionLabelScore {
+                label: "love".into(),
+                score: 1.0,
+                threshold: 0.0,
+            }],
+            confidence: 1.0,
+        })))
+    };
+    let sent = CompanionTurnCoordinator::new(&database, Some(&love()))
+        .begin_send(
+            &direct_send_command(&launched.value.conversation, "companion-rewind-send", "I missed you."),
+            TimestampMillis::new(NOW.get() + 1),
+            &CancellationToken::new(),
+        )
+        .expect("send companion message");
+    let turn_id = sent.value.turn.id;
+    let attempt_id = sent.value.attempt.id;
+    let user_message_id = match sent.value.turn.input {
+        GenerationInput::UserMessage { message_id } => message_id,
+        _ => panic!("expected user input"),
+    };
+    let mut turn = sent.value.turn;
+    let operation = |value: &str| OperationToken {
+        key: key(value),
+        request_digest: ContentHash::parse("ef".repeat(32)).expect("digest"),
+    };
+    for (sequence, status) in [
+        GenerationTurnStatus::Preparing,
+        GenerationTurnStatus::ContextPrepared,
+        GenerationTurnStatus::Running,
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        turn = database
+            .append_event(
+                turn_id,
+                turn.revision,
+                &operation(&format!("companion-rewind-stage-{sequence}")),
+                GenerationCheckpointEnvelope {
+                    turn_id,
+                    attempt_id,
+                    job_id: None,
+                    correlation_id: None,
+                    sequence: u64::try_from(sequence + 1).expect("sequence"),
+                    event: GenerationCheckpointEvent::Stage { status },
+                },
+                TimestampMillis::new(NOW.get() + 2 + i64::try_from(sequence).expect("time")),
+            )
+            .expect("advance companion turn")
+            .value;
+    }
+    let conversation = ConversationReader::get(&database, launched.value.conversation.id)
+        .expect("conversation")
+        .conversation;
+    let ConversationKind::Direct(details) = &conversation.kind else {
+        panic!("expected direct conversation");
+    };
+    let model = match &details.model {
+        SnapshotSelection::Inherited(model) | SnapshotSelection::Explicit(model) => model.clone(),
+        SnapshotSelection::Disabled => panic!("expected resolved model"),
+    };
+    let owner = crate::companion::companion_clock::companion_state_owner(&conversation)
+        .expect("companion owner");
+    let post_user = CompanionStateRepository::get(&database, owner)
+        .expect("state")
+        .expect("companion state");
+    let reply_transition = crate::companion::companion_turn::companion_turn_transition(
+        Some(&love()),
+        "I missed you too.",
+        &CancellationToken::new(),
+        conversation.id,
+        &post_user.state,
+        &lettuce_companions::CompanionSoulConfig::default(),
+        TimestampMillis::new(NOW.get() + 6),
+    )
+    .expect("reply transition");
+    let mut reply_seed =
+        lettuce_companions::CompanionTurnEffectSeed::from_transition(&reply_transition);
+    reply_seed.actor = EffectActor::Companion;
+    let reply_prepared = lettuce_companions::PreparedCompanionReply::new(
+        owner,
+        lettuce_companions::CompanionStateReplacement {
+            expected_session_revision: post_user.session_revision,
+            expected_relationship_revision: post_user.relationship_revision,
+            state: reply_transition.current.clone(),
+            applied_at: TimestampMillis::new(NOW.get() + 10),
+        },
+        reply_seed,
+    )
+    .expect("reply prepared");
+    database
+        .finalize_companion_generation(
+            turn_id,
+            attempt_id,
+            conversation.revision,
+            turn.revision,
+            &operation("companion-rewind-finalize"),
+            FinalizationDraft {
+                parts: vec![MessagePart::Text {
+                    text: "I missed you too.".into(),
+                }],
+                ordinal: 0,
+                model,
+                replay: None,
+                outcome: GenerationCheckpointEvent::Completed,
+                scene_follow_up: None,
+            },
+            UsageEventId::new(),
+            reply_prepared,
+            TimestampMillis::new(NOW.get() + 10),
+        )
+        .expect("finalize companion reply");
+    let post_reply = CompanionStateRepository::get(&database, owner)
+        .expect("state")
+        .expect("companion state");
+    assert_ne!(post_reply.state, post_user.state, "the reply advanced the state");
+    // Rewind past the companion reply (anchor = the user message): the reply is
+    // removed and the companion state returns to how it stood right after the user
+    // message (the reply's pre-state).
+    let current = ConversationReader::get(&database, conversation.id)
+        .expect("conversation")
+        .conversation;
+    let jobs = crate::companion::companion_memory_job::memory_job_test_store::MemoryJobs::new();
+    crate::DynamicMemoryDeleteAfterCoordinator::new(&database, &jobs)
+        .delete_after(
+            &crate::DeleteAfterMessages {
+                conversation_id: conversation.id,
+                after_message_id: user_message_id,
+                expected_revision: current.revision,
+                operation: OperationToken {
+                    key: key("companion-rewind-delete-after"),
+                    request_digest: ContentHash::parse("fa".repeat(32)).expect("digest"),
+                },
+                summary_message_interval: 20,
+            },
+            TimestampMillis::new(NOW.get() + 20),
+        )
+        .expect("rewind past the reply");
+    let reverted = CompanionStateRepository::get(&database, owner)
+        .expect("state")
+        .expect("companion state");
+    assert_eq!(
+        reverted.state, post_user.state,
+        "rewinding past the reply returns the companion state to the post-user anchor"
+    );
+}
+
 #[test]
 fn companion_turn_coordinator_classifies_once_and_replays_without_state_drift() {
     let database = database_with_builtins();
@@ -3858,6 +5160,140 @@ fn companion_turn_coordinator_classifies_once_and_replays_without_state_drift() 
     .expect("companion state");
     assert_eq!(state.state.active_signals, ["emotion:love"]);
     assert_eq!(state.state.relationship_state.interaction_count, 1);
+}
+
+#[tokio::test]
+async fn companion_cancellation_reverts_the_state_and_a_later_edit_leaves_it() {
+    use lettuce_conversations::{
+        CancelGeneration, EditMessage, MessageEditDraft, MessageVisibility, SettleCancellation,
+    };
+    let database = database_with_builtins();
+    let model_id = seed_model(&database, ProviderProtocol::Ollama, "companion-edit");
+    set_application_default_model(&database, model_id);
+    let character_id = seed_character(&database, Vec::new(), Vec::new(), Vec::new(), |defaults| {
+        defaults.interaction_mode = InteractionMode::Companion;
+        defaults.memory_policy = MemoryPolicy::Dynamic;
+        defaults.companion_soul = Some(lettuce_companions::CompanionSoulConfig::default());
+    });
+    let launched = ConversationLaunchPlanner::new(&database)
+        .launch_direct(&request(character_id, "companion-edit-launch"), NOW)
+        .expect("launch companion");
+    let owner = CompanionStateOwner {
+        conversation_id: launched.value.conversation.id,
+        character_id,
+        persona_id: None,
+    };
+
+    // Send a warm message; no finalize, so the user message stays the tail.
+    let love = ScenarioEmotionEngine::new(Ok(Some(EmotionClassification {
+        labels: vec![EmotionLabelScore {
+            label: "love".into(),
+            score: 1.0,
+            threshold: 0.0,
+        }],
+        confidence: 1.0,
+    })));
+    let sent = CompanionTurnCoordinator::new(&database, Some(&love))
+        .begin_send(
+            &direct_send_command(&launched.value.conversation, "edit-send", "I love you."),
+            TimestampMillis::new(NOW.get() + 1),
+            &CancellationToken::new(),
+        )
+        .expect("send");
+    let user_message_id = match &sent.value.turn.input {
+        GenerationInput::UserMessage { message_id } => *message_id,
+        _ => panic!("expected user input"),
+    };
+    let sent_state = CompanionStateRepository::get(&database, owner)
+        .expect("state")
+        .expect("companion state");
+    assert_eq!(sent_state.state.active_signals, ["emotion:love"]);
+    assert_eq!(sent_state.state.relationship_state.interaction_count, 1);
+
+    // Fully abort the turn (no committed reply). Option B reverts the companion
+    // state to the pre-turn checkpoint, leaving no emotional trace.
+    let digest = || ContentHash::parse("cd".repeat(32)).expect("digest");
+    let requested = ConversationRepository::request_cancellation(
+        &database,
+        &CancelGeneration {
+            conversation_id: owner.conversation_id,
+            turn_id: sent.value.turn.id,
+            attempt_id: sent.value.attempt.id,
+            expected_revision: ConversationReader::get(&database, owner.conversation_id)
+                .expect("conversation")
+                .conversation
+                .revision,
+            expected_turn_revision: Revision::INITIAL,
+            operation: OperationToken {
+                key: key("cancel-req"),
+                request_digest: digest(),
+            },
+        },
+        TimestampMillis::new(NOW.get() + 2),
+    )
+    .expect("request cancellation");
+    ConversationRepository::settle_cancellation(
+        &database,
+        &SettleCancellation {
+            conversation_id: owner.conversation_id,
+            turn_id: sent.value.turn.id,
+            attempt_id: sent.value.attempt.id,
+            expected_revision: ConversationReader::get(&database, owner.conversation_id)
+                .expect("conversation")
+                .conversation
+                .revision,
+            expected_turn_revision: requested.value.revision,
+            operation: OperationToken {
+                key: key("cancel-settle"),
+                request_digest: digest(),
+            },
+            usage_event_id: UsageEventId::new(),
+        },
+        TimestampMillis::new(NOW.get() + 3),
+    )
+    .expect("settle cancellation");
+
+    // Option B: the cancellation reverts the companion state so the aborted
+    // turn leaves no trace — back to an empty, zero-interaction state.
+    let reverted = CompanionStateRepository::get(&database, owner)
+        .expect("state")
+        .expect("companion state");
+    assert!(reverted.state.active_signals.is_empty());
+    assert_eq!(reverted.state.relationship_state.interaction_count, 0);
+    assert_ne!(reverted.state.active_signals, sent_state.state.active_signals);
+
+    // A plain edit of the still-tail user message leaves the reverted state.
+    let revision = ConversationReader::get(&database, owner.conversation_id)
+        .expect("conversation")
+        .conversation
+        .revision;
+    ConversationRepository::edit_message(
+        &database,
+        &EditMessage {
+            conversation_id: owner.conversation_id,
+            message_id: user_message_id,
+            expected_revision: revision,
+            operation: OperationToken {
+                key: key("edit-op"),
+                request_digest: ContentHash::parse("ab".repeat(32)).expect("digest"),
+            },
+            draft: MessageEditDraft {
+                parts: vec![MessagePart::Text {
+                    text: "I hate this.".into(),
+                }],
+                visibility: MessageVisibility::Visible,
+                pinned: false,
+                scene_edited: false,
+            },
+        },
+        TimestampMillis::new(NOW.get() + 500),
+    )
+    .expect("edit");
+
+    let edited_state = CompanionStateRepository::get(&database, owner)
+        .expect("state")
+        .expect("companion state");
+    assert_eq!(edited_state.state, reverted.state);
 }
 
 /// The user message is stamped with the companion clock's effective now and

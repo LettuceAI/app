@@ -2717,6 +2717,205 @@ fn save_scene_follow_up(
     Ok(())
 }
 
+pub(crate) fn choose_candidate_with_hook<F>(
+    database: &Database,
+    command: &ChooseCandidate,
+    now: TimestampMillis,
+    hook: F,
+) -> Result<ChooseCandidateResult, ConversationRepositoryError>
+where
+    F: FnOnce(&Transaction<'_>, MessageId) -> Result<(), ConversationRepositoryError>,
+{
+    lettuce_conversations::ConversationMutation::Choose(command.clone())
+        .validate()
+        .map_err(ConversationRepositoryError::Invalid)?;
+    kernel::run_mutation(
+        database,
+        command.conversation_id,
+        OperationKind::ChooseCandidate,
+        &command.operation,
+        now,
+        |transaction, context| {
+            let conversation = kernel::cas_conversation(
+                transaction,
+                context.conversation_id,
+                command.expected_revision,
+            )?;
+            kernel::require_writable(&conversation)?;
+            let author: Option<String> = transaction
+                .query_row(
+                    "SELECT author_participant_id FROM conversation_message_candidates WHERE conversation_id = ?1 AND id = ?2 AND message_id = ?3",
+                    params![
+                        context.conversation_id.to_string(),
+                        command.candidate_id.to_string(),
+                        command.message_id.to_string(),
+                    ],
+                    |row| row.get(0),
+                )
+                .optional()
+                .map_err(slice::db)?;
+            let author = author.ok_or(ConversationRepositoryError::NotFound)?;
+            require_no_live_turn_for_message(
+                transaction,
+                context.conversation_id,
+                command.message_id,
+            )?;
+            let state =
+                message_state(transaction, context.conversation_id, command.message_id)?;
+            if state.visibility == "tombstoned" {
+                return Err(ConversationRepositoryError::Conflict);
+            }
+            let edit = latest_edit_of(
+                transaction,
+                context.conversation_id,
+                command.message_id,
+                command.candidate_id,
+            )?;
+            let chosen = edit.map_or(MediaOwner::Candidate(command.candidate_id), |id| {
+                MediaOwner::Revision(id)
+            });
+            let retired = state.render_owner().filter(|owner| *owner != chosen);
+            let (revision_id, candidate_id) = match chosen {
+                MediaOwner::Revision(id) => (Some(id.to_string()), None),
+                MediaOwner::Candidate(id) => (None, Some(id.to_string())),
+            };
+            let changed = transaction
+                .execute(
+                    "UPDATE conversation_messages SET active_candidate_id = ?3, active_revision_id = ?6, author_participant_id = ?4, revision = revision + 1, updated_at = ?5 WHERE conversation_id = ?1 AND id = ?2",
+                    params![
+                        context.conversation_id.to_string(),
+                        command.message_id.to_string(),
+                        candidate_id,
+                        author,
+                        context.now.get(),
+                        revision_id,
+                    ],
+                )
+                .map_err(kernel::map_constraint)?;
+            if changed == 0 {
+                return Err(ConversationRepositoryError::NotFound);
+            }
+            hook(transaction, command.message_id)?;
+            let mut owned_deltas = Vec::new();
+            if let Some(retired) = retired {
+                set_owner_media_state(
+                    transaction,
+                    context.conversation_id,
+                    retired,
+                    "historical",
+                )?;
+                let assets = owner_assets(transaction, context.conversation_id, retired)?;
+                owned_deltas.push((
+                    retired,
+                    owner_deltas(&assets, retired, AssetReferenceState::Historical),
+                ));
+            }
+            set_owner_media_state(transaction, context.conversation_id, chosen, "active")?;
+            let assets = owner_assets(transaction, context.conversation_id, chosen)?;
+            owned_deltas.insert(
+                0,
+                (
+                    chosen,
+                    owner_deltas(&assets, chosen, AssetReferenceState::Active),
+                ),
+            );
+            let revision =
+                kernel::bump_conversation(transaction, context.conversation_id, context.now)?;
+            let mut events = vec![kernel::StagedEvent {
+                conversation_revision: revision,
+                at: context.now,
+                event: ConversationOutboxEvent::CandidateChosen {
+                    conversation_id: context.conversation_id,
+                    message_id: command.message_id,
+                    candidate_id: command.candidate_id,
+                    at: context.now,
+                },
+            }];
+            for (owner, changes) in owned_deltas {
+                if changes.is_empty() {
+                    continue;
+                }
+                events.push(kernel::StagedEvent {
+                    conversation_revision: revision,
+                    at: context.now,
+                    event: owner_event(context.conversation_id, owner, changes, context.now),
+                });
+            }
+            Ok(kernel::Staged {
+                value: load_message(transaction, context.conversation_id, command.message_id)?,
+                result: OperationResultRef::Message(command.message_id),
+                events,
+            })
+        },
+        |transaction, operation| {
+            replayed_message(operation, command.message_id)?;
+            let recorded = recorded_events(transaction, command.conversation_id, operation)?
+                .into_iter()
+                .any(|event| {
+                    matches!(
+                        event,
+                        ConversationOutboxEvent::CandidateChosen { candidate_id, .. }
+                            if candidate_id == command.candidate_id
+                    )
+                });
+            if !recorded {
+                return Err(ConversationRepositoryError::Conflict);
+            }
+            load_message(transaction, command.conversation_id, command.message_id)
+        },
+    )
+}
+
+pub(crate) fn edit_message_with_hook<F>(
+    database: &Database,
+    command: &EditMessage,
+    now: TimestampMillis,
+    hook: F,
+) -> Result<EditMessageResult, ConversationRepositoryError>
+where
+    F: FnOnce(&Transaction<'_>, MessageId) -> Result<(), ConversationRepositoryError>,
+{
+    lettuce_conversations::ConversationMutation::Edit(command.clone())
+        .validate()
+        .map_err(ConversationRepositoryError::Invalid)?;
+    kernel::run_mutation(
+        database,
+        command.conversation_id,
+        OperationKind::Edit,
+        &command.operation,
+        now,
+        |transaction, context| {
+            let conversation = kernel::cas_conversation(
+                transaction,
+                context.conversation_id,
+                command.expected_revision,
+            )?;
+            kernel::require_writable(&conversation)?;
+            let written = write_edit(transaction, context, command)?;
+            hook(transaction, command.message_id)?;
+            let revision =
+                kernel::bump_conversation(transaction, context.conversation_id, context.now)?;
+            let events = edit_events(context, revision, command.message_id, &written);
+            Ok(kernel::Staged {
+                value: edit_result(
+                    transaction,
+                    context.conversation_id,
+                    command.message_id,
+                    written.revision_id,
+                    written
+                        .owned_deltas
+                        .into_iter()
+                        .flat_map(|(_, changes)| changes)
+                        .collect(),
+                )?,
+                result: OperationResultRef::Message(command.message_id),
+                events,
+            })
+        },
+        |transaction, operation| replayed_edit(transaction, command, operation),
+    )
+}
+
 pub(crate) fn begin_send_with_hook<F>(
     database: &Database,
     command: &SendConversation,
@@ -3371,6 +3570,20 @@ fn delete_message_with(
         |transaction, context| {
             let active_branch_id =
                 conversation_value(transaction, context.conversation_id)?.active_branch_id;
+            // Deleting the active branch's tail reverts the companion state to that
+            // message's pre-turn checkpoint (its effect is undone). Deleting any
+            // earlier message leaves the companion state untouched. No-op outside
+            // companion chats or when no checkpoint exists.
+            if branch_head(transaction, context.conversation_id, active_branch_id)?
+                == Some(command.message_id)
+            {
+                crate::conversation::state_adapter::revert_companion_state_to_message_pre_state_in(
+                    transaction,
+                    context.conversation_id,
+                    command.message_id,
+                    context.now,
+                )?;
+            }
             let shared = conversation_query::any_on_other_branches(
                 transaction,
                 context.conversation_id,
@@ -4243,328 +4456,16 @@ impl ConversationRepository for Database {
         usage_event_id: UsageEventId,
         now: TimestampMillis,
     ) -> Result<GenerationFinalizationResult, ConversationRepositoryError> {
-        validate_finalization_draft(&draft)?;
-        let conversation_id = self.conversation_for_turn(turn_id)?;
-        kernel::run_mutation(
-            self,
-            conversation_id,
-            OperationKind::Finalize,
+        self.finalize_generation_with_hook(
+            turn_id,
+            attempt_id,
+            expected_conversation_revision,
+            expected_turn_revision,
             operation,
+            draft,
+            usage_event_id,
             now,
-            |transaction, context| {
-                let conversation = kernel::cas_conversation(
-                    transaction,
-                    context.conversation_id,
-                    expected_conversation_revision,
-                )?;
-                require_settleable(conversation.lifecycle)?;
-                cas_turn(
-                    transaction,
-                    context.conversation_id,
-                    turn_id,
-                    expected_turn_revision,
-                )?;
-                if let Some(reference) = &draft.replay {
-                    conversation_artifact_adapter::verify_replay_in_transaction(
-                        transaction,
-                        reference,
-                    )
-                    .map_err(ConversationRepositoryError::ArtifactReference)?;
-                }
-                let turn = load_turn(transaction, context.conversation_id, turn_id)?;
-                if !matches!(
-                    turn.status,
-                    GenerationTurnStatus::Running
-                        | GenerationTurnStatus::CancellationRequested
-                        | GenerationTurnStatus::Finalizing
-                ) {
-                    return Err(ConversationRepositoryError::Conflict);
-                }
-                require_live_attempt(transaction, context.conversation_id, turn_id, attempt_id)?;
-                require_no_other_live_attempt(
-                    transaction,
-                    context.conversation_id,
-                    turn_id,
-                    attempt_id,
-                )?;
-                let author = resolve_candidate_author(transaction, context.conversation_id, &turn)?;
-                let candidate_id = MessageCandidateId::new();
-                let (message_id, prior_candidate_id) = match turn.target {
-                    GenerationTarget::NewAssistant {
-                        message_id,
-                        parent_message_id,
-                    } => {
-                        insert_assistant_message(
-                            transaction,
-                            context.conversation_id,
-                            turn.branch_id,
-                            message_id,
-                            parent_message_id,
-                            author,
-                            candidate_id,
-                            context.now,
-                        )?;
-                        (message_id, None)
-                    }
-                    GenerationTarget::ExistingCandidate {
-                        message_id,
-                        prior_candidate_id,
-                    } => {
-                        let target =
-                            message_state(transaction, context.conversation_id, message_id)?;
-                        if target.visibility == "tombstoned" {
-                            return Err(ConversationRepositoryError::Conflict);
-                        }
-                        (message_id, Some(prior_candidate_id))
-                    }
-                };
-                insert_candidate(
-                    transaction,
-                    context.conversation_id,
-                    turn.branch_id,
-                    &draft,
-                    CandidateIdentity {
-                        candidate_id,
-                        message_id,
-                        turn_id,
-                        attempt_id,
-                        author,
-                    },
-                    context.now,
-                )?;
-                save_scene_follow_up(
-                    transaction,
-                    context.conversation_id,
-                    message_id,
-                    candidate_id,
-                    draft.scene_follow_up.as_ref(),
-                    context.now,
-                )?;
-                crate::conversation::state_adapter::finalize_turn_effect_in(
-                    transaction,
-                    context.conversation_id,
-                    turn_id,
-                    message_id,
-                    context.now,
-                )?;
-                let mut retired_revision = None;
-                if let Some(prior_candidate_id) = prior_candidate_id {
-                    transaction
-                        .execute(
-                            "UPDATE candidate_media_refs SET state = 'historical' WHERE conversation_id = ?1 AND candidate_id = ?2 AND state = 'active'",
-                            params![
-                                context.conversation_id.to_string(),
-                                prior_candidate_id.to_string(),
-                            ],
-                        )
-                        .map_err(kernel::map_constraint)?;
-                    let edited = message_state(transaction, context.conversation_id, message_id)?
-                        .active_revision_id;
-                    if let Some(revision_id) = edited {
-                        let owner = MediaOwner::Revision(revision_id);
-                        set_owner_media_state(
-                            transaction,
-                            context.conversation_id,
-                            owner,
-                            "historical",
-                        )?;
-                        let assets = owner_assets(transaction, context.conversation_id, owner)?;
-                        retired_revision = Some((
-                            owner,
-                            owner_deltas(&assets, owner, AssetReferenceState::Historical),
-                        ));
-                    }
-                    let flipped = transaction
-                        .execute(
-                            "UPDATE conversation_messages SET active_candidate_id = ?3, active_revision_id = NULL, author_participant_id = ?4, revision = revision + 1, updated_at = ?5 WHERE conversation_id = ?1 AND id = ?2 AND (active_candidate_id = ?6 OR (active_candidate_id IS NULL AND EXISTS (SELECT 1 FROM conversation_message_revisions AS edit WHERE edit.conversation_id = ?1 AND edit.message_id = ?2 AND edit.id = conversation_messages.active_revision_id AND edit.supersedes_candidate_id = ?6)))",
-                            params![
-                                context.conversation_id.to_string(),
-                                message_id.to_string(),
-                                candidate_id.to_string(),
-                                author.to_string(),
-                                context.now.get(),
-                                prior_candidate_id.to_string(),
-                            ],
-                        )
-                        .map_err(kernel::map_constraint)?;
-                    if flipped == 0 {
-                        return Err(ConversationRepositoryError::Conflict);
-                    }
-                } else {
-                    let parent = match turn.target {
-                        GenerationTarget::NewAssistant {
-                            parent_message_id, ..
-                        } => parent_message_id,
-                        GenerationTarget::ExistingCandidate { .. } => {
-                            return Err(ConversationRepositoryError::Storage {
-                                reason: "finalize generation: stored data failed a consistency check".to_owned(),
-                            });
-                        }
-                    };
-                    let advanced = transaction
-                        .execute(
-                            "UPDATE conversation_branches SET head_message_id = ?1, updated_at = ?2 WHERE conversation_id = ?3 AND id = ?4 AND COALESCE(head_message_id, fork_message_id) IS ?5",
-                            params![
-                                message_id.to_string(),
-                                context.now.get(),
-                                context.conversation_id.to_string(),
-                                turn.branch_id.to_string(),
-                                parent.map(|id| id.to_string()),
-                            ],
-                        )
-                        .map_err(kernel::map_constraint)?;
-                    if advanced == 0 {
-                        return Err(ConversationRepositoryError::Conflict);
-                    }
-                }
-                settle_attempt_terminal(
-                    transaction,
-                    context.conversation_id,
-                    turn_id,
-                    attempt_id,
-                    AttemptSettlement {
-                        outcome: GenerationAttemptStatus::Succeeded,
-                        failure: None,
-                        usage_event_id,
-                    },
-                    context.now,
-                )?;
-                if turn.status != GenerationTurnStatus::Finalizing {
-                    advance_turn(
-                        transaction,
-                        context.conversation_id,
-                        turn_id,
-                        Some(GenerationTurnStatus::Finalizing),
-                        context.now,
-                    )?;
-                }
-                succeed_turn(
-                    transaction,
-                    context.conversation_id,
-                    turn_id,
-                    candidate_id,
-                    context.now,
-                )?;
-                let revision =
-                    kernel::bump_conversation(transaction, context.conversation_id, context.now)?;
-                let mut owned_deltas = vec![(
-                    candidate_id,
-                    candidate_deltas(transaction, context.conversation_id, candidate_id)?,
-                )];
-                if let Some(prior_candidate_id) = prior_candidate_id {
-                    owned_deltas.push((
-                        prior_candidate_id,
-                        candidate_deltas(transaction, context.conversation_id, prior_candidate_id)?,
-                    ));
-                }
-                let value = finalization_value(
-                    transaction,
-                    context.conversation_id,
-                    turn_id,
-                    candidate_id,
-                    usage_event_id,
-                    owned_deltas
-                        .iter()
-                        .flat_map(|(_, deltas)| deltas.iter().cloned())
-                        .chain(
-                            retired_revision
-                                .iter()
-                                .flat_map(|(_, deltas)| deltas.iter().cloned()),
-                        )
-                        .collect(),
-                )?;
-                let mut events = vec![kernel::StagedEvent {
-                    conversation_revision: revision,
-                    at: context.now,
-                    event: ConversationOutboxEvent::TurnFinalized {
-                        conversation_id: context.conversation_id,
-                        branch_id: turn.branch_id,
-                        turn_id,
-                        attempt_id,
-                        message_id,
-                        candidate_id,
-                        revision_id: None,
-                        effective_time: context.now,
-                        usage_event_id,
-                        used_memory_revision_ids: memory_revision_ids(&turn),
-                    },
-                }];
-                if prior_candidate_id.is_none() {
-                    events.push(kernel::StagedEvent {
-                        conversation_revision: revision,
-                        at: context.now,
-                        event: ConversationOutboxEvent::MessageCommitted {
-                            conversation_id: context.conversation_id,
-                            branch_id: turn.branch_id,
-                            message_id,
-                            revision_id: None,
-                            candidate_id: Some(candidate_id),
-                            at: context.now,
-                        },
-                    });
-                }
-                for (owner, changes) in owned_deltas {
-                    if changes.is_empty() {
-                        continue;
-                    }
-                    events.push(kernel::StagedEvent {
-                        conversation_revision: revision,
-                        at: context.now,
-                        event: ConversationOutboxEvent::AssetReferencesChanged {
-                            conversation_id: context.conversation_id,
-                            message_revision_id: None,
-                            candidate_id: Some(owner),
-                            changes,
-                            at: context.now,
-                        },
-                    });
-                }
-                if let Some((owner, changes)) = retired_revision
-                    && !changes.is_empty()
-                {
-                    events.push(kernel::StagedEvent {
-                        conversation_revision: revision,
-                        at: context.now,
-                        event: owner_event(context.conversation_id, owner, changes, context.now),
-                    });
-                }
-                Ok(kernel::Staged {
-                    value,
-                    result: OperationResultRef::Candidate(candidate_id),
-                    events,
-                })
-            },
-            |transaction, operation| {
-                let OperationResultRef::Candidate(candidate_id) = operation.result else {
-                    return Err(ConversationRepositoryError::Storage {
-                        reason: "finalize generation: stored data failed a consistency check".to_owned(),
-                    });
-                };
-                let deltas = recorded_deltas(transaction, conversation_id, operation)?;
-                let value = finalization_value(
-                    transaction,
-                    conversation_id,
-                    turn_id,
-                    candidate_id,
-                    usage_event_id,
-                    deltas,
-                )?;
-                if value.turn.id != turn_id {
-                    return Err(ConversationRepositoryError::Conflict);
-                }
-                let settled = value
-                    .turn
-                    .attempts
-                    .iter()
-                    .find(|attempt| attempt.id == value.candidate.attempt_id)
-                    .ok_or_else(|| ConversationRepositoryError::Storage {
-                        reason: "finalize generation: a required value is missing".to_owned(),
-                    })?;
-                if settled.usage_event_id != Some(usage_event_id) {
-                    return Err(ConversationRepositoryError::Conflict);
-                }
-                Ok(value)
-            },
+            |_, _, _| Ok(()),
         )
     }
 
@@ -4898,6 +4799,12 @@ impl ConversationRepository for Database {
                     Some(GenerationTurnStatus::Cancelled),
                     context.now,
                 )?;
+                crate::conversation::state_adapter::revert_companion_state_to_pre_turn_in(
+                    transaction,
+                    context.conversation_id,
+                    command.turn_id,
+                    context.now,
+                )?;
                 crate::conversation::state_adapter::discard_turn_effect_draft_in(
                     transaction,
                     context.conversation_id,
@@ -5161,143 +5068,7 @@ impl ConversationRepository for Database {
         command: &ChooseCandidate,
         now: TimestampMillis,
     ) -> Result<ChooseCandidateResult, ConversationRepositoryError> {
-        lettuce_conversations::ConversationMutation::Choose(command.clone())
-            .validate()
-            .map_err(ConversationRepositoryError::Invalid)?;
-        kernel::run_mutation(
-            self,
-            command.conversation_id,
-            OperationKind::ChooseCandidate,
-            &command.operation,
-            now,
-            |transaction, context| {
-                let conversation = kernel::cas_conversation(
-                    transaction,
-                    context.conversation_id,
-                    command.expected_revision,
-                )?;
-                kernel::require_writable(&conversation)?;
-                let author: Option<String> = transaction
-                    .query_row(
-                        "SELECT author_participant_id FROM conversation_message_candidates WHERE conversation_id = ?1 AND id = ?2 AND message_id = ?3",
-                        params![
-                            context.conversation_id.to_string(),
-                            command.candidate_id.to_string(),
-                            command.message_id.to_string(),
-                        ],
-                        |row| row.get(0),
-                    )
-                    .optional()
-                    .map_err(slice::db)?;
-                let author = author.ok_or(ConversationRepositoryError::NotFound)?;
-                require_no_live_turn_for_message(
-                    transaction,
-                    context.conversation_id,
-                    command.message_id,
-                )?;
-                let state =
-                    message_state(transaction, context.conversation_id, command.message_id)?;
-                if state.visibility == "tombstoned" {
-                    return Err(ConversationRepositoryError::Conflict);
-                }
-                let edit = latest_edit_of(
-                    transaction,
-                    context.conversation_id,
-                    command.message_id,
-                    command.candidate_id,
-                )?;
-                let chosen = edit.map_or(MediaOwner::Candidate(command.candidate_id), |id| {
-                    MediaOwner::Revision(id)
-                });
-                let retired = state.render_owner().filter(|owner| *owner != chosen);
-                let (revision_id, candidate_id) = match chosen {
-                    MediaOwner::Revision(id) => (Some(id.to_string()), None),
-                    MediaOwner::Candidate(id) => (None, Some(id.to_string())),
-                };
-                let changed = transaction
-                    .execute(
-                        "UPDATE conversation_messages SET active_candidate_id = ?3, active_revision_id = ?6, author_participant_id = ?4, revision = revision + 1, updated_at = ?5 WHERE conversation_id = ?1 AND id = ?2",
-                        params![
-                            context.conversation_id.to_string(),
-                            command.message_id.to_string(),
-                            candidate_id,
-                            author,
-                            context.now.get(),
-                            revision_id,
-                        ],
-                    )
-                    .map_err(kernel::map_constraint)?;
-                if changed == 0 {
-                    return Err(ConversationRepositoryError::NotFound);
-                }
-                let mut owned_deltas = Vec::new();
-                if let Some(retired) = retired {
-                    set_owner_media_state(
-                        transaction,
-                        context.conversation_id,
-                        retired,
-                        "historical",
-                    )?;
-                    let assets = owner_assets(transaction, context.conversation_id, retired)?;
-                    owned_deltas.push((
-                        retired,
-                        owner_deltas(&assets, retired, AssetReferenceState::Historical),
-                    ));
-                }
-                set_owner_media_state(transaction, context.conversation_id, chosen, "active")?;
-                let assets = owner_assets(transaction, context.conversation_id, chosen)?;
-                owned_deltas.insert(
-                    0,
-                    (
-                        chosen,
-                        owner_deltas(&assets, chosen, AssetReferenceState::Active),
-                    ),
-                );
-                let revision =
-                    kernel::bump_conversation(transaction, context.conversation_id, context.now)?;
-                let mut events = vec![kernel::StagedEvent {
-                    conversation_revision: revision,
-                    at: context.now,
-                    event: ConversationOutboxEvent::CandidateChosen {
-                        conversation_id: context.conversation_id,
-                        message_id: command.message_id,
-                        candidate_id: command.candidate_id,
-                        at: context.now,
-                    },
-                }];
-                for (owner, changes) in owned_deltas {
-                    if changes.is_empty() {
-                        continue;
-                    }
-                    events.push(kernel::StagedEvent {
-                        conversation_revision: revision,
-                        at: context.now,
-                        event: owner_event(context.conversation_id, owner, changes, context.now),
-                    });
-                }
-                Ok(kernel::Staged {
-                    value: load_message(transaction, context.conversation_id, command.message_id)?,
-                    result: OperationResultRef::Message(command.message_id),
-                    events,
-                })
-            },
-            |transaction, operation| {
-                replayed_message(operation, command.message_id)?;
-                let recorded = recorded_events(transaction, command.conversation_id, operation)?
-                    .into_iter()
-                    .any(|event| {
-                        matches!(
-                            event,
-                            ConversationOutboxEvent::CandidateChosen { candidate_id, .. }
-                                if candidate_id == command.candidate_id
-                        )
-                    });
-                if !recorded {
-                    return Err(ConversationRepositoryError::Conflict);
-                }
-                load_message(transaction, command.conversation_id, command.message_id)
-            },
-        )
+        choose_candidate_with_hook(self, command, now, |_, _| Ok(()))
     }
 
     fn fork_branch(
@@ -5754,44 +5525,7 @@ impl ConversationRepository for Database {
         command: &EditMessage,
         now: TimestampMillis,
     ) -> Result<EditMessageResult, ConversationRepositoryError> {
-        lettuce_conversations::ConversationMutation::Edit(command.clone())
-            .validate()
-            .map_err(ConversationRepositoryError::Invalid)?;
-        kernel::run_mutation(
-            self,
-            command.conversation_id,
-            OperationKind::Edit,
-            &command.operation,
-            now,
-            |transaction, context| {
-                let conversation = kernel::cas_conversation(
-                    transaction,
-                    context.conversation_id,
-                    command.expected_revision,
-                )?;
-                kernel::require_writable(&conversation)?;
-                let written = write_edit(transaction, context, command)?;
-                let revision =
-                    kernel::bump_conversation(transaction, context.conversation_id, context.now)?;
-                let events = edit_events(context, revision, command.message_id, &written);
-                Ok(kernel::Staged {
-                    value: edit_result(
-                        transaction,
-                        context.conversation_id,
-                        command.message_id,
-                        written.revision_id,
-                        written
-                            .owned_deltas
-                            .into_iter()
-                            .flat_map(|(_, changes)| changes)
-                            .collect(),
-                    )?,
-                    result: OperationResultRef::Message(command.message_id),
-                    events,
-                })
-            },
-            |transaction, operation| replayed_edit(transaction, command, operation),
-        )
+        edit_message_with_hook(self, command, now, |_, _| Ok(()))
     }
 
     fn attach_scene_media(
@@ -6439,6 +6173,353 @@ impl ConversationRepository for Database {
                     return Err(ConversationRepositoryError::Conflict);
                 }
                 conversation_value(transaction, conversation_id)
+            },
+        )
+    }
+}
+
+impl Database {
+    pub(crate) fn finalize_generation_with_hook<F>(
+        &self,
+        turn_id: GenerationTurnId,
+        attempt_id: GenerationAttemptId,
+        expected_conversation_revision: Revision,
+        expected_turn_revision: Revision,
+        operation: &OperationToken,
+        draft: FinalizationDraft,
+        usage_event_id: UsageEventId,
+        now: TimestampMillis,
+        hook: F,
+    ) -> Result<GenerationFinalizationResult, ConversationRepositoryError>
+    where
+        F: FnOnce(
+            &Transaction<'_>,
+            GenerationTurnId,
+            MessageId,
+        ) -> Result<(), ConversationRepositoryError>,
+    {
+        validate_finalization_draft(&draft)?;
+        let conversation_id = self.conversation_for_turn(turn_id)?;
+        kernel::run_mutation(
+            self,
+            conversation_id,
+            OperationKind::Finalize,
+            operation,
+            now,
+            |transaction, context| {
+                let conversation = kernel::cas_conversation(
+                    transaction,
+                    context.conversation_id,
+                    expected_conversation_revision,
+                )?;
+                require_settleable(conversation.lifecycle)?;
+                cas_turn(
+                    transaction,
+                    context.conversation_id,
+                    turn_id,
+                    expected_turn_revision,
+                )?;
+                if let Some(reference) = &draft.replay {
+                    conversation_artifact_adapter::verify_replay_in_transaction(
+                        transaction,
+                        reference,
+                    )
+                    .map_err(ConversationRepositoryError::ArtifactReference)?;
+                }
+                let turn = load_turn(transaction, context.conversation_id, turn_id)?;
+                if !matches!(
+                    turn.status,
+                    GenerationTurnStatus::Running
+                        | GenerationTurnStatus::CancellationRequested
+                        | GenerationTurnStatus::Finalizing
+                ) {
+                    return Err(ConversationRepositoryError::Conflict);
+                }
+                require_live_attempt(transaction, context.conversation_id, turn_id, attempt_id)?;
+                require_no_other_live_attempt(
+                    transaction,
+                    context.conversation_id,
+                    turn_id,
+                    attempt_id,
+                )?;
+                let author = resolve_candidate_author(transaction, context.conversation_id, &turn)?;
+                let candidate_id = MessageCandidateId::new();
+                let (message_id, prior_candidate_id) = match turn.target {
+                    GenerationTarget::NewAssistant {
+                        message_id,
+                        parent_message_id,
+                    } => {
+                        insert_assistant_message(
+                            transaction,
+                            context.conversation_id,
+                            turn.branch_id,
+                            message_id,
+                            parent_message_id,
+                            author,
+                            candidate_id,
+                            context.now,
+                        )?;
+                        (message_id, None)
+                    }
+                    GenerationTarget::ExistingCandidate {
+                        message_id,
+                        prior_candidate_id,
+                    } => {
+                        let target =
+                            message_state(transaction, context.conversation_id, message_id)?;
+                        if target.visibility == "tombstoned" {
+                            return Err(ConversationRepositoryError::Conflict);
+                        }
+                        (message_id, Some(prior_candidate_id))
+                    }
+                };
+                insert_candidate(
+                    transaction,
+                    context.conversation_id,
+                    turn.branch_id,
+                    &draft,
+                    CandidateIdentity {
+                        candidate_id,
+                        message_id,
+                        turn_id,
+                        attempt_id,
+                        author,
+                    },
+                    context.now,
+                )?;
+                save_scene_follow_up(
+                    transaction,
+                    context.conversation_id,
+                    message_id,
+                    candidate_id,
+                    draft.scene_follow_up.as_ref(),
+                    context.now,
+                )?;
+                crate::conversation::state_adapter::finalize_turn_effect_in(
+                    transaction,
+                    context.conversation_id,
+                    turn_id,
+                    message_id,
+                    context.now,
+                )?;
+                hook(transaction, turn_id, message_id)?;
+                let mut retired_revision = None;
+                if let Some(prior_candidate_id) = prior_candidate_id {
+                    transaction
+                        .execute(
+                            "UPDATE candidate_media_refs SET state = 'historical' WHERE conversation_id = ?1 AND candidate_id = ?2 AND state = 'active'",
+                            params![
+                                context.conversation_id.to_string(),
+                                prior_candidate_id.to_string(),
+                            ],
+                        )
+                        .map_err(kernel::map_constraint)?;
+                    let edited = message_state(transaction, context.conversation_id, message_id)?
+                        .active_revision_id;
+                    if let Some(revision_id) = edited {
+                        let owner = MediaOwner::Revision(revision_id);
+                        set_owner_media_state(
+                            transaction,
+                            context.conversation_id,
+                            owner,
+                            "historical",
+                        )?;
+                        let assets = owner_assets(transaction, context.conversation_id, owner)?;
+                        retired_revision = Some((
+                            owner,
+                            owner_deltas(&assets, owner, AssetReferenceState::Historical),
+                        ));
+                    }
+                    let flipped = transaction
+                        .execute(
+                            "UPDATE conversation_messages SET active_candidate_id = ?3, active_revision_id = NULL, author_participant_id = ?4, revision = revision + 1, updated_at = ?5 WHERE conversation_id = ?1 AND id = ?2 AND (active_candidate_id = ?6 OR (active_candidate_id IS NULL AND EXISTS (SELECT 1 FROM conversation_message_revisions AS edit WHERE edit.conversation_id = ?1 AND edit.message_id = ?2 AND edit.id = conversation_messages.active_revision_id AND edit.supersedes_candidate_id = ?6)))",
+                            params![
+                                context.conversation_id.to_string(),
+                                message_id.to_string(),
+                                candidate_id.to_string(),
+                                author.to_string(),
+                                context.now.get(),
+                                prior_candidate_id.to_string(),
+                            ],
+                        )
+                        .map_err(kernel::map_constraint)?;
+                    if flipped == 0 {
+                        return Err(ConversationRepositoryError::Conflict);
+                    }
+                } else {
+                    let parent = match turn.target {
+                        GenerationTarget::NewAssistant {
+                            parent_message_id, ..
+                        } => parent_message_id,
+                        GenerationTarget::ExistingCandidate { .. } => {
+                            return Err(ConversationRepositoryError::Storage {
+                                reason: "finalize generation: stored data failed a consistency check".to_owned(),
+                            });
+                        }
+                    };
+                    let advanced = transaction
+                        .execute(
+                            "UPDATE conversation_branches SET head_message_id = ?1, updated_at = ?2 WHERE conversation_id = ?3 AND id = ?4 AND COALESCE(head_message_id, fork_message_id) IS ?5",
+                            params![
+                                message_id.to_string(),
+                                context.now.get(),
+                                context.conversation_id.to_string(),
+                                turn.branch_id.to_string(),
+                                parent.map(|id| id.to_string()),
+                            ],
+                        )
+                        .map_err(kernel::map_constraint)?;
+                    if advanced == 0 {
+                        return Err(ConversationRepositoryError::Conflict);
+                    }
+                }
+                settle_attempt_terminal(
+                    transaction,
+                    context.conversation_id,
+                    turn_id,
+                    attempt_id,
+                    AttemptSettlement {
+                        outcome: GenerationAttemptStatus::Succeeded,
+                        failure: None,
+                        usage_event_id,
+                    },
+                    context.now,
+                )?;
+                if turn.status != GenerationTurnStatus::Finalizing {
+                    advance_turn(
+                        transaction,
+                        context.conversation_id,
+                        turn_id,
+                        Some(GenerationTurnStatus::Finalizing),
+                        context.now,
+                    )?;
+                }
+                succeed_turn(
+                    transaction,
+                    context.conversation_id,
+                    turn_id,
+                    candidate_id,
+                    context.now,
+                )?;
+                let revision =
+                    kernel::bump_conversation(transaction, context.conversation_id, context.now)?;
+                let mut owned_deltas = vec![(
+                    candidate_id,
+                    candidate_deltas(transaction, context.conversation_id, candidate_id)?,
+                )];
+                if let Some(prior_candidate_id) = prior_candidate_id {
+                    owned_deltas.push((
+                        prior_candidate_id,
+                        candidate_deltas(transaction, context.conversation_id, prior_candidate_id)?,
+                    ));
+                }
+                let value = finalization_value(
+                    transaction,
+                    context.conversation_id,
+                    turn_id,
+                    candidate_id,
+                    usage_event_id,
+                    owned_deltas
+                        .iter()
+                        .flat_map(|(_, deltas)| deltas.iter().cloned())
+                        .chain(
+                            retired_revision
+                                .iter()
+                                .flat_map(|(_, deltas)| deltas.iter().cloned()),
+                        )
+                        .collect(),
+                )?;
+                let mut events = vec![kernel::StagedEvent {
+                    conversation_revision: revision,
+                    at: context.now,
+                    event: ConversationOutboxEvent::TurnFinalized {
+                        conversation_id: context.conversation_id,
+                        branch_id: turn.branch_id,
+                        turn_id,
+                        attempt_id,
+                        message_id,
+                        candidate_id,
+                        revision_id: None,
+                        effective_time: context.now,
+                        usage_event_id,
+                        used_memory_revision_ids: memory_revision_ids(&turn),
+                    },
+                }];
+                if prior_candidate_id.is_none() {
+                    events.push(kernel::StagedEvent {
+                        conversation_revision: revision,
+                        at: context.now,
+                        event: ConversationOutboxEvent::MessageCommitted {
+                            conversation_id: context.conversation_id,
+                            branch_id: turn.branch_id,
+                            message_id,
+                            revision_id: None,
+                            candidate_id: Some(candidate_id),
+                            at: context.now,
+                        },
+                    });
+                }
+                for (owner, changes) in owned_deltas {
+                    if changes.is_empty() {
+                        continue;
+                    }
+                    events.push(kernel::StagedEvent {
+                        conversation_revision: revision,
+                        at: context.now,
+                        event: ConversationOutboxEvent::AssetReferencesChanged {
+                            conversation_id: context.conversation_id,
+                            message_revision_id: None,
+                            candidate_id: Some(owner),
+                            changes,
+                            at: context.now,
+                        },
+                    });
+                }
+                if let Some((owner, changes)) = retired_revision
+                    && !changes.is_empty()
+                {
+                    events.push(kernel::StagedEvent {
+                        conversation_revision: revision,
+                        at: context.now,
+                        event: owner_event(context.conversation_id, owner, changes, context.now),
+                    });
+                }
+                Ok(kernel::Staged {
+                    value,
+                    result: OperationResultRef::Candidate(candidate_id),
+                    events,
+                })
+            },
+            |transaction, operation| {
+                let OperationResultRef::Candidate(candidate_id) = operation.result else {
+                    return Err(ConversationRepositoryError::Storage {
+                        reason: "finalize generation: stored data failed a consistency check".to_owned(),
+                    });
+                };
+                let deltas = recorded_deltas(transaction, conversation_id, operation)?;
+                let value = finalization_value(
+                    transaction,
+                    conversation_id,
+                    turn_id,
+                    candidate_id,
+                    usage_event_id,
+                    deltas,
+                )?;
+                if value.turn.id != turn_id {
+                    return Err(ConversationRepositoryError::Conflict);
+                }
+                let settled = value
+                    .turn
+                    .attempts
+                    .iter()
+                    .find(|attempt| attempt.id == value.candidate.attempt_id)
+                    .ok_or_else(|| ConversationRepositoryError::Storage {
+                        reason: "finalize generation: a required value is missing".to_owned(),
+                    })?;
+                if settled.usage_event_id != Some(usage_event_id) {
+                    return Err(ConversationRepositoryError::Conflict);
+                }
+                Ok(value)
             },
         )
     }

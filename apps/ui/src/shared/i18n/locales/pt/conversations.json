@@ -208,6 +208,8 @@
     "rewindHint_other": "Remove as {{count}} mensagens depois desta",
     "delete": "Excluir mensagem",
     "deleteHint": "Desafixe primeiro",
+    "editOnlyLast": "Apenas a última mensagem pode ser editada",
+    "deleteOnlyLast": "Apenas a última mensagem pode ser excluída",
     "branch": "Ramificar daqui",
     "branchHint": "Abre uma nova conversa com a história até aqui",
     "branchGroup": "Continuar individualmente",

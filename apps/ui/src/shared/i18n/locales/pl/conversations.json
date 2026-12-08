@@ -210,6 +210,8 @@
     "rewindHint_other": "Usuwa {{count}} wiadomości po niej",
     "delete": "Usuń wiadomość",
     "deleteHint": "Najpierw ją odepnij",
+    "editOnlyLast": "Można edytować tylko ostatnią wiadomość",
+    "deleteOnlyLast": "Można usunąć tylko ostatnią wiadomość",
     "branch": "Odgałęź stąd",
     "branchHint": "Otwiera nowy czat z historią do tego miejsca",
     "branchGroup": "Kontynuuj jeden na jeden",

@@ -208,6 +208,8 @@
     "rewindHint_other": "Rimuove i {{count}} messaggi successivi",
     "delete": "Elimina messaggio",
     "deleteHint": "Sbloccalo prima",
+    "editOnlyLast": "Solo l'ultimo messaggio può essere modificato",
+    "deleteOnlyLast": "Solo l'ultimo messaggio può essere eliminato",
     "branch": "Dirama da qui",
     "branchHint": "Apre una nuova chat con la storia fino a qui",
     "branchGroup": "Continua uno a uno",

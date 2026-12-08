@@ -206,6 +206,8 @@
     "rewindHint_other": "Entfernt die {{count}} Nachrichten danach",
     "delete": "Nachricht löschen",
     "deleteHint": "Löse sie zuerst",
+    "editOnlyLast": "Nur die letzte Nachricht kann bearbeitet werden",
+    "deleteOnlyLast": "Nur die letzte Nachricht kann gelöscht werden",
     "branch": "Von hier abzweigen",
     "branchHint": "Öffnet einen neuen Chat mit der Geschichte bis hierher",
     "branchGroup": "Einzeln fortsetzen",

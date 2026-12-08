@@ -483,6 +483,17 @@ impl PendingSuffixRewindRepository for Database {
                     .map_err(|error| ConversationRepositoryError::Storage {
                         reason: error.to_string(),
                     })?;
+                // A rewind removes the suffix after the anchor; the companion state
+                // returns to how it stood right after the anchor. That is the
+                // pre-state of the first removed message (its checkpoint is the
+                // state before it = the state after the anchor). No-op outside
+                // companion chats or when no checkpoint exists.
+                crate::conversation::state_adapter::revert_companion_state_to_message_pre_state_in(
+                    transaction,
+                    pending.tombstone.conversation_id,
+                    pending.tombstone.message_id,
+                    now,
+                )?;
                 Ok(())
             },
         )

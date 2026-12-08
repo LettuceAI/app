@@ -206,6 +206,8 @@
     "rewindHint_other": "Tinatanggal ang {{count}} mensahe pagkatapos nito",
     "delete": "Tanggalin ang mensahe",
     "deleteHint": "I-unpin muna ito",
+    "editOnlyLast": "Ang huling mensahe lang ang maaaring i-edit",
+    "deleteOnlyLast": "Ang huling mensahe lang ang maaaring tanggalin",
     "branch": "Mag-branch mula dito",
     "branchHint": "Magbubukas ng bagong chat na may kuwento hanggang dito",
     "branchGroup": "Ituloy nang one-on-one",

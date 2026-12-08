@@ -206,6 +206,8 @@
     "rewindHint_other": "Fjerner {{count}} meldinger etter den",
     "delete": "Slett melding",
     "deleteHint": "Løsne den først",
+    "editOnlyLast": "Bare den siste meldingen kan redigeres",
+    "deleteOnlyLast": "Bare den siste meldingen kan slettes",
     "branch": "Forgren herfra",
     "branchHint": "Åpner en ny samtale med historien frem til hit",
     "branchGroup": "Fortsett en-til-en",

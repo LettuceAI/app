@@ -108,6 +108,12 @@ export async function rewindTo(services: ConversationServices, message: Timeline
     expected_revision: currentRevision(queryClient, conversationId),
     client_operation_id: crypto.randomUUID(),
   });
+  // Refresh the timeline and conversation so the rewind target becomes the
+  // recognized last message (the tail-only edit/delete gating depends on it).
+  await Promise.all([
+    queryClient.invalidateQueries({ queryKey: queryKeys.conversations.messages(conversationId) }),
+    queryClient.invalidateQueries({ queryKey: queryKeys.conversations.detail(conversationId) }),
+  ]);
 }
 
 export interface BranchOptions { revision: number; operationId: string }

@@ -1,17 +1,20 @@
 use lettuce_characters::{CharacterRepository, RepositoryError as CharacterRepositoryError};
 use lettuce_companions::{
     CompanionContinueRepositoryError, CompanionConversationContinuer, CompanionConversationSender,
-    CompanionSendRepositoryError, CompanionSignalBundle, CompanionStateReplacement,
-    CompanionStateRepository, CompanionStateRepositoryError, CompanionTurnEffectSeed,
-    CompanionTurnInput, GroupCompanionRepository, GroupCompanionTurnWriter,
-    PreparedCompanionContinue, PreparedCompanionSend, apply_turn, signals_from_classification,
-    unavailable_signal_bundle,
+    CompanionEditRepositoryError, CompanionFinalizeRepositoryError, CompanionSendRepositoryError,
+    CompanionSignalBundle, CompanionStateReplacement, CompanionStateRepository,
+    CompanionStateRepositoryError, CompanionTurnEffectRepository,
+    CompanionTurnEffectRepositoryError, CompanionTurnEffectSeed,
+    CompanionTurnInput, EffectActor, GroupCompanionRepository, GroupCompanionTurnWriter,
+    PreparedCompanionContinue, PreparedCompanionEdit, PreparedCompanionReply, PreparedCompanionSend,
+    apply_turn, signals_from_classification, unavailable_signal_bundle,
 };
 use lettuce_conversations::{
     ContinueConversation, ContinueConversationResult, ConversationOverviewReader,
     ConversationReader, ConversationRepository, ConversationRepositoryError, MessagePart,
-    OperationKind, SendConversation, SendConversationResult,
+    MessageRole, OperationKind, SendConversation, SendConversationResult,
 };
+use lettuce_types::MessageId;
 use lettuce_jobs::handle::CancellationToken;
 use lettuce_types::{ConversationId, TimestampMillis};
 
@@ -27,7 +30,8 @@ fn live_dynamic_memory<S>(
 where
     S: CharacterRepository
         + lettuce_characters::GroupRepository
-        + lettuce_settings::GlobalSettingsStore,
+        + lettuce_settings::GlobalSettingsStore
+        + ?Sized,
 {
     let settings = lettuce_settings::GlobalSettingsStore::load(sources)
         .map_err(|error| ConversationRepositoryError::Storage {
@@ -215,21 +219,15 @@ where
             .companion_soul
             .unwrap_or_default();
         let effective_now = clock.effective_now(now);
-        let bundle =
-            classification_signals(self.emotion, &text, cancellation, command.conversation_id)?;
-        let transition = apply_turn(
+        let transition = companion_turn_transition(
+            self.emotion,
+            &text,
+            cancellation,
+            command.conversation_id,
             &snapshot.state,
-            &config.soul.baseline_affect,
-            &config.soul.regulation_style,
-            &config.relationship_defaults,
-            &CompanionTurnInput {
-                signals: bundle.signals,
-                emotion_delta: bundle.emotion_delta,
-                relationship_delta: bundle.relationship_delta,
-                confidence: bundle.confidence,
-                now: effective_now,
-            },
-        );
+            &config,
+            effective_now,
+        )?;
         let effect_seed = live_dynamic_memory(self.sources, &aggregate.conversation)?
             .then(|| CompanionTurnEffectSeed::from_transition(&transition));
         let prepared = PreparedCompanionSend::new(
@@ -329,6 +327,221 @@ where
     }
 }
 
+/// Classifies one participant's message and applies it to the companion state,
+/// returning the resulting transition. Shared by the user turn (at send) and the
+/// companion's own reply (at finalize) so both go through the exact same
+/// classifier, signal mapping and `apply_turn` maths.
+pub(crate) fn companion_turn_transition<E>(
+    emotion: Option<&E>,
+    text: &str,
+    cancellation: &CancellationToken,
+    conversation_id: ConversationId,
+    state: &lettuce_companions::CompanionRuntimeState,
+    config: &lettuce_companions::CompanionSoulConfig,
+    effective_now: TimestampMillis,
+) -> Result<lettuce_companions::CompanionTurnTransition, CompanionTurnError>
+where
+    E: CompanionEmotionEngine + ?Sized,
+{
+    let bundle = classification_signals(emotion, text, cancellation, conversation_id)?;
+    Ok(apply_turn(
+        state,
+        &config.soul.baseline_affect,
+        &config.soul.regulation_style,
+        &config.relationship_defaults,
+        &CompanionTurnInput {
+            signals: bundle.signals,
+            emotion_delta: bundle.emotion_delta,
+            relationship_delta: bundle.relationship_delta,
+            confidence: bundle.confidence,
+            now: effective_now,
+        },
+    ))
+}
+
+/// Builds the companion's own effect from a finished reply, mirroring the user
+/// side of `begin_send`: classify the reply through the same engine, apply it to
+/// the post-user state and seed an `actor = Companion` effect whose `pre_state`
+/// is that post-user checkpoint. `None` when the chat is not a direct companion
+/// chat (group chats are a separate subsystem) or not on dynamic memory — the
+/// same gates the user side uses.
+/// `existing_message_id` is `Some` when the reply regenerates an existing
+/// message (a swipe): the recompute then starts from that exchange's fixed
+/// companion pre-state (so swipes never stack on the prior reply), not the live
+/// state. For a first reply (`None`) the live state is the post-user checkpoint.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn prepare_companion_reply<S, E>(
+    sources: &S,
+    emotion: Option<&E>,
+    conversation: &lettuce_conversations::Conversation,
+    conversation_id: ConversationId,
+    existing_message_id: Option<MessageId>,
+    reply_text: &str,
+    cancellation: &CancellationToken,
+    now: TimestampMillis,
+) -> Result<Option<PreparedCompanionReply>, CompanionTurnError>
+where
+    S: CharacterRepository
+        + lettuce_characters::GroupRepository
+        + lettuce_settings::GlobalSettingsStore
+        + CompanionStateRepository
+        + CompanionTurnEffectRepository
+        + ?Sized,
+    E: CompanionEmotionEngine + ?Sized,
+{
+    let Some(owner) = crate::companion::companion_clock::companion_state_owner(conversation) else {
+        return Ok(None);
+    };
+    if !live_dynamic_memory(sources, conversation)? {
+        return Ok(None);
+    }
+    let clock = crate::companion::companion_clock::conversation_clock_context(sources, conversation)
+        .map_err(|_| CompanionTurnError::CharacterMissing)?;
+    // Read, never create: the send already initialised the state. If it is gone
+    // (reset between send and this reply), skip the companion effect rather than
+    // resurrect initial state as a side effect outside the finalize transaction.
+    let Some(snapshot) = CompanionStateRepository::get(sources, owner)? else {
+        return Ok(None);
+    };
+    // A swipe (reply to an existing message) starts from the exchange's fixed
+    // pre-state so it replaces the prior reply's effect instead of stacking; a
+    // first reply starts from the live post-user state.
+    let base_state = match existing_message_id {
+        Some(message_id) => CompanionTurnEffectRepository::companion_pre_state_for_message(
+            sources,
+            conversation_id,
+            message_id,
+        )?
+        .and_then(|(_turn_id, pre_state)| pre_state)
+        .unwrap_or_else(|| snapshot.state.clone()),
+        None => snapshot.state.clone(),
+    };
+    let config = CharacterRepository::get(sources, owner.character_id)?
+        .ok_or(CompanionTurnError::CharacterMissing)?
+        .character
+        .defaults
+        .companion_soul
+        .unwrap_or_default();
+    let effective_now = clock.effective_now(now);
+    let transition = companion_turn_transition(
+        emotion,
+        reply_text,
+        cancellation,
+        conversation_id,
+        &base_state,
+        &config,
+        effective_now,
+    )?;
+    let mut effect_seed = CompanionTurnEffectSeed::from_transition(&transition);
+    effect_seed.actor = EffectActor::Companion;
+    let replacement = CompanionStateReplacement {
+        expected_session_revision: snapshot.session_revision,
+        expected_relationship_revision: snapshot.relationship_revision,
+        state: transition.current,
+        applied_at: now,
+    };
+    Ok(Some(PreparedCompanionReply::new(
+        owner,
+        replacement,
+        effect_seed,
+    )?))
+}
+
+/// Recomputes the companion effect when its reply changes (edit, and later swipe
+/// and candidate switch). Only when the message is the branch tail, an assistant
+/// (companion) message, in a direct companion + dynamic-memory chat — otherwise
+/// `None` and the plain path runs unchanged. The effect is recomputed from the
+/// message's fixed companion `pre_state` (the post-user checkpoint), so repeated
+/// changes never stack: each starts from the same base.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn recompute_companion_tail<S, E>(
+    sources: &S,
+    emotion: Option<&E>,
+    conversation_id: ConversationId,
+    message_id: MessageId,
+    message_role: MessageRole,
+    new_text: &str,
+    cancellation: &CancellationToken,
+    now: TimestampMillis,
+) -> Result<Option<PreparedCompanionEdit>, CompanionTurnError>
+where
+    S: ConversationReader
+        + CharacterRepository
+        + lettuce_characters::GroupRepository
+        + lettuce_settings::GlobalSettingsStore
+        + CompanionStateRepository
+        + CompanionTurnEffectRepository,
+    E: CompanionEmotionEngine + ?Sized,
+{
+    if message_role != MessageRole::Assistant {
+        return Ok(None);
+    }
+    let aggregate = ConversationReader::get(sources, conversation_id)?;
+    let conversation = &aggregate.conversation;
+    let is_tail = aggregate
+        .branches
+        .iter()
+        .find(|branch| branch.id == conversation.active_branch_id)
+        .and_then(|branch| branch.head_message_id)
+        == Some(message_id);
+    if !is_tail {
+        return Ok(None);
+    }
+    let Some(owner) = crate::companion::companion_clock::companion_state_owner(conversation) else {
+        return Ok(None);
+    };
+    if !live_dynamic_memory(sources, conversation)? {
+        return Ok(None);
+    }
+    let Some((turn_id, pre_state)) = CompanionTurnEffectRepository::companion_pre_state_for_message(
+        sources,
+        conversation_id,
+        message_id,
+    )?
+    else {
+        return Ok(None);
+    };
+    let clock = crate::companion::companion_clock::conversation_clock_context(sources, conversation)
+        .map_err(|_| CompanionTurnError::CharacterMissing)?;
+    let Some(snapshot) = CompanionStateRepository::get(sources, owner)? else {
+        return Ok(None);
+    };
+    let config = CharacterRepository::get(sources, owner.character_id)?
+        .ok_or(CompanionTurnError::CharacterMissing)?
+        .character
+        .defaults
+        .companion_soul
+        .unwrap_or_default();
+    // With a stored checkpoint, recompute from it (replace the prior effect). An
+    // older/just-opened chat has none yet: base on the current state and write a
+    // first checkpoint, so the message starts tracking and later edits do not stack.
+    let base_state = pre_state.unwrap_or_else(|| snapshot.state.clone());
+    let effective_now = clock.effective_now(now);
+    let transition = companion_turn_transition(
+        emotion,
+        new_text,
+        cancellation,
+        conversation_id,
+        &base_state,
+        &config,
+        effective_now,
+    )?;
+    let mut effect_seed = CompanionTurnEffectSeed::from_transition(&transition);
+    effect_seed.actor = EffectActor::Companion;
+    let replacement = CompanionStateReplacement {
+        expected_session_revision: snapshot.session_revision,
+        expected_relationship_revision: snapshot.relationship_revision,
+        state: transition.current,
+        applied_at: now,
+    };
+    Ok(Some(PreparedCompanionEdit::new(
+        owner,
+        replacement,
+        effect_seed,
+        turn_id,
+    )?))
+}
+
 #[derive(Debug, thiserror::Error)]
 pub enum CompanionTurnError {
     #[error("conversation operation failed: {0}")]
@@ -349,6 +562,30 @@ pub enum CompanionTurnError {
     EmotionUnavailable,
     #[error("a companion send needs an emotion engine")]
     EmotionRequired,
+    #[error("companion finalize repository failed: {0:?}")]
+    Finalize(CompanionFinalizeRepositoryError),
+    #[error("companion edit repository failed: {0:?}")]
+    Edit(CompanionEditRepositoryError),
+    #[error("companion effect repository failed: {0:?}")]
+    Effect(CompanionTurnEffectRepositoryError),
+}
+
+impl From<CompanionTurnEffectRepositoryError> for CompanionTurnError {
+    fn from(error: CompanionTurnEffectRepositoryError) -> Self {
+        Self::Effect(error)
+    }
+}
+
+impl From<CompanionFinalizeRepositoryError> for CompanionTurnError {
+    fn from(error: CompanionFinalizeRepositoryError) -> Self {
+        Self::Finalize(error)
+    }
+}
+
+impl From<CompanionEditRepositoryError> for CompanionTurnError {
+    fn from(error: CompanionEditRepositoryError) -> Self {
+        Self::Edit(error)
+    }
 }
 
 impl From<CompanionStateRepositoryError> for CompanionTurnError {

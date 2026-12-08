@@ -3,7 +3,7 @@ use lettuce_types::{
     TimestampMillis,
 };
 
-use crate::{CompanionTurnTransition, EmotionVector, RelationshipDelta};
+use crate::{CompanionRuntimeState, CompanionTurnTransition, EmotionVector, RelationshipDelta};
 
 const MAX_SUMMARY_BYTES: usize = lettuce_types::limits::MAX_TEXT_BYTES;
 const MAX_SIGNAL_BYTES: usize = 256;
@@ -25,12 +25,44 @@ pub struct CompanionSignalChanges {
     pub removed: Vec<String>,
 }
 
+/// Which participant's message seeded a companion turn effect. Today every
+/// live effect is seeded from the user's message; `Companion` is reserved for
+/// an effect applied to the companion's own reply.
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize,
+)]
+#[serde(rename_all = "snake_case")]
+pub enum EffectActor {
+    #[default]
+    User,
+    Companion,
+}
+
+impl EffectActor {
+    /// The token stored in `companion_turn_effect_drafts.actor`.
+    #[must_use]
+    pub const fn as_db_str(self) -> &'static str {
+        match self {
+            Self::User => "user",
+            Self::Companion => "companion",
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Default, serde::Serialize, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct CompanionTurnEffectSeed {
     pub relationship_delta: RelationshipDelta,
     pub emotion_delta: CompanionEmotionDelta,
     pub signal_changes: CompanionSignalChanges,
+    /// Which participant this effect was seeded from.
+    #[serde(default)]
+    pub actor: EffectActor,
+    /// The runtime state as it stood before this turn's deltas were applied,
+    /// so an edit or swipe can restore it and recompute forward. `None` for
+    /// effects that predate the checkpoint or carry no state change.
+    #[serde(default)]
+    pub pre_state: Option<CompanionRuntimeState>,
 }
 
 impl CompanionTurnEffectSeed {
@@ -79,6 +111,8 @@ impl CompanionTurnEffectSeed {
                     .cloned()
                     .collect(),
             },
+            actor: EffectActor::User,
+            pre_state: Some(transition.previous.clone()),
         }
     }
 
@@ -126,6 +160,13 @@ impl CompanionTurnEffectSeed {
             return Err(CompanionTurnEffectRepositoryError::Invalid {
                 reason: "signal changes repeat a signal".to_owned(),
             });
+        }
+        if let Some(pre_state) = &self.pre_state {
+            crate::validate_runtime_state(pre_state).map_err(|error| {
+                CompanionTurnEffectRepositoryError::Invalid {
+                    reason: format!("the pre-turn checkpoint is invalid: {error:?}"),
+                }
+            })?;
         }
         Ok(())
     }
@@ -256,6 +297,24 @@ pub trait CompanionTurnEffectRepository: Send + Sync {
         conversation_id: ConversationId,
         assistant_message_id: MessageId,
     ) -> Result<Option<CompanionTurnEffect>, CompanionTurnEffectRepositoryError>;
+
+    /// The turn that produced an assistant message, with the pre-turn checkpoint
+    /// its companion draft carries (the post-user state) if one exists. The inner
+    /// `None` means the message has no companion draft yet (an older or just-opened
+    /// chat): callers then base the recompute on the live state and write a first
+    /// checkpoint. The outer `None` means the message has no generating turn.
+    fn companion_pre_state_for_message(
+        &self,
+        _conversation_id: ConversationId,
+        _assistant_message_id: MessageId,
+    ) -> Result<
+        Option<(GenerationTurnId, Option<CompanionRuntimeState>)>,
+        CompanionTurnEffectRepositoryError,
+    > {
+        Err(CompanionTurnEffectRepositoryError::Invalid {
+            reason: "this repository cannot look up a companion pre-state".to_owned(),
+        })
+    }
 
     /// Returns durable pending work in stable conversation/time/effect order.
     /// Processing effects are the restart-safe queue authority; runtime job
@@ -413,5 +472,115 @@ mod tests {
                 - transition.effect_baseline.emotional_state.felt.warmth
         );
         seed.validate().expect("valid copied seed");
+    }
+
+    #[test]
+    fn effect_seed_captures_user_actor_and_pre_turn_checkpoint() {
+        let previous = initial_runtime_state(
+            &EmotionVector::default(),
+            &RegulationStyle::default(),
+            &RelationshipDefaults::default(),
+        );
+        let transition = apply_turn(
+            &previous,
+            &EmotionVector::default(),
+            &RegulationStyle::default(),
+            &RelationshipDefaults::default(),
+            &CompanionTurnInput {
+                signals: vec!["emotion:love".into()],
+                emotion_delta: EmotionVector {
+                    warmth: 0.2,
+                    ..EmotionVector::default()
+                },
+                relationship_delta: RelationshipDelta {
+                    affection: 0.1,
+                    ..RelationshipDelta::default()
+                },
+                confidence: 0.8,
+                now: TimestampMillis::new(60_000),
+            },
+        );
+        let seed = CompanionTurnEffectSeed::from_transition(&transition);
+
+        assert_eq!(seed.actor, EffectActor::User);
+        // The checkpoint is the exact pre-turn state, not the moved current one.
+        assert_eq!(seed.pre_state.as_ref(), Some(&transition.previous));
+        assert_ne!(seed.pre_state.as_ref(), Some(&transition.current));
+        assert_eq!(
+            seed.pre_state
+                .as_ref()
+                .map(|state| state.relationship_state.interaction_count),
+            Some(0),
+        );
+        assert_eq!(transition.current.relationship_state.interaction_count, 1);
+    }
+
+    #[test]
+    fn seed_validate_rejects_an_out_of_range_pre_state_checkpoint() {
+        let previous = initial_runtime_state(
+            &EmotionVector::default(),
+            &RegulationStyle::default(),
+            &RelationshipDefaults::default(),
+        );
+        let transition = apply_turn(
+            &previous,
+            &EmotionVector::default(),
+            &RegulationStyle::default(),
+            &RelationshipDefaults::default(),
+            &CompanionTurnInput {
+                signals: vec![],
+                emotion_delta: EmotionVector::default(),
+                relationship_delta: RelationshipDelta::default(),
+                confidence: 0.5,
+                now: TimestampMillis::new(1_000),
+            },
+        );
+        let mut seed = CompanionTurnEffectSeed::from_transition(&transition);
+        seed.validate()
+            .expect("a checkpoint from a real transition is valid");
+
+        // felt must stay in the unit range; a corrupt checkpoint must be rejected.
+        seed.pre_state
+            .as_mut()
+            .expect("checkpoint")
+            .emotional_state
+            .felt
+            .warmth = 1.5;
+        assert!(seed.validate().is_err());
+    }
+
+    #[test]
+    fn effect_actor_db_tokens_round_trip_through_serde() {
+        assert_eq!(EffectActor::default(), EffectActor::User);
+        assert_eq!(EffectActor::User.as_db_str(), "user");
+        assert_eq!(EffectActor::Companion.as_db_str(), "companion");
+        for actor in [EffectActor::User, EffectActor::Companion] {
+            let json = serde_json::to_string(&actor).expect("serialize actor");
+            assert_eq!(json, format!("\"{}\"", actor.as_db_str()));
+            assert_eq!(
+                serde_json::from_str::<EffectActor>(&json).expect("deserialize actor"),
+                actor,
+            );
+        }
+    }
+
+    #[test]
+    fn seed_deserializes_without_actor_or_pre_state_as_a_user_checkpointless_seed() {
+        // A legacy backup predates the actor and pre_state fields.
+        let legacy = serde_json::json!({
+            "relationship_delta": {
+                "closeness": 0.0, "trust": 0.0, "affection": 0.0, "tension": 0.0, "stability": 0.0
+            },
+            "emotion_delta": {
+                "felt": EmotionVector::default(),
+                "expressed": EmotionVector::default(),
+                "blocked": EmotionVector::default()
+            },
+            "signal_changes": { "added": [], "removed": [] }
+        });
+        let seed: CompanionTurnEffectSeed =
+            serde_json::from_value(legacy).expect("legacy seed deserializes");
+        assert_eq!(seed.actor, EffectActor::User);
+        assert_eq!(seed.pre_state, None);
     }
 }

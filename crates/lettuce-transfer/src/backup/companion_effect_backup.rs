@@ -11,7 +11,14 @@ use lettuce_types::{
 };
 use serde::{Deserialize, Serialize};
 
-pub const COMPANION_EFFECT_BACKUP_VERSION: u32 = 2;
+pub const COMPANION_EFFECT_BACKUP_VERSION: u32 = 3;
+
+/// The oldest backup version this build still restores. Version 2 predates the
+/// reversibility rework's `actor`/`pre_state` effect-seed fields; those are
+/// `serde(default)`, so a v2 backup loads with `actor = User` and no checkpoint —
+/// exactly right for effects made before the rework (there were no companion-side
+/// effects then). Older versions (v1 and below) are rejected.
+pub const COMPANION_EFFECT_BACKUP_MIN_VERSION: u32 = 2;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -53,7 +60,9 @@ impl CompanionEffectBackup {
         runtime: &crate::ConversationRuntimeBackup,
         manual_edits: &[lettuce_memory::MemoryManualEditRecord],
     ) -> Result<(), CompanionEffectBackupError> {
-        if self.version != COMPANION_EFFECT_BACKUP_VERSION {
+        if self.version < COMPANION_EFFECT_BACKUP_MIN_VERSION
+            || self.version > COMPANION_EFFECT_BACKUP_VERSION
+        {
             return Err(CompanionEffectBackupError::InvalidData {
                 reason: "backup version is not the supported version",
             });

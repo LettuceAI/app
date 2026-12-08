@@ -179,9 +179,18 @@ impl IntoApiError for CompanionTurnError {
             Self::Send(lettuce_companions::CompanionSendRepositoryError::Conversation(error)) => {
                 error.into_api_error()
             }
-            Self::Continue(_) | Self::State(_) | Self::Send(_) => {
-                api_error(ApiErrorCode::Internal, self.to_string())
+            Self::Finalize(lettuce_companions::CompanionFinalizeRepositoryError::Conversation(
+                error,
+            )) => error.into_api_error(),
+            Self::Edit(lettuce_companions::CompanionEditRepositoryError::Conversation(error)) => {
+                error.into_api_error()
             }
+            Self::Continue(_)
+            | Self::State(_)
+            | Self::Send(_)
+            | Self::Finalize(_)
+            | Self::Edit(_)
+            | Self::Effect(_) => api_error(ApiErrorCode::Internal, self.to_string()),
         }
     }
 }

@@ -204,6 +204,8 @@
     "rewindHint_other": "Xóa {{count}} tin nhắn phía sau",
     "delete": "Xóa tin nhắn",
     "deleteHint": "Bỏ ghim trước",
+    "editOnlyLast": "Chỉ có thể chỉnh sửa tin nhắn cuối cùng",
+    "deleteOnlyLast": "Chỉ có thể xóa tin nhắn cuối cùng",
     "branch": "Tạo nhánh từ đây",
     "branchHint": "Mở cuộc trò chuyện mới với câu chuyện đến đây",
     "branchGroup": "Tiếp tục trò chuyện riêng",

@@ -204,6 +204,8 @@
     "rewindHint_other": "その後の{{count}}件のメッセージを削除します",
     "delete": "メッセージを削除",
     "deleteHint": "先に固定を解除してください",
+    "editOnlyLast": "編集できるのは最後のメッセージだけです",
+    "deleteOnlyLast": "削除できるのは最後のメッセージだけです",
     "branch": "ここから分岐",
     "branchHint": "ここまでの物語で新しいチャットを開きます",
     "branchGroup": "1対1で続ける",

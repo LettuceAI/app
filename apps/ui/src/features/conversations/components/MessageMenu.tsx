@@ -15,6 +15,9 @@ import { AudienceRow } from "../companion/AudienceSheet";
 
 export interface MessageMenuProps {
   companion?: boolean;
+  /** In a companion chat, this message is not the last one: edit and delete are
+   *  locked to the tail so the user cannot break the tree from an earlier turn. */
+  companionTailOnly?: boolean;
   groupCompanion?: boolean;
   onCompanionEffect?: () => void;
   onAudience?: () => void;
@@ -98,7 +101,7 @@ export function MessageStats({ api, conversationId, message }: { api: ApiClient;
   );
 }
 
-export function MessageMenu({ api, conversationId, message, after, busy, canEdit, canRegenerate, onCopy, onEdit, onRegenerate, onRegenerateOptions, onPin, onRewind, onBranch, onBranchCharacter, onBranchGroup, groupBranch = false, onDelete, companion = false, groupCompanion = false, onCompanionEffect, onAudience, onPromptDetails, onSceneImage }: MessageMenuProps) {
+export function MessageMenu({ api, conversationId, message, after, busy, canEdit, canRegenerate, onCopy, onEdit, onRegenerate, onRegenerateOptions, onPin, onRewind, onBranch, onBranchCharacter, onBranchGroup, groupBranch = false, onDelete, companion = false, companionTailOnly = false, groupCompanion = false, onCompanionEffect, onAudience, onPromptDetails, onSceneImage }: MessageMenuProps) {
   const { t } = useTranslation("conversations");
   const scene = message.role === "scene";
   return (
@@ -112,7 +115,15 @@ export function MessageMenu({ api, conversationId, message, after, busy, canEdit
       <ListGroup>
         {!scene && <ListRowButton icon={<Copy size={icon.lg} />} title={t("menu.copy")} chevron={false} onClick={onCopy} />}
         {onSceneImage && <ListRowButton icon={<Image size={icon.lg} />} title={t(mediaOf(message).some((item) => item.kind === "image") ? "sceneImage.regenerate" : "sceneImage.title")} description={busy ? t("menu.regenerateBusy") : t("sceneImage.hint")} disabled={busy} onClick={onSceneImage} />}
-        {canEdit && <ListRowButton icon={<Pencil size={icon.lg} />} title={t("menu.edit")} onClick={onEdit} />}
+        {(canEdit || companionTailOnly) && (
+          <ListRowButton
+            icon={<Pencil size={icon.lg} />}
+            title={t("menu.edit")}
+            {...(companionTailOnly ? { description: t("menu.editOnlyLast") } : {})}
+            disabled={companionTailOnly}
+            onClick={onEdit}
+          />
+        )}
         {canRegenerate && (
           <>
           <ListRowButton
@@ -173,9 +184,13 @@ export function MessageMenu({ api, conversationId, message, after, busy, canEdit
               icon={<Trash2 size={icon.lg} />}
               tone="danger"
               title={<span className="text-danger">{t("menu.delete")}</span>}
-              {...(message.pinned ? { description: t("menu.deleteHint") } : {})}
+              {...(companionTailOnly
+                ? { description: t("menu.deleteOnlyLast") }
+                : message.pinned
+                  ? { description: t("menu.deleteHint") }
+                  : {})}
               chevron={false}
-              disabled={message.pinned}
+              disabled={message.pinned || companionTailOnly}
               onClick={onDelete}
             />
           )}

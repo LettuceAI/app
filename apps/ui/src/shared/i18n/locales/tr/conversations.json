@@ -206,6 +206,8 @@
     "rewindHint_other": "Sonrasındaki {{count}} mesajı kaldırır",
     "delete": "Mesajı sil",
     "deleteHint": "Önce sabitlemeyi kaldırın",
+    "editOnlyLast": "Yalnızca son mesaj düzenlenebilir",
+    "deleteOnlyLast": "Yalnızca son mesaj silinebilir",
     "branch": "Buradan dallandır",
     "branchHint": "Hikâyeyle buraya kadar yeni bir sohbet açar",
     "branchGroup": "Bire bir devam et",

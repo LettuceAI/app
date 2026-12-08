@@ -479,6 +479,7 @@ mod tests {
                     added: vec!["promise".to_owned()],
                     removed: vec![],
                 },
+                ..Default::default()
             },
         );
         let second = effect(
@@ -584,6 +585,7 @@ mod tests {
                     ..CompanionEmotionDelta::default()
                 },
                 signal_changes: CompanionSignalChanges::default(),
+                ..Default::default()
             },
         );
         assert_eq!(
