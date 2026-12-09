@@ -1457,6 +1457,17 @@ fn decode_pre_state(
         .map_err(effect_corrupt)
 }
 
+/// Serialises the seed's post-turn checkpoint for `post_state_json`.
+fn encode_post_state(
+    seed: &CompanionTurnEffectSeed,
+) -> Result<Option<String>, CompanionTurnEffectRepositoryError> {
+    seed.post_state
+        .as_ref()
+        .map(serde_json::to_string)
+        .transpose()
+        .map_err(effect_failure)
+}
+
 /// The shared relationship revision a turn's own write produced, for storage.
 fn encode_applied_relationship_revision(
     revision: Option<Revision>,
@@ -1496,13 +1507,14 @@ pub(crate) fn insert_effect_draft_in(
     let effect_id = CompanionEffectId::new();
     let delta = &seed.relationship_delta;
     let pre_state_json = encode_pre_state(seed)?;
+    let post_state_json = encode_post_state(seed)?;
     let applied_relationship_revision = encode_applied_relationship_revision(applied_relationship_revision)?;
     tx.execute(
         "INSERT INTO companion_turn_effect_drafts (
            conversation_id, turn_id, effect_id, message_id, actor, pre_state_json, closeness_delta,
            trust_delta, affection_delta, tension_delta, stability_delta, created_at,
-           applied_relationship_revision
-         ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)",
+           applied_relationship_revision, post_state_json
+         ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)",
         params![
             conversation_id.to_string(),
             turn_id.to_string(),
@@ -1516,7 +1528,8 @@ pub(crate) fn insert_effect_draft_in(
             delta.tension,
             delta.stability,
             now.get(),
-            applied_relationship_revision
+            applied_relationship_revision,
+            post_state_json
         ],
     )
     .map_err(effect_failure)?;
@@ -1776,7 +1789,7 @@ pub(crate) fn retry_turn_effect_draft_in(
         |error: rusqlite::Error| lettuce_conversations::ConversationRepositoryError::Storage {
             reason: error.to_string(),
         };
-    tx.execute("INSERT INTO companion_turn_effect_drafts (conversation_id, turn_id, effect_id, message_id, actor, pre_state_json, closeness_delta, trust_delta, affection_delta, tension_delta, stability_delta, created_at, applied_relationship_revision) SELECT conversation_id, ?3, ?4, message_id, actor, pre_state_json, closeness_delta, trust_delta, affection_delta, tension_delta, stability_delta, ?5, applied_relationship_revision FROM companion_turn_effect_drafts WHERE conversation_id = ?1 AND turn_id = ?2", params![conversation_id.to_string(), source_turn_id.to_string(), retry_turn_id.to_string(), CompanionEffectId::new().to_string(), now.get()]).map_err(storage)?;
+    tx.execute("INSERT INTO companion_turn_effect_drafts (conversation_id, turn_id, effect_id, message_id, actor, pre_state_json, closeness_delta, trust_delta, affection_delta, tension_delta, stability_delta, created_at, applied_relationship_revision, post_state_json) SELECT conversation_id, ?3, ?4, message_id, actor, pre_state_json, closeness_delta, trust_delta, affection_delta, tension_delta, stability_delta, ?5, applied_relationship_revision, post_state_json FROM companion_turn_effect_drafts WHERE conversation_id = ?1 AND turn_id = ?2", params![conversation_id.to_string(), source_turn_id.to_string(), retry_turn_id.to_string(), CompanionEffectId::new().to_string(), now.get()]).map_err(storage)?;
     tx.execute("INSERT INTO companion_turn_effect_emotion_deltas (conversation_id, turn_id, actor, kind, warmth, trust, calm, vulnerability, longing, hurt, tension, irritation, affection_intensity, reassurance_need) SELECT conversation_id, ?3, actor, kind, warmth, trust, calm, vulnerability, longing, hurt, tension, irritation, affection_intensity, reassurance_need FROM companion_turn_effect_emotion_deltas WHERE conversation_id = ?1 AND turn_id = ?2", params![conversation_id.to_string(), source_turn_id.to_string(), retry_turn_id.to_string()]).map_err(storage)?;
     tx.execute("INSERT INTO companion_turn_effect_signal_changes (conversation_id, turn_id, actor, change_kind, ordinal, value) SELECT conversation_id, ?3, actor, change_kind, ordinal, value FROM companion_turn_effect_signal_changes WHERE conversation_id = ?1 AND turn_id = ?2", params![conversation_id.to_string(), source_turn_id.to_string(), retry_turn_id.to_string()]).map_err(storage)?;
     Ok(())
@@ -1967,6 +1980,57 @@ pub(crate) fn revert_companion_state_to_message_pre_state_in(
         return Ok(());
     };
     revert_companion_state_to_checkpoint_in(tx, owner, pre_state, applied, now)
+}
+
+/// Restores the conversation's companion state to the post-turn state recorded
+/// with a message's effect draft — the state as it stood right after that
+/// message's turn. Used when a branch is selected or forked: the single
+/// per-conversation session state does not follow the newly active branch on its
+/// own, so it is pointed at that branch tail's post-state here. A no-op when the
+/// message has no post-state checkpoint (older/non-companion chats or a copied
+/// branch), when the companion state is gone, or when the state already matches
+/// (plain navigation back onto the current tail, which also avoids churning the
+/// shared relationship revision). Shares the shared-relationship guard of
+/// `revert_companion_state_to_checkpoint_in`.
+pub(crate) fn restore_companion_state_to_message_post_state_in(
+    tx: &Transaction<'_>,
+    conversation_id: ConversationId,
+    message_id: MessageId,
+    now: TimestampMillis,
+) -> Result<(), lettuce_conversations::ConversationRepositoryError> {
+    // A tombstoned tail is a deleted turn whose effect was already reverted;
+    // never resurrect its post-state (guards an orphaned child branch whose fork
+    // message was deleted but whose draft row survives the soft delete).
+    let draft: Option<(String, Option<i64>)> = tx
+        .query_row(
+            "SELECT d.post_state_json, d.applied_relationship_revision
+             FROM companion_turn_effect_drafts d
+             WHERE d.conversation_id = ?1 AND d.message_id = ?2 AND d.post_state_json IS NOT NULL
+               AND EXISTS (
+                 SELECT 1 FROM conversation_messages m
+                 WHERE m.conversation_id = ?1 AND m.id = ?2 AND m.visibility <> 'tombstoned'
+               )
+             ORDER BY d.created_at LIMIT 1",
+            params![conversation_id.to_string(), message_id.to_string()],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .optional()
+        .map_err(cancel_storage)?;
+    let Some((json, applied)) = draft else {
+        return Ok(());
+    };
+    let post_state: CompanionRuntimeState = serde_json::from_str(&json).map_err(cancel_storage)?;
+    let applied = decode_applied_relationship_revision(applied).map_err(cancel_storage)?;
+    let Some(owner) = companion_state_owner_in(tx, conversation_id)? else {
+        return Ok(());
+    };
+    if get_in(tx, owner)
+        .map_err(cancel_storage)?
+        .is_some_and(|current| current.state == post_state)
+    {
+        return Ok(());
+    }
+    revert_companion_state_to_checkpoint_in(tx, owner, post_state, applied, now)
 }
 
 pub(crate) fn discard_turn_effect_draft_in(
@@ -2315,6 +2379,7 @@ pub(crate) fn load_effect(
             },
             actor,
             pre_state,
+            post_state: None,
         },
         memory_changes: CompanionMemoryChanges {
             added: parse_memories("added")?,

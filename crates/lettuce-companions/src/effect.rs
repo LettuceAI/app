@@ -63,6 +63,12 @@ pub struct CompanionTurnEffectSeed {
     /// effects that predate the checkpoint or carry no state change.
     #[serde(default)]
     pub pre_state: Option<CompanionRuntimeState>,
+    /// The runtime state as it stood right after this turn's deltas were
+    /// applied, so selecting or forking a branch can restore the companion to
+    /// this branch tail's state instead of whichever branch was written last.
+    /// `None` for effects that predate the checkpoint or carry no state change.
+    #[serde(default)]
+    pub post_state: Option<CompanionRuntimeState>,
 }
 
 impl CompanionTurnEffectSeed {
@@ -113,6 +119,7 @@ impl CompanionTurnEffectSeed {
             },
             actor: EffectActor::User,
             pre_state: Some(transition.previous.clone()),
+            post_state: Some(transition.current.clone()),
         }
     }
 
@@ -165,6 +172,13 @@ impl CompanionTurnEffectSeed {
             crate::validate_runtime_state(pre_state).map_err(|error| {
                 CompanionTurnEffectRepositoryError::Invalid {
                     reason: format!("the pre-turn checkpoint is invalid: {error:?}"),
+                }
+            })?;
+        }
+        if let Some(post_state) = &self.post_state {
+            crate::validate_runtime_state(post_state).map_err(|error| {
+                CompanionTurnEffectRepositoryError::Invalid {
+                    reason: format!("the post-turn checkpoint is invalid: {error:?}"),
                 }
             })?;
         }

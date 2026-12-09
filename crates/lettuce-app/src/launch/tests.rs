@@ -5094,6 +5094,276 @@ async fn rewinding_past_the_companion_reply_reverts_the_state_to_the_anchor() {
     );
 }
 
+#[tokio::test]
+async fn selecting_and_forking_branches_restores_the_companion_state_to_each_branch_tail() {
+    use lettuce_companions::CompanionConversationFinalizer;
+    let database = database_with_builtins();
+    let model_id = seed_model(&database, ProviderProtocol::Ollama, "companion-branch-effect");
+    set_application_default_model(&database, model_id);
+    let character_id = seed_character(&database, Vec::new(), Vec::new(), Vec::new(), |defaults| {
+        defaults.interaction_mode = InteractionMode::Companion;
+        defaults.memory_policy = MemoryPolicy::Dynamic;
+        defaults.companion_soul = Some(lettuce_companions::CompanionSoulConfig::default());
+    });
+    let launched = ConversationLaunchPlanner::new(&database)
+        .launch_direct(&request(character_id, "companion-branch-launch"), NOW)
+        .expect("launch companion");
+    let love = || {
+        ScenarioEmotionEngine::new(Ok(Some(EmotionClassification {
+            labels: vec![EmotionLabelScore {
+                label: "love".into(),
+                score: 1.0,
+                threshold: 0.0,
+            }],
+            confidence: 1.0,
+        })))
+    };
+    let sent = CompanionTurnCoordinator::new(&database, Some(&love()))
+        .begin_send(
+            &direct_send_command(&launched.value.conversation, "companion-branch-send", "I missed you."),
+            TimestampMillis::new(NOW.get() + 1),
+            &CancellationToken::new(),
+        )
+        .expect("send companion message");
+    let turn_id = sent.value.turn.id;
+    let attempt_id = sent.value.attempt.id;
+    let user_message_id = match sent.value.turn.input {
+        GenerationInput::UserMessage { message_id } => message_id,
+        _ => panic!("expected user input"),
+    };
+    let mut turn = sent.value.turn;
+    let operation = |value: &str| OperationToken {
+        key: key(value),
+        request_digest: ContentHash::parse("ef".repeat(32)).expect("digest"),
+    };
+    for (sequence, status) in [
+        GenerationTurnStatus::Preparing,
+        GenerationTurnStatus::ContextPrepared,
+        GenerationTurnStatus::Running,
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        turn = database
+            .append_event(
+                turn_id,
+                turn.revision,
+                &operation(&format!("companion-branch-stage-{sequence}")),
+                GenerationCheckpointEnvelope {
+                    turn_id,
+                    attempt_id,
+                    job_id: None,
+                    correlation_id: None,
+                    sequence: u64::try_from(sequence + 1).expect("sequence"),
+                    event: GenerationCheckpointEvent::Stage { status },
+                },
+                TimestampMillis::new(NOW.get() + 2 + i64::try_from(sequence).expect("time")),
+            )
+            .expect("advance companion turn")
+            .value;
+    }
+    let conversation = ConversationReader::get(&database, launched.value.conversation.id)
+        .expect("conversation")
+        .conversation;
+    let ConversationKind::Direct(details) = &conversation.kind else {
+        panic!("expected direct conversation");
+    };
+    let model = match &details.model {
+        SnapshotSelection::Inherited(model) | SnapshotSelection::Explicit(model) => model.clone(),
+        SnapshotSelection::Disabled => panic!("expected resolved model"),
+    };
+    let owner = crate::companion::companion_clock::companion_state_owner(&conversation)
+        .expect("companion owner");
+    let post_user = CompanionStateRepository::get(&database, owner)
+        .expect("state")
+        .expect("companion state");
+    let reply_transition = crate::companion::companion_turn::companion_turn_transition(
+        Some(&love()),
+        "I missed you too.",
+        &CancellationToken::new(),
+        conversation.id,
+        &post_user.state,
+        &lettuce_companions::CompanionSoulConfig::default(),
+        TimestampMillis::new(NOW.get() + 6),
+    )
+    .expect("reply transition");
+    let mut reply_seed =
+        lettuce_companions::CompanionTurnEffectSeed::from_transition(&reply_transition);
+    reply_seed.actor = EffectActor::Companion;
+    let reply_prepared = lettuce_companions::PreparedCompanionReply::new(
+        owner,
+        lettuce_companions::CompanionStateReplacement {
+            expected_session_revision: post_user.session_revision,
+            expected_relationship_revision: post_user.relationship_revision,
+            state: reply_transition.current.clone(),
+            applied_at: TimestampMillis::new(NOW.get() + 10),
+        },
+        reply_seed,
+    )
+    .expect("reply prepared");
+    database
+        .finalize_companion_generation(
+            turn_id,
+            attempt_id,
+            conversation.revision,
+            turn.revision,
+            &operation("companion-branch-finalize"),
+            FinalizationDraft {
+                parts: vec![MessagePart::Text {
+                    text: "I missed you too.".into(),
+                }],
+                ordinal: 0,
+                model,
+                replay: None,
+                outcome: GenerationCheckpointEvent::Completed,
+                scene_follow_up: None,
+            },
+            UsageEventId::new(),
+            reply_prepared,
+            TimestampMillis::new(NOW.get() + 10),
+        )
+        .expect("finalize companion reply");
+    let post_reply = CompanionStateRepository::get(&database, owner)
+        .expect("state")
+        .expect("companion state");
+    assert_ne!(post_reply.state, post_user.state, "the reply advanced the state");
+
+    // Fork at the user message: the new branch's tail is that message, so the
+    // per-conversation companion state must follow it back to the post-user
+    // state, not stay on the root branch's post-reply tail.
+    let root = ConversationReader::get(&database, conversation.id)
+        .expect("conversation")
+        .conversation;
+    let root_branch = root.active_branch_id;
+    let forked = database
+        .fork_branch(
+            &lettuce_conversations::ForkBranch {
+                conversation_id: conversation.id,
+                source_branch_id: root_branch,
+                at_message_id: Some(user_message_id),
+                expected_revision: root.revision,
+                operation: operation("companion-branch-fork"),
+            },
+            TimestampMillis::new(NOW.get() + 20),
+        )
+        .expect("fork at the user message")
+        .value;
+    let on_fork = CompanionStateRepository::get(&database, owner)
+        .expect("state")
+        .expect("companion state");
+    assert_eq!(
+        on_fork.state, post_user.state,
+        "forking at the user message restores the companion state to that branch tail"
+    );
+
+    // Select the root branch again: its tail is the reply, so the state must
+    // return to the post-reply state the fork left behind.
+    database
+        .select_branch(
+            &lettuce_conversations::SelectBranch {
+                conversation_id: conversation.id,
+                branch_id: root_branch,
+                expected_revision: forked.conversation.revision,
+                operation: operation("companion-branch-select-root"),
+            },
+            TimestampMillis::new(NOW.get() + 30),
+        )
+        .expect("select the root branch");
+    let on_root = CompanionStateRepository::get(&database, owner)
+        .expect("state")
+        .expect("companion state");
+    assert_eq!(
+        on_root.state, post_reply.state,
+        "selecting the root branch restores the companion state to its reply tail"
+    );
+
+    // Fork a child off the reply (the root head), then delete the reply on the
+    // root branch. The reply is another branch's fork point, so it is preserved
+    // for that child while the root retreats to the user message. The two
+    // branches then hold different companion states: the root is back on the
+    // post-user anchor, and selecting the child restores to its preserved fork
+    // tail's post-reply state.
+    let root_again = ConversationReader::get(&database, conversation.id)
+        .expect("conversation")
+        .conversation;
+    let child = database
+        .fork_branch(
+            &lettuce_conversations::ForkBranch {
+                conversation_id: conversation.id,
+                source_branch_id: root_branch,
+                at_message_id: None,
+                expected_revision: root_again.revision,
+                operation: operation("companion-branch-child-fork"),
+            },
+            TimestampMillis::new(NOW.get() + 40),
+        )
+        .expect("fork at the reply")
+        .value;
+    let child_branch = child.branch.id;
+    database
+        .select_branch(
+            &lettuce_conversations::SelectBranch {
+                conversation_id: conversation.id,
+                branch_id: root_branch,
+                expected_revision: child.conversation.revision,
+                operation: operation("companion-branch-reselect-root"),
+            },
+            TimestampMillis::new(NOW.get() + 50),
+        )
+        .expect("reselect the root branch");
+    let before_delete = ConversationReader::get(&database, conversation.id)
+        .expect("conversation")
+        .conversation;
+    let jobs = crate::companion::companion_memory_job::memory_job_test_store::MemoryJobs::new();
+    crate::DynamicMemoryDeleteAfterCoordinator::new(&database, &jobs)
+        .delete_after(
+            &crate::DeleteAfterMessages {
+                conversation_id: conversation.id,
+                after_message_id: user_message_id,
+                expected_revision: before_delete.revision,
+                operation: OperationToken {
+                    key: key("companion-branch-child-delete"),
+                    request_digest: ContentHash::parse("fb".repeat(32)).expect("digest"),
+                },
+                summary_message_interval: 20,
+            },
+            TimestampMillis::new(NOW.get() + 60),
+        )
+        .expect("delete the reply on the root branch");
+    let after_delete = CompanionStateRepository::get(&database, owner)
+        .expect("state")
+        .expect("companion state");
+    assert_eq!(
+        after_delete.state, post_user.state,
+        "deleting the reply reverts the root branch to the post-user anchor"
+    );
+    let after_delete_conversation = ConversationReader::get(&database, conversation.id)
+        .expect("conversation")
+        .conversation;
+    database
+        .select_branch(
+            &lettuce_conversations::SelectBranch {
+                conversation_id: conversation.id,
+                branch_id: child_branch,
+                expected_revision: after_delete_conversation.revision,
+                operation: operation("companion-branch-select-child"),
+            },
+            TimestampMillis::new(NOW.get() + 70),
+        )
+        .expect("select the child branch");
+    let on_child = CompanionStateRepository::get(&database, owner)
+        .expect("state")
+        .expect("companion state");
+    assert_eq!(
+        on_child.state, post_reply.state,
+        "selecting the child restores to its preserved fork tail's post-reply state"
+    );
+    assert_ne!(
+        on_child.state, post_user.state,
+        "the child and the root branch hold different companion states"
+    );
+}
+
 #[test]
 fn companion_turn_coordinator_classifies_once_and_replays_without_state_drift() {
     let database = database_with_builtins();

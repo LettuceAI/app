@@ -334,6 +334,11 @@ const MIGRATION_53: Migration = Migration {
     sql: include_str!("../migrations/0053_companion_effect_applied_relationship_revision.sql"),
 };
 
+const MIGRATION_54: Migration = Migration {
+    id: 54,
+    sql: include_str!("../migrations/0054_companion_effect_post_state.sql"),
+};
+
 const MIGRATIONS: &[Migration] = &[
     MIGRATION_1,
     MIGRATION_2,
@@ -388,6 +393,7 @@ const MIGRATIONS: &[Migration] = &[
     MIGRATION_51,
     MIGRATION_52,
     MIGRATION_53,
+    MIGRATION_54,
 ];
 
 const PROVIDER_CONFIG_FORMAT_VERSION: u32 = 1;

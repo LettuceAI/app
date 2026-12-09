@@ -5157,6 +5157,15 @@ impl ConversationRepository for Database {
                     )?;
                 }
                 select_active_branch(transaction, context.conversation_id, branch_id)?;
+                // A fresh fork's tail is its fork message, so restore the per
+                // conversation companion state to that message's post-turn state
+                // rather than leaving it on the source branch's tail.
+                crate::conversation::state_adapter::restore_companion_state_to_message_post_state_in(
+                    transaction,
+                    context.conversation_id,
+                    fork_message_id,
+                    context.now,
+                )?;
                 let revision =
                     kernel::bump_conversation(transaction, context.conversation_id, context.now)?;
                 let value = BranchResult {
@@ -5486,6 +5495,17 @@ impl ConversationRepository for Database {
                     return Err(ConversationRepositoryError::Conflict);
                 }
                 select_active_branch(transaction, context.conversation_id, command.branch_id)?;
+                // The companion session state is per conversation, not per branch,
+                // so point it at the newly active branch tail's post-turn state.
+                // No-op outside companion chats or when the tail has no checkpoint.
+                if let Some(head) = branch.head_message_id.or(branch.fork_message_id) {
+                    crate::conversation::state_adapter::restore_companion_state_to_message_post_state_in(
+                        transaction,
+                        context.conversation_id,
+                        head,
+                        context.now,
+                    )?;
+                }
                 let revision =
                     kernel::bump_conversation(transaction, context.conversation_id, context.now)?;
                 Ok(kernel::Staged {
