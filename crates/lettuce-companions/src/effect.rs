@@ -1,6 +1,6 @@
 use lettuce_types::{
     CompanionEffectId, ConversationBranchId, ConversationId, GenerationTurnId, MemoryId, MessageId,
-    TimestampMillis,
+    Revision, TimestampMillis,
 };
 
 use crate::{CompanionRuntimeState, CompanionTurnTransition, EmotionVector, RelationshipDelta};
@@ -273,6 +273,17 @@ pub enum CompanionTurnEffectRepositoryError {
     Failure { reason: String },
 }
 
+/// The companion checkpoint attached to an assistant message's turn, used when
+/// its reply changes (edit, swipe, regenerate). Carries the turn, the pre-turn
+/// state its companion draft stored and the shared relationship revision that
+/// draft's own write produced (for the shared-relationship guard).
+#[derive(Debug, Clone)]
+pub struct CompanionMessageCheckpoint {
+    pub turn_id: GenerationTurnId,
+    pub pre_state: Option<CompanionRuntimeState>,
+    pub applied_relationship_revision: Option<Revision>,
+}
+
 pub trait CompanionTurnEffectRepository: Send + Sync {
     fn active_branch_for_conversation(
         &self,
@@ -299,16 +310,21 @@ pub trait CompanionTurnEffectRepository: Send + Sync {
     ) -> Result<Option<CompanionTurnEffect>, CompanionTurnEffectRepositoryError>;
 
     /// The turn that produced an assistant message, with the pre-turn checkpoint
-    /// its companion draft carries (the post-user state) if one exists. The inner
-    /// `None` means the message has no companion draft yet (an older or just-opened
-    /// chat): callers then base the recompute on the live state and write a first
-    /// checkpoint. The outer `None` means the message has no generating turn.
+    /// its companion draft carries (the post-user state) if one exists and the
+    /// shared relationship revision that draft's own write produced. The inner
+    /// checkpoint `None` means the message has no companion draft yet (an older or
+    /// just-opened chat): callers then base the recompute on the live state and
+    /// write a first checkpoint. The revision lets a caller tell whether the
+    /// shared relationship row is still where this turn left it (equal) or a
+    /// second conversation of the same character has advanced it since (greater);
+    /// it is `None` for a legacy draft from before the column. The outer `None`
+    /// means the message has no generating turn.
     fn companion_pre_state_for_message(
         &self,
         _conversation_id: ConversationId,
         _assistant_message_id: MessageId,
     ) -> Result<
-        Option<(GenerationTurnId, Option<CompanionRuntimeState>)>,
+        Option<CompanionMessageCheckpoint>,
         CompanionTurnEffectRepositoryError,
     > {
         Err(CompanionTurnEffectRepositoryError::Invalid {

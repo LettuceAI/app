@@ -405,15 +405,30 @@ where
     };
     // A swipe (reply to an existing message) starts from the exchange's fixed
     // pre-state so it replaces the prior reply's effect instead of stacking; a
-    // first reply starts from the live post-user state.
+    // first reply starts from the live post-user state. If a second conversation
+    // of the same character has advanced the shared relationship since this reply
+    // (its checkpoint's applied revision no longer matches the live one), basing
+    // on the stale checkpoint would write that stale shared value forward and
+    // clobber the other conversation's progress — so fall back to the live state
+    // and accumulate forward instead (non-destructive, at the cost of not
+    // replacing the prior reply's effect this once).
     let base_state = match existing_message_id {
-        Some(message_id) => CompanionTurnEffectRepository::companion_pre_state_for_message(
+        Some(message_id) => match CompanionTurnEffectRepository::companion_pre_state_for_message(
             sources,
             conversation_id,
             message_id,
-        )?
-        .and_then(|(_turn_id, pre_state)| pre_state)
-        .unwrap_or_else(|| snapshot.state.clone()),
+        )? {
+            Some(checkpoint) => {
+                let shared_moved = checkpoint
+                    .applied_relationship_revision
+                    .is_some_and(|revision| revision != snapshot.relationship_revision);
+                match checkpoint.pre_state {
+                    Some(pre_state) if !shared_moved => pre_state,
+                    _ => snapshot.state.clone(),
+                }
+            }
+            None => snapshot.state.clone(),
+        },
         None => snapshot.state.clone(),
     };
     let config = CharacterRepository::get(sources, owner.character_id)?
@@ -493,7 +508,7 @@ where
     if !live_dynamic_memory(sources, conversation)? {
         return Ok(None);
     }
-    let Some((turn_id, pre_state)) = CompanionTurnEffectRepository::companion_pre_state_for_message(
+    let Some(checkpoint) = CompanionTurnEffectRepository::companion_pre_state_for_message(
         sources,
         conversation_id,
         message_id,
@@ -501,11 +516,24 @@ where
     else {
         return Ok(None);
     };
-    let clock = crate::companion::companion_clock::conversation_clock_context(sources, conversation)
-        .map_err(|_| CompanionTurnError::CharacterMissing)?;
     let Some(snapshot) = CompanionStateRepository::get(sources, owner)? else {
         return Ok(None);
     };
+    // If a second conversation of the same character has advanced the shared
+    // relationship since this reply (its checkpoint's applied revision no longer
+    // matches the live one), recomputing from the stale checkpoint would write
+    // that stale shared value and clobber the other conversation's progress. Fall
+    // back to the plain edit (no companion recompute) rather than do that — the
+    // message text still changes, the companion effect just is not recomputed.
+    if checkpoint
+        .applied_relationship_revision
+        .is_some_and(|revision| revision != snapshot.relationship_revision)
+    {
+        return Ok(None);
+    }
+    let turn_id = checkpoint.turn_id;
+    let clock = crate::companion::companion_clock::conversation_clock_context(sources, conversation)
+        .map_err(|_| CompanionTurnError::CharacterMissing)?;
     let config = CharacterRepository::get(sources, owner.character_id)?
         .ok_or(CompanionTurnError::CharacterMissing)?
         .character
@@ -515,7 +543,7 @@ where
     // With a stored checkpoint, recompute from it (replace the prior effect). An
     // older/just-opened chat has none yet: base on the current state and write a
     // first checkpoint, so the message starts tracking and later edits do not stack.
-    let base_state = pre_state.unwrap_or_else(|| snapshot.state.clone());
+    let base_state = checkpoint.pre_state.unwrap_or_else(|| snapshot.state.clone());
     let effective_now = clock.effective_now(now);
     let transition = companion_turn_transition(
         emotion,

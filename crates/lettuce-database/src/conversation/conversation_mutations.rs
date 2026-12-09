@@ -7938,6 +7938,7 @@ mod tests {
                     _ => None,
                 },
                 &seed,
+                None,
                 TimestampMillis::new(20),
             )
             .expect("effect seed");

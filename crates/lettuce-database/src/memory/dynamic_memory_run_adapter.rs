@@ -5039,6 +5039,7 @@ pub(crate) mod tests {
             turn_id,
             Some(messages[0].message_id),
             &CompanionTurnEffectSeed::default(),
+            None,
             TimestampMillis::new(20),
         )
         .expect("effect draft");
@@ -5144,6 +5145,7 @@ pub(crate) mod tests {
             turn_id,
             Some(messages[0].message_id),
             &CompanionTurnEffectSeed::default(),
+            None,
             TimestampMillis::new(20),
         )
         .expect("effect draft");

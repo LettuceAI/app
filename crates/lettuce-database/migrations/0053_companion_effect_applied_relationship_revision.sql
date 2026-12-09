@@ -1,0 +1,12 @@
+-- Record the shared relationship revision a turn's own write produced, so a
+-- later revert can tell whether the shared relationship row is still where this
+-- turn left it. The relationship half of `companion_relationship_states` is
+-- shared across every conversation of a character+persona; reverting a turn
+-- restores the whole pre-state snapshot, which would clobber a second
+-- conversation's progress if it had advanced that shared row in the meantime.
+-- With this column a revert can guard the shared write: equal revision means no
+-- one else touched it (full restore is exact), a higher revision means fall back
+-- to reverting only the per-conversation session half and leave the shared row.
+-- NULL means the turn did not own the shared row's latest write (legacy drafts
+-- from before this column, which keep the prior full-restore behaviour).
+ALTER TABLE companion_turn_effect_drafts ADD COLUMN applied_relationship_revision INTEGER;

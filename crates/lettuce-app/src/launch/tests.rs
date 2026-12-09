@@ -4099,14 +4099,14 @@ async fn editing_the_companion_tail_recomputes_its_effect_from_the_pre_state() {
     let post_reply = CompanionStateRepository::get(&database, owner)
         .expect("state")
         .expect("companion state");
-    let (_turn, pre_state) = lettuce_companions::CompanionTurnEffectRepository::companion_pre_state_for_message(
+    let checkpoint = lettuce_companions::CompanionTurnEffectRepository::companion_pre_state_for_message(
         &database,
         conversation.id,
         assistant_message_id,
     )
     .expect("pre-state lookup")
     .expect("the message has a generating turn");
-    let pre_state = pre_state.expect("companion draft has a checkpoint");
+    let pre_state = checkpoint.pre_state.expect("companion draft has a checkpoint");
     assert_eq!(
         pre_state, post_user.state,
         "the companion draft's pre-state is the post-user checkpoint"
@@ -4840,14 +4840,14 @@ async fn editing_a_companion_tail_without_a_checkpoint_tracks_from_the_current_s
         .expect("state")
         .expect("companion state");
     // No companion checkpoint exists for the message yet.
-    let (_turn, pre_state) = CompanionTurnEffectRepository::companion_pre_state_for_message(
+    let checkpoint = CompanionTurnEffectRepository::companion_pre_state_for_message(
         &database,
         conversation.id,
         assistant_message_id,
     )
     .expect("lookup")
     .expect("the message has a generating turn");
-    assert!(pre_state.is_none(), "a plain-finalized reply has no companion checkpoint");
+    assert!(checkpoint.pre_state.is_none(), "a plain-finalized reply has no companion checkpoint");
     // Edit the tail: with no checkpoint it bases on the current state and tracks.
     let after = ConversationReader::get(&database, conversation.id)
         .expect("conversation")
@@ -4916,7 +4916,7 @@ async fn editing_a_companion_tail_without_a_checkpoint_tracks_from_the_current_s
         "with no checkpoint the edit tracks from the current state"
     );
     // A first checkpoint now exists for the message.
-    let (_turn, pre_state_after) = CompanionTurnEffectRepository::companion_pre_state_for_message(
+    let checkpoint_after = CompanionTurnEffectRepository::companion_pre_state_for_message(
         &database,
         conversation.id,
         assistant_message_id,
@@ -4924,7 +4924,7 @@ async fn editing_a_companion_tail_without_a_checkpoint_tracks_from_the_current_s
     .expect("lookup")
     .expect("the message has a generating turn");
     assert_eq!(
-        pre_state_after.expect("a first checkpoint was written"),
+        checkpoint_after.pre_state.expect("a first checkpoint was written"),
         current.state,
         "the first checkpoint is the state the edit based on"
     );
