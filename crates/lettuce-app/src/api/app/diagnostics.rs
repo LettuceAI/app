@@ -450,6 +450,7 @@ mod tests {
                 tokenizer: InstalledModelArtifact::inspect(tokenizer.clone())
                     .expect("tokenizer identity"),
                 calibration: None,
+                config: None,
                 max_sequence_length: 128,
                 native_dimensions: 768,
             })

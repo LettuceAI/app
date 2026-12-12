@@ -2401,10 +2401,7 @@ where
             .map(|work| work.handle.cancellation_token())
             .unwrap_or_default();
         let query_embedding = match self.embedding.embed_memory(
-            &EmbeddingRequest {
-                text: query.clone(),
-                dimensions: self.embedding.dimensions(),
-            },
+            &EmbeddingRequest::query(query.clone(), self.embedding.dimensions()),
             &cancellation,
         ) {
             Ok(vector) => vector,
@@ -2443,10 +2440,7 @@ where
                 let vector = self
                     .embedding
                     .embed_memory(
-                        &EmbeddingRequest {
-                            text: item.text.clone(),
-                            dimensions: self.embedding.dimensions(),
-                        },
+                        &EmbeddingRequest::document(item.text.clone(), self.embedding.dimensions()),
                         &cancellation,
                     )
                     .map_err(|error| match error {

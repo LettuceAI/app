@@ -1,4 +1,5 @@
 use std::{
+    borrow::Cow,
     path::PathBuf,
     sync::{
         Arc,
@@ -16,20 +17,21 @@ use ort::{
 };
 use tokenizers::{Encoding, PostProcessor, Tokenizer, TruncationDirection};
 
-use crate::SimilarityCalibration;
+use crate::{EmbeddingConfig, SimilarityCalibration};
 
 const MAX_INPUT_BYTES: usize = lettuce_types::limits::MAX_TEXT_BYTES;
 const MAX_CALIBRATION_BYTES: u64 = 64 * 1024;
+const MAX_CONFIG_BYTES: u64 = 64 * 1024;
 const MIN_EMBEDDING_TOKENS: usize = 512;
-const MAX_EMBEDDING_TOKENS: usize = 4096;
+const MAX_EMBEDDING_TOKENS: usize = 8192;
 
 /// The token budget one embedding may use: the user's `embeddingMaxTokens`
-/// (unset means 4,096, clamped to 512..=4,096) bounded by what the installed
-/// model was trained on.
+/// (unset means the model's full window, clamped to 512..=8,192) bounded by
+/// what the installed model was trained on.
 #[must_use]
 pub fn effective_max_sequence_length(model_max: usize, preference: Option<u16>) -> usize {
     let preferred = preference
-        .map_or(MAX_EMBEDDING_TOKENS, usize::from)
+        .map_or(model_max.min(MAX_EMBEDDING_TOKENS), usize::from)
         .clamp(MIN_EMBEDDING_TOKENS, MAX_EMBEDDING_TOKENS);
     model_max.min(preferred)
 }
@@ -45,8 +47,10 @@ pub enum EmbeddingDimensions {
     D64,
     D128,
     D256,
+    D384,
     D512,
     D768,
+    D1024,
 }
 
 impl EmbeddingDimensions {
@@ -56,9 +60,36 @@ impl EmbeddingDimensions {
             Some(64) => Self::D64,
             Some(128) => Self::D128,
             Some(256) => Self::D256,
+            Some(384) => Self::D384,
             Some(512) => Self::D512,
+            Some(1024) => Self::D1024,
             _ => Self::D768,
         }
+    }
+
+    /// Resolves a user dimension preference for a specific model family.
+    /// Unset picks the family's native dimension; an unsupported dimension
+    /// (such as 64d on Eidos 2 Pro, or 1024d on 768d models) is clamped to the
+    /// closest valid choice for that family.
+    #[must_use]
+    pub fn resolve_for_family(family: EmbeddingModelFamily, preferred: Option<u16>) -> Self {
+        let native = Self::from_len(family.native_dimensions()).unwrap_or(Self::D768);
+        let Some(raw) = preferred else {
+            return native;
+        };
+        let requested = usize::from(raw);
+        if family.supported_dimensions().contains(&requested)
+            && let Some(dims) = Self::from_len(requested)
+        {
+            return dims;
+        }
+        if let Some(&min_supported) = family.supported_dimensions().first()
+            && requested < min_supported
+            && let Some(dims) = Self::from_len(min_supported)
+        {
+            return dims;
+        }
+        native
     }
 
     /// The dimension a stored vector of `len` values has.
@@ -68,8 +99,10 @@ impl EmbeddingDimensions {
             64 => Some(Self::D64),
             128 => Some(Self::D128),
             256 => Some(Self::D256),
+            384 => Some(Self::D384),
             512 => Some(Self::D512),
             768 => Some(Self::D768),
+            1024 => Some(Self::D1024),
             _ => None,
         }
     }
@@ -80,16 +113,58 @@ impl EmbeddingDimensions {
             Self::D64 => 64,
             Self::D128 => 128,
             Self::D256 => 256,
+            Self::D384 => 384,
             Self::D512 => 512,
             Self::D768 => 768,
+            Self::D1024 => 1024,
         }
     }
+}
+
+/// Whether the text being embedded is a stored document/memory or a retrieval
+/// query. Asymmetric models (Eidos 2, Eidos 2 Pro) prepend their configured
+/// query prefix only for `Query`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum EmbeddingPurpose {
+    #[default]
+    Document,
+    Query,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct EmbeddingRequest {
     pub text: String,
     pub dimensions: EmbeddingDimensions,
+    pub purpose: EmbeddingPurpose,
+}
+
+impl EmbeddingRequest {
+    #[must_use]
+    pub fn document(text: impl Into<String>, dimensions: EmbeddingDimensions) -> Self {
+        Self {
+            text: text.into(),
+            dimensions,
+            purpose: EmbeddingPurpose::Document,
+        }
+    }
+
+    #[must_use]
+    pub fn query(text: impl Into<String>, dimensions: EmbeddingDimensions) -> Self {
+        Self {
+            text: text.into(),
+            dimensions,
+            purpose: EmbeddingPurpose::Query,
+        }
+    }
+}
+
+/// Result of embedding a stored memory document in a single forward pass: the
+/// retrieval vector, plus the dedicated deduplication vector when the model
+/// emits one (Eidos 2 Pro).
+#[derive(Debug, Clone, PartialEq)]
+pub struct DocumentEmbedding {
+    pub retrieval: EmbeddingVector,
+    pub dedup: Option<EmbeddingVector>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -127,6 +202,7 @@ pub struct OnnxEmbeddingRuntime {
     expects_token_type_ids: bool,
     max_sequence_length: usize,
     calibration: SimilarityCalibration,
+    config: EmbeddingConfig,
 }
 
 /// The tensors one embedding run feeds the session, all of one length.
@@ -228,26 +304,39 @@ pub(crate) fn model_input(
     })
 }
 
+fn read_bounded_file(path: &std::path::Path, limit: u64) -> Result<Vec<u8>, std::io::Error> {
+    let file = std::fs::File::open(path)?;
+    let mut bytes = Vec::new();
+    std::io::Read::read_to_end(&mut std::io::Read::take(file, limit + 1), &mut bytes)?;
+    Ok(bytes)
+}
+
 fn load_calibration(
     artifacts: &VerifiedEmbeddingArtifacts,
 ) -> Result<SimilarityCalibration, EmbeddingError> {
     match (
+        artifacts.family,
         &artifacts.calibration_path,
         artifacts.family.requires_calibration(),
     ) {
-        (None, false) => Ok(SimilarityCalibration::RawCosine),
-        (Some(path), true) => {
-            let file =
-                std::fs::File::open(path).map_err(|error| EmbeddingError::InvalidCalibration {
+        (EmbeddingModelFamily::LettuceEmbV4, None, false) => Ok(SimilarityCalibration::RawCosine),
+        (EmbeddingModelFamily::LettuceEidosV6, None, false) => {
+            Ok(SimilarityCalibration::ThresholdedRawCosine {
+                default_threshold: 0.50,
+                fallback_threshold: 0.35,
+            })
+        }
+        (EmbeddingModelFamily::LettuceEidosV6Pro, None, false) => {
+            Ok(SimilarityCalibration::ThresholdedRawCosine {
+                default_threshold: 0.56,
+                fallback_threshold: 0.42,
+            })
+        }
+        (EmbeddingModelFamily::LettuceEidosV5, Some(path), true) => {
+            let bytes = read_bounded_file(path, MAX_CALIBRATION_BYTES).map_err(|error| {
+                EmbeddingError::InvalidCalibration {
                     reason: error.to_string(),
-                })?;
-            let mut bytes = Vec::new();
-            std::io::Read::read_to_end(
-                &mut std::io::Read::take(file, MAX_CALIBRATION_BYTES + 1),
-                &mut bytes,
-            )
-            .map_err(|error| EmbeddingError::InvalidCalibration {
-                reason: error.to_string(),
+                }
             })?;
             SimilarityCalibration::from_json(&bytes).map_err(|error| {
                 EmbeddingError::InvalidCalibration {
@@ -257,6 +346,27 @@ fn load_calibration(
         }
         _ => Err(EmbeddingError::InvalidCalibration {
             reason: "calibration file presence does not match the model family".to_owned(),
+        }),
+    }
+}
+
+fn load_config(artifacts: &VerifiedEmbeddingArtifacts) -> Result<EmbeddingConfig, EmbeddingError> {
+    match (&artifacts.config_path, artifacts.family.requires_config()) {
+        (None, false) => Ok(EmbeddingConfig::symmetric()),
+        (Some(path), true) => {
+            let bytes = read_bounded_file(path, MAX_CONFIG_BYTES).map_err(|error| {
+                EmbeddingError::InvalidConfig {
+                    reason: error.to_string(),
+                }
+            })?;
+            EmbeddingConfig::from_json(artifacts.family, &bytes).map_err(|error| {
+                EmbeddingError::InvalidConfig {
+                    reason: error.to_string(),
+                }
+            })
+        }
+        _ => Err(EmbeddingError::InvalidConfig {
+            reason: "config file presence does not match the model family".to_owned(),
         }),
     }
 }
@@ -276,6 +386,7 @@ impl OnnxEmbeddingRuntime {
             return Err(EmbeddingError::UnsupportedModel);
         }
         let calibration = load_calibration(&artifacts)?;
+        let config = load_config(&artifacts)?;
         initialize_onnx_runtime(runtime)?;
         let session = Session::builder()
             .map_err(|error| EmbeddingError::RuntimeUnavailable {
@@ -316,6 +427,15 @@ impl OnnxEmbeddingRuntime {
                 reason: "model lacks the expected output tensor".to_owned(),
             });
         }
+        if artifacts
+            .family
+            .dedup_output_name()
+            .is_some_and(|name| !session.outputs().iter().any(|output| output.name() == name))
+        {
+            return Err(EmbeddingError::InvalidOutput {
+                reason: "model lacks the expected dedup output tensor".to_owned(),
+            });
+        }
         let max_sequence_length =
             effective_max_sequence_length(artifacts.max_sequence_length, max_tokens);
         Ok(Self {
@@ -325,6 +445,7 @@ impl OnnxEmbeddingRuntime {
             expects_token_type_ids,
             max_sequence_length,
             calibration,
+            config,
         })
     }
 
@@ -339,6 +460,23 @@ impl OnnxEmbeddingRuntime {
         self.artifacts.family.vector_space()
     }
 
+    /// Dedicated deduplication vector-space label and dimensions when this
+    /// model emits a separate dedup branch (Eidos 2 Pro).
+    #[must_use]
+    pub fn dedup_space(&self) -> Option<(&'static str, EmbeddingDimensions)> {
+        let space = self.artifacts.family.dedup_vector_space()?;
+        let dims = EmbeddingDimensions::from_len(self.artifacts.family.dedup_dimensions()?)?;
+        Some((space, dims))
+    }
+
+    /// Model-published default deduplication threshold, if distinct from the
+    /// legacy v4/v5 default.
+    #[must_use]
+    pub fn dedup_threshold(&self) -> Option<f32> {
+        self.config
+            .effective_dedup_threshold(self.artifacts.family)
+    }
+
     #[must_use]
     pub const fn max_sequence_length(&self) -> usize {
         self.max_sequence_length
@@ -350,6 +488,11 @@ impl OnnxEmbeddingRuntime {
     }
 
     #[must_use]
+    pub const fn config(&self) -> &EmbeddingConfig {
+        &self.config
+    }
+
+    #[must_use]
     pub const fn required_resources() -> [ResourceClass; 3] {
         [
             ResourceClass::ModelLoad,
@@ -358,12 +501,59 @@ impl OnnxEmbeddingRuntime {
         ]
     }
 
+    fn prefixed_text<'a>(&self, text: &'a str, purpose: EmbeddingPurpose) -> Cow<'a, str> {
+        let prefix = match purpose {
+            EmbeddingPurpose::Document => self.config.document_prefix.as_str(),
+            EmbeddingPurpose::Query => self.config.query_prefix.as_str(),
+        };
+        if prefix.is_empty() {
+            Cow::Borrowed(text)
+        } else {
+            Cow::Owned(format!("{prefix}{text}"))
+        }
+    }
+
     pub fn embed(
         &mut self,
         request: &EmbeddingRequest,
         cancellation: &CancellationToken,
     ) -> Result<EmbeddingVector, EmbeddingError> {
-        if request.text.len() > MAX_INPUT_BYTES {
+        self.run_inference(
+            &request.text,
+            request.purpose,
+            request.dimensions,
+            false,
+            cancellation,
+        )
+        .map(|doc| doc.retrieval)
+    }
+
+    /// Embeds a stored memory document in a single forward pass, returning
+    /// both the retrieval vector and (for dual-branch models like Eidos 2 Pro)
+    /// the dedicated deduplication vector.
+    pub fn embed_document(
+        &mut self,
+        request: &EmbeddingRequest,
+        cancellation: &CancellationToken,
+    ) -> Result<DocumentEmbedding, EmbeddingError> {
+        self.run_inference(
+            &request.text,
+            EmbeddingPurpose::Document,
+            request.dimensions,
+            true,
+            cancellation,
+        )
+    }
+
+    fn run_inference(
+        &mut self,
+        text: &str,
+        purpose: EmbeddingPurpose,
+        dimensions: EmbeddingDimensions,
+        include_dedup: bool,
+        cancellation: &CancellationToken,
+    ) -> Result<DocumentEmbedding, EmbeddingError> {
+        if text.len() > MAX_INPUT_BYTES {
             return Err(EmbeddingError::InputTooLarge {
                 reason: "request text exceeds the input size limit".to_owned(),
             });
@@ -371,7 +561,8 @@ impl OnnxEmbeddingRuntime {
         if cancellation.is_cancelled() {
             return Err(EmbeddingError::Cancelled);
         }
-        let input = model_input(&self.tokenizer, &request.text, self.max_sequence_length)?;
+        let prefixed = self.prefixed_text(text, purpose);
+        let input = model_input(&self.tokenizer, prefixed.as_ref(), self.max_sequence_length)?;
         let sequence_length = input.len();
         if cancellation.is_cancelled() {
             return Err(EmbeddingError::Cancelled);
@@ -444,40 +635,26 @@ impl OnnxEmbeddingRuntime {
         .ok_or_else(|| EmbeddingError::InvalidOutput {
             reason: "model has no usable output tensor".to_owned(),
         })?;
-        let (_, values) =
-            output
-                .try_extract_tensor::<f32>()
-                .map_err(|error| EmbeddingError::InvalidOutput {
-                    reason: error.to_string(),
-                })?;
-        let target = request.dimensions.get();
-        if target > self.artifacts.native_dimensions {
-            return Err(EmbeddingError::InvalidOutput {
-                reason: "requested dimensions exceed the model dimensions".to_owned(),
-            });
-        }
-        if values.len() < target {
-            return Err(EmbeddingError::InvalidOutput {
-                reason: "model output is shorter than the requested dimensions".to_owned(),
-            });
-        }
-        let mut values = values[..target].to_vec();
-        if values.iter().any(|value| !value.is_finite()) {
-            return Err(EmbeddingError::InvalidOutput {
-                reason: "model output contains a value that is not finite".to_owned(),
-            });
-        }
-        if target < self.artifacts.native_dimensions {
-            l2_normalize(&mut values)?;
-        } else if values.iter().all(|value| *value == 0.0) {
-            return Err(EmbeddingError::InvalidOutput {
-                reason: "model output is all zeros".to_owned(),
-            });
-        }
-        Ok(EmbeddingVector {
-            source_revision: self.artifacts.family.vector_space().to_owned(),
-            values,
-        })
+        let retrieval = extract_vector(
+            output,
+            dimensions.get(),
+            self.artifacts.native_dimensions,
+            self.artifacts.family.vector_space(),
+        )?;
+        let dedup = if include_dedup
+            && let (Some(name), Some(dedup_space), Some(dedup_dim)) = (
+                self.artifacts.family.dedup_output_name(),
+                self.artifacts.family.dedup_vector_space(),
+                self.artifacts.family.dedup_dimensions(),
+            ) {
+            let dedup_output = outputs.get(name).ok_or_else(|| EmbeddingError::InvalidOutput {
+                reason: "model lacks the expected dedup output tensor".to_owned(),
+            })?;
+            Some(extract_vector(dedup_output, dedup_dim, dedup_dim, dedup_space)?)
+        } else {
+            None
+        };
+        Ok(DocumentEmbedding { retrieval, dedup })
     }
 
     /// The text's tokens without special tokens and without any cut.
@@ -499,6 +676,47 @@ pub(crate) fn spawn_canceller(
             }
             std::thread::sleep(Duration::from_millis(2));
         }
+    })
+}
+
+fn extract_vector(
+    output: &ort::value::DynValue,
+    target: usize,
+    native_dimensions: usize,
+    vector_space: &str,
+) -> Result<EmbeddingVector, EmbeddingError> {
+    let (_, values) =
+        output
+            .try_extract_tensor::<f32>()
+            .map_err(|error| EmbeddingError::InvalidOutput {
+                reason: error.to_string(),
+            })?;
+    if target > native_dimensions {
+        return Err(EmbeddingError::InvalidOutput {
+            reason: "requested dimensions exceed the model dimensions".to_owned(),
+        });
+    }
+    if values.len() < target {
+        return Err(EmbeddingError::InvalidOutput {
+            reason: "model output is shorter than the requested dimensions".to_owned(),
+        });
+    }
+    let mut values = values[..target].to_vec();
+    if values.iter().any(|value| !value.is_finite()) {
+        return Err(EmbeddingError::InvalidOutput {
+            reason: "model output contains a value that is not finite".to_owned(),
+        });
+    }
+    if target < native_dimensions {
+        l2_normalize(&mut values)?;
+    } else if values.iter().all(|value| *value == 0.0) {
+        return Err(EmbeddingError::InvalidOutput {
+            reason: "model output is all zeros".to_owned(),
+        });
+    }
+    Ok(EmbeddingVector {
+        source_revision: vector_space.to_owned(),
+        values,
     })
 }
 
@@ -553,6 +771,8 @@ pub enum EmbeddingError {
     CancellationMonitor,
     #[error("embedding similarity calibration is missing or invalid: {reason}")]
     InvalidCalibration { reason: String },
+    #[error("embedding model config is missing or invalid: {reason}")]
+    InvalidConfig { reason: String },
 }
 
 #[cfg(test)]
@@ -647,6 +867,9 @@ mod tests {
 
     #[test]
     fn token_budget_follows_the_setting_within_the_model_limit() {
+        assert_eq!(effective_max_sequence_length(8192, None), 8192);
+        assert_eq!(effective_max_sequence_length(8192, Some(8192)), 8192);
+        assert_eq!(effective_max_sequence_length(8192, Some(9000)), 8192);
         assert_eq!(effective_max_sequence_length(4096, None), 4096);
         assert_eq!(effective_max_sequence_length(2048, None), 2048);
         assert_eq!(effective_max_sequence_length(4096, Some(100)), 512);
@@ -662,12 +885,50 @@ mod tests {
             (Some(64), EmbeddingDimensions::D64),
             (Some(128), EmbeddingDimensions::D128),
             (Some(256), EmbeddingDimensions::D256),
+            (Some(384), EmbeddingDimensions::D384),
             (Some(512), EmbeddingDimensions::D512),
             (Some(768), EmbeddingDimensions::D768),
+            (Some(1024), EmbeddingDimensions::D1024),
             (Some(300), EmbeddingDimensions::D768),
         ] {
             assert_eq!(EmbeddingDimensions::from_preference(preferred), expected);
         }
+    }
+
+    #[test]
+    fn family_dimension_resolution_respects_matryoshka_floors_and_native_sizes() {
+        assert_eq!(
+            EmbeddingDimensions::resolve_for_family(EmbeddingModelFamily::LettuceEidosV6Pro, None),
+            EmbeddingDimensions::D1024
+        );
+        assert_eq!(
+            EmbeddingDimensions::resolve_for_family(
+                EmbeddingModelFamily::LettuceEidosV6Pro,
+                Some(64)
+            ),
+            EmbeddingDimensions::D128
+        );
+        assert_eq!(
+            EmbeddingDimensions::resolve_for_family(
+                EmbeddingModelFamily::LettuceEidosV6Pro,
+                Some(768)
+            ),
+            EmbeddingDimensions::D768
+        );
+        assert_eq!(
+            EmbeddingDimensions::resolve_for_family(
+                EmbeddingModelFamily::LettuceEidosV6,
+                Some(1024)
+            ),
+            EmbeddingDimensions::D768
+        );
+        assert_eq!(
+            EmbeddingDimensions::resolve_for_family(
+                EmbeddingModelFamily::LettuceEidosV6,
+                Some(64)
+            ),
+            EmbeddingDimensions::D64
+        );
     }
 
     #[test]
@@ -711,6 +972,7 @@ mod tests {
             model: InstalledModelArtifact::inspect(model).expect("model artifact"),
             tokenizer: InstalledModelArtifact::inspect(tokenizer).expect("tokenizer artifact"),
             calibration: None,
+            config: None,
             max_sequence_length: 2048,
             native_dimensions: 768,
         };
@@ -721,19 +983,19 @@ mod tests {
         let cancellation = CancellationToken::new();
         let native = runtime
             .embed(
-                &EmbeddingRequest {
-                    text: "Mira prefers tea by the harbor.".to_owned(),
-                    dimensions: EmbeddingDimensions::D768,
-                },
+                &EmbeddingRequest::document(
+                    "Mira prefers tea by the harbor.",
+                    EmbeddingDimensions::D768,
+                ),
                 &cancellation,
             )
             .expect("native embedding");
         let compact = runtime
             .embed(
-                &EmbeddingRequest {
-                    text: "Mira prefers tea by the harbor.".to_owned(),
-                    dimensions: EmbeddingDimensions::D128,
-                },
+                &EmbeddingRequest::document(
+                    "Mira prefers tea by the harbor.",
+                    EmbeddingDimensions::D128,
+                ),
                 &cancellation,
             )
             .expect("compact embedding");
@@ -755,10 +1017,7 @@ mod tests {
     ) -> EmbeddingVector {
         runtime
             .embed(
-                &EmbeddingRequest {
-                    text: text.to_owned(),
-                    dimensions,
-                },
+                &EmbeddingRequest::document(text, dimensions),
                 &CancellationToken::new(),
             )
             .expect("embedding")
@@ -784,6 +1043,7 @@ mod tests {
                 InstalledModelArtifact::inspect(root.join("calibration.json"))
                     .expect("calibration artifact"),
             ),
+            config: None,
             max_sequence_length: 4096,
             native_dimensions: 768,
         };

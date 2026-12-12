@@ -1,8 +1,9 @@
 use std::sync::Mutex;
 
 use lettuce_embeddings::{
-    EmbeddingDimensions, EmbeddingError, EmbeddingRequest, EmbeddingVector, EmotionClassifierError,
-    OnnxEmbeddingRuntime, OnnxEmotionClassifier, OnnxRuntimeLink, SimilarityCalibration,
+    DocumentEmbedding, EmbeddingDimensions, EmbeddingError, EmbeddingRequest, EmbeddingVector,
+    EmotionClassifierError, OnnxEmbeddingRuntime, OnnxEmotionClassifier, OnnxRuntimeLink,
+    SimilarityCalibration,
 };
 use lettuce_jobs::handle::CancellationToken;
 use lettuce_model_hub::{
@@ -18,6 +19,8 @@ pub struct EmbeddingService {
     source_revision: String,
     dimensions: EmbeddingDimensions,
     calibration: SimilarityCalibration,
+    dedup_space: Option<(&'static str, EmbeddingDimensions)>,
+    dedup_threshold: Option<f32>,
     runtime: Mutex<OnnxEmbeddingRuntime>,
 }
 
@@ -36,6 +39,8 @@ impl EmbeddingService {
             source_revision: runtime.vector_space().to_owned(),
             dimensions,
             calibration: *runtime.calibration(),
+            dedup_space: runtime.dedup_space(),
+            dedup_threshold: runtime.dedup_threshold(),
             runtime: Mutex::new(runtime),
         })
     }
@@ -54,6 +59,18 @@ impl EmbeddingService {
             .lock()
             .map_err(|_| EmbeddingServiceError::RuntimeLock)?
             .embed(request, cancellation)
+            .map_err(Into::into)
+    }
+
+    pub fn embed_document(
+        &self,
+        request: &EmbeddingRequest,
+        cancellation: &CancellationToken,
+    ) -> Result<DocumentEmbedding, EmbeddingServiceError> {
+        self.runtime
+            .lock()
+            .map_err(|_| EmbeddingServiceError::RuntimeLock)?
+            .embed_document(request, cancellation)
             .map_err(Into::into)
     }
 
@@ -115,6 +132,18 @@ pub trait MemoryEmbeddingEngine: Send + Sync {
         SimilarityCalibration::RawCosine
     }
 
+    /// Dedicated deduplication vector-space label and dimensions, when the
+    /// model emits a separate dedup branch in the same forward pass (Eidos 2 Pro).
+    fn dedup_space(&self) -> Option<(&str, EmbeddingDimensions)> {
+        None
+    }
+
+    /// Model-published default semantic deduplication cosine threshold, when
+    /// distinct from the legacy v4/v5 default.
+    fn dedup_threshold(&self) -> Option<f32> {
+        None
+    }
+
     fn count_tokens(&self, text: &str) -> Result<u32, EmbeddingGenerationError>;
 
     fn embed_memory(
@@ -122,6 +151,21 @@ pub trait MemoryEmbeddingEngine: Send + Sync {
         request: &EmbeddingRequest,
         cancellation: &CancellationToken,
     ) -> Result<EmbeddingVector, EmbeddingGenerationError>;
+
+    /// Embeds a stored memory document, returning both the retrieval vector
+    /// and (when supported) the dedicated deduplication vector in a single
+    /// forward pass.
+    fn embed_document(
+        &self,
+        request: &EmbeddingRequest,
+        cancellation: &CancellationToken,
+    ) -> Result<DocumentEmbedding, EmbeddingGenerationError> {
+        self.embed_memory(request, cancellation)
+            .map(|retrieval| DocumentEmbedding {
+                retrieval,
+                dedup: None,
+            })
+    }
 
     /// Whether a memory cycle fails when this engine is unavailable, instead
     /// of keeping its memories and leaving repair state.
@@ -143,6 +187,14 @@ impl MemoryEmbeddingEngine for EmbeddingService {
         self.calibration
     }
 
+    fn dedup_space(&self) -> Option<(&str, EmbeddingDimensions)> {
+        self.dedup_space
+    }
+
+    fn dedup_threshold(&self) -> Option<f32> {
+        self.dedup_threshold
+    }
+
     fn count_tokens(&self, text: &str) -> Result<u32, EmbeddingGenerationError> {
         self.count_tokens(text)
             .map_err(|_| EmbeddingGenerationError::Unavailable)
@@ -154,6 +206,23 @@ impl MemoryEmbeddingEngine for EmbeddingService {
         cancellation: &CancellationToken,
     ) -> Result<EmbeddingVector, EmbeddingGenerationError> {
         self.embed(request, cancellation).map_err(|error| {
+            if matches!(
+                error,
+                EmbeddingServiceError::Runtime(EmbeddingError::Cancelled)
+            ) {
+                EmbeddingGenerationError::Cancelled
+            } else {
+                EmbeddingGenerationError::Unavailable
+            }
+        })
+    }
+
+    fn embed_document(
+        &self,
+        request: &EmbeddingRequest,
+        cancellation: &CancellationToken,
+    ) -> Result<DocumentEmbedding, EmbeddingGenerationError> {
+        self.embed_document(request, cancellation).map_err(|error| {
             if matches!(
                 error,
                 EmbeddingServiceError::Runtime(EmbeddingError::Cancelled)

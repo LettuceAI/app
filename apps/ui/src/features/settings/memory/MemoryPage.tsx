@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLocation, useNavigate, useRouter, useSearch } from "@tanstack/react-router";
-import { Archive, BookOpen, Brain, Cpu, FileText, History, Layers, MemoryStick, Search, SlidersHorizontal, Sparkles, User, Users } from "lucide-react";
+import { Archive, BookOpen, Brain, Cpu, FileText, History, Layers, MemoryStick, Search, SlidersHorizontal, Sparkles, Trash2, User, Users } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import {
   Badge,
   Button,
   confirm,
   icon,
+  IconButton,
   ListGroup,
   ListRow,
   ListRowButton,
@@ -17,15 +18,22 @@ import {
   Switch,
   toast,
 } from "@lettuceai/crisp";
+import { appStatusQuery } from "@/api/app-status-query";
 import { isApiFailure, type ApiClient } from "@/api/client";
 import type {
+  EmbeddingFamily,
+  EmbeddingModelView,
   PromptKind,
   SettingsDynamicMemorySettings,
   SettingsPatch_Serialize,
   SettingsView,
 } from "@/api/generated/bindings";
 import { queryKeys } from "@/api/query-keys";
-import { MemoryDownloadSheet, useEmbeddingInstall } from "@/entities/embedding";
+import {
+  defaultEmbeddingFamily,
+  MemoryDownloadSheet,
+  useEmbeddingInstall,
+} from "@/entities/embedding";
 import { ModelChoiceSheet } from "@/entities/model";
 import { promptsQuery } from "@/entities/prompt";
 import { useChatModels } from "@/features/conversations";
@@ -33,14 +41,43 @@ import { FailureState } from "@/shared/ui/FailureState";
 import { SettingsControlRow } from "@/shared/ui/SettingsControlRow";
 import { useSettingsApi, useSettingsLayout } from "../data";
 import { CommitNumber } from "./CommitNumber";
-import { capacities, defaultCapacity } from "./presets";
+import { capacities, defaultCapacity, proCapacities } from "./presets";
 import { MemoryPromptSheet } from "./MemoryPromptSheet";
 import { ProfileRows, ScopedSettings, type MemorySection } from "./ScopedSettings";
 import { useSettingsWrite } from "../use-settings-write";
 
-const eidos = "lettuce_eidos_v5";
 const summarizerPrompt = "dynamic_memory_summarizer";
 const managerPrompt = "dynamic_memory_manager";
+
+const desktopFamilies: readonly EmbeddingFamily[] = ["lettuce_eidos_v6", "lettuce_eidos_v6_pro"];
+const mobileFamilies: readonly EmbeddingFamily[] = ["lettuce_eidos_v6"];
+const legacyFamilies: readonly EmbeddingFamily[] = ["lettuce_eidos_v5", "lettuce_emb_v4"];
+
+function embeddingNameKey(family: EmbeddingFamily): "memory.embedding.name" | "memory.embedding.namePro" | "memory.embedding.nameV5" | "memory.embedding.nameV4" {
+  switch (family) {
+    case "lettuce_eidos_v6":
+      return "memory.embedding.name";
+    case "lettuce_eidos_v6_pro":
+      return "memory.embedding.namePro";
+    case "lettuce_eidos_v5":
+      return "memory.embedding.nameV5";
+    case "lettuce_emb_v4":
+      return "memory.embedding.nameV4";
+  }
+}
+
+function embeddingBodyKey(family: EmbeddingFamily): "memory.embedding.bodyV6" | "memory.embedding.bodyPro" | "memory.embedding.bodyLegacy" | "memory.embedding.bodyRetired" {
+  switch (family) {
+    case "lettuce_eidos_v6":
+      return "memory.embedding.bodyV6";
+    case "lettuce_eidos_v6_pro":
+      return "memory.embedding.bodyPro";
+    case "lettuce_eidos_v5":
+      return "memory.embedding.bodyLegacy";
+    case "lettuce_emb_v4":
+      return "memory.embedding.bodyRetired";
+  }
+}
 
 type Scope = "direct" | "group";
 type View = MemorySection;
@@ -99,7 +136,7 @@ export function MemoryPage() {
     body = (
       <MemoryForm
         view={settings.data}
-        installed={status.data.some((model) => model.family === eidos)}
+        models={status.data}
         navigation={navigation}
       />
     );
@@ -114,7 +151,15 @@ export function MemoryPage() {
   );
 }
 
-function MemoryForm({ view, installed, navigation }: { view: SettingsView; installed: boolean; navigation: ReturnType<typeof useMemoryNavigation> }) {
+function MemoryForm({
+  view,
+  models,
+  navigation,
+}: {
+  view: SettingsView;
+  models: readonly EmbeddingModelView[];
+  navigation: ReturnType<typeof useMemoryNavigation>;
+}) {
   const { t, i18n } = useTranslation("settings");
   const { t: common } = useTranslation("common");
   const { t: characters } = useTranslation("characters");
@@ -125,9 +170,15 @@ function MemoryForm({ view, installed, navigation }: { view: SettingsView; insta
   const chat = useChatModels(api);
   const { scope, setScope } = navigation;
   const [sheet, setSheet] = useState<Sheet>(null);
-  const [download, setDownload] = useState<"enable" | "install" | null>(null);
-  const install = useEmbeddingInstall(api, false);
+  const [download, setDownload] = useState<{
+    mode: "enable" | "install";
+    family: EmbeddingFamily;
+  } | null>(null);
+  const downloadFamily = download?.family ?? defaultEmbeddingFamily;
+  const install = useEmbeddingInstall(api, false, downloadFamily);
   const finishing = useRef(false);
+  const installed = models.length > 0;
+  const activeModel = models.find((model) => model.active) ?? models[0] ?? null;
   const { global } = view;
   const dynamic = global.dynamic_memory;
   const group = global.group_dynamic_memory;
@@ -182,13 +233,13 @@ function MemoryForm({ view, installed, navigation }: { view: SettingsView; insta
       return;
     }
     install.reset();
-    setDownload("enable");
+    setDownload({ mode: "enable", family: defaultEmbeddingFamily });
   };
 
   useEffect(() => {
     if (download === null || install.state.phase !== "done" || finishing.current) return;
     finishing.current = true;
-    const mode = download;
+    const { mode } = download;
     void (async () => {
       await queryClient.invalidateQueries({ queryKey: queryKeys.embedding.status() });
       if (mode === "enable") await setEnabled(true);
@@ -203,18 +254,32 @@ function MemoryForm({ view, installed, navigation }: { view: SettingsView; insta
     install.reset();
   };
 
-  const removeModel = async () => {
+  const chooseModel = async (family: EmbeddingFamily) => {
+    try {
+      await api.call("embeddingChoose", { family });
+    } catch (error) {
+      toast.error(common(`errors.code.${isApiFailure(error) ? error.code : "internal"}`));
+    }
+    await Promise.all(
+      [queryKeys.embedding.all, queryKeys.settings.all].map((queryKey) =>
+        queryClient.invalidateQueries({ queryKey }),
+      ),
+    );
+  };
+
+  const removeModel = async (family: EmbeddingFamily) => {
+    const removesLast = models.filter((model) => model.family !== family).length === 0;
     const sure = await confirm({
       title: t("memory.embedding.removeTitle"),
-      message: t("memory.embedding.removeBody"),
+      message: t(removesLast ? "memory.embedding.removeBody" : "memory.embedding.removeOtherBody"),
       confirmLabel: t("memory.embedding.removeConfirm"),
       cancelLabel: common("actions.cancel"),
       destructive: true,
     });
     if (!sure) return;
     try {
-      await api.call("embeddingRemove", { family: eidos });
-      await setEnabled(false);
+      await api.call("embeddingRemove", { family });
+      if (removesLast) await setEnabled(false);
     } catch (error) {
       toast.error(common(`errors.code.${isApiFailure(error) ? error.code : "internal"}`));
     }
@@ -240,8 +305,62 @@ function MemoryForm({ view, installed, navigation }: { view: SettingsView; insta
       section: "dynamic_memory_prompts",
       value: { ...latest.global.dynamic_memory_prompts, ...patch },
     }));
-  const tokens = view.device.embedding_max_tokens ?? defaultCapacity;
-  const capacity = new Intl.NumberFormat(i18n.language).format(tokens);
+  const appStatus = useQuery(appStatusQuery(api));
+  const isMobile = appStatus.data?.platform === "android" || appStatus.data?.platform === "ios";
+  const availableCapacities =
+    activeModel?.family === "lettuce_eidos_v6_pro" ? proCapacities : capacities;
+  const maxCapacity = availableCapacities.at(-1) ?? defaultCapacity;
+  const tokens = Math.min(view.device.embedding_max_tokens ?? defaultCapacity, maxCapacity);
+  const currentFamilies = isMobile ? mobileFamilies : desktopFamilies;
+  const olderFamilies = legacyFamilies.filter((family) =>
+    models.some((model) => model.family === family),
+  );
+  const embeddingRow = (family: EmbeddingFamily, older: boolean) => {
+    const entry = models.find((model) => model.family === family);
+    const isActive = entry?.active === true;
+    return (
+      <ListRow
+        key={family}
+        icon={older ? <Archive size={icon.lg} /> : <Layers size={icon.lg} />}
+        title={
+          <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            {t(embeddingNameKey(family))}
+            {isActive && <Badge tone="accent">{t("memory.embedding.active")}</Badge>}
+          </span>
+        }
+        description={t(embeddingBodyKey(family))}
+        trailing={
+          entry === undefined ? (
+            <Button
+              variant="tonal"
+              size="sm"
+              onClick={() => {
+                install.reset();
+                setDownload({ mode: "install", family });
+              }}
+            >
+              {t("memory.embedding.download")}
+            </Button>
+          ) : (
+            <div className="flex items-center gap-1">
+              {!isActive && family !== "lettuce_emb_v4" && (
+                <Button variant="tonal" size="sm" onClick={() => void chooseModel(family)}>
+                  {t("memory.embedding.use")}
+                </Button>
+              )}
+              <IconButton
+                label={t("memory.embedding.remove")}
+                size="sm"
+                onClick={() => void removeModel(family)}
+              >
+                <Trash2 size={icon.sm} />
+              </IconButton>
+            </div>
+          )
+        }
+      />
+    );
+  };
   const general = (value: number): SettingsPatch_Serialize => ({
     section: "general",
     pure_mode: null,
@@ -423,42 +542,7 @@ function MemoryForm({ view, installed, navigation }: { view: SettingsView; insta
               </ListGroup>
 
               <ListGroup data-tour-id="dynmem-embedding" label={t("memory.embedding.group")}>
-                <ListRow
-                  icon={<Layers size={icon.lg} />}
-                  title={
-                    <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                      {t("memory.embedding.name")}{" "}
-                      {installed ? (
-                        <Badge tone="accent">{t("memory.embedding.installed")}</Badge>
-                      ) : (
-                        <Badge>{t("memory.embedding.missing")}</Badge>
-                      )}
-                    </span>
-                  }
-                  description={
-                    installed
-                      ? t("memory.embedding.body", { capacity })
-                      : t("memory.embedding.missingBody")
-                  }
-                  trailing={
-                    installed ? (
-                      <Button variant="ghost" size="sm" onClick={() => void removeModel()}>
-                        {t("memory.embedding.remove")}
-                      </Button>
-                    ) : (
-                      <Button
-                        variant="tonal"
-                        size="sm"
-                        onClick={() => {
-                          install.reset();
-                          setDownload("install");
-                        }}
-                      >
-                        {t("memory.embedding.download")}
-                      </Button>
-                    )
-                  }
-                />
+                {currentFamilies.map((family) => embeddingRow(family, false))}
                 {installed && (
                   <ListRow
                     icon={<MemoryStick size={icon.lg} />}
@@ -494,7 +578,7 @@ function MemoryForm({ view, installed, navigation }: { view: SettingsView; insta
                             keep_model_loaded: latest.device.embedding_keep_model_loaded,
                           }))
                         }
-                        options={capacities.map((value) => ({
+                        options={availableCapacities.map((value) => ({
                           value: String(value),
                           label: new Intl.NumberFormat(i18n.language, {
                             useGrouping: false,
@@ -505,6 +589,12 @@ function MemoryForm({ view, installed, navigation }: { view: SettingsView; insta
                   />
                 )}
               </ListGroup>
+
+              {olderFamilies.length > 0 && (
+                <ListGroup label={t("memory.embedding.olderGroup")}>
+                  {olderFamilies.map((family) => embeddingRow(family, true))}
+                </ListGroup>
+              )}
             </div>
           )}
         </div>
@@ -552,7 +642,8 @@ function MemoryForm({ view, installed, navigation }: { view: SettingsView; insta
         install={install.state}
         onStart={() => void install.start()}
         onManual={closeDownload}
-        mode={download === "install" ? "install" : "enable"}
+        mode={download?.mode === "install" ? "install" : "enable"}
+        modelName={t(embeddingNameKey(downloadFamily))}
       />
     </>
   );

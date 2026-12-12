@@ -465,37 +465,46 @@ async fn apply<R: serde::Serialize>(
                 } => Some((*memory_id, text.as_str())),
                 _ => None,
             };
-            let projection = if dynamic {
-                text_item
-                    .map(|(memory_id, text)| {
-                        let vector = engine
-                            .embed_memory(
-                                &EmbeddingRequest {
-                                    text: text.to_owned(),
-                                    dimensions: engine.dimensions(),
-                                },
-                                &CancellationToken::new(),
-                            )
-                            .map_err(|error| embedding_error(context, error))?;
-                        let projection = MemoryEmbeddingProjection {
+            let (projection, dedup_projection) = if dynamic {
+                if let Some((memory_id, text)) = text_item {
+                    let doc = engine
+                        .embed_document(
+                            &EmbeddingRequest::document(text.to_owned(), engine.dimensions()),
+                            &CancellationToken::new(),
+                        )
+                        .map_err(|error| embedding_error(context, error))?;
+                    let projection = MemoryEmbeddingProjection {
+                        space_id: memory.id,
+                        memory_id,
+                        source_text: text.to_owned(),
+                        vector: doc.retrieval,
+                        dimensions: engine.dimensions(),
+                        updated_at: now,
+                    };
+                    projection.validate().map_err(|_| {
+                        api_error(
+                            ApiErrorCode::ModelUnavailable,
+                            "memory embedding returned an invalid vector",
+                        )
+                    })?;
+                    let dedup = doc.dedup.and_then(|vector| {
+                        let (_, dedup_dims) = engine.dedup_space()?;
+                        let p = MemoryEmbeddingProjection {
                             space_id: memory.id,
                             memory_id,
                             source_text: text.to_owned(),
                             vector,
-                            dimensions: engine.dimensions(),
+                            dimensions: dedup_dims,
                             updated_at: now,
                         };
-                        projection.validate().map_err(|_| {
-                            api_error(
-                                ApiErrorCode::ModelUnavailable,
-                                "memory embedding returned an invalid vector",
-                            )
-                        })?;
-                        Ok::<_, ApiError>(projection)
-                    })
-                    .transpose()?
+                        p.validate().ok().map(|()| p)
+                    });
+                    (Some(projection), dedup)
+                } else {
+                    (None, None)
+                }
             } else {
-                None
+                (None, None)
             };
             let edit = MemoryManualEdit {
                 id: OperationId::new(),
@@ -508,7 +517,7 @@ async fn apply<R: serde::Serialize>(
                 mutation,
                 at: now,
             };
-            database
+            let committed = database
                 .commit_api_operation(
                     command,
                     &key,
@@ -528,7 +537,11 @@ async fn apply<R: serde::Serialize>(
                         })
                     },
                 )
-                .map_err(|error: EditFailure| error.0)
+                .map_err(|error: EditFailure| error.0)?;
+            if let Some(dedup) = dedup_projection {
+                let _ = lettuce_embeddings::MemoryEmbeddingRepository::put_ready(database, dedup);
+            }
+            Ok(committed)
         })
         .await
 }

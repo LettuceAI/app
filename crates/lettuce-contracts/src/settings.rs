@@ -762,6 +762,8 @@ pub enum SettingsEmbeddingVersion {
     V3,
     V4,
     V5,
+    V6,
+    V6Pro,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

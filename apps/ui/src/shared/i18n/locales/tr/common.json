@@ -131,6 +131,23 @@
       "timed_out": "İndirme çok uzun sürdü. Devam etmek için tekrar deneyin."
     }
   },
+  "eidosUpgrade": {
+    "title": "Eidos 2'ye yükseltin",
+    "subtitle": "Yeni hafıza modeli v5'in yarısı boyutunda ve anıları hatırlarken yaklaşık 7× daha az yanlış eşleşme yapıyor.",
+    "titleDone": "Eidos 2 hazır",
+    "subtitleDone": "Anılarınız bir sonraki yanıtta arka planda otomatik olarak yeniden indekslenecek.",
+    "chooseModel": "Hafıza modeli seçin",
+    "v6Name": "Lettuce Eidos 2",
+    "v6Size": "126 MB",
+    "v6Detail": "4.096 tokene kadar. Her cihazda hızlı.",
+    "proName": "Lettuce Eidos 2 Pro",
+    "proSize": "727 MB",
+    "proDetail": "8.192 tokene kadar. En isabetli, daha fazla bellek ister.",
+    "upgrade": "{{model}} sürümüne yükselt",
+    "dismiss": "v5 kullanmaya devam et",
+    "doneAction": "Tamam",
+    "footnote": "Anılarınız korunur ve otomatik olarak yeniden indekslenir. Ayarlar → Hafıza bölümünden geri dönebilirsiniz."
+  },
   "emotionDownload": {
     "title": "Duygu modelini indirin",
     "titleDone": "Duygular hazır",

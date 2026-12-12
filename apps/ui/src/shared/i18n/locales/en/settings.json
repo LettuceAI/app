@@ -1569,11 +1569,17 @@
     },
     "embedding": {
       "group": "Embedding model · shared by all chats",
-      "name": "Lettuce Eidos",
-      "installed": "Installed",
-      "missing": "Not installed",
-      "body": "Finds the memories that fit a reply · {{capacity}} token capacity",
-      "missingBody": "Dynamic memory needs this model",
+      "olderGroup": "Older models",
+      "name": "Lettuce Eidos 2",
+      "namePro": "Lettuce Eidos 2 Pro",
+      "nameV5": "Lettuce Eidos (v5)",
+      "nameV4": "Lettuce Embedding (v4)",
+      "active": "Active",
+      "use": "Use",
+      "bodyV6": "126 MB · up to 4,096 tokens · fast on every device",
+      "bodyPro": "727 MB · up to 8,192 tokens · most accurate",
+      "bodyLegacy": "Previous version",
+      "bodyRetired": "No longer supported. Remove it to free up space.",
       "remove": "Remove",
       "download": "Download",
       "keepLoaded": "Keep in memory",
@@ -1581,9 +1587,10 @@
       "keepLoadedLabel": "Keep Eidos in memory",
       "removeTitle": "Remove the memory model?",
       "removeBody": "Dynamic memory needs this model, so removing it turns dynamic memory off. Characters use manual memory until you download it again.",
+      "removeOtherBody": "Removes this model from disk. Your other installed memory model stays active.",
       "removeConfirm": "Remove",
       "capacity": "Token capacity",
-      "capacityBody": "How much of a memory and the chat the model reads at once. Higher fits longer memories, uses more memory and time."
+      "capacityBody": "How much text the model reads for each memory. Higher fits longer memories but takes more memory and time."
     }
   },
   "backup": {

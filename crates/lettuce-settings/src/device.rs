@@ -62,8 +62,12 @@ pub struct TrustedCertificate {
 pub enum EmbeddingModelVersion {
     V3,
     V4,
-    /// Lettuce Eidos.
+    /// Lettuce Eidos (v5).
     V5,
+    /// Lettuce Eidos 2 (v6).
+    V6,
+    /// Lettuce Eidos 2 Pro (v6-pro).
+    V6Pro,
 }
 
 /// Which installed embedding model loads (unset means Eidos), its token
@@ -119,10 +123,10 @@ impl DeviceSettings {
 
 impl DeviceEmbeddingSettings {
     /// The model version to load when it is installed: the stored choice,
-    /// or Eidos on a device that never chose one.
+    /// or Eidos 2 (v6) on a device that never chose one.
     #[must_use]
     pub fn preferred_model_version(&self) -> EmbeddingModelVersion {
-        self.model_version.unwrap_or(EmbeddingModelVersion::V5)
+        self.model_version.unwrap_or(EmbeddingModelVersion::V6)
     }
 }
 
@@ -249,7 +253,7 @@ mod tests {
         assert_eq!(fresh.embedding.model_version, None);
         assert_eq!(
             fresh.embedding.preferred_model_version(),
-            EmbeddingModelVersion::V5
+            EmbeddingModelVersion::V6
         );
         let stored: DeviceSettings =
             serde_json::from_str(r#"{"embedding":{"model_version":"v4"}}"#).expect("stored");
@@ -257,9 +261,23 @@ mod tests {
             stored.embedding.preferred_model_version(),
             EmbeddingModelVersion::V4
         );
+        let stored_v5: DeviceSettings =
+            serde_json::from_str(r#"{"embedding":{"model_version":"v5"}}"#).expect("stored v5");
+        assert_eq!(
+            stored_v5.embedding.preferred_model_version(),
+            EmbeddingModelVersion::V5
+        );
         assert_eq!(
             serde_json::to_string(&EmbeddingModelVersion::V5).expect("json"),
             "\"v5\""
+        );
+        assert_eq!(
+            serde_json::to_string(&EmbeddingModelVersion::V6).expect("json"),
+            "\"v6\""
+        );
+        assert_eq!(
+            serde_json::to_string(&EmbeddingModelVersion::V6Pro).expect("json"),
+            "\"v6_pro\""
         );
     }
 }

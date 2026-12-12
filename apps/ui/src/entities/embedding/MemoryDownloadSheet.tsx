@@ -9,17 +9,23 @@ export interface MemoryDownloadSheetProps {
   onStart: () => void;
   onManual: () => void;
   mode?: "enable" | "install";
+  modelName?: string;
   done?: { label: string; onClick: () => void; loading: boolean; error: unknown };
 }
 
-export function MemoryDownloadSheet({ mode, onManual, ...props }: MemoryDownloadSheetProps) {
+export function MemoryDownloadSheet({
+  mode,
+  modelName,
+  onManual,
+  ...props
+}: MemoryDownloadSheetProps) {
   const { t } = useTranslation("common");
   const installOnly = mode === "install";
   return (
     <ModelDownloadSheet
       {...props}
       copy={{
-        name: t("memoryDownload.modelName"),
+        name: modelName ?? t("memoryDownload.modelName"),
         title: t("memoryDownload.title"),
         titleDone: t("memoryDownload.titleDone"),
         body: t(installOnly ? "memoryDownload.bodyInstall" : "memoryDownload.body"),

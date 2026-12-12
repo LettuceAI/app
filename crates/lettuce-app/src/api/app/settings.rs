@@ -66,6 +66,10 @@ fn view(
                 lettuce_settings::EmbeddingModelVersion::V3 => dto::SettingsEmbeddingVersion::V3,
                 lettuce_settings::EmbeddingModelVersion::V4 => dto::SettingsEmbeddingVersion::V4,
                 lettuce_settings::EmbeddingModelVersion::V5 => dto::SettingsEmbeddingVersion::V5,
+                lettuce_settings::EmbeddingModelVersion::V6 => dto::SettingsEmbeddingVersion::V6,
+                lettuce_settings::EmbeddingModelVersion::V6Pro => {
+                    dto::SettingsEmbeddingVersion::V6Pro
+                }
             }),
             embedding_max_tokens: device.embedding.max_tokens,
             embedding_keep_model_loaded: device.embedding.keep_model_loaded,
@@ -291,10 +295,9 @@ fn apply(
             "image_generation"
         }
         dto::SettingsPatch::Embedding { value } => {
-            if value
-                .dimensions
-                .is_some_and(|dimensions| ![64, 128, 256, 512, 768].contains(&dimensions))
-            {
+            if value.dimensions.is_some_and(|dimensions| {
+                ![64, 128, 256, 384, 512, 768, 1024].contains(&dimensions)
+            }) {
                 return Err(invalid_field(
                     "embedding.dimensions",
                     "embedding dimension is unsupported",
@@ -309,7 +312,7 @@ fn apply(
             max_tokens,
             keep_model_loaded,
         } => {
-            if max_tokens.is_some_and(|tokens| !(512..=4096).contains(&tokens)) {
+            if max_tokens.is_some_and(|tokens| !(512..=8192).contains(&tokens)) {
                 return Err(invalid_field(
                     "device_embedding.max_tokens",
                     "token window is outside its valid range",

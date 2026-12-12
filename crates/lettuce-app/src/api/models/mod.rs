@@ -628,8 +628,16 @@ pub(crate) async fn require_conversation_models(
 /// first call if it is not yet. A memory cycle fails when it is unavailable.
 pub(crate) struct ApiEmbedding {
     context: ApiContext,
-    metadata: OnceLock<(String, EmbeddingDimensions, SimilarityCalibration)>,
+    metadata: OnceLock<ApiEmbeddingMetadata>,
     resolved: Mutex<Option<crate::onnx_models::OnnxModelLease<dyn MemoryEmbeddingEngine>>>,
+}
+
+struct ApiEmbeddingMetadata {
+    source_revision: String,
+    dimensions: EmbeddingDimensions,
+    calibration: SimilarityCalibration,
+    dedup_space: Option<(String, EmbeddingDimensions)>,
+    dedup_threshold: Option<f32>,
 }
 
 impl ApiEmbedding {
@@ -649,25 +657,50 @@ impl ApiEmbedding {
         }
     }
 
-    fn metadata(&self) -> &(String, EmbeddingDimensions, SimilarityCalibration) {
+    fn metadata(&self) -> &ApiEmbeddingMetadata {
         self.metadata.get_or_init(|| match self.engine() {
-            Ok(engine) => (engine.source_revision().to_owned(), engine.dimensions(), engine.calibration()),
-            Err(_) => (String::new(), EmbeddingDimensions::from_preference(None), SimilarityCalibration::RawCosine),
+            Ok(engine) => ApiEmbeddingMetadata {
+                source_revision: engine.source_revision().to_owned(),
+                dimensions: engine.dimensions(),
+                calibration: engine.calibration(),
+                dedup_space: engine
+                    .dedup_space()
+                    .map(|(rev, dims)| (rev.to_owned(), dims)),
+                dedup_threshold: engine.dedup_threshold(),
+            },
+            Err(_) => ApiEmbeddingMetadata {
+                source_revision: String::new(),
+                dimensions: EmbeddingDimensions::from_preference(None),
+                calibration: SimilarityCalibration::RawCosine,
+                dedup_space: None,
+                dedup_threshold: None,
+            },
         })
     }
 }
 
 impl MemoryEmbeddingEngine for ApiEmbedding {
     fn source_revision(&self) -> &str {
-        &self.metadata().0
+        &self.metadata().source_revision
     }
 
     fn dimensions(&self) -> EmbeddingDimensions {
-        self.metadata().1
+        self.metadata().dimensions
     }
 
     fn calibration(&self) -> SimilarityCalibration {
-        self.metadata().2
+        self.metadata().calibration
+    }
+
+    fn dedup_space(&self) -> Option<(&str, EmbeddingDimensions)> {
+        self.metadata()
+            .dedup_space
+            .as_ref()
+            .map(|(rev, dims)| (rev.as_str(), *dims))
+    }
+
+    fn dedup_threshold(&self) -> Option<f32> {
+        self.metadata().dedup_threshold
     }
 
     fn count_tokens(&self, text: &str) -> Result<u32, EmbeddingGenerationError> {
@@ -681,6 +714,14 @@ impl MemoryEmbeddingEngine for ApiEmbedding {
     ) -> Result<EmbeddingVector, EmbeddingGenerationError> {
         self.engine()?
             .embed_memory(request, cancellation)
+    }
+
+    fn embed_document(
+        &self,
+        request: &EmbeddingRequest,
+        cancellation: &CancellationToken,
+    ) -> Result<lettuce_embeddings::DocumentEmbedding, EmbeddingGenerationError> {
+        self.engine()?.embed_document(request, cancellation)
     }
 
     fn requires_model(&self) -> bool {

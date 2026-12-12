@@ -54,10 +54,7 @@ pub(crate) fn rebind_memory_model_manifests(
             .installed()
             .map_err(|error| error.to_string())?
         {
-            for artifact in [&mut manifest.model, &mut manifest.tokenizer]
-                .into_iter()
-                .chain(manifest.calibration.iter_mut())
-            {
+            for artifact in manifest.artifacts_mut() {
                 if let Ok(relative) = artifact.path.strip_prefix(old) {
                     artifact.path = new.join(relative);
                 }

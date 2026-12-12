@@ -319,6 +319,11 @@ const MIGRATION_50: Migration = Migration {
     sql: include_str!("../migrations/0050_decouple_effect_invalidations.sql"),
 };
 
+const MIGRATION_51: Migration = Migration {
+    id: 51,
+    sql: include_str!("../migrations/0051_embedding_dimensions_v6.sql"),
+};
+
 const MIGRATIONS: &[Migration] = &[
     MIGRATION_1,
     MIGRATION_2,
@@ -370,6 +375,7 @@ const MIGRATIONS: &[Migration] = &[
     MIGRATION_48,
     MIGRATION_49,
     MIGRATION_50,
+    MIGRATION_51,
 ];
 
 const PROVIDER_CONFIG_FORMAT_VERSION: u32 = 1;

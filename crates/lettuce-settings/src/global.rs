@@ -472,6 +472,7 @@ pub enum MemoryStructuredFallbackFormat {
 
 /// The minimum raw-cosine similarity when none is set.
 pub const DEFAULT_MIN_SIMILARITY_BASIS_POINTS: u16 = 3_500;
+pub const DEFAULT_DUPLICATE_THRESHOLD_BASIS_POINTS: u16 = 9_300;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]

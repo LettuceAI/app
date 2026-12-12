@@ -24,7 +24,8 @@ pub use device::{
 };
 pub use global::{
     CompanionSoulWriterSettings, CreationHelperSettings, CreationHelperToolFallback,
-    DEFAULT_LOREBOOK_SCAN_DEPTH, DEFAULT_MIN_SIMILARITY_BASIS_POINTS,
+    DEFAULT_DUPLICATE_THRESHOLD_BASIS_POINTS, DEFAULT_LOREBOOK_SCAN_DEPTH,
+    DEFAULT_MIN_SIMILARITY_BASIS_POINTS,
     DeviceUiStateStore, DynamicMemoryPromptSelection, DynamicMemorySettings, EmbeddingSettings,
     GLOBAL_SETTINGS_FORMAT_VERSION, GlobalSettings, GlobalSettingsStore, GlobalSettingsStoreError,
     HelpMeReplySettings, HelpMeReplyStyle, ImageGenerationSettings,

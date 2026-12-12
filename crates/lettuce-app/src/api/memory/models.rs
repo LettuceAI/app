@@ -9,12 +9,16 @@ fn family(value: dto::EmbeddingFamily) -> EmbeddingModelFamily {
     match value {
         dto::EmbeddingFamily::LettuceEmbV4 => EmbeddingModelFamily::LettuceEmbV4,
         dto::EmbeddingFamily::LettuceEidosV5 => EmbeddingModelFamily::LettuceEidosV5,
+        dto::EmbeddingFamily::LettuceEidosV6 => EmbeddingModelFamily::LettuceEidosV6,
+        dto::EmbeddingFamily::LettuceEidosV6Pro => EmbeddingModelFamily::LettuceEidosV6Pro,
     }
 }
 fn family_view(value: EmbeddingModelFamily) -> dto::EmbeddingFamily {
     match value {
         EmbeddingModelFamily::LettuceEmbV4 => dto::EmbeddingFamily::LettuceEmbV4,
         EmbeddingModelFamily::LettuceEidosV5 => dto::EmbeddingFamily::LettuceEidosV5,
+        EmbeddingModelFamily::LettuceEidosV6 => dto::EmbeddingFamily::LettuceEidosV6,
+        EmbeddingModelFamily::LettuceEidosV6Pro => dto::EmbeddingFamily::LettuceEidosV6Pro,
     }
 }
 fn root(context: &ApiContext) -> Result<std::path::PathBuf, ApiError> {
@@ -28,6 +32,9 @@ fn embedding_error(error: crate::EmbeddingModelError) -> ApiError {
     match error {
         crate::EmbeddingModelError::NotInstalled => {
             model_error(ApiErrorCode::ModelRequired, RequiredModel::Embedding)
+        }
+        crate::EmbeddingModelError::DesktopOnly => {
+            api_error(ApiErrorCode::Unavailable, error.to_string())
         }
         error => api_error(ApiErrorCode::Internal, error.to_string()),
     }
@@ -158,7 +165,7 @@ pub async fn embedding_compare(
             let embed = |text| {
                 engine
                     .embed_memory(
-                        &lettuce_embeddings::EmbeddingRequest { text, dimensions },
+                        &lettuce_embeddings::EmbeddingRequest::document(text, dimensions),
                         &CancellationToken::new(),
                     )
                     .map_err(|_| {
@@ -245,6 +252,19 @@ pub async fn embedding_install(
     context: &ApiContext,
     request: dto::EmbeddingInstallRequest,
 ) -> Result<dto::JobAccepted, ApiError> {
+    let requested_family = family(request.family);
+    if !requested_family.downloadable() {
+        return Err(api_error(
+            ApiErrorCode::Unavailable,
+            "This embedding model version is no longer available for download.",
+        ));
+    }
+    if !requested_family.allowed_on_current_platform() {
+        return Err(api_error(
+            ApiErrorCode::Unavailable,
+            "Eidos 2 Pro is desktop-only.",
+        ));
+    }
     let (root, pin) = context
         .blocking(move |context| {
             let root = root(context)?;
@@ -258,7 +278,7 @@ pub async fn embedding_install(
             let client = lettuce_network::JsonClient::with_tls(&tls)
                 .map_err(|error| api_error(ApiErrorCode::Unavailable, error.to_string()))?;
             let pin = tokio::runtime::Handle::current()
-                .block_on(crate::EmbeddingModelCatalog::new(client).pin(family(request.family)))
+                .block_on(crate::EmbeddingModelCatalog::new(client).pin(requested_family))
                 .map_err(|error| api_error(ApiErrorCode::Unavailable, error.to_string()))?;
             Ok((root, pin))
         })

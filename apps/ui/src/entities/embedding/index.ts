@@ -1,2 +1,9 @@
+export { EidosUpgradeSheet, type EidosUpgradeSheetProps } from "./EidosUpgradeSheet";
 export { MemoryDownloadSheet, type MemoryDownloadSheetProps } from "./MemoryDownloadSheet";
-export { useEmbeddingInstall, type InstallPhase, type InstallState } from "./use-embedding-install";
+export {
+  defaultEmbeddingFamily,
+  isEidosFamily,
+  useEmbeddingInstall,
+  type InstallPhase,
+  type InstallState,
+} from "./use-embedding-install";

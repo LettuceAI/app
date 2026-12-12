@@ -1569,11 +1569,17 @@
     },
     "embedding": {
       "group": "Embedding modeli · tüm sohbetler tarafından paylaşılır",
-      "name": "Lettuce Eidos",
-      "installed": "Yüklü",
-      "missing": "Yüklü değil",
-      "body": "Bir yanıta uyan anıları bulur · {{capacity}} token kapasitesi",
-      "missingBody": "Dinamik hafıza bu modeli gerektirir",
+      "olderGroup": "Eski modeller",
+      "name": "Lettuce Eidos 2",
+      "namePro": "Lettuce Eidos 2 Pro",
+      "nameV5": "Lettuce Eidos (v5)",
+      "nameV4": "Lettuce Embedding (v4)",
+      "active": "Aktif",
+      "use": "Kullan",
+      "bodyV6": "126 MB · 4.096 tokene kadar · her cihazda hızlı",
+      "bodyPro": "727 MB · 8.192 tokene kadar · en isabetli",
+      "bodyLegacy": "Önceki sürüm",
+      "bodyRetired": "Artık desteklenmiyor. Yer açmak için kaldırabilirsiniz.",
       "remove": "Kaldır",
       "download": "İndir",
       "keepLoaded": "Bellekte tut",
@@ -1581,9 +1587,10 @@
       "keepLoadedLabel": "Eidos'u bellekte tut",
       "removeTitle": "Hafıza modeli kaldırılsın mı?",
       "removeBody": "Dinamik hafıza bu modeli gerektirir, bu yüzden kaldırmak dinamik hafızayı kapatır. Tekrar indirene kadar karakterler manuel hafıza kullanır.",
+      "removeOtherBody": "Bu modeli diskten kaldırır. Diğer yüklü hafıza modeliniz aktif kalır.",
       "removeConfirm": "Kaldır",
       "capacity": "Token kapasitesi",
-      "capacityBody": "Modelin bir anının ve sohbetin ne kadarını aynı anda okuduğu. Yüksek değer daha uzun anılara sığar, daha fazla bellek ve zaman kullanır."
+      "capacityBody": "Modelin her anı için okuduğu metin miktarı. Yüksek değer daha uzun anılara sığar ama daha fazla bellek ve zaman kullanır."
     }
   },
   "backup": {

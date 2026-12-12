@@ -7,6 +7,8 @@ use serde::{Deserialize, Serialize};
 pub enum EmbeddingFamily {
     LettuceEmbV4,
     LettuceEidosV5,
+    LettuceEidosV6,
+    LettuceEidosV6Pro,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

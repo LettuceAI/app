@@ -1440,6 +1440,7 @@ mod tests {
             tokenizer: InstalledModelArtifact::inspect(files.join("tokenizer.json"))
                 .expect("tokenizer"),
             calibration: None,
+            config: None,
             max_sequence_length: 512,
             native_dimensions: 768,
         };
