@@ -183,5 +183,23 @@
       "onDevice": "Sur l'appareil",
       "providerOff": "Fournisseur désactivé"
     }
+  },
+  "eidosUpgrade": {
+    "title": "Passer à Eidos 2",
+    "subtitle": "Plus rapide, moitié moins lourd et bien plus précis pour retrouver les bons souvenirs sans faux positifs.",
+    "titleDone": "Eidos 2 est prêt",
+    "subtitleDone": "Vos souvenirs seront automatiquement réindexés en arrière-plan lors de votre prochaine réponse.",
+    "chooseModel": "Choisir un modèle de mémoire",
+    "v6Name": "Lettuce Eidos 2",
+    "v6Size": "126 Mo",
+    "v6Detail": "126 Mo · jusqu'à 4 096 tokens · rapide sur tout appareil",
+    "proName": "Lettuce Eidos 2 Pro",
+    "proSize": "727 Mo",
+    "proDetail": "727 Mo · déduplication double branche · jusqu'à 8 192 tokens · précision maximale",
+    "upgrade": "Passer à {{model}}",
+    "changeModel": "Choisir un autre modèle",
+    "dismiss": "Continuer avec v5",
+    "doneAction": "Terminé",
+    "footnote": "Vos souvenirs enregistrés restent intacts. Vous pouvez revenir à v5 ou le supprimer à tout moment dans Paramètres → Mémoire."
   }
 }

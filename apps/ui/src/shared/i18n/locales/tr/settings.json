@@ -1544,6 +1544,8 @@
       "deleteRatio": "Maksimum kalıcı silme oranı",
       "deleteRatioBody": "Bir güncellemenin kalıcı olarak silebileceği anı payı",
       "duplicate": "Yinelenen eşiği",
+      "duplicateDefault": "Aktif embedding modelinin kalibre edilmiş yinelenen eşiğini kullanır",
+      "duplicateValue": "Özel yinelenen eşiği",
       "duplicateBody": "İki anının tek sayılması için ne kadar benzer olması gerektiği",
       "duplicateCheck": "Aynı anlamdaki anıları atla",
       "duplicateCheckBody": "Mevcut bir anının zaten söylediğini söyleyen yeni anıyı embedding modeliyle atlar. Birebir kopyalar her zaman atlanır.",

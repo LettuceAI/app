@@ -1535,7 +1535,9 @@
       "duplicateCheck": "Bỏ qua ký ức cùng ý nghĩa",
       "duplicateCheckBody": "Dùng mô hình embedding để bỏ qua ký ức mới nói điều mà một ký ức có sẵn đã nói. Bản sao giống hệt luôn bị bỏ qua.",
       "fallback": "Dự phòng có cấu trúc",
-      "fallbackBody": "Chỉ dùng khi mô hình không gọi được công cụ"
+      "fallbackBody": "Chỉ dùng khi mô hình không gọi được công cụ",
+      "duplicateDefault": "Dùng ngưỡng lọc trùng đã hiệu chuẩn của mô hình embedding đang hoạt động",
+      "duplicateValue": "Ngưỡng lọc trùng tùy chỉnh"
     },
     "summarization": {
       "group": "Tóm tắt · dùng chung cho mọi cuộc trò chuyện",
@@ -1556,7 +1558,7 @@
     },
     "embedding": {
       "group": "Mô hình embedding · dùng chung cho mọi cuộc trò chuyện",
-      "name": "Lettuce Eidos",
+      "name": "Lettuce Eidos 2",
       "installed": "Đã cài đặt",
       "missing": "Chưa cài đặt",
       "body": "Tìm ký ức phù hợp với câu trả lời · dung lượng {{capacity}} token",
@@ -1570,7 +1572,18 @@
       "removeBody": "Bộ nhớ động cần mô hình này, nên gỡ nó sẽ tắt bộ nhớ động. Nhân vật sẽ dùng bộ nhớ thủ công cho đến khi tải lại.",
       "removeConfirm": "Gỡ",
       "capacity": "Dung lượng token",
-      "capacityBody": "Lượng ký ức và cuộc trò chuyện mô hình đọc cùng lúc. Cao hơn chứa ký ức dài hơn, dùng nhiều bộ nhớ và thời gian hơn."
+      "capacityBody": "Lượng ký ức và cuộc trò chuyện mô hình đọc cùng lúc. Cao hơn chứa ký ức dài hơn, dùng nhiều bộ nhớ và thời gian hơn.",
+      "olderGroup": "Mô hình cũ hơn",
+      "namePro": "Lettuce Eidos 2 Pro",
+      "nameV5": "Lettuce Eidos (v5)",
+      "nameV4": "Lettuce Embedding (v4)",
+      "active": "Đang dùng",
+      "use": "Dùng",
+      "bodyV6": "126 MB · tối đa 4.096 token · nhanh trên mọi thiết bị",
+      "bodyPro": "727 MB · tối đa 8.192 token · chính xác nhất",
+      "bodyLegacy": "Phiên bản trước",
+      "bodyRetired": "Không còn được hỗ trợ. Xóa để giải phóng dung lượng.",
+      "removeOtherBody": "Xóa mô hình này khỏi ổ đĩa. Mô hình bộ nhớ đã cài khác vẫn tiếp tục hoạt động."
     }
   },
   "backup": {

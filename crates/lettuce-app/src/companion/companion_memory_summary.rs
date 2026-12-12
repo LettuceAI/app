@@ -1,4 +1,34 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
+use std::sync::{Mutex, OnceLock};
+
+const MAX_REMEMBERED_UNSHORTENABLE_GROUPS: usize = 512;
+
+type UnshortenableGroupKey = (Vec<MemorySummaryUnitId>, u64);
+
+fn unshortenable_groups() -> &'static Mutex<HashSet<UnshortenableGroupKey>> {
+    static GROUPS: OnceLock<Mutex<HashSet<UnshortenableGroupKey>>> = OnceLock::new();
+    GROUPS.get_or_init(|| Mutex::new(HashSet::new()))
+}
+
+fn group_key(units: &[&MemorySummaryUnit], word_limit: u64) -> UnshortenableGroupKey {
+    (units.iter().map(|unit| unit.id).collect(), word_limit)
+}
+
+fn is_unshortenable_group(ids: &[MemorySummaryUnitId], word_limit: u64) -> bool {
+    unshortenable_groups()
+        .lock()
+        .map(|guard| guard.contains(&(ids.to_vec(), word_limit)))
+        .unwrap_or(false)
+}
+
+fn remember_unshortenable_group(key: UnshortenableGroupKey) {
+    if let Ok(mut guard) = unshortenable_groups().lock() {
+        if guard.len() >= MAX_REMEMBERED_UNSHORTENABLE_GROUPS {
+            guard.clear();
+        }
+        guard.insert(key);
+    }
+}
 
 use chrono::{Datelike, Local, LocalResult, TimeZone, Timelike};
 use lettuce_context::{
@@ -291,10 +321,65 @@ impl<
             conversation_id: run.conversation_id,
             branch_id: run.branch_id,
         };
+        let prior_active = self
+            .repository
+            .active_summary_units(scope, None)
+            .map_err(CompanionMemoryInferenceError::Memory)?;
         let mut active = self
             .repository
             .active_summary_units(scope, Some(run.id))
             .map_err(CompanionMemoryInferenceError::Memory)?;
+
+        let run_has_units = active.iter().any(|unit| unit.created_by_run_id == run.id);
+        if run_has_units {
+            let run_units = self
+                .repository
+                .summary_units_created_by(run.id)
+                .map_err(CompanionMemoryInferenceError::Memory)?;
+            let has_run_adoption_unit = run_units.first().is_some_and(|(unit, input_count)| {
+                matches!(
+                    unit.kind,
+                    MemorySummaryUnitKind::Seed | MemorySummaryUnitKind::Reset
+                ) || (*input_count > 0 && unit.window_end <= run.summary_window.start)
+            });
+            let prior_parts: Vec<MemorySummaryUnit> = prior_active
+                .iter()
+                .filter(|unit| unit.kind != MemorySummaryUnitKind::Reset)
+                .cloned()
+                .collect();
+            let external_change = match previous {
+                Some(published) => match plan_summary_adoption(
+                    &prior_parts,
+                    &published.text,
+                    run.summary_window.start,
+                ) {
+                    Some(adoption) => !run_units.iter().any(|(unit, _)| {
+                        unit.kind == adoption.kind
+                            && unit.level == adoption.level
+                            && unit.text == adoption.text
+                    }),
+                    None => has_run_adoption_unit,
+                },
+                None => {
+                    if prior_parts.is_empty() {
+                        has_run_adoption_unit
+                    } else {
+                        !run_units
+                            .iter()
+                            .any(|(unit, _)| unit.kind == MemorySummaryUnitKind::Reset)
+                    }
+                }
+            };
+            if external_change {
+                self.repository
+                    .delete_uncheckpointed_summary_units(run.id)
+                    .map_err(CompanionMemoryInferenceError::Memory)?;
+                active = self
+                    .repository
+                    .active_summary_units(scope, Some(run.id))
+                    .map_err(CompanionMemoryInferenceError::Memory)?;
+            }
+        }
 
         if !active.iter().any(|unit| unit.created_by_run_id == run.id) {
             if let Some(published) = previous {
@@ -452,21 +537,28 @@ impl<
             (request_context, usage, provider_request_id)
         };
 
+        let mut local_unshortenable: HashSet<UnshortenableGroupKey> = HashSet::new();
         loop {
             let active_tokens: u64 = active
                 .iter()
-                .filter(|unit| {
-                    matches!(
-                        unit.kind,
-                        MemorySummaryUnitKind::Cycle | MemorySummaryUnitKind::Chapter
-                    )
-                })
+                .filter(|unit| unit.kind != MemorySummaryUnitKind::Reset)
                 .map(|unit| u64::from(unit.token_count))
                 .sum();
             if active_tokens <= u64::from(token_budget) {
                 break;
             }
-            let Some((level, group_indices)) = select_compaction_group(&active, chapter_size)
+            let Some((level, group_indices)) =
+                select_compaction_group_skipping(&active, chapter_size, |indices| {
+                    let tokens: u64 = indices
+                        .iter()
+                        .map(|&idx| u64::from(active[idx].token_count))
+                        .sum();
+                    let ids: Vec<MemorySummaryUnitId> =
+                        indices.iter().map(|&idx| active[idx].id).collect();
+                    let limit = chapter_word_limit(tokens, token_budget);
+                    local_unshortenable.contains(&(ids.clone(), limit))
+                        || is_unshortenable_group(&ids, limit)
+                })
             else {
                 break;
             };
@@ -553,7 +645,10 @@ impl<
                     group_tokens,
                     "chapter summary was not shorter than its inputs"
                 );
-                break;
+                let key = group_key(&group, word_limit);
+                local_unshortenable.insert(key.clone());
+                remember_unshortenable_group(key);
+                continue;
             }
             let input_ids: Vec<_> = group.iter().map(|unit| unit.id).collect();
             let (time_start, time_end) = combined_time_range(&group)
@@ -1022,33 +1117,73 @@ fn chapter_word_limit(group_tokens: u64, token_budget: u32) -> u64 {
     (tokens * 3 / 4).max(1)
 }
 
+#[cfg(test)]
 fn select_compaction_group(
     active: &[MemorySummaryUnit],
     chapter_size: u32,
 ) -> Option<(u32, Vec<usize>)> {
-    let mut by_level: BTreeMap<u32, Vec<usize>> = BTreeMap::new();
+    select_compaction_group_skipping(active, chapter_size, |_| false)
+}
+
+/// Picks the next compaction group without re-summarizing across different
+/// chapter levels:
+/// 1. Lowest level with at least `chapter_size` Cycle/Chapter units.
+/// 2. Lowest level with at least 2 Cycle/Chapter units.
+/// 3. A leading `Seed` paired with its immediate Cycle/Chapter neighbour so
+///    adopted/legacy seeds do not grow unbounded once other units exist.
+fn select_compaction_group_skipping(
+    active: &[MemorySummaryUnit],
+    chapter_size: u32,
+    skip: impl Fn(&[usize]) -> bool,
+) -> Option<(u32, Vec<usize>)> {
+    // Group into contiguous same-level runs so a compaction never bridges
+    // across an intervening chapter at another level.
+    let mut runs_by_level: BTreeMap<u32, Vec<Vec<usize>>> = BTreeMap::new();
     for (index, unit) in active.iter().enumerate() {
         if matches!(
             unit.kind,
             MemorySummaryUnitKind::Cycle | MemorySummaryUnitKind::Chapter
         ) {
-            by_level.entry(unit.level).or_default().push(index);
+            let runs = runs_by_level.entry(unit.level).or_default();
+            if let Some(last_run) = runs.last_mut()
+                && last_run.last().copied() == Some(index - 1)
+            {
+                last_run.push(index);
+            } else {
+                runs.push(vec![index]);
+            }
         }
     }
     let target = usize::try_from(chapter_size).unwrap_or(usize::MAX).max(2);
-    if let Some((&level, indices)) = by_level.iter().find(|(_, indices)| indices.len() >= target) {
-        return Some((level, indices[..target].to_vec()));
+    for (&level, runs) in &runs_by_level {
+        for indices in runs {
+            for chunk in indices.chunks_exact(target) {
+                if !skip(chunk) {
+                    return Some((level, chunk.to_vec()));
+                }
+            }
+        }
     }
-    if let Some((&level, indices)) = by_level.iter().find(|(_, indices)| indices.len() >= 2) {
-        return Some((level, indices[..indices.len().min(target)].to_vec()));
+    for (&level, runs) in &runs_by_level {
+        for indices in runs {
+            for chunk in indices.chunks(target) {
+                if chunk.len() >= 2 && !skip(chunk) {
+                    return Some((level, chunk.to_vec()));
+                }
+            }
+        }
     }
-    let mut compactable: Vec<usize> = by_level.into_values().flatten().collect();
-    compactable.sort_unstable();
-    if let [first, second, ..] = compactable[..] {
-        return Some((
-            active[first].level.max(active[second].level),
-            vec![first, second],
-        ));
+    if active.len() >= 2
+        && active[0].kind == MemorySummaryUnitKind::Seed
+        && matches!(
+            active[1].kind,
+            MemorySummaryUnitKind::Cycle | MemorySummaryUnitKind::Chapter
+        )
+    {
+        let candidate = [0, 1];
+        if !skip(&candidate) {
+            return Some((active[1].level, candidate.to_vec()));
+        }
     }
     None
 }
@@ -1588,7 +1723,7 @@ mod tests {
     }
 
     #[test]
-    fn compaction_prefers_a_full_level_then_a_pair_then_the_two_oldest_parts() {
+    fn compaction_prefers_a_full_level_then_a_pair_then_a_leading_seed_without_cross_level_merges() {
         use lettuce_memory::MemorySummaryUnitKind::{Chapter, Cycle, Seed};
         let full = vec![
             unit(Seed, 0, (0, 0)),
@@ -1607,17 +1742,24 @@ mod tests {
         ];
         assert_eq!(select_compaction_group(&pair, 4), Some((1, vec![0, 1])));
 
-        let distinct = vec![
-            unit(Seed, 0, (0, 0)),
+        // Distinct chapter levels without a seed must NOT merge across levels
+        // (avoids re-summarizing the oldest chapter on every compaction).
+        let distinct_no_seed = vec![
             unit(Chapter, 3, (0, 48)),
             unit(Chapter, 2, (48, 72)),
             unit(Chapter, 1, (72, 84)),
             unit(Cycle, 0, (84, 90)),
         ];
-        assert_eq!(select_compaction_group(&distinct, 2), Some((3, vec![1, 2])));
+        assert_eq!(select_compaction_group(&distinct_no_seed, 2), None);
 
-        let single = vec![unit(Seed, 0, (0, 0)), unit(Chapter, 3, (0, 48))];
-        assert_eq!(select_compaction_group(&single, 2), None);
+        // A leading seed with an adjacent chapter/cycle folds together once
+        // no same-level pair exists, so seeds cannot grow unbounded.
+        let with_seed = vec![unit(Seed, 0, (0, 0)), unit(Chapter, 3, (0, 48))];
+        assert_eq!(select_compaction_group(&with_seed, 2), Some((3, vec![0, 1])));
+
+        // A standalone seed never compacts on its own.
+        let seed_only = vec![unit(Seed, 0, (0, 0))];
+        assert_eq!(select_compaction_group(&seed_only, 2), None);
     }
 
     #[test]
@@ -2264,7 +2406,7 @@ mod tests {
         }
 
         #[tokio::test]
-        async fn chapters_seed_does_not_count_against_the_budget() {
+        async fn chapters_oversized_seed_is_compacted_once_cycles_arrive() {
             let mut harness = Harness::new("seed-budget").await;
             let count = u64::try_from(harness.sources.len()).expect("len");
             harness.publish_summary(
@@ -2277,7 +2419,7 @@ mod tests {
             };
             let inference = Arc::new(ScriptedInference::new(vec![
                 ScriptedReply::Summary("Cycle one words.".into()),
-                ScriptedReply::Summary("Cycle two words.".into()),
+                ScriptedReply::Summary("Compact seed and cycle.".into()),
             ]));
 
             let (run1, att1, h1) = harness.open_run(count, count * 2);
@@ -2300,34 +2442,15 @@ mod tests {
             )
             .await
             .expect("run 1");
-            harness.publish_checkpoint(res1.checkpoint.summary);
-
-            let (run2, att2, h2) = harness.open_run(count * 2, count * 3);
-            let now2 = harness.tick();
-            let res = CompanionMemorySummaryCoordinator::new(
-                &WordCountEngine,
-                harness.database(),
-                harness.database(),
-                inference.as_ref(),
-            )
-            .run(
-                run2,
-                att2,
-                CompanionMemoryWindowSelection::Automatic,
-                &harness.summary_prompt,
-                mode,
-                &h2,
-                None,
-                now2,
-            )
-            .await
-            .expect("run 2");
 
             assert_eq!(inference.requests().len(), 2);
-            assert_eq!(
-                res.checkpoint.summary.text,
-                "A long legacy summary that alone exceeds the whole budget.\n\nCycle one words.\n\nCycle two words."
-            );
+            assert_eq!(res1.checkpoint.summary.text, "Compact seed and cycle.");
+            let active = harness
+                .database()
+                .active_summary_units(harness.scope(), Some(run1))
+                .expect("active");
+            assert_eq!(active.len(), 1);
+            assert_eq!(active[0].kind, MemorySummaryUnitKind::Chapter);
         }
 
         #[tokio::test]
@@ -2702,12 +2825,12 @@ mod tests {
         }
 
         #[tokio::test]
-        async fn chapters_user_edited_summary_is_adopted_as_user_seed_and_never_compacted() {
+        async fn chapters_user_edited_summary_is_adopted_as_user_seed_and_compacted_when_over_budget() {
             let mut harness = Harness::new("user-seed").await;
             let count = u64::try_from(harness.sources.len()).expect("len");
             harness.publish_summary(MemoryOrigin::User, "User authored foundation text.");
             let mode = SummaryMode::Chapters {
-                token_budget: 5,
+                token_budget: 8,
                 chapter_size: 2,
             };
             let inference = Arc::new(ScriptedInference::new(vec![
@@ -2738,6 +2861,15 @@ mod tests {
             .expect("run 1");
             harness.publish_checkpoint(res1.checkpoint.summary);
 
+            // Under budget (4 + 3 = 7 <= 8): user seed stays intact alongside cycle 1.
+            let active_after_1 = harness
+                .database()
+                .active_summary_units(harness.scope(), Some(run1))
+                .expect("active");
+            assert_eq!(active_after_1[0].kind, MemorySummaryUnitKind::Seed);
+            assert_eq!(active_after_1[0].origin, MemoryOrigin::User);
+            assert_eq!(active_after_1[1].kind, MemorySummaryUnitKind::Cycle);
+
             let (run2, att2, h2) = harness.open_run(count, count * 2);
             let now2 = harness.tick();
             let res = CompanionMemorySummaryCoordinator::new(
@@ -2759,6 +2891,8 @@ mod tests {
             .await
             .expect("run 2");
 
+            // Over budget (4 + 3 + 3 = 10 > 8): same-level cycles fold first, bringing
+            // total back under budget (4 + 2 = 6 <= 8) while keeping the user seed intact.
             assert_eq!(
                 res.checkpoint.summary.text,
                 "User authored foundation text.\n\nCompact chapter."
@@ -2778,7 +2912,6 @@ mod tests {
             assert!(!chapter_msgs[2].contains("User authored foundation text."));
             assert!(chapter_msgs[2].contains("[1] Cycle one words."));
             assert!(chapter_msgs[2].contains("[2] Cycle two words."));
-            assert!(chapter_msgs[3].contains("at most 1 words"));
         }
 
         #[tokio::test]

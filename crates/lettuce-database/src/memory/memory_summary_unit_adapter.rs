@@ -357,6 +357,43 @@ impl MemorySummaryUnitRepository for Database {
         Ok(units)
     }
 
+    fn delete_uncheckpointed_summary_units(
+        &self,
+        run_id: DynamicMemoryRunId,
+    ) -> Result<(), MemoryRepositoryError> {
+        let mut connection = self.connection().map_err(storage)?;
+        let transaction = connection
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(storage)?;
+        let run_id_str = run_id.to_string();
+        let checkpointed: bool = transaction
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM dynamic_memory_summary_checkpoints WHERE run_id = ?1)",
+                [&run_id_str],
+                |row| row.get(0),
+            )
+            .map_err(storage)?;
+        if checkpointed {
+            return Err(MemoryRepositoryError::Conflict);
+        }
+        transaction
+            .execute(
+                "DELETE FROM memory_summary_unit_inputs
+                  WHERE parent_id IN (SELECT id FROM memory_summary_units WHERE created_by_run_id = ?1)
+                     OR child_id IN (SELECT id FROM memory_summary_units WHERE created_by_run_id = ?1)",
+                [&run_id_str],
+            )
+            .map_err(storage)?;
+        transaction
+            .execute(
+                "DELETE FROM memory_summary_units WHERE created_by_run_id = ?1",
+                [&run_id_str],
+            )
+            .map_err(storage)?;
+        transaction.commit().map_err(storage)?;
+        Ok(())
+    }
+
     fn summary_unit_input_count(
         &self,
         unit_id: MemorySummaryUnitId,

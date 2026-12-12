@@ -1547,7 +1547,9 @@
       "duplicateCheck": "Herinneringen met dezelfde betekenis overslaan",
       "duplicateCheckBody": "Gebruikt het embeddingmodel om een nieuwe herinnering over te slaan die hetzelfde zegt als een bestaande. Exacte kopieën worden altijd overgeslagen.",
       "fallback": "Gestructureerde terugval",
-      "fallbackBody": "Alleen gebruikt wanneer het model geen tools kan aanroepen"
+      "fallbackBody": "Alleen gebruikt wanneer het model geen tools kan aanroepen",
+      "duplicateDefault": "Gebruikt de gekalibreerde duplicaatdrempel van het actieve embeddingmodel",
+      "duplicateValue": "Aangepaste duplicaatdrempel"
     },
     "summarization": {
       "group": "Samenvatting · gedeeld door alle chats",
@@ -1568,7 +1570,7 @@
     },
     "embedding": {
       "group": "Embeddingmodel · gedeeld door alle chats",
-      "name": "Lettuce Eidos",
+      "name": "Lettuce Eidos 2",
       "installed": "Geïnstalleerd",
       "missing": "Niet geïnstalleerd",
       "body": "Vindt de herinneringen die bij een antwoord passen · {{capacity}} tokencapaciteit",
@@ -1582,7 +1584,18 @@
       "removeBody": "Dynamisch geheugen heeft dit model nodig, dus het verwijderen schakelt dynamisch geheugen uit. Karakters gebruiken handmatig geheugen tot je het opnieuw downloadt.",
       "removeConfirm": "Verwijderen",
       "capacity": "Tokencapaciteit",
-      "capacityBody": "Hoeveel van een herinnering en de chat het model tegelijk leest. Hoger past langere herinneringen, gebruikt meer geheugen en tijd."
+      "capacityBody": "Hoeveel van een herinnering en de chat het model tegelijk leest. Hoger past langere herinneringen, gebruikt meer geheugen en tijd.",
+      "olderGroup": "Oudere modellen",
+      "namePro": "Lettuce Eidos 2 Pro",
+      "nameV5": "Lettuce Eidos (v5)",
+      "nameV4": "Lettuce Embedding (v4)",
+      "active": "Actief",
+      "use": "Gebruiken",
+      "bodyV6": "126 MB · tot 4.096 tokens · snel op elk apparaat",
+      "bodyPro": "727 MB · tot 8.192 tokens · meest nauwkeurig",
+      "bodyLegacy": "Vorige versie",
+      "bodyRetired": "Niet meer ondersteund. Verwijder om ruimte vrij te maken.",
+      "removeOtherBody": "Verwijdert dit model van de schijf. Je andere geïnstalleerde geheugenmodel blijft actief."
     }
   },
   "backup": {

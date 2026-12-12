@@ -173,15 +173,17 @@ where
             Ok(token_count) => repository.put_reembedded(projection, token_count),
             Err(_) => repository.put_ready(projection),
         };
-        if let (Some(dedup_vector), Some((_, dedup_dims))) = (doc.dedup, dedup_space) {
-            let _ = repository.put_ready(MemoryEmbeddingProjection {
+        if let (Some(dedup_vector), Some((_, dedup_dims))) = (doc.dedup, dedup_space)
+            && let Err(error) = repository.put_ready(MemoryEmbeddingProjection {
                 space_id: memory.id,
                 memory_id: item.id,
                 source_text: item.text.clone(),
                 vector: dedup_vector,
                 dimensions: dedup_dims,
                 updated_at: now,
-            });
+            })
+        {
+            tracing::warn!(%error, memory_id = %item.id, "backfill dedup projection write failed");
         }
         match written {
             Ok(ProjectionWrite::Stored) => outcome.embedded += 1,

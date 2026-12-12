@@ -5655,7 +5655,7 @@
           "key": "summary_chapter_time_rules",
           "name": "Summary chapter time rules",
           "role": "system",
-          "content": "Time rules:\n- Each entry starts with the date and time range of the messages it covers.\n- Keep absolute dates and times of day exactly as written in the entries.\n- When an entry does not say when its events happened, take the date and time from its range.\n- When time passes between entries (hours, days or longer), state it with absolute dates and times.\n- Do not copy the range markers into the passage; write dates and times as plain text.\n- Current local time context: {{date_full}}, {{time_12hour_format}}, {{datetime_iso}}.",
+          "content": "Time rules:\n- Entries that have a recorded time range start with the date and time range of the messages they cover; entries without a range have no time header—do not invent dates or times for them.\n- Keep absolute dates and times of day exactly as written in the entries.\n- When an entry does not say when its events happened, take the date and time from its range if one is present.\n- When time passes between entries (hours, days or longer), state it with absolute dates and times.\n- Do not copy the range markers into the passage; write dates and times as plain text.\n- Current local time context: {{date_full}}, {{time_12hour_format}}, {{datetime_iso}}.",
           "enabled": true,
           "injectionPosition": "relative",
           "injectionDepth": 0,

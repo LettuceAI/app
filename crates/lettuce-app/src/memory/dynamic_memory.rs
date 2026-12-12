@@ -79,8 +79,10 @@ pub(crate) fn persist_created_projections<R: MemoryEmbeddingRepository + ?Sized>
                             updated_at: retrieval.updated_at,
                         })
                     });
-                if let Some(dedup) = dedup {
-                    let _ = repository.put_ready(dedup.clone());
+                if let Some(dedup) = dedup
+                    && let Err(error) = repository.put_ready(dedup.clone())
+                {
+                    tracing::warn!(%error, memory_id = %dedup.memory_id, "dedup projection write failed");
                 }
                 primary
             }

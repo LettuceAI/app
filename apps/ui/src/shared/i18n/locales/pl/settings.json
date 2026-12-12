@@ -1571,7 +1571,9 @@
       "duplicateCheck": "Pomijaj wspomnienia o tym samym znaczeniu",
       "duplicateCheckBody": "Używa modelu embeddingów, aby pominąć nowe wspomnienie mówiące to samo co istniejące. Dokładne kopie są zawsze pomijane.",
       "fallback": "Awaryjny format strukturalny",
-      "fallbackBody": "Używany tylko, gdy model nie potrafi wywoływać narzędzi"
+      "fallbackBody": "Używany tylko, gdy model nie potrafi wywoływać narzędzi",
+      "duplicateDefault": "Używa skalibrowanego progu duplikatów aktywnego modelu embeddingów",
+      "duplicateValue": "Własny próg duplikatów"
     },
     "summarization": {
       "group": "Podsumowywanie · wspólne dla wszystkich czatów",
@@ -1592,7 +1594,7 @@
     },
     "embedding": {
       "group": "Model embeddingów · wspólny dla wszystkich czatów",
-      "name": "Lettuce Eidos",
+      "name": "Lettuce Eidos 2",
       "installed": "Zainstalowany",
       "missing": "Niezainstalowany",
       "body": "Znajduje wspomnienia pasujące do odpowiedzi · pojemność {{capacity}} tokenów",
@@ -1606,7 +1608,18 @@
       "removeBody": "Pamięć dynamiczna potrzebuje tego modelu, więc jego usunięcie wyłączy pamięć dynamiczną. Postacie będą używać pamięci ręcznej, dopóki nie pobierzesz go ponownie.",
       "removeConfirm": "Usuń",
       "capacity": "Pojemność tokenów",
-      "capacityBody": "Ile wspomnienia i czatu model czyta naraz. Wyższa mieści dłuższe wspomnienia, zużywa więcej pamięci i czasu."
+      "capacityBody": "Ile wspomnienia i czatu model czyta naraz. Wyższa mieści dłuższe wspomnienia, zużywa więcej pamięci i czasu.",
+      "olderGroup": "Starsze modele",
+      "namePro": "Lettuce Eidos 2 Pro",
+      "nameV5": "Lettuce Eidos (v5)",
+      "nameV4": "Lettuce Embedding (v4)",
+      "active": "Aktywny",
+      "use": "Użyj",
+      "bodyV6": "126 MB · do 4 096 tokenów · szybki na każdym urządzeniu",
+      "bodyPro": "727 MB · do 8 192 tokenów · najdokładniejszy",
+      "bodyLegacy": "Poprzednia wersja",
+      "bodyRetired": "Nie jest już obsługiwany. Usuń, aby zwolnić miejsce.",
+      "removeOtherBody": "Usuwa ten model z dysku. Drugi zainstalowany model pamięci pozostanie aktywny."
     }
   },
   "backup": {

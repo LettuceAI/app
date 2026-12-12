@@ -1544,6 +1544,8 @@
       "deleteRatio": "Max hard delete ratio",
       "deleteRatioBody": "Share of memories one update may delete for good",
       "duplicate": "Duplicate threshold",
+      "duplicateDefault": "Uses the active embedding model's calibrated duplicate threshold",
+      "duplicateValue": "Custom duplicate threshold",
       "duplicateBody": "How alike two memories must be to count as one",
       "duplicateCheck": "Skip same-meaning memories",
       "duplicateCheckBody": "Uses the embedding model to skip a new memory that says what an existing one already says. Exact copies are always skipped.",

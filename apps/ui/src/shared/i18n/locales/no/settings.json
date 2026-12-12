@@ -1547,7 +1547,9 @@
       "duplicateCheck": "Hopp over minner med samme betydning",
       "duplicateCheckBody": "Bruker embedding-modellen til å hoppe over et nytt minne som sier det samme som et eksisterende. Nøyaktige kopier hoppes alltid over.",
       "fallback": "Strukturert reserve",
-      "fallbackBody": "Brukes bare når modellen ikke kan kalle verktøy"
+      "fallbackBody": "Brukes bare når modellen ikke kan kalle verktøy",
+      "duplicateDefault": "Bruker den kalibrerte duplikatterskelen til den aktive embeddingmodellen",
+      "duplicateValue": "Egendefinert duplikatterskel"
     },
     "summarization": {
       "group": "Oppsummering · deles av alle samtaler",
@@ -1568,7 +1570,7 @@
     },
     "embedding": {
       "group": "Embedding-modell · deles av alle samtaler",
-      "name": "Lettuce Eidos",
+      "name": "Lettuce Eidos 2",
       "installed": "Installert",
       "missing": "Ikke installert",
       "body": "Finner minnene som passer til et svar · {{capacity}} tokenkapasitet",
@@ -1582,7 +1584,18 @@
       "removeBody": "Dynamisk minne trenger denne modellen, så å fjerne den slår av dynamisk minne. Karakterene bruker manuelt minne til du laster den ned igjen.",
       "removeConfirm": "Fjern",
       "capacity": "Tokenkapasitet",
-      "capacityBody": "Hvor mye av et minne og samtalen modellen leser om gangen. Høyere gir plass til lengre minner, men bruker mer minne og tid."
+      "capacityBody": "Hvor mye av et minne og samtalen modellen leser om gangen. Høyere gir plass til lengre minner, men bruker mer minne og tid.",
+      "olderGroup": "Eldre modeller",
+      "namePro": "Lettuce Eidos 2 Pro",
+      "nameV5": "Lettuce Eidos (v5)",
+      "nameV4": "Lettuce Embedding (v4)",
+      "active": "Aktiv",
+      "use": "Bruk",
+      "bodyV6": "126 MB · opptil 4 096 tokens · rask på alle enheter",
+      "bodyPro": "727 MB · opptil 8 192 tokens · mest nøyaktig",
+      "bodyLegacy": "Forrige versjon",
+      "bodyRetired": "Støttes ikke lenger. Fjern den for å frigjøre plass.",
+      "removeOtherBody": "Fjerner denne modellen fra disken. Den andre installerte minnemodellen forblir aktiv."
     }
   },
   "backup": {

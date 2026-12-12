@@ -182,5 +182,23 @@
       "onDevice": "Sa device",
       "providerOff": "Naka-off ang provider"
     }
+  },
+  "eidosUpgrade": {
+    "title": "Mag-upgrade sa Eidos 2",
+    "subtitle": "Mas mabilis, mas maliit, at mas tumpak sa pagkuha ng tamang alaala nang walang maling tugma.",
+    "titleDone": "Handa na ang Eidos 2",
+    "subtitleDone": "Awtomatikong ire-reindex sa background ang iyong mga alaala sa susunod mong sagot.",
+    "chooseModel": "Pumili ng memory model",
+    "v6Name": "Lettuce Eidos 2",
+    "v6Size": "126 MB",
+    "v6Detail": "126 MB · hanggang 4,096 tokens · mabilis sa bawat device",
+    "proName": "Lettuce Eidos 2 Pro",
+    "proSize": "727 MB",
+    "proDetail": "727 MB · dual-branch dedup · hanggang 8,192 tokens · pinakatumpak",
+    "upgrade": "Mag-upgrade sa {{model}}",
+    "changeModel": "Pumili ng ibang model",
+    "dismiss": "Manatili sa v5",
+    "doneAction": "Tapos na",
+    "footnote": "Mananatiling ligtas ang iyong mga naka-save na alaala. Maaari kang bumalik o alisin ang v5 anumang oras sa Settings → Memory."
   }
 }

@@ -1559,7 +1559,9 @@
       "duplicateCheck": "Ignorar memórias com o mesmo significado",
       "duplicateCheckBody": "Usa o modelo de embeddings para ignorar uma memória nova que diz o mesmo que uma existente. Cópias exatas são sempre ignoradas.",
       "fallback": "Fallback estruturado",
-      "fallbackBody": "Usado só quando o modelo não consegue chamar ferramentas"
+      "fallbackBody": "Usado só quando o modelo não consegue chamar ferramentas",
+      "duplicateDefault": "Usa o limite de duplicados calibrado do modelo de embedding ativo",
+      "duplicateValue": "Limite de duplicados personalizado"
     },
     "summarization": {
       "group": "Resumo · compartilhado por todas as conversas",
@@ -1580,7 +1582,7 @@
     },
     "embedding": {
       "group": "Modelo de embedding · compartilhado por todas as conversas",
-      "name": "Lettuce Eidos",
+      "name": "Lettuce Eidos 2",
       "installed": "Instalado",
       "missing": "Não instalado",
       "body": "Encontra as memórias que combinam com uma resposta · capacidade de {{capacity}} tokens",
@@ -1594,7 +1596,18 @@
       "removeBody": "A memória dinâmica precisa deste modelo, então removê-lo desativa a memória dinâmica. Os personagens usam memória manual até você baixá-lo de novo.",
       "removeConfirm": "Remover",
       "capacity": "Capacidade de tokens",
-      "capacityBody": "Quanto de uma memória e da conversa o modelo lê de uma vez. Maior cabe memórias mais longas, usa mais memória e tempo."
+      "capacityBody": "Quanto de uma memória e da conversa o modelo lê de uma vez. Maior cabe memórias mais longas, usa mais memória e tempo.",
+      "olderGroup": "Modelos antigos",
+      "namePro": "Lettuce Eidos 2 Pro",
+      "nameV5": "Lettuce Eidos (v5)",
+      "nameV4": "Lettuce Embedding (v4)",
+      "active": "Ativo",
+      "use": "Usar",
+      "bodyV6": "126 MB · até 4.096 tokens · rápido em qualquer dispositivo",
+      "bodyPro": "727 MB · até 8.192 tokens · mais preciso",
+      "bodyLegacy": "Versão anterior",
+      "bodyRetired": "Não é mais compatível. Remova para liberar espaço.",
+      "removeOtherBody": "Remove este modelo do disco. Seu outro modelo de memória instalado continua ativo."
     }
   },
   "backup": {

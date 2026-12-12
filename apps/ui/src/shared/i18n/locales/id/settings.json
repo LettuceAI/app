@@ -1535,7 +1535,9 @@
       "duplicateCheck": "Lewati memori yang maknanya sama",
       "duplicateCheckBody": "Memakai model embedding untuk melewati memori baru yang menyatakan hal yang sama dengan memori yang ada. Salinan persis selalu dilewati.",
       "fallback": "Cadangan terstruktur",
-      "fallbackBody": "Hanya digunakan saat model tidak dapat memanggil alat"
+      "fallbackBody": "Hanya digunakan saat model tidak dapat memanggil alat",
+      "duplicateDefault": "Menggunakan ambang duplikat terkalibrasi dari model embedding aktif",
+      "duplicateValue": "Ambang duplikat kustom"
     },
     "summarization": {
       "group": "Ringkasan · dibagi semua obrolan",
@@ -1556,7 +1558,7 @@
     },
     "embedding": {
       "group": "Model embedding · dibagi semua obrolan",
-      "name": "Lettuce Eidos",
+      "name": "Lettuce Eidos 2",
       "installed": "Terpasang",
       "missing": "Belum terpasang",
       "body": "Menemukan memori yang cocok untuk balasan · kapasitas {{capacity}} token",
@@ -1570,7 +1572,18 @@
       "removeBody": "Memori dinamis memerlukan model ini, jadi menghapusnya mematikan memori dinamis. Karakter menggunakan memori manual sampai Anda mengunduhnya lagi.",
       "removeConfirm": "Hapus",
       "capacity": "Kapasitas token",
-      "capacityBody": "Seberapa banyak memori dan obrolan yang dibaca model sekaligus. Lebih tinggi memuat memori lebih panjang, memakai lebih banyak memori dan waktu."
+      "capacityBody": "Seberapa banyak memori dan obrolan yang dibaca model sekaligus. Lebih tinggi memuat memori lebih panjang, memakai lebih banyak memori dan waktu.",
+      "olderGroup": "Model lama",
+      "namePro": "Lettuce Eidos 2 Pro",
+      "nameV5": "Lettuce Eidos (v5)",
+      "nameV4": "Lettuce Embedding (v4)",
+      "active": "Aktif",
+      "use": "Gunakan",
+      "bodyV6": "126 MB · hingga 4.096 token · cepat di semua perangkat",
+      "bodyPro": "727 MB · hingga 8.192 token · paling akurat",
+      "bodyLegacy": "Versi sebelumnya",
+      "bodyRetired": "Tidak lagi didukung. Hapus untuk mengosongkan ruang.",
+      "removeOtherBody": "Menghapus model ini dari disk. Model memori lain yang terpasang tetap aktif."
     }
   },
   "backup": {

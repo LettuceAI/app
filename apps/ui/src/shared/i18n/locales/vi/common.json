@@ -181,5 +181,23 @@
       "onDevice": "Trên thiết bị",
       "providerOff": "Nhà cung cấp đang tắt"
     }
+  },
+  "eidosUpgrade": {
+    "title": "Nâng cấp lên Eidos 2",
+    "subtitle": "Nhanh hơn, nhẹ hơn một nửa và truy xuất đúng ký ức chính xác hơn nhiều mà ít khớp nhầm.",
+    "titleDone": "Eidos 2 đã sẵn sàng",
+    "subtitleDone": "Các ký ức của bạn sẽ tự động được lập chỉ mục lại trong nền ở lượt trả lời tiếp theo.",
+    "chooseModel": "Chọn mô hình bộ nhớ",
+    "v6Name": "Lettuce Eidos 2",
+    "v6Size": "126 MB",
+    "v6Detail": "126 MB · tối đa 4.096 token · nhanh trên mọi thiết bị",
+    "proName": "Lettuce Eidos 2 Pro",
+    "proSize": "727 MB",
+    "proDetail": "727 MB · lọc trùng hai nhánh · tối đa 8.192 token · độ chính xác cao nhất",
+    "upgrade": "Nâng cấp lên {{model}}",
+    "changeModel": "Chọn mô hình khác",
+    "dismiss": "Tiếp tục dùng v5",
+    "doneAction": "Xong",
+    "footnote": "Ký ức đã lưu vẫn được giữ nguyên. Bạn có thể chuyển lại hoặc xóa v5 bất cứ lúc nào trong Cài đặt → Bộ nhớ."
   }
 }

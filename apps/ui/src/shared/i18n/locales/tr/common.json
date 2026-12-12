@@ -144,6 +144,7 @@
     "proSize": "727 MB",
     "proDetail": "8.192 tokene kadar. En isabetli, daha fazla bellek ister.",
     "upgrade": "{{model}} sürümüne yükselt",
+    "changeModel": "Başka bir model seç",
     "dismiss": "v5 kullanmaya devam et",
     "doneAction": "Tamam",
     "footnote": "Anılarınız korunur ve otomatik olarak yeniden indekslenir. Ayarlar → Hafıza bölümünden geri dönebilirsiniz."

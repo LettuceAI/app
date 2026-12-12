@@ -229,6 +229,14 @@ pub trait MemorySummaryUnitRepository: Send + Sync {
         unit_id: MemorySummaryUnitId,
     ) -> Result<Vec<MemorySummaryUnit>, MemoryRepositoryError>;
 
+    /// Removes summary units created by `run_id` when that run has not yet
+    /// committed a summary checkpoint (for example, when retrying a failed run
+    /// after the published summary was edited externally).
+    fn delete_uncheckpointed_summary_units(
+        &self,
+        run_id: DynamicMemoryRunId,
+    ) -> Result<(), MemoryRepositoryError>;
+
     fn summary_unit_input_count(
         &self,
         unit_id: MemorySummaryUnitId,

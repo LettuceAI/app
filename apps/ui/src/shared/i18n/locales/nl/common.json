@@ -182,5 +182,23 @@
       "onDevice": "Op het apparaat",
       "providerOff": "Aanbieder staat uit"
     }
+  },
+  "eidosUpgrade": {
+    "title": "Upgraden naar Eidos 2",
+    "subtitle": "Sneller, half zo groot en veel beter in het ophalen van de juiste herinneringen zonder valse treffers.",
+    "titleDone": "Eidos 2 is klaar",
+    "subtitleDone": "Je herinneringen worden bij je volgende antwoord automatisch op de achtergrond opnieuw geïndexeerd.",
+    "chooseModel": "Kies een geheugenmodel",
+    "v6Name": "Lettuce Eidos 2",
+    "v6Size": "126 MB",
+    "v6Detail": "126 MB · tot 4.096 tokens · snel op elk apparaat",
+    "proName": "Lettuce Eidos 2 Pro",
+    "proSize": "727 MB",
+    "proDetail": "727 MB · dual-branch dedup · tot 8.192 tokens · hoogste nauwkeurigheid",
+    "upgrade": "Upgraden naar {{model}}",
+    "changeModel": "Ander model kiezen",
+    "dismiss": "Blijf v5 gebruiken",
+    "doneAction": "Klaar",
+    "footnote": "Je opgeslagen herinneringen blijven behouden. Je kunt v5 altijd weer kiezen of verwijderen via Instellingen → Geheugen."
   }
 }

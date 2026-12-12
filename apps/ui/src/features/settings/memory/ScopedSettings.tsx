@@ -69,6 +69,9 @@ export function ProfileRows({
   );
 }
 
+const defaultDuplicateThresholdBasisPoints = 9300;
+const customDuplicateThresholdBasisPoints = 8500;
+
 export function ScopedSettings({ section, value, onChange }: { section: MemorySection; value: Value; onChange: Change }) {
   const { t } = useTranslation("settings");
   const set = (patch: Partial<Value>) => onChange((current) => ({ ...current, ...patch }));
@@ -89,12 +92,38 @@ export function ScopedSettings({ section, value, onChange }: { section: MemorySe
   const similarity = value.min_similarity_basis_points;
 
   if (section === "saved") {
+    const duplicateAuto = value.duplicate_threshold_basis_points === defaultDuplicateThresholdBasisPoints;
     return (
       <ListGroup label={t("memory.groups.saved")}>
         {whole(t("memory.profile.interval"), t("memory.profile.intervalBody"), "summary_message_interval", 5, 200, 1)}
         {whole(t("memory.profile.maxEntries"), t("memory.profile.maxEntriesBody"), "max_entries", 10, 65536, 10)}
         {toggle(t("memory.advanced.duplicateCheck"), t("memory.advanced.duplicateCheck"), t("memory.advanced.duplicateCheckBody"), value.duplicate_check_enabled, (next) => ({ duplicate_check_enabled: next }))}
-        {value.duplicate_check_enabled && ratio(t("memory.advanced.duplicate"), t("memory.advanced.duplicateBody"), "duplicate_threshold_basis_points", 0.01)}
+        {value.duplicate_check_enabled && (
+          <ListRow
+            title={t("memory.advanced.duplicate")}
+            description={t(duplicateAuto ? "memory.advanced.duplicateDefault" : "memory.advanced.duplicateBody")}
+            trailing={
+              <Segmented
+                size="sm"
+                aria-label={t("memory.advanced.duplicate")}
+                value={duplicateAuto ? "auto" : "custom"}
+                onChange={(next) =>
+                  void set({
+                    duplicate_threshold_basis_points:
+                      next === "auto"
+                        ? defaultDuplicateThresholdBasisPoints
+                        : customDuplicateThresholdBasisPoints,
+                  })
+                }
+                options={[
+                  { value: "auto", label: t("memory.profile.similarityAuto") },
+                  { value: "custom", label: t("memory.profile.similarityCustom") },
+                ]}
+              />
+            }
+          />
+        )}
+        {value.duplicate_check_enabled && !duplicateAuto && ratio(t("memory.advanced.duplicateValue"), t("memory.advanced.duplicateBody"), "duplicate_threshold_basis_points", 0.01)}
         {toggle(t("memory.advanced.modelPinning"), t("memory.advanced.modelPinning"), t("memory.advanced.modelPinningBody"), value.model_pinning_enabled, (next) => ({ model_pinning_enabled: next }))}
       </ListGroup>
     );

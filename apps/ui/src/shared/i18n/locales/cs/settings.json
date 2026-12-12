@@ -1571,7 +1571,9 @@
       "duplicateCheck": "Přeskakovat vzpomínky se stejným významem",
       "duplicateCheckBody": "Pomocí embedding modelu přeskočí novou vzpomínku, která říká totéž co existující. Přesné kopie se přeskakují vždy.",
       "fallback": "Strukturovaná náhrada",
-      "fallbackBody": "Použije se jen, když model neumí volat nástroje"
+      "fallbackBody": "Použije se jen, když model neumí volat nástroje",
+      "duplicateDefault": "Používá kalibrovaný práh duplicit aktivního embedding modelu",
+      "duplicateValue": "Vlastní práh duplicit"
     },
     "summarization": {
       "group": "Shrnování · sdílené všemi chaty",
@@ -1592,7 +1594,7 @@
     },
     "embedding": {
       "group": "Embedding model · sdílený všemi chaty",
-      "name": "Lettuce Eidos",
+      "name": "Lettuce Eidos 2",
       "installed": "Nainstalováno",
       "missing": "Nenainstalováno",
       "body": "Najde paměti, které sedí k odpovědi · kapacita {{capacity}} tokenů",
@@ -1606,7 +1608,18 @@
       "removeBody": "Dynamická paměť tenhle model potřebuje, takže jejím odebráním dynamickou paměť vypneš. Postavy používají ruční paměť, dokud ho znovu nestáhneš.",
       "removeConfirm": "Odebrat",
       "capacity": "Kapacita tokenů",
-      "capacityBody": "Jak velký kus paměti a chatu model najednou přečte. Vyšší hodnota pojme delší paměti, ale spotřebuje víc paměti a času."
+      "capacityBody": "Jak velký kus paměti a chatu model najednou přečte. Vyšší hodnota pojme delší paměti, ale spotřebuje víc paměti a času.",
+      "olderGroup": "Starší modely",
+      "namePro": "Lettuce Eidos 2 Pro",
+      "nameV5": "Lettuce Eidos (v5)",
+      "nameV4": "Lettuce Embedding (v4)",
+      "active": "Aktivní",
+      "use": "Použít",
+      "bodyV6": "126 MB · až 4 096 tokenů · rychlý na každém zařízení",
+      "bodyPro": "727 MB · až 8 192 tokenů · nejpřesnější",
+      "bodyLegacy": "Předchozí verze",
+      "bodyRetired": "Již nepodporováno. Odeberte pro uvolnění místa.",
+      "removeOtherBody": "Odebere tento model z disku. Druhý nainstalovaný model paměti zůstane aktivní."
     }
   },
   "backup": {

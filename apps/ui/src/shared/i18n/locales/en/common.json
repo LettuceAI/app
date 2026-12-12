@@ -145,6 +145,7 @@
     "proSize": "727 MB",
     "proDetail": "Up to 8,192 tokens. Most accurate, needs more memory.",
     "upgrade": "Upgrade to {{model}}",
+    "changeModel": "Choose another model",
     "dismiss": "Keep using v5",
     "doneAction": "Done",
     "footnote": "Your memories are kept and re-indexed automatically. You can switch back in Settings → Memory."

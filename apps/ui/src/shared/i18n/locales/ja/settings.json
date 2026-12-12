@@ -1535,7 +1535,9 @@
       "duplicateCheck": "同じ意味の記憶をスキップ",
       "duplicateCheckBody": "埋め込みモデルを使い、既存の記憶と同じ内容の新しい記憶をスキップします。完全に同じ記憶は常にスキップされます。",
       "fallback": "構造化フォールバック",
-      "fallbackBody": "モデルがツールを呼べない場合にのみ使用"
+      "fallbackBody": "モデルがツールを呼べない場合にのみ使用",
+      "duplicateDefault": "使用中の埋め込みモデルに調整された重複しきい値を使用します",
+      "duplicateValue": "カスタム重複しきい値"
     },
     "summarization": {
       "group": "要約 · すべてのチャットで共有",
@@ -1556,7 +1558,7 @@
     },
     "embedding": {
       "group": "埋め込みモデル · すべてのチャットで共有",
-      "name": "Lettuce Eidos",
+      "name": "Lettuce Eidos 2",
       "installed": "インストール済み",
       "missing": "未インストール",
       "body": "返信に合うメモリを見つけます · {{capacity}}トークン容量",
@@ -1570,7 +1572,18 @@
       "removeBody": "ダイナミックメモリにはこのモデルが必要なため、削除するとダイナミックメモリがオフになります。再ダウンロードするまでキャラクターは手動メモリを使います。",
       "removeConfirm": "削除",
       "capacity": "トークン容量",
-      "capacityBody": "モデルが一度に読むメモリとチャットの量。大きくすると長いメモリに適合しますが、メモリと時間を多く使います。"
+      "capacityBody": "モデルが一度に読むメモリとチャットの量。大きくすると長いメモリに適合しますが、メモリと時間を多く使います。",
+      "olderGroup": "旧モデル",
+      "namePro": "Lettuce Eidos 2 Pro",
+      "nameV5": "Lettuce Eidos (v5)",
+      "nameV4": "Lettuce Embedding (v4)",
+      "active": "使用中",
+      "use": "使用する",
+      "bodyV6": "126 MB · 最大 4,096 トークン · すべての端末で高速",
+      "bodyPro": "727 MB · 最大 8,192 トークン · 最高精度",
+      "bodyLegacy": "以前のバージョン",
+      "bodyRetired": "サポートが終了しました。空き容量を増やすには削除してください。",
+      "removeOtherBody": "このモデルをディスクから削除します。インストール済みの別のメモリモデルは有効なまま残ります。"
     }
   },
   "backup": {

@@ -241,7 +241,10 @@ function MemoryForm({
     finishing.current = true;
     const { mode } = download;
     void (async () => {
-      await queryClient.invalidateQueries({ queryKey: queryKeys.embedding.status() });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: queryKeys.embedding.status() }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.settings.all }),
+      ]);
       if (mode === "enable") await setEnabled(true);
       setDownload(null);
       install.reset();
@@ -306,12 +309,15 @@ function MemoryForm({
       value: { ...latest.global.dynamic_memory_prompts, ...patch },
     }));
   const appStatus = useQuery(appStatusQuery(api));
-  const isMobile = appStatus.data?.platform === "android" || appStatus.data?.platform === "ios";
+  const isDesktop =
+    appStatus.data !== undefined &&
+    appStatus.data.platform !== "android" &&
+    appStatus.data.platform !== "ios";
   const availableCapacities =
     activeModel?.family === "lettuce_eidos_v6_pro" ? proCapacities : capacities;
   const maxCapacity = availableCapacities.at(-1) ?? defaultCapacity;
-  const tokens = Math.min(view.device.embedding_max_tokens ?? defaultCapacity, maxCapacity);
-  const currentFamilies = isMobile ? mobileFamilies : desktopFamilies;
+  const tokens = Math.min(view.device.embedding_max_tokens ?? maxCapacity, maxCapacity);
+  const currentFamilies = isDesktop ? desktopFamilies : mobileFamilies;
   const olderFamilies = legacyFamilies.filter((family) =>
     models.some((model) => model.family === family),
   );

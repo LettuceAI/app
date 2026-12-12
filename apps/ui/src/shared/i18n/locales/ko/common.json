@@ -181,5 +181,23 @@
       "onDevice": "기기 내",
       "providerOff": "제공업체가 꺼져 있어요"
     }
+  },
+  "eidosUpgrade": {
+    "title": "Eidos 2로 업그레이드",
+    "subtitle": "더 빠르고 절반 크기로 줄었으며, 오탐 없이 정확한 기억을 훨씬 잘 찾아냅니다.",
+    "titleDone": "Eidos 2 준비 완료",
+    "subtitleDone": "다음 답장 시 백그라운드에서 기억이 자동으로 다시 색인됩니다.",
+    "chooseModel": "메모리 모델 선택",
+    "v6Name": "Lettuce Eidos 2",
+    "v6Size": "126 MB",
+    "v6Detail": "126 MB · 최대 4,096 토큰 · 모든 기기에서 빠름",
+    "proName": "Lettuce Eidos 2 Pro",
+    "proSize": "727 MB",
+    "proDetail": "727 MB · 듀얼 브랜치 중복 제거 · 최대 8,192 토큰 · 최고 정확도",
+    "upgrade": "{{model}}(으)로 업그레이드",
+    "changeModel": "다른 모델 선택",
+    "dismiss": "v5 계속 사용",
+    "doneAction": "완료",
+    "footnote": "저장된 기억은 그대로 유지됩니다. 설정 → 메모리에서 언제든 v5로 되돌리거나 삭제할 수 있습니다."
   }
 }

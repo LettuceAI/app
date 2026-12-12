@@ -1559,7 +1559,9 @@
       "duplicateCheck": "Omitir recuerdos con el mismo significado",
       "duplicateCheckBody": "Usa el modelo de embeddings para omitir un recuerdo nuevo que dice lo mismo que uno existente. Las copias exactas se omiten siempre.",
       "fallback": "Alternativa estructurada",
-      "fallbackBody": "Solo se usa cuando el modelo no puede llamar a herramientas"
+      "fallbackBody": "Solo se usa cuando el modelo no puede llamar a herramientas",
+      "duplicateDefault": "Usa el umbral de duplicados calibrado del modelo de embedding activo",
+      "duplicateValue": "Umbral de duplicados personalizado"
     },
     "summarization": {
       "group": "Resumen · compartido por todos los chats",
@@ -1580,7 +1582,7 @@
     },
     "embedding": {
       "group": "Modelo de embedding · compartido por todos los chats",
-      "name": "Lettuce Eidos",
+      "name": "Lettuce Eidos 2",
       "installed": "Instalado",
       "missing": "No instalado",
       "body": "Encuentra las memorias que encajan con una respuesta · capacidad de {{capacity}} tokens",
@@ -1594,7 +1596,18 @@
       "removeBody": "La memoria dinámica necesita este modelo, así que quitarlo desactiva la memoria dinámica. Los personajes usan memoria manual hasta que lo descargues de nuevo.",
       "removeConfirm": "Quitar",
       "capacity": "Capacidad de tokens",
-      "capacityBody": "Cuánto de una memoria y del chat lee el modelo a la vez. Más capacidad admite memorias más largas, pero usa más memoria y tiempo."
+      "capacityBody": "Cuánto de una memoria y del chat lee el modelo a la vez. Más capacidad admite memorias más largas, pero usa más memoria y tiempo.",
+      "olderGroup": "Modelos anteriores",
+      "namePro": "Lettuce Eidos 2 Pro",
+      "nameV5": "Lettuce Eidos (v5)",
+      "nameV4": "Lettuce Embedding (v4)",
+      "active": "Activo",
+      "use": "Usar",
+      "bodyV6": "126 MB · hasta 4.096 tokens · rápido en cualquier dispositivo",
+      "bodyPro": "727 MB · hasta 8.192 tokens · máxima precisión",
+      "bodyLegacy": "Versión anterior",
+      "bodyRetired": "Ya no es compatible. Elimínalo para liberar espacio.",
+      "removeOtherBody": "Elimina este modelo del disco. Tu otro modelo de memoria instalado seguirá activo."
     }
   },
   "backup": {

@@ -1535,7 +1535,9 @@
       "duplicateCheck": "略過含義相同的記憶",
       "duplicateCheckBody": "使用嵌入模型略過與現有記憶含義相同的新記憶。完全相同的內容一律會被略過。",
       "fallback": "結構化備援",
-      "fallbackBody": "僅在模型無法呼叫工具時使用"
+      "fallbackBody": "僅在模型無法呼叫工具時使用",
+      "duplicateDefault": "使用目前嵌入模型校準後的去重門檻",
+      "duplicateValue": "自訂去重門檻"
     },
     "summarization": {
       "group": "摘要 · 所有對話共用",
@@ -1556,7 +1558,7 @@
     },
     "embedding": {
       "group": "嵌入模型 · 所有對話共用",
-      "name": "Lettuce Eidos",
+      "name": "Lettuce Eidos 2",
       "installed": "已安裝",
       "missing": "未安裝",
       "body": "找出適合回覆的記憶 · {{capacity}} token 容量",
@@ -1570,7 +1572,18 @@
       "removeBody": "動態記憶需要此模型，因此移除後會關閉動態記憶。在你重新下載前，角色會使用手動記憶。",
       "removeConfirm": "移除",
       "capacity": "Token 容量",
-      "capacityBody": "模型一次讀取多少記憶和對話。數值越高可容納更長的記憶，但會使用更多記憶體和時間。"
+      "capacityBody": "模型一次讀取多少記憶和對話。數值越高可容納更長的記憶，但會使用更多記憶體和時間。",
+      "olderGroup": "舊版模型",
+      "namePro": "Lettuce Eidos 2 Pro",
+      "nameV5": "Lettuce Eidos (v5)",
+      "nameV4": "Lettuce Embedding (v4)",
+      "active": "使用中",
+      "use": "使用",
+      "bodyV6": "126 MB · 最高 4,096 tokens · 各裝置皆流暢",
+      "bodyPro": "727 MB · 最高 8,192 tokens · 最高準確度",
+      "bodyLegacy": "上一版本",
+      "bodyRetired": "不再支援。可移除以釋放空間。",
+      "removeOtherBody": "從磁碟移除此模型。你安裝的其他記憶模型會保持啟用。"
     }
   },
   "backup": {

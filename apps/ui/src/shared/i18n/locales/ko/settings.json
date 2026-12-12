@@ -1535,7 +1535,9 @@
       "duplicateCheck": "같은 의미의 기억 건너뛰기",
       "duplicateCheckBody": "임베딩 모델로 기존 기억과 같은 내용을 말하는 새 기억을 건너뜁니다. 완전히 같은 기억은 항상 건너뜁니다.",
       "fallback": "구조화 대체",
-      "fallbackBody": "모델이 도구를 호출할 수 없을 때만 사용해요"
+      "fallbackBody": "모델이 도구를 호출할 수 없을 때만 사용해요",
+      "duplicateDefault": "활성 임베딩 모델에 맞춰 보정된 중복 임계값을 사용합니다",
+      "duplicateValue": "사용자 지정 중복 임계값"
     },
     "summarization": {
       "group": "요약 · 모든 채팅 공유",
@@ -1556,7 +1558,7 @@
     },
     "embedding": {
       "group": "임베딩 모델 · 모든 채팅 공유",
-      "name": "Lettuce Eidos",
+      "name": "Lettuce Eidos 2",
       "installed": "설치됨",
       "missing": "설치 안 됨",
       "body": "답장에 맞는 기억을 찾아요 · {{capacity}} 토큰 용량",
@@ -1570,7 +1572,18 @@
       "removeBody": "동적 메모리에 이 모델이 필요하므로 제거하면 동적 메모리가 꺼져요. 다시 다운로드할 때까지 캐릭터는 수동 메모리를 사용해요.",
       "removeConfirm": "제거",
       "capacity": "토큰 용량",
-      "capacityBody": "모델이 한 번에 읽는 기억과 채팅의 양. 높을수록 긴 기억이 들어가지만 메모리와 시간을 더 써요."
+      "capacityBody": "모델이 한 번에 읽는 기억과 채팅의 양. 높을수록 긴 기억이 들어가지만 메모리와 시간을 더 써요.",
+      "olderGroup": "이전 모델",
+      "namePro": "Lettuce Eidos 2 Pro",
+      "nameV5": "Lettuce Eidos (v5)",
+      "nameV4": "Lettuce Embedding (v4)",
+      "active": "활성",
+      "use": "사용",
+      "bodyV6": "126 MB · 최대 4,096 토큰 · 모든 기기에서 빠름",
+      "bodyPro": "727 MB · 최대 8,192 토큰 · 최고 정확도",
+      "bodyLegacy": "이전 버전",
+      "bodyRetired": "더 이상 지원되지 않습니다. 공간을 확보하려면 삭제하세요.",
+      "removeOtherBody": "이 모델을 디스크에서 삭제합니다. 설치된 다른 메모리 모델은 활성 상태로 유지됩니다."
     }
   },
   "backup": {

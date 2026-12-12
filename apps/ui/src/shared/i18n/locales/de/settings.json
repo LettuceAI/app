@@ -1547,7 +1547,9 @@
       "duplicateCheck": "Erinnerungen mit gleicher Bedeutung überspringen",
       "duplicateCheckBody": "Überspringt mit dem Embedding-Modell eine neue Erinnerung, die dasselbe sagt wie eine vorhandene. Exakte Kopien werden immer übersprungen.",
       "fallback": "Strukturierter Rückfall",
-      "fallbackBody": "Wird nur verwendet, wenn das Modell keine Tools aufrufen kann"
+      "fallbackBody": "Wird nur verwendet, wenn das Modell keine Tools aufrufen kann",
+      "duplicateDefault": "Verwendet den kalibrierten Duplikat-Schwellenwert des aktiven Embedding-Modells",
+      "duplicateValue": "Eigener Duplikat-Schwellenwert"
     },
     "summarization": {
       "group": "Zusammenfassung · von allen Chats geteilt",
@@ -1568,7 +1570,7 @@
     },
     "embedding": {
       "group": "Embedding-Modell · von allen Chats geteilt",
-      "name": "Lettuce Eidos",
+      "name": "Lettuce Eidos 2",
       "installed": "Installiert",
       "missing": "Nicht installiert",
       "body": "Findet die Erinnerungen, die zu einer Antwort passen · {{capacity}} Token Kapazität",
@@ -1582,7 +1584,18 @@
       "removeBody": "Der dynamische Speicher braucht dieses Modell; beim Entfernen wird der dynamische Speicher ausgeschaltet. Charaktere verwenden den manuellen Speicher, bis du es erneut herunterlädst.",
       "removeConfirm": "Entfernen",
       "capacity": "Token-Kapazität",
-      "capacityBody": "Wie viel von einer Erinnerung und dem Chat das Modell auf einmal liest. Höher passt längere Erinnerungen, braucht mehr Speicher und Zeit."
+      "capacityBody": "Wie viel von einer Erinnerung und dem Chat das Modell auf einmal liest. Höher passt längere Erinnerungen, braucht mehr Speicher und Zeit.",
+      "olderGroup": "Ältere Modelle",
+      "namePro": "Lettuce Eidos 2 Pro",
+      "nameV5": "Lettuce Eidos (v5)",
+      "nameV4": "Lettuce Embedding (v4)",
+      "active": "Aktiv",
+      "use": "Verwenden",
+      "bodyV6": "126 MB · bis zu 4.096 Token · schnell auf jedem Gerät",
+      "bodyPro": "727 MB · bis zu 8.192 Token · am genauesten",
+      "bodyLegacy": "Vorherige Version",
+      "bodyRetired": "Nicht mehr unterstützt. Entfernen, um Speicherplatz freizugeben.",
+      "removeOtherBody": "Entfernt dieses Modell vom Datenträger. Dein anderes installiertes Speichermodell bleibt aktiv."
     }
   },
   "backup": {

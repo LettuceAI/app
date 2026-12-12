@@ -103,7 +103,11 @@ export function EidosUpgradeSheet({ api }: EidosUpgradeSheetProps) {
 
   const close = () => {
     if (busy) return;
-    persistDismiss();
+    if (done) {
+      setDismissedLocally(true);
+    } else {
+      persistDismiss();
+    }
     install.reset();
   };
 
@@ -144,6 +148,11 @@ export function EidosUpgradeSheet({ api }: EidosUpgradeSheetProps) {
         ) : failed ? (
           <div className="flex flex-col gap-2">
             <ActionButton label={t("actions.retry")} block onClick={() => void install.start()} />
+            {options.length > 1 && (
+              <Button variant="tonal" size="lg" block onClick={() => install.reset()}>
+                {t("eidosUpgrade.changeModel")}
+              </Button>
+            )}
             <Button variant="ghost" size="lg" block onClick={close}>
               {t("eidosUpgrade.dismiss")}
             </Button>

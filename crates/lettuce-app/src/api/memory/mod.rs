@@ -539,7 +539,12 @@ async fn apply<R: serde::Serialize>(
                 )
                 .map_err(|error: EditFailure| error.0)?;
             if let Some(dedup) = dedup_projection {
-                let _ = lettuce_embeddings::MemoryEmbeddingRepository::put_ready(database, dedup);
+                let memory_id = dedup.memory_id;
+                if let Err(error) =
+                    lettuce_embeddings::MemoryEmbeddingRepository::put_ready(database, dedup)
+                {
+                    tracing::warn!(%error, %memory_id, "manual memory dedup projection write failed");
+                }
             }
             Ok(committed)
         })

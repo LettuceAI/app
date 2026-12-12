@@ -182,5 +182,23 @@
       "onDevice": "Auf diesem Gerät",
       "providerOff": "Anbieter ist ausgeschaltet"
     }
+  },
+  "eidosUpgrade": {
+    "title": "Auf Eidos 2 aktualisieren",
+    "subtitle": "Schneller, halb so groß und deutlich treffsicherer beim Abrufen passender Erinnerungen ohne Fehlmatches.",
+    "titleDone": "Eidos 2 ist bereit",
+    "subtitleDone": "Deine Erinnerungen werden bei der nächsten Antwort automatisch im Hintergrund neu indiziert.",
+    "chooseModel": "Speichermodell wählen",
+    "v6Name": "Lettuce Eidos 2",
+    "v6Size": "126 MB",
+    "v6Detail": "126 MB · bis zu 4.096 Token · schnell auf jedem Gerät",
+    "proName": "Lettuce Eidos 2 Pro",
+    "proSize": "727 MB",
+    "proDetail": "727 MB · Dual-Branch-Dedup · bis zu 8.192 Token · höchste Genauigkeit",
+    "upgrade": "Auf {{model}} aktualisieren",
+    "changeModel": "Anderes Modell wählen",
+    "dismiss": "Weiterhin v5 nutzen",
+    "doneAction": "Fertig",
+    "footnote": "Deine gespeicherten Erinnerungen bleiben erhalten. Du kannst v5 jederzeit unter Einstellungen → Speicher wieder wählen oder entfernen."
   }
 }
