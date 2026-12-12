@@ -35,6 +35,8 @@ const memory: SettingsDynamicMemorySettings = {
   chapter_summaries_enabled: false,
   summary_token_budget: 1536,
   summary_chapter_size: 4,
+  summary_recall_enabled: false,
+  summary_recall_token_budget: 512,
 };
 
 function viewOf(patch: Partial<SettingsView["global"]> = {}, revision = 7): SettingsView {
@@ -370,6 +372,62 @@ describe("memory settings page", () => {
     expect(lastPatch(store)).toMatchObject({ section: "dynamic_memory", value: { chapter_summaries_enabled: true } });
     expect(await screen.findByText("Summary budget")).toBeTruthy();
     expect(screen.getByText("Cycles per chapter")).toBeTruthy();
+    expect(screen.getByText("Recall earlier events")).toBeTruthy();
+    expect(screen.getByText(/Requires Eidos 2 or Eidos 2 Pro/)).toBeTruthy();
+    const recallToggle = screen.getByRole("switch", { name: "Recall earlier events" });
+    expect((recallToggle as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("toggles summary archive recall when Eidos 2 is active and shows recall budget", async () => {
+    const { store } = await mount(
+      viewOf({
+        dynamic_memory: {
+          ...memory,
+          chapter_summaries_enabled: true,
+        },
+      }),
+      {
+        embeddingStatus: () =>
+          ok([
+            {
+              family: "lettuce_eidos_v6",
+              revision: "v6",
+              installed: true,
+              active: true,
+              dimensions: 768,
+              size_bytes: 100,
+              max_tokens: 512,
+            },
+          ]),
+      },
+    );
+    fireEvent.click(screen.getByRole("button", { name: /^Context summary/ }));
+    const recallToggle = await screen.findByRole("switch", { name: "Recall earlier events" });
+    expect((recallToggle as HTMLButtonElement).disabled).toBe(false);
+    expect(screen.queryByText("Recall budget")).toBeNull();
+    fireEvent.click(recallToggle);
+    await waitFor(() => expect(store.update).toHaveBeenCalledTimes(1));
+    expect(lastPatch(store)).toMatchObject({ section: "dynamic_memory", value: { summary_recall_enabled: true } });
+    expect(await screen.findByText("Recall budget")).toBeTruthy();
+  });
+
+  it("allows disabling already-enabled summary archive recall when on v5", async () => {
+    const { store } = await mount(
+      viewOf({
+        dynamic_memory: {
+          ...memory,
+          chapter_summaries_enabled: true,
+          summary_recall_enabled: true,
+        },
+      }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: /^Context summary/ }));
+    const recallToggle = await screen.findByRole("switch", { name: "Recall earlier events" });
+    expect((recallToggle as HTMLButtonElement).disabled).toBe(false);
+    expect(recallToggle.getAttribute("aria-checked")).toBe("true");
+    fireEvent.click(recallToggle);
+    await waitFor(() => expect(store.update).toHaveBeenCalledTimes(1));
+    expect(lastPatch(store)).toMatchObject({ section: "dynamic_memory", value: { summary_recall_enabled: false } });
   });
 
   it("keeps the page and shows the typed error when the revision is stale", async () => {

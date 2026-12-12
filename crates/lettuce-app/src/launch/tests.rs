@@ -5660,6 +5660,7 @@ async fn a_manual_memory_send_adds_the_relevant_memories_block_like_legacy() {
                 revision_id: lettuce_types::MemoryRevisionId::new(),
             },
             summary: None,
+            recalled_summaries: Vec::new(),
             key_memories: vec![lettuce_conversations::MemoryPromptLine {
                 memory_id: None,
                 match_score_basis_points: None,
@@ -5685,6 +5686,135 @@ async fn a_manual_memory_send_adds_the_relevant_memories_block_like_legacy() {
         dynamic.contains("ordered by estimated relevance"),
         "{dynamic}"
     );
+}
+
+#[tokio::test]
+async fn recalled_summaries_runtime_placement_time_awareness_and_no_op_when_empty() {
+    let database = database_with_builtins();
+    let character_id = plain_character(&database);
+    let conversation = ConversationLaunchPlanner::new(&database)
+        .launch_direct(&request(character_id, "recalled-direct"), NOW)
+        .expect("launch direct")
+        .value
+        .conversation;
+    let sent = ConversationRepository::begin_send(
+        &database,
+        &direct_send_command(&conversation, "recalled-direct-send", "Hello."),
+        TimestampMillis::new(NOW.get() + 10),
+    )
+    .expect("send direct message");
+    let source_message_id = match sent.value.turn.input {
+        GenerationInput::UserMessage { message_id } => message_id,
+        ref other => panic!("expected user-message input, got {other:?}"),
+    };
+
+    let base_request = |recalled: Vec<lettuce_conversations::RecalledSummaryLine>, timed: bool| {
+        let mut req = context_request_for(&database, conversation.id, source_message_id);
+        req.prompt_runtime.time_awareness_enabled = timed;
+        req.memory = Some(lettuce_conversations::MemoryContribution {
+            attribution: lettuce_conversations::MemoryAttribution {
+                revision_id: lettuce_types::MemoryRevisionId::new(),
+            },
+            summary: Some("Current overview.".into()),
+            recalled_summaries: recalled,
+            key_memories: Vec::new(),
+            perspective_memories: Vec::new(),
+            private_memories: Vec::new(),
+        });
+        req
+    };
+    let (_, baseline_a) = assembled_prompt_with_text(&database, base_request(Vec::new(), false)).await;
+    let (_, baseline_b) = assembled_prompt_with_text(&database, base_request(Vec::new(), false)).await;
+    assert_eq!(baseline_a, baseline_b);
+    assert!(!baseline_a.contains("# Recalled Earlier Events"));
+
+    let t1 = TimestampMillis::new(1_700_000_000_000);
+    let t2 = TimestampMillis::new(1_700_003_600_000);
+    let lines = vec![
+        lettuce_conversations::RecalledSummaryLine {
+            text: "We crossed the stone bridge.".into(),
+            time_start: Some(t1),
+            time_end: Some(t2),
+        },
+        lettuce_conversations::RecalledSummaryLine {
+            text: "Ada found the silver compass.".into(),
+            time_start: Some(t2),
+            time_end: Some(t2),
+        },
+    ];
+    let (_, plain_text) = assembled_prompt_with_text(&database, base_request(lines.clone(), false)).await;
+    let summary_pos = plain_text
+        .find("Current overview.")
+        .expect("summary present");
+    let recalled_pos = plain_text
+        .find("# Recalled Earlier Events")
+        .expect("recalled header present");
+    assert!(recalled_pos > summary_pos, "{plain_text}");
+    assert!(
+        plain_text.contains("We crossed the stone bridge.\n\nAda found the silver compass."),
+        "{plain_text}"
+    );
+    assert!(!plain_text.contains("<time>"), "{plain_text}");
+
+    let (_, timed_text) = assembled_prompt_with_text(&database, base_request(lines.clone(), true)).await;
+    let t1_label = crate::companion::companion_memory_inference::format_message_timestamp(t1);
+    let t2_label = crate::companion::companion_memory_inference::format_message_timestamp(t2);
+    assert!(
+        timed_text.contains(&format!(
+            "{t1_label} to {t2_label} We crossed the stone bridge.\n\n{t2_label} Ada found the silver compass."
+        )),
+        "{timed_text}"
+    );
+
+    let custom_prompt_id = PromptRepository::create_user_draft(
+        &database,
+        PromptMetadataDraft {
+            name: "Custom Recalled".into(),
+            purpose: PromptPurpose::DirectChat,
+            condense: false,
+            behavior_version: PromptBehaviorVersion::LegacyV1,
+        },
+        vec![text_entry("Custom archive:\n{{recalled_summaries}}")],
+        NOW,
+    )
+    .expect("create custom prompt")
+    .id;
+    let custom_character_id =
+        seed_character(&database, Vec::new(), Vec::new(), Vec::new(), |defaults| {
+            defaults.direct_prompt_id = Some(custom_prompt_id);
+        });
+    let custom_conv = ConversationLaunchPlanner::new(&database)
+        .launch_direct(&request(custom_character_id, "recalled-custom"), NOW)
+        .expect("launch custom")
+        .value
+        .conversation;
+    let custom_sent = ConversationRepository::begin_send(
+        &database,
+        &direct_send_command(&custom_conv, "recalled-custom-send", "Hello."),
+        TimestampMillis::new(NOW.get() + 10),
+    )
+    .expect("send custom");
+    let custom_msg = match custom_sent.value.turn.input {
+        GenerationInput::UserMessage { message_id } => message_id,
+        ref other => panic!("expected user-message input, got {other:?}"),
+    };
+    let mut req = context_request_for(&database, custom_conv.id, custom_msg);
+    req.memory = Some(lettuce_conversations::MemoryContribution {
+        attribution: lettuce_conversations::MemoryAttribution {
+            revision_id: lettuce_types::MemoryRevisionId::new(),
+        },
+        summary: Some("Current overview.".into()),
+        recalled_summaries: lines,
+        key_memories: Vec::new(),
+        perspective_memories: Vec::new(),
+        private_memories: Vec::new(),
+    });
+    let (_, custom_text) = assembled_prompt_with_text(&database, req).await;
+    assert!(
+        custom_text.contains("Custom archive:\nWe crossed the stone bridge."),
+        "{custom_text}"
+    );
+    assert!(!custom_text.contains("# Recalled Earlier Events"), "{custom_text}");
 }
 
 #[tokio::test]

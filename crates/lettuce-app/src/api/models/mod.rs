@@ -638,6 +638,7 @@ struct ApiEmbeddingMetadata {
     calibration: SimilarityCalibration,
     dedup_space: Option<(String, EmbeddingDimensions)>,
     dedup_threshold: Option<f32>,
+    summary_recall_thresholds: Option<(f32, f32)>,
 }
 
 impl ApiEmbedding {
@@ -667,6 +668,7 @@ impl ApiEmbedding {
                     .dedup_space()
                     .map(|(rev, dims)| (rev.to_owned(), dims)),
                 dedup_threshold: engine.dedup_threshold(),
+                summary_recall_thresholds: engine.summary_recall_thresholds(),
             },
             Err(_) => ApiEmbeddingMetadata {
                 source_revision: String::new(),
@@ -674,6 +676,7 @@ impl ApiEmbedding {
                 calibration: SimilarityCalibration::RawCosine,
                 dedup_space: None,
                 dedup_threshold: None,
+                summary_recall_thresholds: None,
             },
         })
     }
@@ -701,6 +704,10 @@ impl MemoryEmbeddingEngine for ApiEmbedding {
 
     fn dedup_threshold(&self) -> Option<f32> {
         self.metadata().dedup_threshold
+    }
+
+    fn summary_recall_thresholds(&self) -> Option<(f32, f32)> {
+        self.metadata().summary_recall_thresholds
     }
 
     fn count_tokens(&self, text: &str) -> Result<u32, EmbeddingGenerationError> {

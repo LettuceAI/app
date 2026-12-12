@@ -387,6 +387,42 @@ where
             .map(|memory| memory_lines(&memory.private_memories, observed))
             .transpose()?
             .unwrap_or_default();
+        let recalled_text = request
+            .memory
+            .as_ref()
+            .map(|memory| {
+                memory
+                    .recalled_summaries
+                    .iter()
+                    .filter_map(|entry| {
+                        let text = entry.text.trim();
+                        if text.is_empty() {
+                            return None;
+                        }
+                        if observed
+                            && let (Some(start), Some(end)) = (entry.time_start, entry.time_end)
+                        {
+                            let start_label =
+                                crate::companion::companion_memory_inference::format_message_timestamp(
+                                    start,
+                                );
+                            let end_label =
+                                crate::companion::companion_memory_inference::format_message_timestamp(
+                                    end,
+                                );
+                            if start_label == end_label {
+                                Some(format!("{start_label} {text}"))
+                            } else {
+                                Some(format!("{start_label} to {end_label} {text}"))
+                            }
+                        } else {
+                            Some(text.to_owned())
+                        }
+                    })
+                    .collect::<Vec<_>>()
+                    .join("\n\n")
+            })
+            .unwrap_or_default();
         // One ordering note, before the first non-empty memory bin; time awareness
         // picks the wording. Only dynamic memory ranks by relevance, so the note is
         // confined to it; manual/legacy memory lists items in storage order.
@@ -444,6 +480,9 @@ where
             PromptVariable::CompanionPrivateMemories,
             private_lines.clone(),
         );
+        runtime_values
+            .purpose_values
+            .insert(PromptVariable::RecalledSummaries, recalled_text.clone());
         let runtime_lore_sources = lore_sources(&lore_entries, &runtime_values, group);
         resolve_substituted_values(&mut runtime_values, group);
         let mut sections = Vec::new();
@@ -499,6 +538,9 @@ where
                 PromptVariable::CompanionPrivateMemories,
                 private_lines.clone(),
             );
+            values
+                .purpose_values
+                .insert(PromptVariable::RecalledSummaries, recalled_text.clone());
             for (variable, binding, filler) in [
                 (
                     PromptVariable::CharacterLoraKeywords,
@@ -659,6 +701,7 @@ where
         };
         let mut place = |section: Option<RuntimeSection>| placement.place(section);
         let summary_placeholder = template_has_placeholder(prompt, "{{context_summary}}");
+        let recalled_placeholder = template_has_placeholder(prompt, "{{recalled_summaries}}");
         let keys_placeholder = template_has_placeholder(prompt, "{{key_memories}}");
         let perspective_placeholder =
             template_has_placeholder(prompt, "{{companion_perspective_memories}}");
@@ -683,10 +726,16 @@ where
             && uses_memory_value(&["{{companion_perspective_memories}}"]);
 let mut private_items_used =
             !private_lines.is_empty() && uses_memory_value(&["{{companion_private_memories}}"]);
-        let mut memory_summary_used = !memory_summary.is_empty()
-            && uses_memory_value(&["{{context_summary}}", "{{memory_summary}}"]);
+        let mut memory_summary_used = (!memory_summary.is_empty()
+            && uses_memory_value(&["{{context_summary}}", "{{memory_summary}}"]))
+            || (!recalled_text.is_empty() && uses_memory_value(&["{{recalled_summaries}}"]));
         if !group && !memory_summary.is_empty() && !summary_placeholder {
             let section = runtime.section("runtime_context_summary");
+            memory_summary_used |= section.is_some();
+            place(section);
+        }
+        if !recalled_text.is_empty() && !recalled_placeholder {
+            let section = runtime.section("runtime_recalled_summaries");
             memory_summary_used |= section.is_some();
             place(section);
         }
@@ -3854,6 +3903,7 @@ fn rendered_sources(
             "{{scene}}" | "{{scene_direction}}" => ContextSectionKind::Scene,
             "{{context_summary}}"
             | "{{memory_summary}}"
+            | "{{recalled_summaries}}"
             | "{{key_memories}}"
             | "{{selected_memories}}"
             | "{{companion_perspective_memories}}"

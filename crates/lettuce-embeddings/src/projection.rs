@@ -1,4 +1,7 @@
-use lettuce_types::{MemoryId, MemorySpaceId, TimestampMillis};
+use lettuce_types::{
+    ConversationBranchId, ConversationId, MemoryId, MemorySpaceId, MemorySummaryUnitId,
+    TimestampMillis,
+};
 
 use crate::{EmbeddingDimensions, EmbeddingVector};
 
@@ -109,6 +112,36 @@ pub trait MemoryEmbeddingRepository: Send + Sync {
     fn mark_repair_needed(
         &self,
         repair: MemoryEmbeddingRepair,
+    ) -> Result<(), EmbeddingProjectionError>;
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct SummaryUnitVectors {
+    pub unit_id: MemorySummaryUnitId,
+    /// Index 0 is the whole unit text, then one vector per sentence chunk.
+    pub vectors: Vec<EmbeddingVector>,
+}
+
+pub trait SummaryUnitEmbeddingRepository: Send + Sync {
+    /// Every stored unit vector set in the scope for this model and size.
+    fn list_summary_unit_vectors(
+        &self,
+        space_id: MemorySpaceId,
+        conversation_id: ConversationId,
+        branch_id: ConversationBranchId,
+        source_revision: &str,
+        dimensions: EmbeddingDimensions,
+    ) -> Result<Vec<SummaryUnitVectors>, EmbeddingProjectionError>;
+
+    /// Replaces all vectors of `unit_id` (every revision and size) with
+    /// `vectors` in one transaction.
+    fn put_summary_unit_vectors(
+        &self,
+        unit_id: MemorySummaryUnitId,
+        source_revision: &str,
+        dimensions: EmbeddingDimensions,
+        vectors: &[EmbeddingVector],
+        at: TimestampMillis,
     ) -> Result<(), EmbeddingProjectionError>;
 }
 

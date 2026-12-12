@@ -21,6 +21,7 @@ pub struct EmbeddingService {
     calibration: SimilarityCalibration,
     dedup_space: Option<(&'static str, EmbeddingDimensions)>,
     dedup_threshold: Option<f32>,
+    summary_recall_thresholds: Option<(f32, f32)>,
     runtime: Mutex<OnnxEmbeddingRuntime>,
 }
 
@@ -41,6 +42,7 @@ impl EmbeddingService {
             calibration: *runtime.calibration(),
             dedup_space: runtime.dedup_space(),
             dedup_threshold: runtime.dedup_threshold(),
+            summary_recall_thresholds: runtime.summary_recall_thresholds(),
             runtime: Mutex::new(runtime),
         })
     }
@@ -144,6 +146,12 @@ pub trait MemoryEmbeddingEngine: Send + Sync {
         None
     }
 
+    /// Summary archive recall grounding thresholds `(unit_threshold, chunk_threshold)`
+    /// for Eidos 2 / Eidos 2 Pro; `None` for v4/v5 (disables summary archive recall).
+    fn summary_recall_thresholds(&self) -> Option<(f32, f32)> {
+        None
+    }
+
     fn count_tokens(&self, text: &str) -> Result<u32, EmbeddingGenerationError>;
 
     fn embed_memory(
@@ -193,6 +201,10 @@ impl MemoryEmbeddingEngine for EmbeddingService {
 
     fn dedup_threshold(&self) -> Option<f32> {
         self.dedup_threshold
+    }
+
+    fn summary_recall_thresholds(&self) -> Option<(f32, f32)> {
+        self.summary_recall_thresholds
     }
 
     fn count_tokens(&self, text: &str) -> Result<u32, EmbeddingGenerationError> {

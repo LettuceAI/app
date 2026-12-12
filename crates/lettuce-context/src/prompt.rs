@@ -1149,6 +1149,7 @@ pub enum PromptVariable {
     CompanionMemberRelationships,
     CompanionPerspectiveMemories,
     CompanionPrivateMemories,
+    RecalledSummaries,
     ScheduledNotes,
     GroupCharacters,
     GroupCompanionMembers,
@@ -1315,6 +1316,7 @@ impl PromptVariable {
             Self::CompanionMemberRelationships => "{{companion_member_relationships}}",
             Self::CompanionPerspectiveMemories => "{{companion_perspective_memories}}",
             Self::CompanionPrivateMemories => "{{companion_private_memories}}",
+            Self::RecalledSummaries => "{{recalled_summaries}}",
             Self::ScheduledNotes => "{{scheduled_notes}}",
             Self::GroupCharacters => "{{group_characters}}",
             Self::GroupCompanionMembers => "{{group_companion_members}}",
@@ -1480,6 +1482,7 @@ impl PromptVariable {
         Self::CompanionMemberRelationships,
         Self::CompanionPerspectiveMemories,
         Self::CompanionPrivateMemories,
+        Self::RecalledSummaries,
         Self::ScheduledNotes,
         Self::GroupCharacters,
         Self::GroupCompanionMembers,
@@ -1667,6 +1670,7 @@ impl PromptVariable {
                 matches!(
                     self,
                     Variable::CompanionState
+                        | Variable::RecalledSummaries
                         | Variable::ScheduledNotes
                         | Variable::CharacterLoraKeywords
                         | Variable::PersonaLoraKeywords
@@ -1681,6 +1685,7 @@ impl PromptVariable {
                     | Variable::CompanionMemberRelationships
                     | Variable::CompanionPerspectiveMemories
                     | Variable::CompanionPrivateMemories
+                    | Variable::RecalledSummaries
                     | Variable::ScheduledNotes
             ),
             Purpose::DynamicMemorySummarizer => {
@@ -2160,6 +2165,7 @@ fn contains_volatile_turn_context(content: &str) -> bool {
         "{{companion_member_relationships}}",
         "{{companion_perspective_memories}}",
         "{{companion_private_memories}}",
+        "{{recalled_summaries}}",
         "{{scheduled_notes}}",
         "{{date",
         "{{time",

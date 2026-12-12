@@ -324,6 +324,11 @@ const MIGRATION_51: Migration = Migration {
     sql: include_str!("../migrations/0051_embedding_dimensions_v6.sql"),
 };
 
+const MIGRATION_52: Migration = Migration {
+    id: 52,
+    sql: include_str!("../migrations/0052_memory_summary_unit_embeddings.sql"),
+};
+
 const MIGRATIONS: &[Migration] = &[
     MIGRATION_1,
     MIGRATION_2,
@@ -376,6 +381,7 @@ const MIGRATIONS: &[Migration] = &[
     MIGRATION_49,
     MIGRATION_50,
     MIGRATION_51,
+    MIGRATION_52,
 ];
 
 const PROVIDER_CONFIG_FORMAT_VERSION: u32 = 1;
@@ -6393,6 +6399,7 @@ mod tests {
                 "memory_spaces",
                 "memory_summaries",
                 "memory_summary_source_messages",
+                "memory_summary_unit_embeddings",
                 "memory_summary_unit_inputs",
                 "memory_summary_units",
                 "memory_synced_cursors",

@@ -9,7 +9,7 @@ import { basisPointsToDecimal, customThresholdBasisPoints, decimalToBasisPoints,
 
 type Value = SettingsDynamicMemorySettings;
 type Change = (change: (current: Value) => Value) => Promise<unknown>;
-type WholeKey = "summary_message_interval" | "max_entries" | "hot_memory_token_budget" | "retrieval_limit" | "summary_token_budget" | "summary_chapter_size" | "recursive_memory_loop_hard_cap";
+type WholeKey = "summary_message_interval" | "max_entries" | "hot_memory_token_budget" | "retrieval_limit" | "summary_token_budget" | "summary_chapter_size" | "summary_recall_token_budget" | "recursive_memory_loop_hard_cap";
 type RatioKey = "decay_rate_basis_points" | "cold_threshold_basis_points" | "delete_confidence_basis_points" | "max_hard_delete_ratio_basis_points" | "duplicate_threshold_basis_points";
 
 export type MemorySection = "saved" | "recall" | "summary" | "advanced";
@@ -72,7 +72,17 @@ export function ProfileRows({
 const defaultDuplicateThresholdBasisPoints = 9300;
 const customDuplicateThresholdBasisPoints = 8500;
 
-export function ScopedSettings({ section, value, onChange }: { section: MemorySection; value: Value; onChange: Change }) {
+export function ScopedSettings({
+  section,
+  value,
+  onChange,
+  supportsSummaryRecall = true,
+}: {
+  section: MemorySection;
+  value: Value;
+  onChange: Change;
+  supportsSummaryRecall?: boolean;
+}) {
   const { t } = useTranslation("settings");
   const set = (patch: Partial<Value>) => onChange((current) => ({ ...current, ...patch }));
   const whole = (title: string, description: string, key: WholeKey, min: number, max: number, step: number) => (
@@ -81,8 +91,19 @@ export function ScopedSettings({ section, value, onChange }: { section: MemorySe
   const ratio = (title: string, description: string, key: RatioKey, step = 0.05) => (
     <ListRow title={title} description={description} trailing={<CommitNumber value={basisPointsToDecimal(value[key])} min={0} max={1} step={step} precision={2} onCommit={(next) => set({ [key]: decimalToBasisPoints(next) })} />} />
   );
-  const toggle = (title: ReactNode, label: string, description: string, checked: boolean, patch: (next: boolean) => Partial<Value>) => (
-    <ListRow title={title} description={description} trailing={<Switch checked={checked} onChange={(next) => void set(patch(next))} aria-label={label} />} />
+  const toggle = (
+    title: ReactNode,
+    label: string,
+    description: string,
+    checked: boolean,
+    patch: (next: boolean) => Partial<Value>,
+    disabled = false,
+  ) => (
+    <ListRow
+      title={title}
+      description={description}
+      trailing={<Switch checked={checked} disabled={disabled} onChange={(next) => void set(patch(next))} aria-label={label} />}
+    />
   );
   const experimental = (label: string) => (
     <span className="flex items-center gap-2">
@@ -165,11 +186,34 @@ export function ScopedSettings({ section, value, onChange }: { section: MemorySe
   }
 
   if (section === "summary") {
+    const recallDisabled = !supportsSummaryRecall && !value.summary_recall_enabled;
+    const recallDescription = supportsSummaryRecall
+      ? t("memory.advanced.summaryRecallBody")
+      : t("memory.advanced.summaryRecallRequiresV6");
     return (
       <ListGroup label={t("memory.groups.summary")}>
         {toggle(experimental(t("memory.advanced.chapterSummaries")), t("memory.advanced.chapterSummaries"), t("memory.advanced.chapterSummariesBody"), value.chapter_summaries_enabled, (next) => ({ chapter_summaries_enabled: next }))}
         {value.chapter_summaries_enabled && whole(t("memory.advanced.summaryBudget"), t("memory.advanced.summaryBudgetBody"), "summary_token_budget", 1, 1048576, 128)}
         {value.chapter_summaries_enabled && whole(t("memory.advanced.chapterSize"), t("memory.advanced.chapterSizeBody"), "summary_chapter_size", 2, 100, 1)}
+        {value.chapter_summaries_enabled &&
+          toggle(
+            experimental(t("memory.advanced.summaryRecall")),
+            t("memory.advanced.summaryRecall"),
+            recallDescription,
+            value.summary_recall_enabled,
+            (next) => ({ summary_recall_enabled: next }),
+            recallDisabled,
+          )}
+        {value.chapter_summaries_enabled &&
+          value.summary_recall_enabled &&
+          whole(
+            t("memory.advanced.summaryRecallBudget"),
+            t("memory.advanced.summaryRecallBudgetBody"),
+            "summary_recall_token_budget",
+            1,
+            1048576,
+            64,
+          )}
       </ListGroup>
     );
   }

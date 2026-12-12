@@ -179,6 +179,9 @@ function MemoryForm({
   const finishing = useRef(false);
   const installed = models.length > 0;
   const activeModel = models.find((model) => model.active) ?? models[0] ?? null;
+  const supportsSummaryRecall =
+    activeModel !== null &&
+    (activeModel.family === "lettuce_eidos_v6" || activeModel.family === "lettuce_eidos_v6_pro");
   const { global } = view;
   const dynamic = global.dynamic_memory;
   const group = global.group_dynamic_memory;
@@ -424,7 +427,14 @@ function MemoryForm({
       <div className="@container">
         <div className="space-y-7">
           {scopeBar}
-          {scoped && <ScopedSettings section={navigation.view} value={scoped} onChange={writeScoped} />}
+          {scoped && (
+            <ScopedSettings
+              section={navigation.view}
+              value={scoped}
+              onChange={writeScoped}
+              supportsSummaryRecall={supportsSummaryRecall}
+            />
+          )}
         </div>
       </div>
     );

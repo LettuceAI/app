@@ -15,13 +15,16 @@ use lettuce_conversations::{
     GenerationInput, GenerationTarget, GenerationTurnStatus, InferencePort, InferenceRequest,
     MemoryAttribution, MemoryContribution, MemoryModeSnapshot, MemoryRetrievalStrategySnapshot,
     MessageRole, OutputPolicy, PromptRuntimeFacts, PromptRuntimeValues, ProviderContextPart,
-    ProviderNeutralContext, ProviderNeutralMessage, ResolveGroupSpeaker, ResolvedInferenceProfile,
+    ProviderNeutralContext, ProviderNeutralMessage, RecalledSummaryLine, ResolveGroupSpeaker,
+    ResolvedInferenceProfile,
     SafetyContext, SelectedSpeakerDecision, SpeakerDecisionMethod, SpeakerDecisionReference,
     SpeakerFallback, SpeakerInferenceBinding, SpeakerInferenceRepository, SpeakerParticipantState,
     SpeakerPolicyRequest, ToolChoice, ToolDefinition, ToolPolicy, ToolRequest,
     select_group_speaker,
 };
-use lettuce_embeddings::{EmbeddingRequest, MemoryEmbeddingRepository};
+use lettuce_embeddings::{
+    EmbeddingRequest, MemoryEmbeddingRepository, SummaryUnitEmbeddingRepository,
+};
 use lettuce_inference::{InferenceRuntime, InferenceRuntimeError};
 use lettuce_jobs::{
     CancellationReason, Clock, JobKind, JobQuery, JobState, ResourceAvailability, WorkerId,
@@ -29,7 +32,8 @@ use lettuce_jobs::{
 };
 use lettuce_memory::{
     MemoryRepository, MemoryRepositoryError, MemoryRetrievalAccess, MemoryRetrievalRepository,
-    MemorySpaceSnapshot, MemorySummaryRepository, memory_revision_id,
+    MemorySpaceSnapshot, MemorySummaryRepository, MemorySummaryUnitRepository,
+    MemorySummaryUnitScope, memory_revision_id,
 };
 use lettuce_models::{
     CapabilityStatus, ChatParameterResolutionInput, ChatProfileResolutionError, ChatRequirements,
@@ -242,9 +246,11 @@ where
         + JobUsageLedger
         + lettuce_conversations::UsagePort
         + MemoryEmbeddingRepository
+        + SummaryUnitEmbeddingRepository
         + MemoryRepository
         + MemoryRetrievalRepository
         + MemorySummaryRepository
+        + MemorySummaryUnitRepository
         + lettuce_settings::GlobalSettingsStore
         + lettuce_context::PromptRepository
         + lettuce_characters::GroupRepository
@@ -1043,8 +1049,17 @@ where
                 let key_memories = lines(&selected);
                 let perspective_memories = lines(&perspective_selected);
                 let private_memories = lines(&private_selected);
+                let recalled_summaries = self.recall_archived_summaries(
+                    None,
+                    &timeline.items,
+                    memory.id,
+                    policy,
+                    shape,
+                    now,
+                )?;
                 (
                     (summary.is_some()
+                        || !recalled_summaries.is_empty()
                         || !key_memories.is_empty()
                         || !perspective_memories.is_empty()
                         || !private_memories.is_empty())
@@ -1053,6 +1068,7 @@ where
                             revision_id: memory_revision_id(memory.id, memory.revision),
                         },
                         summary,
+                        recalled_summaries,
                         key_memories,
                         perspective_memories,
                         private_memories,
@@ -2259,7 +2275,16 @@ where
         let key_memories = lines(&selected);
         let perspective_memories = lines(&perspective_selected);
         let private_memories = lines(&private_selected);
+        let recalled_summaries = self.recall_archived_summaries(
+            Some(work),
+            timeline,
+            memory.id,
+            settings,
+            shape,
+            now,
+        )?;
         let contribution = (summary.is_some()
+            || !recalled_summaries.is_empty()
             || !key_memories.is_empty()
             || !perspective_memories.is_empty()
             || !private_memories.is_empty())
@@ -2268,6 +2293,7 @@ where
                 revision_id: memory_revision_id(memory.id, revision),
             },
             summary,
+            recalled_summaries,
             key_memories,
             perspective_memories,
             private_memories,
@@ -2310,11 +2336,96 @@ where
                     revision_id: memory_revision_id(memory.id, memory.revision),
                 },
                 summary,
+                recalled_summaries: Vec::new(),
                 key_memories,
                 perspective_memories: Vec::new(),
                 private_memories: Vec::new(),
             }),
         )
+    }
+
+    fn recall_archived_summaries(
+        &self,
+        work: Option<&ConversationGenerationClaimedWork>,
+        timeline: &[lettuce_conversations::TimelineItem],
+        space_id: lettuce_types::MemorySpaceId,
+        settings: &DynamicMemoryPolicySnapshot,
+        shape: MemoryPromptShape,
+        now: TimestampMillis,
+    ) -> Result<Vec<RecalledSummaryLine>, ConversationGenerationInputError> {
+        let global_settings = lettuce_settings::GlobalSettingsStore::load(self.repository)
+            .map_err(ConversationGenerationInputError::Settings)?;
+        let dynamic = if shape.group {
+            global_settings.settings.effective_group_dynamic_memory()
+        } else {
+            &global_settings.settings.dynamic_memory
+        };
+        if !dynamic.chapter_summaries_enabled || !dynamic.summary_recall_enabled {
+            return Ok(Vec::new());
+        }
+        let query = memory_query(
+            timeline.iter().filter(|item| {
+                !(shape.group
+                    && shape.operation == lettuce_conversations::GenerationOperation::Regenerate
+                    && item.message.id == shape.source_message_id)
+            }),
+            settings.context_enrichment_enabled,
+            shape.group,
+        );
+        if query.is_empty() {
+            return Ok(Vec::new());
+        }
+        let temporal_range = if shape.clock.time_awareness_enabled() {
+            crate::memory::temporal_query::detect_temporal_query_range(
+                &query,
+                shape.clock.effective_now(now),
+            )
+            .map(|range| (range.start, range.end))
+        } else {
+            None
+        };
+        let cancellation = work
+            .map(|work| work.handle.cancellation_token())
+            .unwrap_or_default();
+        let params = crate::memory::summary_recall::SummaryRecallParams {
+            scope: MemorySummaryUnitScope {
+                space_id,
+                conversation_id: shape.conversation_id,
+                branch_id: shape.branch_id,
+            },
+            query: &query,
+            chapter_summaries_enabled: dynamic.chapter_summaries_enabled,
+            summary_recall_enabled: dynamic.summary_recall_enabled,
+            token_budget: dynamic.summary_recall_token_budget,
+            temporal_range,
+            persist_vectors: work.is_some(),
+            now,
+        };
+        let recalled = crate::memory::summary_recall::recall_summary_archive(
+            self.embedding,
+            self.repository,
+            &params,
+            &cancellation,
+        )
+        .map_err(|error| match error {
+            crate::memory::summary_recall::SummaryRecallError::Cancelled => {
+                ConversationGenerationInputError::Cancelled
+            }
+            crate::memory::summary_recall::SummaryRecallError::EmbeddingUnavailable => {
+                ConversationGenerationInputError::EmbeddingUnavailable
+            }
+            crate::memory::summary_recall::SummaryRecallError::Storage => {
+                ConversationGenerationInputError::Embedding
+            }
+        })?;
+        Ok(recalled
+            .into_iter()
+            .map(|item| RecalledSummaryLine {
+                text: item.text,
+                time_start: item.time_start,
+                time_end: item.time_end,
+            })
+            .collect())
     }
 
     /// Embeds the memories that have no ready vector for the current

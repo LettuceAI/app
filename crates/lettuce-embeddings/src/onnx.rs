@@ -477,6 +477,13 @@ impl OnnxEmbeddingRuntime {
             .effective_dedup_threshold(self.artifacts.family)
     }
 
+    /// Summary archive recall grounding thresholds `(unit_threshold, chunk_threshold)`
+    /// for Eidos 2 and Eidos 2 Pro; `None` for v4/v5.
+    #[must_use]
+    pub const fn summary_recall_thresholds(&self) -> Option<(f32, f32)> {
+        self.artifacts.family.summary_recall_thresholds()
+    }
+
     #[must_use]
     pub const fn max_sequence_length(&self) -> usize {
         self.max_sequence_length

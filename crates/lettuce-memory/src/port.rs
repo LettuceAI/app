@@ -237,6 +237,14 @@ pub trait MemorySummaryUnitRepository: Send + Sync {
         run_id: DynamicMemoryRunId,
     ) -> Result<(), MemoryRepositoryError>;
 
+    /// Visible units reachable from an active chapter through fold edges only,
+    /// excluding fold chapters themselves, ordered by `window_start`,
+    /// `window_end`, `id`.
+    fn recallable_summary_units(
+        &self,
+        scope: MemorySummaryUnitScope,
+    ) -> Result<Vec<MemorySummaryUnit>, MemoryRepositoryError>;
+
     fn summary_unit_input_count(
         &self,
         unit_id: MemorySummaryUnitId,

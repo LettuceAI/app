@@ -139,6 +139,7 @@ fn validate_memory(value: &lettuce_settings::DynamicMemorySettings) -> Result<()
         || value.summary_message_interval == 0
         || value.summary_token_budget == 0
         || value.summary_chapter_size < 2
+        || value.summary_recall_token_budget == 0
         || value.retrieval_limit == 0
         || value.max_entries == 0
         || value.hot_memory_token_budget == 0
@@ -747,12 +748,16 @@ mod tests {
         assert!(!defaults.chapter_summaries_enabled);
         assert_eq!(defaults.summary_token_budget, 1_536);
         assert_eq!(defaults.summary_chapter_size, 4);
+        assert!(!defaults.summary_recall_enabled);
+        assert_eq!(defaults.summary_recall_token_budget, 512);
         assert!(validate_memory(&defaults).is_ok());
 
         let raw_defaults = serde_json::to_value(&defaults).expect("serialize defaults");
-        assert!(raw_defaults.get("chapter_summaries_enabled").is_none());
-        assert!(raw_defaults.get("summary_token_budget").is_none());
-        assert!(raw_defaults.get("summary_chapter_size").is_none());
+        assert_eq!(raw_defaults["chapter_summaries_enabled"], false);
+        assert_eq!(raw_defaults["summary_token_budget"], 1_536);
+        assert_eq!(raw_defaults["summary_chapter_size"], 4);
+        assert_eq!(raw_defaults["summary_recall_enabled"], false);
+        assert_eq!(raw_defaults["summary_recall_token_budget"], 512);
 
         let dto: lettuce_contracts::SettingsDynamicMemorySettings =
             convert(defaults.clone(), "dynamic_memory").expect("to contract");
@@ -760,6 +765,8 @@ mod tests {
         assert_eq!(raw_dto["chapter_summaries_enabled"], false);
         assert_eq!(raw_dto["summary_token_budget"], 1_536);
         assert_eq!(raw_dto["summary_chapter_size"], 4);
+        assert_eq!(raw_dto["summary_recall_enabled"], false);
+        assert_eq!(raw_dto["summary_recall_token_budget"], 512);
         let back: lettuce_settings::DynamicMemorySettings =
             convert(dto, "dynamic_memory").expect("from contract");
         assert_eq!(back, defaults);
@@ -767,6 +774,10 @@ mod tests {
         let mut zero_budget = defaults.clone();
         zero_budget.summary_token_budget = 0;
         assert!(validate_memory(&zero_budget).is_err());
+
+        let mut zero_recall_budget = defaults.clone();
+        zero_recall_budget.summary_recall_token_budget = 0;
+        assert!(validate_memory(&zero_recall_budget).is_err());
 
         let mut small_chapter = defaults;
         small_chapter.summary_chapter_size = 1;

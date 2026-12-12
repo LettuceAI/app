@@ -408,6 +408,238 @@ impl MemorySummaryUnitRepository for Database {
             .map_err(storage)?;
         u32::try_from(count).map_err(storage)
     }
+
+    fn recallable_summary_units(
+        &self,
+        scope: MemorySummaryUnitScope,
+    ) -> Result<Vec<MemorySummaryUnit>, MemoryRepositoryError> {
+        let connection = self.connection().map_err(storage)?;
+        let query = format!(
+            "WITH RECURSIVE
+             visible AS (
+                 SELECT u.*
+                   FROM memory_summary_units u
+                   JOIN dynamic_memory_runs run ON run.id = u.created_by_run_id
+                  WHERE u.space_id = ?1
+                    AND u.conversation_id = ?2
+                    AND u.branch_id = ?3
+                    AND NOT {UNDONE}
+                    AND EXISTS (
+                        SELECT 1 FROM dynamic_memory_summary_checkpoints checkpoint
+                         WHERE checkpoint.run_id = run.id
+                    )
+             ),
+             visible_edge AS (
+                 SELECT edge.parent_id, edge.child_id
+                   FROM memory_summary_unit_inputs edge
+                   JOIN visible parent ON parent.id = edge.parent_id
+                   JOIN visible child ON child.id = edge.child_id
+             ),
+             fold_chapter AS (
+                 SELECT parent.id
+                   FROM visible parent
+                  WHERE parent.kind = 'chapter'
+                    AND EXISTS (SELECT 1 FROM visible_edge e WHERE e.parent_id = parent.id)
+                    AND NOT EXISTS (
+                        SELECT 1
+                          FROM visible_edge e
+                          JOIN visible child ON child.id = e.child_id
+                         WHERE e.parent_id = parent.id
+                           AND child.level <> parent.level - 1
+                    )
+             ),
+             reached(id) AS (
+                 SELECT e.child_id
+                   FROM visible_edge e
+                  WHERE e.parent_id IN (SELECT id FROM fold_chapter)
+                    AND NOT EXISTS (
+                        SELECT 1 FROM visible_edge up WHERE up.child_id = e.parent_id
+                    )
+                 UNION
+                 SELECT e.child_id
+                   FROM visible_edge e
+                   JOIN reached r ON e.parent_id = r.id
+                  WHERE r.id IN (SELECT id FROM fold_chapter)
+             )
+             SELECT u.id, u.space_id, u.conversation_id, u.branch_id, u.created_by_run_id,
+                    u.kind, u.level, u.origin, u.window_start, u.window_end,
+                    u.text, u.token_count, u.created_at, u.time_start, u.time_end
+               FROM visible u
+              WHERE u.id IN (SELECT id FROM reached)
+                AND u.id NOT IN (SELECT id FROM fold_chapter)
+              ORDER BY u.window_start ASC, u.window_end ASC, u.id ASC"
+        );
+        let mut statement = connection.prepare(&query).map_err(storage)?;
+        let mut rows = statement
+            .query(params![
+                scope.space_id.to_string(),
+                scope.conversation_id.to_string(),
+                scope.branch_id.to_string(),
+            ])
+            .map_err(storage)?;
+        let mut units = Vec::new();
+        while let Some(row) = rows.next().map_err(storage)? {
+            units.push(parse_unit_row(row)?);
+        }
+        Ok(units)
+    }
+}
+
+fn vec_storage(_: impl std::fmt::Debug) -> lettuce_embeddings::EmbeddingProjectionError {
+    lettuce_embeddings::EmbeddingProjectionError::Repository(
+        "sqlite summary unit embedding operation failed".to_owned(),
+    )
+}
+
+fn encode_vector(values: &[f32]) -> Vec<u8> {
+    values
+        .iter()
+        .flat_map(|value| value.to_le_bytes())
+        .collect()
+}
+
+fn decode_vector(
+    bytes: &[u8],
+    expected_len: usize,
+) -> Result<Vec<f32>, lettuce_embeddings::EmbeddingProjectionError> {
+    if bytes.len() != expected_len * 4 {
+        return Err(lettuce_embeddings::EmbeddingProjectionError::InvalidVector {
+            reason: "stored summary unit vector length differs from declared dimensions",
+        });
+    }
+    bytes
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .map(|chunk| {
+            let value = f32::from_le_bytes(*chunk);
+            value.is_finite().then_some(value).ok_or(
+                lettuce_embeddings::EmbeddingProjectionError::InvalidVector {
+                    reason: "stored summary unit vector contains a non-finite value",
+                },
+            )
+        })
+        .collect()
+}
+
+impl lettuce_embeddings::SummaryUnitEmbeddingRepository for Database {
+    fn list_summary_unit_vectors(
+        &self,
+        space_id: MemorySpaceId,
+        conversation_id: ConversationId,
+        branch_id: ConversationBranchId,
+        source_revision: &str,
+        dimensions: lettuce_embeddings::EmbeddingDimensions,
+    ) -> Result<Vec<lettuce_embeddings::SummaryUnitVectors>, lettuce_embeddings::EmbeddingProjectionError>
+    {
+        let connection = self.connection().map_err(vec_storage)?;
+        let mut statement = connection
+            .prepare(
+                "SELECT e.unit_id, e.vector
+                   FROM memory_summary_unit_embeddings e
+                   JOIN memory_summary_units u ON u.id = e.unit_id
+                  WHERE u.space_id = ?1
+                    AND u.conversation_id = ?2
+                    AND u.branch_id = ?3
+                    AND e.source_revision = ?4
+                    AND e.dimensions = ?5
+                  ORDER BY e.unit_id ASC, e.chunk_index ASC",
+            )
+            .map_err(vec_storage)?;
+        let dim_len = dimensions.get();
+        let mut rows = statement
+            .query(params![
+                space_id.to_string(),
+                conversation_id.to_string(),
+                branch_id.to_string(),
+                source_revision,
+                i64::try_from(dim_len).map_err(vec_storage)?,
+            ])
+            .map_err(vec_storage)?;
+        let mut grouped: Vec<lettuce_embeddings::SummaryUnitVectors> = Vec::new();
+        while let Some(row) = rows.next().map_err(vec_storage)? {
+            let unit_id: MemorySummaryUnitId = row
+                .get::<_, String>(0)
+                .map_err(vec_storage)?
+                .parse()
+                .map_err(vec_storage)?;
+            let values = decode_vector(&row.get::<_, Vec<u8>>(1).map_err(vec_storage)?, dim_len)?;
+            let vector = lettuce_embeddings::EmbeddingVector {
+                source_revision: source_revision.to_owned(),
+                values,
+            };
+            if let Some(last) = grouped.last_mut().filter(|entry| entry.unit_id == unit_id) {
+                last.vectors.push(vector);
+            } else {
+                grouped.push(lettuce_embeddings::SummaryUnitVectors {
+                    unit_id,
+                    vectors: vec![vector],
+                });
+            }
+        }
+        Ok(grouped)
+    }
+
+    fn put_summary_unit_vectors(
+        &self,
+        unit_id: MemorySummaryUnitId,
+        source_revision: &str,
+        dimensions: lettuce_embeddings::EmbeddingDimensions,
+        vectors: &[lettuce_embeddings::EmbeddingVector],
+        at: TimestampMillis,
+    ) -> Result<(), lettuce_embeddings::EmbeddingProjectionError> {
+        if source_revision.trim().is_empty() || source_revision.len() > 128 {
+            return Err(
+                lettuce_embeddings::EmbeddingProjectionError::InvalidSourceRevision {
+                    reason: "summary unit source revision is blank or too long",
+                },
+            );
+        }
+        let dim_len = dimensions.get();
+        for vector in vectors {
+            if vector.values.len() != dim_len {
+                return Err(lettuce_embeddings::EmbeddingProjectionError::InvalidVector {
+                    reason: "summary unit vector length differs from declared dimensions",
+                });
+            }
+            if vector.values.iter().any(|value| !value.is_finite()) {
+                return Err(lettuce_embeddings::EmbeddingProjectionError::InvalidVector {
+                    reason: "summary unit vector contains a non-finite value",
+                });
+            }
+        }
+        let mut connection = self.connection().map_err(vec_storage)?;
+        let transaction = connection
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(vec_storage)?;
+        let unit_id_str = unit_id.to_string();
+        transaction
+            .execute(
+                "DELETE FROM memory_summary_unit_embeddings WHERE unit_id = ?1",
+                [&unit_id_str],
+            )
+            .map_err(vec_storage)?;
+        let dim_i64 = i64::try_from(dim_len).map_err(vec_storage)?;
+        for (index, vector) in vectors.iter().enumerate() {
+            transaction
+                .execute(
+                    "INSERT INTO memory_summary_unit_embeddings (
+                        unit_id, source_revision, dimensions, chunk_index, vector, created_at
+                     ) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+                    params![
+                        &unit_id_str,
+                        source_revision,
+                        dim_i64,
+                        i64::try_from(index).map_err(vec_storage)?,
+                        encode_vector(&vector.values),
+                        at.get(),
+                    ],
+                )
+                .map_err(vec_storage)?;
+        }
+        transaction.commit().map_err(vec_storage)?;
+        Ok(())
+    }
 }
 
 #[cfg(test)]
@@ -971,5 +1203,553 @@ mod tests {
             fixture.database.summary_unit(unranged.id).expect("lookup"),
             Some(unranged)
         );
+    }
+
+    #[test]
+    fn recallable_units_follow_fold_edges_from_active_chapters() {
+        let fixture = Fixture::new();
+        let (run_1, attempt_1) = fixture.insert_run(10, 0, 20);
+        let (run_2, attempt_2) = fixture.insert_run(20, 20, 40);
+        let (run_3, attempt_3) = fixture.insert_run(30, 40, 60);
+
+        let cycle_1 = fixture
+            .database
+            .insert_summary_unit(
+                fixture.unit(run_1, MemorySummaryUnitKind::Cycle, 0, 0, 20, "Cycle 1"),
+                &[],
+            )
+            .expect("cycle 1");
+        fixture.insert_checkpoint(run_1, attempt_1, 1, 15);
+
+        let cycle_2 = fixture
+            .database
+            .insert_summary_unit(
+                fixture.unit(run_2, MemorySummaryUnitKind::Cycle, 0, 20, 40, "Cycle 2"),
+                &[],
+            )
+            .expect("cycle 2");
+        fixture.insert_checkpoint(run_2, attempt_2, 2, 25);
+
+        let _cycle_3 = fixture
+            .database
+            .insert_summary_unit(
+                fixture.unit(run_3, MemorySummaryUnitKind::Cycle, 0, 40, 60, "Cycle 3"),
+                &[],
+            )
+            .expect("cycle 3");
+        let _chapter = fixture
+            .database
+            .insert_summary_unit(
+                fixture.unit(run_3, MemorySummaryUnitKind::Chapter, 1, 0, 40, "Chapter 1"),
+                &[cycle_1.id, cycle_2.id],
+            )
+            .expect("chapter");
+        fixture.insert_checkpoint(run_3, attempt_3, 3, 35);
+
+        let recallable = fixture
+            .database
+            .recallable_summary_units(fixture.scope)
+            .expect("recallable");
+        assert_eq!(recallable, vec![cycle_1, cycle_2]);
+    }
+
+    #[test]
+    fn recallable_units_descend_through_nested_chapters() {
+        let fixture = Fixture::new();
+        let (run_1, attempt_1) = fixture.insert_run(10, 0, 20);
+        let (run_2, attempt_2) = fixture.insert_run(20, 20, 40);
+        let (run_3, attempt_3) = fixture.insert_run(30, 40, 60);
+        let (run_4, attempt_4) = fixture.insert_run(40, 60, 80);
+
+        let c1 = fixture
+            .database
+            .insert_summary_unit(
+                fixture.unit(run_1, MemorySummaryUnitKind::Cycle, 0, 0, 20, "Cycle 1"),
+                &[],
+            )
+            .expect("c1");
+        let c2 = fixture
+            .database
+            .insert_summary_unit(
+                fixture.unit(run_1, MemorySummaryUnitKind::Cycle, 0, 20, 40, "Cycle 2"),
+                &[],
+            )
+            .expect("c2");
+        let ch1 = fixture
+            .database
+            .insert_summary_unit(
+                fixture.unit(run_1, MemorySummaryUnitKind::Chapter, 1, 0, 40, "Chapter 1"),
+                &[c1.id, c2.id],
+            )
+            .expect("ch1");
+        fixture.insert_checkpoint(run_1, attempt_1, 1, 15);
+
+        let c3 = fixture
+            .database
+            .insert_summary_unit(
+                fixture.unit(run_2, MemorySummaryUnitKind::Cycle, 0, 40, 60, "Cycle 3"),
+                &[],
+            )
+            .expect("c3");
+        let c4 = fixture
+            .database
+            .insert_summary_unit(
+                fixture.unit(run_2, MemorySummaryUnitKind::Cycle, 0, 60, 80, "Cycle 4"),
+                &[],
+            )
+            .expect("c4");
+        let ch2 = fixture
+            .database
+            .insert_summary_unit(
+                fixture.unit(run_2, MemorySummaryUnitKind::Chapter, 1, 40, 80, "Chapter 2"),
+                &[c3.id, c4.id],
+            )
+            .expect("ch2");
+        fixture.insert_checkpoint(run_2, attempt_2, 2, 25);
+
+        let _l2 = fixture
+            .database
+            .insert_summary_unit(
+                fixture.unit(run_3, MemorySummaryUnitKind::Chapter, 2, 0, 80, "Act 1"),
+                &[ch1.id, ch2.id],
+            )
+            .expect("l2");
+        fixture.insert_checkpoint(run_3, attempt_3, 3, 35);
+
+        let _active_c5 = fixture
+            .database
+            .insert_summary_unit(
+                fixture.unit(run_4, MemorySummaryUnitKind::Cycle, 0, 80, 100, "Cycle 5"),
+                &[],
+            )
+            .expect("c5");
+        fixture.insert_checkpoint(run_4, attempt_4, 4, 45);
+
+        let recallable = fixture
+            .database
+            .recallable_summary_units(fixture.scope)
+            .expect("recallable");
+        assert_eq!(recallable, vec![c1, c2, c3, c4]);
+    }
+
+    #[test]
+    fn recallable_units_skip_units_under_adoption_edges() {
+        let fixture = Fixture::new();
+        let (run_1, attempt_1) = fixture.insert_run(10, 0, 20);
+        let (run_2, attempt_2) = fixture.insert_run(20, 20, 40);
+        let (run_3, attempt_3) = fixture.insert_run(30, 40, 60);
+
+        let original = fixture
+            .database
+            .insert_summary_unit(
+                fixture.unit(run_1, MemorySummaryUnitKind::Cycle, 0, 0, 20, "Original 1"),
+                &[],
+            )
+            .expect("original");
+        fixture.insert_checkpoint(run_1, attempt_1, 1, 15);
+
+        let edited = fixture
+            .database
+            .insert_summary_unit(
+                fixture.unit(run_2, MemorySummaryUnitKind::Cycle, 0, 0, 20, "Edited 1"),
+                &[original.id],
+            )
+            .expect("edited");
+        let c2 = fixture
+            .database
+            .insert_summary_unit(
+                fixture.unit(run_2, MemorySummaryUnitKind::Cycle, 0, 20, 40, "Cycle 2"),
+                &[],
+            )
+            .expect("c2");
+        fixture.insert_checkpoint(run_2, attempt_2, 2, 25);
+
+        let _chapter = fixture
+            .database
+            .insert_summary_unit(
+                fixture.unit(run_3, MemorySummaryUnitKind::Chapter, 1, 0, 40, "Chapter 1"),
+                &[edited.id, c2.id],
+            )
+            .expect("chapter");
+        fixture.insert_checkpoint(run_3, attempt_3, 3, 35);
+
+        let recallable = fixture
+            .database
+            .recallable_summary_units(fixture.scope)
+            .expect("recallable");
+        assert_eq!(recallable, vec![edited, c2]);
+    }
+
+    #[test]
+    fn recallable_units_skip_originals_of_an_edited_chapter() {
+        let fixture = Fixture::new();
+        let (run_1, attempt_1) = fixture.insert_run(10, 0, 40);
+        let (run_2, attempt_2) = fixture.insert_run(20, 40, 80);
+        let (run_3, attempt_3) = fixture.insert_run(30, 80, 100);
+
+        let c1 = fixture
+            .database
+            .insert_summary_unit(
+                fixture.unit(run_1, MemorySummaryUnitKind::Cycle, 0, 0, 20, "Old Cycle 1"),
+                &[],
+            )
+            .expect("c1");
+        let c2 = fixture
+            .database
+            .insert_summary_unit(
+                fixture.unit(run_1, MemorySummaryUnitKind::Cycle, 0, 20, 40, "Old Cycle 2"),
+                &[],
+            )
+            .expect("c2");
+        let original_chapter = fixture
+            .database
+            .insert_summary_unit(
+                fixture.unit(run_1, MemorySummaryUnitKind::Chapter, 1, 0, 40, "Original Chapter"),
+                &[c1.id, c2.id],
+            )
+            .expect("original chapter");
+        fixture.insert_checkpoint(run_1, attempt_1, 1, 15);
+
+        let adopted_chapter = fixture
+            .database
+            .insert_summary_unit(
+                fixture.unit(run_2, MemorySummaryUnitKind::Chapter, 1, 0, 40, "Edited Chapter"),
+                &[original_chapter.id],
+            )
+            .expect("adopted chapter");
+        let c3 = fixture
+            .database
+            .insert_summary_unit(
+                fixture.unit(run_2, MemorySummaryUnitKind::Cycle, 0, 40, 60, "Cycle 3"),
+                &[],
+            )
+            .expect("c3");
+        let c4 = fixture
+            .database
+            .insert_summary_unit(
+                fixture.unit(run_2, MemorySummaryUnitKind::Cycle, 0, 60, 80, "Cycle 4"),
+                &[],
+            )
+            .expect("c4");
+        let ch2 = fixture
+            .database
+            .insert_summary_unit(
+                fixture.unit(run_2, MemorySummaryUnitKind::Chapter, 1, 40, 80, "Chapter 2"),
+                &[c3.id, c4.id],
+            )
+            .expect("ch2");
+        fixture.insert_checkpoint(run_2, attempt_2, 2, 25);
+
+        let _l2 = fixture
+            .database
+            .insert_summary_unit(
+                fixture.unit(run_3, MemorySummaryUnitKind::Chapter, 2, 0, 80, "Act 1"),
+                &[adopted_chapter.id, ch2.id],
+            )
+            .expect("l2");
+        fixture.insert_checkpoint(run_3, attempt_3, 3, 35);
+
+        let recallable = fixture
+            .database
+            .recallable_summary_units(fixture.scope)
+            .expect("recallable");
+        assert_eq!(recallable, vec![adopted_chapter, c3, c4]);
+    }
+
+    #[test]
+    fn recallable_units_exclude_everything_under_seed_or_reset() {
+        let fixture = Fixture::new();
+        let (run_1, attempt_1) = fixture.insert_run(10, 0, 40);
+        let (run_2, attempt_2) = fixture.insert_run(20, 40, 60);
+        let (run_3, attempt_3) = fixture.insert_run(30, 60, 80);
+
+        let old_cycle = fixture
+            .database
+            .insert_summary_unit(
+                fixture.unit(run_1, MemorySummaryUnitKind::Cycle, 0, 0, 20, "Old Cycle"),
+                &[],
+            )
+            .expect("old cycle");
+        let old_chapter = fixture
+            .database
+            .insert_summary_unit(
+                fixture.unit(run_1, MemorySummaryUnitKind::Chapter, 1, 0, 40, "Old Chapter"),
+                &[old_cycle.id],
+            )
+            .expect("old chapter");
+        fixture.insert_checkpoint(run_1, attempt_1, 1, 15);
+
+        let reset = fixture
+            .database
+            .insert_summary_unit(
+                fixture.unit(run_2, MemorySummaryUnitKind::Reset, 0, 40, 40, ""),
+                &[old_chapter.id],
+            )
+            .expect("reset");
+        fixture.insert_checkpoint(run_2, attempt_2, 2, 25);
+
+        let _seed = fixture
+            .database
+            .insert_summary_unit(
+                fixture.unit(run_3, MemorySummaryUnitKind::Seed, 0, 40, 60, "User Seed"),
+                &[reset.id],
+            )
+            .expect("seed");
+        fixture.insert_checkpoint(run_3, attempt_3, 3, 35);
+
+        let recallable = fixture
+            .database
+            .recallable_summary_units(fixture.scope)
+            .expect("recallable");
+        assert!(recallable.is_empty());
+    }
+
+    #[test]
+    fn recallable_units_hide_reverted_fold() {
+        let fixture = Fixture::new();
+        let (run_1, attempt_1) = fixture.insert_run(10, 0, 20);
+        let (run_2, attempt_2) = fixture.insert_run(20, 20, 40);
+        let (run_3, attempt_3) = fixture.insert_run(30, 40, 60);
+
+        let c1 = fixture
+            .database
+            .insert_summary_unit(
+                fixture.unit(run_1, MemorySummaryUnitKind::Cycle, 0, 0, 20, "Cycle 1"),
+                &[],
+            )
+            .expect("c1");
+        fixture.insert_checkpoint(run_1, attempt_1, 1, 15);
+
+        let c2 = fixture
+            .database
+            .insert_summary_unit(
+                fixture.unit(run_2, MemorySummaryUnitKind::Cycle, 0, 20, 40, "Cycle 2"),
+                &[],
+            )
+            .expect("c2");
+        fixture.insert_checkpoint(run_2, attempt_2, 2, 25);
+
+        let _chapter = fixture
+            .database
+            .insert_summary_unit(
+                fixture.unit(run_3, MemorySummaryUnitKind::Chapter, 1, 0, 40, "Chapter 1"),
+                &[c1.id, c2.id],
+            )
+            .expect("chapter");
+        fixture.insert_checkpoint(run_3, attempt_3, 3, 35);
+
+        assert_eq!(
+            fixture
+                .database
+                .recallable_summary_units(fixture.scope)
+                .expect("before revert"),
+            vec![c1, c2]
+        );
+
+        fixture
+            .database
+            .connection()
+            .expect("connection")
+            .execute(
+                "INSERT INTO dynamic_memory_cycle_reverts (
+                    run_id, conversation_id, space_id, source_memory_revision,
+                    resulting_memory_revision, restored_summary_run_id, reverted_at
+                ) VALUES (?1, ?2, ?3, 4, 5, ?4, 38)",
+                params![
+                    run_3.to_string(),
+                    fixture.scope.conversation_id.to_string(),
+                    fixture.scope.space_id.to_string(),
+                    run_2.to_string(),
+                ],
+            )
+            .expect("revert");
+
+        assert!(
+            fixture
+                .database
+                .recallable_summary_units(fixture.scope)
+                .expect("after revert")
+                .is_empty()
+        );
+    }
+
+    #[test]
+    fn recallable_units_ignore_uncheckpointed_runs() {
+        let fixture = Fixture::new();
+        let (run_1, attempt_1) = fixture.insert_run(10, 0, 20);
+        let (run_2, attempt_2) = fixture.insert_run(20, 20, 40);
+        let (run_3, _) = fixture.insert_run(30, 40, 60);
+
+        let c1 = fixture
+            .database
+            .insert_summary_unit(
+                fixture.unit(run_1, MemorySummaryUnitKind::Cycle, 0, 0, 20, "Cycle 1"),
+                &[],
+            )
+            .expect("c1");
+        fixture.insert_checkpoint(run_1, attempt_1, 1, 15);
+
+        let c2 = fixture
+            .database
+            .insert_summary_unit(
+                fixture.unit(run_2, MemorySummaryUnitKind::Cycle, 0, 20, 40, "Cycle 2"),
+                &[],
+            )
+            .expect("c2");
+        fixture.insert_checkpoint(run_2, attempt_2, 2, 25);
+
+        let _uncheckpointed_chapter = fixture
+            .database
+            .insert_summary_unit(
+                fixture.unit(run_3, MemorySummaryUnitKind::Chapter, 1, 0, 40, "Pending Chapter"),
+                &[c1.id, c2.id],
+            )
+            .expect("chapter");
+
+        assert!(
+            fixture
+                .database
+                .recallable_summary_units(fixture.scope)
+                .expect("recallable")
+                .is_empty()
+        );
+    }
+
+    #[test]
+    fn summary_unit_vector_store_round_trips_replaces_cascades_and_validates() {
+        use lettuce_embeddings::{
+            EmbeddingDimensions, EmbeddingProjectionError, EmbeddingVector,
+            SummaryUnitEmbeddingRepository, SummaryUnitVectors,
+        };
+
+        let fixture = Fixture::new();
+        let (run_1, attempt_1) = fixture.insert_run(10, 0, 20);
+        let unit = fixture
+            .database
+            .insert_summary_unit(
+                fixture.unit(run_1, MemorySummaryUnitKind::Cycle, 0, 0, 20, "Cycle 1"),
+                &[],
+            )
+            .expect("unit");
+        fixture.insert_checkpoint(run_1, attempt_1, 1, 15);
+
+        let v0 = EmbeddingVector {
+            source_revision: "rev-a".into(),
+            values: vec![0.1; 64],
+        };
+        let v1 = EmbeddingVector {
+            source_revision: "rev-a".into(),
+            values: vec![0.2; 64],
+        };
+        fixture
+            .database
+            .put_summary_unit_vectors(
+                unit.id,
+                "rev-a",
+                EmbeddingDimensions::D64,
+                &[v0.clone(), v1.clone()],
+                TimestampMillis::new(100),
+            )
+            .expect("put rev-a");
+
+        let listed = fixture
+            .database
+            .list_summary_unit_vectors(
+                fixture.scope.space_id,
+                fixture.scope.conversation_id,
+                fixture.scope.branch_id,
+                "rev-a",
+                EmbeddingDimensions::D64,
+            )
+            .expect("list rev-a");
+        assert_eq!(
+            listed,
+            vec![SummaryUnitVectors {
+                unit_id: unit.id,
+                vectors: vec![v0, v1],
+            }]
+        );
+
+        let v2 = EmbeddingVector {
+            source_revision: "rev-b".into(),
+            values: vec![0.5; 128],
+        };
+        fixture
+            .database
+            .put_summary_unit_vectors(
+                unit.id,
+                "rev-b",
+                EmbeddingDimensions::D128,
+                &[v2.clone()],
+                TimestampMillis::new(200),
+            )
+            .expect("put rev-b");
+
+        assert!(
+            fixture
+                .database
+                .list_summary_unit_vectors(
+                    fixture.scope.space_id,
+                    fixture.scope.conversation_id,
+                    fixture.scope.branch_id,
+                    "rev-a",
+                    EmbeddingDimensions::D64,
+                )
+                .expect("list old rev")
+                .is_empty()
+        );
+        assert_eq!(
+            fixture
+                .database
+                .list_summary_unit_vectors(
+                    fixture.scope.space_id,
+                    fixture.scope.conversation_id,
+                    fixture.scope.branch_id,
+                    "rev-b",
+                    EmbeddingDimensions::D128,
+                )
+                .expect("list new rev"),
+            vec![SummaryUnitVectors {
+                unit_id: unit.id,
+                vectors: vec![v2],
+            }]
+        );
+
+        let bad_len = EmbeddingVector {
+            source_revision: "rev-b".into(),
+            values: vec![0.5; 64],
+        };
+        let err = fixture
+            .database
+            .put_summary_unit_vectors(
+                unit.id,
+                "rev-b",
+                EmbeddingDimensions::D128,
+                &[bad_len],
+                TimestampMillis::new(250),
+            )
+            .expect_err("wrong dimensions");
+        assert!(matches!(err, EmbeddingProjectionError::InvalidVector { .. }));
+
+        fixture
+            .database
+            .connection()
+            .expect("connection")
+            .execute(
+                "DELETE FROM memory_summary_units WHERE id = ?1",
+                [unit.id.to_string()],
+            )
+            .expect("delete unit");
+        let remaining: i64 = fixture
+            .database
+            .connection()
+            .expect("connection")
+            .query_row(
+                "SELECT COUNT(*) FROM memory_summary_unit_embeddings WHERE unit_id = ?1",
+                [unit.id.to_string()],
+                |row| row.get(0),
+            )
+            .expect("count");
+        assert_eq!(remaining, 0);
     }
 }

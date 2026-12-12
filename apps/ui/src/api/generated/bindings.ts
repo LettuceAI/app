@@ -9221,6 +9221,8 @@ export type SettingsDynamicMemorySettings = {
 	chapter_summaries_enabled: boolean,
 	summary_token_budget: number,
 	summary_chapter_size: number,
+	summary_recall_enabled: boolean,
+	summary_recall_token_budget: number,
 };
 
 export type SettingsEmbeddingSettings = {

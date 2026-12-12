@@ -1059,6 +1059,10 @@ fn sample_context(
             .purpose_values
             .insert(PromptVariable::GroupCharacters, character_name);
     }
+    values.purpose_values.insert(
+        PromptVariable::RecalledSummaries,
+        fragment("preview_sample_recalled_summaries")?,
+    );
     values
         .purpose_values
         .retain(|variable, _| variable.is_allowed_for(document.purpose));

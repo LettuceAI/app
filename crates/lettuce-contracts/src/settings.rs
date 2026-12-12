@@ -228,6 +228,8 @@ pub struct SettingsDynamicMemorySettings {
     pub chapter_summaries_enabled: bool,
     pub summary_token_budget: u32,
     pub summary_chapter_size: u32,
+    pub summary_recall_enabled: bool,
+    pub summary_recall_token_budget: u32,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

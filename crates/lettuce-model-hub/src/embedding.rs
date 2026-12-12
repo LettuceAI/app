@@ -149,6 +149,19 @@ impl EmbeddingModelFamily {
         }
     }
 
+    /// Dedicated summary grounding thresholds `(unit_threshold, chunk_threshold)`
+    /// for models trained to separate referring queries from neutral turns
+    /// (Eidos 2 and Eidos 2 Pro). `None` for v4/v5, which do not support gated
+    /// summary archive recall.
+    #[must_use]
+    pub const fn summary_recall_thresholds(self) -> Option<(f32, f32)> {
+        match self {
+            Self::LettuceEidosV6 => Some((0.50, 0.525)),
+            Self::LettuceEidosV6Pro => Some((0.5621, 0.6064)),
+            Self::LettuceEmbV4 | Self::LettuceEidosV5 => None,
+        }
+    }
+
     /// The longest token sequence the model was trained on: v4 declares 2,048,
     /// Eidos v5 and Eidos 2 (v6) were trained at 4,096, and Eidos 2 Pro at
     /// 8,192.
