@@ -110,8 +110,8 @@ async function mount(initial: SettingsView, calls: MockCallHandlers = {}, stream
 
 function numberFor(title: string): HTMLInputElement {
   let node: HTMLElement | null = screen.getByText(title);
-  while (node && !node.querySelector("input[inputmode='decimal']")) node = node.parentElement;
-  return node!.querySelector("input[inputmode='decimal']") as HTMLInputElement;
+  while (node && !node.querySelector("input[type='number']")) node = node.parentElement;
+  return node!.querySelector("input[type='number']") as HTMLInputElement;
 }
 
 async function commit(title: string, value: string) {
@@ -389,15 +389,7 @@ describe("memory settings page", () => {
       {
         embeddingStatus: () =>
           ok([
-            {
-              family: "lettuce_eidos_v6",
-              revision: "v6",
-              installed: true,
-              active: true,
-              dimensions: 768,
-              size_bytes: 100,
-              max_tokens: 512,
-            },
+            { family: "lettuce_eidos_v6", revision: "v6", native_dimensions: 768, active: true },
           ]),
       },
     );
