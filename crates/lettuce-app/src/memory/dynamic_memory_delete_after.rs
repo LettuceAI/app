@@ -1,9 +1,5 @@
 use std::collections::HashSet;
 
-use lettuce_companions::{
-    CompanionTurnEffect, CompanionTurnEffectRepository, CompanionTurnEffectRepositoryError,
-    CompanionTurnEffectStatus,
-};
 use lettuce_conversations::{
     Conversation, ConversationOutboxEvent, ConversationRepository, ConversationRepositoryError,
     DescendantPolicy, ForkBranch, MessageVisibility, OperationKind, OperationResultRef,
@@ -33,8 +29,6 @@ pub struct DynamicMemoryDeleteAfterResult {
     pub tombstone: Option<TombstoneMessageResult>,
     pub branch_id: Option<lettuce_types::ConversationBranchId>,
     pub rewind: Option<DynamicMemorySuffixRewindReceipt>,
-    pub retained_effects: Vec<CompanionTurnEffect>,
-    pub rebuild_admission: Option<crate::CompanionPostTurnMemoryAdmission>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -43,14 +37,10 @@ pub enum DynamicMemoryDeleteAfterError {
     Conversation(#[from] ConversationRepositoryError),
     #[error("delete-after memory run lookup failed: {0}")]
     Runs(#[from] DynamicMemoryRunRepositoryError),
-    #[error("delete-after companion effect lookup failed: {0:?}")]
-    Effects(CompanionTurnEffectRepositoryError),
     #[error("delete-after memory lookup failed: {0}")]
     Memory(#[from] MemoryRepositoryError),
     #[error("delete-after memory rewind failed: {0}")]
     Rewind(#[from] DynamicMemorySuffixRewindError),
-    #[error("delete-after memory rebuild admission failed: {0}")]
-    Admission(#[from] crate::CompanionPostTurnMemoryAdmissionError),
     #[error("delete-after durable result is inconsistent")]
     InvalidResult,
     #[error(
@@ -85,30 +75,27 @@ impl PendingRewindReport {
 }
 
 #[derive(Debug)]
-pub struct DynamicMemoryDeleteAfterCoordinator<'a, R: ?Sized, J: ?Sized> {
+pub struct DynamicMemoryDeleteAfterCoordinator<'a, R: ?Sized> {
     repository: &'a R,
-    jobs: &'a J,
 }
 
-impl<'a, R: ?Sized, J: ?Sized> DynamicMemoryDeleteAfterCoordinator<'a, R, J> {
+impl<'a, R: ?Sized> DynamicMemoryDeleteAfterCoordinator<'a, R> {
     #[must_use]
-    pub const fn new(repository: &'a R, jobs: &'a J) -> Self {
-        Self { repository, jobs }
+    pub const fn new(repository: &'a R) -> Self {
+        Self { repository }
     }
 }
 
-impl<R, J> DynamicMemoryDeleteAfterCoordinator<'_, R, J>
+impl<R> DynamicMemoryDeleteAfterCoordinator<'_, R>
 where
     R: ConversationRepository
         + lettuce_conversations::ConversationOverviewReader
         + DynamicMemoryRunRepository
         + DynamicMemorySuffixRewindRepository
         + MemoryRepository
-        + CompanionTurnEffectRepository
         + DynamicMemoryApprovalRepository
         + PendingSuffixRewindRepository
         + ?Sized,
-    J: crate::MemoryAdmissionStore + ?Sized,
 {
     /// Removes what follows the anchor on the selected branch. Rewinds a
     /// crash left owed for the conversation finish first. When every
@@ -342,62 +329,24 @@ where
                     && run.branch_id == tombstone.value.message.branch_id
             })
             .collect::<Vec<_>>();
-        let effects = self
-            .repository
-            .list_for_conversation(command.conversation_id)
-            .map_err(DynamicMemoryDeleteAfterError::Effects)?;
         let removed = removed_message_ids.iter().copied().collect::<HashSet<_>>();
         let invalid_run_index = runs.iter().position(|run| {
             run.source_messages
                 .iter()
                 .any(|source| removed.contains(&source.message_id))
         });
-        let invalid_sources = invalid_run_index
-            .map(|index| {
-                runs[index..]
-                    .iter()
-                    .flat_map(|run| run.source_messages.iter().map(|source| source.message_id))
-                    .collect::<HashSet<_>>()
-            })
-            .unwrap_or_default();
-        let mut invalidated_effect_ids = Vec::new();
-        let mut retained_effects = Vec::new();
         let existing = self
             .repository
             .get_dynamic_memory_suffix_rewind(operation_id)?;
-        for effect in effects {
-            // An earlier delete may already have invalidated an effect whose
-            // source window also intersects this suffix. Only a replay of the
-            // operation that invalidated it includes it again.
-            if effect.status == CompanionTurnEffectStatus::Invalidated
-                && !existing
-                    .as_ref()
-                    .is_some_and(|receipt| receipt.invalidated_effect_ids.contains(&effect.id))
-            {
-                continue;
-            }
-            let message_ids = effect_message_ids(&effect);
-            if message_ids.iter().any(|id| removed.contains(id)) {
-                invalidated_effect_ids.push(effect.id);
-            } else if effect.status != CompanionTurnEffectStatus::Invalidated
-                && message_ids.iter().any(|id| invalid_sources.contains(id))
-            {
-                retained_effects.push(effect);
-            }
-        }
-        invalidated_effect_ids.sort_unstable();
-        retained_effects.sort_by_key(|effect| (effect.created_at, effect.id));
 
         let rewind = if let Some(receipt) = existing {
             if receipt.conversation_id != command.conversation_id
                 || receipt.invalid_run_id != invalid_run_index.map(|index| runs[index].id)
-                || receipt.invalidated_effect_ids != invalidated_effect_ids
             {
                 return Err(DynamicMemoryDeleteAfterError::InvalidResult);
             }
             Some(receipt)
         } else if invalid_run_index.is_some()
-            || !invalidated_effect_ids.is_empty()
             || self.repository.has_manual_memory_suffix(
                 command.conversation_id,
                 tombstone.value.message.branch_id,
@@ -415,21 +364,10 @@ where
                         conversation_id: command.conversation_id,
                         invalid_run_id: invalid_run_index.map(|index| runs[index].id),
                         expected_memory_revision: memory.revision,
-                        invalidated_effect_ids,
+                        invalidated_effect_ids: Vec::new(),
                         at: rewind_at,
                     })?,
             )
-        } else {
-            None
-        };
-        let rebuild_admission = if rewind.is_some() && !retained_effects.is_empty() {
-            crate::CompanionPostTurnMemoryAdmissionCoordinator::new(self.repository, self.jobs)
-                .rebuild_and_admit(
-                    command.conversation_id,
-                    operation_id,
-                    command.summary_message_interval,
-                    retained_effects.clone(),
-                )?
         } else {
             None
         };
@@ -438,8 +376,6 @@ where
             tombstone: Some(tombstone),
             branch_id: None,
             rewind,
-            retained_effects,
-            rebuild_admission,
         })
     }
 
@@ -498,8 +434,6 @@ fn unchanged(conversation: Conversation) -> DynamicMemoryDeleteAfterResult {
         tombstone: None,
         branch_id: None,
         rewind: None,
-        retained_effects: Vec::new(),
-        rebuild_admission: None,
     }
 }
 
@@ -518,20 +452,6 @@ fn failure_of(error: &DynamicMemoryDeleteAfterError) -> lettuce_memory::OwedRewi
         }) => OwedRewindFailure::Storage,
         _ => OwedRewindFailure::Other,
     }
-}
-
-fn effect_message_ids(effect: &CompanionTurnEffect) -> Vec<MessageId> {
-    effect
-        .source_window
-        .as_ref()
-        .map(|window| window.message_ids.clone())
-        .unwrap_or_else(|| {
-            effect
-                .user_message_id
-                .into_iter()
-                .chain(std::iter::once(effect.assistant_message_id))
-                .collect()
-        })
 }
 
 fn removed_messages(

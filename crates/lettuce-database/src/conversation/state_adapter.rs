@@ -5,19 +5,21 @@ use lettuce_companions::{
     CompanionContinueRepositoryError, CompanionContinuityEpisode, CompanionConversationContinuer,
     CompanionConversationCreator, CompanionConversationEditor, CompanionConversationFinalizer,
     CompanionConversationSender, CompanionEditRepositoryError, CompanionFinalizeRepositoryError,
-    PreparedCompanionEdit, PreparedCompanionReply, CompanionEffectSourceWindow,
-    CompanionEmotionDelta, CompanionLaunchRepositoryError, CompanionMemoryChanges,
-    CompanionRuntimeState, CompanionSendRepositoryError, CompanionSignalChanges,
-    CompanionStateApplyReceipt, CompanionStateOwner, CompanionStateReplacement,
+    PreparedCompanionEdit, PreparedCompanionReply,
+    CompanionLaunchRepositoryError, CompanionMemoryChanges,
+    CompanionRuntimeState, CompanionSendRepositoryError,
+    CompanionStateOwner, CompanionStateReplacement,
     CompanionStateRepository, CompanionStateRepositoryError, CompanionStateSnapshot,
-    CompanionTurnEffect, CompanionTurnEffectOutcome, CompanionTurnEffectRepository,
+    CompanionTurnEffect, CompanionTurnEffectRepository,
     CompanionTurnEffectRepositoryError, CompanionTurnEffectSeed, CompanionTurnEffectStatus,
-    EffectActor, EmotionVector, EmotionalState, PreparedCompanionContinue, PreparedCompanionLaunch,
-    PreparedCompanionSend, RelationshipDelta, RelationshipState, validate_runtime_state,
+    EmotionVector, PreparedCompanionContinue, PreparedCompanionLaunch,
+    PreparedCompanionSend, validate_runtime_state,
 };
+#[cfg(test)]
+use lettuce_companions::EmotionalState;
 use lettuce_types::{
-    CharacterId, CompanionEffectId, ConversationId, GenerationAttemptId, GenerationTurnId, MemoryId,
-    MessageId, OperationRecordId, PersonaId, Revision, TimestampMillis, UsageEventId,
+    CharacterId, CompanionEffectId, ConversationId, GenerationAttemptId, GenerationTurnId,
+    MessageId, Revision, TimestampMillis, UsageEventId,
 };
 use rusqlite::{Connection, OptionalExtension, Transaction, TransactionBehavior, params};
 
@@ -66,19 +68,6 @@ fn parse_companion_id<T: FromStr>(value: String) -> Result<T, Error> {
     })
 }
 
-fn sql_revision(value: Revision) -> Result<i64, Error> {
-    i64::try_from(value.get()).map_err(corrupt)
-}
-
-fn parse_revision(value: i64) -> Result<Revision, Error> {
-    let value = u64::try_from(value).map_err(corrupt)?;
-    (value > 0)
-        .then(|| Revision::new(value))
-        .ok_or_else(|| Error::Corrupt {
-            reason: "a stored companion revision is zero".to_owned(),
-        })
-}
-
 fn vector_values(vector: &EmotionVector) -> [f64; 10] {
     [
         vector.warmth,
@@ -94,6 +83,7 @@ fn vector_values(vector: &EmotionVector) -> [f64; 10] {
     ]
 }
 
+#[cfg(test)]
 fn insert_vector(
     tx: &Transaction<'_>,
     conversation_id: ConversationId,
@@ -125,6 +115,7 @@ fn insert_vector(
     Ok(())
 }
 
+#[cfg(test)]
 pub(crate) fn replace_vectors(
     tx: &Transaction<'_>,
     conversation_id: ConversationId,
@@ -146,6 +137,7 @@ pub(crate) fn replace_vectors(
     Ok(())
 }
 
+#[cfg(test)]
 pub(crate) fn replace_signals(
     tx: &Transaction<'_>,
     conversation_id: ConversationId,
@@ -178,307 +170,153 @@ pub(crate) fn replace_signals(
     Ok(())
 }
 
-pub(crate) fn read_vector(
-    tx: &Transaction<'_>,
-    conversation_id: ConversationId,
-    kind: &str,
-) -> Result<EmotionVector, Error> {
-    tx.query_row(
-        "SELECT warmth, trust, calm, vulnerability, longing, hurt, tension,
-                irritation, affection_intensity, reassurance_need
-         FROM companion_emotion_vectors WHERE conversation_id = ?1 AND kind = ?2",
-        params![conversation_id.to_string(), kind],
-        |row| {
-            Ok(EmotionVector {
-                warmth: row.get(0)?,
-                trust: row.get(1)?,
-                calm: row.get(2)?,
-                vulnerability: row.get(3)?,
-                longing: row.get(4)?,
-                hurt: row.get(5)?,
-                tension: row.get(6)?,
-                irritation: row.get(7)?,
-                affection_intensity: row.get(8)?,
-                reassurance_need: row.get(9)?,
-            })
-        },
-    )
-    .map_err(corrupt)
-}
-
-pub(crate) fn read_signals(
-    tx: &Transaction<'_>,
-    conversation_id: ConversationId,
-    scope: &str,
-) -> Result<Vec<String>, Error> {
-    let mut statement = tx
-        .prepare(
-            "SELECT value FROM companion_state_signals
-             WHERE conversation_id = ?1 AND scope = ?2 ORDER BY ordinal",
-        )
-        .map_err(corrupt)?;
-    statement
-        .query_map(params![conversation_id.to_string(), scope], |row| {
-            row.get(0)
-        })
-        .map_err(corrupt)?
-        .collect::<Result<Vec<_>, _>>()
-        .map_err(corrupt)
-}
-
-/// The conversation's state with the relationship of the owner's persona. A
-/// persona the conversation switched to that has no stored relationship reads
-/// the conversation's current one, which the next write stores under it.
+/// The chat's current state: the log row of its branch tail, else the baseline of its companion.
 pub(crate) fn get_in(
     tx: &Transaction<'_>,
     owner: CompanionStateOwner,
 ) -> Result<Option<CompanionStateSnapshot>, Error> {
-    let row = tx
+    let character: Option<String> = tx
         .query_row(
-            "SELECT character_id, persona_id, confidence, emotional_updated_at,
-                    state_updated_at, revision
-             FROM companion_session_states WHERE conversation_id = ?1",
+            "SELECT character_id FROM companion_session_states WHERE conversation_id = ?1",
             [owner.conversation_id.to_string()],
-            |row| {
-                Ok((
-                    row.get::<_, String>(0)?,
-                    row.get::<_, Option<String>>(1)?,
-                    row.get::<_, f64>(2)?,
-                    row.get::<_, i64>(3)?,
-                    row.get::<_, i64>(4)?,
-                    row.get::<_, i64>(5)?,
-                ))
-            },
+            |row| row.get(0),
         )
         .optional()
         .map_err(corrupt)?;
-    let Some(row) = row else {
+    let Some(character) = character else {
         return Ok(None);
     };
-    let stored_character = CharacterId::from_str(&row.0).map_err(corrupt)?;
-    let stored_persona = row
-        .1
-        .map(|value| PersonaId::from_str(&value).map_err(corrupt))
-        .transpose()?;
-    if stored_character != owner.character_id {
+    if CharacterId::from_str(&character).map_err(corrupt)? != owner.character_id {
         return Err(Error::Corrupt {
             reason: "the stored companion state belongs to another character".to_owned(),
         });
     }
-    let relationship = read_relationship(tx, owner)?;
-    let relationship = match relationship {
-        Some(relationship) => relationship,
-        None if stored_persona != owner.persona_id => read_relationship(
-            tx,
-            CompanionStateOwner {
-                persona_id: stored_persona,
-                ..owner
-            },
-        )?
-        .ok_or_else(|| Error::Corrupt {
-            reason: "the relationship of the stored persona is missing".to_owned(),
-        })?,
-        None => {
-            return Err(Error::Corrupt {
-                reason: "the relationship state of the companion is missing".to_owned(),
-            });
-        }
-    };
-    let state = CompanionRuntimeState {
-        emotional_state: EmotionalState {
-            felt: read_vector(tx, owner.conversation_id, "felt")?,
-            expressed: read_vector(tx, owner.conversation_id, "expressed")?,
-            blocked: read_vector(tx, owner.conversation_id, "blocked")?,
-            momentum: read_vector(tx, owner.conversation_id, "momentum")?,
-            active_drivers: read_signals(tx, owner.conversation_id, "driver")?,
-            confidence: row.2,
-            updated_at: TimestampMillis::new(row.3),
-        },
-        relationship_state: relationship.0,
-        active_signals: read_signals(tx, owner.conversation_id, "active")?,
-        updated_at: TimestampMillis::new(row.4),
+    let state = match read_branch_tail_emotion_in(tx, owner)? {
+        Some(tail) => tail,
+        None => soul_baseline_runtime_state_in(tx, owner.character_id)?,
     };
     validate_runtime_state(&state).map_err(|error| Error::Corrupt {
-        reason: format!("the stored runtime state is invalid: {error:?}"),
+        reason: format!("the runtime state is invalid: {error:?}"),
     })?;
-    Ok(Some(CompanionStateSnapshot {
-        owner,
-        session_revision: parse_revision(row.5)?,
-        relationship_revision: parse_revision(relationship.1)?,
-        state,
-    }))
+    Ok(Some(CompanionStateSnapshot { owner, state }))
 }
 
-pub(crate) fn read_private_relationships_in(
-    tx: &Transaction<'_>,
-    conversation_id: ConversationId,
-) -> Result<Option<Vec<lettuce_transfer::BackupCompanionRelationship>>, Error> {
-    if !uses_private_relationship(tx, conversation_id)? {
-        return Ok(None);
-    }
-    let mut statement = tx.prepare("SELECT character_id, persona_id, closeness, trust, affection, tension, stability, interaction_count, last_interaction_at, revision, created_at, updated_at FROM companion_conversation_relationship_states WHERE conversation_id = ?1 ORDER BY persona_key").map_err(corrupt)?;
-    let rows = statement
-        .query_map([conversation_id.to_string()], |row| {
-            Ok((
-                row.get::<_, String>(0)?,
-                row.get::<_, Option<String>>(1)?,
-                RelationshipState {
-                    closeness: row.get(2)?,
-                    trust: row.get(3)?,
-                    affection: row.get(4)?,
-                    tension: row.get(5)?,
-                    stability: row.get(6)?,
-                    interaction_count: row.get(7)?,
-                    last_interaction_at: TimestampMillis::new(row.get(8)?),
-                },
-                row.get::<_, i64>(9)?,
-                row.get::<_, i64>(10)?,
-                row.get::<_, i64>(11)?,
-            ))
-        })
-        .map_err(corrupt)?;
-    let mut values = Vec::new();
-    for row in rows {
-        let (character, persona, state, revision, created, updated) = row.map_err(corrupt)?;
-        values.push(lettuce_transfer::BackupCompanionRelationship {
-            character_id: character.parse().map_err(corrupt)?,
-            persona_id: persona.map(|id| id.parse()).transpose().map_err(corrupt)?,
-            state,
-            revision: parse_revision(revision)?,
-            created_at: TimestampMillis::new(created),
-            updated_at: TimestampMillis::new(updated),
-        });
-    }
-    if values.is_empty() {
-        return Err(Error::Corrupt {
-            reason: "the conversation has no stored relationship rows".to_owned(),
-        });
-    }
-    Ok(Some(values))
-}
-
-pub(crate) fn write_private_relationships_in(
-    tx: &Transaction<'_>,
-    conversation_id: ConversationId,
-    values: &[lettuce_transfer::BackupCompanionRelationship],
-) -> Result<(), Error> {
-    if values.is_empty() {
-        return Err(Error::Invalid {
-            reason: "the relationship backup has no values".to_owned(),
-        });
-    }
-    tx.execute(
-        "UPDATE companion_session_states SET private_relationship = 1 WHERE conversation_id = ?1",
-        [conversation_id.to_string()],
-    )
-    .map_err(failure)?;
-    for value in values {
-        let state = &value.state;
-        tx.execute("INSERT INTO companion_conversation_relationship_states (conversation_id, character_id, persona_key, persona_id, closeness, trust, affection, tension, stability, interaction_count, last_interaction_at, revision, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14) ON CONFLICT(conversation_id, persona_key) DO UPDATE SET closeness = excluded.closeness, trust = excluded.trust, affection = excluded.affection, tension = excluded.tension, stability = excluded.stability, interaction_count = excluded.interaction_count, last_interaction_at = excluded.last_interaction_at, revision = companion_conversation_relationship_states.revision + 1, updated_at = max(companion_conversation_relationship_states.updated_at, excluded.updated_at)", params![conversation_id.to_string(), value.character_id.to_string(), value.persona_id.map(|id| id.to_string()).unwrap_or_else(|| "__default__".into()), value.persona_id.map(|id| id.to_string()), state.closeness, state.trust, state.affection, state.tension, state.stability, i64::from(state.interaction_count), state.last_interaction_at.get(), sql_revision(value.revision)?, value.created_at.get(), value.updated_at.get()]).map_err(failure)?;
-    }
-    Ok(())
-}
-
-pub(crate) fn copy_state_in(
-    tx: &Transaction<'_>,
-    source: CompanionStateOwner,
-    target: CompanionStateOwner,
-    now: TimestampMillis,
-) -> Result<(), Error> {
-    let stored = get_in(tx, source)?.ok_or(Error::NotFound)?;
-    create_in(tx, target, &stored.state, now)?;
-    let mut relationships = read_private_relationships_in(tx, source.conversation_id)?
-        .unwrap_or_else(|| {
-            vec![lettuce_transfer::BackupCompanionRelationship {
-                character_id: source.character_id,
-                persona_id: source.persona_id,
-                state: stored.state.relationship_state.clone(),
-                revision: Revision::INITIAL,
-                created_at: now,
-                updated_at: now,
-            }]
-        });
-    for value in &mut relationships {
-        value.revision = Revision::INITIAL;
-        value.created_at = now;
-        value.updated_at = now;
-    }
-    if !relationships
-        .iter()
-        .any(|value| value.persona_id == target.persona_id)
-    {
-        relationships.push(lettuce_transfer::BackupCompanionRelationship {
-            character_id: target.character_id,
-            persona_id: target.persona_id,
-            state: stored.state.relationship_state,
-            revision: Revision::INITIAL,
-            created_at: now,
-            updated_at: now,
-        });
-    }
-    write_private_relationships_in(tx, target.conversation_id, &relationships)?;
-    let episode: (i64, Option<i64>, i64, Option<String>) = tx.query_row("SELECT started_at, ended_at, updated_at, previous_conversation_id FROM companion_continuity_episodes WHERE conversation_id = ?1", [source.conversation_id.to_string()], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?))).map_err(corrupt)?;
-    let index: i64 = tx.query_row("SELECT coalesce(max(episode_index), 0) + 1 FROM companion_continuity_episodes WHERE character_id = ?1 AND persona_key = ?2", params![target.character_id.to_string(), persona_key(target)], |row| row.get(0)).map_err(corrupt)?;
-    tx.execute("INSERT INTO companion_continuity_episodes (conversation_id, character_id, persona_key, persona_id, episode_index, previous_conversation_id, started_at, ended_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)", params![target.conversation_id.to_string(), target.character_id.to_string(), persona_key(target), target.persona_id.map(|id| id.to_string()), index, episode.3, episode.0, episode.1, episode.2]).map_err(failure)?;
-    Ok(())
-}
-
-fn uses_private_relationship(
-    tx: &Transaction<'_>,
-    conversation_id: ConversationId,
-) -> Result<bool, Error> {
-    tx.query_row(
-        "SELECT private_relationship FROM companion_session_states WHERE conversation_id = ?1",
-        [conversation_id.to_string()],
-        |row| row.get(0),
-    )
-    .optional()
-    .map_err(corrupt)
-    .map(|value| value.unwrap_or(false))
-}
-
-/// The relationship stored for the owner's character and persona.
-fn read_relationship(
+/// The state logged at the active branch's newest visible message, or at its nearest ancestor that has a row; `None` when no message is logged.
+fn read_branch_tail_emotion_in(
     tx: &Transaction<'_>,
     owner: CompanionStateOwner,
-) -> Result<Option<(RelationshipState, i64)>, Error> {
+) -> Result<Option<CompanionRuntimeState>, Error> {
+    let conversation_id = owner.conversation_id.to_string();
+    let character_id = owner.character_id.to_string();
     let key = persona_key(owner);
-    let private = uses_private_relationship(tx, owner.conversation_id)?;
-    let sql = if private {
-        "SELECT closeness, trust, affection, tension, stability, interaction_count, last_interaction_at, revision FROM companion_conversation_relationship_states WHERE conversation_id = ?1 AND persona_key = ?2"
-    } else {
-        "SELECT closeness, trust, affection, tension, stability, interaction_count,
-                    last_interaction_at, revision
-             FROM companion_relationship_states
-             WHERE character_id = ?1 AND persona_key = ?2"
+    let tail_json: Option<String> = tx
+        .query_row(
+            "SELECT e.calculated_state_json
+             FROM conversations c
+             JOIN conversation_branches b
+               ON b.conversation_id = c.id AND b.id = c.active_branch_id
+             JOIN companion_message_effects e
+               ON e.conversation_id = c.id
+                  AND e.message_id = COALESCE(
+                        (SELECT m.id FROM conversation_messages m
+                         WHERE m.conversation_id = c.id
+                           AND m.branch_id = c.active_branch_id
+                           AND m.visibility <> 'tombstoned'
+                         ORDER BY m.timeline_ordinal DESC LIMIT 1),
+                        b.head_message_id, b.fork_message_id
+                      )
+                  AND e.character_id = ?2 AND e.persona_key = ?3
+                  AND EXISTS (SELECT 1 FROM conversation_messages v
+                              WHERE v.conversation_id = e.conversation_id
+                                AND v.id = e.message_id AND v.visibility <> 'tombstoned')
+             WHERE c.id = ?1",
+            params![conversation_id, character_id, key],
+            |row| row.get::<_, String>(0),
+        )
+        .optional()
+        .map_err(corrupt)?;
+    let json = match tail_json {
+        Some(json) => Some(json),
+        None => tx
+            .query_row(
+                "WITH RECURSIVE walk(mid, depth) AS (
+                     SELECT COALESCE(
+                              (SELECT m.id FROM conversation_messages m
+                               WHERE m.conversation_id = c.id
+                                 AND m.branch_id = c.active_branch_id
+                                 AND m.visibility <> 'tombstoned'
+                               ORDER BY m.timeline_ordinal DESC LIMIT 1),
+                              b.head_message_id, b.fork_message_id
+                            ), 0
+                     FROM conversations c
+                     JOIN conversation_branches b
+                       ON b.conversation_id = c.id AND b.id = c.active_branch_id
+                     WHERE c.id = ?1
+                     UNION ALL
+                     SELECT m.parent_message_id, walk.depth + 1
+                     FROM walk
+                     JOIN conversation_messages m
+                       ON m.conversation_id = ?1 AND m.id = walk.mid
+                     WHERE m.parent_message_id IS NOT NULL
+                       AND walk.depth <
+                           (SELECT COUNT(*) FROM conversation_messages WHERE conversation_id = ?1)
+                 )
+                 SELECT e.calculated_state_json
+                 FROM walk
+                 JOIN companion_message_effects e
+                   ON e.conversation_id = ?1 AND e.message_id = walk.mid
+                      AND e.character_id = ?2 AND e.persona_key = ?3
+                      AND EXISTS (SELECT 1 FROM conversation_messages v
+                              WHERE v.conversation_id = e.conversation_id
+                                AND v.id = e.message_id AND v.visibility <> 'tombstoned')
+                 ORDER BY walk.depth ASC
+                 LIMIT 1",
+                params![conversation_id, character_id, key],
+                |row| row.get::<_, String>(0),
+            )
+            .optional()
+            .map_err(corrupt)?,
     };
-    tx.query_row(
-        sql,
-        params![
-            if private {
-                owner.conversation_id.to_string()
-            } else {
-                owner.character_id.to_string()
-            },
-            key
-        ],
-        |row| {
-            Ok((
-                RelationshipState {
-                    closeness: row.get(0)?,
-                    trust: row.get(1)?,
-                    affection: row.get(2)?,
-                    tension: row.get(3)?,
-                    stability: row.get(4)?,
-                    interaction_count: row.get(5)?,
-                    last_interaction_at: TimestampMillis::new(row.get(6)?),
-                },
-                row.get::<_, i64>(7)?,
-            ))
-        },
-    )
-    .optional()
-    .map_err(corrupt)
+    let Some(json) = json else {
+        return Ok(None);
+    };
+    let state: CompanionRuntimeState = serde_json::from_str(&json).map_err(corrupt)?;
+    Ok(Some(state))
+}
+
+/// The freshly recomputed soul baseline — byte-identical to the create-time seed
+/// a launch writes (`initial_runtime_state` over the character's soul). The state a
+/// companion conversation has before its first logged turn: emotion can only move
+/// through a turn, and every turn logs a message-anchored row, so a conversation
+/// with no logged tail has never moved off this baseline.
+pub(crate) fn soul_baseline_runtime_state_in(
+    tx: &Transaction<'_>,
+    character_id: CharacterId,
+) -> Result<CompanionRuntimeState, Error> {
+    let details = crate::catalog::character_adapter::load_character_details(tx, character_id)
+        .map_err(failure)?
+        .ok_or(Error::NotFound)?;
+    let config = details.character.defaults.companion_soul.unwrap_or_default();
+    Ok(lettuce_companions::initial_runtime_state(
+        &config.soul.baseline_affect,
+        &config.soul.regulation_style,
+        &config.relationship_defaults,
+    ))
+}
+
+/// The current emotion for a companion conversation from the single source of
+/// truth: the active branch tail's logged state, or — before the first logged
+/// turn — the freshly recomputed soul baseline. Lets sync/backup read emotion from
+/// the log instead of the retired vector/signal cache (plan 5b.3). Relationship +
+/// revisions live on their own tables; this only supplies the emotion half.
+pub(crate) fn current_runtime_emotion_in(
+    tx: &Transaction<'_>,
+    owner: CompanionStateOwner,
+) -> Result<CompanionRuntimeState, Error> {
+    match read_branch_tail_emotion_in(tx, owner)? {
+        Some(tail) => Ok(tail),
+        None => soul_baseline_runtime_state_in(tx, owner.character_id),
+    }
 }
 
 fn put_hash_part(hasher: &mut Hasher, value: &[u8]) {
@@ -523,82 +361,6 @@ fn state_hash(state: &CompanionRuntimeState) -> [u8; 32] {
     hasher.update(&relationship.last_interaction_at.get().to_le_bytes());
     hasher.update(&state.updated_at.get().to_le_bytes());
     *hasher.finalize().as_bytes()
-}
-
-fn replacement_hash(replacement: &CompanionStateReplacement) -> [u8; 32] {
-    let mut hasher = Hasher::new();
-    hasher.update(&replacement.expected_session_revision.get().to_le_bytes());
-    hasher.update(
-        &replacement
-            .expected_relationship_revision
-            .get()
-            .to_le_bytes(),
-    );
-    hasher.update(&replacement.applied_at.get().to_le_bytes());
-    hasher.update(&state_hash(&replacement.state));
-    *hasher.finalize().as_bytes()
-}
-
-fn load_receipt(
-    tx: &Transaction<'_>,
-    operation_id: OperationRecordId,
-) -> Result<Option<(CompanionStateApplyReceipt, Vec<u8>)>, Error> {
-    tx.query_row(
-        "SELECT conversation_id, character_id, persona_key, expected_session_revision,
-                resulting_session_revision, expected_relationship_revision,
-                resulting_relationship_revision, applied_at, change_hash
-         FROM companion_state_apply_receipts WHERE operation_id = ?1",
-        [operation_id.to_string()],
-        |row| {
-            Ok((
-                row.get::<_, String>(0)?,
-                row.get::<_, String>(1)?,
-                row.get::<_, String>(2)?,
-                row.get::<_, i64>(3)?,
-                row.get::<_, i64>(4)?,
-                row.get::<_, i64>(5)?,
-                row.get::<_, i64>(6)?,
-                row.get::<_, i64>(7)?,
-                row.get::<_, Vec<u8>>(8)?,
-            ))
-        },
-    )
-    .optional()
-    .map_err(corrupt)?
-    .map(|row| {
-        let persona_id = (row.2 != "__default__")
-            .then(|| PersonaId::from_str(&row.2).map_err(corrupt))
-            .transpose()?;
-        let receipt = CompanionStateApplyReceipt {
-            operation_id,
-            owner: CompanionStateOwner {
-                conversation_id: ConversationId::from_str(&row.0).map_err(corrupt)?,
-                character_id: CharacterId::from_str(&row.1).map_err(corrupt)?,
-                persona_id,
-            },
-            expected_session_revision: parse_revision(row.3)?,
-            resulting_session_revision: parse_revision(row.4)?,
-            expected_relationship_revision: parse_revision(row.5)?,
-            resulting_relationship_revision: parse_revision(row.6)?,
-            applied_at: TimestampMillis::new(row.7),
-        };
-        if receipt.resulting_session_revision
-            != receipt.expected_session_revision.next().map_err(corrupt)?
-            || receipt.resulting_relationship_revision
-                != receipt
-                    .expected_relationship_revision
-                    .next()
-                    .map_err(corrupt)?
-            || row.8.len() != 32
-        {
-            return Err(Error::Corrupt {
-                reason: "a stored receipt has a non-consecutive revision or a bad digest length"
-                    .to_owned(),
-            });
-        }
-        Ok((receipt, row.8))
-    })
-    .transpose()
 }
 
 pub(crate) fn create_in(
@@ -646,53 +408,21 @@ pub(crate) fn create_in(
         };
     }
     let key = persona_key(owner);
-    let relationship = &initial.relationship_state;
-    tx.execute(
-        "INSERT OR IGNORE INTO companion_relationship_states (
-           character_id, persona_key, persona_id, closeness, trust, affection, tension,
-           stability, interaction_count, last_interaction_at, revision, created_at, updated_at
-         ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, 1, ?11, ?11)",
-        params![
-            owner.character_id.to_string(),
-            key,
-            owner.persona_id.map(|id| id.to_string()),
-            relationship.closeness,
-            relationship.trust,
-            relationship.affection,
-            relationship.tension,
-            relationship.stability,
-            i64::from(relationship.interaction_count),
-            relationship.last_interaction_at.get(),
-            now.get()
-        ],
-    )
-    .map_err(failure)?;
-    let emotional = &initial.emotional_state;
     tx.execute(
         "INSERT INTO companion_session_states (
-           conversation_id, character_id, persona_key, persona_id, initial_hash, confidence,
-           emotional_updated_at, state_updated_at, revision, created_at, updated_at
-         ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, 1, ?9, ?9)",
+           conversation_id, character_id, persona_key, persona_id, initial_hash,
+           created_at, updated_at
+         ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?6)",
         params![
             owner.conversation_id.to_string(),
             owner.character_id.to_string(),
             key,
             owner.persona_id.map(|id| id.to_string()),
             initial_hash.as_slice(),
-            emotional.confidence,
-            emotional.updated_at.get(),
-            initial.updated_at.get(),
             now.get()
         ],
     )
     .map_err(failure)?;
-    replace_vectors(tx, owner.conversation_id, emotional)?;
-    replace_signals(
-        tx,
-        owner.conversation_id,
-        emotional,
-        &initial.active_signals,
-    )?;
     get_in(tx, owner)?.ok_or_else(|| Error::Corrupt {
         reason: "the created companion state could not be read back".to_owned(),
     })
@@ -716,19 +446,6 @@ pub(crate) fn ensure_continuity_episode_in(
     }
 
     let key = persona_key(owner);
-    let previous = tx
-        .query_row(
-            "SELECT conversation_id, episode_index
-             FROM companion_continuity_episodes
-             WHERE character_id = ?1 AND persona_key = ?2
-               AND NOT EXISTS (SELECT 1 FROM companion_session_states session WHERE session.conversation_id = companion_continuity_episodes.conversation_id AND session.private_relationship = 1)
-             ORDER BY started_at DESC, episode_index DESC
-             LIMIT 1",
-            params![owner.character_id.to_string(), key],
-            |row| Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)?)),
-        )
-        .optional()
-        .map_err(failure)?;
     let next_index: i64 = tx
         .query_row(
             "SELECT COALESCE(MAX(episode_index), 0) + 1 FROM companion_continuity_episodes
@@ -737,19 +454,9 @@ pub(crate) fn ensure_continuity_episode_in(
             |row| row.get(0),
         )
         .map_err(failure)?;
-    let (previous_conversation_id, episode_index) = match previous {
-        Some((previous_conversation_id, _)) => {
-            tx.execute(
-                "UPDATE companion_continuity_episodes
-                 SET ended_at = ?1, updated_at = max(updated_at, ?1)
-                 WHERE conversation_id = ?2 AND ended_at IS NULL",
-                params![now.get(), previous_conversation_id],
-            )
-            .map_err(failure)?;
-            (Some(previous_conversation_id), next_index)
-        }
-        None => (None, next_index),
-    };
+    // Every chat is its own world: none continues an earlier one.
+    let previous_conversation_id: Option<String> = None;
+    let episode_index = next_index;
     tx.execute(
         "INSERT INTO companion_continuity_episodes (
            conversation_id, character_id, persona_key, persona_id, episode_index,
@@ -800,78 +507,10 @@ pub(crate) fn replace_in(
     tx: &Transaction<'_>,
     owner: CompanionStateOwner,
     replacement: &CompanionStateReplacement,
-) -> Result<(Revision, Revision), Error> {
+) -> Result<(), Error> {
     validate_runtime_state(&replacement.state)?;
-    let current = get_in(tx, owner)?.ok_or(Error::NotFound)?;
-    if current.session_revision != replacement.expected_session_revision
-        || current.relationship_revision != replacement.expected_relationship_revision
-    {
-        return Err(Error::Conflict);
-    }
-    let next_session = current.session_revision.next().map_err(corrupt)?;
-    let next_relationship = current.relationship_revision.next().map_err(corrupt)?;
-    let relationship = &replacement.state.relationship_state;
+    get_in(tx, owner)?.ok_or(Error::NotFound)?;
     let key = persona_key(owner);
-    let private = uses_private_relationship(tx, owner.conversation_id)?;
-    if !private && read_relationship(tx, owner)?.is_none() {
-        tx.execute(
-            "INSERT INTO companion_relationship_states (
-               character_id, persona_key, persona_id, closeness, trust, affection, tension,
-               stability, interaction_count, last_interaction_at, revision, created_at, updated_at
-             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?12)",
-            params![
-                owner.character_id.to_string(),
-                key,
-                owner.persona_id.map(|id| id.to_string()),
-                relationship.closeness,
-                relationship.trust,
-                relationship.affection,
-                relationship.tension,
-                relationship.stability,
-                i64::from(relationship.interaction_count),
-                relationship.last_interaction_at.get(),
-                sql_revision(current.relationship_revision)?,
-                replacement.applied_at.get()
-            ],
-        )
-        .map_err(failure)?;
-    }
-    if private {
-        let config =
-            crate::catalog::character_adapter::load_character_details(tx, owner.character_id)
-                .map_err(failure)?
-                .ok_or(Error::NotFound)?
-                .character
-                .defaults
-                .companion_soul
-                .unwrap_or_default();
-        let initial = lettuce_companions::initial_runtime_state(
-            &config.soul.baseline_affect,
-            &config.soul.regulation_style,
-            &config.relationship_defaults,
-        )
-        .relationship_state;
-        tx.execute(
-            "INSERT OR IGNORE INTO companion_relationship_states (
-               character_id, persona_key, persona_id, closeness, trust, affection, tension,
-               stability, interaction_count, last_interaction_at, revision, created_at, updated_at
-             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, 1, ?11, ?11)",
-            params![
-                owner.character_id.to_string(),
-                key,
-                owner.persona_id.map(|id| id.to_string()),
-                initial.closeness,
-                initial.trust,
-                initial.affection,
-                initial.tension,
-                initial.stability,
-                i64::from(initial.interaction_count),
-                initial.last_interaction_at.get(),
-                replacement.applied_at.get()
-            ],
-        )
-        .map_err(failure)?;
-    }
     tx.execute(
         "UPDATE companion_session_states SET persona_key = ?2, persona_id = ?3
          WHERE conversation_id = ?1 AND persona_key <> ?2",
@@ -882,113 +521,7 @@ pub(crate) fn replace_in(
         ],
     )
     .map_err(failure)?;
-    if private {
-        tx.execute("INSERT OR IGNORE INTO companion_conversation_relationship_states (conversation_id, character_id, persona_key, persona_id, closeness, trust, affection, tension, stability, interaction_count, last_interaction_at, revision, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?13)", params![owner.conversation_id.to_string(), owner.character_id.to_string(), key, owner.persona_id.map(|id| id.to_string()), relationship.closeness, relationship.trust, relationship.affection, relationship.tension, relationship.stability, i64::from(relationship.interaction_count), relationship.last_interaction_at.get(), sql_revision(current.relationship_revision)?, replacement.applied_at.get()]).map_err(failure)?;
-    }
-    let relationship_sql = if private {
-        "UPDATE companion_conversation_relationship_states SET closeness = ?3, trust = ?4, affection = ?5, tension = ?6, stability = ?7, interaction_count = ?8, last_interaction_at = ?9, revision = ?10, updated_at = ?11 WHERE conversation_id = ?1 AND persona_key = ?2 AND revision = ?12"
-    } else {
-        "UPDATE companion_relationship_states SET closeness = ?3, trust = ?4, affection = ?5, tension = ?6, stability = ?7, interaction_count = ?8, last_interaction_at = ?9, revision = ?10, updated_at = ?11 WHERE character_id = ?1 AND persona_key = ?2 AND revision = ?12"
-    };
-    let relationship_updated = tx
-        .execute(
-            relationship_sql,
-            params![
-                if private {
-                    owner.conversation_id.to_string()
-                } else {
-                    owner.character_id.to_string()
-                },
-                key,
-                relationship.closeness,
-                relationship.trust,
-                relationship.affection,
-                relationship.tension,
-                relationship.stability,
-                i64::from(relationship.interaction_count),
-                relationship.last_interaction_at.get(),
-                sql_revision(next_relationship)?,
-                replacement.applied_at.get(),
-                sql_revision(current.relationship_revision)?
-            ],
-        )
-        .map_err(failure)?;
-    let emotional = &replacement.state.emotional_state;
-    let session_updated = tx
-        .execute(
-            "UPDATE companion_session_states SET confidence = ?2, emotional_updated_at = ?3,
-               state_updated_at = ?4, revision = ?5, updated_at = ?6
-             WHERE conversation_id = ?1 AND revision = ?7",
-            params![
-                owner.conversation_id.to_string(),
-                emotional.confidence,
-                emotional.updated_at.get(),
-                replacement.state.updated_at.get(),
-                sql_revision(next_session)?,
-                replacement.applied_at.get(),
-                sql_revision(current.session_revision)?
-            ],
-        )
-        .map_err(failure)?;
-    if relationship_updated != 1 || session_updated != 1 {
-        return Err(Error::Conflict);
-    }
-    replace_vectors(tx, owner.conversation_id, emotional)?;
-    replace_signals(
-        tx,
-        owner.conversation_id,
-        emotional,
-        &replacement.state.active_signals,
-    )?;
-    Ok((next_session, next_relationship))
-}
-
-/// Restores only the per-conversation session half of a companion state — the
-/// emotion vectors, signals and session row — and leaves the shared relationship
-/// row untouched. Used as the non-destructive fallback when a revert's pre-state
-/// checkpoint is no longer the shared relationship's latest write (a second
-/// conversation of the same character has advanced the shared row since this
-/// turn): rolling the shared half back to the checkpoint would discard that
-/// other conversation's progress. CAS covers only the session revision.
-pub(crate) fn replace_session_only_in(
-    tx: &Transaction<'_>,
-    owner: CompanionStateOwner,
-    replacement: &CompanionStateReplacement,
-) -> Result<Revision, Error> {
-    validate_runtime_state(&replacement.state)?;
-    let current = get_in(tx, owner)?.ok_or(Error::NotFound)?;
-    if current.session_revision != replacement.expected_session_revision {
-        return Err(Error::Conflict);
-    }
-    let next_session = current.session_revision.next().map_err(corrupt)?;
-    let emotional = &replacement.state.emotional_state;
-    let session_updated = tx
-        .execute(
-            "UPDATE companion_session_states SET confidence = ?2, emotional_updated_at = ?3,
-               state_updated_at = ?4, revision = ?5, updated_at = ?6
-             WHERE conversation_id = ?1 AND revision = ?7",
-            params![
-                owner.conversation_id.to_string(),
-                emotional.confidence,
-                emotional.updated_at.get(),
-                replacement.state.updated_at.get(),
-                sql_revision(next_session)?,
-                replacement.applied_at.get(),
-                sql_revision(current.session_revision)?
-            ],
-        )
-        .map_err(failure)?;
-    if session_updated != 1 {
-        return Err(Error::Conflict);
-    }
-    replace_vectors(tx, owner.conversation_id, emotional)?;
-    replace_signals(
-        tx,
-        owner.conversation_id,
-        emotional,
-        &replacement.state.active_signals,
-    )?;
-    Ok(next_session)
+    Ok(())
 }
 
 impl CompanionStateRepository for Database {
@@ -1071,67 +604,6 @@ impl CompanionStateRepository for Database {
         )
         .transpose()
     }
-
-    fn replace(
-        &self,
-        owner: CompanionStateOwner,
-        operation_id: OperationRecordId,
-        replacement: CompanionStateReplacement,
-    ) -> Result<CompanionStateApplyReceipt, Error> {
-        validate_runtime_state(&replacement.state)?;
-        let hash = replacement_hash(&replacement);
-        let mut connection = self.connection().map_err(failure)?;
-        let tx = connection
-            .transaction_with_behavior(TransactionBehavior::Immediate)
-            .map_err(failure)?;
-        if let Some((receipt, stored_hash)) = load_receipt(&tx, operation_id)? {
-            if receipt.owner == owner
-                && receipt.expected_session_revision == replacement.expected_session_revision
-                && receipt.expected_relationship_revision
-                    == replacement.expected_relationship_revision
-                && receipt.applied_at == replacement.applied_at
-                && stored_hash.as_slice() == hash
-            {
-                tx.commit().map_err(failure)?;
-                return Ok(receipt);
-            }
-            return Err(Error::OperationMismatch);
-        }
-        let (next_session, next_relationship) = replace_in(&tx, owner, &replacement)?;
-        let key = persona_key(owner);
-        tx.execute(
-            "INSERT INTO companion_state_apply_receipts (
-               operation_id, conversation_id, character_id, persona_key,
-               expected_session_revision, resulting_session_revision,
-               expected_relationship_revision, resulting_relationship_revision,
-               applied_at, change_hash
-             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
-            params![
-                operation_id.to_string(),
-                owner.conversation_id.to_string(),
-                owner.character_id.to_string(),
-                key,
-                sql_revision(replacement.expected_session_revision)?,
-                sql_revision(next_session)?,
-                sql_revision(replacement.expected_relationship_revision)?,
-                sql_revision(next_relationship)?,
-                replacement.applied_at.get(),
-                hash.as_slice()
-            ],
-        )
-        .map_err(failure)?;
-        let receipt = CompanionStateApplyReceipt {
-            operation_id,
-            owner,
-            expected_session_revision: replacement.expected_session_revision,
-            resulting_session_revision: next_session,
-            expected_relationship_revision: replacement.expected_relationship_revision,
-            resulting_relationship_revision: next_relationship,
-            applied_at: replacement.applied_at,
-        };
-        tx.commit().map_err(failure)?;
-        Ok(receipt)
-    }
 }
 
 impl CompanionConversationCreator for Database {
@@ -1143,9 +615,7 @@ impl CompanionConversationCreator for Database {
     {
         let time_awareness = launch.time_awareness();
         let (conversation, owner, initial) = launch.into_parts();
-        let memory = crate::conversation::conversation_creator::MemoryBinding::CompanionPool(
-            owner.character_id,
-        );
+        let memory = crate::conversation::conversation_creator::MemoryBinding::PerConversation;
         crate::conversation::conversation_creator::create_with_hook(
             self,
             conversation,
@@ -1157,6 +627,7 @@ impl CompanionConversationCreator for Database {
                 crate::catalog::character_adapter::ensure_companion_soul_in(
                     tx,
                     owner.character_id,
+                    owner.conversation_id,
                     now,
                 )
                 .map_err(|error| {
@@ -1164,27 +635,8 @@ impl CompanionConversationCreator for Database {
                         reason: error.to_string(),
                     }
                 })?;
-                if !crate::catalog::character_adapter::companion_soul_shared_in(
-                    tx,
-                    owner.character_id,
-                )
-                .map_err(|error| {
-                    lettuce_conversations::ConversationRepositoryError::Storage {
-                        reason: error.to_string(),
-                    }
-                })? {
-                    crate::companion::soul_adapter::seed_conversation_soul_in(
-                        tx,
-                        owner.character_id,
-                        owner.conversation_id,
-                        now,
-                    )
-                    .map_err(|error| {
-                        lettuce_conversations::ConversationRepositoryError::Storage {
-                            reason: format!("{error:?}"),
-                        }
-                    })?;
-                }
+                // The chat does not use the pool; group chats of this companion do.
+                crate::memory::memory_adapter::ensure_companion_pool_in(tx, owner.character_id)?;
                 if time_awareness {
                     let settings = lettuce_conversations::CurrentConversationSettingsPatch {
                         companion_clock: lettuce_conversations::PatchValue::Set(
@@ -1224,20 +676,18 @@ impl CompanionConversationSender for Database {
             &command,
             now,
             |tx, turn_id, user_message_id| {
-                let (_, next_relationship) =
-                    replace_in(tx, owner, &replacement).map_err(conversation_state_error)?;
-                if let Some(effect_seed) = &effect_seed {
-                    insert_effect_draft_in(
-                        tx,
-                        owner.conversation_id,
-                        turn_id,
-                        Some(user_message_id),
-                        effect_seed,
-                        Some(next_relationship),
-                        now,
-                    )
-                    .map_err(effect_conversation_error)?;
-                }
+                let _ = turn_id;
+                replace_in(tx, owner, &replacement).map_err(conversation_state_error)?;
+                // The state log row is written on every send; it is the sole
+                // current-state source and the memory job's work queue (plan 5b.3).
+                write_message_effect_in(
+                    tx,
+                    owner,
+                    user_message_id,
+                    &effect_seed,
+                    now,
+                )
+                .map_err(effect_conversation_error)?;
                 Ok(())
             },
         )
@@ -1270,15 +720,13 @@ impl CompanionConversationFinalizer for Database {
             usage_event_id,
             now,
             |tx, turn_id, assistant_message_id| {
-                let (_, next_relationship) =
-                    replace_in(tx, owner, &replacement).map_err(conversation_state_error)?;
-                insert_effect_draft_in(
+                let _ = turn_id;
+                replace_in(tx, owner, &replacement).map_err(conversation_state_error)?;
+                write_message_effect_in(
                     tx,
-                    owner.conversation_id,
-                    turn_id,
-                    Some(assistant_message_id),
+                    owner,
+                    assistant_message_id,
                     &effect_seed,
-                    Some(next_relationship),
                     now,
                 )
                 .map_err(effect_conversation_error)
@@ -1295,21 +743,18 @@ impl CompanionConversationEditor for Database {
         prepared: PreparedCompanionEdit,
         now: TimestampMillis,
     ) -> Result<lettuce_conversations::EditMessageResult, CompanionEditRepositoryError> {
-        let (owner, replacement, effect_seed, turn_id) = prepared.into_parts();
+        let (owner, replacement, effect_seed) = prepared.into_parts();
         crate::conversation::conversation_mutations::edit_message_with_hook(
             self,
             command,
             now,
             |tx, message_id| {
-                let (_, next_relationship) =
-                    replace_in(tx, owner, &replacement).map_err(conversation_state_error)?;
-                rewrite_companion_effect_draft_in(
+                replace_in(tx, owner, &replacement).map_err(conversation_state_error)?;
+                write_message_effect_in(
                     tx,
-                    owner.conversation_id,
-                    turn_id,
-                    Some(message_id),
+                    owner,
+                    message_id,
                     &effect_seed,
-                    Some(next_relationship),
                     now,
                 )
                 .map_err(effect_conversation_error)
@@ -1324,21 +769,18 @@ impl CompanionConversationEditor for Database {
         prepared: PreparedCompanionEdit,
         now: TimestampMillis,
     ) -> Result<lettuce_conversations::ChooseCandidateResult, CompanionEditRepositoryError> {
-        let (owner, replacement, effect_seed, turn_id) = prepared.into_parts();
+        let (owner, replacement, effect_seed) = prepared.into_parts();
         crate::conversation::conversation_mutations::choose_candidate_with_hook(
             self,
             command,
             now,
             |tx, message_id| {
-                let (_, next_relationship) =
-                    replace_in(tx, owner, &replacement).map_err(conversation_state_error)?;
-                rewrite_companion_effect_draft_in(
+                replace_in(tx, owner, &replacement).map_err(conversation_state_error)?;
+                write_message_effect_in(
                     tx,
-                    owner.conversation_id,
-                    turn_id,
-                    Some(message_id),
+                    owner,
+                    message_id,
                     &effect_seed,
-                    Some(next_relationship),
                     now,
                 )
                 .map_err(effect_conversation_error)
@@ -1356,34 +798,25 @@ impl CompanionConversationContinuer for Database {
     ) -> Result<lettuce_conversations::ContinueConversationResult, CompanionContinueRepositoryError>
     {
         let command = prepared.into_command();
+        // A continue writes no state and no legacy draft; the companion log row for
+        // the continuation's reply is written at finalize (plan 5b.3 / step 5).
         crate::conversation::conversation_mutations::begin_continue_with_hook(
             self,
             &command,
             now,
-            |tx, turn_id| {
-                insert_effect_draft_in(
-                    tx,
-                    command.conversation_id,
-                    turn_id,
-                    None,
-                    &CompanionTurnEffectSeed::default(),
-                    None,
-                    now,
-                )
-                .map_err(effect_conversation_error)
-            },
+            |_tx, _turn_id| Ok(()),
         )
         .map_err(CompanionContinueRepositoryError::Conversation)
     }
 }
 
-fn effect_failure(error: impl std::fmt::Debug) -> CompanionTurnEffectRepositoryError {
+pub(crate) fn effect_failure(error: impl std::fmt::Debug) -> CompanionTurnEffectRepositoryError {
     CompanionTurnEffectRepositoryError::Failure {
         reason: format!("{error:?}"),
     }
 }
 
-fn effect_corrupt(error: impl std::fmt::Debug) -> CompanionTurnEffectRepositoryError {
+pub(crate) fn effect_corrupt(error: impl std::fmt::Debug) -> CompanionTurnEffectRepositoryError {
     CompanionTurnEffectRepositoryError::Corrupt {
         reason: format!("{error:?}"),
     }
@@ -1402,6 +835,7 @@ fn effect_conversation_error(
     }
 }
 
+#[cfg(test)]
 fn insert_effect_vector(
     tx: &Transaction<'_>,
     conversation_id: ConversationId,
@@ -1437,6 +871,7 @@ fn insert_effect_vector(
     Ok(())
 }
 
+#[cfg(test)]
 /// Serialises the seed's pre-turn checkpoint for `pre_state_json`.
 fn encode_pre_state(
     seed: &CompanionTurnEffectSeed,
@@ -1457,7 +892,9 @@ fn decode_pre_state(
         .map_err(effect_corrupt)
 }
 
-/// Serialises the seed's post-turn checkpoint for `post_state_json`.
+/// Serialises the seed's post-turn checkpoint for `post_state_json`. Only the
+/// test-only legacy-draft seeder still writes that column (step 5).
+#[cfg(test)]
 fn encode_post_state(
     seed: &CompanionTurnEffectSeed,
 ) -> Result<Option<String>, CompanionTurnEffectRepositoryError> {
@@ -1468,7 +905,7 @@ fn encode_post_state(
         .map_err(effect_failure)
 }
 
-/// The shared relationship revision a turn's own write produced, for storage.
+#[cfg(test)]
 fn encode_applied_relationship_revision(
     revision: Option<Revision>,
 ) -> Result<Option<i64>, CompanionTurnEffectRepositoryError> {
@@ -1477,23 +914,10 @@ fn encode_applied_relationship_revision(
         .transpose()
 }
 
-/// Parses a stored `applied_relationship_revision` back into a revision.
-fn decode_applied_relationship_revision(
-    value: Option<i64>,
-) -> Result<Option<Revision>, CompanionTurnEffectRepositoryError> {
-    value
-        .map(|value| {
-            u64::try_from(value)
-                .ok()
-                .filter(|value| *value > 0)
-                .map(Revision::new)
-                .ok_or_else(|| {
-                    effect_corrupt("a stored companion relationship revision is not positive")
-                })
-        })
-        .transpose()
-}
-
+/// Writes the legacy per-turn effect draft tables. No production path writes them
+/// anymore (step 5); the log is the single source of truth. Kept as a test helper
+/// that seeds legacy data for the one-time upgrade backfills, which still read it.
+#[cfg(test)]
 pub(crate) fn insert_effect_draft_in(
     tx: &Transaction<'_>,
     conversation_id: ConversationId,
@@ -1565,174 +989,173 @@ pub(crate) fn insert_effect_draft_in(
     Ok(())
 }
 
-/// Replaces a turn's companion draft with a freshly computed one (its delta
-/// child rows cascade away on delete), used when the companion reply changes and
-/// its effect is recomputed from the fixed pre-state. The user draft and any head
-/// are untouched (the companion draft is never promoted, so no RESTRICT applies).
-pub(crate) fn rewrite_companion_effect_draft_in(
+/// Writes a message's log row, replacing the row a swipe or edit of the same message left; a seed without states writes nothing.
+pub(crate) fn write_message_effect_in(
     tx: &Transaction<'_>,
-    conversation_id: ConversationId,
-    turn_id: GenerationTurnId,
-    message_id: Option<MessageId>,
+    owner: CompanionStateOwner,
+    message_id: MessageId,
     seed: &CompanionTurnEffectSeed,
-    applied_relationship_revision: Option<Revision>,
     now: TimestampMillis,
 ) -> Result<(), CompanionTurnEffectRepositoryError> {
-    tx.execute(
-        "DELETE FROM companion_turn_effect_drafts
-         WHERE conversation_id = ?1 AND turn_id = ?2 AND actor = 'companion'",
-        params![conversation_id.to_string(), turn_id.to_string()],
-    )
-    .map_err(effect_failure)?;
-    insert_effect_draft_in(
-        tx,
-        conversation_id,
-        turn_id,
-        message_id,
-        seed,
-        applied_relationship_revision,
-        now,
-    )
-}
-
-/// Writes a backed-up companion turn effect: its draft, the effect while
-/// processing with its memory changes and source window, then its settled
-/// status. An effect still processing at backup time stays processing; an
-/// invalidated effect keeps the settled status its source window implies.
-pub(crate) fn insert_restored_effect_in(
-    tx: &Transaction<'_>,
-    effect: &CompanionTurnEffect,
-) -> Result<(), CompanionTurnEffectRepositoryError> {
-    let seed = &effect.seed;
-    let delta = &seed.relationship_delta;
-    let pre_state_json = encode_pre_state(seed)?;
-    tx.execute(
-        "INSERT INTO companion_turn_effect_drafts (
-           conversation_id, turn_id, effect_id, message_id, actor, pre_state_json, closeness_delta,
-           trust_delta, affection_delta, tension_delta, stability_delta, created_at
-         ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
-        params![
-            effect.conversation_id.to_string(),
-            effect.turn_id.to_string(),
-            effect.id.to_string(),
-            effect.user_message_id.map(|value| value.to_string()),
-            seed.actor.as_db_str(),
-            pre_state_json,
-            delta.closeness,
-            delta.trust,
-            delta.affection,
-            delta.tension,
-            delta.stability,
-            effect.created_at.get()
-        ],
-    )
-    .map_err(effect_failure)?;
-    let actor = seed.actor.as_db_str();
-    for (kind, vector) in [
-        ("felt", &seed.emotion_delta.felt),
-        ("expressed", &seed.emotion_delta.expressed),
-        ("blocked", &seed.emotion_delta.blocked),
-    ] {
-        insert_effect_vector(tx, effect.conversation_id, effect.turn_id, actor, kind, vector)?;
-    }
-    for (change_kind, values) in [
-        ("added", &seed.signal_changes.added),
-        ("removed", &seed.signal_changes.removed),
-    ] {
-        for (ordinal, value) in values.iter().enumerate() {
-            tx.execute(
-                "INSERT INTO companion_turn_effect_signal_changes
-                   (conversation_id, turn_id, actor, change_kind, ordinal, value)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
-                params![
-                    effect.conversation_id.to_string(),
-                    effect.turn_id.to_string(),
-                    actor,
-                    change_kind,
-                    i64::try_from(ordinal).map_err(effect_corrupt)?,
-                    value
-                ],
-            )
-            .map_err(effect_failure)?;
-        }
-    }
-    tx.execute(
-        "INSERT INTO companion_turn_effects (
-           id, conversation_id, turn_id, user_message_id, assistant_message_id,
-           status, summary, enqueued_at, created_at, updated_at
-         ) VALUES (?1, ?2, ?3, ?4, ?5, 'processing', NULL, NULL, ?6, ?7)",
-        params![
-            effect.id.to_string(),
-            effect.conversation_id.to_string(),
-            effect.turn_id.to_string(),
-            effect.user_message_id.map(|value| value.to_string()),
-            effect.assistant_message_id.to_string(),
-            effect.created_at.get(),
-            effect.updated_at.get()
-        ],
-    )
-    .map_err(effect_failure)?;
-    for (kind, values) in [
-        ("added", &effect.memory_changes.added),
-        ("updated", &effect.memory_changes.updated),
-        ("superseded", &effect.memory_changes.superseded),
-    ] {
-        for (ordinal, memory_id) in values.iter().enumerate() {
-            tx.execute(
-                "INSERT INTO companion_turn_effect_memory_changes
-                   (effect_id, change_kind, ordinal, memory_id) VALUES (?1, ?2, ?3, ?4)",
-                params![
-                    effect.id.to_string(),
-                    kind,
-                    i64::try_from(ordinal).map_err(effect_corrupt)?,
-                    memory_id.to_string()
-                ],
-            )
-            .map_err(effect_failure)?;
-        }
-    }
-    if let Some(window) = &effect.source_window {
-        for (ordinal, message_id) in window.message_ids.iter().enumerate() {
-            tx.execute(
-                "INSERT INTO companion_turn_effect_source_messages
-                   (effect_id, ordinal, message_id) VALUES (?1, ?2, ?3)",
-                params![
-                    effect.id.to_string(),
-                    i64::try_from(ordinal).map_err(effect_corrupt)?,
-                    message_id.to_string()
-                ],
-            )
-            .map_err(effect_failure)?;
-        }
-    }
-    let enqueued_at = effect
-        .source_window
-        .as_ref()
-        .map(|window| window.enqueued_at.get());
-    let status = match (effect.status, enqueued_at, effect.summary.is_some()) {
-        (CompanionTurnEffectStatus::Processing, _, _)
-        | (CompanionTurnEffectStatus::Invalidated, None, false) => return Ok(()),
-        (CompanionTurnEffectStatus::Ready | CompanionTurnEffectStatus::Invalidated, Some(_), _) => {
-            "ready"
-        }
-        _ => "failed",
+    let (Some(pre_state), Some(calculated_state)) = (&seed.pre_state, &seed.post_state) else {
+        return Ok(());
     };
+    seed.validate()?;
+    let pre_json = serde_json::to_string(pre_state).map_err(effect_failure)?;
+    let calculated_json = serde_json::to_string(calculated_state).map_err(effect_failure)?;
+    let draft_json = serde_json::to_string(&CompanionTurnEffectSeed {
+        pre_state: None,
+        post_state: None,
+        ..seed.clone()
+    })
+    .map_err(effect_failure)?;
     tx.execute(
-        "UPDATE companion_turn_effects
-         SET status = ?2, summary = ?3, enqueued_at = ?4, updated_at = ?5
-         WHERE id = ?1 AND status = 'processing'",
+        "INSERT INTO companion_message_effects (
+           conversation_id, character_id, persona_key, persona_id, message_id, actor,
+           pre_state_json, draft_json, calculated_state_json, created_at, updated_at
+         ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?10)
+         ON CONFLICT (character_id, persona_key, message_id) DO UPDATE SET
+           conversation_id = excluded.conversation_id,
+           persona_id = excluded.persona_id,
+           actor = excluded.actor,
+           pre_state_json = excluded.pre_state_json,
+           draft_json = excluded.draft_json,
+           calculated_state_json = excluded.calculated_state_json,
+           updated_at = excluded.updated_at",
         params![
-            effect.id.to_string(),
-            status,
-            effect.summary,
-            enqueued_at,
-            effect.updated_at.get()
+            owner.conversation_id.to_string(),
+            owner.character_id.to_string(),
+            persona_key(owner),
+            owner.persona_id.map(|value| value.to_string()),
+            message_id.to_string(),
+            seed.actor.as_db_str(),
+            pre_json,
+            draft_json,
+            calculated_json,
+            now.get()
         ],
     )
     .map_err(effect_failure)?;
     Ok(())
 }
 
+/// Copies the log rows of copied messages into the target chat when it is a companion
+/// chat of the same character; only rows of the target's persona are taken.
+pub(crate) fn copy_message_effects_in(
+    tx: &Transaction<'_>,
+    source_conversation_id: ConversationId,
+    target_conversation_id: ConversationId,
+    message_ids: &std::collections::HashMap<MessageId, MessageId>,
+) -> Result<(), Error> {
+    let target: Option<(String, String, Option<String>)> = tx
+        .query_row(
+            "SELECT character_id, persona_key, persona_id FROM companion_session_states
+             WHERE conversation_id = ?1",
+            [target_conversation_id.to_string()],
+            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+        )
+        .optional()
+        .map_err(corrupt)?;
+    let Some((character, key, persona)) = target else {
+        return Ok(());
+    };
+    for (old, new) in message_ids {
+        tx.execute(
+            "INSERT INTO companion_message_effects (
+               conversation_id, character_id, persona_key, persona_id, message_id, actor,
+               pre_state_json, draft_json, calculated_state_json, created_at, updated_at
+             )
+             SELECT ?1, character_id, ?2, ?3, ?4, actor, pre_state_json, draft_json,
+                    calculated_state_json, created_at, updated_at
+               FROM companion_message_effects
+              WHERE conversation_id = ?5 AND message_id = ?6 AND character_id = ?7
+                AND persona_key = ?2
+              ORDER BY id DESC LIMIT 1",
+            params![
+                target_conversation_id.to_string(),
+                key,
+                persona,
+                new.to_string(),
+                source_conversation_id.to_string(),
+                old.to_string(),
+                character
+            ],
+        )
+        .map_err(failure)?;
+    }
+    Ok(())
+}
+
+/// Whether the active branch end, or a message before it, carries a log row.
+pub(crate) fn branch_has_effect_in(
+    tx: &Transaction<'_>,
+    owner: CompanionStateOwner,
+) -> Result<bool, Error> {
+    Ok(read_branch_tail_emotion_in(tx, owner)?.is_some())
+}
+
+/// Logs a state that was set outside a turn (chat copy, sync, direct replace) on the branch's newest message; a chat without messages is skipped.
+pub(crate) fn seed_tail_effect_in(
+    tx: &Transaction<'_>,
+    owner: CompanionStateOwner,
+    state: &CompanionRuntimeState,
+    now: TimestampMillis,
+) -> Result<(), Error> {
+    let tail: Option<String> = tx
+        .query_row(
+            "SELECT COALESCE(
+                      (SELECT m.id FROM conversation_messages m
+                       WHERE m.conversation_id = c.id AND m.branch_id = c.active_branch_id
+                         AND m.visibility <> 'tombstoned'
+                       ORDER BY m.timeline_ordinal DESC LIMIT 1),
+                      b.head_message_id, b.fork_message_id)
+             FROM conversations c
+             JOIN conversation_branches b
+               ON b.conversation_id = c.id AND b.id = c.active_branch_id
+             WHERE c.id = ?1",
+            [owner.conversation_id.to_string()],
+            |row| row.get::<_, Option<String>>(0),
+        )
+        .optional()
+        .map_err(corrupt)?
+        .flatten();
+    let Some(message_id) = tail else {
+        return Ok(());
+    };
+    let state_json = serde_json::to_string(state).map_err(corrupt)?;
+    let draft_json = serde_json::to_string(&CompanionTurnEffectSeed::default()).map_err(corrupt)?;
+    tx.execute(
+        "INSERT INTO companion_message_effects (
+           conversation_id, character_id, persona_key, persona_id, message_id, actor,
+           pre_state_json, draft_json, calculated_state_json, created_at, updated_at
+         ) VALUES (?1, ?2, ?3, ?4, ?5, 'companion', ?6, ?7, ?6, ?8, ?8)
+         ON CONFLICT (character_id, persona_key, message_id) DO UPDATE SET
+           conversation_id = excluded.conversation_id,
+           persona_id = excluded.persona_id,
+           actor = excluded.actor,
+           pre_state_json = excluded.pre_state_json,
+           draft_json = excluded.draft_json,
+           calculated_state_json = excluded.calculated_state_json,
+           updated_at = max(companion_message_effects.updated_at, excluded.updated_at)",
+        params![
+            owner.conversation_id.to_string(),
+            owner.character_id.to_string(),
+            persona_key(owner),
+            owner.persona_id.map(|value| value.to_string()),
+            message_id,
+            state_json,
+            draft_json,
+            now.get()
+        ],
+    )
+    .map_err(failure)?;
+    Ok(())
+}
+
+/// Promotes a turn's user draft to the legacy `companion_turn_effects` head. No
+/// production path calls it anymore (step 5); kept as a test helper that seeds the
+/// legacy head the one-time upgrade backfills still read.
+#[cfg(test)]
 pub(crate) fn finalize_turn_effect_in(
     tx: &Transaction<'_>,
     conversation_id: ConversationId,
@@ -1778,487 +1201,38 @@ pub(crate) fn finalize_turn_effect_in(
     Ok(())
 }
 
-pub(crate) fn retry_turn_effect_draft_in(
-    tx: &Transaction<'_>,
-    conversation_id: ConversationId,
-    source_turn_id: GenerationTurnId,
-    retry_turn_id: GenerationTurnId,
-    now: TimestampMillis,
-) -> Result<(), lettuce_conversations::ConversationRepositoryError> {
-    let storage =
-        |error: rusqlite::Error| lettuce_conversations::ConversationRepositoryError::Storage {
-            reason: error.to_string(),
-        };
-    tx.execute("INSERT INTO companion_turn_effect_drafts (conversation_id, turn_id, effect_id, message_id, actor, pre_state_json, closeness_delta, trust_delta, affection_delta, tension_delta, stability_delta, created_at, applied_relationship_revision, post_state_json) SELECT conversation_id, ?3, ?4, message_id, actor, pre_state_json, closeness_delta, trust_delta, affection_delta, tension_delta, stability_delta, ?5, applied_relationship_revision, post_state_json FROM companion_turn_effect_drafts WHERE conversation_id = ?1 AND turn_id = ?2", params![conversation_id.to_string(), source_turn_id.to_string(), retry_turn_id.to_string(), CompanionEffectId::new().to_string(), now.get()]).map_err(storage)?;
-    tx.execute("INSERT INTO companion_turn_effect_emotion_deltas (conversation_id, turn_id, actor, kind, warmth, trust, calm, vulnerability, longing, hurt, tension, irritation, affection_intensity, reassurance_need) SELECT conversation_id, ?3, actor, kind, warmth, trust, calm, vulnerability, longing, hurt, tension, irritation, affection_intensity, reassurance_need FROM companion_turn_effect_emotion_deltas WHERE conversation_id = ?1 AND turn_id = ?2", params![conversation_id.to_string(), source_turn_id.to_string(), retry_turn_id.to_string()]).map_err(storage)?;
-    tx.execute("INSERT INTO companion_turn_effect_signal_changes (conversation_id, turn_id, actor, change_kind, ordinal, value) SELECT conversation_id, ?3, actor, change_kind, ordinal, value FROM companion_turn_effect_signal_changes WHERE conversation_id = ?1 AND turn_id = ?2", params![conversation_id.to_string(), source_turn_id.to_string(), retry_turn_id.to_string()]).map_err(storage)?;
-    Ok(())
-}
-
-fn cancel_storage(error: impl std::fmt::Debug) -> lettuce_conversations::ConversationRepositoryError {
-    lettuce_conversations::ConversationRepositoryError::Storage {
-        reason: format!("{error:?}"),
-    }
-}
-
-/// Reverts the conversation's companion state to the aborted turn's pre-turn
-/// checkpoint, so a fully cancelled turn leaves no emotional trace. A no-op when
-/// there is no checkpoint (non-dynamic chat) or no companion state.
-///
-/// KNOWN LIMITATION (shared relationship): this restores the whole snapshot,
-/// including the relationship half, which lives in `companion_relationship_states`
-/// keyed by character+persona and is **shared across every conversation** of that
-/// character. With one active chat at a time this is exact — the send moved the
-/// shared row, the cancel restores it. But if a *second* conversation with the
-/// same character writes the shared relationship between this turn's send and its
-/// cancel, the restore overwrites that concurrent progress, because the revision
-/// CAS is taken within this transaction and always matches. That window needs two
-/// parallel chats of one character, so it does not occur in the single-active-chat
-/// UX. The proper fix (CAS against the send-time relationship revision, falling
-/// back instead of clobbering) belongs to the relationship recompute step; see the
-/// "Known limitation" note in `lettuce-companions`' README.
-/// Whether the owner's conversation is the sole user of its character's shared
-/// relationship — a private relationship (its own per-conversation row) or the
-/// only non-private conversation of this character. When true, a revert can
-/// restore the whole checkpoint freely: no other conversation has ever written
-/// any shared relationship row of this character, so a rollback cannot clobber
-/// another conversation's progress. The count is keyed by character alone, not
-/// character+persona, on purpose: a conversation that advanced a shared row under
-/// one persona and then switched personas keeps its session row (under the new
-/// persona) and its old shared row's values, so counting only the current persona
-/// could miss it and clobber. Keying by character over-counts (it also sees
-/// different-persona and archived-but-not-purged conversations of the character,
-/// which then fall to the conservative revision guard), but it never clobbers.
-fn shared_relationship_sole_owner_in(
-    tx: &Transaction<'_>,
-    owner: CompanionStateOwner,
-) -> Result<bool, lettuce_conversations::ConversationRepositoryError> {
-    if uses_private_relationship(tx, owner.conversation_id).map_err(cancel_storage)? {
-        return Ok(true);
-    }
-    let sharers: i64 = tx
-        .query_row(
-            "SELECT COUNT(*) FROM companion_session_states
-             WHERE character_id = ?1 AND private_relationship = 0",
-            params![owner.character_id.to_string()],
-            |row| row.get(0),
-        )
-        .map_err(cancel_storage)?;
-    Ok(sharers <= 1)
-}
-
-/// Restores a companion state to a pre-turn checkpoint, guarding the shared
-/// relationship half. A full restore happens when the rollback cannot clobber
-/// another conversation — either this conversation is the sole user of the
-/// shared relationship (`shared_relationship_sole_owner_in`, the common
-/// single-chat case, which lets even a multi-turn rewind roll the relationship
-/// back), or the shared row is still exactly where this turn's own write left it
-/// (`applied_relationship_revision` equals the current shared revision, or is
-/// absent for a legacy draft). Otherwise the relationship is genuinely shared and
-/// has moved since this turn, so the restore is session-only: the per-conversation
-/// emotion is rolled back and the shared relationship (with the other
-/// conversation's progress) is left intact.
-fn revert_companion_state_to_checkpoint_in(
-    tx: &Transaction<'_>,
-    owner: CompanionStateOwner,
-    pre_state: CompanionRuntimeState,
-    applied_relationship_revision: Option<Revision>,
-    now: TimestampMillis,
-) -> Result<(), lettuce_conversations::ConversationRepositoryError> {
-    // No companion state (reset/deleted since send) → nothing to revert.
-    let Some(current) = get_in(tx, owner).map_err(cancel_storage)? else {
-        return Ok(());
-    };
-    // When this conversation is the only user of the shared relationship row,
-    // there is no other conversation's progress a rollback could clobber, so the
-    // whole checkpoint restores freely — this covers multi-turn rewinds in the
-    // common single-chat case, which no per-turn revision could. The revision
-    // guard only matters when the relationship is genuinely shared by two or more
-    // conversations: then roll the shared half back only if it is still exactly
-    // where this turn's write left it, otherwise leave it (session-only).
-    let shared_untouched = shared_relationship_sole_owner_in(tx, owner)?
-        || applied_relationship_revision
-            .map_or(true, |revision| revision == current.relationship_revision);
-    let replacement = CompanionStateReplacement {
-        expected_session_revision: current.session_revision,
-        expected_relationship_revision: current.relationship_revision,
-        state: pre_state,
-        applied_at: now,
-    };
-    if shared_untouched {
-        replace_in(tx, owner, &replacement).map_err(cancel_storage)?;
-    } else {
-        replace_session_only_in(tx, owner, &replacement).map_err(cancel_storage)?;
-    }
-    Ok(())
-}
-
-/// Reads the owning character and persona of a conversation's companion state.
-fn companion_state_owner_in(
-    tx: &Transaction<'_>,
-    conversation_id: ConversationId,
-) -> Result<Option<CompanionStateOwner>, lettuce_conversations::ConversationRepositoryError> {
-    let owner: Option<(String, Option<String>)> = tx
-        .query_row(
-            "SELECT character_id, persona_id FROM companion_session_states
-             WHERE conversation_id = ?1",
-            params![conversation_id.to_string()],
-            |row| Ok((row.get(0)?, row.get(1)?)),
-        )
-        .optional()
-        .map_err(cancel_storage)?;
-    let Some((character_id, persona_id)) = owner else {
-        return Ok(None);
-    };
-    Ok(Some(CompanionStateOwner {
-        conversation_id,
-        character_id: CharacterId::from_str(&character_id).map_err(cancel_storage)?,
-        persona_id: persona_id
-            .map(|id| PersonaId::from_str(&id))
-            .transpose()
-            .map_err(cancel_storage)?,
-    }))
-}
-
-pub(crate) fn revert_companion_state_to_pre_turn_in(
-    tx: &Transaction<'_>,
-    conversation_id: ConversationId,
-    turn_id: GenerationTurnId,
-    now: TimestampMillis,
-) -> Result<(), lettuce_conversations::ConversationRepositoryError> {
-    let draft: Option<(Option<String>, Option<i64>)> = tx
-        .query_row(
-            "SELECT pre_state_json, applied_relationship_revision
-             FROM companion_turn_effect_drafts
-             WHERE conversation_id = ?1 AND turn_id = ?2 AND actor = 'user'",
-            params![conversation_id.to_string(), turn_id.to_string()],
-            |row| Ok((row.get(0)?, row.get(1)?)),
-        )
-        .optional()
-        .map_err(cancel_storage)?;
-    let Some((Some(json), applied)) = draft else {
-        return Ok(());
-    };
-    let pre_state: CompanionRuntimeState = serde_json::from_str(&json).map_err(cancel_storage)?;
-    let applied = decode_applied_relationship_revision(applied).map_err(cancel_storage)?;
-    let Some(owner) = companion_state_owner_in(tx, conversation_id)? else {
-        return Ok(());
-    };
-    revert_companion_state_to_checkpoint_in(tx, owner, pre_state, applied, now)
-}
-
-/// Reverts the conversation's companion state to the checkpoint stored with a
-/// message's effect draft — the state as it stood before that message's turn.
-/// Used when the message is deleted as the branch tail: the companion effect of
-/// the removed reply (or user turn) is undone by restoring its pre-state. A
-/// no-op when the message has no draft/checkpoint (older or non-companion chats)
-/// or the companion state is gone — then the current state simply stays. Shares
-/// the known shared-relationship limitation of `revert_companion_state_to_pre_turn_in`.
-pub(crate) fn revert_companion_state_to_message_pre_state_in(
-    tx: &Transaction<'_>,
-    conversation_id: ConversationId,
-    message_id: MessageId,
-    now: TimestampMillis,
-) -> Result<(), lettuce_conversations::ConversationRepositoryError> {
-    let draft: Option<(String, Option<i64>)> = tx
-        .query_row(
-            "SELECT pre_state_json, applied_relationship_revision
-             FROM companion_turn_effect_drafts
-             WHERE conversation_id = ?1 AND message_id = ?2 AND pre_state_json IS NOT NULL
-             ORDER BY created_at LIMIT 1",
-            params![conversation_id.to_string(), message_id.to_string()],
-            |row| Ok((row.get(0)?, row.get(1)?)),
-        )
-        .optional()
-        .map_err(cancel_storage)?;
-    let Some((json, applied)) = draft else {
-        return Ok(());
-    };
-    let pre_state: CompanionRuntimeState = serde_json::from_str(&json).map_err(cancel_storage)?;
-    let applied = decode_applied_relationship_revision(applied).map_err(cancel_storage)?;
-    let Some(owner) = companion_state_owner_in(tx, conversation_id)? else {
-        return Ok(());
-    };
-    revert_companion_state_to_checkpoint_in(tx, owner, pre_state, applied, now)
-}
-
-/// Restores the conversation's companion state to the post-turn state recorded
-/// with a message's effect draft — the state as it stood right after that
-/// message's turn. Used when a branch is selected or forked: the single
-/// per-conversation session state does not follow the newly active branch on its
-/// own, so it is pointed at that branch tail's post-state here. A no-op when the
-/// message has no post-state checkpoint (older/non-companion chats or a copied
-/// branch), when the companion state is gone, or when the state already matches
-/// (plain navigation back onto the current tail, which also avoids churning the
-/// shared relationship revision). Shares the shared-relationship guard of
-/// `revert_companion_state_to_checkpoint_in`.
-pub(crate) fn restore_companion_state_to_message_post_state_in(
-    tx: &Transaction<'_>,
-    conversation_id: ConversationId,
-    message_id: MessageId,
-    now: TimestampMillis,
-) -> Result<(), lettuce_conversations::ConversationRepositoryError> {
-    // A tombstoned tail is a deleted turn whose effect was already reverted;
-    // never resurrect its post-state (guards an orphaned child branch whose fork
-    // message was deleted but whose draft row survives the soft delete).
-    let draft: Option<(String, Option<i64>)> = tx
-        .query_row(
-            "SELECT d.post_state_json, d.applied_relationship_revision
-             FROM companion_turn_effect_drafts d
-             WHERE d.conversation_id = ?1 AND d.message_id = ?2 AND d.post_state_json IS NOT NULL
-               AND EXISTS (
-                 SELECT 1 FROM conversation_messages m
-                 WHERE m.conversation_id = ?1 AND m.id = ?2 AND m.visibility <> 'tombstoned'
-               )
-             ORDER BY d.created_at LIMIT 1",
-            params![conversation_id.to_string(), message_id.to_string()],
-            |row| Ok((row.get(0)?, row.get(1)?)),
-        )
-        .optional()
-        .map_err(cancel_storage)?;
-    let Some((json, applied)) = draft else {
-        return Ok(());
-    };
-    let post_state: CompanionRuntimeState = serde_json::from_str(&json).map_err(cancel_storage)?;
-    let applied = decode_applied_relationship_revision(applied).map_err(cancel_storage)?;
-    let Some(owner) = companion_state_owner_in(tx, conversation_id)? else {
-        return Ok(());
-    };
-    if get_in(tx, owner)
-        .map_err(cancel_storage)?
-        .is_some_and(|current| current.state == post_state)
-    {
-        return Ok(());
-    }
-    revert_companion_state_to_checkpoint_in(tx, owner, post_state, applied, now)
-}
-
-pub(crate) fn discard_turn_effect_draft_in(
-    tx: &Transaction<'_>,
-    conversation_id: ConversationId,
-    turn_id: GenerationTurnId,
-) -> Result<(), lettuce_conversations::ConversationRepositoryError> {
-    tx.execute(
-        "DELETE FROM companion_turn_effect_drafts
-         WHERE conversation_id = ?1 AND turn_id = ?2
-           AND NOT EXISTS (
-             SELECT 1 FROM companion_turn_effects
-             WHERE conversation_id = ?1 AND turn_id = ?2
-           )",
-        params![conversation_id.to_string(), turn_id.to_string()],
-    )
-    .map_err(
-        |error| lettuce_conversations::ConversationRepositoryError::Storage {
-            reason: error.to_string(),
-        },
-    )?;
-    Ok(())
-}
-
-/// Invalidates every still-processing companion turn effect whose user or
-/// assistant source message is among `message_ids`. A plain message delete
-/// tombstones a message off the branch without a memory rewind, so without this
-/// a post-turn memory batch stays wedged forever on a source it can never
-/// resolve. Already-invalidated effects are left untouched.
-pub(crate) fn invalidate_processing_effects_for_messages_in(
-    tx: &Transaction<'_>,
-    conversation_id: ConversationId,
-    message_ids: &[MessageId],
-) -> Result<(), lettuce_conversations::ConversationRepositoryError> {
-    let storage =
-        |error: rusqlite::Error| lettuce_conversations::ConversationRepositoryError::Storage {
-            reason: error.to_string(),
-        };
-    if message_ids.is_empty() {
-        return Ok(());
-    }
-    let ids_json = serde_json::to_string(
-        &message_ids.iter().map(ToString::to_string).collect::<Vec<_>>(),
-    )
-    .map_err(
-        |error| lettuce_conversations::ConversationRepositoryError::Storage {
-            reason: error.to_string(),
-        },
-    )?;
-    let effect_ids = {
-        let mut statement = tx
-            .prepare(
-                "SELECT id FROM companion_turn_effects
-                 WHERE conversation_id = ?1 AND status = 'processing'
-                   AND (assistant_message_id IN (SELECT value FROM json_each(?2))
-                        OR user_message_id IN (SELECT value FROM json_each(?2)))
-                   AND NOT EXISTS (
-                       SELECT 1 FROM companion_turn_effect_invalidations invalidation
-                       WHERE invalidation.effect_id = companion_turn_effects.id
-                   )
-                 ORDER BY created_at, id",
-            )
-            .map_err(storage)?;
-        statement
-            .query_map(params![conversation_id.to_string(), ids_json], |row| {
-                row.get::<_, String>(0)
-            })
-            .map_err(storage)?
-            .collect::<Result<Vec<_>, _>>()
-            .map_err(storage)?
-    };
-    for effect_id in &effect_ids {
-        let operation_id = OperationRecordId::new();
-        tx.execute(
-            "INSERT INTO companion_turn_effect_invalidations
-               (operation_id, conversation_id, effect_id, ordinal) VALUES (?1, ?2, ?3, 0)",
-            params![
-                operation_id.to_string(),
-                conversation_id.to_string(),
-                effect_id
-            ],
-        )
-        .map_err(storage)?;
-    }
-    Ok(())
-}
-
-impl Database {
-    /// Invalidates processing companion turn effects whose user or assistant
-    /// source message is tombstoned, i.e. a plain message delete orphaned them
-    /// off the branch and left a post-turn memory batch wedged forever. Returns
-    /// the conversations it touched so their stuck memory jobs can be cancelled
-    /// and rebuilt. Idempotent: effects that already carry an invalidation are
-    /// skipped.
-    pub fn backfill_orphaned_effect_invalidations(
-        &self,
-    ) -> Result<Vec<ConversationId>, CompanionTurnEffectRepositoryError> {
-        let mut connection = self.connection().map_err(effect_failure)?;
-        let tx = connection
-            .transaction_with_behavior(TransactionBehavior::Immediate)
-            .map_err(effect_failure)?;
-        let rows: Vec<(String, String)> = {
-            let mut statement = tx
-                .prepare(
-                    "SELECT e.conversation_id, e.id
-                     FROM companion_turn_effects e
-                     JOIN conversation_messages m
-                       ON m.conversation_id = e.conversation_id
-                      AND m.id IN (e.assistant_message_id, e.user_message_id)
-                     WHERE e.status = 'processing'
-                       AND m.visibility = 'tombstoned'
-                       AND NOT EXISTS (
-                           SELECT 1 FROM companion_turn_effect_invalidations invalidation
-                           WHERE invalidation.effect_id = e.id
-                       )
-                     GROUP BY e.id
-                     ORDER BY e.conversation_id, e.created_at, e.id",
-                )
-                .map_err(effect_failure)?;
-            statement
-                .query_map([], |row| {
-                    Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
-                })
-                .map_err(effect_failure)?
-                .collect::<Result<Vec<_>, _>>()
-                .map_err(effect_failure)?
-        };
-        for (conversation_id, effect_id) in &rows {
-            let operation_id = OperationRecordId::new();
-            tx.execute(
-                "INSERT INTO companion_turn_effect_invalidations
-                   (operation_id, conversation_id, effect_id, ordinal) VALUES (?1, ?2, ?3, 0)",
-                params![operation_id.to_string(), conversation_id, effect_id],
-            )
-            .map_err(effect_failure)?;
-        }
-        tx.commit().map_err(effect_failure)?;
-        let mut conversations = Vec::new();
-        let mut seen = std::collections::BTreeSet::new();
-        for (conversation_id, _) in rows {
-            let id = ConversationId::from_str(&conversation_id).map_err(effect_corrupt)?;
-            if seen.insert(id) {
-                conversations.push(id);
-            }
-        }
-        Ok(conversations)
-    }
-}
-
-fn load_effect_vector(
-    connection: &Connection,
-    conversation_id: ConversationId,
-    turn_id: GenerationTurnId,
-    actor: &str,
-    kind: &str,
-) -> Result<EmotionVector, CompanionTurnEffectRepositoryError> {
-    connection
-        .query_row(
-            "SELECT warmth, trust, calm, vulnerability, longing, hurt, tension,
-                    irritation, affection_intensity, reassurance_need
-             FROM companion_turn_effect_emotion_deltas
-             WHERE conversation_id = ?1 AND turn_id = ?2 AND actor = ?3 AND kind = ?4",
-            params![conversation_id.to_string(), turn_id.to_string(), actor, kind],
-            |row| {
-                Ok(EmotionVector {
-                    warmth: row.get(0)?,
-                    trust: row.get(1)?,
-                    calm: row.get(2)?,
-                    vulnerability: row.get(3)?,
-                    longing: row.get(4)?,
-                    hurt: row.get(5)?,
-                    tension: row.get(6)?,
-                    irritation: row.get(7)?,
-                    affection_intensity: row.get(8)?,
-                    reassurance_need: row.get(9)?,
-                })
-            },
-        )
-        .map_err(effect_corrupt)
-}
-
-fn load_effect_strings(
-    connection: &Connection,
-    sql: &str,
-    id: &str,
-    kind: &str,
-) -> Result<Vec<String>, CompanionTurnEffectRepositoryError> {
-    let mut statement = connection.prepare(sql).map_err(effect_failure)?;
-    statement
-        .query_map(params![id, kind], |row| row.get(0))
-        .map_err(effect_failure)?
-        .collect::<Result<Vec<_>, _>>()
-        .map_err(effect_corrupt)
-}
-
-fn load_source_messages(
-    connection: &Connection,
-    effect_id: CompanionEffectId,
-) -> Result<Vec<String>, CompanionTurnEffectRepositoryError> {
-    let mut statement = connection
-        .prepare(
-            "SELECT message_id FROM companion_turn_effect_source_messages
-             WHERE effect_id = ?1 ORDER BY ordinal",
-        )
-        .map_err(effect_failure)?;
-    statement
-        .query_map([effect_id.to_string()], |row| row.get(0))
-        .map_err(effect_failure)?
-        .collect::<Result<Vec<_>, _>>()
-        .map_err(effect_corrupt)
-}
-
 pub(crate) fn load_effect(
     connection: &Connection,
     conversation_id: ConversationId,
     assistant_message_id: MessageId,
 ) -> Result<Option<CompanionTurnEffect>, CompanionTurnEffectRepositoryError> {
+    // Log-backed: the memory-job effect is a turn's companion reply. Settlement +
+    // status live on the companion message's log row. For a user→assistant exchange
+    // the classifier seed and the pre-turn checkpoint come from the user message's
+    // row; a continue has no user message, so they come from the companion row's own
+    // draft (a continue carries a Companion-actor seed). The stop signal is a
+    // tombstoned source message (user or assistant), read from message visibility —
+    // this replaces the legacy invalidations table (plan 5b.3, H1).
     let row = connection
         .query_row(
-            "SELECT e.id, e.turn_id, e.user_message_id, e.status, e.summary,
-                    e.enqueued_at, e.created_at, e.updated_at,
-                    d.closeness_delta, d.trust_delta, d.affection_delta,
-                    d.tension_delta, d.stability_delta, d.actor, d.pre_state_json
-             FROM companion_turn_effects e
-             JOIN companion_turn_effect_drafts d
-               ON d.conversation_id = e.conversation_id AND d.turn_id = e.turn_id
-              AND d.effect_id = e.id
-             WHERE e.conversation_id = ?1 AND e.assistant_message_id = ?2",
+            "SELECT t.id, t.user_message_id,
+                    c.created_at, c.updated_at,
+                    COALESCE(u.draft_json, c.draft_json),
+                    COALESCE(u.pre_state_json, c.pre_state_json),
+                    cm.visibility, um.visibility
+             FROM conversation_turns t
+             JOIN companion_message_effects c
+               ON c.conversation_id = t.conversation_id
+              AND c.message_id = ?2 AND c.actor = 'companion'
+             LEFT JOIN companion_message_effects u
+               ON u.conversation_id = t.conversation_id
+              AND u.message_id = t.user_message_id AND u.actor = 'user'
+             JOIN conversation_messages cm
+               ON cm.conversation_id = t.conversation_id AND cm.id = ?2
+             LEFT JOIN conversation_messages um
+               ON um.conversation_id = t.conversation_id AND um.id = t.user_message_id
+             WHERE t.conversation_id = ?1 AND t.target_message_id = ?2
+             ORDER BY t.created_at, t.id LIMIT 1",
             params![
                 conversation_id.to_string(),
                 assistant_message_id.to_string()
@@ -2266,129 +1240,61 @@ pub(crate) fn load_effect(
             |row| {
                 Ok((
                     row.get::<_, String>(0)?,
-                    row.get::<_, String>(1)?,
-                    row.get::<_, Option<String>>(2)?,
-                    row.get::<_, String>(3)?,
-                    row.get::<_, Option<String>>(4)?,
-                    row.get::<_, Option<i64>>(5)?,
-                    row.get::<_, i64>(6)?,
-                    row.get::<_, i64>(7)?,
-                    row.get::<_, f64>(8)?,
-                    row.get::<_, f64>(9)?,
-                    row.get::<_, f64>(10)?,
-                    row.get::<_, f64>(11)?,
-                    row.get::<_, f64>(12)?,
-                    row.get::<_, String>(13)?,
-                    row.get::<_, Option<String>>(14)?,
+                    row.get::<_, Option<String>>(1)?,
+                    row.get::<_, i64>(2)?,
+                    row.get::<_, i64>(3)?,
+                    row.get::<_, String>(4)?,
+                    row.get::<_, String>(5)?,
+                    row.get::<_, String>(6)?,
+                    row.get::<_, Option<String>>(7)?,
                 ))
             },
         )
         .optional()
         .map_err(effect_failure)?;
-    let Some(row) = row else {
+    let Some((
+        turn_id,
+        user_message_id,
+        created_at,
+        updated_at,
+        draft_json,
+        pre_state_json,
+        assistant_visibility,
+        user_visibility,
+    )) = row
+    else {
         return Ok(None);
     };
-    let id = CompanionEffectId::from_str(&row.0).map_err(effect_corrupt)?;
-    let turn_id = GenerationTurnId::from_str(&row.1).map_err(effect_corrupt)?;
-    let user_message_id = row
-        .2
-        .map(|value| MessageId::from_str(&value).map_err(effect_corrupt))
-        .transpose()?;
-    let actor = match row.13.as_str() {
-        "user" => EffectActor::User,
-        "companion" => EffectActor::Companion,
-        _ => {
-            return Err(CompanionTurnEffectRepositoryError::Corrupt {
-                reason: "a stored effect actor is not recognised".to_owned(),
-            });
-        }
+    let turn_id = GenerationTurnId::from_str(&turn_id).map_err(effect_corrupt)?;
+    let user_message_id = user_message_id
+        .map(|value| MessageId::from_str(&value))
+        .transpose()
+        .map_err(effect_corrupt)?;
+    let mut seed: CompanionTurnEffectSeed =
+        serde_json::from_str(&draft_json).map_err(effect_corrupt)?;
+    seed.pre_state = Some(serde_json::from_str(&pre_state_json).map_err(effect_corrupt)?);
+    seed.post_state = None;
+    // What the memory system made of the message is read from its runs, not from the log.
+    let status = if assistant_visibility == "tombstoned"
+        || user_visibility.as_deref() == Some("tombstoned")
+    {
+        CompanionTurnEffectStatus::Invalidated
+    } else {
+        CompanionTurnEffectStatus::Processing
     };
-    let pre_state = decode_pre_state(row.14)?;
-    let stored_status = match row.3.as_str() {
-        "processing" => CompanionTurnEffectStatus::Processing,
-        "ready" => CompanionTurnEffectStatus::Ready,
-        "failed" => CompanionTurnEffectStatus::Failed,
-        _ => {
-            return Err(CompanionTurnEffectRepositoryError::Corrupt {
-                reason: "a stored effect status is not recognised".to_owned(),
-            });
-        }
-    };
-    let signal_sql = "SELECT value FROM companion_turn_effect_signal_changes
-                      WHERE conversation_id = ?1 AND turn_id = ?2 AND actor = ?3 AND change_kind = ?4
-                      ORDER BY ordinal";
-    let mut signal_statement = connection.prepare(signal_sql).map_err(effect_failure)?;
-    let mut load_signals = |kind: &str| -> Result<Vec<String>, CompanionTurnEffectRepositoryError> {
-        signal_statement
-            .query_map(
-                params![conversation_id.to_string(), turn_id.to_string(), actor.as_db_str(), kind],
-                |row| row.get(0),
-            )
-            .map_err(effect_failure)?
-            .collect::<Result<Vec<_>, _>>()
-            .map_err(effect_corrupt)
-    };
-    let added_signals = load_signals("added")?;
-    let removed_signals = load_signals("removed")?;
-    drop(signal_statement);
-    let memory_sql = "SELECT memory_id FROM companion_turn_effect_memory_changes
-                      WHERE effect_id = ?1 AND change_kind = ?2 ORDER BY ordinal";
-    let parse_memories = |kind: &str| -> Result<Vec<MemoryId>, CompanionTurnEffectRepositoryError> {
-        load_effect_strings(connection, memory_sql, &id.to_string(), kind)?
-            .into_iter()
-            .map(|value| MemoryId::from_str(&value).map_err(effect_corrupt))
-            .collect()
-    };
-    let source_window = row
-        .5
-        .map(|enqueued_at| {
-            load_source_messages(connection, id)?
-                .into_iter()
-                .map(|value| MessageId::from_str(&value).map_err(effect_corrupt))
-                .collect::<Result<Vec<_>, _>>()
-                .map(|message_ids| CompanionEffectSourceWindow {
-                    message_ids,
-                    enqueued_at: TimestampMillis::new(enqueued_at),
-                })
-        })
-        .transpose()?;
-    let mut effect = CompanionTurnEffect {
-        id,
+    let effect = CompanionTurnEffect {
+        id: CompanionEffectId::from_uuid(assistant_message_id.as_uuid()),
         conversation_id,
         turn_id,
         user_message_id,
         assistant_message_id,
-        status: stored_status,
-        summary: row.4,
-        seed: CompanionTurnEffectSeed {
-            relationship_delta: RelationshipDelta {
-                closeness: row.8,
-                trust: row.9,
-                affection: row.10,
-                tension: row.11,
-                stability: row.12,
-            },
-            emotion_delta: CompanionEmotionDelta {
-                felt: load_effect_vector(connection, conversation_id, turn_id, actor.as_db_str(), "felt")?,
-                expressed: load_effect_vector(connection, conversation_id, turn_id, actor.as_db_str(), "expressed")?,
-                blocked: load_effect_vector(connection, conversation_id, turn_id, actor.as_db_str(), "blocked")?,
-            },
-            signal_changes: CompanionSignalChanges {
-                added: added_signals,
-                removed: removed_signals,
-            },
-            actor,
-            pre_state,
-            post_state: None,
-        },
-        memory_changes: CompanionMemoryChanges {
-            added: parse_memories("added")?,
-            updated: parse_memories("updated")?,
-            superseded: parse_memories("superseded")?,
-        },
-        source_window,
-        created_at: TimestampMillis::new(row.6),
-        updated_at: TimestampMillis::new(row.7),
+        status,
+        summary: None,
+        seed,
+        memory_changes: CompanionMemoryChanges::default(),
+        source_window: None,
+        created_at: TimestampMillis::new(created_at),
+        updated_at: TimestampMillis::new(updated_at),
     };
     effect.seed.validate()?;
     if effect.updated_at < effect.created_at {
@@ -2396,50 +1302,10 @@ pub(crate) fn load_effect(
             reason: "a stored effect was updated before it was created".to_owned(),
         });
     }
-    match stored_status {
-        CompanionTurnEffectStatus::Processing
-            if effect.summary.is_none()
-                && effect.memory_changes == CompanionMemoryChanges::default()
-                && effect.source_window.is_none() => {}
-        CompanionTurnEffectStatus::Ready => CompanionTurnEffectOutcome::Ready {
-            summary: effect.summary.clone(),
-            memory_changes: effect.memory_changes.clone(),
-            source_window: effect.source_window.clone().ok_or_else(|| {
-                CompanionTurnEffectRepositoryError::Corrupt {
-                    reason: "a ready effect has no source window".to_owned(),
-                }
-            })?,
-        }
-        .validate()?,
-        CompanionTurnEffectStatus::Failed
-            if effect.memory_changes == CompanionMemoryChanges::default()
-                && effect.source_window.is_none() =>
-        {
-            CompanionTurnEffectOutcome::Failed {
-                summary: effect.summary.clone().ok_or_else(|| {
-                    CompanionTurnEffectRepositoryError::Corrupt {
-                        reason: "a failed effect has no summary".to_owned(),
-                    }
-                })?,
-            }
-            .validate()?;
-        }
-        _ => {
-            return Err(CompanionTurnEffectRepositoryError::Corrupt {
-                reason: "a stored effect combines a status with fields that do not belong to it"
-                    .to_owned(),
-            });
-        }
-    }
-    if connection
-        .query_row(
-            "SELECT EXISTS(SELECT 1 FROM companion_turn_effect_invalidations WHERE effect_id=?1)",
-            [id.to_string()],
-            |row| row.get::<_, bool>(0),
-        )
-        .map_err(effect_failure)?
-    {
-        effect.status = CompanionTurnEffectStatus::Invalidated;
+    if matches!(status, CompanionTurnEffectStatus::Ready) && effect.source_window.is_none() {
+        return Err(CompanionTurnEffectRepositoryError::Corrupt {
+            reason: "a ready effect has no source window".to_owned(),
+        });
     }
     Ok(Some(effect))
 }
@@ -2447,52 +1313,61 @@ pub(crate) fn load_effect(
 impl CompanionTurnEffectRepository for Database {
     fn companion_pre_state_for_message(
         &self,
-        conversation_id: ConversationId,
-        assistant_message_id: MessageId,
-    ) -> Result<
-        Option<lettuce_companions::CompanionMessageCheckpoint>,
-        CompanionTurnEffectRepositoryError,
-    > {
+        owner: CompanionStateOwner,
+        message_id: MessageId,
+    ) -> Result<Option<CompanionRuntimeState>, CompanionTurnEffectRepositoryError> {
         let connection = self.connection().map_err(effect_failure)?;
-        let row: Option<(String, Option<String>, Option<i64>)> = connection
+        let pre_state_json: Option<String> = connection
             .query_row(
-                "SELECT t.id,
-                        (SELECT d.pre_state_json FROM companion_turn_effect_drafts d
-                         WHERE d.conversation_id = t.conversation_id AND d.turn_id = t.id
-                           AND d.actor = 'companion' AND d.pre_state_json IS NOT NULL
-                         LIMIT 1),
-                        (SELECT d.applied_relationship_revision FROM companion_turn_effect_drafts d
-                         WHERE d.conversation_id = t.conversation_id AND d.turn_id = t.id
-                           AND d.actor = 'companion' AND d.pre_state_json IS NOT NULL
-                         LIMIT 1)
-                 FROM conversation_turns t
-                 WHERE t.conversation_id = ?1 AND t.target_message_id = ?2
-                 ORDER BY t.created_at, t.id
-                 LIMIT 1",
+                "SELECT pre_state_json FROM companion_message_effects
+                  WHERE conversation_id = ?1 AND message_id = ?2
+                    AND character_id = ?3 AND persona_key = ?4",
                 params![
-                    conversation_id.to_string(),
-                    assistant_message_id.to_string()
+                    owner.conversation_id.to_string(),
+                    message_id.to_string(),
+                    owner.character_id.to_string(),
+                    persona_key(owner)
                 ],
-                |row| {
-                    Ok((
-                        row.get::<_, String>(0)?,
-                        row.get::<_, Option<String>>(1)?,
-                        row.get::<_, Option<i64>>(2)?,
-                    ))
-                },
+                |row| row.get(0),
             )
             .optional()
             .map_err(effect_failure)?;
-        let Some((turn_id, pre_state_json, applied)) = row else {
+        decode_pre_state(pre_state_json)
+    }
+
+    fn sheet_for_message(
+        &self,
+        conversation_id: ConversationId,
+        message_id: MessageId,
+    ) -> Result<Option<lettuce_companions::CompanionMessageSheet>, CompanionTurnEffectRepositoryError>
+    {
+        let connection = self.connection().map_err(effect_failure)?;
+        let row: Option<(String, String)> = connection
+            .query_row(
+                "SELECT m.visibility, e.draft_json
+                   FROM companion_message_effects e
+                   JOIN conversation_messages m
+                     ON m.conversation_id = e.conversation_id AND m.id = e.message_id
+                   LEFT JOIN companion_session_states s
+                     ON s.conversation_id = e.conversation_id
+                    AND s.character_id = e.character_id
+                    AND COALESCE(s.persona_id, '__default__') = e.persona_key
+                  WHERE e.conversation_id = ?1 AND e.message_id = ?2
+                  ORDER BY s.conversation_id IS NOT NULL DESC, e.id DESC LIMIT 1",
+                params![conversation_id.to_string(), message_id.to_string()],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .optional()
+            .map_err(effect_failure)?;
+        let Some((visibility, draft)) = row else {
             return Ok(None);
         };
-        let turn_id = GenerationTurnId::from_str(&turn_id).map_err(effect_corrupt)?;
-        let pre_state = decode_pre_state(pre_state_json)?;
-        let applied_relationship_revision = decode_applied_relationship_revision(applied)?;
-        Ok(Some(lettuce_companions::CompanionMessageCheckpoint {
-            turn_id,
-            pre_state,
-            applied_relationship_revision,
+        let seed: CompanionTurnEffectSeed = serde_json::from_str(&draft).map_err(effect_corrupt)?;
+        Ok(Some(lettuce_companions::CompanionMessageSheet {
+            relationship_delta: seed.relationship_delta,
+            emotion_delta: seed.emotion_delta,
+            signal_changes: seed.signal_changes,
+            invalidated: visibility == "tombstoned",
         }))
     }
 
@@ -2515,65 +1390,69 @@ impl CompanionTurnEffectRepository for Database {
             .map_err(effect_corrupt)
     }
 
-    fn branch_for_effect(
-        &self,
-        effect_id: CompanionEffectId,
-    ) -> Result<lettuce_types::ConversationBranchId, CompanionTurnEffectRepositoryError> {
-        let connection = self.connection().map_err(effect_failure)?;
-        let branch: Option<String> = connection.query_row(
-            "SELECT turn.branch_id FROM companion_turn_effects effect JOIN conversation_turns turn ON turn.id = effect.turn_id AND turn.conversation_id = effect.conversation_id WHERE effect.id = ?1",
-            [effect_id.to_string()], |row| row.get(0),
-        ).optional().map_err(effect_failure)?;
-        branch
-            .ok_or(CompanionTurnEffectRepositoryError::NotFound)?
-            .parse()
-            .map_err(effect_corrupt)
-    }
-
-    fn failed_memory_cycles(
-        &self,
-        effect: &CompanionTurnEffect,
-    ) -> Result<u32, CompanionTurnEffectRepositoryError> {
-        let connection = self.connection().map_err(effect_failure)?;
-        let count = connection
-            .query_row(
-                "SELECT COUNT(DISTINCT attempt.id)
-                   FROM dynamic_memory_run_attempts attempt
-                   JOIN dynamic_memory_runs run ON run.id = attempt.run_id
-                   JOIN dynamic_memory_run_source_messages source ON source.run_id = run.id
-                  WHERE run.conversation_id = ?1 AND source.message_id = ?2
-                    AND attempt.status = 'failed' AND attempt.finished_at >= ?3",
-                params![
-                    effect.conversation_id.to_string(),
-                    effect.assistant_message_id.to_string(),
-                    effect.updated_at.get()
-                ],
-                |row| row.get::<_, i64>(0),
-            )
-            .map_err(effect_failure)?;
-        u32::try_from(count).map_err(effect_corrupt)
-    }
-
-    fn reopen_failed(
+    fn memory_progress_for_message(
         &self,
         conversation_id: ConversationId,
-        now: TimestampMillis,
-    ) -> Result<u32, CompanionTurnEffectRepositoryError> {
+        message_id: MessageId,
+        branch_id: lettuce_types::ConversationBranchId,
+    ) -> Result<lettuce_companions::CompanionMessageMemoryProgress, CompanionTurnEffectRepositoryError>
+    {
         let connection = self.connection().map_err(effect_failure)?;
-        let reopened = connection
-            .execute(
-                "UPDATE companion_turn_effects
-                    SET status = 'processing', summary = NULL, enqueued_at = NULL,
-                        updated_at = max(updated_at, ?2)
-                  WHERE conversation_id = ?1 AND status = 'failed'
-                    AND NOT EXISTS (
-                        SELECT 1 FROM companion_turn_effect_invalidations invalidation
-                        WHERE invalidation.effect_id = companion_turn_effects.id
-                    )",
-                params![conversation_id.to_string(), now.get()],
+        let conversation = conversation_id.to_string();
+        let message = message_id.to_string();
+        let dialogue_index: i64 = connection
+            .query_row(
+                "WITH RECURSIVE walk(mid, depth) AS (
+                     SELECT parent_message_id, 0 FROM conversation_messages
+                      WHERE conversation_id = ?1 AND id = ?2
+                     UNION ALL
+                     SELECT m.parent_message_id, walk.depth + 1
+                       FROM walk
+                       JOIN conversation_messages m
+                         ON m.conversation_id = ?1 AND m.id = walk.mid
+                      WHERE walk.depth <
+                            (SELECT COUNT(*) FROM conversation_messages WHERE conversation_id = ?1)
+                 )
+                 SELECT COUNT(*) FROM walk
+                   JOIN conversation_messages m ON m.conversation_id = ?1 AND m.id = walk.mid
+                  WHERE m.visibility = 'visible' AND m.role IN ('user', 'assistant')",
+                params![conversation, message],
+                |row| row.get(0),
             )
             .map_err(effect_failure)?;
-        u32::try_from(reopened).map_err(effect_corrupt)
+        let attempts = "FROM dynamic_memory_run_attempts attempt
+                        JOIN dynamic_memory_runs run ON run.id = attempt.run_id
+                        JOIN dynamic_memory_run_source_messages source ON source.run_id = run.id
+                       WHERE run.conversation_id = ?1 AND source.message_id = ?2";
+        let latest: Option<String> = connection
+            .query_row(
+                &format!(
+                    "SELECT attempt.status {attempts} AND run.branch_id = ?3
+                      ORDER BY attempt.created_at DESC, attempt.ordinal DESC LIMIT 1"
+                ),
+                params![conversation, message, branch_id.to_string()],
+                |row| row.get(0),
+            )
+            .optional()
+            .map_err(effect_failure)?;
+        let succeeded: Option<String> = connection
+            .query_row(
+                &format!(
+                    "SELECT run.id {attempts} AND attempt.status = 'succeeded'
+                      ORDER BY attempt.created_at DESC, attempt.ordinal DESC LIMIT 1"
+                ),
+                params![conversation, message],
+                |row| row.get(0),
+            )
+            .optional()
+            .map_err(effect_failure)?;
+        Ok(lettuce_companions::CompanionMessageMemoryProgress {
+            dialogue_index: u64::try_from(dialogue_index).map_err(effect_corrupt)?,
+            latest_attempt_failed: latest.as_deref() == Some("failed"),
+            succeeded_run_id: succeeded
+                .map(|id| id.parse().map_err(effect_corrupt))
+                .transpose()?,
+        })
     }
 
     fn get_for_message(
@@ -2585,371 +1464,74 @@ impl CompanionTurnEffectRepository for Database {
         load_effect(&connection, conversation_id, assistant_message_id)
     }
 
-    fn list_processing(
-        &self,
-        limit: u16,
-    ) -> Result<Vec<CompanionTurnEffect>, CompanionTurnEffectRepositoryError> {
-        if limit == 0 || limit > 512 {
-            return Err(CompanionTurnEffectRepositoryError::Invalid {
-                reason: "the processing effect limit is zero or above 512".to_owned(),
-            });
-        }
-        let connection = self.connection().map_err(effect_failure)?;
-        let identities = {
-            let mut statement = connection
-                .prepare(
-                    "SELECT conversation_id, assistant_message_id
-                     FROM companion_turn_effects
-                     WHERE status = 'processing'
-                       AND NOT EXISTS (
-                           SELECT 1 FROM companion_turn_effect_invalidations invalidation
-                           WHERE invalidation.effect_id = companion_turn_effects.id
-                       )
-                     ORDER BY conversation_id, created_at, id
-                     LIMIT ?1",
-                )
-                .map_err(effect_failure)?;
-            statement
-                .query_map([i64::from(limit)], |row| {
-                    Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
-                })
-                .map_err(effect_failure)?
-                .collect::<Result<Vec<_>, _>>()
-                .map_err(effect_failure)?
-        };
-        identities
-            .into_iter()
-            .map(|(conversation_id, assistant_message_id)| {
-                let conversation_id =
-                    ConversationId::from_str(&conversation_id).map_err(effect_corrupt)?;
-                let assistant_message_id =
-                    MessageId::from_str(&assistant_message_id).map_err(effect_corrupt)?;
-                load_effect(&connection, conversation_id, assistant_message_id)?.ok_or_else(|| {
-                    CompanionTurnEffectRepositoryError::Corrupt {
-                        reason: "a listed effect row has no stored effect".to_owned(),
-                    }
-                })
-            })
-            .collect()
-    }
-
-    fn list_for_conversation(
-        &self,
-        conversation_id: ConversationId,
-    ) -> Result<Vec<CompanionTurnEffect>, CompanionTurnEffectRepositoryError> {
-        let connection = self.connection().map_err(effect_failure)?;
-        let assistant_ids = {
-            let mut statement = connection
-                .prepare(
-                    "SELECT assistant_message_id FROM companion_turn_effects
-                     WHERE conversation_id=?1 ORDER BY created_at, id",
-                )
-                .map_err(effect_failure)?;
-            statement
-                .query_map(params![conversation_id.to_string()], |row| {
-                    row.get::<_, String>(0)
-                })
-                .map_err(effect_failure)?
-                .collect::<Result<Vec<_>, _>>()
-                .map_err(effect_failure)?
-        };
-        assistant_ids
-            .into_iter()
-            .map(|assistant_message_id| {
-                let assistant_message_id =
-                    MessageId::from_str(&assistant_message_id).map_err(effect_corrupt)?;
-                load_effect(&connection, conversation_id, assistant_message_id)?.ok_or_else(|| {
-                    CompanionTurnEffectRepositoryError::Corrupt {
-                        reason: "a listed effect row has no stored effect".to_owned(),
-                    }
-                })
-            })
-            .collect()
-    }
-
-    fn list_processing_for_conversation(
-        &self,
-        conversation_id: ConversationId,
-        limit: u16,
-    ) -> Result<Vec<CompanionTurnEffect>, CompanionTurnEffectRepositoryError> {
-        if limit == 0 || limit > 512 {
-            return Err(CompanionTurnEffectRepositoryError::Invalid {
-                reason: "the processing effect limit is zero or above 512".to_owned(),
-            });
-        }
-        let connection = self.connection().map_err(effect_failure)?;
-        let assistant_ids = {
-            let mut statement = connection
-                .prepare(
-                    "SELECT assistant_message_id FROM companion_turn_effects
-                     WHERE conversation_id = ?1
-                       AND status = 'processing'
-                       AND NOT EXISTS (
-                           SELECT 1 FROM companion_turn_effect_invalidations invalidation
-                           WHERE invalidation.effect_id = companion_turn_effects.id
-                       )
-                     ORDER BY created_at, id
-                     LIMIT ?2",
-                )
-                .map_err(effect_failure)?;
-            statement
-                .query_map(
-                    params![conversation_id.to_string(), i64::from(limit)],
-                    |row| row.get::<_, String>(0),
-                )
-                .map_err(effect_failure)?
-                .collect::<Result<Vec<_>, _>>()
-                .map_err(effect_failure)?
-        };
-        assistant_ids
-            .into_iter()
-            .map(|assistant_message_id| {
-                let assistant_message_id =
-                    MessageId::from_str(&assistant_message_id).map_err(effect_corrupt)?;
-                load_effect(&connection, conversation_id, assistant_message_id)?.ok_or_else(|| {
-                    CompanionTurnEffectRepositoryError::Corrupt {
-                        reason: "a listed effect row has no stored effect".to_owned(),
-                    }
-                })
-            })
-            .collect()
-    }
-
-    fn settle(
-        &self,
-        effect_id: CompanionEffectId,
-        outcome: CompanionTurnEffectOutcome,
-        now: TimestampMillis,
-    ) -> Result<CompanionTurnEffect, CompanionTurnEffectRepositoryError> {
-        self.settle_memory_effect(None, effect_id, outcome, now)
-    }
-
-    fn settle_for_memory_attempt(
-        &self,
-        attempt_id: lettuce_types::DynamicMemoryAttemptId,
-        effect_id: CompanionEffectId,
-        outcome: CompanionTurnEffectOutcome,
-        now: TimestampMillis,
-    ) -> Result<CompanionTurnEffect, CompanionTurnEffectRepositoryError> {
-        self.settle_memory_effect(Some(attempt_id), effect_id, outcome, now)
-    }
-}
-
-impl Database {
-    fn settle_memory_effect(
-        &self,
-        attempt_id: Option<lettuce_types::DynamicMemoryAttemptId>,
-        effect_id: CompanionEffectId,
-        outcome: CompanionTurnEffectOutcome,
-        now: TimestampMillis,
-    ) -> Result<CompanionTurnEffect, CompanionTurnEffectRepositoryError> {
-        outcome.validate()?;
-        let mut connection = self.connection().map_err(effect_failure)?;
-        let tx = connection
-            .transaction_with_behavior(TransactionBehavior::Immediate)
-            .map_err(effect_failure)?;
-        if let Some(attempt_id) = attempt_id {
-            let attempt =
-                crate::memory::dynamic_memory_run_adapter::load_attempt_in(&tx, attempt_id)
-                    .map_err(|_| CompanionTurnEffectRepositoryError::Conflict)?;
-            crate::job_adapter::ensure_job_attempt_in(
-                &tx,
-                attempt.job_id,
-                attempt.job_attempt,
-                now,
-                false,
-            )
-            .map_err(|_| CompanionTurnEffectRepositoryError::Conflict)?;
-        }
-        let (conversation_id, user_message_id, assistant_message_id, created_at, current_status) =
-            tx.query_row(
-                "SELECT conversation_id, user_message_id, assistant_message_id, created_at, status
-                 FROM companion_turn_effects
-                 WHERE id = ?1",
-                [effect_id.to_string()],
-                |row| {
-                    Ok((
-                        row.get::<_, String>(0)?,
-                        row.get::<_, Option<String>>(1)?,
-                        row.get::<_, String>(2)?,
-                        row.get::<_, i64>(3)?,
-                        row.get::<_, String>(4)?,
-                    ))
-                },
-            )
-            .optional()
-            .map_err(effect_failure)?
-            .ok_or(CompanionTurnEffectRepositoryError::NotFound)?;
-        if tx
-            .query_row(
-                "SELECT EXISTS(SELECT 1 FROM companion_turn_effect_invalidations WHERE effect_id=?1)",
-                [effect_id.to_string()],
-                |row| row.get::<_, bool>(0),
-            )
-            .map_err(effect_failure)?
-        {
-            return Err(CompanionTurnEffectRepositoryError::Conflict);
-        }
-        if current_status != "processing" {
-            let conversation_id =
-                ConversationId::from_str(&conversation_id).map_err(effect_corrupt)?;
-            let assistant_message_id =
-                MessageId::from_str(&assistant_message_id).map_err(effect_corrupt)?;
-            let existing =
-                load_effect(&tx, conversation_id, assistant_message_id)?.ok_or_else(|| {
-                    CompanionTurnEffectRepositoryError::Corrupt {
-                        reason: "a settled effect row has no stored effect".to_owned(),
-                    }
-                })?;
-            let exact = match (&existing.status, &outcome) {
-                (
-                    CompanionTurnEffectStatus::Ready,
-                    CompanionTurnEffectOutcome::Ready {
-                        summary,
-                        memory_changes,
-                        source_window,
-                    },
-                ) => {
-                    existing.summary == *summary
-                        && existing.memory_changes == *memory_changes
-                        && existing.source_window.as_ref() == Some(source_window)
-                }
-                (
-                    CompanionTurnEffectStatus::Failed,
-                    CompanionTurnEffectOutcome::Failed { summary },
-                ) => existing.summary.as_ref() == Some(summary),
-                _ => false,
-            };
-            if !exact {
-                return Err(CompanionTurnEffectRepositoryError::Conflict);
-            }
-            tx.commit().map_err(effect_failure)?;
-            return Ok(existing);
-        }
-        if now < TimestampMillis::new(created_at) {
-            return Err(CompanionTurnEffectRepositoryError::Invalid {
-                reason: "the settlement time is before the effect was created".to_owned(),
-            });
-        }
-        let (status, summary, memory_changes, source_window) = match outcome {
-            CompanionTurnEffectOutcome::Ready {
-                summary,
-                memory_changes,
-                source_window,
-            } => ("ready", summary, Some(memory_changes), Some(source_window)),
-            CompanionTurnEffectOutcome::Failed { summary } => ("failed", Some(summary), None, None),
-        };
-        if let Some(window) = &source_window {
-            let expected = user_message_id
-                .iter()
-                .cloned()
-                .chain(std::iter::once(assistant_message_id.clone()))
-                .collect::<std::collections::BTreeSet<_>>();
-            let actual = window
-                .message_ids
-                .iter()
-                .map(ToString::to_string)
-                .collect::<std::collections::BTreeSet<_>>();
-            if actual.len() != window.message_ids.len()
-                || actual != expected
-                || window.enqueued_at > now
-            {
-                return Err(CompanionTurnEffectRepositoryError::Invalid {
-                    reason: "the source window differs from the stored messages or was enqueued after the settlement"
-                        .to_owned(),
-                });
-            }
-        }
-        let enqueued_at = source_window.as_ref().map(|value| value.enqueued_at.get());
-        if let Some(changes) = memory_changes {
-            for (kind, values) in [
-                ("added", changes.added),
-                ("updated", changes.updated),
-                ("superseded", changes.superseded),
-            ] {
-                for (ordinal, memory_id) in values.into_iter().enumerate() {
-                    tx.execute(
-                        "INSERT INTO companion_turn_effect_memory_changes
-                           (effect_id, change_kind, ordinal, memory_id) VALUES (?1, ?2, ?3, ?4)",
-                        params![
-                            effect_id.to_string(),
-                            kind,
-                            i64::try_from(ordinal).map_err(effect_corrupt)?,
-                            memory_id.to_string()
-                        ],
-                    )
-                    .map_err(effect_failure)?;
-                }
-            }
-        }
-        if let Some(window) = source_window {
-            for (ordinal, message_id) in window.message_ids.into_iter().enumerate() {
-                tx.execute(
-                    "INSERT INTO companion_turn_effect_source_messages
-                       (effect_id, ordinal, message_id) VALUES (?1, ?2, ?3)",
-                    params![
-                        effect_id.to_string(),
-                        i64::try_from(ordinal).map_err(effect_corrupt)?,
-                        message_id.to_string()
-                    ],
-                )
-                .map_err(effect_failure)?;
-            }
-        }
-        tx.execute(
-            "UPDATE companion_turn_effects
-             SET status = ?2, summary = ?3, enqueued_at = ?4, updated_at = ?5
-             WHERE id = ?1 AND status = 'processing'",
-            params![
-                effect_id.to_string(),
-                status,
-                summary,
-                enqueued_at,
-                now.get()
-            ],
-        )
-        .map_err(effect_failure)?;
-        let conversation_id = ConversationId::from_str(&conversation_id).map_err(effect_corrupt)?;
-        let assistant_message_id =
-            MessageId::from_str(&assistant_message_id).map_err(effect_corrupt)?;
-        let effect = load_effect(&tx, conversation_id, assistant_message_id)?.ok_or_else(|| {
-            CompanionTurnEffectRepositoryError::Corrupt {
-                reason: "the stored effect could not be read back".to_owned(),
-            }
-        })?;
-        tx.commit().map_err(effect_failure)?;
-        Ok(effect)
-    }
 }
 
 #[cfg(test)]
 mod tests {
     use lettuce_companions::{
-        CompanionStateOwner, CompanionStateReplacement, CompanionStateRepository,
+        CompanionStateOwner, CompanionStateRepository,
         CompanionStateRepositoryError, EmotionVector, RegulationStyle, RelationshipDefaults,
         initial_runtime_state,
     };
     use lettuce_types::{
-        CharacterId, ConversationBranchId, ConversationId, OperationRecordId, PersonaId, Revision,
-        TimestampMillis,
+        CharacterId, ConversationBranchId, ConversationId, PersonaId, TimestampMillis,
     };
     use rusqlite::{TransactionBehavior, params};
 
     use crate::Database;
 
+    /// Inserts a real, loadable companion character under the given id. `get_in`
+    /// recomputes the soul baseline via `load_character_details` when a conversation
+    /// has no effect row yet, so the character must decode — a stub storage no
+    /// longer suffices.
     fn insert_character(database: &Database, character_id: CharacterId) {
-        let connection = database.connection().expect("database lock");
-        connection
-            .execute(
-                "INSERT INTO characters (
-                   id, status, name, normalized_name, profile_json, provenance_json,
-                   defaults_json, interaction_mode, memory_policy, voice_autoplay,
-                   presentation_json, revision, created_at, updated_at
-                 ) VALUES (?1, 'active', 'Companion', 'companion', '{}', '{}', '{}',
-                           'companion', 'dynamic', 0, '{}', 1, 1, 1)",
-                [character_id.to_string()],
-            )
-            .expect("insert character");
+        use lettuce_characters::{
+            Character, CharacterDefaults, CharacterMedia, CharacterPresentationV1, CharacterProfile,
+            CharacterProvenance, CharacterRepository, CreateCharacterPlan, InteractionMode,
+            MemoryPolicy,
+        };
+        let profile = CharacterProfile {
+            name: "Companion".into(),
+            nickname: None,
+            description: None,
+            definition: None,
+            design_description: None,
+            scenario: None,
+        };
+        let defaults = CharacterDefaults {
+            interaction_mode: InteractionMode::Companion,
+            memory_policy: MemoryPolicy::Dynamic,
+            model_profile_id: None,
+            default_scene_id: None,
+            default_starter_id: None,
+            direct_prompt_id: None,
+            group_roleplay_prompt_id: None,
+            voice: None,
+            voice_autoplay: false,
+            companion_soul: Some(lettuce_companions::CompanionSoulConfig::default()),
+            time_awareness: false,
+        };
+        let character = Character::new(
+            character_id,
+            profile,
+            CharacterProvenance::default(),
+            defaults,
+            CharacterPresentationV1::default(),
+            None,
+            CharacterMedia::default(),
+            TimestampMillis::new(1),
+        )
+        .expect("valid character");
+        CharacterRepository::create(
+            database,
+            CreateCharacterPlan {
+                character,
+                scenes: Vec::new(),
+                variants: Vec::new(),
+                starters: Vec::new(),
+            },
+        )
+        .expect("create character");
     }
 
     fn insert_conversation(
@@ -3021,30 +1603,51 @@ mod tests {
         initial_runtime_state(&baseline, &RegulationStyle::default(), &relationship)
     }
 
+    /// Writes the per-conversation emotion vector/signal cache the pre-upgrade
+    /// code kept alongside the session row, so a backfill test can stand in for
+    /// an upgrading install whose authoritative tail the reconcile reads back.
+    fn seed_legacy_session_cache(
+        database: &Database,
+        conversation_id: ConversationId,
+        state: &lettuce_companions::CompanionRuntimeState,
+    ) {
+        let mut connection = database.connection().expect("connection");
+        let tx = connection
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .expect("cache tx");
+        super::replace_vectors(&tx, conversation_id, &state.emotional_state).expect("seed vectors");
+        super::replace_signals(
+            &tx,
+            conversation_id,
+            &state.emotional_state,
+            &state.active_signals,
+        )
+        .expect("seed signals");
+        tx.commit().expect("commit cache");
+    }
+
+    /// Every chat is its own world: a new one starts from its companion's baseline, whatever another chat holds.
     #[test]
-    fn relationship_carries_across_sessions_per_persona_while_emotion_stays_local() {
+    fn a_new_chat_starts_from_the_baseline_of_its_companion() {
         let database = Database::open_in_memory().expect("open database");
         let character_id = CharacterId::new();
-        let persona_a = PersonaId::new();
-        let persona_b = PersonaId::new();
+        let persona = PersonaId::new();
         let first_id = ConversationId::new();
         let second_id = ConversationId::new();
-        let other_id = ConversationId::new();
         insert_character(&database, character_id);
-        for id in [first_id, second_id, other_id] {
+        for id in [first_id, second_id] {
             insert_conversation(&database, id, character_id);
         }
-
         let first = database
             .create(
-                owner(first_id, character_id, Some(persona_a)),
+                owner(first_id, character_id, Some(persona)),
                 initial(0.2, 0.8),
                 TimestampMillis::new(10),
             )
             .expect("create first state");
         assert_eq!(
             database.create(
-                owner(first_id, character_id, Some(persona_a)),
+                owner(first_id, character_id, Some(persona)),
                 initial(0.2, 0.8),
                 TimestampMillis::new(10),
             ),
@@ -3052,7 +1655,7 @@ mod tests {
         );
         assert_eq!(
             database.create(
-                owner(first_id, character_id, Some(persona_a)),
+                owner(first_id, character_id, Some(persona)),
                 initial(0.3, 0.8),
                 TimestampMillis::new(10),
             ),
@@ -3060,576 +1663,1296 @@ mod tests {
         );
         let second = database
             .create(
-                owner(second_id, character_id, Some(persona_a)),
+                owner(second_id, character_id, Some(persona)),
                 initial(0.9, 0.1),
                 TimestampMillis::new(20),
             )
             .expect("create second state");
-        let other = database
-            .create(
-                owner(other_id, character_id, Some(persona_b)),
-                initial(0.7, -0.3),
-                TimestampMillis::new(30),
-            )
-            .expect("create other state");
-
-        assert_eq!(first.state.emotional_state.felt.calm, 0.2);
-        assert_eq!(second.state.emotional_state.felt.calm, 0.9);
-        assert_eq!(second.state.relationship_state.trust, 0.8);
-        assert_eq!(other.state.relationship_state.trust, -0.3);
+        let baseline = {
+            let mut connection = database.connection().expect("connection");
+            let tx = connection.transaction().expect("tx");
+            super::soul_baseline_runtime_state_in(&tx, character_id).expect("baseline")
+        };
+        assert_eq!(first.state, baseline);
+        assert_eq!(second.state, baseline);
+        let shared: i64 = database
+            .connection()
+            .expect("connection")
+            .query_row("SELECT count(*) FROM companion_relationship_states", [], |row| row.get(0))
+            .expect("count");
+        assert_eq!(shared, 0);
     }
 
-    /// The relationship is stored under the conversation's current persona;
-    /// a persona without one keeps the conversation's relationship.
+    /// Migration 0065 hands a chat the shared relationship, Soul and pool memory it had, once.
     #[test]
-    fn a_persona_switched_mid_chat_reads_and_writes_its_own_relationship() {
+    fn migration_0065_gives_each_chat_the_shared_state_it_had() {
+        use lettuce_companions::SoulOwner;
+        use lettuce_types::{MemorySpaceId, MessageId, MessageRevisionId};
+
+        let database = Database::open_in_memory().expect("open database");
+        let character_id = CharacterId::new();
+        let chat = ConversationId::new();
+        let empty = ConversationId::new();
+        insert_character(&database, character_id);
+        for id in [chat, empty] {
+            insert_conversation(&database, id, character_id);
+            database
+                .create(owner(id, character_id, None), initial(0.2, 0.1), TimestampMillis::new(10))
+                .expect("create state");
+        }
+        let branch_id = active_branch(&database, chat);
+        insert_anchor_message(
+            &database,
+            chat,
+            &branch_id,
+            MessageId::new(),
+            MessageRevisionId::new(),
+            1,
+            None,
+            "system",
+            None,
+        );
+        let own = MemorySpaceId::new();
+        let pool = MemorySpaceId::new();
+        let mut connection = database.connection().expect("connection");
+        let tx = connection
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .expect("tx");
+        // The schema as it was before migration 0066, with the shared state of an older install.
+        tx.execute_batch(
+            "ALTER TABLE companion_session_states ADD COLUMN private_relationship INTEGER NOT NULL DEFAULT 0;
+             CREATE TABLE companion_conversation_relationship_states (
+                 conversation_id TEXT, persona_key TEXT, closeness REAL, trust REAL, affection REAL,
+                 tension REAL, stability REAL, interaction_count INTEGER, last_interaction_at INTEGER);",
+        )
+        .expect("older schema");
+        tx.execute(
+            "INSERT INTO companion_relationship_states (character_id, persona_key, persona_id, closeness, trust, affection, tension, stability, interaction_count, last_interaction_at, revision, created_at, updated_at)
+             VALUES (?1, '__default__', NULL, 0.3, 0.7, 0.2, 0.1, 0.5, 4, 5, 1, 1, 5)",
+            [character_id.to_string()],
+        )
+        .expect("shared relationship");
+        tx.execute(
+            "INSERT INTO companion_soul_facts (character_id, scope, id, ordinal, category, value, kind, policy, slot, confidence, evidence_count, weight, valid_from, locked, created_at)
+             VALUES (?1, '', 'grown', 99, 'traits', 'Learned to juggle', 'add', 'current', 'juggling', 0.5, 1, 0.5, 1, 0, 1)",
+            [character_id.to_string()],
+        )
+        .expect("grown fact");
+        // A Soul of its own left from an earlier unshared period, not the one the chat was using.
+        tx.execute(
+            "INSERT INTO companion_soul_states (character_id, scope, revision, created_at, updated_at) VALUES (?1, ?2, 1, 1, 1)",
+            params![character_id.to_string(), empty.to_string()],
+        )
+        .expect("stale soul");
+        tx.execute(
+            "INSERT INTO companion_soul_facts (character_id, scope, id, ordinal, category, value, kind, policy, slot, confidence, evidence_count, weight, valid_from, locked, created_at)
+             VALUES (?1, ?2, 'stale', 98, 'traits', 'Used to whistle', 'add', 'current', 'whistling', 0.5, 1, 0.5, 1, 0, 1)",
+            params![character_id.to_string(), empty.to_string()],
+        )
+        .expect("stale fact");
+        for space in [own, pool] {
+            tx.execute("INSERT INTO memory_spaces (id, revision) VALUES (?1, 1)", [space.to_string()])
+                .expect("space");
+        }
+        tx.execute(
+            "INSERT INTO conversation_memory_spaces (conversation_id, branch_id, space_id, pooled) VALUES (?1, ?2, ?3, 0)",
+            params![chat.to_string(), branch_id, own.to_string()],
+        )
+        .expect("own binding");
+        tx.execute(
+            "INSERT INTO companion_memory_pools (character_id, space_id) VALUES (?1, ?2)",
+            params![character_id.to_string(), pool.to_string()],
+        )
+        .expect("pool");
+        tx.execute(
+            "INSERT INTO conversation_memory_spaces (conversation_id, branch_id, space_id, pooled) VALUES (?1, ?2, ?3, 1)",
+            params![chat.to_string(), branch_id, pool.to_string()],
+        )
+        .expect("pool binding");
+        tx.execute(
+            "INSERT INTO memory_items (space_id, id, short_id, ordinal, origin, text, supersedes_json, is_cold, is_pinned, importance, persistence_importance, prompt_importance, volatility, access_count, created_at, last_accessed_at)
+             VALUES (?1, ?2, 7, 0, 'model', 'Likes green tea', '[]', 0, 0, 5000, 5000, 5000, 0, 0, 1, 1)",
+            params![pool.to_string(), lettuce_types::MemoryId::new().to_string()],
+        )
+        .expect("pool item");
+
+        crate::companion_chat_state_migration::run(&tx).expect("migration");
+        crate::companion_chat_state_migration::run(&tx).expect("a second run changes nothing");
+
+        let logged = super::get_in(&tx, owner(chat, character_id, None))
+            .expect("read chat")
+            .expect("state");
+        assert_eq!(logged.state.relationship_state.trust, 0.7);
+        assert_eq!(logged.state.relationship_state.interaction_count, 4);
+        let baseline = super::soul_baseline_runtime_state_in(&tx, character_id).expect("baseline");
+        let untouched = super::get_in(&tx, owner(empty, character_id, None))
+            .expect("read empty chat")
+            .expect("state");
+        assert_eq!(untouched.state, baseline);
+        let rows: i64 = tx
+            .query_row("SELECT count(*) FROM companion_message_effects", [], |row| row.get(0))
+            .expect("rows");
+        assert_eq!(rows, 1);
+        for id in [chat, empty] {
+            let soul = crate::companion::soul_adapter::get_in(
+                &tx,
+                SoulOwner::Conversation {
+                    character_id,
+                    conversation_id: id,
+                },
+            )
+            .expect("read soul")
+            .expect("chat soul");
+            assert!(soul.facts.iter().any(|fact| fact.value == "Learned to juggle"));
+            assert!(soul.facts.iter().all(|fact| fact.value != "Used to whistle"));
+        }
+        // Two devices that migrate the same chat must arrive at the same memory id.
+        let (pool_item, copy): (String, String) = tx
+            .query_row(
+                "SELECT (SELECT id FROM memory_items WHERE space_id = ?1),
+                        (SELECT id FROM memory_items WHERE space_id = ?2)",
+                params![pool.to_string(), own.to_string()],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .expect("ids");
+        let name = format!("lettuce/chat-owned-memory/{chat}/{branch_id}/{pool_item}");
+        assert_eq!(
+            copy,
+            uuid::Uuid::new_v5(&uuid::Uuid::NAMESPACE_OID, name.as_bytes()).to_string()
+        );
+        let copied: Vec<(String, i64)> = tx
+            .prepare("SELECT text, short_id FROM memory_items WHERE space_id = ?1")
+            .expect("statement")
+            .query_map([own.to_string()], |row| Ok((row.get(0)?, row.get(1)?)))
+            .expect("items")
+            .collect::<Result<_, _>>()
+            .expect("rows");
+        assert_eq!(copied, vec![("Likes green tea".to_owned(), 7)]);
+        let pooled: i64 = tx
+            .query_row("SELECT count(*) FROM memory_items WHERE space_id = ?1", [pool.to_string()], |row| row.get(0))
+            .expect("pool items");
+        assert_eq!(pooled, 1);
+    }
+
+    /// Migration 0065 pins the shared relationship on every branch of a chat, on its newest visible message.
+    #[test]
+    fn migration_0065_pins_the_relationship_on_every_branch() {
+        use lettuce_types::{MessageId, MessageRevisionId};
+
+        let database = Database::open_in_memory().expect("open database");
+        let character_id = CharacterId::new();
+        let chat = ConversationId::new();
+        insert_character(&database, character_id);
+        insert_conversation(&database, chat, character_id);
+        database
+            .create(owner(chat, character_id, None), initial(0.2, 0.1), TimestampMillis::new(10))
+            .expect("create state");
+        let active = active_branch(&database, chat);
+        let forked = ConversationBranchId::new().to_string();
+        let rewound = ConversationBranchId::new().to_string();
+        let [root, active_tail, forked_tail, rewound_visible, rewound_deleted] =
+            [(); 5].map(|()| MessageId::new());
+        let message = |branch: &str, id: MessageId, ordinal: i64, parent: Option<MessageId>| {
+            insert_anchor_message(
+                &database,
+                chat,
+                branch,
+                id,
+                MessageRevisionId::new(),
+                ordinal,
+                parent,
+                "system",
+                None,
+            );
+        };
+        message(&active, root, 1, None);
+        message(&active, active_tail, 2, Some(root));
+        for branch in [&forked, &rewound] {
+            database
+                .connection()
+                .expect("connection")
+                .execute(
+                    "INSERT INTO conversation_branches (
+                       conversation_id, id, parent_branch_id, fork_message_id, status, revision,
+                       created_at, updated_at
+                     ) VALUES (?1, ?2, ?3, ?4, 'active', 1, 1, 1)",
+                    params![chat.to_string(), branch, active, root.to_string()],
+                )
+                .expect("forked branch");
+        }
+        message(&forked, forked_tail, 3, Some(root));
+        message(&rewound, rewound_visible, 4, Some(root));
+        message(&rewound, rewound_deleted, 5, Some(rewound_visible));
+        let mut connection = database.connection().expect("connection");
+        let tx = connection
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .expect("tx");
+        tx.execute(
+            "UPDATE conversation_messages SET visibility = 'tombstoned' WHERE id = ?1",
+            [rewound_deleted.to_string()],
+        )
+        .expect("tombstone the newest message");
+        tx.execute_batch(
+            "ALTER TABLE companion_session_states ADD COLUMN private_relationship INTEGER NOT NULL DEFAULT 0;
+             CREATE TABLE companion_conversation_relationship_states (
+                 conversation_id TEXT, persona_key TEXT, closeness REAL, trust REAL, affection REAL,
+                 tension REAL, stability REAL, interaction_count INTEGER, last_interaction_at INTEGER);",
+        )
+        .expect("older schema");
+        tx.execute(
+            "INSERT INTO companion_relationship_states (character_id, persona_key, persona_id, closeness, trust, affection, tension, stability, interaction_count, last_interaction_at, revision, created_at, updated_at)
+             VALUES (?1, '__default__', NULL, 0.3, 0.7, 0.2, 0.1, 0.5, 4, 5, 1, 1, 5)",
+            [character_id.to_string()],
+        )
+        .expect("shared relationship");
+
+        crate::companion_chat_state_migration::run(&tx).expect("migration");
+
+        let mut pinned: Vec<(String, f64)> = tx
+            .prepare(
+                "SELECT message_id, json_extract(calculated_state_json, '$.relationship_state.trust')
+                   FROM companion_message_effects WHERE conversation_id = ?1",
+            )
+            .expect("statement")
+            .query_map([chat.to_string()], |row| Ok((row.get(0)?, row.get(1)?)))
+            .expect("rows")
+            .collect::<Result<_, _>>()
+            .expect("log rows");
+        pinned.sort_by(|left, right| left.0.cmp(&right.0));
+        let mut expected = [active_tail, forked_tail, rewound_visible]
+            .map(|id| (id.to_string(), 0.7))
+            .to_vec();
+        expected.sort_by(|left, right| left.0.cmp(&right.0));
+        assert_eq!(pinned, expected);
+    }
+
+    /// A persona switched mid-chat starts from the baseline; switching back returns to the rows it left.
+    #[test]
+    fn a_persona_switched_mid_chat_ignores_the_other_personas_log_rows() {
+        use lettuce_companions::{
+            CompanionEmotionDelta, CompanionSignalChanges, CompanionTurnEffectSeed, EffectActor,
+            RelationshipDelta,
+        };
+        use lettuce_types::{MessageId, MessageRevisionId};
+
         let database = Database::open_in_memory().expect("open database");
         let character_id = CharacterId::new();
         let persona_a = PersonaId::new();
         let persona_b = PersonaId::new();
-        let persona_c = PersonaId::new();
         let chat = ConversationId::new();
-        let other = ConversationId::new();
         insert_character(&database, character_id);
         insert_conversation(&database, chat, character_id);
-        insert_conversation(&database, other, character_id);
+        let as_a = owner(chat, character_id, Some(persona_a));
+        let as_b = owner(chat, character_id, Some(persona_b));
+        let start = initial(0.2, 0.1);
         database
-            .create(
-                owner(chat, character_id, Some(persona_a)),
-                initial(0.2, 0.1),
-                TimestampMillis::new(10),
-            )
+            .create(as_a, start.clone(), TimestampMillis::new(10))
             .expect("create chat state");
-        database
-            .create(
-                owner(other, character_id, Some(persona_b)),
-                initial(0.5, 0.9),
-                TimestampMillis::new(10),
-            )
-            .expect("create persona B bond");
-        let as_b = database
-            .get(owner(chat, character_id, Some(persona_b)))
-            .expect("read as B")
-            .expect("state");
-        assert_eq!(as_b.state.relationship_state.trust, 0.9);
-        assert_eq!(as_b.state.emotional_state.felt.calm, 0.2);
+        let branch_id = active_branch(&database, chat);
+        let message_id = MessageId::new();
+        insert_anchor_message(
+            &database,
+            chat,
+            &branch_id,
+            message_id,
+            MessageRevisionId::new(),
+            1,
+            None,
+            "system",
+            None,
+        );
+        let mut after = start.clone();
+        after.relationship_state.trust = 0.6;
+        after.emotional_state.felt.warmth = 0.9;
+        let seed = CompanionTurnEffectSeed {
+            relationship_delta: RelationshipDelta {
+                closeness: 0.0,
+                trust: 0.5,
+                affection: 0.0,
+                tension: 0.0,
+                stability: 0.0,
+            },
+            emotion_delta: CompanionEmotionDelta::default(),
+            signal_changes: CompanionSignalChanges::default(),
+            actor: EffectActor::Companion,
+            pre_state: Some(start.clone()),
+            post_state: Some(after.clone()),
+        };
+        let baseline = {
+            let mut connection = database.connection().expect("connection");
+            let tx = connection
+                .transaction_with_behavior(TransactionBehavior::Immediate)
+                .expect("tx");
+            super::write_message_effect_in(&tx, as_a, message_id, &seed, TimestampMillis::new(20))
+                .expect("row under persona A");
+            let baseline =
+                super::soul_baseline_runtime_state_in(&tx, character_id).expect("baseline");
+            tx.commit().expect("commit");
+            baseline
+        };
 
-        let as_c = database
-            .get(owner(chat, character_id, Some(persona_c)))
-            .expect("read as C")
-            .expect("state");
-        assert_eq!(as_c.state.relationship_state.trust, 0.1);
-        let mut next = as_c.state.clone();
-        next.relationship_state.trust = 0.4;
-        database
-            .replace(
-                owner(chat, character_id, Some(persona_c)),
-                OperationRecordId::new(),
-                CompanionStateReplacement {
-                    expected_session_revision: as_c.session_revision,
-                    expected_relationship_revision: as_c.relationship_revision,
-                    state: next,
-                    applied_at: TimestampMillis::new(20),
-                },
-            )
-            .expect("write as C");
-        assert_eq!(
-            database
-                .get(owner(chat, character_id, Some(persona_c)))
-                .expect("reread as C")
-                .expect("state")
-                .state
-                .relationship_state
-                .trust,
-            0.4
-        );
-        assert_eq!(
-            database
-                .get(owner(chat, character_id, Some(persona_a)))
-                .expect("read as A")
-                .expect("state")
-                .state
-                .relationship_state
-                .trust,
-            0.1
-        );
+        let read_b = database.get(as_b).expect("read as B").expect("state").state;
+        assert_eq!(read_b.emotional_state.felt, baseline.emotional_state.felt);
+        assert_ne!(read_b.relationship_state.trust, 0.6);
+        let read_a = database.get(as_a).expect("read as A").expect("state").state;
+        assert_eq!(read_a.emotional_state.felt.warmth, 0.9);
+        assert_eq!(read_a.relationship_state.trust, 0.6);
     }
 
+    /// Sync carries a message's log rows with the message: they load per message, replace in place and mark the chat changed.
     #[test]
-    fn atomic_replace_is_retryable_and_visible_to_same_persona_sessions() {
+    fn sync_carries_the_log_rows_of_a_message_with_the_message() {
+        use crate::sync::companion_sync_adapter::{load_message_effects, replace_message_effects};
+        use lettuce_companions::{CompanionTurnEffectSeed, EffectActor};
+        use lettuce_types::{MessageId, MessageRevisionId};
+
         let database = Database::open_in_memory().expect("open database");
         let character_id = CharacterId::new();
-        let persona_id = PersonaId::new();
-        let first_id = ConversationId::new();
-        let second_id = ConversationId::new();
+        let chat = ConversationId::new();
         insert_character(&database, character_id);
-        insert_conversation(&database, first_id, character_id);
-        insert_conversation(&database, second_id, character_id);
-        let first_owner = owner(first_id, character_id, Some(persona_id));
-        let second_owner = owner(second_id, character_id, Some(persona_id));
-        let first = database
-            .create(first_owner, initial(0.2, 0.1), TimestampMillis::new(10))
-            .expect("create first");
+        insert_conversation(&database, chat, character_id);
+        let owner = owner(chat, character_id, None);
+        let start = initial(0.2, 0.1);
         database
-            .create(second_owner, initial(0.9, 0.9), TimestampMillis::new(20))
-            .expect("create second");
-
-        let mut next = first.state.clone();
-        next.emotional_state.felt.calm = 0.4;
-        next.relationship_state.trust = 0.7;
-        next.updated_at = TimestampMillis::new(40);
-        next.emotional_state.updated_at = TimestampMillis::new(40);
-        next.relationship_state.last_interaction_at = TimestampMillis::new(40);
-        let replacement = CompanionStateReplacement {
-            expected_session_revision: first.session_revision,
-            expected_relationship_revision: first.relationship_revision,
-            state: next,
-            applied_at: TimestampMillis::new(40),
-        };
-        let operation_id = OperationRecordId::new();
-        let receipt = database
-            .replace(first_owner, operation_id, replacement.clone())
-            .expect("replace state");
-        assert_eq!(
-            database.replace(first_owner, operation_id, replacement.clone()),
-            Ok(receipt)
+            .create(owner, start.clone(), TimestampMillis::new(10))
+            .expect("create chat state");
+        let branch_id = active_branch(&database, chat);
+        let message_id = MessageId::new();
+        insert_anchor_message(
+            &database,
+            chat,
+            &branch_id,
+            message_id,
+            MessageRevisionId::new(),
+            1,
+            None,
+            "system",
+            None,
         );
+        let mut after = start.clone();
+        after.relationship_state.trust = 0.6;
+        let seed = CompanionTurnEffectSeed {
+            actor: EffectActor::Companion,
+            pre_state: Some(start.clone()),
+            post_state: Some(after.clone()),
+            ..CompanionTurnEffectSeed::default()
+        };
+        let mut connection = database.connection().expect("connection");
+        let tx = connection
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .expect("tx");
+        let marks = |tx: &rusqlite::Transaction<'_>| -> i64 {
+            tx.query_row(
+                "SELECT changed FROM sync_conversation_marks WHERE conversation_id = ?1",
+                [chat.to_string()],
+                |row| row.get(0),
+            )
+            .expect("mark")
+        };
+        let before = marks(&tx);
+        super::write_message_effect_in(&tx, owner, message_id, &seed, TimestampMillis::new(20))
+            .expect("log row");
+        assert!(marks(&tx) > before, "a log change marks the chat for the next sync scan");
 
-        let first_after = database
-            .get(first_owner)
-            .expect("load first")
-            .expect("first state");
-        let second_after = database
-            .get(second_owner)
-            .expect("load second")
-            .expect("second state");
-        assert_eq!(first_after.state.emotional_state.felt.calm, 0.4);
-        assert_eq!(second_after.state.emotional_state.felt.calm, 0.9);
-        assert_eq!(second_after.state.relationship_state.trust, 0.7);
+        let sent = load_message_effects(&tx, chat, message_id).expect("load");
+        assert_eq!(sent.len(), 1);
+        assert_eq!(sent[0].calculated_state.relationship_state.trust, 0.6);
 
-        let mut changed = replacement;
-        changed.state.relationship_state.trust = 0.6;
+        replace_message_effects(&tx, chat, message_id, &[]).expect("an empty set clears the rows");
+        assert!(load_message_effects(&tx, chat, message_id).expect("load").is_empty());
+        replace_message_effects(&tx, chat, message_id, &sent).expect("apply");
+        replace_message_effects(&tx, chat, message_id, &sent).expect("applying twice is harmless");
+        assert_eq!(load_message_effects(&tx, chat, message_id).expect("load"), sent);
         assert_eq!(
-            database.replace(first_owner, operation_id, changed),
-            Err(CompanionStateRepositoryError::OperationMismatch)
+            super::get_in(&tx, owner).expect("read").expect("state").state.relationship_state.trust,
+            0.6
         );
     }
 
+    /// Minimal message to anchor a log row (or a legacy turn) to. A `system` role
+    /// needs no author; a `user`/`assistant` role must pass an author participant
+    /// of the matching role. Callers pass the ids they generated.
+    #[allow(clippy::too_many_arguments)]
+    fn insert_anchor_message(
+        database: &Database,
+        conversation_id: ConversationId,
+        branch_id: &str,
+        message_id: lettuce_types::MessageId,
+        revision_id: lettuce_types::MessageRevisionId,
+        ordinal: i64,
+        parent: Option<lettuce_types::MessageId>,
+        role: &str,
+        author: Option<String>,
+    ) {
+        let mut connection = database.connection().expect("connection");
+        let tx = connection
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .expect("message transaction");
+        tx.execute(
+            "INSERT INTO conversation_message_revisions
+               (conversation_id, id, message_id, branch_id, sequence, parts_json, authored_at)
+             VALUES (?1, ?2, ?3, ?4, 1, '{\"format_version\":1,\"value\":null}', 1)",
+            params![
+                conversation_id.to_string(),
+                revision_id.to_string(),
+                message_id.to_string(),
+                branch_id
+            ],
+        )
+        .expect("revision");
+        tx.execute(
+            "INSERT INTO conversation_messages
+               (conversation_id, id, branch_id, parent_message_id, author_participant_id, role,
+                timeline_ordinal, logical_time, effective_time, visibility, pinned, scene_edited,
+                active_revision_id, revision, created_at, updated_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?7, ?7, 'visible', 0, 0, ?8, 1, 1, 1)",
+            params![
+                conversation_id.to_string(),
+                message_id.to_string(),
+                branch_id,
+                parent.map(|value| value.to_string()),
+                author,
+                role,
+                ordinal,
+                revision_id.to_string()
+            ],
+        )
+        .expect("message");
+        tx.commit().expect("commit message");
+    }
+
+    /// Creates a valid companion character through the real repository, so the
+    /// backfill's `load_character_details` (which decodes the stored profile and
+    /// defaults) succeeds — unlike the bare-JSON `insert_character`.
+    fn insert_companion_character(database: &Database) -> CharacterId {
+        let id = CharacterId::new();
+        insert_character(database, id);
+        id
+    }
+
+    /// Adds a `user`-role participant so a `user`-role message can be authored.
+    fn insert_user_participant(
+        database: &Database,
+        conversation_id: ConversationId,
+    ) -> lettuce_types::ConversationParticipantId {
+        let participant = lettuce_types::ConversationParticipantId::new();
+        let connection = database.connection().expect("connection");
+        connection
+            .execute(
+                "INSERT INTO conversation_participants
+                   (conversation_id, id, role, ordinal, source_kind, source_id, enabled, muted,
+                    display_name, model_selection_json, revision, created_at, updated_at)
+                 VALUES (?1, ?2, 'user', 1, 'user', NULL, 1, 0, 'User',
+                         '{\"format_version\":1,\"value\":null}', 1, 1, 1)",
+                params![conversation_id.to_string(), participant.to_string()],
+            )
+            .expect("user participant");
+        participant
+    }
+
+    fn active_branch(database: &Database, conversation_id: ConversationId) -> String {
+        let connection = database.connection().expect("connection");
+        connection
+            .query_row(
+                "SELECT active_branch_id FROM conversations WHERE id = ?1",
+                [conversation_id.to_string()],
+                |row| row.get(0),
+            )
+            .expect("branch")
+    }
+
+    /// Seeds one legacy direct-chat turn (the old write path): a user message, its
+    /// turn, the reply message, and a user + companion draft in the legacy tables —
+    /// without touching the new log. Returns `(user_message, assistant_message)`.
+    fn seed_legacy_direct_turn(
+        database: &Database,
+        conversation_id: ConversationId,
+    ) -> (lettuce_types::MessageId, lettuce_types::MessageId) {
+        use lettuce_companions::{
+            CompanionEmotionDelta, CompanionSignalChanges, CompanionTurnEffectSeed, EffectActor,
+            RelationshipDelta,
+        };
+        use lettuce_types::{GenerationTurnId, MessageId, MessageRevisionId};
+
+        let branch_id = active_branch(database, conversation_id);
+        let user_participant = insert_user_participant(database, conversation_id);
+        let user_message = MessageId::new();
+        let assistant_message = MessageId::new();
+        let turn_id = GenerationTurnId::new();
+        insert_anchor_message(
+            database,
+            conversation_id,
+            &branch_id,
+            user_message,
+            MessageRevisionId::new(),
+            1,
+            None,
+            "user",
+            Some(user_participant.to_string()),
+        );
+        // The turn is created before its reply message exists (an insert-contract
+        // trigger forbids a `new_assistant` turn whose target already exists), so
+        // write it first, then materialise the assistant message.
+        {
+            let mut connection = database.connection().expect("connection");
+            let tx = connection
+                .transaction_with_behavior(TransactionBehavior::Immediate)
+                .expect("turn tx");
+            tx.execute(
+                "INSERT INTO conversation_turns
+                   (conversation_id, id, branch_id, operation, input_kind, user_message_id,
+                    idempotency_key, status, target_kind, target_message_id,
+                    target_parent_message_id, swap_roles, revision, created_at, updated_at)
+                 VALUES (?1, ?2, ?3, 'send', 'user_message', ?4, ?5, 'created', 'new_assistant',
+                         ?6, ?4, 0, 1, 1, 1)",
+                params![
+                    conversation_id.to_string(),
+                    turn_id.to_string(),
+                    branch_id,
+                    user_message.to_string(),
+                    format!("turn-{turn_id}"),
+                    assistant_message.to_string()
+                ],
+            )
+            .expect("turn");
+            tx.commit().expect("commit turn");
+        }
+        insert_anchor_message(
+            database,
+            conversation_id,
+            &branch_id,
+            assistant_message,
+            MessageRevisionId::new(),
+            2,
+            Some(user_message),
+            "system",
+            None,
+        );
+
+        let seed = |actor: EffectActor, trust: f64| CompanionTurnEffectSeed {
+            relationship_delta: RelationshipDelta {
+                closeness: 0.0,
+                trust,
+                affection: 0.0,
+                tension: 0.0,
+                stability: 0.0,
+            },
+            emotion_delta: CompanionEmotionDelta::default(),
+            signal_changes: CompanionSignalChanges::default(),
+            actor,
+            pre_state: None,
+            post_state: None,
+        };
+        {
+            let mut connection = database.connection().expect("connection");
+            let tx = connection
+                .transaction_with_behavior(TransactionBehavior::Immediate)
+                .expect("tx");
+            tx.execute(
+                "UPDATE conversation_branches SET head_message_id = ?1
+                 WHERE conversation_id = ?2 AND id = ?3",
+                params![
+                    assistant_message.to_string(),
+                    conversation_id.to_string(),
+                    branch_id
+                ],
+            )
+            .expect("head");
+            // The legacy write path: a user draft and a companion draft, both under
+            // the one turn, each anchored to its own message.
+            super::insert_effect_draft_in(
+                &tx,
+                conversation_id,
+                turn_id,
+                Some(user_message),
+                &seed(EffectActor::User, 0.2),
+                None,
+                TimestampMillis::new(2),
+            )
+            .expect("user draft");
+            super::insert_effect_draft_in(
+                &tx,
+                conversation_id,
+                turn_id,
+                Some(assistant_message),
+                &seed(EffectActor::Companion, 0.3),
+                None,
+                TimestampMillis::new(3),
+            )
+            .expect("companion draft");
+            tx.commit().expect("commit legacy state");
+        }
+        (user_message, assistant_message)
+    }
+
+    /// A swipe or edit replaces the message's row in place; a seed without states writes nothing.
     #[test]
-    fn stale_relationship_revision_rolls_back_session_emotion() {
+    fn writing_a_message_effect_upserts_its_row_and_skips_stateless_seeds() {
+        use lettuce_companions::{
+            CompanionEmotionDelta, CompanionRuntimeState, CompanionSignalChanges,
+            CompanionTurnEffectSeed, EffectActor, RelationshipDelta,
+        };
+        use lettuce_types::{MessageId, MessageRevisionId};
+
         let database = Database::open_in_memory().expect("open database");
         let character_id = CharacterId::new();
         let conversation_id = ConversationId::new();
         insert_character(&database, character_id);
         insert_conversation(&database, conversation_id, character_id);
         let owner = owner(conversation_id, character_id, None);
-        let initial = database
-            .create(owner, initial(0.2, 0.1), TimestampMillis::new(10))
-            .expect("create state");
-        let mut changed = initial.state.clone();
-        changed.emotional_state.felt.calm = 0.8;
-        let replacement = CompanionStateReplacement {
-            expected_session_revision: initial.session_revision,
-            expected_relationship_revision: Revision::new(2),
-            state: changed,
-            applied_at: TimestampMillis::new(20),
+        let branch_id = active_branch(&database, conversation_id);
+        let message_id = MessageId::new();
+        insert_anchor_message(
+            &database,
+            conversation_id,
+            &branch_id,
+            message_id,
+            MessageRevisionId::new(),
+            1,
+            None,
+            "system",
+            None,
+        );
+
+        let pre = initial(0.2, 0.1);
+        let post_one = {
+            let mut state = pre.clone();
+            state.relationship_state.trust = 0.3;
+            state
         };
-        assert_eq!(
-            database.replace(owner, OperationRecordId::new(), replacement),
-            Err(CompanionStateRepositoryError::Conflict)
+        // The companion's reply seeds its own row (actor = Companion).
+        let first_seed = CompanionTurnEffectSeed {
+            relationship_delta: RelationshipDelta {
+                closeness: 0.0,
+                trust: 0.2,
+                affection: 0.0,
+                tension: 0.0,
+                stability: 0.0,
+            },
+            emotion_delta: CompanionEmotionDelta::default(),
+            signal_changes: CompanionSignalChanges {
+                added: vec!["emotion:love".to_owned()],
+                removed: Vec::new(),
+            },
+            actor: EffectActor::Companion,
+            pre_state: Some(pre.clone()),
+            post_state: Some(post_one.clone()),
+        };
+        {
+            let mut connection = database.connection().expect("connection");
+            let tx = connection
+                .transaction_with_behavior(TransactionBehavior::Immediate)
+                .expect("tx");
+            super::write_message_effect_in(&tx, owner, message_id, &first_seed, TimestampMillis::new(10))
+                .expect("write reply row");
+            tx.commit().expect("commit");
+        }
+
+        #[allow(clippy::type_complexity)]
+        let read = |database: &Database| -> (
+            String,
+            String,
+            String,
+            String,
+            i64,
+            i64,
+        ) {
+            let connection = database.connection().expect("connection");
+            connection
+                .query_row(
+                    "SELECT actor, pre_state_json, draft_json, calculated_state_json,
+                            created_at, updated_at
+                     FROM companion_message_effects WHERE conversation_id = ?1 AND message_id = ?2",
+                    params![conversation_id.to_string(), message_id.to_string()],
+                    |row| {
+                        Ok((
+                            row.get::<_, String>(0)?,
+                            row.get::<_, String>(1)?,
+                            row.get::<_, String>(2)?,
+                            row.get::<_, String>(3)?,
+                            row.get::<_, i64>(4)?,
+                            row.get::<_, i64>(5)?,
+                        ))
+                    },
+                )
+                .expect("row")
+        };
+        let parse =
+            |json: &str| serde_json::from_str::<CompanionRuntimeState>(json).expect("state json");
+
+        let row = read(&database);
+        assert_eq!(row.0, "companion");
+        assert_eq!(row.4, 10);
+        assert_eq!(row.5, 10);
+        assert_eq!(parse(&row.1), pre);
+        assert_eq!(parse(&row.3), post_one);
+        let draft: CompanionTurnEffectSeed = serde_json::from_str(&row.2).expect("draft json");
+        assert!(
+            draft.pre_state.is_none() && draft.post_state.is_none(),
+            "draft_json keeps deltas only; checkpoints live in their own columns"
         );
-        let loaded = database.get(owner).expect("load").expect("state");
-        assert_eq!(loaded.state.emotional_state.felt.calm, 0.2);
-        assert_eq!(loaded.session_revision, Revision::INITIAL);
-    }
+        assert_eq!(draft.relationship_delta.trust, 0.2);
+        assert_eq!(draft.actor, EffectActor::Companion);
+        assert_eq!(draft.signal_changes.added, vec!["emotion:love".to_owned()]);
 
-    #[test]
-    fn two_database_handles_enforce_both_runtime_revisions() {
-        let path = std::env::temp_dir().join(format!(
-            "lettuce-companion-state-cas-{}.db",
-            OperationRecordId::new()
-        ));
-        let first = Database::open(&path).expect("first database");
-        let character_id = CharacterId::new();
-        let conversation_id = ConversationId::new();
-        insert_character(&first, character_id);
-        insert_conversation(&first, conversation_id, character_id);
-        let second = Database::open(&path).expect("second database");
-        let owner = owner(conversation_id, character_id, None);
-        let snapshot = first
-            .create(owner, initial(0.2, 0.1), TimestampMillis::new(10))
-            .expect("create state");
-        let stale = second.get(owner).expect("load stale").expect("state");
-
-        let mut first_state = snapshot.state.clone();
-        first_state.relationship_state.trust = 0.6;
-        first
-            .replace(
+        // A swipe/edit re-runs the same reply: the companion row is replaced in
+        // place with the freshly recomputed effect, not duplicated.
+        let post_two = {
+            let mut state = pre.clone();
+            state.relationship_state.trust = 0.5;
+            state
+        };
+        let swipe_seed = CompanionTurnEffectSeed {
+            relationship_delta: RelationshipDelta {
+                closeness: 0.0,
+                trust: 0.4,
+                affection: 0.0,
+                tension: 0.0,
+                stability: 0.0,
+            },
+            emotion_delta: CompanionEmotionDelta::default(),
+            signal_changes: CompanionSignalChanges::default(),
+            actor: EffectActor::Companion,
+            pre_state: Some(pre.clone()),
+            post_state: Some(post_two.clone()),
+        };
+        {
+            let mut connection = database.connection().expect("connection");
+            let tx = connection
+                .transaction_with_behavior(TransactionBehavior::Immediate)
+                .expect("tx");
+            super::write_message_effect_in(
+                &tx,
                 owner,
-                OperationRecordId::new(),
-                CompanionStateReplacement {
-                    expected_session_revision: snapshot.session_revision,
-                    expected_relationship_revision: snapshot.relationship_revision,
-                    state: first_state,
-                    applied_at: TimestampMillis::new(20),
-                },
+                message_id,
+                &swipe_seed,
+                TimestampMillis::new(20),
             )
-            .expect("first replace");
-        let stale_session_revision = stale.session_revision;
-        let stale_relationship_revision = stale.relationship_revision;
-        let mut stale_state = stale.state;
-        stale_state.emotional_state.felt.calm = 0.8;
-        assert_eq!(
-            second.replace(
+            .expect("rewrite row");
+            tx.commit().expect("commit");
+        }
+        let count = |database: &Database| -> i64 {
+            let connection = database.connection().expect("connection");
+            connection
+                .query_row(
+                    "SELECT COUNT(*) FROM companion_message_effects WHERE conversation_id = ?1",
+                    [conversation_id.to_string()],
+                    |row| row.get(0),
+                )
+                .expect("count")
+        };
+        assert_eq!(count(&database), 1, "the swipe replaced the row, not added one");
+        let row = read(&database);
+        assert_eq!(row.0, "companion");
+        assert_eq!(parse(&row.3), post_two);
+        assert_eq!(row.4, 10, "created_at stays at the original insert");
+        assert_eq!(row.5, 20, "updated_at advances on the rewrite");
+
+        // The zero-delta Continue placeholder carries no checkpoints: skipped.
+        {
+            let mut connection = database.connection().expect("connection");
+            let tx = connection
+                .transaction_with_behavior(TransactionBehavior::Immediate)
+                .expect("tx");
+            super::write_message_effect_in(
+                &tx,
                 owner,
-                OperationRecordId::new(),
-                CompanionStateReplacement {
-                    expected_session_revision: stale_session_revision,
-                    expected_relationship_revision: stale_relationship_revision,
-                    state: stale_state,
-                    applied_at: TimestampMillis::new(21),
-                },
-            ),
-            Err(CompanionStateRepositoryError::Conflict)
-        );
-        drop(first);
-        drop(second);
-        let _ = std::fs::remove_file(path);
+                MessageId::new(),
+                &CompanionTurnEffectSeed::default(),
+                TimestampMillis::new(30),
+            )
+            .expect("skip stateless");
+            tx.commit().expect("commit");
+        }
+        assert_eq!(count(&database), 1, "a stateless seed writes nothing");
     }
 
+    /// Writers that set the companion state outside a turn mirror it onto the branch tail; a chat without a message is skipped.
     #[test]
-    fn missing_normalized_vector_fails_closed() {
+    fn seed_tail_effect_mirrors_the_directly_written_state_onto_the_tail() {
+        use lettuce_companions::CompanionRuntimeState;
+        use lettuce_types::{MessageId, MessageRevisionId};
+
         let database = Database::open_in_memory().expect("open database");
         let character_id = CharacterId::new();
-        let conversation_id = ConversationId::new();
         insert_character(&database, character_id);
+
+        // A conversation with cache state but no message: nothing to anchor on.
+        let empty_id = ConversationId::new();
+        let empty_owner = owner(empty_id, character_id, None);
+
+        // A conversation with cache state and a tail message: the seed anchors there.
+        let conversation_id = ConversationId::new();
         insert_conversation(&database, conversation_id, character_id);
         let owner = owner(conversation_id, character_id, None);
+        let seeded = initial(0.37, 0.42);
         database
-            .create(owner, initial(0.2, 0.1), TimestampMillis::new(10))
-            .expect("create state");
+            .create(owner, seeded.clone(), TimestampMillis::new(1))
+            .expect("seed session state");
+        let branch_id = active_branch(&database, conversation_id);
+        let tail_message = MessageId::new();
+        insert_anchor_message(
+            &database,
+            conversation_id,
+            &branch_id,
+            tail_message,
+            MessageRevisionId::new(),
+            1,
+            None,
+            "system",
+            None,
+        );
+
+        insert_conversation(&database, empty_id, character_id);
+        let empty_seeded = initial(0.2, 0.1);
+        database
+            .create(empty_owner, empty_seeded.clone(), TimestampMillis::new(1))
+            .expect("seed empty session state");
+
+        let count = |conversation: ConversationId| -> i64 {
+            let connection = database.connection().expect("connection");
+            connection
+                .query_row(
+                    "SELECT COUNT(*) FROM companion_message_effects WHERE conversation_id = ?1",
+                    [conversation.to_string()],
+                    |row| row.get(0),
+                )
+                .expect("count")
+        };
+
+        let legacy = {
+            let mut connection = database.connection().expect("connection");
+            let tx = connection
+                .transaction_with_behavior(TransactionBehavior::Immediate)
+                .expect("tx");
+            let legacy = seeded.clone();
+            super::seed_tail_effect_in(&tx, owner, &legacy, TimestampMillis::new(5))
+                .expect("seed tail");
+            super::seed_tail_effect_in(&tx, empty_owner, &empty_seeded, TimestampMillis::new(5))
+                .expect("seed empty tail");
+            tx.commit().expect("commit");
+            legacy
+        };
+
+        assert_eq!(count(conversation_id), 1, "the tail message got one row");
+        assert_eq!(count(empty_id), 0, "a conversation without a message is skipped");
+
+        let (actor, calculated): (String, String) = {
+            let connection = database.connection().expect("connection");
+            connection
+                .query_row(
+                    "SELECT actor, calculated_state_json
+                     FROM companion_message_effects
+                     WHERE conversation_id = ?1 AND message_id = ?2",
+                    params![conversation_id.to_string(), tail_message.to_string()],
+                    |row| Ok((row.get(0)?, row.get(1)?)),
+                )
+                .expect("tail row")
+        };
+        assert_eq!(actor, "companion");
+        assert_eq!(
+            serde_json::from_str::<CompanionRuntimeState>(&calculated).expect("state"),
+            legacy,
+            "the seeded tail carries exactly the given state"
+        );
+        assert_eq!(
+            database.get(owner).expect("get").expect("state").state,
+            legacy,
+            "the overlay read now resolves to the seeded tail"
+        );
+
+        // Re-seeding upserts in place rather than duplicating the row. A later
+        // seed with an EARLIER timestamp (device sync can apply an out-of-order
+        // snapshot) must not drive updated_at below created_at and trip the
+        // `created_at <= updated_at` CHECK — updated_at is monotone via max().
+        {
+            let mut connection = database.connection().expect("connection");
+            let tx = connection
+                .transaction_with_behavior(TransactionBehavior::Immediate)
+                .expect("tx");
+            super::seed_tail_effect_in(&tx, owner, &legacy, TimestampMillis::new(9))
+                .expect("re-seed");
+            super::seed_tail_effect_in(&tx, owner, &legacy, TimestampMillis::new(3))
+                .expect("earlier re-seed stays within the timestamp CHECK");
+            tx.commit().expect("commit");
+        }
+        assert_eq!(count(conversation_id), 1, "re-seeding replaced the row, not added one");
+    }
+
+    fn insert_legacy_session(
+        database: &Database,
+        conversation_id: ConversationId,
+        character_id: CharacterId,
+        persona: Option<&str>,
+    ) {
+        let connection = database.connection().expect("connection");
+        connection
+            .execute_batch("PRAGMA foreign_keys = OFF")
+            .expect("allow a dangling persona");
+        connection
+            .execute(
+                "INSERT INTO companion_session_states (
+                   conversation_id, character_id, persona_key, persona_id, initial_hash,
+                   confidence, emotional_updated_at, state_updated_at, revision, created_at,
+                   updated_at
+                 ) VALUES (?1, ?2, COALESCE(?3, '__default__'), ?3, zeroblob(32), 0.5, 1, 1, 1, 1, 1)",
+                params![conversation_id.to_string(), character_id.to_string(), persona],
+            )
+            .expect("legacy session");
+        connection
+            .execute_batch("PRAGMA foreign_keys = ON")
+            .expect("foreign keys back on");
+    }
+
+    #[test]
+    fn migration_0059_falls_back_to_the_baseline_for_missing_cache_rows() {
+        let database = Database::open_in_memory_before_migration(59).expect("open database");
+        let character_id = insert_companion_character(&database);
+        let conversation_id = ConversationId::new();
+        insert_conversation(&database, conversation_id, character_id);
         database
             .connection()
-            .expect("database lock")
+            .expect("connection")
             .execute(
-                "DELETE FROM companion_emotion_vectors
-                 WHERE conversation_id = ?1 AND kind = 'felt'",
-                [conversation_id.to_string()],
+                "INSERT INTO companion_relationship_states (
+                   character_id, persona_key, persona_id, closeness, trust, affection, tension,
+                   stability, interaction_count, last_interaction_at, revision, created_at,
+                   updated_at
+                 ) VALUES (?1, '__default__', NULL, 0.1, 0.1, 0.1, 0.1, 0.5, 0, 1, 1, 1, 1)",
+                [character_id.to_string()],
             )
-            .expect("delete vector");
-        assert!(matches!(
-            database.get(owner),
-            Err(CompanionStateRepositoryError::Corrupt { .. })
-        ));
+            .expect("legacy relationship");
+        insert_legacy_session(&database, conversation_id, character_id, None);
+        let (_, assistant_message) = seed_legacy_direct_turn(&database, conversation_id);
+
+        database
+            .apply_remaining_migrations()
+            .expect("a chat without emotion vector rows still migrates");
+
+        let mut connection = database.connection().expect("connection");
+        let tx = connection.transaction().expect("tx");
+        let baseline = super::soul_baseline_runtime_state_in(&tx, character_id).expect("baseline");
+        let calculated: String = tx
+            .query_row(
+                "SELECT calculated_state_json FROM companion_message_effects
+                 WHERE conversation_id = ?1 AND message_id = ?2 ORDER BY id DESC LIMIT 1",
+                params![conversation_id.to_string(), assistant_message.to_string()],
+                |row| row.get(0),
+            )
+            .expect("tail row");
+        let tail: lettuce_companions::CompanionRuntimeState =
+            serde_json::from_str(&calculated).expect("tail state");
+        assert_eq!(tail.emotional_state.felt, baseline.emotional_state.felt);
+        assert_eq!(tail.emotional_state.momentum, baseline.emotional_state.momentum);
     }
 
     #[test]
-    fn a_revert_keeps_the_shared_relationship_when_another_session_advanced_it() {
-        let database = Database::open_in_memory().expect("open database");
-        let character_id = CharacterId::new();
-        let persona_id = PersonaId::new();
-        let a_id = ConversationId::new();
-        let b_id = ConversationId::new();
-        insert_character(&database, character_id);
-        insert_conversation(&database, a_id, character_id);
-        insert_conversation(&database, b_id, character_id);
-        let owner_a = owner(a_id, character_id, Some(persona_id));
-        let owner_b = owner(b_id, character_id, Some(persona_id));
-
-        // A's pre-turn checkpoint (calm 0.2, shared trust 0.5), then A applies its
-        // turn, advancing its emotion and the shared relationship.
-        let a_pre = database
-            .create(owner_a, initial(0.2, 0.5), TimestampMillis::new(10))
-            .expect("create A");
+    fn migration_0059_keeps_the_live_state_of_a_chat_without_stored_deltas() {
+        let database = Database::open_in_memory_before_migration(59).expect("open database");
+        let character_id = insert_companion_character(&database);
+        let conversation_id = ConversationId::new();
+        insert_conversation(&database, conversation_id, character_id);
+        let mut live = initial(0.2, 0.1);
+        live.emotional_state.felt.warmth = 0.8;
+        live.relationship_state.trust = 0.7;
+        {
+            let connection = database.connection().expect("connection");
+            let relationship = &live.relationship_state;
+            connection
+                .execute(
+                    "INSERT INTO companion_relationship_states (
+                       character_id, persona_key, persona_id, closeness, trust, affection, tension,
+                       stability, interaction_count, last_interaction_at, revision, created_at,
+                       updated_at
+                     ) VALUES (?1, '__default__', NULL, ?2, ?3, ?4, ?5, ?6, ?7, ?8, 1, 1, 1)",
+                    params![
+                        character_id.to_string(),
+                        relationship.closeness,
+                        relationship.trust,
+                        relationship.affection,
+                        relationship.tension,
+                        relationship.stability,
+                        i64::from(relationship.interaction_count),
+                        relationship.last_interaction_at.get()
+                    ],
+                )
+                .expect("legacy relationship");
+        }
+        insert_legacy_session(&database, conversation_id, character_id, None);
+        seed_legacy_session_cache(&database, conversation_id, &live);
+        let branch_id = active_branch(&database, conversation_id);
+        let message_id = lettuce_types::MessageId::new();
+        insert_anchor_message(
+            &database,
+            conversation_id,
+            &branch_id,
+            message_id,
+            lettuce_types::MessageRevisionId::new(),
+            1,
+            None,
+            "system",
+            None,
+        );
         database
-            .create(owner_b, initial(0.2, 0.5), TimestampMillis::new(10))
-            .expect("create B");
-        let mut a_turn = a_pre.state.clone();
-        a_turn.emotional_state.felt.calm = 0.6;
-        a_turn.relationship_state.trust = 0.7;
-        database
-            .replace(
-                owner_a,
-                OperationRecordId::new(),
-                CompanionStateReplacement {
-                    expected_session_revision: a_pre.session_revision,
-                    expected_relationship_revision: a_pre.relationship_revision,
-                    state: a_turn,
-                    applied_at: TimestampMillis::new(20),
-                },
+            .connection()
+            .expect("connection")
+            .execute(
+                "UPDATE conversation_branches SET head_message_id = ?2 WHERE conversation_id = ?1",
+                params![conversation_id.to_string(), message_id.to_string()],
             )
-            .expect("A applies its turn");
-        let applied = database.get(owner_a).expect("read A").expect("A state");
-        let applied_relationship_revision = applied.relationship_revision;
+            .expect("branch head");
 
-        // A second conversation of the same character advances the shared
-        // relationship after A's turn.
-        let b_now = database.get(owner_b).expect("read B").expect("B state");
-        let mut b_turn = b_now.state.clone();
-        b_turn.relationship_state.trust = 0.9;
-        database
-            .replace(
-                owner_b,
-                OperationRecordId::new(),
-                CompanionStateReplacement {
-                    expected_session_revision: b_now.session_revision,
-                    expected_relationship_revision: b_now.relationship_revision,
-                    state: b_turn,
-                    applied_at: TimestampMillis::new(30),
-                },
-            )
-            .expect("B advances the shared relationship");
+        database.apply_remaining_migrations().expect("migrations");
 
-        // Reverting A to its checkpoint must not clobber B's progress: the shared
-        // revision moved past what A's turn produced, so only A's session reverts.
-        let mut connection = database.connection().expect("database lock");
-        let tx = connection
-            .transaction_with_behavior(TransactionBehavior::Immediate)
-            .expect("transaction");
-        super::revert_companion_state_to_checkpoint_in(
-            &tx,
-            owner_a,
-            a_pre.state.clone(),
-            Some(applied_relationship_revision),
-            TimestampMillis::new(40),
-        )
-        .expect("revert A");
-        tx.commit().expect("commit");
-        drop(connection);
-
-        let reverted = database.get(owner_a).expect("reread A").expect("A state");
-        assert_eq!(
-            reverted.state.emotional_state.felt.calm, 0.2,
-            "A's emotion reverts to its checkpoint"
-        );
-        assert_eq!(
-            reverted.state.relationship_state.trust, 0.9,
-            "the shared relationship keeps the other conversation's progress"
-        );
-        assert_eq!(
-            reverted.relationship_revision,
-            database.get(owner_b).expect("read B").expect("B state").relationship_revision,
-            "the shared relationship revision is untouched by the session-only revert"
-        );
+        let state = database
+            .get(owner(conversation_id, character_id, None))
+            .expect("read")
+            .expect("state")
+            .state;
+        assert_eq!(state.emotional_state.felt.warmth, 0.8);
+        assert_eq!(state.relationship_state.trust, 0.7);
     }
 
     #[test]
-    fn a_revert_rolls_the_shared_relationship_back_when_it_is_still_the_latest_write() {
-        let database = Database::open_in_memory().expect("open database");
-        let character_id = CharacterId::new();
-        let persona_id = PersonaId::new();
-        let a_id = ConversationId::new();
-        insert_character(&database, character_id);
-        insert_conversation(&database, a_id, character_id);
-        let owner_a = owner(a_id, character_id, Some(persona_id));
+    fn migration_0059_aborts_as_a_whole_when_a_chat_cannot_be_rebuilt() {
+        let database = Database::open_in_memory_before_migration(59).expect("open database");
+        let character_id = insert_companion_character(&database);
+        let conversation_id = ConversationId::new();
+        insert_conversation(&database, conversation_id, character_id);
+        insert_legacy_session(&database, conversation_id, character_id, Some("not-a-persona-id"));
 
-        let a_pre = database
-            .create(owner_a, initial(0.2, 0.5), TimestampMillis::new(10))
-            .expect("create A");
-        let mut a_turn = a_pre.state.clone();
-        a_turn.emotional_state.felt.calm = 0.6;
-        a_turn.relationship_state.trust = 0.7;
         database
-            .replace(
-                owner_a,
-                OperationRecordId::new(),
-                CompanionStateReplacement {
-                    expected_session_revision: a_pre.session_revision,
-                    expected_relationship_revision: a_pre.relationship_revision,
-                    state: a_turn,
-                    applied_at: TimestampMillis::new(20),
-                },
+            .apply_remaining_migrations()
+            .expect_err("a chat that cannot be rebuilt fails the migration");
+
+        let connection = database.connection().expect("connection");
+        let (recorded, legacy): (bool, bool) = connection
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM schema_migrations WHERE id = 59),
+                        EXISTS(SELECT 1 FROM sqlite_master WHERE name = 'companion_emotion_vectors')",
+                [],
+                |row| Ok((row.get(0)?, row.get(1)?)),
             )
-            .expect("A applies its turn");
-        let applied = database.get(owner_a).expect("read A").expect("A state");
-
-        // No one else touched the shared relationship: the current revision still
-        // equals what A's turn produced, so the full checkpoint is restored.
-        let mut connection = database.connection().expect("database lock");
-        let tx = connection
-            .transaction_with_behavior(TransactionBehavior::Immediate)
-            .expect("transaction");
-        super::revert_companion_state_to_checkpoint_in(
-            &tx,
-            owner_a,
-            a_pre.state.clone(),
-            Some(applied.relationship_revision),
-            TimestampMillis::new(40),
-        )
-        .expect("revert A");
-        tx.commit().expect("commit");
-        drop(connection);
-
-        let reverted = database.get(owner_a).expect("reread A").expect("A state");
-        assert_eq!(reverted.state.emotional_state.felt.calm, 0.2);
-        assert_eq!(
-            reverted.state.relationship_state.trust, 0.5,
-            "the shared relationship rolls back with the checkpoint"
-        );
+            .expect("ledger");
+        assert!(!recorded, "a failed migration is not recorded as applied");
+        assert!(legacy, "the legacy tables stay until the migration succeeds");
     }
 
+    /// Migration 0059 rebuilds the log from seeded legacy tables and drops them; 0064 leaves the log without memory columns.
     #[test]
-    fn a_sole_owner_revert_rolls_back_even_after_later_turns_advanced_the_shared_row() {
-        // The single-chat multi-turn rewind: later turns of the same (and only)
-        // conversation advanced the shared revision past the checkpoint, so the
-        // per-turn revision no longer matches — but with no other conversation to
-        // clobber, the whole checkpoint still restores.
-        let database = Database::open_in_memory().expect("open database");
-        let character_id = CharacterId::new();
-        let persona_id = PersonaId::new();
-        let a_id = ConversationId::new();
-        insert_character(&database, character_id);
-        insert_conversation(&database, a_id, character_id);
-        let owner_a = owner(a_id, character_id, Some(persona_id));
+    fn migration_0059_rebuilds_the_log_and_retires_the_legacy_tables() {
+        let database = Database::open_in_memory_before_migration(59).expect("open database");
+        let character_id = insert_companion_character(&database);
+        let conversation_id = ConversationId::new();
+        insert_conversation(&database, conversation_id, character_id);
+        let owner = owner(conversation_id, character_id, None);
+        let seeded = initial(0.2, 0.1);
+        {
+            let connection = database.connection().expect("connection");
+            let relationship = &seeded.relationship_state;
+            connection
+                .execute(
+                    "INSERT INTO companion_relationship_states (
+                       character_id, persona_key, persona_id, closeness, trust, affection, tension,
+                       stability, interaction_count, last_interaction_at, revision, created_at,
+                       updated_at
+                     ) VALUES (?1, '__default__', NULL, ?2, ?3, ?4, ?5, ?6, ?7, ?8, 1, 1, 1)",
+                    params![
+                        character_id.to_string(),
+                        relationship.closeness,
+                        relationship.trust,
+                        relationship.affection,
+                        relationship.tension,
+                        relationship.stability,
+                        i64::from(relationship.interaction_count),
+                        relationship.last_interaction_at.get()
+                    ],
+                )
+                .expect("legacy relationship");
+            connection
+                .execute(
+                    "INSERT INTO companion_session_states (
+                       conversation_id, character_id, persona_key, persona_id, initial_hash,
+                       confidence, emotional_updated_at, state_updated_at, revision, created_at,
+                       updated_at
+                     ) VALUES (?1, ?2, '__default__', NULL, zeroblob(32), ?3, ?4, ?5, 1, 1, 1)",
+                    params![
+                        conversation_id.to_string(),
+                        character_id.to_string(),
+                        seeded.emotional_state.confidence,
+                        seeded.emotional_state.updated_at.get(),
+                        seeded.updated_at.get()
+                    ],
+                )
+                .expect("legacy session");
+        }
+        seed_legacy_session_cache(&database, conversation_id, &seeded);
+        let (user_message, assistant_message) = seed_legacy_direct_turn(&database, conversation_id);
 
-        let a_pre = database
-            .create(owner_a, initial(0.2, 0.5), TimestampMillis::new(10))
-            .expect("create A");
-        let mut turn_one = a_pre.state.clone();
-        turn_one.emotional_state.felt.calm = 0.6;
-        turn_one.relationship_state.trust = 0.7;
-        database
-            .replace(
-                owner_a,
-                OperationRecordId::new(),
-                CompanionStateReplacement {
-                    expected_session_revision: a_pre.session_revision,
-                    expected_relationship_revision: a_pre.relationship_revision,
-                    state: turn_one,
-                    applied_at: TimestampMillis::new(20),
-                },
+        {
+            let mut connection = database.connection().expect("connection");
+            let tx = connection
+                .transaction_with_behavior(TransactionBehavior::Immediate)
+                .expect("tx");
+            let turn_id: String = tx
+                .query_row(
+                    "SELECT id FROM conversation_turns WHERE conversation_id = ?1",
+                    [conversation_id.to_string()],
+                    |row| row.get(0),
+                )
+                .expect("turn id");
+            super::finalize_turn_effect_in(
+                &tx,
+                conversation_id,
+                turn_id.parse().expect("turn id"),
+                assistant_message,
+                TimestampMillis::new(10),
             )
-            .expect("A applies turn one");
-        let after_one = database.get(owner_a).expect("read A").expect("A state");
-        let applied_after_one = after_one.relationship_revision;
-
-        // A later turn advances the shared revision past the checkpoint.
-        let mut turn_two = after_one.state.clone();
-        turn_two.relationship_state.trust = 0.9;
-        database
-            .replace(
-                owner_a,
-                OperationRecordId::new(),
-                CompanionStateReplacement {
-                    expected_session_revision: after_one.session_revision,
-                    expected_relationship_revision: after_one.relationship_revision,
-                    state: turn_two,
-                    applied_at: TimestampMillis::new(30),
-                },
+            .expect("legacy head");
+            let effect_id: String = tx
+                .query_row(
+                    "SELECT id FROM companion_turn_effects WHERE assistant_message_id = ?1",
+                    [assistant_message.to_string()],
+                    |row| row.get(0),
+                )
+                .expect("head id");
+            for (ordinal, message) in [user_message, assistant_message].iter().enumerate() {
+                tx.execute(
+                    "INSERT INTO companion_turn_effect_source_messages
+                       (effect_id, ordinal, message_id) VALUES (?1, ?2, ?3)",
+                    params![effect_id, i64::try_from(ordinal).unwrap(), message.to_string()],
+                )
+                .expect("source message");
+            }
+            tx.execute(
+                "UPDATE companion_turn_effects SET status = 'ready', summary = ?2, enqueued_at = 15
+                 WHERE id = ?1",
+                params![effect_id, "legacy summary"],
             )
-            .expect("A applies turn two");
+            .expect("settle head");
+            tx.commit().expect("commit");
+        }
+        database
+            .apply_remaining_migrations()
+            .expect("migrations 0059 to current");
 
-        let mut connection = database.connection().expect("database lock");
-        let tx = connection
-            .transaction_with_behavior(TransactionBehavior::Immediate)
-            .expect("transaction");
-        super::revert_companion_state_to_checkpoint_in(
-            &tx,
-            owner_a,
-            a_pre.state.clone(),
-            Some(applied_after_one),
-            TimestampMillis::new(40),
-        )
-        .expect("revert A");
-        tx.commit().expect("commit");
-        drop(connection);
-
-        let reverted = database.get(owner_a).expect("reread A").expect("A state");
+        let columns: Vec<String> = {
+            let connection = database.connection().expect("connection");
+            let mut statement = connection
+                .prepare("SELECT name FROM pragma_table_info('companion_message_effects')")
+                .expect("columns");
+            statement
+                .query_map([], |row| row.get(0))
+                .expect("query")
+                .collect::<Result<_, _>>()
+                .expect("names")
+        };
         assert_eq!(
-            reverted.state.relationship_state.trust, 0.5,
-            "the sole owner rolls the shared relationship fully back despite the advanced revision"
+            columns,
+            [
+                "id", "conversation_id", "character_id", "persona_key", "persona_id",
+                "message_id", "actor", "pre_state_json", "draft_json",
+                "calculated_state_json", "created_at", "updated_at"
+            ],
+            "the log keeps only the state before, the delta and the state after"
         );
-        assert_eq!(reverted.state.emotional_state.felt.calm, 0.2);
-    }
 
-    #[test]
-    fn another_conversation_of_the_character_forces_a_conservative_revert_across_personas() {
-        // A sibling conversation of the same character — even on a different
-        // persona, which shares no relationship row with this one — makes the
-        // revert fall back to the revision guard instead of claiming sole
-        // ownership. This is what closes the persona-switch clobber: a
-        // conversation that advanced a shared row and then switched personas still
-        // has a session row for the character, so it is counted, and the revert
-        // here stays session-only rather than rolling the shared relationship back
-        // over that other conversation's progress.
-        let database = Database::open_in_memory().expect("open database");
-        let character_id = CharacterId::new();
-        let persona_p = PersonaId::new();
-        let persona_q = PersonaId::new();
-        let a_id = ConversationId::new();
-        let b_id = ConversationId::new();
-        insert_character(&database, character_id);
-        insert_conversation(&database, a_id, character_id);
-        insert_conversation(&database, b_id, character_id);
-        let owner_a = owner(a_id, character_id, Some(persona_p));
-
-        let a_pre = database
-            .create(owner_a, initial(0.2, 0.5), TimestampMillis::new(10))
-            .expect("create A");
-        let mut turn_one = a_pre.state.clone();
-        turn_one.emotional_state.felt.calm = 0.6;
-        turn_one.relationship_state.trust = 0.6;
-        database
-            .replace(
-                owner_a,
-                OperationRecordId::new(),
-                CompanionStateReplacement {
-                    expected_session_revision: a_pre.session_revision,
-                    expected_relationship_revision: a_pre.relationship_revision,
-                    state: turn_one,
-                    applied_at: TimestampMillis::new(20),
-                },
-            )
-            .expect("A turn one");
-        let after_one = database.get(owner_a).expect("read A").expect("A state");
-        let applied_after_one = after_one.relationship_revision;
-        let mut turn_two = after_one.state.clone();
-        turn_two.relationship_state.trust = 0.7;
-        database
-            .replace(
-                owner_a,
-                OperationRecordId::new(),
-                CompanionStateReplacement {
-                    expected_session_revision: after_one.session_revision,
-                    expected_relationship_revision: after_one.relationship_revision,
-                    state: turn_two,
-                    applied_at: TimestampMillis::new(30),
-                },
-            )
-            .expect("A turn two");
-
-        // A sibling conversation of the same character exists on another persona.
-        database
-            .create(
-                owner(b_id, character_id, Some(persona_q)),
-                initial(0.9, 0.9),
-                TimestampMillis::new(40),
-            )
-            .expect("create sibling B");
-
-        let mut connection = database.connection().expect("database lock");
-        let tx = connection
-            .transaction_with_behavior(TransactionBehavior::Immediate)
-            .expect("transaction");
-        super::revert_companion_state_to_checkpoint_in(
-            &tx,
-            owner_a,
-            a_pre.state.clone(),
-            Some(applied_after_one),
-            TimestampMillis::new(50),
-        )
-        .expect("revert A");
-        tx.commit().expect("commit");
-        drop(connection);
-
-        let reverted = database.get(owner_a).expect("reread A").expect("A state");
-        assert_eq!(
-            reverted.state.relationship_state.trust, 0.7,
-            "a sibling conversation forces a conservative session-only revert; the relationship is not rolled back"
+        // The rows count back from the live state: before the last message the relationship is the live one minus that message's delta.
+        let (pre_json, draft_json): (String, String) = {
+            let connection = database.connection().expect("connection");
+            connection
+                .query_row(
+                    "SELECT pre_state_json, draft_json FROM companion_message_effects
+                     WHERE conversation_id = ?1 ORDER BY id DESC LIMIT 1",
+                    [conversation_id.to_string()],
+                    |row| Ok((row.get(0)?, row.get(1)?)),
+                )
+                .expect("last row")
+        };
+        let pre: lettuce_companions::CompanionRuntimeState = serde_json::from_str(&pre_json).expect("pre state");
+        let draft: lettuce_companions::CompanionTurnEffectSeed = serde_json::from_str(&draft_json).expect("draft");
+        assert!(
+            (seeded.relationship_state.trust
+                - pre.relationship_state.trust
+                - draft.relationship_delta.trust)
+                .abs()
+                < 1e-9,
+            "live {} pre {} delta {}",
+            seeded.relationship_state.trust,
+            pre.relationship_state.trust,
+            draft.relationship_delta.trust
         );
+
+        let count: i64 = {
+            let connection = database.connection().expect("connection");
+            connection
+                .query_row(
+                    "SELECT COUNT(*) FROM companion_message_effects WHERE conversation_id = ?1",
+                    [conversation_id.to_string()],
+                    |row| row.get(0),
+                )
+                .expect("count")
+        };
+        assert_eq!(count, 2, "both legacy drafts are rebuilt into the log");
+
+        let table_exists = |name: &str| -> bool {
+            let connection = database.connection().expect("connection");
+            connection
+                .query_row(
+                    "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?1)",
+                    [name],
+                    |row| row.get(0),
+                )
+                .expect("exists")
+        };
+        for name in [
+            "companion_turn_effects",
+            "companion_turn_effect_drafts",
+            "companion_turn_effect_emotion_deltas",
+            "companion_turn_effect_signal_changes",
+            "companion_turn_effect_memory_changes",
+            "companion_turn_effect_source_messages",
+            "companion_turn_effect_invalidations",
+            "companion_emotion_vectors",
+            "companion_state_signals",
+        ] {
+            assert!(!table_exists(name), "{name} is dropped by the migration");
+        }
+        assert!(table_exists("companion_message_effects"), "the log survives");
+        assert!(
+            table_exists("companion_session_states"),
+            "the session row survives"
+        );
+
+        let live = database.get(owner).expect("state").expect("live state");
         assert_eq!(
-            reverted.state.emotional_state.felt.calm, 0.2,
-            "the per-conversation emotion still reverts"
+            live.state.relationship_state, seeded.relationship_state,
+            "the live read reflects the reconciled tail"
+        );
+
+        let columns: Vec<String> = {
+            let connection = database.connection().expect("connection");
+            let mut statement = connection
+                .prepare("SELECT name FROM pragma_table_info('companion_session_states')")
+                .expect("columns");
+            statement
+                .query_map([], |row| row.get(0))
+                .expect("rows")
+                .collect::<rusqlite::Result<_>>()
+                .expect("names")
+        };
+        assert_eq!(
+            columns,
+            [
+                "conversation_id",
+                "character_id",
+                "persona_key",
+                "persona_id",
+                "initial_hash",
+                "created_at",
+                "updated_at"
+            ],
+            "migrations 0061 and 0066 leave the session row as the chat registration"
         );
     }
 }

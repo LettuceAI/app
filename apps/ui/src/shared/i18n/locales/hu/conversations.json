@@ -310,6 +310,8 @@
     "modelNamed": "Ennek a beszélgetésnek a(z) {{model}} modell kell, amely nincs telepítve.",
     "modelsMissing": "Ennek a beszélgetésnek olyan modellek kellenek, amelyek nincsenek telepítve: {{models}}.",
     "openModels": "Modellek megnyitása",
+    "dynamicMemoryRequired": "A társaknak dinamikus memória kell. Állítsd be a beállításokban, hogy beszélgethess.",
+    "openMemory": "Memóriabeállítások megnyitása",
     "memoryBlocked": "A memória szünetel, mert egy korábbi visszatekerést nem sikerült befejezni.",
     "memoryRetry": "Újra",
     "memoryRetryStill": "Még mindig nem sikerült befejezni.",
@@ -1310,6 +1312,7 @@
     },
     "effect": {
       "title": "Mit változtatott ez a válasz",
+      "titleOwn": "Mit változtatott az üzeneted",
       "feels": "Amit érez",
       "pickedUp": "Felvett",
       "letGo": "Elengedett",

@@ -1,7 +1,6 @@
 use std::collections::{HashMap, HashSet};
 
 use lettuce_characters::GroupRepository;
-use lettuce_companions::CompanionTurnEffectStatus;
 use lettuce_conversations::{
     ConversationReader, ConversationRepositoryError, MessageRenderSource, MessageRole,
     MessageVisibility, ParticipantSource, ResolvedInferenceProfile,
@@ -418,23 +417,6 @@ fn validate_job(
     if admission.job.state.is_terminal() {
         return Err(invalid("admission job already ended"));
     }
-    if let Some(reason) = admission.batch.effects().iter().find_map(|effect| {
-        if effect.conversation_id != conversation_id {
-            Some("an effect belongs to another conversation")
-        } else if effect.status == CompanionTurnEffectStatus::Invalidated {
-            Some("an effect was invalidated")
-        } else if admission.batch.settle_effects()
-            && (effect.status != CompanionTurnEffectStatus::Processing
-                || effect.source_window.is_some()
-                || effect.summary.is_some())
-        {
-            Some("an effect to settle is not a fresh processing effect")
-        } else {
-            None
-        }
-    }) {
-        return Err(invalid(reason));
-    }
     Ok(())
 }
 
@@ -600,9 +582,7 @@ fn stable_attempt_id(
 pub(crate) mod tests {
     use std::sync::Mutex;
 
-    use lettuce_companions::{
-        CompanionMemoryChanges, CompanionTurnEffect, CompanionTurnEffectSeed,
-    };
+    
     use lettuce_conversations::{
         CharacterLaunchSnapshot, Conversation, ConversationAggregate, ConversationKind,
         ConversationLifecycle, ConversationQuery, ConversationSummary, DirectConversationDetails,
@@ -1139,18 +1119,9 @@ pub(crate) mod tests {
         store: &InMemoryJobStore,
         conversation_id: ConversationId,
         branch_id: ConversationBranchId,
-        effects: Vec<CompanionTurnEffect>,
+        messages: Vec<(MessageId, MessageRole)>,
     ) -> CompanionPostTurnMemoryAdmission {
-        let unsummarized_message_count = effects
-            .iter()
-            .map(|effect| {
-                if effect.user_message_id.is_some() {
-                    2
-                } else {
-                    1
-                }
-            })
-            .sum();
+        let unsummarized_message_count = u64::try_from(messages.len()).expect("count");
         let key = IdempotencyKey::new("companion-memory-fixed-batch").expect("key");
         let spec = JobSpec::new(
             JobKind::MemoryExtraction,
@@ -1171,11 +1142,7 @@ pub(crate) mod tests {
                 summary_message_interval: 20,
                 window_selection: crate::CompanionMemoryWindowSelection::Automatic,
                 unsummarized_message_count,
-                source: crate::PostTurnMemorySource::CompanionEffects {
-                    effects,
-                    source_effect_offset: 0,
-                    settle_effects: true,
-                },
+                source: crate::PostTurnMemorySource::Messages(messages),
                 selected_model_profile_id: None,
                 update_dynamic_memory_model_on_success: false,
                 chain_follow_up: false,
@@ -1466,34 +1433,10 @@ pub(crate) mod tests {
             ],
         };
         let effects = vec![
-            CompanionTurnEffect {
-                id: lettuce_types::CompanionEffectId::new(),
-                conversation_id,
-                turn_id: GenerationTurnId::new(),
-                user_message_id: Some(user_one),
-                assistant_message_id: assistant_one,
-                status: CompanionTurnEffectStatus::Processing,
-                summary: None,
-                seed: CompanionTurnEffectSeed::default(),
-                memory_changes: CompanionMemoryChanges::default(),
-                source_window: None,
-                created_at: TimestampMillis::new(2),
-                updated_at: TimestampMillis::new(2),
-            },
-            CompanionTurnEffect {
-                id: lettuce_types::CompanionEffectId::new(),
-                conversation_id,
-                turn_id: GenerationTurnId::new(),
-                user_message_id: Some(user_two),
-                assistant_message_id: assistant_two,
-                status: CompanionTurnEffectStatus::Processing,
-                summary: None,
-                seed: CompanionTurnEffectSeed::default(),
-                memory_changes: CompanionMemoryChanges::default(),
-                source_window: None,
-                created_at: TimestampMillis::new(3),
-                updated_at: TimestampMillis::new(3),
-            },
+            (user_one, MessageRole::User),
+            (assistant_one, MessageRole::Assistant),
+            (user_two, MessageRole::User),
+            (assistant_two, MessageRole::Assistant),
         ];
         let repository = Repository {
             conversation_id,
@@ -1669,7 +1612,7 @@ pub(crate) mod tests {
         );
 
         let mut mismatched_effects = effects.clone();
-        mismatched_effects[1].assistant_message_id = MessageId::new();
+        mismatched_effects[3].0 = MessageId::new();
         let mismatched_admission =
             admission(&first_store, conversation_id, branch_id, mismatched_effects);
         assert!(matches!(

@@ -90,6 +90,7 @@
     "promptMissing": "Prompt yang sudah tidak ada",
     "modelHint": "Model yang menjawab sebagai karakter ini",
     "memoryDynamicBody": "Mengingat hal penting dengan sendirinya",
+    "memoryCompanion": "Companion selalu memakai memori dinamis",
     "memoryManualBody": "Hanya yang Anda sematkan",
     "memoryDynamicOff": "Aktifkan memori dinamis di pengaturan untuk menggunakannya",
     "recommended": "Disarankan",
@@ -295,12 +296,7 @@
     },
     "styleNotes": "Catatan gaya",
     "styleNotesHint": "Bagaimana balasan mereka seharusnya terbaca. Ditambahkan ke prompt companion.",
-    "styleNotesPlaceholder": "Balasan singkat, tanpa emoji, tidak pernah menarasikan perasaannya sendiri",
-    "acrossChats": "Di semua obrolan",
-    "shareMemory": "Bagikan memori",
-    "shareMemoryBody": "Setiap obrolan dengan mereka menggunakan satu memori",
-    "shareGrowth": "Bagikan bagaimana mereka berkembang",
-    "shareGrowthBody": "Apa yang mereka pelajari tentang diri mereka terbawa di semua obrolan"
+    "styleNotesPlaceholder": "Balasan singkat, tanpa emoji, tidak pernah menarasikan perasaannya sendiri"
   },
   "generateSoul": {
     "title": "Hasilkan dari karakter",

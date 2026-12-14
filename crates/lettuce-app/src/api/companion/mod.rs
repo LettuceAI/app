@@ -118,10 +118,12 @@ fn target(
                     "the conversation is not a chat with this character",
                 ));
             }
+            // A 1:1 chat grows its own Soul; a group still follows the companion's sharing setting.
             SoulOwner::for_conversation(
                 character_id,
                 conversation_id,
-                config.share_soul_growth_across_chats,
+                matches!(aggregate.conversation.kind, ConversationKind::Group(_))
+                    && config.share_soul_growth_across_chats,
             )
         }
     };

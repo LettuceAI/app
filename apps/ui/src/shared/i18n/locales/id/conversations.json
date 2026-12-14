@@ -307,6 +307,8 @@
     "modelNamed": "Obrolan ini memerlukan model {{model}}, yang belum terpasang.",
     "modelsMissing": "Obrolan ini memerlukan model yang belum terpasang: {{models}}.",
     "openModels": "Buka model",
+    "dynamicMemoryRequired": "Companion membutuhkan memori dinamis. Siapkan di pengaturan untuk mengobrol.",
+    "openMemory": "Buka pengaturan memori",
     "memoryBlocked": "Memori dijeda karena pengembalian sebelumnya tidak dapat diselesaikan.",
     "memoryRetry": "Coba lagi",
     "memoryRetryStill": "Tetap tidak dapat diselesaikan.",
@@ -1271,6 +1273,7 @@
     },
     "effect": {
       "title": "Apa yang diubah balasan ini",
+      "titleOwn": "Apa yang diubah pesanmu",
       "feels": "Apa yang mereka rasakan",
       "pickedUp": "Menangkap",
       "letGo": "Melepaskan",

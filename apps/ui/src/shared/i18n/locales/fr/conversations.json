@@ -313,6 +313,8 @@
     "modelNamed": "Cette discussion nécessite le modèle {{model}}, qui n'est pas installé.",
     "modelsMissing": "Cette discussion nécessite un modèle qui n'est pas installé : {{models}}.",
     "openModels": "Ouvrir les modèles",
+    "dynamicMemoryRequired": "Les compagnons ont besoin de la mémoire dynamique. Configurez-la dans les paramètres pour discuter.",
+    "openMemory": "Ouvrir les paramètres de mémoire",
     "memoryBlocked": "La mémoire est en pause car un retour en arrière précédent n'a pas pu être terminé.",
     "memoryRetry": "Réessayer",
     "memoryRetryStill": "Il n'a toujours pas pu être terminé.",
@@ -1349,6 +1351,7 @@
     },
     "effect": {
       "title": "Ce que cette réponse a changé",
+      "titleOwn": "Ce que votre message a changé",
       "feels": "Ce qu'il ressent",
       "pickedUp": "Retenu",
       "letGo": "Lâché",

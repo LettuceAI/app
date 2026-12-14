@@ -1,4 +1,4 @@
-use lettuce_companions::{CompanionTurnEffect, CompanionTurnEffectRepository};
+use lettuce_companions::CompanionTurnEffectRepository;
 use lettuce_context::PromptDocument;
 use lettuce_conversations::{
     ConversationReader, InferencePort, ProviderReplayArtifactPort, ResolvedInferenceProfile,
@@ -29,7 +29,6 @@ pub struct CompanionMemoryJobRunResult {
     pub first_round_replayed: bool,
     pub summary_replayed: bool,
     pub loop_result: CompanionMemoryLoopResult,
-    pub effects: Vec<CompanionTurnEffect>,
     pub fresh_memories: Vec<MemoryItem>,
 }
 
@@ -340,7 +339,6 @@ impl<
             first_round_replayed: first.replayed,
             summary_replayed: summary.replayed,
             loop_result,
-            effects: terminal.effects,
             fresh_memories: terminal.fresh_memories,
         })
     }

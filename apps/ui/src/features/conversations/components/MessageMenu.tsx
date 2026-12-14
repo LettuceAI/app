@@ -110,7 +110,7 @@ export function MessageMenu({ api, conversationId, message, after, busy, canEdit
       {groupBranch && message.role === "assistant" && <SpeakerSelectionReason api={api} conversationId={conversationId} messageId={message.id} />}
       {groupCompanion && (message.role === "assistant" || message.role === "user") && onCompanionEffect && <GroupEffectRow key={message.id} api={api} conversationId={conversationId} message={message} onOpen={onCompanionEffect} />}
       {groupCompanion && (message.role === "assistant" || message.role === "user") && onAudience && <AudienceRow key={`audience-${message.id}`} api={api} conversationId={conversationId} message={message} onOpen={onAudience} />}
-      {companion && message.role === "assistant" && onCompanionEffect && <CompanionEffectRow key={message.id} api={api} conversationId={conversationId} message={message} onOpen={onCompanionEffect} />}
+      {companion && (message.role === "assistant" || message.role === "user") && onCompanionEffect && <CompanionEffectRow key={message.id} api={api} conversationId={conversationId} message={message} onOpen={onCompanionEffect} />}
       {message.role === "assistant" && <MessageSources key={message.id} api={api} conversationId={conversationId} messageId={message.id} />}
       <ListGroup>
         {!scene && <ListRowButton icon={<Copy size={icon.lg} />} title={t("menu.copy")} chevron={false} onClick={onCopy} />}

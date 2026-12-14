@@ -548,43 +548,18 @@ impl ProviderBackupRestoreWriter for Database {
             let owner = session.owner;
             transaction
                 .execute(
-                    "INSERT INTO companion_session_states (conversation_id, character_id, persona_key, persona_id, initial_hash, confidence, emotional_updated_at, state_updated_at, revision, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
+                    "INSERT INTO companion_session_states (conversation_id, character_id, persona_key, persona_id, initial_hash, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
                     params![
                         owner.conversation_id.to_string(),
                         owner.character_id.to_string(),
                         persona_key(owner.persona_id),
                         owner.persona_id.map(|id| id.to_string()),
                         crate::hex_decode(session.initial_state_hash.as_str()).map_err(invalid)?,
-                        session.emotional_state.confidence,
-                        session.emotional_state.updated_at.get(),
-                        session.state_updated_at.get(),
-                        sql_revision(session.revision)?,
                         session.created_at.get(),
                         session.updated_at.get()
                     ],
                 )
                 .map_err(invalid)?;
-            if let Some(values) = &session.private_relationships {
-                crate::conversation::state_adapter::write_private_relationships_in(
-                    &transaction,
-                    owner.conversation_id,
-                    values,
-                )
-                .map_err(invalid)?;
-            }
-            crate::conversation::state_adapter::replace_vectors(
-                &transaction,
-                owner.conversation_id,
-                &session.emotional_state,
-            )
-            .map_err(invalid)?;
-            crate::conversation::state_adapter::replace_signals(
-                &transaction,
-                owner.conversation_id,
-                &session.emotional_state,
-                &session.active_signals,
-            )
-            .map_err(invalid)?;
         }
         for episode in &companion.episodes {
             transaction
@@ -600,26 +575,6 @@ impl ProviderBackupRestoreWriter for Database {
                         episode.started_at.get(),
                         episode.ended_at.map(lettuce_types::TimestampMillis::get),
                         episode.updated_at.get()
-                    ],
-                )
-                .map_err(invalid)?;
-        }
-        for entry in &companion.receipts {
-            let receipt = &entry.receipt;
-            transaction
-                .execute(
-                    "INSERT INTO companion_state_apply_receipts (operation_id, conversation_id, character_id, persona_key, expected_session_revision, resulting_session_revision, expected_relationship_revision, resulting_relationship_revision, applied_at, change_hash) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
-                    params![
-                        receipt.operation_id.to_string(),
-                        receipt.owner.conversation_id.to_string(),
-                        receipt.owner.character_id.to_string(),
-                        persona_key(receipt.owner.persona_id),
-                        sql_revision(receipt.expected_session_revision)?,
-                        sql_revision(receipt.resulting_session_revision)?,
-                        sql_revision(receipt.expected_relationship_revision)?,
-                        sql_revision(receipt.resulting_relationship_revision)?,
-                        receipt.applied_at.get(),
-                        crate::hex_decode(entry.change_hash.as_str()).map_err(invalid)?
                     ],
                 )
                 .map_err(invalid)?;
@@ -773,18 +728,112 @@ impl ProviderBackupRestoreWriter for Database {
             )
             .map_err(invalid)?;
         }
-        for effect in &graph.companion_effects.effects {
-            crate::conversation::state_adapter::insert_restored_effect_in(&transaction, effect)
-                .map_err(invalid)?;
+        let carries_log =
+            graph.companion_effects.version >= lettuce_transfer::COMPANION_EFFECT_BACKUP_LOG_VERSION;
+        if carries_log {
+            crate::conversation::companion_log_transfer::insert_message_effects_in(
+                &transaction,
+                &graph.companion_effects.message_effects,
+            )
+            .map_err(invalid)?;
+        } else {
+            let mut live = std::collections::HashMap::new();
+            for session in &companion.sessions {
+                // An old backup keeps the relationship beside the session, private or shared.
+                let stored = session
+                    .private_relationships
+                    .iter()
+                    .flatten()
+                    .chain(&companion.relationships)
+                    .find(|value| {
+                        value.character_id == session.owner.character_id
+                            && value.persona_id == session.owner.persona_id
+                    });
+                // A session without a stored relationship stood at its companion's baseline.
+                let relationship_state = match stored {
+                    Some(value) => value.state.clone(),
+                    None => {
+                        match crate::conversation::state_adapter::soul_baseline_runtime_state_in(
+                            &transaction,
+                            session.owner.character_id,
+                        ) {
+                            Ok(baseline) => baseline.relationship_state,
+                            Err(_) => continue,
+                        }
+                    }
+                };
+                live.insert(
+                    session.owner.conversation_id,
+                    (
+                        session.owner,
+                        lettuce_companions::CompanionRuntimeState {
+                            emotional_state: session.emotional_state.clone(),
+                            relationship_state,
+                            active_signals: session.active_signals.clone(),
+                            updated_at: session.state_updated_at,
+                        },
+                    ),
+                );
+            }
+            crate::conversation::companion_log_transfer::rebuild_log_from_turn_effects_in(
+                &transaction,
+                &graph.companion_effects.effects,
+                &live,
+                &tombstoned.iter().map(|(_, message)| message.to_string()).collect(),
+            )
+            .map_err(invalid)?;
         }
+        // Before v4 an effect had its own id; the log keys it by its assistant message.
+        let effect_messages = graph
+            .companion_effects
+            .effects
+            .iter()
+            .map(|effect| (effect.id, effect.assistant_message_id))
+            .collect::<BTreeMap<_, _>>();
         let mut rewinds = graph.companion_effects.rewinds.iter().collect::<Vec<_>>();
         rewinds.sort_by_key(|rewind| (rewind.applied_at, rewind.operation_id));
         for rewind in rewinds {
+            if carries_log {
+                crate::memory::dynamic_memory_rewind_adapter::insert_restored_rewind_in(
+                    &transaction,
+                    rewind,
+                )
+                .map_err(invalid)?;
+                continue;
+            }
+            let messages = rewind
+                .invalidated_effect_ids
+                .iter()
+                .map(|id| {
+                    effect_messages
+                        .get(id)
+                        .copied()
+                        .unwrap_or_else(|| lettuce_types::MessageId::from_uuid(id.as_uuid()))
+                })
+                .collect::<Vec<_>>();
+            let rekeyed = rewind
+                .rekeyed(
+                    messages
+                        .iter()
+                        .map(|id| lettuce_types::CompanionEffectId::from_uuid(id.as_uuid()))
+                        .collect(),
+                )
+                .map_err(invalid)?;
             crate::memory::dynamic_memory_rewind_adapter::insert_restored_rewind_in(
                 &transaction,
-                rewind,
+                &rekeyed,
             )
             .map_err(invalid)?;
+        }
+        if companion.version < lettuce_transfer::COMPANION_STATE_BACKUP_CHAT_OWNED_VERSION {
+            // An older backup shared Soul and memory across a companion's chats: each chat takes its share along.
+            for session in &companion.sessions {
+                crate::companion_chat_state_migration::adopt_shared_in(
+                    &transaction,
+                    session.owner.conversation_id,
+                )
+                .map_err(invalid)?;
+            }
         }
         let mut group_checkpoints = BTreeMap::<
             (lettuce_types::ConversationId, lettuce_types::MessageId),
@@ -945,7 +994,8 @@ impl ProviderBackupRestoreWriter for Database {
             _ => Error::Storage {
                 reason: "restore provider backup graph: a stored value is not recognised",
             },
-        })
+        })?;
+        Ok(())
     }
 }
 

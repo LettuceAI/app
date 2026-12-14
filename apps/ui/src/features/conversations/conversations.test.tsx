@@ -916,6 +916,18 @@ describe("conversation screen", () => {
     ]);
   });
 
+  it("locks a companion chat that does not run dynamic memory", async () => {
+    await open({
+      calls: {
+        conversationOpen: () => ({ status: "ok", data: view([message("a1", "assistant", "Sit down.")]) }),
+        conversationSettingsGet: () => ({ status: "ok", data: { ...settings, companion: true } }),
+      },
+    });
+    await screen.findByText("Companions need dynamic memory. Set it up in settings to chat.");
+    screen.getByRole("button", { name: "Open memory settings" });
+    expect((screen.getByRole("textbox") as HTMLTextAreaElement).disabled).toBe(true);
+  });
+
   it.each([
     { kind: "direct", another: false },
     { kind: "companion", another: false },
@@ -940,7 +952,7 @@ describe("conversation screen", () => {
           ],
         } : {}) }),
         conversationSettingsGet: () => ({ status: "ok", data: { ...settings,
-          ...(kind === "companion" ? { companion: true, time: { enabled: true, mode: "live", anchor_at: null, set_at: null, effective_at: 1_700_000_000_000 } } : {}),
+          ...(kind === "companion" ? { companion: true, memory: { mode: "dynamic", source: "character" }, time: { enabled: true, mode: "live", anchor_at: null, set_at: null, effective_at: 1_700_000_000_000 } } : {}),
           ...(group ? { kind: "group", members: {
             members_source: "conversation", muted_source: "conversation", models_source: "group",
             participants: [

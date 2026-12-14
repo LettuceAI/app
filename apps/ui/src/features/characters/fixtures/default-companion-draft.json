@@ -16,7 +16,7 @@
   },
   "defaults": {
     "interaction_mode": "companion",
-    "memory_policy": "manual",
+    "memory_policy": "dynamic",
     "model_profile_id": null,
     "default_scene_id": null,
     "default_starter_id": null,

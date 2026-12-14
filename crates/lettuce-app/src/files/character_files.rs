@@ -607,17 +607,7 @@ mod tests {
         assert_eq!(package.avatar_data.as_deref(), Some(avatar.as_str()));
         assert_eq!(package.character.lorebooks.len(), 1);
         assert_eq!(package.character.companion_scheduled_notes.len(), 1);
-        let shared = package
-            .character
-            .companion_shared_memory
-            .as_ref()
-            .expect("shared memory");
-        assert_eq!(shared.memories, serde_json::json!(["Ada loves tea"]));
-        assert_eq!(shared.soul_growth.as_array().map(Vec::len), Some(1));
-        assert_eq!(
-            shared.relationship_states["__default__"]["closeness"],
-            serde_json::json!(0.6)
-        );
+        assert!(package.character.companion_shared_memory.is_none());
         let again = files
             .import(&package, TimestampMillis::new(70))
             .expect("import export")

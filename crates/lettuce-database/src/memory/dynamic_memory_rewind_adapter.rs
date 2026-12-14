@@ -28,18 +28,27 @@ fn storage(error: impl std::fmt::Debug) -> DynamicMemorySuffixRewindError {
     }
 }
 
-/// Writes a backed-up suffix rewind and the effects it invalidated.
+/// Writes a backed-up suffix rewind with the effects it invalidated (as assistant message ids).
 pub(crate) fn insert_restored_rewind_in(
     transaction: &Transaction<'_>,
     rewind: &lettuce_transfer::BackupDynamicMemoryRewind,
 ) -> Result<(), DynamicMemorySuffixRewindError> {
+    let invalidated_effect_ids_json = serde_json::to_string(
+        &rewind
+            .invalidated_effect_ids
+            .iter()
+            .map(ToString::to_string)
+            .collect::<Vec<_>>(),
+    )
+    .map_err(storage)?;
     transaction
         .execute(
             "INSERT INTO dynamic_memory_suffix_rewinds
                 (operation_id,request_digest,conversation_id,invalid_run_id,space_id,
                  source_memory_revision,resulting_memory_revision,restored_summary_run_id,
-                 resulting_memory_json,resulting_summary_json,applied_at)
-             VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11)",
+                 resulting_memory_json,resulting_summary_json,applied_at,
+                 invalidated_effect_ids_json)
+             VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12)",
             params![
                 rewind.operation_id.to_string(),
                 rewind.request_digest.as_str(),
@@ -56,24 +65,10 @@ pub(crate) fn insert_restored_rewind_in(
                     .map(|summary| encode_versioned(summary, JSON_VERSION).map_err(storage))
                     .transpose()?,
                 rewind.applied_at.get(),
+                invalidated_effect_ids_json,
             ],
         )
         .map_err(storage)?;
-    for (ordinal, effect_id) in rewind.invalidated_effect_ids.iter().enumerate() {
-        transaction
-            .execute(
-                "INSERT INTO companion_turn_effect_invalidations
-                    (operation_id,conversation_id,effect_id,ordinal)
-                 VALUES (?1,?2,?3,?4)",
-                params![
-                    rewind.operation_id.to_string(),
-                    rewind.conversation_id.to_string(),
-                    effect_id.to_string(),
-                    i64::try_from(ordinal).map_err(storage)?,
-                ],
-            )
-            .map_err(storage)?;
-    }
     Ok(())
 }
 
@@ -118,7 +113,7 @@ fn load_receipt(
     let row = connection
         .query_row(
             "SELECT request_digest,conversation_id,invalid_run_id,resulting_memory_json,
-                    resulting_summary_json,applied_at
+                    resulting_summary_json,applied_at,invalidated_effect_ids_json
                FROM dynamic_memory_suffix_rewinds WHERE operation_id=?1",
             [operation_id.to_string()],
             |row| {
@@ -129,32 +124,37 @@ fn load_receipt(
                     row.get::<_, String>(3)?,
                     row.get::<_, Option<String>>(4)?,
                     row.get::<_, i64>(5)?,
+                    row.get::<_, Option<String>>(6)?,
                 ))
             },
         )
         .optional()
         .map_err(storage)?;
-    let Some((digest, conversation_id, invalid_run_id, memory_json, summary_json, applied_at)) =
-        row
+    let Some((
+        digest,
+        conversation_id,
+        invalid_run_id,
+        memory_json,
+        summary_json,
+        applied_at,
+        invalidated_json,
+    )) = row
     else {
         return Ok(None);
     };
     if expected_digest.is_some_and(|expected| digest != expected) {
         return Err(DynamicMemorySuffixRewindError::Conflict);
     }
-    let invalidated_effect_ids = {
-        let mut statement = connection
-            .prepare(
-                "SELECT effect_id FROM companion_turn_effect_invalidations
-                 WHERE operation_id=?1 ORDER BY ordinal",
-            )
-            .map_err(storage)?;
-        statement
-            .query_map([operation_id.to_string()], |row| row.get::<_, String>(0))
-            .map_err(storage)?
-            .map(|value| parse_id(value.map_err(storage)?))
-            .collect::<Result<Vec<_>, _>>()?
-    };
+    let invalidated_effect_ids = invalidated_json
+        .map(|json| {
+            serde_json::from_str::<Vec<String>>(&json)
+                .map_err(storage)?
+                .into_iter()
+                .map(parse_id)
+                .collect::<Result<Vec<_>, _>>()
+        })
+        .transpose()?
+        .unwrap_or_default();
     Ok(Some(DynamicMemorySuffixRewindReceipt {
         operation_id,
         conversation_id: parse_id(conversation_id)?,
@@ -483,17 +483,6 @@ impl PendingSuffixRewindRepository for Database {
                     .map_err(|error| ConversationRepositoryError::Storage {
                         reason: error.to_string(),
                     })?;
-                // A rewind removes the suffix after the anchor; the companion state
-                // returns to how it stood right after the anchor. That is the
-                // pre-state of the first removed message (its checkpoint is the
-                // state before it = the state after the anchor). No-op outside
-                // companion chats or when no checkpoint exists.
-                crate::conversation::state_adapter::revert_companion_state_to_message_pre_state_in(
-                    transaction,
-                    pending.tombstone.conversation_id,
-                    pending.tombstone.message_id,
-                    now,
-                )?;
                 Ok(())
             },
         )
@@ -667,7 +656,7 @@ impl DynamicMemorySuffixRewindRepository for Database {
             .query_row(
                 "SELECT coalesce(
                     (SELECT branch_id FROM dynamic_memory_runs WHERE conversation_id = ?1 AND id = ?2),
-                    (SELECT turn.branch_id FROM companion_turn_effects effect JOIN conversation_turns turn ON turn.id = effect.turn_id WHERE effect.conversation_id = ?1 AND effect.id = ?3),
+                    (SELECT branch_id FROM conversation_messages WHERE conversation_id = ?1 AND id = ?3),
                     (SELECT branch_id FROM conversation_messages WHERE conversation_id=?1 AND id=?4)
                 )",
                 params![rewind.conversation_id.to_string(), rewind.invalid_run_id.map(|id| id.to_string()), rewind.invalidated_effect_ids.first().map(|id| id.to_string()), pending.as_ref().map(|value| value.tombstone.message_id.to_string())],
@@ -801,13 +790,24 @@ impl DynamicMemorySuffixRewindRepository for Database {
         memory_adapter::replace_summary_in(&transaction, space_id, summary.as_ref())
             .map_err(memory_error)?;
 
+        // The rewind records its own invalidated effects (as message ids) so its
+        // receipt, backup and restore no longer need companion_turn_effect_invalidations.
+        let invalidated_effect_ids_json = serde_json::to_string(
+            &rewind
+                .invalidated_effect_ids
+                .iter()
+                .map(ToString::to_string)
+                .collect::<Vec<_>>(),
+        )
+        .map_err(storage)?;
         transaction
             .execute(
                 "INSERT INTO dynamic_memory_suffix_rewinds
                     (operation_id,request_digest,conversation_id,invalid_run_id,space_id,
                      source_memory_revision,resulting_memory_revision,restored_summary_run_id,
-                     resulting_memory_json,resulting_summary_json,applied_at)
-                 VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11)",
+                     resulting_memory_json,resulting_summary_json,applied_at,
+                     invalidated_effect_ids_json)
+                 VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12)",
                 params![
                     rewind.operation_id.to_string(),
                     digest,
@@ -823,50 +823,26 @@ impl DynamicMemorySuffixRewindRepository for Database {
                         .map(|summary| encode_versioned(summary, JSON_VERSION).map_err(storage))
                         .transpose()?,
                     rewind.at.get(),
+                    invalidated_effect_ids_json,
                 ],
             )
             .map_err(storage)?;
+        // A cursor taken over from elsewhere survives the rewind, cut back to where the undone run began.
         transaction
             .execute(
-                "DELETE FROM memory_synced_cursors WHERE conversation_id = ?1 AND branch_id = ?2",
-                params![rewind.conversation_id.to_string(), branch_id.to_string()],
+                "UPDATE memory_synced_cursors
+                    SET window_end = min(window_end, COALESCE(
+                        (SELECT summary_window_start FROM dynamic_memory_runs WHERE id = ?3),
+                        window_end))
+                  WHERE conversation_id = ?1 AND branch_id = ?2",
+                params![
+                    rewind.conversation_id.to_string(),
+                    branch_id.to_string(),
+                    rewind.invalid_run_id.map(|id| id.to_string())
+                ],
             )
             .map_err(storage)?;
 
-        for (ordinal, effect_id) in rewind.invalidated_effect_ids.iter().enumerate() {
-            let owner = transaction
-                .query_row(
-                    "SELECT conversation_id FROM companion_turn_effects WHERE id=?1",
-                    [effect_id.to_string()],
-                    |row| row.get::<_, String>(0),
-                )
-                .optional()
-                .map_err(storage)?
-                .ok_or(DynamicMemorySuffixRewindError::NotFound)?;
-            if owner != rewind.conversation_id.to_string() {
-                return Err(DynamicMemorySuffixRewindError::Conflict);
-            }
-            transaction
-                .execute(
-                    "INSERT INTO companion_turn_effect_invalidations
-                        (operation_id,conversation_id,effect_id,ordinal)
-                     VALUES (?1,?2,?3,?4)",
-                    params![
-                        rewind.operation_id.to_string(),
-                        rewind.conversation_id.to_string(),
-                        effect_id.to_string(),
-                        i64::try_from(ordinal).map_err(storage)?,
-                    ],
-                )
-                .map_err(|error| match error.sqlite_error_code() {
-                    Some(rusqlite::ErrorCode::ConstraintViolation) => {
-                        DynamicMemorySuffixRewindError::Conflict
-                    }
-                    _ => DynamicMemorySuffixRewindError::Storage {
-                        reason: "rewind dynamic memory suffix: a stored value is not recognised",
-                    },
-                })?;
-        }
         transaction
             .execute(
                 "DELETE FROM dynamic_memory_pending_approvals WHERE conversation_id=?1 AND branch_id=?2",

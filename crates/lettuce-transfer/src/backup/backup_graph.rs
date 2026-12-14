@@ -2022,6 +2022,7 @@ mod tests {
             companion_effects: crate::CompanionEffectBackup {
                 version: crate::COMPANION_EFFECT_BACKUP_VERSION,
                 effects: Vec::new(),
+                message_effects: Vec::new(),
                 rewinds: Vec::new(),
             },
             group_companion: crate::GroupCompanionBackup {

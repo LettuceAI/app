@@ -57,6 +57,11 @@ pub enum ConversationRepositoryError {
     Storage { reason: String },
 }
 
+pub const COMPANION_DELETE_ONLY_LAST: &str =
+    "only the last message of a companion chat can be deleted";
+pub const COMPANION_EDIT_ONLY_LAST: &str =
+    "only the last message of a companion chat can be edited";
+
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum ConversationServiceError {
     #[error("conversation operation is invalid")]

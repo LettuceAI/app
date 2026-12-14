@@ -92,6 +92,7 @@
     "promptMissing": "Egy prompt, amely már nem létezik",
     "modelHint": "Melyik modell válaszol e karakterként",
     "memoryDynamicBody": "Magától emlékszik arra, ami számít",
+    "memoryCompanion": "A társak mindig dinamikus memóriát használnak",
     "memoryManualBody": "Csak arra, amit kitűzöl",
     "memoryDynamicOff": "Kapcsold be a dinamikus memóriát a beállításokban",
     "recommended": "Ajánlott",
@@ -300,12 +301,7 @@
     },
     "styleNotes": "Stílusjegyzetek",
     "styleNotesHint": "Hogyan szóljanak a válaszai. A társ promptjához adjuk.",
-    "styleNotesPlaceholder": "Rövid válaszok, nincs emoji, soha nem narrálja a saját érzéseit",
-    "acrossChats": "Beszélgetések között",
-    "shareMemory": "Memória megosztása",
-    "shareMemoryBody": "Minden beszélgetés vele egy memóriát használ",
-    "shareGrowth": "Növekedés megosztása",
-    "shareGrowthBody": "Amit önmagáról megtanul, beszélgetések között is megmarad"
+    "styleNotesPlaceholder": "Rövid válaszok, nincs emoji, soha nem narrálja a saját érzéseit"
   },
   "generateSoul": {
     "title": "Generálás karakterből",

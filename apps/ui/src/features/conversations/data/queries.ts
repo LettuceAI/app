@@ -133,6 +133,14 @@ export function personasQuery(api: ApiClient, _conversationId: string) {
   return personaChoicesQuery(api);
 }
 
+export function dynamicMemoryEnabledQuery(api: ApiClient) {
+  return queryOptions({
+    queryKey: queryKeys.settings.detail(),
+    queryFn: () => api.call("settingsGet"),
+    select: (settings): boolean => (settings.global.dynamic_memory as { enabled: boolean } | undefined)?.enabled ?? true,
+  });
+}
+
 export function helpMeReplyEnabledQuery(api: ApiClient) {
   return queryOptions({
     queryKey: queryKeys.settings.detail(),

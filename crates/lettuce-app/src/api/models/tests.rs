@@ -245,6 +245,7 @@ fn model_of(error: &dto::ApiError) -> Option<RequiredModel> {
 async fn a_companion_chat_without_the_emotion_model_is_refused_and_untouched() {
     let models = CountingModels::new(false, false);
     let harness = harness_with_models(Arc::clone(&models));
+    enable_dynamic_memory(&harness);
     let companion = create_character(
         harness.context.backend().database(),
         "Mira",
@@ -290,6 +291,7 @@ async fn a_dynamic_memory_chat_without_the_embedding_model_is_refused() {
 async fn an_installed_model_that_cannot_load_refuses_the_send() {
     let models = CountingModels::new(true, false);
     let harness = harness_with_models(Arc::clone(&models));
+    enable_dynamic_memory(&harness);
     let companion = create_character(
         harness.context.backend().database(),
         "Mira",
@@ -396,6 +398,7 @@ async fn a_companion_send_whose_classification_fails_is_refused() {
     let models = CountingModels::new(true, true);
     models.failing_emotion.store(true, Ordering::SeqCst);
     let harness = harness_with_models(Arc::clone(&models));
+    enable_dynamic_memory(&harness);
     let companion = create_character(
         harness.context.backend().database(),
         "Mira",
@@ -414,6 +417,7 @@ async fn a_companion_send_whose_classification_fails_is_refused() {
 async fn an_accepted_send_replays_after_its_model_is_removed() {
     let models = CountingModels::new(true, true);
     let harness = harness_with_models(Arc::clone(&models));
+    enable_dynamic_memory(&harness);
     let companion = create_character(
         harness.context.backend().database(),
         "Mira",
@@ -549,6 +553,7 @@ async fn a_companion_chat_needs_the_embedding_model_too() {
     let models = CountingModels::new(true, true);
     without(&models, RequiredModel::Embedding);
     let harness = harness_with_models(Arc::clone(&models));
+    enable_dynamic_memory(&harness);
     let companion = create_character(
         harness.context.backend().database(),
         "Mira",
@@ -645,6 +650,7 @@ async fn regenerate(
 async fn a_regenerate_needs_the_embedding_model_only_and_only_in_a_dynamic_chat() {
     let models = CountingModels::new(true, true);
     let harness = harness_with_models(Arc::clone(&models));
+    enable_dynamic_memory(&harness);
     let companion = create_character(
         harness.context.backend().database(),
         "Mira",

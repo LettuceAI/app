@@ -310,6 +310,8 @@
     "modelNamed": "Bu sohbet yüklü olmayan {{model}} modelini gerektiriyor.",
     "modelsMissing": "Bu sohbet yüklü olmayan bir model gerektiriyor: {{models}}.",
     "openModels": "Modelleri aç",
+    "dynamicMemoryRequired": "Yoldaşlar dinamik hafızaya ihtiyaç duyar. Sohbet etmek için ayarlardan kur.",
+    "openMemory": "Hafıza ayarlarını aç",
     "memoryBlocked": "Önceki bir geri sarma tamamlanamadığı için hafıza duraklatıldı.",
     "memoryRetry": "Tekrar deneyin",
     "memoryRetryStill": "Yine de tamamlanamadı.",
@@ -1310,6 +1312,7 @@
     },
     "effect": {
       "title": "Bu yanıtın değiştirdiği",
+      "titleOwn": "Mesajının değiştirdiği",
       "feels": "Hissettikleri",
       "pickedUp": "Kaptığı",
       "letGo": "Bıraktığı",

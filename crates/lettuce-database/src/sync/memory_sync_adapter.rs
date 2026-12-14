@@ -582,8 +582,7 @@ pub(crate) fn sync_load_memory_cursor(
     Ok((cursor > 0).then_some(cursor))
 }
 
-/// Stores the run cursor another device reported (last writer wins, so a
-/// rewind there lowers it here); a local rewind clears it.
+/// Stores the pool cursor another device reported. Pools no longer advance for 1:1 chats, so a report can only be an older stand and never lowers the local one.
 pub(crate) fn sync_store_memory_cursor(
     transaction: &Transaction<'_>,
     conversation_id: lettuce_types::ConversationId,
@@ -603,7 +602,7 @@ pub(crate) fn sync_store_memory_cursor(
     transaction
         .execute(
             "INSERT INTO memory_synced_cursors (conversation_id, branch_id, window_end) VALUES (?1, ?3, ?2)
-             ON CONFLICT(conversation_id, branch_id) DO UPDATE SET window_end = excluded.window_end",
+             ON CONFLICT(conversation_id, branch_id) DO UPDATE SET window_end = max(window_end, excluded.window_end)",
             params![
                 conversation_id.to_string(),
                 i64::try_from(window_end).map_err(storage)?,
@@ -948,5 +947,34 @@ mod tests {
             )
             .expect("imported item");
         assert_eq!(text, memory.text);
+    }
+
+    #[test]
+    fn a_synced_memory_cursor_never_lowers_the_local_one() {
+        let database = Database::open_in_memory().expect("database");
+        let conversation_id = ConversationId::new();
+        let branch_id = ConversationBranchId::new();
+        insert_fixture(&database, conversation_id, branch_id, CharacterId::new());
+        let mut connection = database.connection().expect("connection");
+        let transaction = connection.transaction().expect("transaction");
+        transaction
+            .execute(
+                "INSERT INTO memory_synced_cursors (conversation_id, branch_id, window_end) VALUES (?1, ?2, 40)",
+                params![conversation_id.to_string(), branch_id.to_string()],
+            )
+            .expect("local cursor");
+        let stored = |transaction: &rusqlite::Transaction<'_>| -> i64 {
+            transaction
+                .query_row(
+                    "SELECT window_end FROM memory_synced_cursors WHERE conversation_id = ?1 AND branch_id = ?2",
+                    params![conversation_id.to_string(), branch_id.to_string()],
+                    |row| row.get(0),
+                )
+                .expect("cursor")
+        };
+        sync_store_memory_cursor(&transaction, conversation_id, branch_id, 20).expect("older report");
+        assert_eq!(stored(&transaction), 40);
+        sync_store_memory_cursor(&transaction, conversation_id, branch_id, 55).expect("newer report");
+        assert_eq!(stored(&transaction), 55);
     }
 }

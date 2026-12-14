@@ -517,18 +517,6 @@ pub(crate) fn seed_new_conversation_space_in(
     message_ids: &HashMap<MessageId, MessageId>,
 ) -> Result<HashMap<MemoryId, MemoryId>, ConversationRepositoryError> {
     let (conversation_id, branch_id) = target;
-    let pooled_character: Option<String> = transaction.query_row(
-        "SELECT pool.character_id FROM conversation_memory_spaces binding JOIN companion_memory_pools pool ON pool.space_id = binding.space_id WHERE binding.conversation_id = ?1 AND binding.branch_id = ?2 AND binding.pooled = 1",
-        params![conversation_id.to_string(), branch_id.to_string()], |row| row.get(0),
-    ).optional().map_err(storage)?;
-    if let Some(character_id) = pooled_character {
-        let character_id = character_id.parse().map_err(storage)?;
-        if crate::catalog::character_adapter::companion_memory_shared_in(transaction, character_id)
-            .map_err(storage)?
-        {
-            return Ok(HashMap::new());
-        }
-    }
     let owned_source = own_space_in(transaction, source_conversation_id, source_branch_id)?;
     let Some(source_space) =
         memory_adapter::branch_space_id_in(transaction, source_conversation_id, source_branch_id)

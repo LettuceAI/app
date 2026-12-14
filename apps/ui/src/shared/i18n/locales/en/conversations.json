@@ -310,6 +310,8 @@
     "modelNamed": "This chat needs the {{model}} model, which isn't installed.",
     "modelsMissing": "This chat needs a model that isn't installed: {{models}}.",
     "openModels": "Open models",
+    "dynamicMemoryRequired": "Companions need dynamic memory. Set it up in settings to chat.",
+    "openMemory": "Open memory settings",
     "memoryBlocked": "Memory is paused because an earlier rewind couldn't be finished.",
     "memoryRetry": "Try again",
     "memoryRetryStill": "It still couldn't be finished.",
@@ -1311,6 +1313,7 @@
     },
     "effect": {
       "title": "What this reply changed",
+      "titleOwn": "What your message changed",
       "feels": "What they feel",
       "pickedUp": "Picked up",
       "letGo": "Let go of",

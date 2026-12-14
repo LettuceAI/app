@@ -210,7 +210,7 @@ impl TryFrom<CharacterDefaultsRecord> for CharacterDefaults {
         };
         Ok(Self {
             interaction_mode: record.interaction_mode,
-            memory_policy: record.memory_policy,
+            memory_policy: record.interaction_mode.memory_policy(record.memory_policy),
             model_profile_id: record.model_profile_id,
             default_scene_id: record.default_scene_id,
             default_starter_id: record.default_starter_id,
@@ -240,6 +240,16 @@ impl Default for CharacterDefaults {
             voice_autoplay: false,
             companion_soul: None,
             time_awareness: false,
+        }
+    }
+}
+
+impl InteractionMode {
+    /// The memory policy a character of this mode runs with: a companion always uses dynamic memory.
+    pub const fn memory_policy(self, chosen: MemoryPolicy) -> MemoryPolicy {
+        match self {
+            Self::Companion => MemoryPolicy::Dynamic,
+            _ => chosen,
         }
     }
 }
@@ -696,6 +706,22 @@ mod tests {
         assert!(defaults.validate().is_ok());
         defaults.interaction_mode = InteractionMode::Companion;
         assert!(defaults.validate().is_ok());
+    }
+
+    #[test]
+    fn a_stored_companion_always_loads_with_dynamic_memory() {
+        let stored = CharacterDefaults {
+            interaction_mode: InteractionMode::Companion,
+            memory_policy: crate::MemoryPolicy::Manual,
+            ..CharacterDefaults::default()
+        };
+        let json = serde_json::to_string(&stored).expect("encode");
+        let loaded: CharacterDefaults = serde_json::from_str(&json).expect("decode");
+        assert_eq!(loaded.memory_policy, crate::MemoryPolicy::Dynamic);
+
+        let roleplay = serde_json::to_string(&CharacterDefaults::default()).expect("encode");
+        let loaded: CharacterDefaults = serde_json::from_str(&roleplay).expect("decode");
+        assert_eq!(loaded.memory_policy, crate::MemoryPolicy::Manual);
     }
 
     #[test]

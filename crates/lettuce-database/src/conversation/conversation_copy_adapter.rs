@@ -635,6 +635,21 @@ impl crate::ApiOperationTransaction<'_, '_> {
             command.target_branch_id,
             parent,
         )?;
+        super::state_adapter::copy_message_effects_in(
+            self.transaction,
+            command.source_conversation_id,
+            command.target_conversation_id,
+            &message_ids,
+        )
+        .map_err(super::state_adapter::conversation_state_error)?;
+        crate::companion::soul_adapter::copy_chat_soul_in(
+            self.transaction,
+            command.source_conversation_id,
+            command.target_conversation_id,
+        )
+        .map_err(|error| ConversationRepositoryError::Storage {
+            reason: format!("{error:?}"),
+        })?;
         let mut memory_ids = std::collections::HashMap::new();
         if !result.is_empty()
             || matches!(
@@ -677,7 +692,6 @@ impl crate::ApiOperationTransaction<'_, '_> {
             SettingProvenance,
         };
         use lettuce_types::ConversationParticipantId;
-        use rusqlite::OptionalExtension;
 
         if command.source_conversation_id == command.conversation_id {
             return Err(invalid("duplicate.target_conversation"));
@@ -779,51 +793,27 @@ impl crate::ApiOperationTransaction<'_, '_> {
             .collect::<Result<Vec<_>, _>>()?;
         let launch = PreparedConversationLaunch::new(plan, drafts)
             .map_err(|_| invalid("duplicate.launch"))?;
-        let pooled_character: Option<String> = self.transaction.query_row(
-            "SELECT pool.character_id FROM conversation_memory_spaces binding JOIN companion_memory_pools pool ON pool.space_id = binding.space_id WHERE binding.conversation_id = ?1 AND binding.pooled = 1",
-            [command.source_conversation_id.to_string()], |row| row.get(0),
-        ).optional().map_err(slice::db)?;
-        let companion = pooled_character
-            .map(|id| {
-                let character_id =
-                    id.parse()
-                        .map_err(|error| ConversationRepositoryError::Storage {
-                            reason: format!("{error}"),
-                        })?;
-                let effective =
-                    lettuce_conversations::resolve_effective_settings(&source.conversation, None)
-                        .map_err(ConversationRepositoryError::Invalid)?;
-                Ok::<_, ConversationRepositoryError>(lettuce_companions::CompanionStateOwner {
-                    conversation_id: command.source_conversation_id,
-                    character_id,
-                    persona_id: effective.persona.map(|persona| persona.source_id),
-                })
-            })
-            .transpose()?;
-        let memory_binding = companion.map_or(
-            super::conversation_creator::MemoryBinding::PerConversation,
-            |owner| super::conversation_creator::MemoryBinding::CompanionPool(owner.character_id),
-        );
+        // Companion chats cannot be duplicated: their emotional state is bound to the
+        // per-message effect log and cannot be cleanly carried into a fresh copy, so the
+        // feature is offered only for roleplay chats. The UI hides the action for
+        // companions; this rejects it as a backend safety net (plan 5 / step 5).
+        let is_companion: bool = self
+            .transaction
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM companion_session_states WHERE conversation_id = ?1)",
+                [command.source_conversation_id.to_string()],
+                |row| row.get(0),
+            )
+            .map_err(slice::db)?;
+        if is_companion {
+            return Err(invalid("duplicate.companion_unsupported"));
+        }
         let mut commit = super::conversation_creator::create_on_transaction(
             self.transaction,
             launch,
             now,
-            memory_binding,
-            |transaction, _| {
-                if let Some(owner) = companion {
-                    super::state_adapter::copy_state_in(
-                        transaction,
-                        owner,
-                        lettuce_companions::CompanionStateOwner {
-                            conversation_id: command.conversation_id,
-                            ..owner
-                        },
-                        now,
-                    )
-                    .map_err(super::state_adapter::conversation_state_error)?;
-                }
-                Ok(())
-            },
+            super::conversation_creator::MemoryBinding::PerConversation,
+            |_, _| Ok(()),
         )?;
         let mut target = commit.value.conversation.clone();
         target.participants = source
@@ -847,7 +837,7 @@ impl crate::ApiOperationTransaction<'_, '_> {
             "INSERT INTO conversation_snapshot_refs (conversation_id,artifact_id) SELECT ?1,artifact_id FROM conversation_snapshot_refs WHERE conversation_id = ?2 ON CONFLICT DO NOTHING",
             rusqlite::params![command.conversation_id.to_string(), command.source_conversation_id.to_string()],
         ).map_err(slice::db)?;
-        let memory_ids = if command.with_messages {
+        if command.with_messages {
             self.copy_selected_content(&ConversationContentCopy {
                 source_conversation_id: command.source_conversation_id,
                 source_branch_id: source.conversation.active_branch_id,
@@ -855,30 +845,6 @@ impl crate::ApiOperationTransaction<'_, '_> {
                 target_branch_id: target.active_branch_id,
                 through_message_id: None,
                 kind: SelectedConversationCopyKind::Duplicate,
-            })?
-            .1
-        } else {
-            std::collections::HashMap::new()
-        };
-        if let Some(owner) = companion
-            && !crate::catalog::character_adapter::companion_soul_shared_in(
-                self.transaction,
-                owner.character_id,
-            )
-            .map_err(|error| ConversationRepositoryError::Storage {
-                reason: error.to_string(),
-            })?
-        {
-            crate::companion::soul_adapter::clone_conversation_soul_in(
-                self.transaction,
-                owner.character_id,
-                command.source_conversation_id,
-                command.conversation_id,
-                &memory_ids,
-                now,
-            )
-            .map_err(|error| ConversationRepositoryError::Storage {
-                reason: format!("{error:?}"),
             })?;
         }
         commit.value =
@@ -976,12 +942,9 @@ impl crate::ApiOperationTransaction<'_, '_> {
         }
         let memory = if !matches!(draft.kind, SelectedConversationCopyKind::Duplicate) {
             super::conversation_creator::MemoryBinding::PerConversation
-        } else { draft.companion.as_ref().map_or(
-            super::conversation_creator::MemoryBinding::PerConversation,
-            |(owner, _, _)| {
-                super::conversation_creator::MemoryBinding::CompanionPool(owner.character_id)
-            },
-        ) };
+        } else {
+            super::conversation_creator::MemoryBinding::PerConversation
+        };
         let companion = draft.companion;
         let initialize = draft.initialize_companion;
         let mut commit = super::conversation_creator::create_on_transaction(
@@ -990,6 +953,13 @@ impl crate::ApiOperationTransaction<'_, '_> {
             now,
             memory,
             |transaction, _| {
+                if !initialize && let Some((owner, state, _)) = &companion {
+                    // Same companion: register the chat so its message log can be copied.
+                    super::state_adapter::create_in(transaction, *owner, state, now)
+                        .map_err(super::state_adapter::conversation_state_error)?;
+                    super::state_adapter::ensure_continuity_episode_in(transaction, *owner, now)
+                        .map_err(super::state_adapter::conversation_state_error)?;
+                }
                 if initialize && let Some((owner, state, time_awareness)) = &companion {
                     super::state_adapter::create_in(transaction, *owner, state, now)
                         .map_err(super::state_adapter::conversation_state_error)?;
@@ -998,30 +968,12 @@ impl crate::ApiOperationTransaction<'_, '_> {
                     crate::catalog::character_adapter::ensure_companion_soul_in(
                         transaction,
                         owner.character_id,
+                        owner.conversation_id,
                         now,
                     )
                     .map_err(|error| ConversationRepositoryError::Storage {
                         reason: error.to_string(),
                     })?;
-                    if !crate::catalog::character_adapter::companion_soul_shared_in(
-                        transaction,
-                        owner.character_id,
-                    )
-                    .map_err(|error| ConversationRepositoryError::Storage {
-                        reason: error.to_string(),
-                    })? {
-                        crate::companion::soul_adapter::seed_conversation_soul_in(
-                            transaction,
-                            owner.character_id,
-                            owner.conversation_id,
-                            now,
-                        )
-                        .map_err(|error| {
-                            ConversationRepositoryError::Storage {
-                                reason: format!("{error:?}"),
-                            }
-                        })?;
-                    }
                     if *time_awareness {
                         let mut settings =
                             lettuce_conversations::CurrentConversationSettings::inherited(
@@ -1066,6 +1018,15 @@ impl crate::ApiOperationTransaction<'_, '_> {
             through_message_id: draft.through_message_id,
             kind: draft.kind.clone(),
         })?;
+        if initialize
+            && let Some((owner, state, _)) = &companion
+            && !super::state_adapter::branch_has_effect_in(self.transaction, *owner)
+                .map_err(super::state_adapter::conversation_state_error)?
+        {
+            // Nothing could be copied (another character's chat): anchor the given state.
+            super::state_adapter::seed_tail_effect_in(self.transaction, *owner, state, now)
+                .map_err(super::state_adapter::conversation_state_error)?;
+        }
         if !matches!(draft.kind, SelectedConversationCopyKind::Duplicate) {
             let message = draft.through_message_id.or_else(|| source.branches.iter()
                 .find(|branch| branch.id == draft.source_branch_id)

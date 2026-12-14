@@ -1247,7 +1247,8 @@ mod tests {
             space.snapshot.items[1].volatility,
             lettuce_memory::Score::LEGACY_VOLATILITY
         );
-        assert_eq!(graph.memory_projections.projections.len(), 3);
+        // The pool memory of the imported companion is copied into its chats, projection included.
+        assert_eq!(graph.memory_projections.projections.len(), 5);
         let scene_conversation = lettuce_conversations::ConversationReader::get(
             backend.database(),
             conv(scene_session_id),

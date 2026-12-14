@@ -2037,6 +2037,33 @@ impl DynamicMemoryRunRepository for Database {
             DynamicMemoryAttemptStatus::Succeeded | DynamicMemoryAttemptStatus::Failed
         ) {
             publish_summary_checkpoint_in(&transaction, updated.run_id)?;
+            // Logged messages among the sources show their effect sheet from this run.
+            let sources = "SELECT DISTINCT source.conversation_id, source.message_id
+                             FROM dynamic_memory_run_source_messages source
+                             JOIN companion_message_effects effect
+                               ON effect.conversation_id = source.conversation_id
+                              AND effect.message_id = source.message_id
+                            WHERE source.run_id = ?1";
+            transaction
+                .execute(
+                    &format!(
+                        "DELETE FROM message_signals
+                          WHERE kind = 'companion_effect_settled'
+                            AND (conversation_id, message_id) IN ({sources})"
+                    ),
+                    [updated.run_id.to_string()],
+                )
+                .map_err(storage)?;
+            transaction
+                .execute(
+                    &format!(
+                        "INSERT INTO message_signals (kind, conversation_id, message_id)
+                         SELECT 'companion_effect_settled', conversation_id, message_id
+                           FROM ({sources})"
+                    ),
+                    [updated.run_id.to_string()],
+                )
+                .map_err(storage)?;
         }
         let stored = load_attempt_in(&transaction, id)?;
         transaction.commit().map_err(storage)?;
@@ -2538,9 +2565,6 @@ impl DynamicMemoryRunRepository for Database {
 pub(crate) mod tests {
     include!("duplicate_consolidation_tests.rs");
 
-    use lettuce_companions::{
-        CompanionTurnEffectRepository, CompanionTurnEffectSeed, CompanionTurnEffectStatus,
-    };
     use lettuce_conversations::{
         InferenceUsage, MessagePart, MessageRenderSource, MessageRole, OutputPolicy, ProposedToolCall,
         ProviderContextPart, ProviderNeutralContext, ProviderNeutralMessage,
@@ -2566,7 +2590,7 @@ pub(crate) mod tests {
     use lettuce_settings::SecretOwnerId;
     use lettuce_types::{
         CharacterId, ConversationBranchId, ConversationId, ConversationParticipantId,
-        DynamicMemoryAttemptId, DynamicMemoryRunId, GenerationTurnId, JobId, MemoryId,
+        DynamicMemoryAttemptId, DynamicMemoryRunId, JobId, MemoryId,
         MemorySpaceId, MessageId, MessageRevisionId, ModelProfileId, OperationId,
         ProviderAccountId, Revision, TimestampMillis, ToolExecutionId,
     };
@@ -3032,7 +3056,7 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn copied_conversation_seed_respects_companion_memory_sharing() {
+    fn copied_conversation_seed_fills_the_own_space_whatever_the_companion_shares() {
         for shared in [false, true] {
             let database = Database::open_in_memory().expect("database");
             let (source, source_space, source_messages) = conversation_fixture(&database);
@@ -3096,7 +3120,7 @@ pub(crate) mod tests {
                     .expect("own space")
                     .items
                     .len(),
-                usize::from(!shared)
+                1
             );
             assert!(
                 database
@@ -4992,255 +5016,6 @@ pub(crate) mod tests {
         assert_eq!(
             database.get(space_id).expect("memory").expect("space"),
             receipt.memory
-        );
-    }
-
-    #[test]
-    fn suffix_rewind_invalidates_processing_effects_without_rewriting_them() {
-        let database = Database::open_in_memory().expect("database");
-        let (conversation_id, space_id, messages) = conversation_fixture(&database);
-        let turn_id = GenerationTurnId::new();
-        let target_message_id = MessageId::new();
-        let branch_id = {
-            let connection = database.connection().expect("connection");
-            connection
-                .query_row(
-                    "SELECT active_branch_id FROM conversations WHERE id=?1",
-                    [conversation_id.to_string()],
-                    |row| row.get::<_, String>(0),
-                )
-                .expect("branch")
-        };
-        let mut connection = database.connection().expect("connection");
-        let transaction = connection
-            .transaction_with_behavior(TransactionBehavior::Immediate)
-            .expect("transaction");
-        transaction
-            .execute(
-                "INSERT INTO conversation_turns
-                    (conversation_id,id,branch_id,operation,input_kind,user_message_id,
-                     idempotency_key,status,target_kind,target_message_id,target_parent_message_id,
-                     swap_roles,revision,created_at,updated_at)
-                 VALUES (?1,?2,?3,'send','user_message',?4,?5,'created','new_assistant',?6,?4,
-                         0,1,20,20)",
-                params![
-                    conversation_id.to_string(),
-                    turn_id.to_string(),
-                    branch_id,
-                    messages[0].message_id.to_string(),
-                    format!("effect-{turn_id}"),
-                    target_message_id.to_string(),
-                ],
-            )
-            .expect("turn");
-        crate::conversation::state_adapter::insert_effect_draft_in(
-            &transaction,
-            conversation_id,
-            turn_id,
-            Some(messages[0].message_id),
-            &CompanionTurnEffectSeed::default(),
-            None,
-            TimestampMillis::new(20),
-        )
-        .expect("effect draft");
-        crate::conversation::state_adapter::finalize_turn_effect_in(
-            &transaction,
-            conversation_id,
-            turn_id,
-            messages[1].message_id,
-            TimestampMillis::new(21),
-        )
-        .expect("effect");
-        transaction.commit().expect("commit");
-        drop(connection);
-
-        let effect = database
-            .get_for_message(conversation_id, messages[1].message_id)
-            .expect("effect")
-            .expect("stored effect");
-        assert_eq!(effect.status, CompanionTurnEffectStatus::Processing);
-        assert_eq!(
-            database
-                .list_processing_for_conversation(conversation_id, 10)
-                .expect("conversation pending effects"),
-            std::slice::from_ref(&effect)
-        );
-        let rewind = database
-            .rewind_dynamic_memory_suffix(DynamicMemorySuffixRewind {
-                operation_id: OperationId::new(),
-                conversation_id,
-                invalid_run_id: None,
-                expected_memory_revision: Revision::INITIAL,
-                invalidated_effect_ids: vec![effect.id],
-                at: TimestampMillis::new(22),
-            })
-            .expect("invalidate effect");
-        assert_eq!(rewind.memory.revision, Revision::INITIAL);
-        assert_eq!(rewind.memory.id, space_id);
-        assert_eq!(rewind.invalidated_effect_ids, vec![effect.id]);
-        assert_eq!(
-            database
-                .get_for_message(conversation_id, messages[1].message_id)
-                .expect("effect")
-                .expect("stored effect")
-                .status,
-            CompanionTurnEffectStatus::Invalidated
-        );
-        assert!(
-            database
-                .list_processing(10)
-                .expect("pending effects")
-                .is_empty()
-        );
-        assert!(
-            database
-                .list_processing_for_conversation(conversation_id, 10)
-                .expect("conversation pending effects")
-                .is_empty()
-        );
-    }
-
-    fn seed_processing_effect(
-        database: &Database,
-        conversation_id: ConversationId,
-        messages: &[DynamicMemorySourceMessage],
-    ) {
-        let turn_id = GenerationTurnId::new();
-        let target_message_id = MessageId::new();
-        let branch_id = {
-            let connection = database.connection().expect("connection");
-            connection
-                .query_row(
-                    "SELECT active_branch_id FROM conversations WHERE id=?1",
-                    [conversation_id.to_string()],
-                    |row| row.get::<_, String>(0),
-                )
-                .expect("branch")
-        };
-        let mut connection = database.connection().expect("connection");
-        let transaction = connection
-            .transaction_with_behavior(TransactionBehavior::Immediate)
-            .expect("transaction");
-        transaction
-            .execute(
-                "INSERT INTO conversation_turns
-                    (conversation_id,id,branch_id,operation,input_kind,user_message_id,
-                     idempotency_key,status,target_kind,target_message_id,target_parent_message_id,
-                     swap_roles,revision,created_at,updated_at)
-                 VALUES (?1,?2,?3,'send','user_message',?4,?5,'created','new_assistant',?6,?4,
-                         0,1,20,20)",
-                params![
-                    conversation_id.to_string(),
-                    turn_id.to_string(),
-                    branch_id,
-                    messages[0].message_id.to_string(),
-                    format!("effect-{turn_id}"),
-                    target_message_id.to_string(),
-                ],
-            )
-            .expect("turn");
-        crate::conversation::state_adapter::insert_effect_draft_in(
-            &transaction,
-            conversation_id,
-            turn_id,
-            Some(messages[0].message_id),
-            &CompanionTurnEffectSeed::default(),
-            None,
-            TimestampMillis::new(20),
-        )
-        .expect("effect draft");
-        crate::conversation::state_adapter::finalize_turn_effect_in(
-            &transaction,
-            conversation_id,
-            turn_id,
-            messages[1].message_id,
-            TimestampMillis::new(21),
-        )
-        .expect("effect");
-        transaction.commit().expect("commit");
-    }
-
-    #[test]
-    fn deleting_a_source_message_invalidates_its_processing_effect() {
-        let database = Database::open_in_memory().expect("database");
-        let (conversation_id, _space_id, messages) = conversation_fixture(&database);
-        seed_processing_effect(&database, conversation_id, &messages);
-        assert_eq!(
-            database
-                .get_for_message(conversation_id, messages[1].message_id)
-                .expect("effect")
-                .expect("stored effect")
-                .status,
-            CompanionTurnEffectStatus::Processing
-        );
-        {
-            let mut connection = database.connection().expect("connection");
-            let transaction = connection
-                .transaction_with_behavior(TransactionBehavior::Immediate)
-                .expect("transaction");
-            crate::conversation::state_adapter::invalidate_processing_effects_for_messages_in(
-                &transaction,
-                conversation_id,
-                &[messages[1].message_id],
-            )
-            .expect("invalidate");
-            transaction.commit().expect("commit");
-        }
-        assert_eq!(
-            database
-                .get_for_message(conversation_id, messages[1].message_id)
-                .expect("effect")
-                .expect("stored effect")
-                .status,
-            CompanionTurnEffectStatus::Invalidated
-        );
-        assert!(
-            database
-                .list_processing_for_conversation(conversation_id, 10)
-                .expect("conversation pending effects")
-                .is_empty()
-        );
-    }
-
-    #[test]
-    fn backfill_heals_effects_orphaned_by_a_message_delete() {
-        let database = Database::open_in_memory().expect("database");
-        let (conversation_id, _space_id, messages) = conversation_fixture(&database);
-        seed_processing_effect(&database, conversation_id, &messages);
-        database
-            .connection()
-            .expect("connection")
-            .execute(
-                "UPDATE conversation_messages SET visibility='tombstoned' WHERE conversation_id=?1 AND id=?2",
-                params![
-                    conversation_id.to_string(),
-                    messages[1].message_id.to_string()
-                ],
-            )
-            .expect("tombstone");
-        let healed = database
-            .backfill_orphaned_effect_invalidations()
-            .expect("backfill");
-        assert_eq!(healed, vec![conversation_id]);
-        assert_eq!(
-            database
-                .get_for_message(conversation_id, messages[1].message_id)
-                .expect("effect")
-                .expect("stored effect")
-                .status,
-            CompanionTurnEffectStatus::Invalidated
-        );
-        assert!(
-            database
-                .list_processing_for_conversation(conversation_id, 10)
-                .expect("conversation pending effects")
-                .is_empty()
-        );
-        assert!(
-            database
-                .backfill_orphaned_effect_invalidations()
-                .expect("second backfill")
-                .is_empty()
         );
     }
 

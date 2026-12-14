@@ -221,6 +221,76 @@ async fn automatic_roleplay_drains_coalesced_windows_and_recovers_after_a_failed
     assert!(!memory.step().await.expect("recovered queue is idle"));
 }
 
+#[tokio::test]
+async fn automatic_memory_pauses_after_three_failed_cycles_until_a_manual_run_succeeds() {
+    let harness = harness_in(
+        Reply::Text("The adventure continues."), Arc::new(SystemClock), None, None,
+        Arc::new(CapacityModels),
+    );
+    let (chat, _) = run_capacity(&harness, false, 1).await;
+    let generation = ConversationGenerationWorker::new(harness.context.clone());
+    let memory = MemoryWorker::new(harness.context.clone());
+    let request = dto::ConversationRequest { conversation_id: chat.clone() };
+
+    let original = harness.provider.response_hook.lock().expect("hook").take().expect("original hook");
+    let calls = Arc::new(AtomicUsize::new(0));
+    let counted = calls.clone();
+    *harness.provider.response_hook.lock().expect("hook") = Some(Arc::new(move |request, outcome| {
+        if request.tools.as_ref().is_some_and(|tools| tools.definitions.iter().any(|tool| tool.name == "create_memory")) {
+            counted.fetch_add(1, Ordering::SeqCst);
+            outcome.candidates.clear();
+        }
+    }));
+    // The first failure needs a full window; every later turn retries the same window.
+    for turn in 0..12 {
+        send(&harness, &chat, &format!("pause-{turn}"), "Continue the adventure.", Arc::new(RecordingStream::default()))
+            .await.expect("send");
+        assert!(generation.run_once().await.expect("reply"));
+        if turn >= 9 {
+            assert!(memory.step().await.expect("failed cycle settles"), "turn {turn} runs a cycle");
+        }
+    }
+    let failed = crate::api::memory_get(&harness.context, request.clone()).await.expect("failed status");
+    assert_eq!(failed.status.latest_cycle_status, Some(dto::MemoryCycleStatus::Failed));
+    let calls_at_pause = calls.load(Ordering::SeqCst);
+    assert_eq!(calls_at_pause, 3, "one model call per failed cycle");
+
+    for turn in 0..3 {
+        send(&harness, &chat, &format!("paused-{turn}"), "Continue the adventure.", Arc::new(RecordingStream::default()))
+            .await.expect("send while paused");
+        assert!(generation.run_once().await.expect("reply while paused"));
+        // The worker still handles the wake-up of the turn, but starts no cycle.
+        memory.step().await.expect("paused");
+        assert_eq!(calls.load(Ordering::SeqCst), calls_at_pause, "turn {turn}: a paused branch costs no model call");
+    }
+    *harness.provider.response_hook.lock().expect("restore hook") = Some(original);
+    let accepted = crate::api::memory_trigger(&harness.context, dto::MemoryTriggerRequest {
+        conversation_id: chat.clone(), client_operation_id: "pause-manual".into(),
+    }).await.expect("manual run");
+    struct IgnoreProgress;
+    impl crate::api::JobProgressSink for IgnoreProgress {
+        fn text_delta(&self, _: Option<String>, _: Option<String>) {}
+        fn image_progress(&self, _: dto::ImageProgress) {}
+    }
+    let job = lettuce_jobs::JobStore::get(harness.context.backend().database(), accepted.job_id.parse().expect("job id"))
+        .expect("job").expect("present");
+    let work = crate::api::JobHandler::claim(&crate::api::MemoryExtractionHandler, &harness.context, &job, lettuce_jobs::WorkerId::new())
+        .await.expect("claim").expect("work");
+    work.run(harness.context.clone(), Arc::new(IgnoreProgress)).await.expect("manual cycle");
+    let recovered = crate::api::memory_get(&harness.context, request).await.expect("recovered status");
+    assert_eq!(recovered.status.latest_cycle_status, Some(dto::MemoryCycleStatus::Complete));
+    assert_eq!(
+        lettuce_memory::MemorySummaryRepository::failed_cycles_since_success(
+            harness.context.backend().database(),
+            chat.parse().expect("conversation"),
+            lettuce_conversations::ConversationReader::get(harness.context.backend().database(), chat.parse().expect("conversation"))
+                .expect("conversation").conversation.active_branch_id,
+        ).expect("failed cycles"),
+        0,
+        "a successful run lifts the pause"
+    );
+}
+
 /// Produces a disposable desktop profile for taking over with real models.
 /// The ordinary capacity tests stay isolated in memory and require no files.
 #[tokio::test]

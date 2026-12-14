@@ -92,6 +92,7 @@
     "promptMissing": "Een prompt die niet meer bestaat",
     "modelHint": "Welk model antwoordt als dit karakter",
     "memoryDynamicBody": "Onthoudt zelf wat belangrijk is",
+    "memoryCompanion": "Metgezellen gebruiken altijd dynamisch geheugen",
     "memoryManualBody": "Alleen wat je vastzet",
     "memoryDynamicOff": "Schakel dynamisch geheugen in de instellingen in om het te gebruiken",
     "recommended": "Aanbevolen",
@@ -300,12 +301,7 @@
     },
     "styleNotes": "Stijlnotities",
     "styleNotesHint": "Hoe hun antwoorden moeten lezen. Toegevoegd aan de metgezelprompt.",
-    "styleNotesPlaceholder": "Korte antwoorden, geen emoji, vertelt nooit zijn eigen gevoelens",
-    "acrossChats": "Over alle chats",
-    "shareMemory": "Geheugen delen",
-    "shareMemoryBody": "Elke chat met hen gebruikt één geheugen",
-    "shareGrowth": "Groei delen",
-    "shareGrowthBody": "Wat ze over zichzelf leren, gaat mee naar andere chats"
+    "styleNotesPlaceholder": "Korte antwoorden, geen emoji, vertelt nooit zijn eigen gevoelens"
   },
   "generateSoul": {
     "title": "Genereren vanuit karakter",

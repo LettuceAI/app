@@ -8,7 +8,13 @@ use lettuce_conversations::{ConversationKind, SnapshotSelection};
 use lettuce_types::{CharacterId, ContentHash, PersonaId, Revision, TimestampMillis};
 use serde::{Deserialize, Serialize};
 
-pub const COMPANION_STATE_BACKUP_VERSION: u32 = 3;
+pub const COMPANION_STATE_BACKUP_VERSION: u32 = 4;
+
+/// The first version whose 1:1 chats own their relationship, Soul and memory; an older backup shared them across a companion's chats.
+pub const COMPANION_STATE_BACKUP_CHAT_OWNED_VERSION: u32 = 4;
+
+/// The oldest backup version this build still restores.
+pub const COMPANION_STATE_BACKUP_MIN_VERSION: u32 = 3;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -94,7 +100,7 @@ impl CompanionStateBackup {
         authored: &crate::AuthoredProfileBackup,
         history: &crate::ConversationHistoryBackup,
     ) -> Result<(), CompanionStateBackupError> {
-        if self.version != COMPANION_STATE_BACKUP_VERSION {
+        if !(COMPANION_STATE_BACKUP_MIN_VERSION..=COMPANION_STATE_BACKUP_VERSION).contains(&self.version) {
             return Err(CompanionStateBackupError::InvalidData {
                 reason: "backup version is not the supported version",
             });
@@ -146,11 +152,10 @@ impl CompanionStateBackup {
         let mut sessions = BTreeMap::new();
         for session in &self.sessions {
             let owner = session.owner;
+            // Older backups carry a relationship beside the session; newer ones keep it in the log.
             let relationship = relationships
                 .get(&(owner.character_id, owner.persona_id))
-                .ok_or(CompanionStateBackupError::InvalidData {
-                    reason: "session has no relationship for its owner",
-                })?;
+                .copied();
             let kind = conversations.get(&owner.conversation_id).ok_or(
                 CompanionStateBackupError::InvalidData {
                     reason: "session conversation is not in the history backup",
@@ -187,7 +192,18 @@ impl CompanionStateBackup {
             };
             let runtime = lettuce_companions::CompanionRuntimeState {
                 emotional_state: session.emotional_state.clone(),
-                relationship_state: private_relationship.unwrap_or(relationship).state.clone(),
+                relationship_state: private_relationship.or(relationship).map_or_else(
+                    || RelationshipState {
+                        closeness: 0.0,
+                        trust: 0.0,
+                        affection: 0.0,
+                        tension: 0.0,
+                        stability: 0.5,
+                        interaction_count: 0,
+                        last_interaction_at: TimestampMillis::UNIX_EPOCH,
+                    },
+                    |value| value.state.clone(),
+                ),
                 active_signals: session.active_signals.clone(),
                 updated_at: session.state_updated_at,
             };

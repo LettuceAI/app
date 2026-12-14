@@ -310,6 +310,8 @@
     "modelNamed": "Kailangan ng chat na ito ang {{model}} model, na hindi pa naka-install.",
     "modelsMissing": "Kailangan ng chat na ito ng modelong hindi pa naka-install: {{models}}.",
     "openModels": "Buksan ang mga modelo",
+    "dynamicMemoryRequired": "Kailangan ng mga companion ang dynamic memory. I-set up ito sa settings para makapag-chat.",
+    "openMemory": "Buksan ang settings ng memory",
     "memoryBlocked": "Naka-pause ang memory dahil may naunang rewind na hindi natapos.",
     "memoryRetry": "Subukan muli",
     "memoryRetryStill": "Hindi pa rin natapos.",
@@ -1310,6 +1312,7 @@
     },
     "effect": {
       "title": "Ano ang binago ng tugon na ito",
+      "titleOwn": "Ano ang binago ng mensahe mo",
       "feels": "Ang nararamdaman nila",
       "pickedUp": "Napulot",
       "letGo": "Binitawan",

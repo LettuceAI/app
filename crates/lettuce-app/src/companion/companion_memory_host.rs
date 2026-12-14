@@ -18,7 +18,7 @@ use lettuce_types::{ConversationId, MemoryId, TimestampMillis};
 use crate::{
     BuiltInPromptId, CompanionMemoryClaimedWork, CompanionMemoryDispatchCoordinator,
     CompanionMemoryDispatchError, CompanionMemoryJobRunError, CompanionMemoryJobRunner,
-    CompanionMemorySettledWork, CompanionPostTurnMemoryAdmission, MAX_COMPANION_POST_TURN_EFFECTS,
+    CompanionMemorySettledWork, CompanionPostTurnMemoryAdmission,
     MemoryCreateSeed, MemoryEmbeddingEngine,
 };
 
@@ -404,30 +404,16 @@ where
         };
         let run_mode = run_mode(active.settings.run_mode);
         let dispatcher = CompanionMemoryDispatchCoordinator::new(self.repository, self.repository);
-        if active.companion {
-            Ok(dispatcher.admit_companion_for_branch_and_claim(
-                conversation_id,
-                branch_id,
-                MAX_COMPANION_POST_TURN_EFFECTS,
-                active.settings.summary_message_interval,
-                run_mode,
-                worker_id,
-                now,
-                lease_for,
-                allowed,
-            )?)
-        } else {
-            Ok(dispatcher.admit_plain_for_branch_and_claim(
-                conversation_id,
-                branch_id,
-                active.settings.summary_message_interval,
-                run_mode,
-                worker_id,
-                now,
-                lease_for,
-                allowed,
-            )?)
-        }
+        Ok(dispatcher.admit_plain_for_branch_and_claim(
+            conversation_id,
+            branch_id,
+            active.settings.summary_message_interval,
+            run_mode,
+            worker_id,
+            now,
+            lease_for,
+            allowed,
+        )?)
     }
 
     /// A forced cycle over the most recent window, optionally with a model
@@ -453,74 +439,16 @@ where
         };
         let dispatcher = CompanionMemoryDispatchCoordinator::new(self.repository, self.repository);
         let interval = active.settings.summary_message_interval;
-        if active.companion {
-            let reopened = lettuce_companions::CompanionTurnEffectRepository::reopen_failed(
-                self.repository,
-                conversation_id,
-                now,
-            )
-            .map_err(CompanionMemoryHostError::Effects)?;
-            if reopened > 0 {
-                tracing::info!(
-                    %conversation_id,
-                    reopened,
-                    "a user-triggered cycle retries failed turn effects"
-                );
-            }
-            if lettuce_companions::CompanionTurnEffectRepository::list_processing_for_conversation(
-                self.repository,
-                conversation_id,
-                1,
-            )
-            .map_err(CompanionMemoryHostError::Effects)?
-            .is_empty()
-            {
-                return Ok(dispatcher.trigger_settled_companion_and_claim(
-                    conversation_id,
-                    interval,
-                    model_profile_id,
-                    update_default_on_success,
-                    worker_id,
-                    now,
-                    lease_for,
-                    allowed,
-                )?);
-            }
-            match model_profile_id {
-                Some(model_profile_id) => Ok(dispatcher.retry_direct_with_model_and_claim(
-                    conversation_id,
-                    MAX_COMPANION_POST_TURN_EFFECTS,
-                    interval,
-                    model_profile_id,
-                    update_default_on_success,
-                    worker_id,
-                    now,
-                    lease_for,
-                    allowed,
-                )?),
-                None => Ok(dispatcher.trigger_and_claim(
-                    conversation_id,
-                    MAX_COMPANION_POST_TURN_EFFECTS,
-                    interval,
-                    crate::CompanionMemoryWindowSelection::Recent,
-                    worker_id,
-                    now,
-                    lease_for,
-                    allowed,
-                )?),
-            }
-        } else {
-            Ok(dispatcher.trigger_plain_and_claim(
-                conversation_id,
-                interval,
-                model_profile_id,
-                update_default_on_success,
-                worker_id,
-                now,
-                lease_for,
-                allowed,
-            )?)
-        }
+        Ok(dispatcher.trigger_plain_and_claim(
+            conversation_id,
+            interval,
+            model_profile_id,
+            update_default_on_success,
+            worker_id,
+            now,
+            lease_for,
+            allowed,
+        )?)
     }
 
     /// The forced cycle `trigger` runs, admitted as a queued job for the job
@@ -540,7 +468,6 @@ where
             update_default_on_success,
             now,
             None,
-            true,
             false,
         )
     }
@@ -561,7 +488,6 @@ where
             update_default_on_success,
             now,
             None,
-            false,
             true,
         ) {
             Ok(admission) => Ok(Some(admission)),
@@ -584,7 +510,6 @@ where
             update_default_on_success,
             now,
             Some(operation),
-            true,
             false,
         )
     }
@@ -597,7 +522,6 @@ where
         update_default_on_success: bool,
         now: TimestampMillis,
         operation: Option<&super::companion_memory_job::MemoryControlOperation>,
-        reopen_failed: bool,
         remaining_only: bool,
     ) -> Result<crate::CompanionPostTurnMemoryAdmission, CompanionMemoryHostError> {
         self.complete_pending_rewinds(conversation_id, now)?;
@@ -625,57 +549,7 @@ where
             Some(operation) => admissions.with_operation(operation),
             None => admissions,
         };
-        let admitted = if self.is_companion(&aggregate.conversation)? {
-            if reopen_failed {
-                let reopened = lettuce_companions::CompanionTurnEffectRepository::reopen_failed(
-                    self.repository,
-                    conversation_id,
-                    now,
-                )
-                .map_err(CompanionMemoryHostError::Effects)?;
-                if reopened > 0 {
-                    tracing::info!(
-                        %conversation_id,
-                        reopened,
-                        "a user-triggered cycle retries failed turn effects"
-                    );
-                }
-            }
-            if lettuce_companions::CompanionTurnEffectRepository::list_processing_for_conversation(
-                self.repository,
-                conversation_id,
-                1,
-            )
-            .map_err(CompanionMemoryHostError::Effects)?
-            .is_empty()
-            {
-                if remaining_only {
-                    Ok(None)
-                } else {
-                    admissions.trigger_settled_companion_and_admit(
-                        conversation_id,
-                        interval,
-                        model_profile_id,
-                        update_default_on_success,
-                    )
-                }
-            } else if let Some(model_profile_id) = model_profile_id {
-                admissions.retry_direct_with_model_and_admit(
-                    conversation_id,
-                    MAX_COMPANION_POST_TURN_EFFECTS,
-                    interval,
-                    model_profile_id,
-                    update_default_on_success,
-                )
-            } else {
-                admissions.trigger_and_admit(
-                    conversation_id,
-                    MAX_COMPANION_POST_TURN_EFFECTS,
-                    interval,
-                    crate::CompanionMemoryWindowSelection::Recent,
-                )
-            }
-        } else if remaining_only {
+        let admitted = if remaining_only {
             admissions.trigger_remaining_plain_and_admit(
                 conversation_id,
                 interval,
@@ -742,7 +616,7 @@ where
         conversation_id: ConversationId,
         now: TimestampMillis,
     ) -> Result<(), CompanionMemoryHostError> {
-        crate::DynamicMemoryDeleteAfterCoordinator::new(self.repository, self.repository)
+        crate::DynamicMemoryDeleteAfterCoordinator::new(self.repository)
             .complete_pending(Some(conversation_id), now)
             .and_then(crate::PendingRewindReport::into_result)
             .map(|_| ())
@@ -770,7 +644,6 @@ where
         };
         Ok(Some(ActiveMemoryCycle {
             settings: dynamic.clone(),
-            companion: self.is_companion(&aggregate.conversation)?,
         }))
     }
 
@@ -1213,9 +1086,6 @@ where
         let Some(active) = self.active_cycle(conversation_id)? else {
             return Ok(());
         };
-        if active.companion {
-            return Ok(());
-        }
         let aggregate = ConversationReader::get(self.repository, conversation_id)
             .map_err(CompanionMemoryHostError::Conversation)?;
         for branch in aggregate.branches {
@@ -1454,7 +1324,6 @@ fn memory_parameter_input(
 
 struct ActiveMemoryCycle {
     settings: lettuce_settings::DynamicMemorySettings,
-    companion: bool,
 }
 
 const fn run_mode(mode: MemoryRunMode) -> DynamicMemoryRunMode {

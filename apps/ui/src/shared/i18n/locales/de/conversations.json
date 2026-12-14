@@ -310,6 +310,8 @@
     "modelNamed": "Dieser Chat braucht das Modell {{model}}, das nicht installiert ist.",
     "modelsMissing": "Dieser Chat braucht ein Modell, das nicht installiert ist: {{models}}.",
     "openModels": "Modelle öffnen",
+    "dynamicMemoryRequired": "Companions brauchen den dynamischen Speicher. Richte ihn in den Einstellungen ein, um zu chatten.",
+    "openMemory": "Speicher-Einstellungen öffnen",
     "memoryBlocked": "Der Speicher ist pausiert, weil ein früheres Zurückspulen nicht abgeschlossen werden konnte.",
     "memoryRetry": "Erneut versuchen",
     "memoryRetryStill": "Es konnte weiterhin nicht abgeschlossen werden.",
@@ -1311,6 +1313,7 @@
     },
     "effect": {
       "title": "Was diese Antwort verändert hat",
+      "titleOwn": "Was deine Nachricht verändert hat",
       "feels": "Was sie fühlen",
       "pickedUp": "Aufgenommen",
       "letGo": "Losgelassen",

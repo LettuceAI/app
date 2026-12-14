@@ -179,7 +179,7 @@ async fn branch_targets_copy_only_local_companion_memories_into_an_independent_s
     let memory = memories(&harness, &copy.conversation_id).await;
     assert_eq!(memory.items.len(), 1);
     assert_eq!(memory.items[0].text, "Memory from Source companion chat 0");
-    assert_eq!(memories(&harness, &chats[0]).await.items.len(), 2);
+    assert_eq!(memories(&harness, &chats[0]).await.items.len(), 1);
     assert_eq!(memories(&harness, &chats[2]).await.items.len(), 1);
     let target = open(&harness, &copy.conversation_id).await;
     let owner = lettuce_companions::CompanionStateOwner {
@@ -244,4 +244,65 @@ async fn a_copy_to_a_time_aware_character_starts_time_aware_like_a_launch() {
             .expect("source clock")
             .time_awareness_enabled()
     );
+}
+
+#[tokio::test]
+async fn a_branch_to_the_same_companion_carries_the_message_log() {
+    use lettuce_companions::CompanionStateRepository;
+    use lettuce_conversations::{ConversationReader, ConversationRepository};
+    use lettuce_types::TimestampMillis;
+
+    let harness = harness(Reply::Text("reply"));
+    let database = harness.context.backend().database();
+    let character = crate::api::tests::create_character(database, "Companion", lettuce_characters::CharacterDefaults {
+        interaction_mode: lettuce_characters::InteractionMode::Companion,
+        companion_soul: Some(lettuce_companions::CompanionSoulConfig::default()),
+        ..Default::default()
+    });
+    let chat = conversation_launch_direct(&harness.context, dto::LaunchDirectRequest {
+        character_id: character.to_string(), title: None, scene_id: None, starter_id: None,
+        client_operation_id: "log-copy-launch".into(),
+    }).await.expect("companion chat").conversation_id;
+    let source_owner = lettuce_companions::CompanionStateOwner {
+        conversation_id: chat.parse().expect("conversation"), character_id: character, persona_id: None,
+    };
+    let state = |owner| CompanionStateRepository::get(database, owner).expect("state").expect("present").state;
+    let now = TimestampMillis::now().expect("now");
+    let mut first = state(source_owner);
+    first.active_signals = vec!["emotion:love".into()];
+    crate::launch::tests::send_with_companion_state(database, source_owner, first.clone(), "log-copy-1", TimestampMillis::new(now.get() + 1));
+    let mut second = first.clone();
+    second.active_signals = vec!["emotion:joy".into()];
+    crate::launch::tests::send_with_companion_state(database, source_owner, second.clone(), "log-copy-2", TimestampMillis::new(now.get() + 2));
+
+    let source = open(&harness, &chat).await;
+    let copy = conversation_branch_direct_to_character(&harness.context, dto::ConversationCharacterCopyRequest {
+        conversation_id: source.id.clone(), message_id: source.messages.items.last().expect("last").id.clone(),
+        character_id: character.to_string(), expected_revision: Some(source.revision),
+        client_operation_id: "log-copy-branch".into(),
+    }).await.expect("branch");
+    let target_owner = lettuce_companions::CompanionStateOwner {
+        conversation_id: copy.conversation_id.parse().expect("conversation"), ..source_owner
+    };
+    assert_eq!(state(target_owner).active_signals, second.active_signals);
+
+    let target = ConversationReader::get(database, target_owner.conversation_id).expect("target").conversation;
+    let last = open(&harness, &copy.conversation_id).await.messages.items.last().expect("last").id.parse().expect("message");
+    assert_eq!(
+        lettuce_companions::CompanionTurnEffectRepository::companion_pre_state_for_message(database, target_owner, last)
+            .expect("pre-state")
+            .expect("the copied message has a log row")
+            .active_signals,
+        first.active_signals,
+        "an edit of the copied last message recomputes from its stored pre-state"
+    );
+    ConversationRepository::delete_message(database, &lettuce_conversations::TombstoneMessage {
+        conversation_id: target.id, message_id: last, expected_revision: target.revision,
+        operation: lettuce_conversations::OperationToken {
+            key: lettuce_conversations::IdempotencyKey::new("log-copy-delete").expect("key"),
+            request_digest: lettuce_types::ContentHash::parse("ab".repeat(32)).expect("digest"),
+        },
+        descendants: lettuce_conversations::DescendantPolicy::Preserve,
+    }, TimestampMillis::now().expect("now")).expect("delete the copied last message");
+    assert_eq!(state(target_owner).active_signals, first.active_signals, "the copy knows the state before its last message");
 }

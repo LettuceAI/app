@@ -18,6 +18,8 @@ mod usage_capture_targets;
 mod storage_maintenance;
 mod reset_database;
 pub use reset_database::{ResetDatabaseError, ResetDatabaseSeed};
+mod companion_chat_state_migration;
+mod companion_log_migration;
 #[cfg(test)]
 mod reset_database_tests;
 #[cfg(test)]
@@ -71,272 +73,344 @@ use rusqlite::{Connection, OptionalExtension, Row, TransactionBehavior, params};
 
 const MIGRATION_1: Migration = Migration {
     id: 1,
-    sql: include_str!("../migrations/0001_foundation.sql"),
+    step: MigrationStep::Sql(include_str!("../migrations/0001_foundation.sql")),
 };
 
 const MIGRATION_2: Migration = Migration {
     id: 2,
-    sql: include_str!("../migrations/0002_media_assets.sql"),
+    step: MigrationStep::Sql(include_str!("../migrations/0002_media_assets.sql")),
 };
 
 const MIGRATION_3: Migration = Migration {
     id: 3,
-    sql: include_str!("../migrations/0003_characters.sql"),
+    step: MigrationStep::Sql(include_str!("../migrations/0003_characters.sql")),
 };
 
 const MIGRATION_4: Migration = Migration {
     id: 4,
-    sql: include_str!("../migrations/0004_personas.sql"),
+    step: MigrationStep::Sql(include_str!("../migrations/0004_personas.sql")),
 };
 
 const MIGRATION_5: Migration = Migration {
     id: 5,
-    sql: include_str!("../migrations/0005_groups.sql"),
+    step: MigrationStep::Sql(include_str!("../migrations/0005_groups.sql")),
 };
 
 const MIGRATION_6: Migration = Migration {
     id: 6,
-    sql: include_str!("../migrations/0006_context.sql"),
+    step: MigrationStep::Sql(include_str!("../migrations/0006_context.sql")),
 };
 
 const MIGRATION_7: Migration = Migration {
     id: 7,
-    sql: include_str!("../migrations/0007_builtin_prompt_entries.sql"),
+    step: MigrationStep::Sql(include_str!("../migrations/0007_builtin_prompt_entries.sql")),
 };
 
 const MIGRATION_8: Migration = Migration {
     id: 8,
-    sql: include_str!("../migrations/0008_conversations.sql"),
+    step: MigrationStep::Sql(include_str!("../migrations/0008_conversations.sql")),
 };
 
 const MIGRATION_9: Migration = Migration {
     id: 9,
-    sql: include_str!("../migrations/0009_memory.sql"),
+    step: MigrationStep::Sql(include_str!("../migrations/0009_memory.sql")),
 };
 
 const MIGRATION_10: Migration = Migration {
     id: 10,
-    sql: include_str!("../migrations/0010_usage.sql"),
+    step: MigrationStep::Sql(include_str!("../migrations/0010_usage.sql")),
 };
 
 const MIGRATION_11: Migration = Migration {
     id: 11,
-    sql: include_str!("../migrations/0011_creation.sql"),
+    step: MigrationStep::Sql(include_str!("../migrations/0011_creation.sql")),
 };
 
 const MIGRATION_12: Migration = Migration {
     id: 12,
-    sql: include_str!("../migrations/0012_companion_soul.sql"),
+    step: MigrationStep::Sql(include_str!("../migrations/0012_companion_soul.sql")),
 };
 
 const MIGRATION_13: Migration = Migration {
     id: 13,
-    sql: include_str!("../migrations/0013_companion_state.sql"),
+    step: MigrationStep::Sql(include_str!("../migrations/0013_companion_state.sql")),
 };
 
 const MIGRATION_14: Migration = Migration {
     id: 14,
-    sql: include_str!("../migrations/0014_speech.sql"),
+    step: MigrationStep::Sql(include_str!("../migrations/0014_speech.sql")),
 };
 
 const MIGRATION_15: Migration = Migration {
     id: 15,
-    sql: include_str!("../migrations/0015_whisper_models.sql"),
+    step: MigrationStep::Sql(include_str!("../migrations/0015_whisper_models.sql")),
 };
 
 const MIGRATION_16: Migration = Migration {
     id: 16,
-    sql: include_str!("../migrations/0016_asr_learning.sql"),
+    step: MigrationStep::Sql(include_str!("../migrations/0016_asr_learning.sql")),
 };
 
 const MIGRATION_17: Migration = Migration {
     id: 17,
-    sql: include_str!("../migrations/0017_tts.sql"),
+    step: MigrationStep::Sql(include_str!("../migrations/0017_tts.sql")),
 };
 
 const MIGRATION_18: Migration = Migration {
     id: 18,
-    sql: include_str!("../migrations/0018_tts_synthesis.sql"),
+    step: MigrationStep::Sql(include_str!("../migrations/0018_tts_synthesis.sql")),
 };
 
 const MIGRATION_19: Migration = Migration {
     id: 19,
-    sql: include_str!("../migrations/0019_sync.sql"),
+    step: MigrationStep::Sql(include_str!("../migrations/0019_sync.sql")),
 };
 
 const MIGRATION_20: Migration = Migration {
     id: 20,
-    sql: include_str!("../migrations/0020_restore.sql"),
+    step: MigrationStep::Sql(include_str!("../migrations/0020_restore.sql")),
 };
 
 const MIGRATION_21: Migration = Migration {
     id: 21,
-    sql: include_str!("../migrations/0021_local_llm.sql"),
+    step: MigrationStep::Sql(include_str!("../migrations/0021_local_llm.sql")),
 };
 
 const MIGRATION_22: Migration = Migration {
     id: 22,
-    sql: include_str!("../migrations/0022_image_generation.sql"),
+    step: MigrationStep::Sql(include_str!("../migrations/0022_image_generation.sql")),
 };
 
 const MIGRATION_23: Migration = Migration {
     id: 23,
-    sql: include_str!("../migrations/0023_group_appearance.sql"),
+    step: MigrationStep::Sql(include_str!("../migrations/0023_group_appearance.sql")),
 };
 
 const MIGRATION_24: Migration = Migration {
     id: 24,
-    sql: include_str!("../migrations/0024_scene_cast.sql"),
+    step: MigrationStep::Sql(include_str!("../migrations/0024_scene_cast.sql")),
 };
 
 const MIGRATION_25: Migration = Migration {
     id: 25,
-    sql: include_str!("../migrations/0025_group_notes.sql"),
+    step: MigrationStep::Sql(include_str!("../migrations/0025_group_notes.sql")),
 };
 
 const MIGRATION_26: Migration = Migration {
     id: 26,
-    sql: include_str!("../migrations/0026_content_limits.sql"),
+    step: MigrationStep::Sql(include_str!("../migrations/0026_content_limits.sql")),
 };
 
 const MIGRATION_27: Migration = Migration {
     id: 27,
-    sql: include_str!("../migrations/0027_creation_limits.sql"),
+    step: MigrationStep::Sql(include_str!("../migrations/0027_creation_limits.sql")),
 };
 
 const MIGRATION_28: Migration = Migration {
     id: 28,
-    sql: include_str!("../migrations/0028_group_companion.sql"),
+    step: MigrationStep::Sql(include_str!("../migrations/0028_group_companion.sql")),
 };
 
 const MIGRATION_29: Migration = Migration {
     id: 29,
-    sql: include_str!("../migrations/0029_group_prompt.sql"),
+    step: MigrationStep::Sql(include_str!("../migrations/0029_group_prompt.sql")),
 };
 
 const MIGRATION_30: Migration = Migration {
     id: 30,
-    sql: include_str!("../migrations/0030_roleplay_groups.sql"),
+    step: MigrationStep::Sql(include_str!("../migrations/0030_roleplay_groups.sql")),
 };
 
 const MIGRATION_31: Migration = Migration {
     id: 31,
-    sql: include_str!("../migrations/0031_group_companion_mode.sql"),
+    step: MigrationStep::Sql(include_str!("../migrations/0031_group_companion_mode.sql")),
 };
 
 const MIGRATION_32: Migration = Migration {
     id: 32,
-    sql: include_str!("../migrations/0032_group_companion_memory_settings.sql"),
+    step: MigrationStep::Sql(include_str!("../migrations/0032_group_companion_memory_settings.sql")),
 };
 
 const MIGRATION_33: Migration = Migration {
     id: 33,
-    sql: include_str!("../migrations/0033_group_companion_memory_spaces.sql"),
+    step: MigrationStep::Sql(include_str!("../migrations/0033_group_companion_memory_spaces.sql")),
 };
 
 const MIGRATION_34: Migration = Migration {
     id: 34,
-    sql: include_str!("../migrations/0034_group_companion_memory_run.sql"),
+    step: MigrationStep::Sql(include_str!("../migrations/0034_group_companion_memory_run.sql")),
 };
 
 const MIGRATION_35: Migration = Migration {
     id: 35,
-    sql: include_str!("../migrations/0035_group_companion_growth.sql"),
+    step: MigrationStep::Sql(include_str!("../migrations/0035_group_companion_growth.sql")),
 };
 
 const MIGRATION_36: Migration = Migration {
     id: 36,
-    sql: include_str!("../migrations/0036_creator_media.sql"),
+    step: MigrationStep::Sql(include_str!("../migrations/0036_creator_media.sql")),
 };
 
 const MIGRATION_37: Migration = Migration {
     id: 37,
-    sql: include_str!("../migrations/0037_creator_image_jobs.sql"),
+    step: MigrationStep::Sql(include_str!("../migrations/0037_creator_image_jobs.sql")),
 };
 
 const MIGRATION_38: Migration = Migration {
     id: 38,
-    sql: include_str!("../migrations/0038_memory_duplicate_threshold.sql"),
+    step: MigrationStep::Sql(include_str!("../migrations/0038_memory_duplicate_threshold.sql")),
 };
 
 const MIGRATION_39: Migration = Migration {
     id: 39,
-    sql: include_str!("../migrations/0039_lorebook_secondary_keywords.sql"),
+    step: MigrationStep::Sql(include_str!("../migrations/0039_lorebook_secondary_keywords.sql")),
 };
 
 const MIGRATION_40: Migration = Migration {
     id: 40,
-    sql: include_str!("../migrations/0040_memory_duplicate_consolidation.sql"),
+    step: MigrationStep::Sql(include_str!("../migrations/0040_memory_duplicate_consolidation.sql")),
 };
 
 const MIGRATION_41: Migration = Migration {
     id: 41,
-    sql: include_str!("../migrations/0041_clear_deleted_character_voices.sql"),
+    step: MigrationStep::Sql(include_str!("../migrations/0041_clear_deleted_character_voices.sql")),
 };
 
 const MIGRATION_42: Migration = Migration {
     id: 42,
-    sql: include_str!("../migrations/0042_drop_root_branch_inherited_summaries.sql"),
+    step: MigrationStep::Sql(include_str!("../migrations/0042_drop_root_branch_inherited_summaries.sql")),
 };
 
 const MIGRATION_43: Migration = Migration {
     id: 43,
-    sql: include_str!("../migrations/0043_persona_intro.sql"),
+    step: MigrationStep::Sql(include_str!("../migrations/0043_persona_intro.sql")),
 };
 
 const MIGRATION_44: Migration = Migration {
     id: 44,
-    sql: include_str!("../migrations/0044_lorebook_project_covers.sql"),
+    step: MigrationStep::Sql(include_str!("../migrations/0044_lorebook_project_covers.sql")),
 };
 
 const MIGRATION_45: Migration = Migration {
     id: 45,
-    sql: include_str!("../migrations/0045_summary_checkpoint_text_limit.sql"),
+    step: MigrationStep::Sql(include_str!("../migrations/0045_summary_checkpoint_text_limit.sql")),
 };
 
 const MIGRATION_46: Migration = Migration {
     id: 46,
-    sql: include_str!("../migrations/0046_memory_summary_units.sql"),
+    step: MigrationStep::Sql(include_str!("../migrations/0046_memory_summary_units.sql")),
 };
 
 const MIGRATION_47: Migration = Migration {
     id: 47,
-    sql: include_str!("../migrations/0047_memory_summary_unit_times.sql"),
+    step: MigrationStep::Sql(include_str!("../migrations/0047_memory_summary_unit_times.sql")),
 };
 
 const MIGRATION_48: Migration = Migration {
     id: 48,
-    sql: include_str!("../migrations/0048_cloud_audio_providers.sql"),
+    step: MigrationStep::Sql(include_str!("../migrations/0048_cloud_audio_providers.sql")),
 };
 
 const MIGRATION_49: Migration = Migration {
     id: 49,
-    sql: include_str!("../migrations/0049_gemini_audio_provider.sql"),
+    step: MigrationStep::Sql(include_str!("../migrations/0049_gemini_audio_provider.sql")),
 };
 
 const MIGRATION_50: Migration = Migration {
     id: 50,
-    sql: include_str!("../migrations/0050_decouple_effect_invalidations.sql"),
+    step: MigrationStep::Sql(include_str!("../migrations/0050_decouple_effect_invalidations.sql")),
 };
 
 const MIGRATION_51: Migration = Migration {
     id: 51,
-    sql: include_str!("../migrations/0051_companion_effect_actor_prestate.sql"),
+    step: MigrationStep::Sql(include_str!("../migrations/0051_companion_effect_actor_prestate.sql")),
 };
 
 const MIGRATION_52: Migration = Migration {
     id: 52,
-    sql: include_str!("../migrations/0052_companion_effect_actor_key.sql"),
+    step: MigrationStep::Sql(include_str!("../migrations/0052_companion_effect_actor_key.sql")),
 };
 
 const MIGRATION_53: Migration = Migration {
     id: 53,
-    sql: include_str!("../migrations/0053_companion_effect_applied_relationship_revision.sql"),
+    step: MigrationStep::Sql(include_str!("../migrations/0053_companion_effect_applied_relationship_revision.sql")),
 };
 
 const MIGRATION_54: Migration = Migration {
     id: 54,
-    sql: include_str!("../migrations/0054_companion_effect_post_state.sql"),
+    step: MigrationStep::Sql(include_str!("../migrations/0054_companion_effect_post_state.sql")),
+};
+
+const MIGRATION_55: Migration = Migration {
+    id: 55,
+    step: MigrationStep::Sql(include_str!("../migrations/0055_companion_message_effects.sql")),
+};
+
+const MIGRATION_56: Migration = Migration {
+    id: 56,
+    step: MigrationStep::Sql(include_str!("../migrations/0056_companion_message_effect_relationship_revision.sql")),
+};
+
+const MIGRATION_57: Migration = Migration {
+    id: 57,
+    step: MigrationStep::Sql(include_str!("../migrations/0057_companion_message_effect_memory_invalidation.sql")),
+};
+
+const MIGRATION_58: Migration = Migration {
+    id: 58,
+    step: MigrationStep::Sql(include_str!("../migrations/0058_suffix_rewind_invalidated_effects.sql")),
+};
+
+const MIGRATION_59: Migration = Migration {
+    id: 59,
+    step: MigrationStep::Rust {
+        tag: companion_log_migration::TAG,
+        run: companion_log_migration::run,
+    },
+};
+
+const MIGRATION_60: Migration = Migration {
+    id: 60,
+    step: MigrationStep::Sql(include_str!("../migrations/0060_companion_message_effect_memory_tracked.sql")),
+};
+
+const MIGRATION_61: Migration = Migration {
+    id: 61,
+    step: MigrationStep::Sql(include_str!("../migrations/0061_companion_session_registration.sql")),
+};
+
+const MIGRATION_62: Migration = Migration {
+    id: 62,
+    step: MigrationStep::Sql(include_str!("../migrations/0062_drop_companion_state_apply_receipts.sql")),
+};
+
+const MIGRATION_63: Migration = Migration {
+    id: 63,
+    step: MigrationStep::Sql(include_str!(
+        "../migrations/0063_companion_message_effect_drop_status.sql"
+    )),
+};
+
+const MIGRATION_64: Migration = Migration {
+    id: 64,
+    step: MigrationStep::Sql(include_str!(
+        "../migrations/0064_companion_message_effect_log_only.sql"
+    )),
+};
+
+const MIGRATION_65: Migration = Migration {
+    id: 65,
+    step: MigrationStep::Rust {
+        tag: companion_chat_state_migration::TAG,
+        run: companion_chat_state_migration::run,
+    },
+};
+
+const MIGRATION_66: Migration = Migration {
+    id: 66,
+    step: MigrationStep::Sql(include_str!(
+        "../migrations/0066_companion_chat_owned_state.sql"
+    )),
 };
 
 const MIGRATIONS: &[Migration] = &[
@@ -394,6 +468,18 @@ const MIGRATIONS: &[Migration] = &[
     MIGRATION_52,
     MIGRATION_53,
     MIGRATION_54,
+    MIGRATION_55,
+    MIGRATION_56,
+    MIGRATION_57,
+    MIGRATION_58,
+    MIGRATION_59,
+    MIGRATION_60,
+    MIGRATION_61,
+    MIGRATION_62,
+    MIGRATION_63,
+    MIGRATION_64,
+    MIGRATION_65,
+    MIGRATION_66,
 ];
 
 const PROVIDER_CONFIG_FORMAT_VERSION: u32 = 1;
@@ -479,6 +565,8 @@ pub enum DatabaseError {
     MigrationChecksum { id: u32 },
     #[error("the database was written by a newer build (migration {id})")]
     NewerSchema { id: u32 },
+    #[error("a data migration could not transform stored data: {0}")]
+    DataMigration(String),
 }
 
 impl From<rusqlite::Error> for DatabaseError {
@@ -548,10 +636,28 @@ impl Database {
     }
 
     pub fn open_in_memory() -> Result<Self, DatabaseError> {
+        Self::open_in_memory_with(MIGRATIONS)
+    }
+
+    /// An in-memory database whose schema stops just before the given migration.
+    #[cfg(test)]
+    pub(crate) fn open_in_memory_before_migration(id: u32) -> Result<Self, DatabaseError> {
+        let count = MIGRATIONS.iter().take_while(|migration| migration.id < id).count();
+        Self::open_in_memory_with(&MIGRATIONS[..count])
+    }
+
+    /// Brings a database opened before some migration up to the current schema.
+    #[cfg(test)]
+    pub(crate) fn apply_remaining_migrations(&self) -> Result<(), DatabaseError> {
+        let mut connection = self.connection.lock().map_err(|_| DatabaseError::Lock)?;
+        apply_migrations(&mut connection, MIGRATIONS)
+    }
+
+    fn open_in_memory_with(migrations: &[Migration]) -> Result<Self, DatabaseError> {
         let mut connection = Connection::open_in_memory()?;
         refuse_newer_schema(&connection, MIGRATIONS)?;
         configure(&connection, false)?;
-        apply_migrations(&mut connection, MIGRATIONS)?;
+        apply_migrations(&mut connection, migrations)?;
         initialize_settings(&connection)?;
         rebaseline_sync_journal(&mut connection)?;
         let usage_delete_allowed = usage_clear::install_guard(&connection)?;
@@ -621,7 +727,44 @@ fn configure(connection: &Connection, persistent: bool) -> rusqlite::Result<()> 
 #[derive(Clone, Copy)]
 struct Migration {
     id: u32,
-    sql: &'static str,
+    step: MigrationStep,
+}
+
+/// What a migration does: run a static SQL script, or run a Rust routine that
+/// may itself execute SQL for data manipulation the schema language cannot
+/// express (decoding a column, computing a value from the app's own types,
+/// rewriting rows). Either way it runs inside the one migration transaction.
+#[derive(Clone, Copy)]
+enum MigrationStep {
+    Sql(&'static str),
+    Rust {
+        /// Stable identity folded into the ledger checksum so a Rust migration is
+        /// locked like an SQL one; bump it when the routine's outcome changes.
+        tag: &'static str,
+        run: fn(&rusqlite::Transaction<'_>) -> Result<(), DatabaseError>,
+    },
+}
+
+impl Migration {
+    /// The text whose hash the ledger stores, so a changed migration is caught:
+    /// the SQL script itself, or a Rust migration's version tag.
+    fn checksum_source(&self) -> &'static str {
+        match self.step {
+            MigrationStep::Sql(sql) => sql,
+            MigrationStep::Rust { tag, .. } => tag,
+        }
+    }
+
+    /// Runs the migration against the open transaction.
+    fn apply(&self, transaction: &rusqlite::Transaction<'_>) -> Result<(), DatabaseError> {
+        match self.step {
+            MigrationStep::Sql(sql) => {
+                transaction.execute_batch(sql)?;
+                Ok(())
+            }
+            MigrationStep::Rust { run, .. } => run(transaction),
+        }
+    }
 }
 
 fn migration_checksum(sql: &str) -> String {
@@ -672,7 +815,7 @@ fn apply_migrations(
         [], |row| row.get(0),
     )?;
     let mut rebuild = false;
-    for migration in migrations.iter().filter(|migration| matches!(migration.id, 26 | 27 | 35 | 45 | 48 | 49 | 50 | 52)) {
+    for migration in migrations.iter().filter(|migration| matches!(migration.id, 26 | 27 | 35 | 45 | 48 | 49 | 50 | 52 | 61 | 64 | 66)) {
         let applied = history_exists && connection.query_row(
             "SELECT EXISTS(SELECT 1 FROM schema_migrations WHERE id = ?1)",
             [migration.id], |row| row.get::<_, bool>(0),
@@ -714,7 +857,7 @@ fn apply_migration_transaction(
          ) STRICT;",
     )?;
     for migration in migrations {
-        let checksum = migration_checksum(migration.sql);
+        let checksum = migration_checksum(migration.checksum_source());
         let existing = transaction
             .query_row(
                 "SELECT checksum FROM schema_migrations WHERE id = ?1",
@@ -728,7 +871,7 @@ fn apply_migration_transaction(
             }
             continue;
         }
-        transaction.execute_batch(migration.sql)?;
+        migration.apply(&transaction)?;
         transaction.execute(
             "INSERT INTO schema_migrations (id, checksum, applied_at) VALUES (?1, ?2, ?3)",
             params![migration.id, checksum, now()?.get()],
@@ -3026,7 +3169,8 @@ mod tests {
     use rusqlite::{TransactionBehavior, params};
 
     use super::{
-        Database, DatabaseError, DeleteFailurePoint, Migration, apply_migrations, hex_encode,
+        Database, DatabaseError, DeleteFailurePoint, Migration, MigrationStep, apply_migrations,
+        hex_encode,
     };
 
     #[test]
@@ -3946,7 +4090,7 @@ mod tests {
 
         let changed = Migration {
             id: 1,
-            sql: "SELECT 1;",
+            step: MigrationStep::Sql("SELECT 1;"),
         };
         assert!(matches!(
             apply_migrations(&mut connection, &[changed]),
@@ -3954,7 +4098,7 @@ mod tests {
         ));
         let changed = Migration {
             id: 2,
-            sql: "SELECT 2;",
+            step: MigrationStep::Sql("SELECT 2;"),
         };
         assert!(matches!(
             apply_migrations(&mut connection, &[changed]),
@@ -3962,7 +4106,7 @@ mod tests {
         ));
         let changed = Migration {
             id: 3,
-            sql: "SELECT 3;",
+            step: MigrationStep::Sql("SELECT 3;"),
         };
         assert!(matches!(
             apply_migrations(&mut connection, &[changed]),
@@ -3970,7 +4114,7 @@ mod tests {
         ));
         let changed = Migration {
             id: 4,
-            sql: "SELECT 4;",
+            step: MigrationStep::Sql("SELECT 4;"),
         };
         assert!(matches!(
             apply_migrations(&mut connection, &[changed]),
@@ -3978,7 +4122,7 @@ mod tests {
         ));
         let changed = Migration {
             id: 5,
-            sql: "SELECT 5;",
+            step: MigrationStep::Sql("SELECT 5;"),
         };
         assert!(matches!(
             apply_migrations(&mut connection, &[changed]),
@@ -4142,7 +4286,7 @@ mod tests {
         repaired
             .execute(
                 "UPDATE schema_migrations SET checksum = ?1 WHERE id = 8",
-                [super::migration_checksum(super::MIGRATION_8.sql)],
+                [super::migration_checksum(super::MIGRATION_8.checksum_source())],
             )
             .expect("repair checksum");
         drop(repaired);
@@ -6275,10 +6419,9 @@ mod tests {
                 "characters",
                 "companion_consolidation_runs",
                 "companion_continuity_episodes",
-                "companion_conversation_relationship_states",
-                "companion_emotion_vectors",
                 "companion_growth_runs",
                 "companion_memory_pools",
+                "companion_message_effects",
                 "companion_relationship_states",
                 "companion_scheduled_notes",
                 "companion_session_states",
@@ -6288,15 +6431,6 @@ mod tests {
                 "companion_soul_facts",
                 "companion_soul_states",
                 "companion_soul_writer_runs",
-                "companion_state_apply_receipts",
-                "companion_state_signals",
-                "companion_turn_effect_drafts",
-                "companion_turn_effect_emotion_deltas",
-                "companion_turn_effect_invalidations",
-                "companion_turn_effect_memory_changes",
-                "companion_turn_effect_signal_changes",
-                "companion_turn_effect_source_messages",
-                "companion_turn_effects",
                 "conversation_branches",
                 "conversation_changes",
                 "conversation_initial_message_origins",

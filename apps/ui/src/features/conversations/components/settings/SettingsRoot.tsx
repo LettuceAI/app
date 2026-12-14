@@ -63,6 +63,10 @@ export function SettingsRoot({ ctx, name, avatar, onOpenMemories, onBranches, on
         : (model?.name ?? t("settings.model.unknown"));
   const overrides = overrideCount(settings.model_settings);
   const starters = character.data?.draft.starters.length ?? 0;
+  // Companion chats cannot be duplicated: their emotional state is bound to the
+  // message log and cannot be carried into a copy, so the action is offered only for
+  // roleplay chats (the backend rejects it for companions regardless).
+  const isCompanion = character.data?.draft.defaults?.interaction_mode === "companion";
   const lastActive = chats.data?.find((entry) => entry.id === conversationId)?.updated_at;
   const meta = [count.data !== undefined ? t("settings.meta.messages", { count: count.data }) : null, lastActive ? t("settings.meta.active", { date: formatTime(lastActive, i18n.language) }) : null].filter(Boolean).join(" · ");
   const saveTitle = async () => {
@@ -360,7 +364,7 @@ export function SettingsRoot({ ctx, name, avatar, onOpenMemories, onBranches, on
         <ListRowButton icon={<GitBranch size={icon.lg} />} title={t("settings.actions.branches")} description={t("settings.actions.branchesHint")} onClick={onBranches} />
         {onBranchTarget && <ListRowButton icon={<GitBranch size={icon.lg} />} title={t("branchSetup.characterTitle")} disabled={ctx.busy || view.pending_turn_id !== null} onClick={() => onBranchTarget("character")} />}
         {onBranchTarget && view.kind === "direct" && <ListRowButton icon={<GitBranch size={icon.lg} />} title={t("branchSetup.groupTitle")} disabled={ctx.busy || view.pending_turn_id !== null} onClick={() => onBranchTarget("group")} />}
-        <ListRowButton icon={<Copy size={icon.lg} />} title={t("settings.actions.duplicate")} description={t("settings.actions.duplicateHint")} chevron={false} disabled={ctx.busy} onClick={() => void duplicate()} />
+        {!isCompanion && <ListRowButton icon={<Copy size={icon.lg} />} title={t("settings.actions.duplicate")} description={t("settings.actions.duplicateHint")} chevron={false} disabled={ctx.busy} onClick={() => void duplicate()} />}
         <ListRowButton icon={<Download size={icon.lg} />} title={t("settings.actions.export")} description={t("settings.actions.exportHint")} chevron={false} disabled={ctx.busy} onClick={() => void exportThis()} />
         <ListRowButton icon={<Upload size={icon.lg} />} title={t("settings.actions.import")} description={t(groupId ? "settings.actions.importGroupHint" : "settings.actions.importHint")} chevron={false} disabled={ctx.busy || !ctx.characterId} onClick={() => void importLog()} />
         <ListRowButton

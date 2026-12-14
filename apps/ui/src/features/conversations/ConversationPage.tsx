@@ -79,7 +79,7 @@ import {
   userParticipant,
   type MediaItem,
 } from "./data/messages";
-import { candidatesQuery, memoryQuery, personasQuery, settingsQuery } from "./data/queries";
+import { candidatesQuery, dynamicMemoryEnabledQuery, memoryQuery, personasQuery, settingsQuery } from "./data/queries";
 import { characterQuery, libraryCastQuery, messageCountQuery } from "./data/settings-queries";
 import { useGeneration } from "./data/use-generation";
 import { useSearch } from "./data/use-search";
@@ -461,6 +461,9 @@ function ConversationScreen({ conversationId }: { conversationId: string }) {
   const sceneCharacter = useQuery(characterQuery(api, view?.source.type === "direct" ? view.source.character_id : null));
   const companion = view?.kind === "direct" && (settings.data?.companion === true || sceneCharacter.data?.draft.defaults?.interaction_mode === "companion");
   const groupCompanion = view?.kind === "group" && settings.data?.companion_mode?.value === true;
+  // A companion needs dynamic memory: the chat is locked when the global switch is off or the chat runs any other mode.
+  const dynamicMemoryGlobal = useQuery({ ...dynamicMemoryEnabledQuery(api), enabled: companion });
+  const memorySetupRequired = companion && (dynamicMemoryGlobal.data === false || (mode !== undefined && mode !== "dynamic"));
   const companionPage = companion || groupCompanion;
   const openMemories = () => void navigate({ to: companionPage ? "/chat/$conversationId/companion" : "/chat/$conversationId/memory", params: { conversationId } });
   const openMemoryList = () => void navigate({ to: companion ? "/chat/$conversationId/companion" : "/chat/$conversationId/memory", params: { conversationId } });
@@ -661,7 +664,7 @@ function ConversationScreen({ conversationId }: { conversationId: string }) {
     memory.data?.status.latest_cycle_status === "queued" ||
     memory.data?.status.latest_cycle_status === "processing";
 
-  const canContinue = directorBehavior !== "action" && messages.length > 0;
+  const canContinue = directorBehavior !== "action" && messages.length > 0 && !memorySetupRequired;
   const continueReply = () => (directorBehavior ? directorContinue() : void generation.continueReply(swap));
   const groupId = view?.source.type === "group" ? view.source.group_id : null;
   const saveSettings = useCallback(
@@ -700,7 +703,7 @@ function ConversationScreen({ conversationId }: { conversationId: string }) {
   const sceneName = sceneIndex < 0 ? null : scenes[sceneIndex]?.direction?.trim() || t("message.titleScene");
   const widgetActions = useStableActions({
     regenerate: () => {
-      if (lastMessage?.role !== "assistant") return;
+      if (lastMessage?.role !== "assistant" || memorySetupRequired) return;
       timeline.jumpToLatest();
       void generation.regenerate(lastMessage.id, swap);
     },
@@ -839,6 +842,7 @@ function ConversationScreen({ conversationId }: { conversationId: string }) {
               missingModels: view.missing_models,
               modelRequired,
               memoryBlocked: view.memory_blocked,
+              dynamicMemoryRequired: memorySetupRequired,
             }}
             swap={swap}
             onEndSwap={() => setSwap(false)}
@@ -852,7 +856,7 @@ function ConversationScreen({ conversationId }: { conversationId: string }) {
               onAttach={() => setPanel("menu")}
               name={name}
               sending={sending}
-              disabled={!view.can_send && !sending}
+              disabled={(!view.can_send && !sending) || memorySetupRequired}
               canContinue={canContinue}
               onSend={directorBehavior ? sendDirector : send}
               onSendSystem={sendSystem}
@@ -980,6 +984,7 @@ function ConversationScreen({ conversationId }: { conversationId: string }) {
               }}
               onRegenerate={() => {
                 setMenuId(null);
+                if (memorySetupRequired) return;
                 timeline.jumpToLatest();
                 void generation.regenerate(shownMenu.id, swap);
               }}
@@ -1016,6 +1021,7 @@ function ConversationScreen({ conversationId }: { conversationId: string }) {
           busy={meta.active || pendingTurn}
           onClose={() => setRegenerating(null)}
           onRegenerate={async (options) => {
+            if (memorySetupRequired) return false;
             const accepted = await generation.regenerate(shownRegeneration.message.id, swap, options);
             if (accepted) timeline.jumpToLatest();
             return accepted;

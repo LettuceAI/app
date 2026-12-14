@@ -307,6 +307,8 @@
     "modelNamed": "Cuộc trò chuyện này cần mô hình {{model}}, nhưng mô hình chưa được cài đặt.",
     "modelsMissing": "Cuộc trò chuyện này cần một mô hình chưa được cài đặt: {{models}}.",
     "openModels": "Mở mô hình",
+    "dynamicMemoryRequired": "Bạn đồng hành cần bộ nhớ động. Hãy thiết lập trong cài đặt để trò chuyện.",
+    "openMemory": "Mở cài đặt bộ nhớ",
     "memoryBlocked": "Bộ nhớ tạm dừng vì lần tua lại trước chưa hoàn tất.",
     "memoryRetry": "Thử lại",
     "memoryRetryStill": "Vẫn chưa thể hoàn tất.",
@@ -1271,6 +1273,7 @@
     },
     "effect": {
       "title": "Câu trả lời này đã thay đổi gì",
+      "titleOwn": "Tin nhắn của bạn đã thay đổi gì",
       "feels": "Điều họ cảm thấy",
       "pickedUp": "Đã tiếp nhận",
       "letGo": "Đã buông bỏ",

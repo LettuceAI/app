@@ -167,7 +167,6 @@ impl ChangeSignal {
                     | "companion_relationship_states"
                     | "companion_scheduled_notes"
                     | "companion_session_states"
-                    | "companion_conversation_relationship_states"
                     | "companion_continuity_episodes" => LibraryKind::Character,
                     "personas" | "persona_media" | "persona_lorebook_bindings" => {
                         LibraryKind::Persona
@@ -187,8 +186,7 @@ impl ChangeSignal {
                     "companion_scheduled_notes"
                         | "group_scheduled_notes"
                         | "companion_session_states"
-                        | "companion_conversation_relationship_states"
-                        | "companion_continuity_episodes"
+                            | "companion_continuity_episodes"
                 ) {
                     1
                 } else {
@@ -481,7 +479,6 @@ mod sync_feed_tests {
             ("companion_relationship_states", 0),
             ("companion_scheduled_notes", 1),
             ("companion_session_states", 1),
-            ("companion_conversation_relationship_states", 1),
             ("companion_continuity_episodes", 1),
         ] {
             let connection = rusqlite::Connection::open_in_memory().expect("connection");

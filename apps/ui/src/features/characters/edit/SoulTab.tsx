@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Sparkles } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { Accordion, AccordionItem, Button, Field, icon, ListGroup, ListRow, Slider, Switch, Textarea } from "@lettuceai/crisp";
+import { Accordion, AccordionItem, Button, Field, icon, ListGroup, ListRow, Slider, Textarea } from "@lettuceai/crisp";
 import { FailureState } from "@/shared/ui/FailureState";
 import type { CompanionEmotionVector, CompanionRegulationStyle, CompanionRelationshipDefaults, CompanionSoulConfigView, CompanionSoulIdentity } from "@/api/generated/bindings";
 import type { StepProps } from "../components/step-props";
@@ -16,12 +16,6 @@ const textFields: readonly TextField[] = ["essence", "traits", "backstory", "app
 const affect: readonly (keyof CompanionEmotionVector)[] = ["warmth", "trust", "calm", "vulnerability", "longing", "hurt", "tension", "irritation", "affection_intensity", "reassurance_need"];
 const regulation: readonly (keyof CompanionRegulationStyle)[] = ["suppression", "volatility", "recovery_speed", "conflict_avoidance", "reassurance_seeking", "protest_behavior", "emotional_transparency", "attachment_activation", "pride"];
 const relationship: readonly (keyof CompanionRelationshipDefaults)[] = ["closeness", "trust", "affection", "tension"];
-
-type Sharing = "share_memory_across_chats" | "share_soul_growth_across_chats";
-const sharing = [
-  { key: "share_memory_across_chats", label: "shareMemory" },
-  { key: "share_soul_growth_across_chats", label: "shareGrowth" },
-] as const satisfies readonly { key: Sharing; label: string }[];
 
 function Sliders<K extends string>({ label, keys, values, onChange }: { label: (key: K) => string; keys: readonly K[]; values: Record<K, number | null>; onChange: (key: K, value: number) => void }) {
   return <div className="grid gap-x-8 gap-y-4 @3xl:grid-cols-2">
@@ -78,9 +72,6 @@ export function SoulTab({ api, form, update }: StepProps) {
           <Textarea rows={4} autoGrow maxRows={12} value={config.prompting.style_notes} placeholder={t("soul.styleNotesPlaceholder")} onChange={(event) => { const style_notes = event.target.value; change((current) => ({ ...current, prompting: { ...current.prompting, style_notes } })); }} />
         </Field>
       </div>
-      <ListGroup label={t("soul.acrossChats")}>
-        {sharing.map(({ key, label }) => <ListRow key={key} title={t(`soul.${label}`)} description={t(`soul.${label}Body`)} trailing={<Switch checked={config[key]} onChange={(value) => change((current) => ({ ...current, [key]: value }))} aria-label={t(`soul.${label}`)} />} />)}
-      </ListGroup>
     </div>
   </div>;
 }

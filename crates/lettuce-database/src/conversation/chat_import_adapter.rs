@@ -101,6 +101,26 @@ pub(crate) fn import_chat_in(
             reason: "import chat in: a stored value is not recognised",
         },
     })?;
+    // A state other than the companion's baseline lives on the chat's log, on its newest message.
+    if let Some(companion) = &companion {
+        let storage = |_| ChatImportRepositoryError::Storage {
+            reason: "import chat in: the companion state could not be stored",
+        };
+        let baseline = crate::conversation::state_adapter::soul_baseline_runtime_state_in(
+            tx,
+            companion.owner.character_id,
+        )
+        .map_err(storage)?;
+        if companion.initial != baseline {
+            crate::conversation::state_adapter::seed_tail_effect_in(
+                tx,
+                companion.owner,
+                &companion.initial,
+                now,
+            )
+            .map_err(storage)?;
+        }
+    }
     Ok(())
 }
 

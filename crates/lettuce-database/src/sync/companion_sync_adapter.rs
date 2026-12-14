@@ -2,21 +2,22 @@
 //!
 //! Four entities: a character's Soul (`companion_soul`, facts only), the
 //! relationship a character keeps with one persona (`companion_relationship`,
-//! `<character>:<persona key>`), a companion conversation's session state with
-//! its continuity episode (`companion_session`) and scheduled notes. Revisions,
-//! apply receipts and turn effects stay on the device that wrote them, and an
-//! episode's index and predecessor are numbered by each device, since two
+//! `<character>:<persona key>`), a companion conversation's registration with
+//! its message log and continuity episode (`companion_session`) and scheduled
+//! notes. Memory-job state of a log row stays on the device that wrote it, and
+//! an episode's index and predecessor are numbered by each device, since two
 //! devices may open companion sessions at the same time.
 
 use lettuce_companions::{
-    CompanionScheduledNote, EmotionalState, RelationshipState, SoulFact, SoulOwner,
+    CompanionRuntimeState, CompanionScheduledNote, CompanionTurnEffectSeed, EffectActor,
+    RelationshipState, SoulFact, SoulOwner,
 };
 use lettuce_conversations::ConversationRepositoryError;
-use lettuce_types::{CharacterId, ConversationId, PersonaId, TimestampMillis};
+use lettuce_types::{CharacterId, ConversationId, MessageId, PersonaId, TimestampMillis};
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
 use serde::{Deserialize, Serialize};
 
-use crate::{companion::soul_adapter, conversation::state_adapter, memory::scheduled_note_adapter};
+use crate::{companion::soul_adapter, memory::scheduled_note_adapter};
 
 fn storage(error: impl std::fmt::Debug) -> ConversationRepositoryError {
     ConversationRepositoryError::Storage {
@@ -227,12 +228,134 @@ pub(crate) struct SyncCompanionSession {
     pub character_id: CharacterId,
     pub persona_id: Option<PersonaId>,
     pub initial_hash: String,
-    pub private_relationships: Option<Vec<lettuce_transfer::BackupCompanionRelationship>>,
-    pub emotional_state: EmotionalState,
-    pub active_signals: Vec<String>,
-    pub updated_at: TimestampMillis,
     pub episode_started_at: Option<TimestampMillis>,
     pub episode_ended_at: Option<TimestampMillis>,
+}
+
+/// One log row travelling with its message: the state before the message, its delta, the state after.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct SyncCompanionMessageEffect {
+    pub character_id: CharacterId,
+    pub persona_id: Option<PersonaId>,
+    pub actor: EffectActor,
+    pub pre_state: CompanionRuntimeState,
+    pub draft: CompanionTurnEffectSeed,
+    pub calculated_state: CompanionRuntimeState,
+    pub created_at: TimestampMillis,
+}
+
+type EffectRow = (String, Option<String>, String, String, String, String, i64);
+
+pub(crate) fn load_message_effects(
+    transaction: &Transaction<'_>,
+    conversation_id: ConversationId,
+    message_id: MessageId,
+) -> Result<Vec<SyncCompanionMessageEffect>, ConversationRepositoryError> {
+    let rows: Vec<EffectRow> = transaction
+        .prepare(
+            "SELECT character_id, persona_id, actor, pre_state_json, draft_json,
+                    calculated_state_json, created_at
+               FROM companion_message_effects
+              WHERE conversation_id = ?1 AND message_id = ?2
+              ORDER BY character_id, persona_key",
+        )
+        .and_then(|mut statement| {
+            statement
+                .query_map(
+                    params![conversation_id.to_string(), message_id.to_string()],
+                    |row| {
+                        Ok((
+                            row.get(0)?,
+                            row.get(1)?,
+                            row.get(2)?,
+                            row.get(3)?,
+                            row.get(4)?,
+                            row.get(5)?,
+                            row.get(6)?,
+                        ))
+                    },
+                )?
+                .collect()
+        })
+        .map_err(storage)?;
+    rows.into_iter()
+        .map(|(character, persona, actor, pre, draft, calculated, created_at)| {
+            Ok(SyncCompanionMessageEffect {
+                character_id: character.parse().map_err(storage)?,
+                persona_id: persona.map(|id| id.parse()).transpose().map_err(storage)?,
+                actor: match actor.as_str() {
+                    "user" => EffectActor::User,
+                    "companion" => EffectActor::Companion,
+                    other => return Err(storage(other)),
+                },
+                pre_state: serde_json::from_str(&pre).map_err(storage)?,
+                draft: serde_json::from_str(&draft).map_err(storage)?,
+                calculated_state: serde_json::from_str(&calculated).map_err(storage)?,
+                created_at: TimestampMillis::new(created_at),
+            })
+        })
+        .collect()
+}
+
+/// Replaces the message's log rows with the incoming ones; a row whose character has not arrived yet waits.
+pub(crate) fn replace_message_effects(
+    transaction: &Transaction<'_>,
+    conversation_id: ConversationId,
+    message_id: MessageId,
+    effects: &[SyncCompanionMessageEffect],
+) -> Result<(), ConversationRepositoryError> {
+    let conversation = conversation_id.to_string();
+    let message = message_id.to_string();
+    for effect in effects {
+        require_character(transaction, effect.character_id)?;
+    }
+    let kept = serde_json::to_string(
+        &effects
+            .iter()
+            .map(|effect| format!("{}:{}", effect.character_id, persona_key(effect.persona_id)))
+            .collect::<Vec<_>>(),
+    )
+    .map_err(storage)?;
+    transaction
+        .execute(
+            "DELETE FROM companion_message_effects
+              WHERE conversation_id = ?1 AND message_id = ?2
+                AND character_id || ':' || persona_key NOT IN (SELECT value FROM json_each(?3))",
+            params![conversation, message, kept],
+        )
+        .map_err(storage)?;
+    for effect in effects {
+        transaction
+            .execute(
+                "INSERT INTO companion_message_effects (
+                   conversation_id, character_id, persona_key, persona_id, message_id, actor,
+                   pre_state_json, draft_json, calculated_state_json, created_at, updated_at
+                 ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?10)
+                 ON CONFLICT (character_id, persona_key, message_id) DO UPDATE SET
+                   conversation_id = excluded.conversation_id,
+                   actor = excluded.actor,
+                   pre_state_json = excluded.pre_state_json,
+                   draft_json = excluded.draft_json,
+                   calculated_state_json = excluded.calculated_state_json,
+                   created_at = excluded.created_at,
+                   updated_at = max(companion_message_effects.updated_at, excluded.created_at)",
+                params![
+                    conversation,
+                    effect.character_id.to_string(),
+                    persona_key(effect.persona_id),
+                    effect.persona_id.map(|id| id.to_string()),
+                    message,
+                    effect.actor.as_db_str(),
+                    serde_json::to_string(&effect.pre_state).map_err(storage)?,
+                    serde_json::to_string(&effect.draft).map_err(storage)?,
+                    serde_json::to_string(&effect.calculated_state).map_err(storage)?,
+                    effect.created_at.get(),
+                ],
+            )
+            .map_err(storage)?;
+    }
+    Ok(())
 }
 
 pub(crate) fn sync_session_ids(connection: &Connection) -> rusqlite::Result<Vec<String>> {
@@ -242,7 +365,7 @@ pub(crate) fn sync_session_ids(connection: &Connection) -> rusqlite::Result<Vec<
     )
 }
 
-type SessionRow = (String, Option<String>, Vec<u8>, f64, i64, i64);
+type SessionRow = (String, Option<String>, Vec<u8>);
 
 pub(crate) fn sync_load_session(
     transaction: &Transaction<'_>,
@@ -250,25 +373,18 @@ pub(crate) fn sync_load_session(
 ) -> Result<Option<SyncCompanionSession>, ConversationRepositoryError> {
     let row: Option<SessionRow> = transaction
         .query_row(
-            "SELECT character_id, persona_id, initial_hash, confidence, emotional_updated_at, state_updated_at
+            "SELECT character_id, persona_id, initial_hash
                FROM companion_session_states WHERE conversation_id = ?1",
             [conversation_id.to_string()],
-            |row| {
-                Ok((
-                    row.get(0)?,
-                    row.get(1)?,
-                    row.get(2)?,
-                    row.get(3)?,
-                    row.get(4)?,
-                    row.get(5)?,
-                ))
-            },
+            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
         )
         .optional()
         .map_err(storage)?;
-    let Some((character, persona, initial_hash, confidence, emotional_at, state_at)) = row else {
+    let Some((character, persona, initial_hash)) = row else {
         return Ok(None);
     };
+    let character_id: CharacterId = character.parse().map_err(storage)?;
+    let persona_id: Option<PersonaId> = persona.map(|id| id.parse()).transpose().map_err(storage)?;
     let episode: Option<(i64, Option<i64>)> = transaction
         .query_row(
             "SELECT started_at, ended_at FROM companion_continuity_episodes WHERE conversation_id = ?1",
@@ -277,40 +393,13 @@ pub(crate) fn sync_load_session(
         )
         .optional()
         .map_err(storage)?;
-    let private_relationships =
-        state_adapter::read_private_relationships_in(transaction, conversation_id)
-            .map_err(storage)?
-            .map(|mut values| {
-                for value in &mut values {
-                    value.revision = lettuce_types::Revision::INITIAL;
-                }
-                values
-            });
     Ok(Some(SyncCompanionSession {
-        character_id: character.parse().map_err(storage)?,
-        persona_id: persona.map(|id| id.parse()).transpose().map_err(storage)?,
+        character_id,
+        persona_id,
         initial_hash: blake3::Hash::from_slice(&initial_hash)
             .map_err(storage)?
             .to_hex()
             .to_string(),
-        private_relationships,
-        emotional_state: EmotionalState {
-            felt: state_adapter::read_vector(transaction, conversation_id, "felt")
-                .map_err(storage)?,
-            expressed: state_adapter::read_vector(transaction, conversation_id, "expressed")
-                .map_err(storage)?,
-            blocked: state_adapter::read_vector(transaction, conversation_id, "blocked")
-                .map_err(storage)?,
-            momentum: state_adapter::read_vector(transaction, conversation_id, "momentum")
-                .map_err(storage)?,
-            active_drivers: state_adapter::read_signals(transaction, conversation_id, "driver")
-                .map_err(storage)?,
-            confidence,
-            updated_at: TimestampMillis::new(emotional_at),
-        },
-        active_signals: state_adapter::read_signals(transaction, conversation_id, "active")
-            .map_err(storage)?,
-        updated_at: TimestampMillis::new(state_at),
         episode_started_at: episode.map(|(started, _)| TimestampMillis::new(started)),
         episode_ended_at: episode
             .and_then(|(_, ended)| ended)
@@ -318,91 +407,42 @@ pub(crate) fn sync_load_session(
     }))
 }
 
-fn session_never_advanced(
-    transaction: &Transaction<'_>,
-    conversation_id: ConversationId,
-) -> Result<bool, ConversationRepositoryError> {
-    transaction
-        .query_row(
-            "SELECT revision = 1 FROM companion_session_states WHERE conversation_id = ?1",
-            [conversation_id.to_string()],
-            |row| row.get(0),
-        )
-        .map_err(storage)
-}
-
-/// Writes a synced companion session once its conversation and relationship
-/// exist. A new continuity episode takes the next local index after the
+/// Writes a synced companion session once its conversation exists. A new continuity episode takes the next local index after the
 /// latest episode of the same character and persona.
 pub(crate) fn sync_replace_session(
     transaction: &Transaction<'_>,
     conversation_id: ConversationId,
     session: &SyncCompanionSession,
 ) -> Result<(), ConversationRepositoryError> {
-    if let Some(local) = sync_load_session(transaction, conversation_id)?
-        && local.private_relationships.is_some() != session.private_relationships.is_some()
-        && !(local.private_relationships.is_none()
-            && session.private_relationships.is_some()
-            && session_never_advanced(transaction, conversation_id)?)
-    {
-        return Err(ConversationRepositoryError::Conflict);
-    }
-    let key = persona_key(session.persona_id);
     if !exists(
         transaction,
         "SELECT EXISTS(SELECT 1 FROM conversations WHERE id = ?1)",
         &conversation_id.to_string(),
-    )? || !transaction
-        .query_row(
-            "SELECT EXISTS(SELECT 1 FROM companion_relationship_states WHERE character_id = ?1 AND persona_key = ?2)",
-            params![session.character_id.to_string(), key],
-            |row| row.get::<_, bool>(0),
-        )
-        .map_err(storage)?
-    {
+    )? {
         return Err(ConversationRepositoryError::NotFound);
     }
+    let key = persona_key(session.persona_id);
     if sync_load_session(transaction, conversation_id)?.as_ref() == Some(session) {
         return Ok(());
     }
     let initial_hash = blake3::Hash::from_hex(&session.initial_hash).map_err(storage)?;
-    let emotional = &session.emotional_state;
+    let now = TimestampMillis::now().map_err(storage)?;
     transaction
         .execute(
-            "INSERT INTO companion_session_states (
-               conversation_id, character_id, persona_key, persona_id, initial_hash, confidence,
-               emotional_updated_at, state_updated_at, revision, created_at, updated_at
-             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, 1, ?8, ?8)
-             ON CONFLICT(conversation_id) DO UPDATE SET
-               confidence = excluded.confidence,
-               emotional_updated_at = excluded.emotional_updated_at,
-               state_updated_at = excluded.state_updated_at,
-               revision = companion_session_states.revision + 1,
-               updated_at = max(companion_session_states.updated_at, excluded.state_updated_at)",
+            "INSERT OR IGNORE INTO companion_session_states (
+               conversation_id, character_id, persona_key, persona_id, initial_hash,
+               created_at, updated_at
+             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?6)",
             params![
                 conversation_id.to_string(),
                 session.character_id.to_string(),
                 key,
                 session.persona_id.map(|id| id.to_string()),
                 initial_hash.as_bytes().as_slice(),
-                emotional.confidence,
-                emotional.updated_at.get(),
-                session.updated_at.get(),
+                now.get(),
             ],
         )
         .map_err(storage)?;
-    if let Some(values) = &session.private_relationships {
-        state_adapter::write_private_relationships_in(transaction, conversation_id, values)
-            .map_err(storage)?;
-    }
-    state_adapter::replace_vectors(transaction, conversation_id, emotional).map_err(storage)?;
-    state_adapter::replace_signals(
-        transaction,
-        conversation_id,
-        emotional,
-        &session.active_signals,
-    )
-    .map_err(storage)?;
     let Some(started_at) = session.episode_started_at else {
         return Ok(());
     };

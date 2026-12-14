@@ -20,7 +20,7 @@ use super::{Database, MIGRATIONS, apply_migrations, configure, migration_checksu
 fn migration_checksums_match_append_only_history() {
     let actual: String = MIGRATIONS
         .iter()
-        .map(|migration| format!("{} {}\n", migration.id, migration_checksum(migration.sql)))
+        .map(|migration| format!("{} {}\n", migration.id, migration_checksum(migration.checksum_source())))
         .collect();
     assert_eq!(
         actual,
@@ -417,7 +417,7 @@ fn migration_30_makes_stored_groups_roleplay_only() {
                     .iter()
                     .find(|migration| migration.id == 30)
                     .expect("migration 30")
-                    .sql,
+                    .checksum_source(),
             )
             .expect("migration 30");
     }
@@ -470,11 +470,65 @@ fn failed_table_rebuild_rolls_back_and_restores_foreign_keys() {
     let old: Vec<_> = MIGRATIONS.iter().copied().filter(|migration| migration.id <= 25).collect();
     apply_migrations(&mut connection, &old).expect("old schema");
     connection.execute("INSERT INTO device_ui_state VALUES (1, '{}', 42)", []).expect("settings");
-    let failed = super::Migration { id: 26, sql: "DROP TABLE device_ui_state; SELECT * FROM missing_table;" };
+    let failed = super::Migration { id: 26, step: super::MigrationStep::Sql("DROP TABLE device_ui_state; SELECT * FROM missing_table;") };
     assert!(apply_migrations(&mut connection, &[failed]).is_err());
     assert_eq!(connection.query_row("SELECT updated_at FROM device_ui_state WHERE id=1", [], |row| row.get::<_, i64>(0)).expect("rolled back row"), 42);
     assert_eq!(connection.query_row("PRAGMA foreign_keys", [], |row| row.get::<_, i64>(0)).expect("enforcement restored"), 1);
     assert_eq!(recorded_migrations(&connection).len(), 25);
+}
+
+/// A Rust migration runs inside the migration transaction, may execute SQL for
+/// data manipulation, is recorded in the ledger (so it runs once), and is locked
+/// by its version tag exactly like an SQL migration's text.
+#[test]
+fn a_rust_migration_runs_sql_is_recorded_and_is_checksum_locked() {
+    fn seed(transaction: &rusqlite::Transaction<'_>) -> Result<(), super::DatabaseError> {
+        transaction.execute_batch(
+            "CREATE TABLE widget (id INTEGER PRIMARY KEY, doubled INTEGER NOT NULL) STRICT;",
+        )?;
+        // Stand-in for real data manipulation: compute a value in Rust, write it.
+        let base: i64 = 21;
+        transaction.execute("INSERT INTO widget (id, doubled) VALUES (1, ?1)", [base * 2])?;
+        Ok(())
+    }
+    let migration = super::Migration {
+        id: 1,
+        step: super::MigrationStep::Rust { tag: "widget-seed-v1", run: seed },
+    };
+
+    let mut connection = Connection::open_in_memory().expect("database");
+    configure(&connection, false).expect("configure");
+    apply_migrations(&mut connection, &[migration]).expect("rust migration");
+    assert_eq!(
+        connection
+            .query_row("SELECT doubled FROM widget WHERE id = 1", [], |row| row.get::<_, i64>(0))
+            .expect("row"),
+        42,
+        "the Rust migration computed and wrote the row via SQL"
+    );
+    let recorded = recorded_migrations(&connection);
+    assert_eq!(recorded.len(), 1);
+    assert_eq!(recorded[0].0, 1, "the Rust migration is recorded in the ledger");
+
+    // Re-running is a no-op: the ledger already holds it.
+    apply_migrations(&mut connection, &[migration]).expect("idempotent re-run");
+    assert_eq!(
+        connection
+            .query_row("SELECT COUNT(*) FROM widget", [], |row| row.get::<_, i64>(0))
+            .expect("count"),
+        1,
+        "the recorded Rust migration does not run twice"
+    );
+
+    // Bumping the version tag is a checksum break, like editing an SQL migration.
+    let retagged = super::Migration {
+        id: 1,
+        step: super::MigrationStep::Rust { tag: "widget-seed-v2", run: seed },
+    };
+    assert!(matches!(
+        apply_migrations(&mut connection, &[retagged]),
+        Err(super::DatabaseError::MigrationChecksum { id: 1 })
+    ));
 }
 
 #[test]

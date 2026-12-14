@@ -92,6 +92,7 @@
     "promptMissing": "En prompt som ikke lenger finnes",
     "modelHint": "Hvilken modell som svarer som denne karakteren",
     "memoryDynamicBody": "Husker det som betyr noe, av seg selv",
+    "memoryCompanion": "Kompanjonger bruker alltid dynamisk minne",
     "memoryManualBody": "Bare det du fester",
     "memoryDynamicOff": "Slå på dynamisk minne i innstillingene for å bruke det",
     "recommended": "Anbefalt",
@@ -300,12 +301,7 @@
     },
     "styleNotes": "Stilnotater",
     "styleNotesHint": "Hvordan svarene deres bør leses. Legges til kompanjongprompten.",
-    "styleNotesPlaceholder": "Korte svar, ingen emoji, forteller aldri om sine egne følelser",
-    "acrossChats": "På tvers av samtaler",
-    "shareMemory": "Del minne",
-    "shareMemoryBody": "Hver samtale med dem bruker ett minne",
-    "shareGrowth": "Del hvordan de utvikler seg",
-    "shareGrowthBody": "Det de lærer om seg selv, følger med på tvers av samtaler"
+    "styleNotesPlaceholder": "Korte svar, ingen emoji, forteller aldri om sine egne følelser"
   },
   "generateSoul": {
     "title": "Generer fra karakter",

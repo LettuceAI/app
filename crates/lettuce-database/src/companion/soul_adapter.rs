@@ -352,12 +352,12 @@ fn overwrite_in(
     Ok(())
 }
 
-/// Seeds a companion conversation that has no Soul of its own with a copy of
-/// its character's shared Soul; one that has kept its own Soul resumes it.
-pub(crate) fn seed_conversation_soul_in(
+/// Gives a 1:1 companion chat its own Soul from the companion's authored settings; one that has a Soul keeps it.
+pub(crate) fn ensure_chat_soul_in(
     tx: &Transaction<'_>,
     character_id: CharacterId,
     conversation_id: lettuce_types::ConversationId,
+    config: Option<&lettuce_companions::CompanionSoulConfig>,
     now: TimestampMillis,
 ) -> Result<(), SoulRepositoryError> {
     let owner = SoulOwner::Conversation {
@@ -367,80 +367,54 @@ pub(crate) fn seed_conversation_soul_in(
     if get_in(tx, owner)?.is_some() {
         return Ok(());
     }
-    let Some(shared) = get_in(tx, SoulOwner::Character(character_id))? else {
-        return Ok(());
-    };
-    replace_facts_in(tx, owner, &shared.facts, now)
+    let state = lettuce_companions::initial_soul_state(config, now)
+        .map_err(SoulRepositoryError::Invalid)?;
+    create_in(tx, owner, &state, now)
 }
 
-/// Follows a change of the character's share-Soul-growth toggle: turned off,
-/// each companion conversation without a Soul of its own starts from a copy
-/// of the shared Soul, and the others resume theirs; turned on, the most
-/// recently updated Soul of a conversation that still exists becomes the
-/// shared one when it is newer and differs. The conversation Souls are kept.
-/// A synced toggle change only seeds: the Souls the other device promoted
-/// arrive by sync themselves.
-pub(crate) fn apply_sharing_change_in(
+/// Carries the Soul of a 1:1 companion chat into its copy with the same companion.
+pub(crate) fn copy_chat_soul_in(
     tx: &Transaction<'_>,
-    character_id: CharacterId,
-    was_shared: bool,
-    shared: bool,
-    synced: bool,
-    now: TimestampMillis,
+    source: lettuce_types::ConversationId,
+    target: lettuce_types::ConversationId,
 ) -> Result<(), SoulRepositoryError> {
-    match (was_shared, shared) {
-        (true, false) => {
-            let conversations = tx
-                .prepare(
-                    "SELECT conversation_id FROM companion_session_states
-                      WHERE character_id = ?1 ORDER BY conversation_id",
-                )
-                .map_err(failure)?
-                .query_map([character_id.to_string()], |row| row.get::<_, String>(0))
-                .map_err(failure)?
-                .collect::<Result<Vec<_>, _>>()
-                .map_err(failure)?;
-            for conversation_id in conversations {
-                seed_conversation_soul_in(
-                    tx,
-                    character_id,
-                    conversation_id.parse().map_err(corrupt)?,
-                    now,
-                )?;
-            }
-        }
-        (false, true) if !synced => {
-            let latest = tx
-                .query_row(
-                    "SELECT soul.scope FROM companion_soul_states soul
-                       JOIN conversations conversation ON conversation.id = soul.scope
-                      WHERE soul.character_id = ?1 AND conversation.lifecycle <> 'tombstoned'
-                        AND soul.updated_at > coalesce(
-                            (SELECT updated_at FROM companion_soul_states
-                              WHERE character_id = ?1 AND scope = ''),
-                            -9223372036854775808)
-                      ORDER BY soul.updated_at DESC, soul.scope DESC LIMIT 1",
-                    [character_id.to_string()],
-                    |row| row.get::<_, String>(0),
-                )
-                .optional()
-                .map_err(failure)?;
-            if let Some(scope) = latest {
-                let facts = get_in(tx, owner_of(character_id, &scope)?)?
-                    .ok_or_else(|| SoulRepositoryError::Corrupt {
-                        reason: "the latest soul scope has no stored state".to_owned(),
-                    })?
-                    .facts;
-                if get_in(tx, SoulOwner::Character(character_id))?
-                    .is_none_or(|current| current.facts != facts)
-                {
-                    overwrite_in(tx, SoulOwner::Character(character_id), &facts, now)?;
-                }
-            }
-        }
-        _ => {}
-    }
-    Ok(())
+    let shared: Option<(String, i64)> = tx
+        .query_row(
+            "SELECT soul.character_id, soul.updated_at
+               FROM companion_session_states origin
+               JOIN companion_session_states copy
+                 ON copy.character_id = origin.character_id AND copy.conversation_id = ?2
+               JOIN companion_soul_states soul
+                 ON soul.character_id = origin.character_id AND soul.scope = origin.conversation_id
+              WHERE origin.conversation_id = ?1",
+            params![source.to_string(), target.to_string()],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .optional()
+        .map_err(failure)?;
+    let Some((character, updated_at)) = shared else {
+        return Ok(());
+    };
+    let character_id: CharacterId = character.parse().map_err(corrupt)?;
+    let Some(soul) = get_in(
+        tx,
+        SoulOwner::Conversation {
+            character_id,
+            conversation_id: source,
+        },
+    )?
+    else {
+        return Ok(());
+    };
+    replace_facts_in(
+        tx,
+        SoulOwner::Conversation {
+            character_id,
+            conversation_id: target,
+        },
+        &soul.facts,
+        TimestampMillis::new(updated_at),
+    )
 }
 
 /// Gives a companion character its shared Soul when it has none, seeded from
@@ -463,6 +437,40 @@ pub(crate) fn ensure_character_soul_in(
     let Some(config) = config.filter(|_| reconcile_authored) else {
         return Ok(());
     };
+    add_missing_authored_in(tx, owner, current, config, now)?;
+    // The authored facts are the author's, not growth: every 1:1 chat of the companion gains them too.
+    let chats = tx
+        .prepare(
+            "SELECT soul.scope FROM companion_soul_states soul
+               JOIN companion_session_states chat
+                 ON chat.conversation_id = soul.scope AND chat.character_id = soul.character_id
+              WHERE soul.character_id = ?1 ORDER BY soul.scope",
+        )
+        .and_then(|mut statement| {
+            statement
+                .query_map([character_id.to_string()], |row| row.get::<_, String>(0))?
+                .collect::<rusqlite::Result<Vec<_>>>()
+        })
+        .map_err(failure)?;
+    for chat in chats {
+        let owner = SoulOwner::Conversation {
+            character_id,
+            conversation_id: chat.parse().map_err(corrupt)?,
+        };
+        if let Some(current) = get_in(tx, owner)? {
+            add_missing_authored_in(tx, owner, current, config, now)?;
+        }
+    }
+    Ok(())
+}
+
+fn add_missing_authored_in(
+    tx: &Transaction<'_>,
+    owner: SoulOwner,
+    current: SoulState,
+    config: &lettuce_companions::CompanionSoulConfig,
+    now: TimestampMillis,
+) -> Result<(), SoulRepositoryError> {
     let known = current
         .facts
         .iter()
@@ -486,65 +494,6 @@ pub(crate) fn ensure_character_soul_in(
     let mut facts = current.facts;
     facts.extend(added);
     overwrite_in(tx, owner, &facts, now)
-}
-
-/// Gives a duplicated conversation its own Soul, a copy of the source
-/// conversation's with new fact ids and the fact references remapped to them.
-/// Source memory ids copied into the duplicate follow `memory_ids`; the rest
-/// keep pointing at the memory they named.
-pub(crate) fn clone_conversation_soul_in(
-    tx: &Transaction<'_>,
-    character_id: CharacterId,
-    source: lettuce_types::ConversationId,
-    target: lettuce_types::ConversationId,
-    memory_ids: &std::collections::HashMap<lettuce_types::MemoryId, lettuce_types::MemoryId>,
-    now: TimestampMillis,
-) -> Result<(), SoulRepositoryError> {
-    let Some(state) = get_in(
-        tx,
-        SoulOwner::Conversation {
-            character_id,
-            conversation_id: source,
-        },
-    )?
-    else {
-        return Ok(());
-    };
-    let mut ids = std::collections::HashMap::<String, String>::new();
-    let mut remap = |id: &str| {
-        ids.entry(id.to_owned())
-            .or_insert_with(|| uuid::Uuid::new_v4().to_string())
-            .clone()
-    };
-    let facts = state
-        .facts
-        .iter()
-        .map(|fact| SoulFact {
-            id: remap(&fact.id),
-            supersedes: fact.supersedes.iter().map(|id| remap(id)).collect(),
-            superseded_by: fact.superseded_by.as_deref().map(&mut remap),
-            source_memory_ids: fact
-                .source_memory_ids
-                .iter()
-                .map(|id| {
-                    id.parse::<lettuce_types::MemoryId>()
-                        .ok()
-                        .and_then(|id| memory_ids.get(&id))
-                        .map_or_else(|| id.clone(), ToString::to_string)
-                })
-                .collect(),
-            ..fact.clone()
-        })
-        .collect::<Vec<_>>();
-    replace_facts_in(
-        tx,
-        SoulOwner::Conversation {
-            character_id,
-            conversation_id: target,
-        },
-        &facts,
-        now,
-    )
 }
 
 pub(crate) fn create_in(
@@ -1163,6 +1112,94 @@ mod tests {
         assert!(state.facts.is_empty());
         assert_eq!(state.revision, Revision::new(4));
         assert!(!run(SoulUserEdit::ClearAll, 7));
+    }
+
+    #[test]
+    fn new_authored_facts_reach_the_souls_of_existing_chats() {
+        use lettuce_companions::CompanionSoulConfig;
+        use lettuce_types::{ConversationBranchId, ConversationId};
+
+        let fact = |id: &str| SoulFact {
+            id: id.to_owned(),
+            category: SoulCategory::Likes,
+            value: format!("value-{id}"),
+            kind: SoulFactKind::Authored,
+            policy: SoulFactPolicy::Adaptive,
+            slot: id.to_owned(),
+            confidence: 1.0,
+            evidence_count: 1,
+            weight: 1.0,
+            valid_from: TimestampMillis::new(1),
+            valid_until: None,
+            locked: false,
+            source_memory_ids: Vec::new(),
+            created_at: TimestampMillis::new(1),
+            supersedes: Vec::new(),
+            superseded_by: None,
+            superseded_at: None,
+        };
+        let config = |ids: &[&str]| CompanionSoulConfig {
+            authored_facts: ids.iter().map(|id| fact(id)).collect(),
+            ..CompanionSoulConfig::default()
+        };
+        let database = Database::open_in_memory().expect("database");
+        let character_id = CharacterId::new();
+        let conversation_id = ConversationId::new();
+        insert_character(&database, character_id, "one");
+        let chat = SoulOwner::Conversation {
+            character_id,
+            conversation_id,
+        };
+        let mut connection = database.connection().expect("connection");
+        let tx = connection.transaction().expect("transaction");
+        let branch_id = ConversationBranchId::new().to_string();
+        tx.execute(
+            "INSERT INTO conversations (id, kind, lifecycle, title, active_branch_id, kind_json, revision, created_at, updated_at)
+             VALUES (?1, 'direct', 'active', 'Companion', ?2, '{\"format_version\":1,\"value\":null}', 1, 1, 1)",
+            params![conversation_id.to_string(), branch_id],
+        )
+        .expect("conversation");
+        tx.execute(
+            "INSERT INTO conversation_branches (conversation_id, id, status, revision, created_at, updated_at)
+             VALUES (?1, ?2, 'active', 1, 1, 1)",
+            params![conversation_id.to_string(), branch_id],
+        )
+        .expect("branch");
+        tx.execute(
+            "INSERT INTO companion_session_states (conversation_id, character_id, persona_key, persona_id, initial_hash, created_at, updated_at)
+             VALUES (?1, ?2, '__default__', NULL, zeroblob(32), 1, 1)",
+            params![conversation_id.to_string(), character_id.to_string()],
+        )
+        .expect("session");
+        let authored = config(&["a"]);
+        super::ensure_character_soul_in(&tx, character_id, Some(&authored), false, TimestampMillis::new(1))
+            .expect("character soul");
+        let mut grown = fact("grown");
+        grown.kind = SoulFactKind::Add;
+        super::replace_facts_in(&tx, chat, &[fact("a"), grown], TimestampMillis::new(1))
+            .expect("chat soul");
+        let ids = |soul_owner: SoulOwner| -> Vec<String> {
+            let mut ids = super::get_in(&tx, soul_owner)
+                .expect("read soul")
+                .expect("soul")
+                .facts
+                .into_iter()
+                .map(|fact| fact.id)
+                .collect::<Vec<_>>();
+            ids.sort();
+            ids
+        };
+
+        let extended = config(&["a", "b"]);
+        super::ensure_character_soul_in(&tx, character_id, Some(&extended), false, TimestampMillis::new(2))
+            .expect("no reconcile");
+        assert_eq!(ids(chat), ["a", "grown"]);
+        assert_eq!(ids(owner(character_id)), ["a"]);
+
+        super::ensure_character_soul_in(&tx, character_id, Some(&extended), true, TimestampMillis::new(3))
+            .expect("reconcile");
+        assert_eq!(ids(chat), ["a", "b", "grown"]);
+        assert_eq!(ids(owner(character_id)), ["a", "b"]);
     }
 
     #[test]

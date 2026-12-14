@@ -307,6 +307,8 @@
     "modelNamed": "此聊天需要 {{model}} 模型，但尚未安装。",
     "modelsMissing": "此聊天需要未安装的模型：{{models}}。",
     "openModels": "打开模型",
+    "dynamicMemoryRequired": "伙伴需要动态记忆。请先在设置中完成配置再聊天。",
+    "openMemory": "打开记忆设置",
     "memoryBlocked": "记忆已暂停，因为之前的倒回未能完成。",
     "memoryRetry": "重试",
     "memoryRetryStill": "仍然无法完成。",
@@ -1271,6 +1273,7 @@
     },
     "effect": {
       "title": "这条回复改变了什么",
+      "titleOwn": "你的消息改变了什么",
       "feels": "他们的感受",
       "pickedUp": "注意到",
       "letGo": "放下",

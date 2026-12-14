@@ -1132,13 +1132,13 @@ impl AppBackend {
 
 #[cfg(test)]
 mod tests {
-    use std::time::Duration;
+    
 
     use super::*;
-    use crate::{BuiltInPromptId, MAX_COMPANION_POST_TURN_EFFECTS};
+    use crate::BuiltInPromptId;
     use lettuce_context::PromptRepository;
-    use lettuce_jobs::{ResourceAvailability, WorkerId};
-    use lettuce_memory::DynamicMemoryRunMode;
+    
+    
     use lettuce_types::TimestampMillis;
 
     #[test]
@@ -1176,21 +1176,6 @@ mod tests {
                 .list(lettuce_jobs::JobQuery::default())
                 .expect("list jobs")
                 .items
-                .is_empty()
-        );
-        assert!(
-            backend
-                .companion_memory_dispatcher()
-                .discover_and_claim(
-                    MAX_COMPANION_POST_TURN_EFFECTS,
-                    1,
-                    DynamicMemoryRunMode::Auto,
-                    WorkerId::new(),
-                    TimestampMillis::new(2),
-                    Duration::from_secs(60),
-                    &ResourceAvailability::all(),
-                )
-                .expect("discover jobs")
                 .is_empty()
         );
         assert!(

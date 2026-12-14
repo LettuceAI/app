@@ -165,6 +165,7 @@ pub async fn character_draft_default(
     let mut draft = default_draft().map_err(|_| mapping_error())?;
     if mode == Some(dto::LibraryInteractionMode::Companion) {
         draft.defaults.interaction_mode = dto::LibraryInteractionMode::Companion;
+        draft.defaults.memory_policy = dto::LibraryMemoryPolicy::Dynamic;
         draft.defaults.companion_soul = Some(crate::api::companion::config_view(
             &lettuce_companions::CompanionSoulConfig::default(),
         ));

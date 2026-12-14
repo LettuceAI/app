@@ -316,6 +316,8 @@
     "modelNamed": "Tenhle chat potřebuje model {{model}}, který není nainstalovaný.",
     "modelsMissing": "Tenhle chat potřebuje model, který není nainstalovaný: {{models}}.",
     "openModels": "Otevřít modely",
+    "dynamicMemoryRequired": "Společníci potřebují dynamickou paměť. Zapni ji v nastavení, abys mohl(a) chatovat.",
+    "openMemory": "Otevřít nastavení paměti",
     "memoryBlocked": "Paměť je pozastavená, protože předchozí vrácení nešlo dokončit.",
     "memoryRetry": "Zkusit znovu",
     "memoryRetryStill": "Pořád se to nepodařilo dokončit.",
@@ -1388,6 +1390,7 @@
     },
     "effect": {
       "title": "Co tahle odpověď změnila",
+      "titleOwn": "Co změnila tvoje zpráva",
       "feels": "Co cítí",
       "pickedUp": "Přijali",
       "letGo": "Pustili",

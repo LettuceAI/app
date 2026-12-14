@@ -3,8 +3,7 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use lettuce_characters::{CharacterDefaults, CharacterRepository};
 use lettuce_companions::{
-    CompanionEffectSourceWindow, CompanionMemoryChanges, CompanionTurnEffectOutcome,
-    CompanionTurnEffectRepository, CompanionTurnEffectStatus, EmotionClassification,
+    CompanionConversationFinalizer, EmotionClassification,
 };
 use lettuce_contracts::{self as dto, ApiErrorCode, ApiEvent, RequiredModel};
 use lettuce_conversations::{
@@ -635,8 +634,22 @@ async fn settled_companion_effect(retry: bool) {
             lettuce_conversations::ConversationKind::Group(_) => None,
         })
         .expect("a model snapshot");
+    // Finalize through the production companion path so the assistant message's
+    // companion log row (the log-backed effect) is written.
+    let prepared = crate::companion::companion_turn::prepare_companion_reply(
+        database,
+        Some(&NeutralEmotion),
+        &stored,
+        stored.id,
+        None,
+        "I missed you too.",
+        &CancellationToken::new(),
+        TimestampMillis::new(harness.context.now().get() + 2),
+    )
+    .expect("prepare companion reply")
+    .expect("dynamic companion reply");
     let finalized = database
-        .finalize_generation(
+        .finalize_companion_generation(
             turn_id,
             attempt_id,
             stored.revision,
@@ -653,6 +666,7 @@ async fn settled_companion_effect(retry: bool) {
                 scene_follow_up: None,
             },
             UsageEventId::new(),
+            prepared,
             TimestampMillis::new(harness.context.now().get() + 2),
         )
         .expect("finalize the reply");
@@ -671,38 +685,158 @@ async fn settled_companion_effect(retry: bool) {
     let mut feed = crate::api::conversations::feed::ConversationFeed::start(&harness.context)
         .await
         .expect("feed");
-    let effect = CompanionTurnEffectRepository::get_for_message(database, stored.id, reply)
-        .expect("effect")
-        .expect("processing effect");
-    assert_eq!(effect.status, CompanionTurnEffectStatus::Processing);
-    let enqueued_at = harness.context.now();
-    CompanionTurnEffectRepository::settle(
+    // A memory attempt over the turn fails: the sheet follows the newest attempt.
+    let stored = conversation(&harness, &chat);
+    let stored_profile = lettuce_models::ModelProfileRepository::get(
         database,
-        effect.id,
-        CompanionTurnEffectOutcome::Ready {
-            summary: Some("Remembered the reunion.".into()),
-            memory_changes: CompanionMemoryChanges::default(),
-            source_window: CompanionEffectSourceWindow {
-                message_ids: vec![user_message_id, reply],
-                enqueued_at,
-            },
-        },
-        TimestampMillis::new(enqueued_at.get() + 1),
+        GlobalSettingsStore::load(database)
+            .expect("settings")
+            .default_model_profile_id
+            .expect("default model"),
     )
-    .expect("settle the effect");
+    .expect("profile")
+    .expect("profile exists");
+    let account = lettuce_models::ProviderAccountRepository::get(
+        database,
+        stored_profile.provider_account_id,
+    )
+    .expect("account")
+    .expect("account exists");
+    let profile = lettuce_conversations::ResolvedInferenceProfile {
+        chat_profile: lettuce_models::resolve_chat_profile(
+            &lettuce_models::ExpectedModelIdentity {
+                model_profile_id: stored_profile.id,
+                model_revision: stored_profile.revision,
+                provider_account_id: account.id,
+                provider_account_revision: account.revision,
+                external_model_id: stored_profile.external_model_id.clone(),
+                display_name: stored_profile.display_name.clone(),
+                provider_protocol: account.protocol,
+                model_kind: stored_profile.kind,
+            },
+            &stored_profile,
+            &account,
+            &lettuce_models::ChatParameterResolutionInput::default(),
+            &lettuce_models::ChatRequirements::default(),
+        )
+        .expect("resolve profile"),
+        tool_policy: lettuce_conversations::ToolPolicy::Required,
+        output_policy: lettuce_conversations::OutputPolicy::Plain,
+        safety_policy: lettuce_conversations::SafetyContext::Standard,
+        correlation_id: None,
+    };
+    let memory = lettuce_memory::MemoryRepository::get_for_branch(
+        database,
+        stored.id,
+        stored.active_branch_id,
+    )
+    .expect("memory")
+    .expect("memory space");
+    let timeline = ConversationReader::timeline_page(
+        database,
+        stored.id,
+        stored.active_branch_id,
+        &lettuce_types::PageRequest {
+            cursor: None,
+            limit: lettuce_types::PageLimit::new(20),
+        },
+    )
+    .expect("timeline")
+    .items;
+    let source_messages = [user_message_id, reply]
+        .into_iter()
+        .map(|id| {
+            let message = &timeline
+                .iter()
+                .find(|item| item.message.id == id)
+                .expect("turn message")
+                .message;
+            lettuce_memory::DynamicMemorySourceMessage {
+                message_id: id,
+                role: message.role,
+                render_source: message.active_render_source,
+                effective_time: message.effective_time,
+            }
+        })
+        .collect();
+    let at = TimestampMillis::now().expect("clock");
+    let admitted = lettuce_memory::DynamicMemoryRunRepository::admit_dynamic_memory_run_attempt(
+        database,
+        lettuce_memory::NewDynamicMemoryRunAttempt {
+            run_id: lettuce_types::DynamicMemoryRunId::new(),
+            attempt_id: lettuce_types::DynamicMemoryAttemptId::new(),
+            conversation_id: stored.id,
+            branch_id: stored.active_branch_id,
+            space_id: memory.id,
+            cycle_start_change: None,
+            starting_memory: memory,
+            source_messages,
+            profile,
+            time_awareness_enabled: false,
+            supersession_enabled: true,
+            group_companion_members: Vec::new(),
+            structured_fallback_format: lettuce_memory::DynamicMemoryStructuredFallbackFormat::Xml,
+            summary_window: lettuce_memory::DynamicMemorySummaryWindow {
+                message_interval: 2,
+                start: 0,
+                end: 2,
+            },
+            tool_request: lettuce_memory::dynamic_memory_tool_request_for_run(
+                lettuce_memory::DynamicMemoryToolOptions {
+                    group: false,
+                    supersession_enabled: true,
+                    require_source_message_id: false,
+                    group_companion: None,
+                },
+                &|key| key.to_owned(),
+            ),
+            job_id: lettuce_types::JobId::new(),
+            job_attempt: None,
+            now: at,
+        },
+    )
+    .expect("memory run");
+    let running = lettuce_memory::DynamicMemoryRunRepository::transition_dynamic_memory_attempt(
+        database,
+        admitted.attempt.id,
+        admitted.attempt.revision,
+        lettuce_memory::DynamicMemoryAttemptStatus::Processing,
+        None,
+        at,
+    )
+    .expect("memory attempt runs");
+    lettuce_memory::DynamicMemoryRunRepository::transition_dynamic_memory_attempt(
+        database,
+        running.id,
+        running.revision,
+        lettuce_memory::DynamicMemoryAttemptStatus::Failed,
+        Some(lettuce_memory::DynamicMemoryAttemptFailureCode::ProviderUnavailable),
+        at,
+    )
+    .expect("memory attempt fails");
+    assert_eq!(
+        lettuce_memory::MemorySummaryRepository::failed_cycles_since_success(
+            database,
+            stored.id,
+            stored.active_branch_id,
+        )
+        .expect("failed cycles"),
+        1,
+        "the failed cycle counts towards the pause of automatic runs"
+    );
     feed.publish(&harness.context).await.expect("publish");
     feed.publish(&harness.context).await.expect("publish again");
     let settled = api_events(&harness)
         .into_iter()
         .filter(|event| matches!(event, ApiEvent::MessageEffectSettled { .. }))
         .collect::<Vec<_>>();
-    assert_eq!(
-        settled,
-        vec![ApiEvent::MessageEffectSettled {
+    assert_eq!(settled.len(), 2, "one signal per logged message of the run");
+    for message_id in [user_message_id.to_string(), reply.to_string()] {
+        assert!(settled.contains(&ApiEvent::MessageEffectSettled {
             conversation_id: chat.clone(),
-            message_id: reply.to_string(),
-        }]
-    );
+            message_id,
+        }));
+    }
     let ready = message_companion_effect(
         &harness.context,
         dto::MessageCompanionEffectRequest {
@@ -711,18 +845,18 @@ async fn settled_companion_effect(retry: bool) {
     )
     .await
     .expect("effect")
-    .expect("a settled effect");
-    assert_eq!(ready.status, dto::CompanionEffectStatus::Ready);
-    assert_eq!(ready.summary.as_deref(), Some("Remembered the reunion."));
-    let none = message_companion_effect(
+    .expect("a failed effect");
+    assert_eq!(ready.status, dto::CompanionEffectStatus::Failed);
+    let own = message_companion_effect(
         &harness.context,
         dto::MessageCompanionEffectRequest {
             message_id: user_message_id.to_string(),
         },
     )
     .await
-    .expect("effect of a user message");
-    assert_eq!(none, None);
+    .expect("effect of a user message")
+    .expect("the user message has its own sheet");
+    assert_eq!(own.status, dto::CompanionEffectStatus::Failed);
 }
 
 #[tokio::test(flavor = "multi_thread")]

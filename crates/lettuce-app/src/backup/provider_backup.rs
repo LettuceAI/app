@@ -397,10 +397,10 @@ mod tests {
         PersonaRepository, SpeakerSelection, StarterMessage, StarterRole,
     };
     use lettuce_companions::{
-        CompanionConversationSender, CompanionEffectSourceWindow, CompanionMemoryChanges,
-        CompanionStateOwner, CompanionStateReplacement, CompanionStateRepository,
-        CompanionTurnEffectOutcome, CompanionTurnEffectRepository, CompanionTurnEffectSeed,
-        CompanionTurnEffectStatus, PreparedCompanionSend,
+        CompanionConversationFinalizer, CompanionConversationSender, CompanionStateOwner, CompanionStateReplacement,
+        CompanionStateRepository, CompanionTurnEffectRepository,
+        CompanionTurnEffectSeed, EffectActor, PreparedCompanionReply,
+        PreparedCompanionSend,
     };
     use lettuce_context::{
         DetectionPolicy, LorebookBehaviorVersion, LorebookMetadataDraft, LorebookRepository,
@@ -820,26 +820,6 @@ mod tests {
             character_id: character_ids[2],
             persona_id: Some(persona.id),
         };
-        let companion_state = CompanionStateRepository::get(backend.database(), companion_owner)
-            .expect("read companion state")
-            .expect("companion state");
-        let mut replacement_state = companion_state.state;
-        replacement_state.active_signals = vec!["backup continuity".into()];
-        replacement_state.relationship_state.interaction_count = 1;
-        replacement_state.relationship_state.last_interaction_at = TimestampMillis::new(4);
-        replacement_state.updated_at = TimestampMillis::new(4);
-        let companion_receipt = CompanionStateRepository::replace(
-            backend.database(),
-            companion_owner,
-            lettuce_types::OperationRecordId::new(),
-            CompanionStateReplacement {
-                expected_session_revision: companion_state.session_revision,
-                expected_relationship_revision: companion_state.relationship_revision,
-                state: replacement_state,
-                applied_at: TimestampMillis::new(4),
-            },
-        )
-        .expect("replace companion state");
         let user_participant_id = direct_conversation
             .participants
             .iter()
@@ -1196,8 +1176,20 @@ mod tests {
         let current_companion = CompanionStateRepository::get(backend.database(), companion_owner)
             .expect("current companion state")
             .expect("companion state");
+        let effect_pre_state = current_companion.state.clone();
         let mut next_companion_state = current_companion.state;
+        next_companion_state.active_signals = vec!["backup continuity".into()];
+        next_companion_state.relationship_state.interaction_count = 1;
+        next_companion_state.relationship_state.last_interaction_at = TimestampMillis::new(4);
         next_companion_state.updated_at = TimestampMillis::new(20);
+        // Real checkpoints so the write path logs the user row (the log is the
+        // single source of truth; a checkpoint-less seed would log nothing).
+        let effect_send_seed = CompanionTurnEffectSeed {
+            actor: EffectActor::User,
+            pre_state: Some(effect_pre_state),
+            post_state: Some(next_companion_state.clone()),
+            ..CompanionTurnEffectSeed::default()
+        };
         let effect_send = CompanionConversationSender::begin_companion_send(
             backend.database(),
             PreparedCompanionSend::new(
@@ -1227,12 +1219,10 @@ mod tests {
                 },
                 companion_owner,
                 CompanionStateReplacement {
-                    expected_session_revision: current_companion.session_revision,
-                    expected_relationship_revision: current_companion.relationship_revision,
                     state: next_companion_state,
                     applied_at: TimestampMillis::new(20),
                 },
-                Some(CompanionTurnEffectSeed::default()),
+                effect_send_seed,
             )
             .expect("prepare effect send"),
             TimestampMillis::new(20),
@@ -1324,7 +1314,29 @@ mod tests {
             }
             SnapshotSelection::Disabled => panic!("expected effect model"),
         };
-        let effect_finalized = ConversationRepository::finalize_generation(
+        // Finalize through the companion path so the reply's effect is written to
+        // the log (the single source of truth the memory job reads), as in production.
+        let post_send = CompanionStateRepository::get(backend.database(), companion_owner)
+            .expect("post-send companion state")
+            .expect("companion state");
+        let mut reply_state = post_send.state.clone();
+        reply_state.updated_at = TimestampMillis::new(25);
+        let reply_seed = CompanionTurnEffectSeed {
+            actor: EffectActor::Companion,
+            pre_state: Some(post_send.state.clone()),
+            post_state: Some(reply_state.clone()),
+            ..CompanionTurnEffectSeed::default()
+        };
+        let reply_prepared = PreparedCompanionReply::new(
+            companion_owner,
+            CompanionStateReplacement {
+                state: reply_state,
+                applied_at: TimestampMillis::new(25),
+            },
+            reply_seed,
+        )
+        .expect("prepare companion reply");
+        let effect_finalized = CompanionConversationFinalizer::finalize_companion_generation(
             backend.database(),
             effect_send.turn.id,
             effect_attempt_id,
@@ -1349,6 +1361,7 @@ mod tests {
                 scene_follow_up: None,
             },
             effect_usage.id,
+            reply_prepared,
             TimestampMillis::new(25),
         )
         .expect("finalize effect message")
@@ -1360,20 +1373,6 @@ mod tests {
         )
         .expect("load processing effect")
         .expect("processing effect");
-        let effect = CompanionTurnEffectRepository::settle(
-            backend.database(),
-            effect.id,
-            CompanionTurnEffectOutcome::Ready {
-                summary: Some("Backup effect summary".into()),
-                memory_changes: CompanionMemoryChanges::default(),
-                source_window: CompanionEffectSourceWindow {
-                    message_ids: vec![effect_user_message_id, effect.assistant_message_id],
-                    enqueued_at: TimestampMillis::new(25),
-                },
-            },
-            TimestampMillis::new(26),
-        )
-        .expect("settle companion effect");
         let memory_space = MemoryRepository::get_for_branch(
             backend.database(),
             direct_conversation.id,
@@ -2266,6 +2265,45 @@ mod tests {
             round_trip.memory_projections,
             restore_plan.graph.memory_projections
         );
+        // A backup from before the log rows were carried: a turn effect under its own id, no rows.
+        let mut pre_log = restore_plan.graph.clone();
+        pre_log.companion_effects.version = 3;
+        pre_log.companion_effects.message_effects.clear();
+        pre_log.companion_effects.effects = vec![lettuce_companions::CompanionTurnEffect {
+            id: lettuce_types::CompanionEffectId::new(),
+            ..effect.clone()
+        }];
+        lettuce_transfer::canonicalize_and_validate(&mut pre_log).expect("pre-log graph");
+        let rebuilt_target = Database::open_in_memory().expect("pre-log restore target");
+        lettuce_transfer::ProviderBackupRestoreWriter::restore_provider_backup_graph(
+            &rebuilt_target,
+            &pre_log,
+            &restore_plan.artifacts,
+        )
+        .expect("restore pre-log graph");
+        let mut rebuilt =
+            lettuce_transfer::ProviderBackupSource::read_provider_backup_graph(&rebuilt_target)
+                .expect("read rebuilt graph");
+        lettuce_transfer::canonicalize_and_validate(&mut rebuilt).expect("canonical rebuilt graph");
+        assert_eq!(
+            rebuilt.companion_effects.rewinds,
+            restore_plan.graph.companion_effects.rewinds
+        );
+        assert_eq!(rebuilt.companion_state, restore_plan.graph.companion_state);
+        assert!(rebuilt.companion_effects.effects.is_empty());
+        let rebuilt_row = rebuilt
+            .companion_effects
+            .message_effects
+            .iter()
+            .find(|row| {
+                row.message_id == effect.assistant_message_id
+                    && row.actor == lettuce_companions::EffectActor::Companion
+            })
+            .expect("the turn effect is rebuilt into a log row");
+        assert_eq!(
+            rebuilt_row.draft.relationship_delta,
+            effect.seed.relationship_delta
+        );
         assert_eq!(
             lettuce_transfer::ProviderBackupRestoreWriter::restore_provider_backup_graph(
                 &restored,
@@ -2560,17 +2598,17 @@ mod tests {
             corrupt_outbox.canonicalize_and_validate(&history, &runtime, &usage),
             Err(lettuce_transfer::ConversationOutboxBackupError::InvalidData { .. })
         ));
-        assert_eq!(companion.relationships.len(), 1);
+        // The shared relationship table is written by group chats only.
+        assert!(companion.relationships.is_empty());
         assert_eq!(companion.sessions.len(), 1);
         assert_eq!(companion.episodes.len(), 1);
-        assert_eq!(companion.receipts.len(), 1);
+        assert!(companion.receipts.is_empty());
         assert_eq!(companion.sessions[0].owner, companion_owner);
         assert_eq!(
             companion.sessions[0].active_signals,
             vec!["backup continuity"]
         );
         assert_eq!(companion.episodes[0].episode_index, 1);
-        assert_eq!(companion.receipts[0].receipt, companion_receipt);
         let current_graph =
             lettuce_transfer::ProviderBackupSource::read_provider_backup_graph(reopened.database())
                 .expect("current backup graph");
@@ -2580,29 +2618,25 @@ mod tests {
             corrupt_companion.canonicalize_and_validate(&current_graph.authored, &history),
             Err(lettuce_transfer::CompanionStateBackupError::InvalidData { .. })
         ));
-        assert_eq!(companion_effects.effects.len(), 1);
+        assert!(companion_effects.effects.is_empty());
         assert_eq!(companion_effects.rewinds.len(), 1);
-        assert_eq!(companion_effects.effects[0].id, effect.id);
-        assert_eq!(
-            companion_effects.effects[0].status,
-            CompanionTurnEffectStatus::Invalidated
+        assert!(
+            companion_effects
+                .message_effects
+                .iter()
+                .any(|row| row.message_id == effect.assistant_message_id)
         );
-        assert_eq!(
-            companion_effects.effects[0].summary.as_deref(),
-            Some("Backup effect summary")
-        );
-        assert_eq!(
-            companion_effects.rewinds[0].invalidated_effect_ids,
-            vec![effect.id]
-        );
+        assert!(companion_effects.rewinds[0].invalidated_effect_ids.is_empty());
         assert_eq!(companion_effects.rewinds[0].resulting_memory, rewind.memory);
         let mut corrupt_effects = companion_effects.clone();
-        corrupt_effects.rewinds[0].invalidated_effect_ids.clear();
+        corrupt_effects.effects.push(effect.clone());
         assert!(matches!(
             corrupt_effects.canonicalize_and_validate(&history, &runtime),
             Err(lettuce_transfer::CompanionEffectBackupError::InvalidData { .. })
         ));
-        assert_eq!(memory.spaces.len(), 4);
+        // The companion's pool is bound to no chat: it travels beside the three chat spaces.
+        assert_eq!(memory.spaces.len(), 3);
+        assert_eq!(memory.unbound_pools.len(), 1);
         let child_backup = memory
             .spaces
             .iter()

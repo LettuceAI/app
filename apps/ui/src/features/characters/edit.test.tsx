@@ -430,19 +430,18 @@ describe("character edit page", () => {
     expect(defaults.companion_soul).not.toBeNull();
   });
 
-  it("shows the Soul tab for companions and saves slider and switch changes", async () => {
+  it("shows the Soul tab for companions without sharing switches and saves slider changes", async () => {
     const save = vi.fn((request: CharacterSaveRequest_Deserialize) => ok(saved(request)));
     await renderEdit(companion(), { characterSave: save });
     fireEvent.click(tab("Soul"));
     fireEvent.click(await screen.findByRole("button", { name: /Baseline affect/ }));
     const warmth = await screen.findByRole("slider", { name: "Warmth" });
     fireEvent.change(warmth, { target: { value: "70" } });
-    fireEvent.click(screen.getByRole("switch", { name: "Share memory" }));
+    expect(screen.queryByRole("switch", { name: /Share/ })).toBeNull();
     fireEvent.click(await screen.findByRole("button", { name: "Save" }));
     await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
     const soul = save.mock.calls[0]![0].draft.defaults.companion_soul!;
     expect(soul.soul.baseline_affect.warmth).toBe(0.7);
-    expect(soul.share_memory_across_chats).toBe(false);
   });
 
   it("writes time awareness to the character defaults from the Chat tab, for any mode", async () => {
@@ -750,7 +749,7 @@ describe("scheduled notes", () => {
     fireEvent.click(tab("Chat"));
     expect(await screen.findByText("Birthday")).toBeTruthy();
     fireEvent.click(tab("Soul"));
-    await screen.findByText("Across chats");
+    await screen.findByText("Style notes");
     expect(screen.queryByText("Birthday")).toBeNull();
     expect(screen.queryByText("Scheduled notes")).toBeNull();
   });

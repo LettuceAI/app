@@ -26,6 +26,7 @@ export interface Blockers {
   missingModels: readonly RequiredModel[];
   modelRequired: boolean;
   memoryBlocked: MemoryBlockedReason | null;
+  dynamicMemoryRequired: boolean;
 }
 
 export function ChatBanners({
@@ -53,6 +54,18 @@ export function ChatBanners({
   const named = blockers.missingModels.map((model) => t(`requiredModel.${model}`));
   return (
     <div className="mb-2 space-y-2 empty:hidden">
+      {blockers.dynamicMemoryRequired && (
+        <Banner
+          tone="warning"
+          action={
+            <Button variant="secondary" size="sm" onClick={() => void navigate({ to: "/settings/$section", params: { section: "memory" } })}>
+              {t("banner.openMemory")}
+            </Button>
+          }
+        >
+          {t("banner.dynamicMemoryRequired")}
+        </Banner>
+      )}
       {named.length > 0 ? (
         <Banner tone="warning" action={models}>
           {named.length === 1

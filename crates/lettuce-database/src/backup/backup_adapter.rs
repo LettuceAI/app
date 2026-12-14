@@ -18,7 +18,7 @@ use lettuce_transfer::{
 };
 use lettuce_types::{
     AssetId, CharacterId, ContentHash, ConversationId, GenerationAttemptId, GroupId, LorebookId,
-    ModelProfileId, OperationRecordId, PersonaId, PromptDocumentId, Revision, TimestampMillis,
+    ModelProfileId, PersonaId, PromptDocumentId, Revision, TimestampMillis,
 };
 use rusqlite::{OptionalExtension, TransactionBehavior, params};
 
@@ -145,49 +145,8 @@ fn read_creation(
 fn read_companion_effects(
     transaction: &rusqlite::Transaction<'_>,
 ) -> Result<CompanionEffectBackup, ProviderBackupSourceError> {
-    let identities = transaction
-        .prepare("SELECT conversation_id,assistant_message_id FROM companion_turn_effects ORDER BY conversation_id,created_at,id")
-        .and_then(|mut statement| {
-            statement
-                .query_map([], |row| {
-                    Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
-                })?
-                .collect::<rusqlite::Result<Vec<_>>>()
-        })
-        .map_err(backup_error)?;
-    let effects = identities
-        .into_iter()
-        .map(|(conversation_id, message_id)| {
-            let conversation_id = conversation_id
-                .parse()
-                .map_err(|error| {
-                    tracing::warn!(%error, "read companion effects failed");
-                    ProviderBackupSourceError::InvalidData {
-                        reason: "read companion effects: a value could not be read or converted",
-                    }
-                })?;
-            let message_id = message_id
-                .parse()
-                .map_err(|error| {
-                    tracing::warn!(%error, "read companion effects failed");
-                    ProviderBackupSourceError::InvalidData {
-                        reason: "read companion effects: a value could not be read or converted",
-                    }
-                })?;
-            crate::conversation::state_adapter::load_effect(transaction, conversation_id, message_id)
-                .map_err(|error| {
-                    tracing::warn!(?error, "read companion effects failed");
-                    ProviderBackupSourceError::InvalidData {
-                        reason: "read companion effects: a value could not be read or converted",
-                    }
-                })?
-                .ok_or(ProviderBackupSourceError::InvalidData {
-                    reason: "read companion effects: a required value is missing",
-                })
-        })
-        .collect::<Result<Vec<_>, _>>()?;
     let rows = transaction
-        .prepare("SELECT operation_id,request_digest,conversation_id,invalid_run_id,space_id,source_memory_revision,resulting_memory_revision,restored_summary_run_id,resulting_memory_json,resulting_summary_json,applied_at FROM dynamic_memory_suffix_rewinds ORDER BY applied_at,operation_id")
+        .prepare("SELECT operation_id,request_digest,conversation_id,invalid_run_id,space_id,source_memory_revision,resulting_memory_revision,restored_summary_run_id,resulting_memory_json,resulting_summary_json,applied_at,invalidated_effect_ids_json FROM dynamic_memory_suffix_rewinds ORDER BY applied_at,operation_id")
         .and_then(|mut statement| {
             statement
                 .query_map([], |row| {
@@ -203,6 +162,7 @@ fn read_companion_effects(
                         row.get::<_, String>(8)?,
                         row.get::<_, Option<String>>(9)?,
                         row.get::<_, i64>(10)?,
+                        row.get::<_, Option<String>>(11)?,
                     ))
                 })?
                 .collect::<rusqlite::Result<Vec<_>>>()
@@ -237,16 +197,18 @@ fn read_companion_effects(
                     reason: "read companion effects: a value could not be read or converted",
                 }
             })?;
-        let invalidated_effect_ids = transaction
-            .prepare(
-                "SELECT effect_id FROM companion_turn_effect_invalidations WHERE operation_id=?1 ORDER BY ordinal",
-            )
-            .and_then(|mut statement| {
-                statement
-                    .query_map([operation_id.to_string()], |row| row.get::<_, String>(0))?
-                    .collect::<rusqlite::Result<Vec<_>>>()
-            })
-            .map_err(backup_error)?
+        let invalidated_effect_ids = row
+            .11
+            .as_deref()
+            .map(|json| serde_json::from_str::<Vec<String>>(json))
+            .transpose()
+            .map_err(|error| {
+                tracing::warn!(%error, "read companion effects failed");
+                ProviderBackupSourceError::InvalidData {
+                    reason: "read companion effects: a value could not be read or converted",
+                }
+            })?
+            .unwrap_or_default()
             .into_iter()
             .map(|value| {
                 value
@@ -316,9 +278,29 @@ fn read_companion_effects(
             applied_at: TimestampMillis::new(row.10),
         });
     }
+    // The log no longer marks rewound effects, so their ids do not travel either.
+    for rewind in &mut rewinds {
+        if !rewind.invalidated_effect_ids.is_empty() {
+            *rewind = rewind.rekeyed(Vec::new()).map_err(|error| {
+                tracing::warn!(%error, "read companion effects failed");
+                ProviderBackupSourceError::InvalidData {
+                    reason: "read companion effects: a value could not be read or converted",
+                }
+            })?;
+        }
+    }
+    let message_effects =
+        crate::conversation::companion_log_transfer::read_message_effects_in(transaction)
+            .map_err(|error| {
+                tracing::warn!(?error, "read companion effects failed");
+                ProviderBackupSourceError::InvalidData {
+                    reason: "read companion effects: a value could not be read or converted",
+                }
+            })?;
     Ok(CompanionEffectBackup {
         version: COMPANION_EFFECT_BACKUP_VERSION,
-        effects,
+        effects: Vec::new(),
+        message_effects,
         rewinds,
     })
 }
@@ -1235,7 +1217,7 @@ fn read_companion_state(
         )
         .collect::<Result<Vec<_>, _>>()?;
     let session_rows = transaction
-        .prepare("SELECT conversation_id,character_id,persona_key,persona_id,initial_hash,confidence,emotional_updated_at,state_updated_at,revision,created_at,updated_at FROM companion_session_states ORDER BY conversation_id")
+        .prepare("SELECT conversation_id,character_id,persona_key,persona_id,initial_hash,created_at,updated_at FROM companion_session_states ORDER BY conversation_id")
         .and_then(|mut statement| {
             statement
                 .query_map([], |row| {
@@ -1245,12 +1227,8 @@ fn read_companion_state(
                         row.get::<_, String>(2)?,
                         row.get::<_, Option<String>>(3)?,
                         row.get::<_, Vec<u8>>(4)?,
-                        row.get::<_, f64>(5)?,
+                        row.get::<_, i64>(5)?,
                         row.get::<_, i64>(6)?,
-                        row.get::<_, i64>(7)?,
-                        row.get::<_, i64>(8)?,
-                        row.get::<_, i64>(9)?,
-                        row.get::<_, i64>(10)?,
                     ))
                 })?
                 .collect::<rusqlite::Result<Vec<_>>>()
@@ -1278,97 +1256,39 @@ fn read_companion_state(
                 }
             })?;
         validate_persona_key(&row.2, persona_id)?;
+        let character_id: lettuce_types::CharacterId = row.1.parse().map_err(|error| {
+            tracing::warn!(%error, "read companion state failed");
+            ProviderBackupSourceError::InvalidData {
+                reason: "read companion state: a value could not be read or converted",
+            }
+        })?;
+        let owner = lettuce_companions::CompanionStateOwner {
+            conversation_id,
+            character_id,
+            persona_id,
+        };
+        // Emotion from the single source of truth (log tail, else soul baseline),
+        // not the vector/signal cache (plan 5b.3 step 4).
+        let state = crate::conversation::state_adapter::current_runtime_emotion_in(
+            transaction,
+            owner,
+        )
+        .map_err(|error| {
+            tracing::warn!(?error, "read companion state failed");
+            ProviderBackupSourceError::InvalidData {
+                reason: "read companion state: a value could not be read or converted",
+            }
+        })?;
         sessions.push(lettuce_transfer::BackupCompanionSession {
-            owner: lettuce_companions::CompanionStateOwner {
-                conversation_id,
-                character_id: row
-                    .1
-                    .parse()
-                    .map_err(|error| {
-                        tracing::warn!(%error, "read companion state failed");
-                        ProviderBackupSourceError::InvalidData {
-                            reason: "read companion state: a value could not be read or converted",
-                        }
-                    })?,
-                persona_id,
-            },
+            owner,
             initial_state_hash: backup_hash(&row.4)?,
-            private_relationships: crate::conversation::state_adapter::read_private_relationships_in(
-                transaction,
-                conversation_id,
-            )
-            .map_err(|error| {
-                tracing::warn!(?error, "read companion state failed");
-                ProviderBackupSourceError::InvalidData {
-                    reason: "read companion state: a value could not be read or converted",
-                }
-            })?,
-            emotional_state: lettuce_companions::EmotionalState {
-                felt: crate::conversation::state_adapter::read_vector(transaction, conversation_id, "felt")
-                    .map_err(|error| {
-                        tracing::warn!(?error, "read companion state failed");
-                        ProviderBackupSourceError::InvalidData {
-                            reason: "read companion state: a value could not be read or converted",
-                        }
-                    })?,
-                expressed: crate::conversation::state_adapter::read_vector(
-                    transaction,
-                    conversation_id,
-                    "expressed",
-                )
-                .map_err(|error| {
-                    tracing::warn!(?error, "read companion state failed");
-                    ProviderBackupSourceError::InvalidData {
-                        reason: "read companion state: a value could not be read or converted",
-                    }
-                })?,
-                blocked: crate::conversation::state_adapter::read_vector(transaction, conversation_id, "blocked")
-                    .map_err(|error| {
-                        tracing::warn!(?error, "read companion state failed");
-                        ProviderBackupSourceError::InvalidData {
-                            reason: "read companion state: a value could not be read or converted",
-                        }
-                    })?,
-                momentum: crate::conversation::state_adapter::read_vector(
-                    transaction,
-                    conversation_id,
-                    "momentum",
-                )
-                .map_err(|error| {
-                    tracing::warn!(?error, "read companion state failed");
-                    ProviderBackupSourceError::InvalidData {
-                        reason: "read companion state: a value could not be read or converted",
-                    }
-                })?,
-                active_drivers: crate::conversation::state_adapter::read_signals(
-                    transaction,
-                    conversation_id,
-                    "driver",
-                )
-                .map_err(|error| {
-                    tracing::warn!(?error, "read companion state failed");
-                    ProviderBackupSourceError::InvalidData {
-                        reason: "read companion state: a value could not be read or converted",
-                    }
-                })?,
-                confidence: row.5,
-                updated_at: TimestampMillis::new(row.6),
-            },
-            active_signals: crate::conversation::state_adapter::read_signals(
-                transaction,
-                conversation_id,
-                "active",
-            )
-            .map_err(|error| {
-                tracing::warn!(?error, "read companion state failed");
-                ProviderBackupSourceError::InvalidData {
-                    reason: "read companion state: a value could not be read or converted",
-                }
-            })?,
-            state_updated_at: TimestampMillis::new(row.7),
-            revision: backup_revision(row.8)?,
-            created_at: TimestampMillis::new(row.9),
-            updated_at: TimestampMillis::new(row.10),
+            private_relationships: None,
+            emotional_state: state.emotional_state,
+            active_signals: state.active_signals,
+            state_updated_at: state.updated_at,
+            revision: lettuce_types::Revision::INITIAL,
+            created_at: TimestampMillis::new(row.5),
+            updated_at: TimestampMillis::new(row.6),
         });
     }
     let episodes = transaction
@@ -1448,82 +1368,7 @@ fn read_companion_state(
             })
         })
         .collect::<Result<Vec<_>, _>>()?;
-    let receipt_rows = transaction
-        .prepare("SELECT operation_id,conversation_id,character_id,persona_key,expected_session_revision,resulting_session_revision,expected_relationship_revision,resulting_relationship_revision,applied_at,change_hash FROM companion_state_apply_receipts ORDER BY applied_at,operation_id")
-        .and_then(|mut statement| {
-            statement
-                .query_map([], |row| {
-                    Ok((
-                        row.get::<_, String>(0)?,
-                        row.get::<_, String>(1)?,
-                        row.get::<_, String>(2)?,
-                        row.get::<_, String>(3)?,
-                        row.get::<_, i64>(4)?,
-                        row.get::<_, i64>(5)?,
-                        row.get::<_, i64>(6)?,
-                        row.get::<_, i64>(7)?,
-                        row.get::<_, i64>(8)?,
-                        row.get::<_, Vec<u8>>(9)?,
-                    ))
-                })?
-                .collect::<rusqlite::Result<Vec<_>>>()
-        })
-        .map_err(backup_error)?;
-    let receipts = receipt_rows
-        .into_iter()
-        .map(|row| {
-            let persona_id = (row.3 != "__default__")
-                .then(|| row.3.parse::<PersonaId>())
-                .transpose()
-                .map_err(|error| {
-                    tracing::warn!(%error, "read companion state failed");
-                    ProviderBackupSourceError::InvalidData {
-                        reason: "read companion state: a value could not be read or converted",
-                    }
-                })?;
-            validate_persona_key(&row.3, persona_id)?;
-            Ok(lettuce_transfer::BackupCompanionStateReceipt {
-                receipt: lettuce_companions::CompanionStateApplyReceipt {
-                    operation_id: row
-                        .0
-                        .parse::<OperationRecordId>()
-                        .map_err(|error| {
-                            tracing::warn!(%error, "read companion state failed");
-                            ProviderBackupSourceError::InvalidData {
-                                reason: "read companion state: a value could not be read or converted",
-                            }
-                        })?,
-                    owner: lettuce_companions::CompanionStateOwner {
-                        conversation_id: row
-                            .1
-                            .parse()
-                            .map_err(|error| {
-                                tracing::warn!(%error, "read companion state failed");
-                                ProviderBackupSourceError::InvalidData {
-                                    reason: "read companion state: a value could not be read or converted",
-                                }
-                            })?,
-                        character_id: row
-                            .2
-                            .parse()
-                            .map_err(|error| {
-                                tracing::warn!(%error, "read companion state failed");
-                                ProviderBackupSourceError::InvalidData {
-                                    reason: "read companion state: a value could not be read or converted",
-                                }
-                            })?,
-                        persona_id,
-                    },
-                    expected_session_revision: backup_revision(row.4)?,
-                    resulting_session_revision: backup_revision(row.5)?,
-                    expected_relationship_revision: backup_revision(row.6)?,
-                    resulting_relationship_revision: backup_revision(row.7)?,
-                    applied_at: TimestampMillis::new(row.8),
-                },
-                change_hash: backup_hash(&row.9)?,
-            })
-        })
-        .collect::<Result<Vec<_>, _>>()?;
+    let receipts = Vec::new();
     let soul_rows = transaction
         .prepare(
             "SELECT character_id, created_at, updated_at, scope FROM companion_soul_states ORDER BY character_id, scope",

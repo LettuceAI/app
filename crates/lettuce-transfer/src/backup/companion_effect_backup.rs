@@ -1,17 +1,22 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use lettuce_companions::{
-    CompanionTurnEffect, CompanionTurnEffectOutcome, CompanionTurnEffectStatus,
+    CompanionRuntimeState,
+    CompanionTurnEffect, CompanionTurnEffectOutcome, CompanionTurnEffectSeed,
+    CompanionTurnEffectStatus, EffectActor, validate_runtime_state,
 };
 use lettuce_conversations::MessageRole;
 use lettuce_memory::{DynamicMemorySuffixRewind, MemorySpaceSnapshot, MemorySummary};
 use lettuce_types::{
-    CompanionEffectId, ContentHash, ConversationId, DynamicMemoryRunId, MemorySpaceId, OperationId,
-    Revision, TimestampMillis,
+    CharacterId, CompanionEffectId, ContentHash, ConversationId, DynamicMemoryRunId, MemorySpaceId,
+    MessageId, OperationId, PersonaId, Revision, TimestampMillis,
 };
 use serde::{Deserialize, Serialize};
 
-pub const COMPANION_EFFECT_BACKUP_VERSION: u32 = 3;
+pub const COMPANION_EFFECT_BACKUP_VERSION: u32 = 4;
+
+/// The first version whose backup carries the message-keyed log rows themselves.
+pub const COMPANION_EFFECT_BACKUP_LOG_VERSION: u32 = 4;
 
 /// The oldest backup version this build still restores. Version 2 predates the
 /// reversibility rework's `actor`/`pre_state` effect-seed fields; those are
@@ -24,8 +29,28 @@ pub const COMPANION_EFFECT_BACKUP_MIN_VERSION: u32 = 2;
 #[serde(deny_unknown_fields)]
 pub struct CompanionEffectBackup {
     pub version: u32,
+    /// Turn effects of backups before version 4; empty from version 4 on.
     pub effects: Vec<CompanionTurnEffect>,
+    /// The companion log rows in log order; empty before version 4, where restore rebuilds them from `effects`.
+    #[serde(default)]
+    pub message_effects: Vec<BackupCompanionMessageEffect>,
     pub rewinds: Vec<BackupDynamicMemoryRewind>,
+}
+
+/// One `companion_message_effects` row, carried verbatim.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BackupCompanionMessageEffect {
+    pub conversation_id: ConversationId,
+    pub character_id: CharacterId,
+    pub persona_id: Option<PersonaId>,
+    pub message_id: MessageId,
+    pub actor: EffectActor,
+    pub pre_state: CompanionRuntimeState,
+    pub draft: CompanionTurnEffectSeed,
+    pub calculated_state: CompanionRuntimeState,
+    pub created_at: TimestampMillis,
+    pub updated_at: TimestampMillis,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -43,6 +68,21 @@ pub struct BackupDynamicMemoryRewind {
     pub resulting_summary: Option<MemorySummary>,
     pub invalidated_effect_ids: Vec<CompanionEffectId>,
     pub applied_at: TimestampMillis,
+}
+
+impl BackupDynamicMemoryRewind {
+    /// The same rewind keyed on other effect ids, with its digest recomputed.
+    pub fn rekeyed(
+        &self,
+        invalidated_effect_ids: Vec<CompanionEffectId>,
+    ) -> Result<Self, CompanionEffectBackupError> {
+        let mut rewind = Self {
+            invalidated_effect_ids,
+            ..self.clone()
+        };
+        rewind.request_digest = rewind_digest(&rewind)?;
+        Ok(rewind)
+    }
 }
 
 impl CompanionEffectBackup {
@@ -98,6 +138,7 @@ impl CompanionEffectBackup {
             .iter()
             .map(|conversation| conversation.aggregate.conversation.id)
             .collect::<BTreeSet<_>>();
+        self.validate_message_effects(&messages)?;
         let mut effects = BTreeMap::new();
         for effect in &self.effects {
             let expected_source_messages = effect
@@ -214,6 +255,48 @@ impl CompanionEffectBackup {
             return Err(CompanionEffectBackupError::InvalidData {
                 reason: "invalidated status does not match the rewind effect list",
             });
+        }
+        Ok(())
+    }
+}
+
+impl CompanionEffectBackup {
+    fn validate_message_effects(
+        &self,
+        messages: &BTreeMap<MessageId, (ConversationId, MessageRole)>,
+    ) -> Result<(), CompanionEffectBackupError> {
+        let invalid = |reason| Err(CompanionEffectBackupError::InvalidData { reason });
+        if self.version < COMPANION_EFFECT_BACKUP_LOG_VERSION {
+            return if self.message_effects.is_empty() {
+                Ok(())
+            } else {
+                invalid("message effects are not part of this backup version")
+            };
+        }
+        if !self.effects.is_empty() {
+            return invalid("turn effects are not part of this backup version");
+        }
+        let mut keys = BTreeSet::new();
+        for row in &self.message_effects {
+            let reason = if !keys.insert((row.character_id, row.persona_id, row.message_id)) {
+                Some("two message effects share a character, persona and message")
+            } else if messages.get(&row.message_id).map(|value| value.0)
+                != Some(row.conversation_id)
+            {
+                Some("message effect's message is missing or belongs to another conversation")
+            } else if row.created_at > row.updated_at {
+                Some("message effect's created_at is after its updated_at")
+            } else if row.draft.validate().is_err()
+                || validate_runtime_state(&row.pre_state).is_err()
+                || validate_runtime_state(&row.calculated_state).is_err()
+            {
+                Some("message effect's draft or state is invalid")
+            } else {
+                None
+            };
+            if let Some(reason) = reason {
+                return invalid(reason);
+            }
         }
         Ok(())
     }

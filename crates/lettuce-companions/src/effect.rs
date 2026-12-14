@@ -1,9 +1,12 @@
 use lettuce_types::{
     CompanionEffectId, ConversationBranchId, ConversationId, GenerationTurnId, MemoryId, MessageId,
-    Revision, TimestampMillis,
+    TimestampMillis,
 };
 
-use crate::{CompanionRuntimeState, CompanionTurnTransition, EmotionVector, RelationshipDelta};
+use crate::{
+    CompanionRuntimeState, CompanionStateOwner, CompanionTurnTransition, EmotionVector,
+    RelationshipDelta,
+};
 
 const MAX_SUMMARY_BYTES: usize = lettuce_types::limits::MAX_TEXT_BYTES;
 const MAX_SIGNAL_BYTES: usize = 256;
@@ -25,9 +28,7 @@ pub struct CompanionSignalChanges {
     pub removed: Vec<String>,
 }
 
-/// Which participant's message seeded a companion turn effect. Today every
-/// live effect is seeded from the user's message; `Companion` is reserved for
-/// an effect applied to the companion's own reply.
+/// Whose message a log row belongs to.
 #[derive(
     Debug, Clone, Copy, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize,
 )]
@@ -287,15 +288,22 @@ pub enum CompanionTurnEffectRepositoryError {
     Failure { reason: String },
 }
 
-/// The companion checkpoint attached to an assistant message's turn, used when
-/// its reply changes (edit, swipe, regenerate). Carries the turn, the pre-turn
-/// state its companion draft stored and the shared relationship revision that
-/// draft's own write produced (for the shared-relationship guard).
-#[derive(Debug, Clone)]
-pub struct CompanionMessageCheckpoint {
-    pub turn_id: GenerationTurnId,
-    pub pre_state: Option<CompanionRuntimeState>,
-    pub applied_relationship_revision: Option<Revision>,
+/// What one message did to the companion, read from its log row.
+#[derive(Debug, Clone, PartialEq)]
+pub struct CompanionMessageSheet {
+    pub relationship_delta: RelationshipDelta,
+    pub emotion_delta: CompanionEmotionDelta,
+    pub signal_changes: CompanionSignalChanges,
+    /// The message was deleted.
+    pub invalidated: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CompanionMessageMemoryProgress {
+    /// Visible user and assistant messages before this one on its timeline.
+    pub dialogue_index: u64,
+    pub latest_attempt_failed: bool,
+    pub succeeded_run_id: Option<lettuce_types::DynamicMemoryRunId>,
 }
 
 pub trait CompanionTurnEffectRepository: Send + Sync {
@@ -308,110 +316,46 @@ pub trait CompanionTurnEffectRepository: Send + Sync {
         })
     }
 
-    fn branch_for_effect(
-        &self,
-        _effect_id: CompanionEffectId,
-    ) -> Result<ConversationBranchId, CompanionTurnEffectRepositoryError> {
-        Err(CompanionTurnEffectRepositoryError::Invalid {
-            reason: "this repository cannot look up the branch of an effect".to_owned(),
-        })
-    }
-
     fn get_for_message(
         &self,
         conversation_id: ConversationId,
         assistant_message_id: MessageId,
     ) -> Result<Option<CompanionTurnEffect>, CompanionTurnEffectRepositoryError>;
 
-    /// The turn that produced an assistant message, with the pre-turn checkpoint
-    /// its companion draft carries (the post-user state) if one exists and the
-    /// shared relationship revision that draft's own write produced. The inner
-    /// checkpoint `None` means the message has no companion draft yet (an older or
-    /// just-opened chat): callers then base the recompute on the live state and
-    /// write a first checkpoint. The revision lets a caller tell whether the
-    /// shared relationship row is still where this turn left it (equal) or a
-    /// second conversation of the same character has advanced it since (greater);
-    /// it is `None` for a legacy draft from before the column. The outer `None`
-    /// means the message has no generating turn.
+    /// The state logged before a message under the owner's persona; `None` when it has no such row.
     fn companion_pre_state_for_message(
         &self,
-        _conversation_id: ConversationId,
-        _assistant_message_id: MessageId,
-    ) -> Result<
-        Option<CompanionMessageCheckpoint>,
-        CompanionTurnEffectRepositoryError,
-    > {
+        _owner: CompanionStateOwner,
+        _message_id: MessageId,
+    ) -> Result<Option<CompanionRuntimeState>, CompanionTurnEffectRepositoryError> {
         Err(CompanionTurnEffectRepositoryError::Invalid {
             reason: "this repository cannot look up a companion pre-state".to_owned(),
         })
     }
 
-    /// Returns durable pending work in stable conversation/time/effect order.
-    /// Processing effects are the restart-safe queue authority; runtime job
-    /// stores may be rebuilt from this list after process loss.
-    fn list_processing(
-        &self,
-        limit: u16,
-    ) -> Result<Vec<CompanionTurnEffect>, CompanionTurnEffectRepositoryError>;
-
-    fn list_for_conversation(
+    /// The effect sheet of a message; `None` when it has no log row.
+    fn sheet_for_message(
         &self,
         _conversation_id: ConversationId,
-    ) -> Result<Vec<CompanionTurnEffect>, CompanionTurnEffectRepositoryError> {
+        _message_id: MessageId,
+    ) -> Result<Option<CompanionMessageSheet>, CompanionTurnEffectRepositoryError> {
         Err(CompanionTurnEffectRepositoryError::Invalid {
-            reason: "this repository cannot list effects of a conversation".to_owned(),
+            reason: "this repository cannot read a companion effect sheet".to_owned(),
         })
     }
 
-    fn list_processing_for_conversation(
+    /// Where the memory system stands for a message, read from its runs.
+    fn memory_progress_for_message(
         &self,
         _conversation_id: ConversationId,
-        _limit: u16,
-    ) -> Result<Vec<CompanionTurnEffect>, CompanionTurnEffectRepositoryError> {
+        _message_id: MessageId,
+        _branch_id: lettuce_types::ConversationBranchId,
+    ) -> Result<CompanionMessageMemoryProgress, CompanionTurnEffectRepositoryError> {
         Err(CompanionTurnEffectRepositoryError::Invalid {
-            reason: "this repository cannot list processing effects".to_owned(),
+            reason: "this repository cannot read memory progress".to_owned(),
         })
     }
 
-    fn settle(
-        &self,
-        effect_id: CompanionEffectId,
-        outcome: CompanionTurnEffectOutcome,
-        now: TimestampMillis,
-    ) -> Result<CompanionTurnEffect, CompanionTurnEffectRepositoryError>;
-
-    fn settle_for_memory_attempt(
-        &self,
-        _attempt_id: lettuce_types::DynamicMemoryAttemptId,
-        effect_id: CompanionEffectId,
-        outcome: CompanionTurnEffectOutcome,
-        now: TimestampMillis,
-    ) -> Result<CompanionTurnEffect, CompanionTurnEffectRepositoryError> {
-        self.settle(effect_id, outcome, now)
-    }
-
-    /// How many memory cycles covering the effect's assistant message failed
-    /// since the effect last became processing.
-    fn failed_memory_cycles(
-        &self,
-        _effect: &CompanionTurnEffect,
-    ) -> Result<u32, CompanionTurnEffectRepositoryError> {
-        Err(CompanionTurnEffectRepositoryError::Invalid {
-            reason: "this repository cannot count failed memory cycles".to_owned(),
-        })
-    }
-
-    /// Makes the conversation's failed effects processing again for a
-    /// user-triggered cycle; answers how many were reopened.
-    fn reopen_failed(
-        &self,
-        _conversation_id: ConversationId,
-        _now: TimestampMillis,
-    ) -> Result<u32, CompanionTurnEffectRepositoryError> {
-        Err(CompanionTurnEffectRepositoryError::Invalid {
-            reason: "this repository cannot reopen failed effects".to_owned(),
-        })
-    }
 }
 
 fn vector_delta(previous: &EmotionVector, current: &EmotionVector) -> EmotionVector {

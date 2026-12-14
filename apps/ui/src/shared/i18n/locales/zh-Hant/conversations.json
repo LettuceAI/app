@@ -307,6 +307,8 @@
     "modelNamed": "此對話需要 {{model}} 模型，但尚未安裝。",
     "modelsMissing": "此對話需要的模型尚未安裝：{{models}}。",
     "openModels": "開啟模型",
+    "dynamicMemoryRequired": "夥伴需要動態記憶。請先在設定中完成設定再對話。",
+    "openMemory": "開啟記憶設定",
     "memoryBlocked": "記憶已暫停，因為先前的倒轉未能完成。",
     "memoryRetry": "再試一次",
     "memoryRetryStill": "仍無法完成。",
@@ -1271,6 +1273,7 @@
     },
     "effect": {
       "title": "此回覆改變了什麼",
+      "titleOwn": "你的訊息改變了什麼",
       "feels": "他們的感受",
       "pickedUp": "接收到",
       "letGo": "放下",

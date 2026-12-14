@@ -357,7 +357,7 @@ async fn memory_chat(harness: &Harness, key: &str) -> MemoryChat {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn deleting_an_earlier_suffix_does_not_invalidate_the_same_effect_twice() {
+async fn deleting_an_earlier_suffix_after_a_later_one_replays_cleanly() {
     for recover_old_failure in [false, true] {
         let harness = crate::api::tests::harness_in(
             Reply::Text("Hello."),
@@ -377,9 +377,18 @@ async fn deleting_an_earlier_suffix_does_not_invalidate_the_same_effect_twice() 
                 ..Default::default()
             },
         );
+        {
+            use lettuce_settings::GlobalSettingsStore;
+            let stored = database.load().expect("settings");
+            let mut settings = stored.settings;
+            settings.dynamic_memory.enabled = true;
+            database
+                .save(settings, stored.default_model_profile_id, stored.revision)
+                .expect("dynamic memory on");
+        }
         let chat = launch_with(&harness, character, "overlapping-rewinds").await;
         let lead = append(&harness, chat, "overlapping-lead", text("Earlier message."));
-        send(
+        let user: MessageId = send(
             &harness,
             &chat.to_string(),
             "overlapping-send",
@@ -387,19 +396,14 @@ async fn deleting_an_earlier_suffix_does_not_invalidate_the_same_effect_twice() 
             Arc::new(RecordingStream::default()),
         )
         .await
-        .expect("send");
+        .expect("send")
+        .user_message_id
+        .parse()
+        .expect("user message");
         ConversationGenerationWorker::new(harness.context.clone())
             .run_once()
             .await
             .expect("reply");
-        let effect = lettuce_companions::CompanionTurnEffectRepository::list_for_conversation(
-            database, chat,
-        )
-        .expect("effects")
-        .into_iter()
-        .next()
-        .expect("companion effect");
-        let user = effect.user_message_id.expect("user message");
         let first_request =
             delete_after_request(chat, user, revision(&harness, chat), "overlapping-first");
         messages_delete_after(&harness.context, first_request.clone())
@@ -408,8 +412,7 @@ async fn deleting_an_earlier_suffix_does_not_invalidate_the_same_effect_twice() 
         let second_request =
             delete_after_request(chat, lead, revision(&harness, chat), "overlapping-second");
         if recover_old_failure {
-            // Recreate the durable state left by the old coordinator: the
-            // second tombstone committed, but its duplicate invalidation failed.
+            // Recreate the durable state left by the old coordinator: the second tombstone committed, but its rewind failed.
             let pending = PendingSuffixRewind {
                 after_message_id: lead,
                 tombstone: TombstoneMessage {
@@ -421,21 +424,10 @@ async fn deleting_an_earlier_suffix_does_not_invalidate_the_same_effect_twice() 
                 },
                 summary_message_interval: 20,
             };
-            let tombstone = PendingSuffixRewindRepository::tombstone_suffix(
+            PendingSuffixRewindRepository::tombstone_suffix(
                 database, &pending, harness.context.now(),
             )
             .expect("second tombstone");
-            assert_eq!(
-                database.rewind_dynamic_memory_suffix(lettuce_memory::DynamicMemorySuffixRewind {
-                    operation_id: OperationId::from_uuid(tombstone.operation.id.as_uuid()),
-                    conversation_id: chat,
-                    invalid_run_id: None,
-                    expected_memory_revision: memory_revision(&harness, chat),
-                    invalidated_effect_ids: vec![effect.id],
-                    at: harness.context.now(),
-                }),
-                Err(lettuce_memory::DynamicMemorySuffixRewindError::Conflict)
-            );
             PendingSuffixRewindRepository::fail_pending_suffix_rewind(
                 database, &pending, lettuce_memory::OwedRewindFailure::Conflict,
             )
@@ -2471,7 +2463,7 @@ async fn a_crash_after_the_rewind_before_the_owed_record_is_cleared_replays_the_
         },
     )
     .expect("finish");
-    crate::DynamicMemoryDeleteAfterCoordinator::new(database, database)
+    crate::DynamicMemoryDeleteAfterCoordinator::new(database)
         .rewind_without_clearing(&command, chat.second, harness.context.now())
         .expect("rewind without clearing");
     let receipt = rewind_receipt(&harness, chat.conversation_id, &token).expect("receipt");

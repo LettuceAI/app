@@ -307,6 +307,8 @@
     "modelNamed": "このチャットには{{model}}モデルが必要ですが、インストールされていません。",
     "modelsMissing": "このチャットにはインストールされていないモデルが必要です：{{models}}。",
     "openModels": "モデルを開く",
+    "dynamicMemoryRequired": "コンパニオンにはダイナミックメモリが必要です。チャットするには設定でセットアップしてください。",
+    "openMemory": "メモリ設定を開く",
     "memoryBlocked": "以前の巻き戻しが完了できなかったため、メモリは一時停止しています。",
     "memoryRetry": "再試行",
     "memoryRetryStill": "まだ完了できませんでした。",
@@ -1271,6 +1273,7 @@
     },
     "effect": {
       "title": "この返信で変わったこと",
+      "titleOwn": "あなたのメッセージで変わったこと",
       "feels": "感じていること",
       "pickedUp": "受け取った",
       "letGo": "手放した",

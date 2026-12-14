@@ -52,6 +52,45 @@ pub(super) fn refuse_deleted(conversation: Conversation) -> Result<Conversation,
     Ok(conversation)
 }
 
+/// A companion chat only runs with dynamic memory: with the global switch off no turn starts.
+fn require_companion_memory(
+    context: &ApiContext,
+    conversation: &Conversation,
+) -> Result<(), ApiError> {
+    let database = context.backend().database();
+    let lettuce_conversations::ConversationKind::Direct(details) = &conversation.kind else {
+        return Ok(());
+    };
+    let companion =
+        lettuce_characters::CharacterRepository::get(database, details.character.source_id)
+            .map_err(IntoApiError::into_api_error)?
+            .is_some_and(|character| {
+                crate::launch::policy::is_companion(&character.character.defaults)
+            });
+    if !companion {
+        return Ok(());
+    }
+    let settings = lettuce_settings::GlobalSettingsStore::load(database)
+        .map_err(|_| api_error(ApiErrorCode::Internal, "the settings could not be read"))?
+        .settings;
+    let dynamic = crate::companion::companion_memory_host::dynamic_memory_on(
+        database,
+        conversation,
+        &settings,
+    )
+    .map_err(IntoApiError::into_api_error)?;
+    if dynamic {
+        return Ok(());
+    }
+    Err(ApiError {
+        code: ApiErrorCode::Unsupported,
+        message: "a companion chat needs dynamic memory".to_owned(),
+        details: Some(lettuce_contracts::ApiErrorDetails::MemoryGate {
+            gate: lettuce_contracts::MemoryGateReason::Disabled,
+        }),
+    })
+}
+
 fn busy() -> ApiError {
     api_error(
         ApiErrorCode::Busy,
@@ -111,7 +150,7 @@ pub(super) async fn finish_owed_rewinds(
     context
         .blocking(move |context| {
             let database = context.backend().database();
-            crate::DynamicMemoryDeleteAfterCoordinator::new(database, database)
+            crate::DynamicMemoryDeleteAfterCoordinator::new(database)
                 .complete_pending(Some(conversation_id), context.now())
                 .and_then(|report| report.into_result().map(|_| ()))
                 .map_err(|error| delete_after_error(context, conversation_id, error))
@@ -130,7 +169,10 @@ pub(super) async fn preflight(
     operation: TurnOperation,
 ) -> Result<(), ApiError> {
     context
-        .blocking(move |context| writable(context, conversation_id).map(|_| ()))
+        .blocking(move |context| {
+            let conversation = writable(context, conversation_id)?;
+            require_companion_memory(context, &conversation)
+        })
         .await?;
     require_conversation_models(context, conversation_id, operation).await?;
     context

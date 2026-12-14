@@ -90,6 +90,7 @@
     "promptMissing": "存在しないプロンプト",
     "modelHint": "このキャラクターとして応答するモデル",
     "memoryDynamicBody": "重要なことを自分で覚えます",
+    "memoryCompanion": "コンパニオンは常にダイナミックメモリを使います",
     "memoryManualBody": "固定した内容のみ",
     "memoryDynamicOff": "使うには設定でダイナミックメモリをオンにしてください",
     "recommended": "推奨",
@@ -295,12 +296,7 @@
     },
     "styleNotes": "スタイルメモ",
     "styleNotesHint": "返信の読み味。コンパニオンプロンプトに追加されます。",
-    "styleNotesPlaceholder": "短い返信、絵文字なし、自分の感情を地の文で語らない",
-    "acrossChats": "チャット間",
-    "shareMemory": "メモリを共有",
-    "shareMemoryBody": "その人とのすべてのチャットが1つのメモリを使います",
-    "shareGrowth": "成長を共有",
-    "shareGrowthBody": "自分について学んだことがチャットをまたいで引き継がれます"
+    "styleNotesPlaceholder": "短い返信、絵文字なし、自分の感情を地の文で語らない"
   },
   "generateSoul": {
     "title": "キャラクターから生成",

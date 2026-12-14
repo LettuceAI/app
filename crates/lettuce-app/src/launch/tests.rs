@@ -216,6 +216,80 @@ fn request(character_id: CharacterId, operation_key: &str) -> DirectConversation
     }
 }
 
+/// Sends one user message whose log row carries `state`, then cancels the turn.
+pub(crate) fn send_with_companion_state(
+    database: &Database,
+    owner: CompanionStateOwner,
+    state: lettuce_companions::CompanionRuntimeState,
+    operation_key: &str,
+    at: TimestampMillis,
+) {
+    use lettuce_conversations::{CancelGeneration, SettleCancellation};
+    let revision = |database: &Database| {
+        ConversationReader::get(database, owner.conversation_id)
+            .expect("conversation")
+            .conversation
+            .revision
+    };
+    let conversation = ConversationReader::get(database, owner.conversation_id)
+        .expect("conversation")
+        .conversation;
+    let current = CompanionStateRepository::get(database, owner)
+        .expect("state")
+        .expect("companion state");
+    let seed = lettuce_companions::CompanionTurnEffectSeed {
+        pre_state: Some(current.state),
+        post_state: Some(state.clone()),
+        ..Default::default()
+    };
+    let sent = CompanionConversationSender::begin_companion_send(
+        database,
+        PreparedCompanionSend::new(
+            direct_send_command(&conversation, operation_key, "Hello."),
+            owner,
+            CompanionStateReplacement {
+                state,
+                applied_at: at,
+            },
+            seed,
+        )
+        .expect("prepared send"),
+        at,
+    )
+    .expect("send");
+    let token = |suffix: &str| OperationToken {
+        key: key(&format!("{operation_key}-{suffix}")),
+        request_digest: ContentHash::parse("cd".repeat(32)).expect("digest"),
+    };
+    let requested = ConversationRepository::request_cancellation(
+        database,
+        &CancelGeneration {
+            conversation_id: owner.conversation_id,
+            turn_id: sent.value.turn.id,
+            attempt_id: sent.value.attempt.id,
+            expected_revision: revision(database),
+            expected_turn_revision: Revision::INITIAL,
+            operation: token("cancel"),
+        },
+        at,
+    )
+    .expect("request cancellation");
+    ConversationRepository::settle_cancellation(
+        database,
+        &SettleCancellation {
+            conversation_id: owner.conversation_id,
+            turn_id: sent.value.turn.id,
+            attempt_id: sent.value.attempt.id,
+            expected_revision: revision(database),
+            expected_turn_revision: requested.value.revision,
+            operation: token("settle"),
+            usage_event_id: UsageEventId::new(),
+        },
+        at,
+    )
+    .expect("settle cancellation");
+}
+
 fn direct_send_command(
     conversation: &lettuce_conversations::Conversation,
     operation_key: &str,
@@ -346,6 +420,92 @@ fn finalize_started_turn(
             TimestampMillis::new(now + 10),
         )
         .expect("finalize turn")
+}
+
+/// Advances a started companion turn through the production finalize path
+/// (`prepare_companion_reply` + `finalize_companion_generation`), so the
+/// assistant message's companion log row is written like a real reply. Used for
+/// continue turns, which carry a Companion-actor effect and no user message.
+fn finalize_started_companion_turn(
+    database: &Database,
+    started: &lettuce_conversations::BeginGeneration,
+    model: lettuce_conversations::ModelSelectionSnapshot,
+    key_prefix: &str,
+    reply_text: &str,
+    now: i64,
+) -> lettuce_conversations::GenerationFinalizationResult {
+    use lettuce_companions::CompanionConversationFinalizer;
+    let mut turn = started.turn.clone();
+    for (sequence, status) in [
+        GenerationTurnStatus::Preparing,
+        GenerationTurnStatus::ContextPrepared,
+        GenerationTurnStatus::Running,
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        turn = database
+            .append_event(
+                turn.id,
+                turn.revision,
+                &OperationToken {
+                    key: key(&format!("{key_prefix}-stage-{sequence}")),
+                    request_digest: ContentHash::parse("ec".repeat(32)).expect("digest"),
+                },
+                GenerationCheckpointEnvelope {
+                    turn_id: turn.id,
+                    attempt_id: started.attempt.id,
+                    job_id: None,
+                    correlation_id: None,
+                    sequence: u64::try_from(sequence + 1).expect("sequence"),
+                    event: GenerationCheckpointEvent::Stage { status },
+                },
+                TimestampMillis::new(now + i64::try_from(sequence).expect("time")),
+            )
+            .expect("advance turn")
+            .value;
+    }
+    let conversation = ConversationReader::get(database, started.conversation.id)
+        .expect("current conversation")
+        .conversation;
+    let emotion = ScenarioEmotionEngine::new(Ok(None));
+    let prepared = crate::companion::companion_turn::prepare_companion_reply(
+        database,
+        Some(&emotion),
+        &conversation,
+        conversation.id,
+        None,
+        reply_text,
+        &CancellationToken::new(),
+        TimestampMillis::new(now + 10),
+    )
+    .expect("prepare continue reply")
+    .expect("dynamic continue reply");
+    database
+        .finalize_companion_generation(
+            turn.id,
+            started.attempt.id,
+            conversation.revision,
+            turn.revision,
+            &OperationToken {
+                key: key(&format!("{key_prefix}-finalize")),
+                request_digest: ContentHash::parse("ec".repeat(32)).expect("digest"),
+            },
+            FinalizationDraft {
+                parts: vec![MessagePart::Text {
+                    text: reply_text.into(),
+                }],
+                ordinal: 0,
+                model,
+                replay: None,
+                outcome: GenerationCheckpointEvent::Completed,
+                scene_follow_up: None,
+            },
+            UsageEventId::new(),
+            prepared,
+            TimestampMillis::new(now + 10),
+        )
+        .expect("finalize companion turn")
 }
 
 fn request_with_starter(
@@ -917,7 +1077,7 @@ fn a_time_aware_character_starts_its_new_direct_conversations_time_aware() {
 }
 
 #[test]
-fn the_share_memory_toggle_picks_the_pool_or_each_conversations_own_memory() {
+fn each_direct_companion_chat_keeps_its_own_memory_space_whatever_the_share_memory_toggle() {
     use lettuce_memory::MemoryRepository;
     let database = database_with_builtins();
     let character_id = seed_character(&database, Vec::new(), Vec::new(), Vec::new(), |defaults| {
@@ -946,8 +1106,14 @@ fn the_share_memory_toggle_picks_the_pool_or_each_conversations_own_memory() {
             .expect("bound space")
             .id
     };
-    let pool = space(first);
-    assert_eq!(space(second), pool);
+    let pool = database
+        .companion_pool_space(character_id)
+        .expect("pool space")
+        .expect("the launch creates the pool");
+    let (first_own, second_own) = (space(first), space(second));
+    assert_ne!(first_own, pool);
+    assert_ne!(second_own, pool);
+    assert_ne!(first_own, second_own);
     let set_shared = |shared| {
         let character = CharacterRepository::get(&database, character_id)
             .expect("character")
@@ -968,17 +1134,11 @@ fn the_share_memory_toggle_picks_the_pool_or_each_conversations_own_memory() {
         )
         .expect("update defaults");
     };
-    set_shared(false);
-    let (first_own, second_own) = (space(first), space(second));
-    assert_ne!(first_own, pool);
-    assert_ne!(second_own, pool);
-    assert_ne!(first_own, second_own);
-    set_shared(true);
-    assert_eq!(space(first), pool);
-    assert_eq!(space(second), pool);
-    set_shared(false);
-    assert_eq!(space(first), first_own);
-    set_shared(true);
+    for shared in [false, true] {
+        set_shared(shared);
+        assert_eq!(space(first), first_own);
+        assert_eq!(space(second), second_own);
+    }
     let character = CharacterRepository::get(&database, character_id)
         .expect("character")
         .expect("exists")
@@ -998,105 +1158,8 @@ fn the_share_memory_toggle_picks_the_pool_or_each_conversations_own_memory() {
     assert_eq!(space(second), second_own);
 }
 
-/// Taking sharing back picks the conversation Soul that grew last in wall
-/// time, even when that chat's companion clock is frozen in the past and
-/// stamps its facts there.
 #[test]
-fn the_latest_soul_wins_by_wall_time_when_its_chat_clock_is_frozen_in_the_past() {
-    use lettuce_companions::SoulOwner;
-    let database = database_with_builtins();
-    let character_id = seed_character(&database, Vec::new(), Vec::new(), Vec::new(), |defaults| {
-        defaults.interaction_mode = InteractionMode::Companion;
-        defaults.companion_soul = Some(lettuce_companions::CompanionSoulConfig::default());
-    });
-    let launch = |key: &str| {
-        ConversationLaunchPlanner::new(&database)
-            .launch_direct(&request(character_id, key), NOW)
-            .expect("launch companion")
-            .value
-            .conversation
-            .id
-    };
-    let (live, frozen) = (launch("wall-live"), launch("wall-frozen"));
-    let set_shared = |shared: bool, at: i64| {
-        let character = CharacterRepository::get(&database, character_id)
-            .expect("character")
-            .expect("exists")
-            .character;
-        let mut defaults = character.defaults.clone();
-        defaults
-            .companion_soul
-            .as_mut()
-            .expect("companion config")
-            .share_soul_growth_across_chats = shared;
-        CharacterRepository::update_defaults(
-            &database,
-            character_id,
-            character.revision,
-            defaults,
-            TimestampMillis::new(at),
-        )
-        .expect("update defaults");
-    };
-    let grow = |conversation_id, id: &str, applied_at: i64, recorded_at: i64| {
-        let owner = SoulOwner::Conversation {
-            character_id,
-            conversation_id,
-        };
-        let soul = SoulRepository::get(&database, owner)
-            .expect("soul")
-            .expect("present");
-        let change = lettuce_companions::prepare_growth_change_set(
-            &soul,
-            soul.revision,
-            vec![lettuce_companions::ProposedSoulFact {
-                id: id.to_owned(),
-                category: lettuce_companions::SoulCategory::Likes,
-                value: format!("Likes {id}"),
-                kind: lettuce_companions::SoulFactKind::Add,
-                policy: lettuce_companions::SoulFactPolicy::Adaptive,
-                slot: id.to_owned(),
-                confidence: 0.75,
-                weight: 0.8,
-                valid_until: None,
-                locked: false,
-                source_memory_ids: vec!["memory-a".to_owned()],
-                supersedes: Vec::new(),
-            }],
-            TimestampMillis::new(applied_at),
-        )
-        .expect("growth");
-        SoulRepository::apply(
-            &database,
-            owner,
-            OperationRecordId::new(),
-            lettuce_companions::SoulChangeSet {
-                recorded_at: TimestampMillis::new(recorded_at),
-                ..change
-            },
-        )
-        .expect("grow soul");
-    };
-    set_shared(false, NOW.get() + 1);
-    grow(live, "rain", NOW.get() + 2, NOW.get() + 2);
-    grow(frozen, "snow", 1_000, NOW.get() + 3);
-    set_shared(true, NOW.get() + 4);
-    let shared = SoulRepository::get(&database, SoulOwner::Character(character_id))
-        .expect("soul")
-        .expect("shared soul");
-    assert!(shared.facts.iter().any(|fact| fact.id == "snow"));
-    assert!(shared.facts.iter().all(|fact| fact.id != "rain"));
-    assert!(
-        shared
-            .facts
-            .iter()
-            .filter(|fact| fact.id == "snow")
-            .all(|fact| fact.valid_from == TimestampMillis::new(1_000))
-    );
-}
-
-#[test]
-fn the_share_soul_growth_toggle_copies_out_and_takes_back_the_latest_soul() {
+fn the_share_soul_growth_toggle_leaves_each_direct_chats_own_soul_alone() {
     use lettuce_companions::SoulOwner;
     let database = database_with_builtins();
     let character_id = seed_character(&database, Vec::new(), Vec::new(), Vec::new(), |defaults| {
@@ -1174,54 +1237,16 @@ fn the_share_soul_growth_toggle_copies_out_and_takes_back_the_latest_soul() {
         )
         .expect("update defaults");
     };
-    grow(shared, "tea", NOW.get() + 1);
-    assert_eq!(facts(own(first)), None);
-    set_shared(false, NOW.get() + 2);
-    assert_eq!(facts(own(first)), Some(vec!["tea".to_owned()]));
-    assert_eq!(facts(own(second)), Some(vec!["tea".to_owned()]));
-    grow(own(first), "rain", NOW.get() + 3);
-    grow(own(second), "snow", NOW.get() + 4);
-    assert_eq!(facts(shared), Some(vec!["tea".to_owned()]));
+    grow(own(first), "rain", NOW.get() + 1);
+    grow(own(second), "snow", NOW.get() + 2);
+    for (step, on) in [false, true].into_iter().enumerate() {
+        set_shared(on, NOW.get() + 3 + step as i64);
+        assert_eq!(facts(own(first)), Some(vec!["rain".to_owned()]));
+        assert_eq!(facts(own(second)), Some(vec!["snow".to_owned()]));
+        assert_eq!(facts(shared), Some(Vec::new()));
+    }
     let third = launch("soul-third");
-    assert_eq!(facts(own(third)), Some(vec!["tea".to_owned()]));
-    set_shared(true, NOW.get() + 5);
-    assert_eq!(
-        facts(shared),
-        Some(vec!["tea".to_owned(), "snow".to_owned()])
-    );
-    assert_eq!(
-        facts(own(first)),
-        Some(vec!["tea".to_owned(), "rain".to_owned()])
-    );
-    set_shared(true, NOW.get() + 6);
-    assert_eq!(
-        facts(shared),
-        Some(vec!["tea".to_owned(), "snow".to_owned()])
-    );
-    set_shared(false, NOW.get() + 7);
-    assert_eq!(
-        facts(own(first)),
-        Some(vec!["tea".to_owned(), "rain".to_owned()])
-    );
-    let character = CharacterRepository::get(&database, character_id)
-        .expect("character")
-        .expect("exists")
-        .character;
-    let mut roleplay = character.defaults.clone();
-    roleplay.interaction_mode = InteractionMode::Roleplay;
-    roleplay.companion_soul = None;
-    CharacterRepository::update_defaults(
-        &database,
-        character_id,
-        character.revision,
-        roleplay,
-        TimestampMillis::new(NOW.get() + 8),
-    )
-    .expect("switch to roleplay");
-    assert_eq!(
-        facts(shared),
-        Some(vec!["tea".to_owned(), "snow".to_owned()])
-    );
+    assert_eq!(facts(own(third)), Some(Vec::new()));
 }
 
 #[test]
@@ -1263,18 +1288,7 @@ fn companion_character_launch_seeds_normalized_runtime_state() {
     let mut evolved = state.state.clone();
     evolved.relationship_state.trust = 0.9;
     evolved.emotional_state.felt.warmth = 0.1;
-    CompanionStateRepository::replace(
-        &database,
-        state.owner,
-        OperationRecordId::new(),
-        CompanionStateReplacement {
-            expected_session_revision: state.session_revision,
-            expected_relationship_revision: state.relationship_revision,
-            state: evolved,
-            applied_at: TimestampMillis::new(NOW.get() + 1),
-        },
-    )
-    .expect("evolve companion state");
+    send_with_companion_state(&database, state.owner, evolved, "evolve-a", TimestampMillis::new(NOW.get() + 1));
 
     let mut next_request = request(character_id, "companion-next");
     next_request.persona = LaunchSelection::Explicit(persona_id);
@@ -1291,7 +1305,7 @@ fn companion_character_launch_seeds_normalized_runtime_state() {
     )
     .expect("load next state")
     .expect("next companion state");
-    assert_eq!(next_state.state.relationship_state.trust, 0.9);
+    assert_eq!(next_state.state.relationship_state.trust, 0.6);
     assert_eq!(next_state.state.emotional_state.felt.warmth, 0.8);
 }
 
@@ -1360,9 +1374,8 @@ fn companion_send_commits_user_turn_and_state_once() {
         },
         swap_roles: false,
     };
+    let effect_seed = lettuce_companions::CompanionTurnEffectSeed::from_transition(&transition);
     let replacement = CompanionStateReplacement {
-        expected_session_revision: state.session_revision,
-        expected_relationship_revision: state.relationship_revision,
         state: transition.current,
         applied_at: TimestampMillis::new(NOW.get() + 10),
     };
@@ -1371,7 +1384,7 @@ fn companion_send_commits_user_turn_and_state_once() {
             command.clone(),
             owner,
             replacement.clone(),
-            Some(lettuce_companions::CompanionTurnEffectSeed::default()),
+            effect_seed.clone(),
         )
         .expect("prepared send")
     };
@@ -1393,26 +1406,13 @@ fn companion_send_commits_user_turn_and_state_once() {
     let stored = CompanionStateRepository::get(&database, owner)
         .expect("reload state")
         .expect("stored state");
-    assert_eq!(
-        stored.session_revision,
-        state
-            .session_revision
-            .next()
-            .expect("next session revision")
-    );
-    assert_eq!(
-        stored.relationship_revision,
-        state
-            .relationship_revision
-            .next()
-            .expect("next relationship revision")
-    );
     assert_eq!(stored.state.active_signals, ["emotion:love"]);
     assert_eq!(stored.state.relationship_state.interaction_count, 1);
 }
 
 #[tokio::test]
 async fn companion_effect_appears_once_with_the_finalized_assistant_message() {
+    use lettuce_companions::CompanionConversationFinalizer;
     let database = database_with_builtins();
     let model_id = seed_model(&database, ProviderProtocol::Ollama, "companion-effect");
     set_application_default_model(&database, model_id);
@@ -1507,8 +1507,23 @@ async fn companion_effect_appears_once_with_the_finalized_assistant_message() {
         scene_follow_up: None,
     };
     let usage_event_id = UsageEventId::new();
+    // Finalize through the companion finalizer, the production path, so the
+    // assistant message's companion log row is written (the raw finalize only
+    // runs the legacy old-table hook, which the log-backed read no longer sees).
+    let prepared = crate::companion::companion_turn::prepare_companion_reply(
+        &database,
+        Some(&emotion),
+        &conversation,
+        conversation.id,
+        None,
+        "I missed you too.",
+        &CancellationToken::new(),
+        TimestampMillis::new(NOW.get() + 10),
+    )
+    .expect("prepare companion reply")
+    .expect("dynamic companion reply");
     let finalized = database
-        .finalize_generation(
+        .finalize_companion_generation(
             turn_id,
             attempt_id,
             conversation.revision,
@@ -1516,6 +1531,7 @@ async fn companion_effect_appears_once_with_the_finalized_assistant_message() {
             &finalize_operation,
             finalization_draft.clone(),
             usage_event_id,
+            prepared,
             TimestampMillis::new(NOW.get() + 10),
         )
         .expect("finalize assistant");
@@ -1539,14 +1555,6 @@ async fn companion_effect_appears_once_with_the_finalized_assistant_message() {
     assert_eq!(
         pre_state.relationship_state.interaction_count, 0,
         "the checkpoint predates the turn that incremented interaction_count"
-    );
-    assert_eq!(
-        CompanionTurnEffectRepository::list_processing(&database, 512)
-            .expect("list processing effects")
-            .iter()
-            .map(|effect| effect.id)
-            .collect::<Vec<_>>(),
-        [effect.id]
     );
     let replay = database
         .finalize_generation(
@@ -2498,8 +2506,8 @@ async fn companion_effect_appears_once_with_the_finalized_assistant_message() {
     );
     assert!(
         crate::CompanionMemoryDispatchCoordinator::new(&database, &database)
-            .discover_and_claim(
-                512,
+            .admit_plain_after_turn_and_claim(
+                conversation.id,
                 1,
                 lettuce_memory::DynamicMemoryRunMode::AskFirst,
                 WorkerId::new(),
@@ -2522,11 +2530,10 @@ async fn companion_effect_appears_once_with_the_finalized_assistant_message() {
         2
     );
     let work = crate::CompanionMemoryDispatchCoordinator::new(&database, &database)
-        .retry_direct_with_model_and_claim(
+        .trigger_plain_and_claim(
             conversation.id,
-            512,
             1,
-            model.source_id,
+            Some(model.source_id),
             true,
             WorkerId::new(),
             TimestampMillis::new(NOW.get() + 11),
@@ -2547,7 +2554,7 @@ async fn companion_effect_appears_once_with_the_finalized_assistant_message() {
         crate::CompanionMemoryWindowSelection::Recent
     );
     let retry = crate::CompanionPostTurnMemoryAdmissionCoordinator::new(&database, &database)
-        .retry_direct_with_model_and_admit(conversation.id, 512, 1, model.source_id, true)
+        .trigger_plain_and_admit(conversation.id, 1, Some(model.source_id), true)
         .expect("exact model retry")
         .expect("same admission");
     assert!(!retry.created);
@@ -2895,7 +2902,6 @@ async fn companion_effect_appears_once_with_the_finalized_assistant_message() {
         replayed.attempt.status,
         DynamicMemoryAttemptStatus::Succeeded
     );
-    assert_eq!(replayed.effects, result.effects);
     assert_eq!(
         lettuce_usage::JobUsageLedger::job_usage(&database, work.handle.id())
             .expect("replayed memory evidence"),
@@ -3113,12 +3119,9 @@ async fn companion_effect_appears_once_with_the_finalized_assistant_message() {
             })
         }));
     }
-    let stored_soul = SoulRepository::get(
-        &database,
-        lettuce_companions::SoulOwner::Character(growth.run.character_id),
-    )
-    .expect("load grown Soul")
-    .expect("grown Soul");
+    let stored_soul = SoulRepository::get(&database, growth.run.soul_owner())
+        .expect("load grown Soul")
+        .expect("grown Soul");
     assert_eq!(
         stored_soul.revision,
         applied
@@ -3315,12 +3318,9 @@ async fn companion_effect_appears_once_with_the_finalized_assistant_message() {
             })
         }));
     }
-    let consolidated_soul = SoulRepository::get(
-        &database,
-        lettuce_companions::SoulOwner::Character(growth.run.character_id),
-    )
-    .expect("load consolidated Soul")
-    .expect("consolidated Soul");
+    let consolidated_soul = SoulRepository::get(&database, growth.run.soul_owner())
+        .expect("load consolidated Soul")
+        .expect("consolidated Soul");
     assert!(consolidated_soul.facts.iter().any(|fact| {
         fact.value == "Patient" && fact.kind == lettuce_companions::SoulFactKind::Consolidated
     }));
@@ -3394,22 +3394,15 @@ async fn companion_effect_appears_once_with_the_finalized_assistant_message() {
             result_ref: OutcomeRef::Conversation(conversation.id),
         })
     );
-    let ready = result.effects.into_iter().next().expect("settled effect");
-    assert_eq!(ready.status, CompanionTurnEffectStatus::Ready);
-    assert_eq!(ready.memory_changes.added, [memory_id]);
-    assert_eq!(
-        ready
-            .source_window
-            .expect("source window")
-            .message_ids
-            .len(),
-        2
-    );
-    assert!(
-        CompanionTurnEffectRepository::list_processing(&database, 512)
-            .expect("ready effect is not pending")
-            .is_empty()
-    );
+    let progress = CompanionTurnEffectRepository::memory_progress_for_message(
+        &database,
+        conversation.id,
+        finalized.value.assistant_message.id,
+        conversation.active_branch_id,
+    )
+    .expect("memory progress of the reply");
+    assert_eq!(progress.succeeded_run_id, Some(result.dispatch.run.id));
+    assert!(!progress.latest_attempt_failed);
 
     let current = ConversationReader::get(&database, conversation.id)
         .expect("conversation after reply")
@@ -3435,11 +3428,12 @@ async fn companion_effect_appears_once_with_the_finalized_assistant_message() {
             &CancellationToken::new(),
         )
         .expect("begin companion continue");
-    let continued_finalization = finalize_started_turn(
+    let continued_finalization = finalize_started_companion_turn(
         &database,
         &continued.value,
         continue_model,
         "companion-effect-continue",
+        "And I kept thinking about you.",
         NOW.get() + 21,
     );
     let continued_effect = CompanionTurnEffectRepository::get_for_message(
@@ -3449,22 +3443,13 @@ async fn companion_effect_appears_once_with_the_finalized_assistant_message() {
     )
     .expect("load continuation effect")
     .expect("continuation processing effect");
-    assert_eq!(
-        continued_effect.status,
-        CompanionTurnEffectStatus::Processing
-    );
+    // A continue has no user message; its effect carries the companion's own seed,
+    // recomputed from the continuation and checkpointed against the pre-turn state.
     assert_eq!(continued_effect.user_message_id, None);
-    assert_eq!(
-        continued_effect.seed,
-        lettuce_companions::CompanionTurnEffectSeed::default()
-    );
-    assert_eq!(
-        CompanionTurnEffectRepository::list_processing(&database, 512)
-            .expect("list continuation effect")
-            .iter()
-            .map(|effect| effect.id)
-            .collect::<Vec<_>>(),
-        [continued_effect.id]
+    assert_eq!(continued_effect.seed.actor, EffectActor::Companion);
+    assert!(
+        continued_effect.seed.pre_state.is_some(),
+        "the continuation effect carries a pre-turn checkpoint"
     );
     let continued_source = ConversationReader::timeline_page(
         &database,
@@ -3549,16 +3534,11 @@ async fn companion_effect_appears_once_with_the_finalized_assistant_message() {
             .expect("batch key"),
         summary_message_interval: 1,
         window_selection: crate::CompanionMemoryWindowSelection::Automatic,
-        unsummarized_message_count: if continued_effect.user_message_id.is_some() {
-            2
-        } else {
-            1
-        },
-        source: crate::PostTurnMemorySource::CompanionEffects {
-            effects: vec![continued_effect],
-            source_effect_offset: 0,
-            settle_effects: true,
-        },
+        unsummarized_message_count: 1,
+        source: crate::PostTurnMemorySource::Messages(vec![(
+            continued_source.message.id,
+            continued_source.message.role,
+        )]),
         selected_model_profile_id: Some(failed_model_id),
         update_dynamic_memory_model_on_success: true,
         chain_follow_up: false,
@@ -3586,26 +3566,14 @@ async fn companion_effect_appears_once_with_the_finalized_assistant_message() {
         .expect("replay cancelled terminal effect");
     assert_eq!(failed_replay, failed);
     assert_eq!(failed.attempt.status, DynamicMemoryAttemptStatus::Cancelled);
-    let failed = failed.effects.into_iter().next().expect("failed effect");
-    assert_eq!(failed.status, CompanionTurnEffectStatus::Processing);
-    assert_eq!(failed.summary, None);
     assert_eq!(
         GlobalSettingsStore::load(&database)
             .expect("settings after cancelled retry")
             .dynamic_memory_model_profile_id,
         Some(model.source_id)
     );
-    assert_eq!(
-        CompanionTurnEffectRepository::list_processing(&database, 512)
-            .expect("a failed cycle leaves its effect pending for the next cycle")
-            .into_iter()
-            .map(|effect| effect.id)
-            .collect::<Vec<_>>(),
-        [failed.id]
-    );
-    let mut pending = failed;
-    for cycle in 0..crate::MAX_FAILED_EFFECT_CYCLES {
-        let at = NOW.get() + 50 + i64::from(cycle) * 10;
+    {
+        let at = NOW.get() + 50;
         let run_id = DynamicMemoryRunId::new();
         let attempt_id = DynamicMemoryAttemptId::new();
         let job_id = JobId::new();
@@ -3668,53 +3636,27 @@ async fn companion_effect_appears_once_with_the_finalized_assistant_message() {
                 TimestampMillis::new(at),
             )
             .expect("retry processing");
-        let mut batch = failure_batch.clone();
-        batch.source = crate::PostTurnMemorySource::CompanionEffects {
-            effects: vec![pending.clone()],
-            source_effect_offset: 0,
-            settle_effects: true,
-        };
-        pending = terminal
+        terminal
             .settle_failure(
                 run_id,
                 attempt_id,
-                &batch,
+                &failure_batch,
                 &JobHandle::new(job_id),
                 crate::CompanionMemoryTerminalFailure::ProviderUnavailable,
                 TimestampMillis::new(at + 1),
             )
-            .expect("provider failure")
-            .effects
-            .remove(0);
-        let exhausted = cycle + 1 == crate::MAX_FAILED_EFFECT_CYCLES;
-        assert_eq!(
-            pending.status,
-            if exhausted {
-                CompanionTurnEffectStatus::Failed
-            } else {
-                CompanionTurnEffectStatus::Processing
-            }
-        );
+            .expect("provider failure");
     }
-    assert_eq!(
-        pending.summary.as_deref(),
-        Some("Dynamic memory provider was unavailable")
-    );
-    assert_eq!(
-        CompanionTurnEffectRepository::reopen_failed(
+    assert!(
+        CompanionTurnEffectRepository::memory_progress_for_message(
             &database,
             current.id,
-            TimestampMillis::new(NOW.get() + 90)
-        ),
-        Ok(1)
-    );
-    let reopened = CompanionTurnEffectRepository::list_processing(&database, 512)
-        .expect("a user-triggered retry reopens the failed effect");
-    assert_eq!(reopened.len(), 1);
-    assert_eq!(reopened[0].summary, None);
-    assert_eq!(
-        CompanionTurnEffectRepository::failed_memory_cycles(&database, &reopened[0]),
-        Ok(0)
+            continued_source.message.id,
+            current.active_branch_id,
+        )
+        .expect("memory progress after a failed cycle")
+        .latest_attempt_failed,
+        "the newest attempt covering the message failed"
     );
 
     let before_delete = ConversationReader::get(&database, current.id)
@@ -3727,7 +3669,7 @@ async fn companion_effect_appears_once_with_the_finalized_assistant_message() {
         operation: operation("companion-effect-delete-after"),
         summary_message_interval: 1,
     };
-    let deleted = crate::DynamicMemoryDeleteAfterCoordinator::new(&database, &database)
+    let deleted = crate::DynamicMemoryDeleteAfterCoordinator::new(&database)
         .delete_after(&delete_command, TimestampMillis::new(NOW.get() + 50))
         .expect("delete after");
     assert_eq!(
@@ -3747,7 +3689,6 @@ async fn companion_effect_appears_once_with_the_finalized_assistant_message() {
             .and_then(|rewind| rewind.invalid_run_id),
         Some(failure_run_id)
     );
-    assert!(deleted.retained_effects.is_empty());
     assert_eq!(
         CompanionTurnEffectRepository::get_for_message(
             &database,
@@ -3766,7 +3707,7 @@ async fn companion_effect_appears_once_with_the_finalized_assistant_message() {
             .text,
         stored_summary.text
     );
-    let replay = crate::DynamicMemoryDeleteAfterCoordinator::new(&database, &database)
+    let replay = crate::DynamicMemoryDeleteAfterCoordinator::new(&database)
         .delete_after(&delete_command, TimestampMillis::new(NOW.get() + 99))
         .expect("delete-after replay");
     assert_eq!(
@@ -3915,8 +3856,6 @@ async fn a_finalized_companion_reply_commits_its_own_effect_and_advances_the_sta
     let prepared = lettuce_companions::PreparedCompanionReply::new(
         owner,
         lettuce_companions::CompanionStateReplacement {
-            expected_session_revision: post_user.session_revision,
-            expected_relationship_revision: post_user.relationship_revision,
             state: transition.current,
             applied_at: TimestampMillis::new(NOW.get() + 10),
         },
@@ -4064,8 +4003,6 @@ async fn editing_the_companion_tail_recomputes_its_effect_from_the_pre_state() {
     let reply_prepared = lettuce_companions::PreparedCompanionReply::new(
         owner,
         lettuce_companions::CompanionStateReplacement {
-            expected_session_revision: post_user.session_revision,
-            expected_relationship_revision: post_user.relationship_revision,
             state: reply_transition.current.clone(),
             applied_at: TimestampMillis::new(NOW.get() + 10),
         },
@@ -4099,14 +4036,13 @@ async fn editing_the_companion_tail_recomputes_its_effect_from_the_pre_state() {
     let post_reply = CompanionStateRepository::get(&database, owner)
         .expect("state")
         .expect("companion state");
-    let checkpoint = lettuce_companions::CompanionTurnEffectRepository::companion_pre_state_for_message(
+    let pre_state = lettuce_companions::CompanionTurnEffectRepository::companion_pre_state_for_message(
         &database,
-        conversation.id,
+        owner,
         assistant_message_id,
     )
     .expect("pre-state lookup")
-    .expect("the message has a generating turn");
-    let pre_state = checkpoint.pre_state.expect("companion draft has a checkpoint");
+    .expect("the reply has a log row");
     assert_eq!(
         pre_state, post_user.state,
         "the companion draft's pre-state is the post-user checkpoint"
@@ -4285,8 +4221,6 @@ async fn regenerating_a_companion_reply_recomputes_from_the_pre_state_not_the_li
     let reply_prepared = lettuce_companions::PreparedCompanionReply::new(
         owner,
         lettuce_companions::CompanionStateReplacement {
-            expected_session_revision: post_user.session_revision,
-            expected_relationship_revision: post_user.relationship_revision,
             state: reply_transition.current.clone(),
             applied_at: TimestampMillis::new(NOW.get() + 10),
         },
@@ -4473,8 +4407,6 @@ async fn switching_a_companion_candidate_recomputes_its_effect_from_the_pre_stat
     let reply_prepared = lettuce_companions::PreparedCompanionReply::new(
         owner,
         lettuce_companions::CompanionStateReplacement {
-            expected_session_revision: post_user.session_revision,
-            expected_relationship_revision: post_user.relationship_revision,
             state: reply_transition.current.clone(),
             applied_at: TimestampMillis::new(NOW.get() + 10),
         },
@@ -4607,6 +4539,10 @@ async fn deleting_the_companion_tail_reverts_to_its_pre_state() {
             &CancellationToken::new(),
         )
         .expect("send companion message");
+    let user_message_id = match &sent.value.turn.input {
+        GenerationInput::UserMessage { message_id } => *message_id,
+        _ => panic!("expected user input"),
+    };
     let turn_id = sent.value.turn.id;
     let attempt_id = sent.value.attempt.id;
     let mut turn = sent.value.turn;
@@ -4671,8 +4607,6 @@ async fn deleting_the_companion_tail_reverts_to_its_pre_state() {
     let reply_prepared = lettuce_companions::PreparedCompanionReply::new(
         owner,
         lettuce_companions::CompanionStateReplacement {
-            expected_session_revision: post_user.session_revision,
-            expected_relationship_revision: post_user.relationship_revision,
             state: reply_transition.current.clone(),
             applied_at: TimestampMillis::new(NOW.get() + 10),
         },
@@ -4714,6 +4648,48 @@ async fn deleting_the_companion_tail_reverts_to_its_pre_state() {
     let after_reply = ConversationReader::get(&database, conversation.id)
         .expect("conversation")
         .conversation;
+    // Only the last message of a companion chat may be deleted or edited.
+    assert_eq!(
+        ConversationRepository::delete_message(
+            &database,
+            &lettuce_conversations::TombstoneMessage {
+                conversation_id: conversation.id,
+                message_id: user_message_id,
+                expected_revision: after_reply.revision,
+                operation: operation("companion-delete-middle"),
+                descendants: lettuce_conversations::DescendantPolicy::Preserve,
+            },
+            TimestampMillis::new(NOW.get() + 15),
+        )
+        .expect_err("a message in the middle cannot be deleted"),
+        lettuce_conversations::ConversationRepositoryError::Unsupported {
+            reason: lettuce_conversations::COMPANION_DELETE_ONLY_LAST,
+        }
+    );
+    assert_eq!(
+        ConversationRepository::edit_message(
+            &database,
+            &lettuce_conversations::EditMessage {
+                conversation_id: conversation.id,
+                message_id: user_message_id,
+                expected_revision: after_reply.revision,
+                operation: operation("companion-edit-middle"),
+                draft: lettuce_conversations::MessageEditDraft {
+                    parts: vec![MessagePart::Text {
+                        text: "Changed.".into(),
+                    }],
+                    visibility: lettuce_conversations::MessageVisibility::Visible,
+                    pinned: false,
+                    scene_edited: false,
+                },
+            },
+            TimestampMillis::new(NOW.get() + 15),
+        )
+        .expect_err("a message in the middle cannot be edited"),
+        lettuce_conversations::ConversationRepositoryError::Unsupported {
+            reason: lettuce_conversations::COMPANION_EDIT_ONLY_LAST,
+        }
+    );
     ConversationRepository::delete_message(
         &database,
         &lettuce_conversations::TombstoneMessage {
@@ -4733,6 +4709,27 @@ async fn deleting_the_companion_tail_reverts_to_its_pre_state() {
         reverted.state, post_user.state,
         "deleting the companion tail reverts to the reply's pre-state (post-user)"
     );
+    // Deletes chain: the user message is now the last one and falls back to the start.
+    let after_delete = ConversationReader::get(&database, conversation.id)
+        .expect("conversation")
+        .conversation;
+    ConversationRepository::delete_message(
+        &database,
+        &lettuce_conversations::TombstoneMessage {
+            conversation_id: conversation.id,
+            message_id: user_message_id,
+            expected_revision: after_delete.revision,
+            operation: operation("companion-delete-user"),
+            descendants: lettuce_conversations::DescendantPolicy::Preserve,
+        },
+        TimestampMillis::new(NOW.get() + 30),
+    )
+    .expect("delete the user message, now the last one");
+    let start = CompanionStateRepository::get(&database, owner)
+        .expect("state")
+        .expect("companion state");
+    assert_eq!(start.state.relationship_state.interaction_count, 0);
+    assert!(start.state.active_signals.is_empty());
 }
 
 #[tokio::test]
@@ -4842,12 +4839,11 @@ async fn editing_a_companion_tail_without_a_checkpoint_tracks_from_the_current_s
     // No companion checkpoint exists for the message yet.
     let checkpoint = CompanionTurnEffectRepository::companion_pre_state_for_message(
         &database,
-        conversation.id,
+        owner,
         assistant_message_id,
     )
-    .expect("lookup")
-    .expect("the message has a generating turn");
-    assert!(checkpoint.pre_state.is_none(), "a plain-finalized reply has no companion checkpoint");
+    .expect("lookup");
+    assert!(checkpoint.is_none(), "a plain-finalized reply has no log row");
     // Edit the tail: with no checkpoint it bases on the current state and tracks.
     let after = ConversationReader::get(&database, conversation.id)
         .expect("conversation")
@@ -4918,13 +4914,12 @@ async fn editing_a_companion_tail_without_a_checkpoint_tracks_from_the_current_s
     // A first checkpoint now exists for the message.
     let checkpoint_after = CompanionTurnEffectRepository::companion_pre_state_for_message(
         &database,
-        conversation.id,
+        owner,
         assistant_message_id,
     )
-    .expect("lookup")
-    .expect("the message has a generating turn");
+    .expect("lookup");
     assert_eq!(
-        checkpoint_after.pre_state.expect("a first checkpoint was written"),
+        checkpoint_after.expect("a first log row was written"),
         current.state,
         "the first checkpoint is the state the edit based on"
     );
@@ -5029,8 +5024,6 @@ async fn rewinding_past_the_companion_reply_reverts_the_state_to_the_anchor() {
     let reply_prepared = lettuce_companions::PreparedCompanionReply::new(
         owner,
         lettuce_companions::CompanionStateReplacement {
-            expected_session_revision: post_user.session_revision,
-            expected_relationship_revision: post_user.relationship_revision,
             state: reply_transition.current.clone(),
             applied_at: TimestampMillis::new(NOW.get() + 10),
         },
@@ -5069,8 +5062,7 @@ async fn rewinding_past_the_companion_reply_reverts_the_state_to_the_anchor() {
     let current = ConversationReader::get(&database, conversation.id)
         .expect("conversation")
         .conversation;
-    let jobs = crate::companion::companion_memory_job::memory_job_test_store::MemoryJobs::new();
-    crate::DynamicMemoryDeleteAfterCoordinator::new(&database, &jobs)
+    crate::DynamicMemoryDeleteAfterCoordinator::new(&database)
         .delete_after(
             &crate::DeleteAfterMessages {
                 conversation_id: conversation.id,
@@ -5193,8 +5185,6 @@ async fn selecting_and_forking_branches_restores_the_companion_state_to_each_bra
     let reply_prepared = lettuce_companions::PreparedCompanionReply::new(
         owner,
         lettuce_companions::CompanionStateReplacement {
-            expected_session_revision: post_user.session_revision,
-            expected_relationship_revision: post_user.relationship_revision,
             state: reply_transition.current.clone(),
             applied_at: TimestampMillis::new(NOW.get() + 10),
         },
@@ -5248,6 +5238,35 @@ async fn selecting_and_forking_branches_restores_the_companion_state_to_each_bra
         )
         .expect("fork at the user message")
         .value;
+    // The fork's last message is continued on the root branch, so it stays locked.
+    let forked_conversation = ConversationReader::get(&database, conversation.id)
+        .expect("conversation")
+        .conversation;
+    assert_eq!(forked_conversation.active_branch_id, forked.branch.id);
+    assert_eq!(
+        ConversationRepository::edit_message(
+            &database,
+            &lettuce_conversations::EditMessage {
+                conversation_id: conversation.id,
+                message_id: user_message_id,
+                expected_revision: forked_conversation.revision,
+                operation: operation("companion-branch-fork-edit"),
+                draft: lettuce_conversations::MessageEditDraft {
+                    parts: vec![MessagePart::Text {
+                        text: "Changed.".into(),
+                    }],
+                    visibility: lettuce_conversations::MessageVisibility::Visible,
+                    pinned: false,
+                    scene_edited: false,
+                },
+            },
+            TimestampMillis::new(NOW.get() + 21),
+        )
+        .expect_err("a message another branch continues from cannot be edited"),
+        lettuce_conversations::ConversationRepositoryError::Unsupported {
+            reason: lettuce_conversations::COMPANION_EDIT_ONLY_LAST,
+        }
+    );
     let on_fork = CompanionStateRepository::get(&database, owner)
         .expect("state")
         .expect("companion state");
@@ -5314,8 +5333,7 @@ async fn selecting_and_forking_branches_restores_the_companion_state_to_each_bra
     let before_delete = ConversationReader::get(&database, conversation.id)
         .expect("conversation")
         .conversation;
-    let jobs = crate::companion::companion_memory_job::memory_job_test_store::MemoryJobs::new();
-    crate::DynamicMemoryDeleteAfterCoordinator::new(&database, &jobs)
+    crate::DynamicMemoryDeleteAfterCoordinator::new(&database)
         .delete_after(
             &crate::DeleteAfterMessages {
                 conversation_id: conversation.id,
@@ -5433,7 +5451,7 @@ fn companion_turn_coordinator_classifies_once_and_replays_without_state_drift() 
 }
 
 #[tokio::test]
-async fn companion_cancellation_reverts_the_state_and_a_later_edit_leaves_it() {
+async fn companion_cancellation_keeps_the_state_and_a_tail_edit_recomputes_it() {
     use lettuce_conversations::{
         CancelGeneration, EditMessage, MessageEditDraft, MessageVisibility, SettleCancellation,
     };
@@ -5480,8 +5498,7 @@ async fn companion_cancellation_reverts_the_state_and_a_later_edit_leaves_it() {
     assert_eq!(sent_state.state.active_signals, ["emotion:love"]);
     assert_eq!(sent_state.state.relationship_state.interaction_count, 1);
 
-    // Fully abort the turn (no committed reply). Option B reverts the companion
-    // state to the pre-turn checkpoint, leaving no emotional trace.
+    // Fully abort the turn (no committed reply): the log is left untouched.
     let digest = || ContentHash::parse("cd".repeat(32)).expect("digest");
     let requested = ConversationRepository::request_cancellation(
         &database,
@@ -5523,21 +5540,37 @@ async fn companion_cancellation_reverts_the_state_and_a_later_edit_leaves_it() {
     )
     .expect("settle cancellation");
 
-    // Option B: the cancellation reverts the companion state so the aborted
-    // turn leaves no trace — back to an empty, zero-interaction state.
-    let reverted = CompanionStateRepository::get(&database, owner)
+    let cancelled = CompanionStateRepository::get(&database, owner)
         .expect("state")
         .expect("companion state");
-    assert!(reverted.state.active_signals.is_empty());
-    assert_eq!(reverted.state.relationship_state.interaction_count, 0);
-    assert_ne!(reverted.state.active_signals, sent_state.state.active_signals);
+    assert_eq!(cancelled.state, sent_state.state);
 
-    // A plain edit of the still-tail user message leaves the reverted state.
+    // Editing the still-tail user message recomputes its row from its pre-state.
+    let anger = ScenarioEmotionEngine::new(Ok(Some(EmotionClassification {
+        labels: vec![EmotionLabelScore {
+            label: "anger".into(),
+            score: 1.0,
+            threshold: 0.0,
+        }],
+        confidence: 1.0,
+    })));
+    let prepared = crate::companion::companion_turn::recompute_companion_tail(
+        &database,
+        Some(&anger),
+        owner.conversation_id,
+        user_message_id,
+        lettuce_conversations::MessageRole::User,
+        "I hate this.",
+        &CancellationToken::new(),
+        TimestampMillis::new(NOW.get() + 500),
+    )
+    .expect("recompute")
+    .expect("the tail user message is recomputed");
     let revision = ConversationReader::get(&database, owner.conversation_id)
         .expect("conversation")
         .conversation
         .revision;
-    ConversationRepository::edit_message(
+    lettuce_companions::CompanionConversationEditor::edit_message_with_companion(
         &database,
         &EditMessage {
             conversation_id: owner.conversation_id,
@@ -5556,6 +5589,7 @@ async fn companion_cancellation_reverts_the_state_and_a_later_edit_leaves_it() {
                 scene_edited: false,
             },
         },
+        prepared,
         TimestampMillis::new(NOW.get() + 500),
     )
     .expect("edit");
@@ -5563,7 +5597,8 @@ async fn companion_cancellation_reverts_the_state_and_a_later_edit_leaves_it() {
     let edited_state = CompanionStateRepository::get(&database, owner)
         .expect("state")
         .expect("companion state");
-    assert_eq!(edited_state.state, reverted.state);
+    assert_ne!(edited_state.state.active_signals, sent_state.state.active_signals);
+    assert_eq!(edited_state.state.relationship_state.interaction_count, 1);
 }
 
 /// The user message is stamped with the companion clock's effective now and
@@ -5852,7 +5887,7 @@ async fn companion_context_assembles_live_prompt_state_deterministically() {
     ));
     assert!(text.contains("Soul essence: Quietly steadfast."));
     assert!(text.contains("Companion style notes: warm but reserved."));
-    assert!(text.contains("this chat is episode 1 of one continuous relationship"));
+    assert!(!text.contains("of one continuous relationship"));
     assert!(text.contains(
         "[Background context you currently hold in mind]\n- Remember the station reunion."
     ));
@@ -5935,7 +5970,10 @@ async fn companion_context_assembles_live_prompt_state_deterministically() {
     assert!(story_text(story_time + 3_600_000).await);
     assert!(!story_text(story_time - 1).await);
     assert!(!story_text(NOW.get() + 10).await);
-    let soul_owner = lettuce_companions::SoulOwner::Character(character_id);
+    let soul_owner = lettuce_companions::SoulOwner::Conversation {
+        character_id,
+        conversation_id: launched.value.conversation.id,
+    };
     let soul = SoulRepository::get(&database, soul_owner)
         .expect("soul")
         .expect("companion soul");
@@ -9490,7 +9528,7 @@ fn an_identical_retry_replays_a_single_conversation() {
 }
 
 #[test]
-fn companion_launch_rolls_continuity_episode_once_per_persona() {
+fn companion_launch_numbers_episodes_per_persona_without_linking_or_ending_earlier_chats() {
     let database = database_with_builtins();
     let first_persona = seed_persona(&database, "Mira");
     let second_persona = seed_persona(&database, "Noor");
@@ -9524,17 +9562,14 @@ fn companion_launch_rolls_continuity_episode_once_per_persona() {
         .expect("load second episode")
         .expect("second episode exists");
     assert_eq!(second_episode.episode_index, 2);
-    assert_eq!(
-        second_episode.previous_conversation_id,
-        Some(first.value.conversation.id)
-    );
+    assert_eq!(second_episode.previous_conversation_id, None);
     assert_eq!(
         database
             .get_continuity_episode(first.value.conversation.id)
             .expect("reload first episode")
             .expect("first episode remains")
             .ended_at,
-        Some(second_at)
+        None
     );
 
     planner
@@ -13679,8 +13714,7 @@ fn delete_after_without_memory_history_only_tombstones_the_suffix() {
     let current = ConversationReader::get(&database, conversation.id)
         .expect("conversation")
         .conversation;
-    let jobs = crate::companion::companion_memory_job::memory_job_test_store::MemoryJobs::new();
-    let deleted = crate::DynamicMemoryDeleteAfterCoordinator::new(&database, &jobs)
+    let deleted = crate::DynamicMemoryDeleteAfterCoordinator::new(&database)
         .delete_after(
             &crate::DeleteAfterMessages {
                 conversation_id: conversation.id,
@@ -13706,8 +13740,6 @@ fn delete_after_without_memory_history_only_tombstones_the_suffix() {
         finalized.value.assistant_message.id
     );
     assert!(deleted.rewind.is_none());
-    assert!(deleted.retained_effects.is_empty());
-    assert!(deleted.rebuild_admission.is_none());
 }
 
 #[test]
@@ -13728,12 +13760,6 @@ fn group_delete_after_keeps_the_scene_anchor_and_tombstones_the_reply() {
         .launch_group(&group_request(group_id, "group-delete-after-launch"), NOW)
         .expect("launch group");
     let conversation = launched.value.conversation;
-    let jobs = crate::companion::companion_memory_job::memory_job_test_store::MemoryJobs::new();
-    assert!(matches!(
-        crate::CompanionPostTurnMemoryAdmissionCoordinator::new(&database, &jobs)
-            .retry_direct_with_model_and_admit(conversation.id, 512, 20, model_id, true),
-        Err(crate::CompanionPostTurnMemoryAdmissionError::InvalidBatch { .. })
-    ));
     let anchor = ConversationReader::timeline_page(
         &database,
         conversation.id,
@@ -13783,7 +13809,7 @@ fn group_delete_after_keeps_the_scene_anchor_and_tombstones_the_reply() {
     let current = ConversationReader::get(&database, conversation.id)
         .expect("group conversation")
         .conversation;
-    let deleted = crate::DynamicMemoryDeleteAfterCoordinator::new(&database, &jobs)
+    let deleted = crate::DynamicMemoryDeleteAfterCoordinator::new(&database)
         .delete_after(
             &crate::DeleteAfterMessages {
                 conversation_id: conversation.id,
@@ -16716,18 +16742,7 @@ fn companion_state_soul_and_notes_sync_with_the_conversation() {
     evolved.relationship_state.trust = 0.9;
     evolved.emotional_state.felt.warmth = 0.2;
     evolved.active_signals = vec!["emotion:love".into()];
-    CompanionStateRepository::replace(
-        &a,
-        owner,
-        OperationRecordId::new(),
-        CompanionStateReplacement {
-            expected_session_revision: state.session_revision,
-            expected_relationship_revision: state.relationship_revision,
-            state: evolved.clone(),
-            applied_at: TimestampMillis::new(NOW.get() + 1),
-        },
-    )
-    .expect("evolve");
+    send_with_companion_state(&a, owner, evolved.clone(), "evolve-b", TimestampMillis::new(NOW.get() + 1));
     let note = CompanionScheduledNoteRepository::upsert_scheduled_note(
         &a,
         lettuce_companions::CompanionScheduledNote {
@@ -16776,6 +16791,7 @@ fn companion_state_soul_and_notes_sync_with_the_conversation() {
     let on_b = CompanionStateRepository::get(&b, owner)
         .expect("b state")
         .expect("b present");
+    // The message log syncs with the chat, so B reads the same state as A.
     assert_eq!(on_b.state, evolved);
     assert_eq!(
         CompanionStateRepository::get_continuity_episode(&b, owner.conversation_id)
@@ -16806,18 +16822,7 @@ fn companion_state_soul_and_notes_sync_with_the_conversation() {
 
     let mut on_b_evolved = on_b.state.clone();
     on_b_evolved.relationship_state.trust = 0.3;
-    CompanionStateRepository::replace(
-        &b,
-        owner,
-        OperationRecordId::new(),
-        CompanionStateReplacement {
-            expected_session_revision: on_b.session_revision,
-            expected_relationship_revision: on_b.relationship_revision,
-            state: on_b_evolved.clone(),
-            applied_at: TimestampMillis::new(NOW.get() + 2_000),
-        },
-    )
-    .expect("evolve on b");
+    send_with_companion_state(&b, owner, on_b_evolved.clone(), "evolve-c", TimestampMillis::new(NOW.get() + 2_000));
     CompanionScheduledNoteRepository::delete_scheduled_note(&b, note_id(&b, character_id))
         .expect("delete note on b");
     sync_prompts(&b, &a, NOW.get() + 3_000);

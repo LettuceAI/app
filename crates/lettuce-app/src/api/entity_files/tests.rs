@@ -3632,7 +3632,7 @@ async fn uec3_every_dependency_imports_once_and_shared_image_gets_distinct_logic
 }
 
 #[tokio::test]
-async fn uec3_companion_authored_and_learned_state_round_trip_without_conversation_data() {
+async fn uec3_companion_authored_state_round_trips_and_learned_state_stays_out_of_the_file() {
     use lettuce_characters::*;
     use lettuce_companions::*;
     use lettuce_memory::*;
@@ -3885,50 +3885,13 @@ async fn uec3_companion_authored_and_learned_state_round_trip_without_conversati
         .expect("learned export");
     let value: Value =
         serde_json::from_slice(&std::fs::read(&learned.uri).expect("file")).expect("JSON");
-    let item = &value["state"]["companion"]["memory"]["items"][0];
-    assert_eq!(item["observedPrecision"], "user");
-    assert_eq!(item["observedAt"], 7);
-    for excluded in [
-        "sourceMessageId",
-        "sourceRole",
-        "tokenCount",
-        "accessCount",
-        "lastAccessedAt",
-        "shortId",
-        "relationships",
-        "summary",
-    ] {
-        assert!(!value["state"].to_string().contains(excluded), "{excluded}");
+    assert!(value["state"].is_null());
+    for learned in ["We sailed", "Earlier tea", "Adjusted ships", "Consolidated ships"] {
+        assert!(!value.to_string().contains(learned), "{learned}");
     }
     assert!(!value.to_string().contains("learned-local"));
     assert!(!value.to_string().contains("deleted-memory-local"));
     assert!(!value.to_string().contains("deleted-soul-local"));
-    assert_eq!(
-        value["state"]["companion"]["soul"][1]["supersededBy"],
-        "consolidation"
-    );
-    assert_eq!(
-        value["state"]["companion"]["soul"][1]["sourceMemories"]
-            .as_array()
-            .expect("sources")
-            .len(),
-        2
-    );
-    assert_eq!(value["state"]["companion"]["soul"][0]["kind"], "authored");
-    assert_eq!(
-        value["state"]["companion"]["soul"][0]["value"],
-        "Earlier tea"
-    );
-    assert_eq!(
-        value["state"]["companion"]["soul"][0]["key"],
-        value["entity"]["companion"]["authoredFacts"][0]["key"]
-    );
-    assert_eq!(value["state"]["companion"]["soul"][0]["supersededAt"], 11);
-    assert!(
-        value["state"]["companion"]
-            .get("authoredSupersessions")
-            .is_none()
-    );
     let source = dto::FileSource { uri: learned.uri };
     let p = preview(context, source.clone()).await;
     let result = crate::api::import_commit(
@@ -3946,12 +3909,7 @@ async fn uec3_companion_authored_and_learned_state_round_trip_without_conversati
     let again: Value =
         serde_json::from_slice(&std::fs::read(again.uri).expect("file")).expect("JSON");
     assert_eq!(again["entity"], value["entity"]);
-    assert_eq!(again["state"], value["state"]);
-    assert_eq!(
-        value["state"]["companion"]["memory"]["items"][1]["observedPrecision"],
-        "user"
-    );
-    assert!(value["state"]["companion"]["memory"]["items"][2]["observedAt"].is_null());
+    assert!(again["state"].is_null());
     let plain_source = dto::FileSource {
         uri: root.join("plain.uec").display().to_string(),
     };
@@ -3967,19 +3925,11 @@ async fn uec3_companion_authored_and_learned_state_round_trip_without_conversati
     };
     let seeded = crate::api::character_export(context, export(id, true, "seeded.uec"))
         .await
-        .expect("seeded Soul");
+        .expect("re-export of the normal card");
     let seeded: Value =
         serde_json::from_slice(&std::fs::read(seeded.uri).expect("file")).expect("JSON");
-    assert_eq!(seeded["state"]["companion"]["soul"][0]["value"], "Tea");
-    assert_eq!(seeded["state"]["companion"]["soul"][0]["confidence"], 0.82);
-    assert_eq!(seeded["state"]["companion"]["soul"][0]["evidenceCount"], 3);
-    assert_eq!(
-        seeded["state"]["companion"]["soul"]
-            .as_array()
-            .expect("Soul")
-            .len(),
-        1
-    );
+    assert!(seeded["state"].is_null());
+    assert_eq!(seeded["entity"], plain["entity"]);
     assert_eq!(plain["entity"]["behavior"]["timeAwareness"], true);
     assert!(plain["entity"]["companion"].get("timeAwareness").is_none());
     let mut old = plain.clone();

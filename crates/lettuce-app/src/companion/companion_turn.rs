@@ -228,14 +228,11 @@ where
             &config,
             effective_now,
         )?;
-        let effect_seed = live_dynamic_memory(self.sources, &aggregate.conversation)?
-            .then(|| CompanionTurnEffectSeed::from_transition(&transition));
+        let effect_seed = CompanionTurnEffectSeed::from_transition(&transition);
         let prepared = PreparedCompanionSend::new(
             command.clone(),
             owner,
             CompanionStateReplacement {
-                expected_session_revision: snapshot.session_revision,
-                expected_relationship_revision: snapshot.relationship_revision,
                 state: transition.current,
                 applied_at: now,
             },
@@ -359,16 +356,7 @@ where
     ))
 }
 
-/// Builds the companion's own effect from a finished reply, mirroring the user
-/// side of `begin_send`: classify the reply through the same engine, apply it to
-/// the post-user state and seed an `actor = Companion` effect whose `pre_state`
-/// is that post-user checkpoint. `None` when the chat is not a direct companion
-/// chat (group chats are a separate subsystem) or not on dynamic memory — the
-/// same gates the user side uses.
-/// `existing_message_id` is `Some` when the reply regenerates an existing
-/// message (a swipe): the recompute then starts from that exchange's fixed
-/// companion pre-state (so swipes never stack on the prior reply), not the live
-/// state. For a first reply (`None`) the live state is the post-user checkpoint.
+/// Classifies a finished reply and prepares its log row; a swipe (`existing_message_id`) restarts from that message's stored pre-state. `None` outside direct companion chats.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn prepare_companion_reply<S, E>(
     sources: &S,
@@ -392,9 +380,6 @@ where
     let Some(owner) = crate::companion::companion_clock::companion_state_owner(conversation) else {
         return Ok(None);
     };
-    if !live_dynamic_memory(sources, conversation)? {
-        return Ok(None);
-    }
     let clock = crate::companion::companion_clock::conversation_clock_context(sources, conversation)
         .map_err(|_| CompanionTurnError::CharacterMissing)?;
     // Read, never create: the send already initialised the state. If it is gone
@@ -403,30 +388,14 @@ where
     let Some(snapshot) = CompanionStateRepository::get(sources, owner)? else {
         return Ok(None);
     };
-    // A swipe (reply to an existing message) starts from the exchange's fixed
-    // pre-state so it replaces the prior reply's effect instead of stacking; a
-    // first reply starts from the live post-user state. If a second conversation
-    // of the same character has advanced the shared relationship since this reply
-    // (its checkpoint's applied revision no longer matches the live one), basing
-    // on the stale checkpoint would write that stale shared value forward and
-    // clobber the other conversation's progress — so fall back to the live state
-    // and accumulate forward instead (non-destructive, at the cost of not
-    // replacing the prior reply's effect this once).
+    // A swipe starts from the message's stored pre-state so it never stacks.
     let base_state = match existing_message_id {
         Some(message_id) => match CompanionTurnEffectRepository::companion_pre_state_for_message(
             sources,
-            conversation_id,
+            owner,
             message_id,
         )? {
-            Some(checkpoint) => {
-                let shared_moved = checkpoint
-                    .applied_relationship_revision
-                    .is_some_and(|revision| revision != snapshot.relationship_revision);
-                match checkpoint.pre_state {
-                    Some(pre_state) if !shared_moved => pre_state,
-                    _ => snapshot.state.clone(),
-                }
-            }
+            Some(pre_state) => pre_state,
             None => snapshot.state.clone(),
         },
         None => snapshot.state.clone(),
@@ -450,24 +419,14 @@ where
     let mut effect_seed = CompanionTurnEffectSeed::from_transition(&transition);
     effect_seed.actor = EffectActor::Companion;
     let replacement = CompanionStateReplacement {
-        expected_session_revision: snapshot.session_revision,
-        expected_relationship_revision: snapshot.relationship_revision,
         state: transition.current,
         applied_at: now,
     };
-    Ok(Some(PreparedCompanionReply::new(
-        owner,
-        replacement,
-        effect_seed,
-    )?))
+    Ok(Some(PreparedCompanionReply::new(owner, replacement, effect_seed)?))
 }
 
-/// Recomputes the companion effect when its reply changes (edit, and later swipe
-/// and candidate switch). Only when the message is the branch tail, an assistant
-/// (companion) message, in a direct companion + dynamic-memory chat — otherwise
-/// `None` and the plain path runs unchanged. The effect is recomputed from the
-/// message's fixed companion `pre_state` (the post-user checkpoint), so repeated
-/// changes never stack: each starts from the same base.
+/// Recomputes the log row of the branch's last message (user or companion) from its
+/// fixed `pre_state` when its text changes, so repeated changes never stack.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn recompute_companion_tail<S, E>(
     sources: &S,
@@ -488,9 +447,11 @@ where
         + CompanionTurnEffectRepository,
     E: CompanionEmotionEngine + ?Sized,
 {
-    if message_role != MessageRole::Assistant {
-        return Ok(None);
-    }
+    let actor = match message_role {
+        MessageRole::Assistant => EffectActor::Companion,
+        MessageRole::User => EffectActor::User,
+        _ => return Ok(None),
+    };
     let aggregate = ConversationReader::get(sources, conversation_id)?;
     let conversation = &aggregate.conversation;
     let is_tail = aggregate
@@ -505,33 +466,9 @@ where
     let Some(owner) = crate::companion::companion_clock::companion_state_owner(conversation) else {
         return Ok(None);
     };
-    if !live_dynamic_memory(sources, conversation)? {
-        return Ok(None);
-    }
-    let Some(checkpoint) = CompanionTurnEffectRepository::companion_pre_state_for_message(
-        sources,
-        conversation_id,
-        message_id,
-    )?
-    else {
-        return Ok(None);
-    };
     let Some(snapshot) = CompanionStateRepository::get(sources, owner)? else {
         return Ok(None);
     };
-    // If a second conversation of the same character has advanced the shared
-    // relationship since this reply (its checkpoint's applied revision no longer
-    // matches the live one), recomputing from the stale checkpoint would write
-    // that stale shared value and clobber the other conversation's progress. Fall
-    // back to the plain edit (no companion recompute) rather than do that — the
-    // message text still changes, the companion effect just is not recomputed.
-    if checkpoint
-        .applied_relationship_revision
-        .is_some_and(|revision| revision != snapshot.relationship_revision)
-    {
-        return Ok(None);
-    }
-    let turn_id = checkpoint.turn_id;
     let clock = crate::companion::companion_clock::conversation_clock_context(sources, conversation)
         .map_err(|_| CompanionTurnError::CharacterMissing)?;
     let config = CharacterRepository::get(sources, owner.character_id)?
@@ -540,10 +477,13 @@ where
         .defaults
         .companion_soul
         .unwrap_or_default();
-    // With a stored checkpoint, recompute from it (replace the prior effect). An
-    // older/just-opened chat has none yet: base on the current state and write a
-    // first checkpoint, so the message starts tracking and later edits do not stack.
-    let base_state = checkpoint.pre_state.unwrap_or_else(|| snapshot.state.clone());
+    // A logged message is recomputed from its stored pre-state; one without a row starts from the current state.
+    let base_state = CompanionTurnEffectRepository::companion_pre_state_for_message(
+        sources,
+        owner,
+        message_id,
+    )?
+    .unwrap_or_else(|| snapshot.state.clone());
     let effective_now = clock.effective_now(now);
     let transition = companion_turn_transition(
         emotion,
@@ -555,19 +495,12 @@ where
         effective_now,
     )?;
     let mut effect_seed = CompanionTurnEffectSeed::from_transition(&transition);
-    effect_seed.actor = EffectActor::Companion;
+    effect_seed.actor = actor;
     let replacement = CompanionStateReplacement {
-        expected_session_revision: snapshot.session_revision,
-        expected_relationship_revision: snapshot.relationship_revision,
         state: transition.current,
         applied_at: now,
     };
-    Ok(Some(PreparedCompanionEdit::new(
-        owner,
-        replacement,
-        effect_seed,
-        turn_id,
-    )?))
+    Ok(Some(PreparedCompanionEdit::new(owner, replacement, effect_seed)?))
 }
 
 #[derive(Debug, thiserror::Error)]

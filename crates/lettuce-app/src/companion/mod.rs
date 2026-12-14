@@ -40,7 +40,6 @@ pub use companion_growth_execution::*;
 pub use companion_growth_job::*;
 pub use companion_memory_continuation::*;
 pub use companion_memory_dispatch::*;
-pub use companion_memory_effect::*;
 pub use companion_memory_execution::*;
 pub use companion_memory_host::*;
 pub use companion_memory_inference::*;

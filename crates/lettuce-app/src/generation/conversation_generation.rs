@@ -41,6 +41,25 @@ use crate::{
 };
 
 const STAGE_LABEL: &str = "conversation-generation";
+/// A cancelled reply is logged for the companion only when its partial text is longer than this.
+const MIN_PARTIAL_REPLY_LOG_CHARS: usize = 50;
+
+fn companion_reply_is_logged(cancelled: bool, text: &str) -> bool {
+    !cancelled || text.chars().count() > MIN_PARTIAL_REPLY_LOG_CHARS
+}
+
+#[cfg(test)]
+mod partial_reply_tests {
+    use super::companion_reply_is_logged;
+
+    #[test]
+    fn a_cancelled_reply_is_logged_only_above_fifty_characters() {
+        assert!(companion_reply_is_logged(false, ""));
+        assert!(!companion_reply_is_logged(true, &"a".repeat(50)));
+        assert!(companion_reply_is_logged(true, &"a".repeat(51)));
+        assert!(!companion_reply_is_logged(true, &"ä".repeat(50)));
+    }
+}
 const UNRESOLVABLE_JOB_LEASE: Duration = Duration::from_secs(60);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -934,14 +953,24 @@ impl<
                 let attempt = attempt_of(&turn, work.attempt_id)?;
                 let reply_text =
                     crate::companion::companion_turn::classification_text(&candidate.parts);
-                let cancellation = work.handle.cancellation_token();
+                // A cancelled reply kept for its partial text is classified like any reply, with a fresh token.
+                let partial = outcome.finish_reason == lettuce_conversations::FinishReason::Cancelled;
+                let cancellation = if partial {
+                    CancellationToken::new()
+                } else {
+                    work.handle.cancellation_token()
+                };
+                let loggable = companion_reply_is_logged(partial, &reply_text);
                 // A regenerate (swipe) replies to an existing message; its effect is
                 // recomputed from the exchange's pre-state instead of stacking.
                 let existing_message_id = match turn.target {
                     GenerationTarget::ExistingCandidate { message_id, .. } => Some(message_id),
                     GenerationTarget::NewAssistant { .. } => None,
                 };
-                let companion_reply = match crate::companion::companion_turn::prepare_companion_reply(
+                let companion_reply = if !loggable {
+                    None
+                } else {
+                    match crate::companion::companion_turn::prepare_companion_reply(
                     self.repository,
                     self.emotion,
                     &aggregate.conversation,
@@ -956,7 +985,9 @@ impl<
                         tracing::warn!(%conversation_id, %error, "companion reply effect skipped");
                         None
                     }
+                }
                 };
+
                 let finalized = self
                     .finalize(
                         &attempt,
@@ -1073,10 +1104,7 @@ impl<
             outcome: GenerationCheckpointEvent::Completed,
             scene_follow_up: context.scene_follow_up,
         };
-        // The companion reply commits with its own effect in one transaction. If
-        // that transaction loses a race (the shared relationship moved under it),
-        // fall back to committing the reply alone rather than failing the whole
-        // generation — a generated reply is never lost to an emotion write.
+        // If the companion write fails, the reply is committed alone: a generated reply is never lost to it.
         if let Some(prepared) = companion_reply {
             match self.repository.finalize_companion_generation(
                 attempt.turn_id,

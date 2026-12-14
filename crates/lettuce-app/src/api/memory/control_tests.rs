@@ -920,156 +920,6 @@ async fn cycle_reverts_and_dismissed_failures_round_trip_through_backup() {
     assert!(lettuce_transfer::canonicalize_and_validate(&mut dangling).is_err());
 }
 
-#[tokio::test(flavor = "multi_thread")]
-async fn a_duplicated_companion_chat_shows_the_pools_memory_status_not_its_private_state() {
-    use lettuce_companions::{
-        CompanionStateOwner, CompanionStateReplacement, CompanionStateRepository,
-    };
-    use lettuce_settings::GlobalSettingsStore;
-    let harness = harness(Reply::Text("reply"));
-    let database = harness.context.backend().database();
-    let character_id = crate::api::tests::create_character(
-        database,
-        "Pooled Companion",
-        lettuce_characters::CharacterDefaults {
-            interaction_mode: lettuce_characters::InteractionMode::Companion,
-            companion_soul: Some(lettuce_companions::CompanionSoulConfig::default()),
-            memory_policy: lettuce_characters::MemoryPolicy::Dynamic,
-            ..lettuce_characters::CharacterDefaults::default()
-        },
-    );
-    let source = conversation_launch_direct(
-        &harness.context,
-        dto::LaunchDirectRequest {
-            character_id: character_id.to_string(),
-            title: None,
-            scene_id: None,
-            starter_id: None,
-            client_operation_id: "pool-source".into(),
-        },
-    )
-    .await
-    .expect("source companion")
-    .conversation_id;
-    let first = conversation_add_user_message(
-        &harness.context,
-        dto::ConversationAddUserMessageRequest {
-            conversation_id: source.clone(),
-            text: "I like tea".into(),
-            expected_revision: 1,
-            client_operation_id: "pool-first".into(),
-        },
-    )
-    .await
-    .expect("first message");
-    conversation_add_user_message(
-        &harness.context,
-        dto::ConversationAddUserMessageRequest {
-            conversation_id: source.clone(),
-            text: "And I keep bees".into(),
-            expected_revision: first.revision,
-            client_operation_id: "pool-second".into(),
-        },
-    )
-    .await
-    .expect("second message");
-    let copy = conversation_duplicate(
-        &harness.context,
-        dto::ConversationDuplicateRequest {
-            conversation_id: source.clone(),
-            title: None,
-            with_messages: true,
-            client_operation_id: "pool-duplicate".into(),
-        },
-    )
-    .await
-    .expect("duplicate")
-    .conversation_id;
-    let owner = CompanionStateOwner {
-        conversation_id: copy.parse().expect("copy id"),
-        character_id,
-        persona_id: None,
-    };
-    let private = CompanionStateRepository::get(database, owner)
-        .expect("private state")
-        .expect("exists");
-    let mut changed = private.state.clone();
-    changed.relationship_state.closeness = -0.31;
-    CompanionStateRepository::replace(
-        database,
-        owner,
-        lettuce_types::OperationRecordId::new(),
-        CompanionStateReplacement {
-            expected_session_revision: private.session_revision,
-            expected_relationship_revision: private.relationship_revision,
-            state: changed.clone(),
-            applied_at: harness.context.now(),
-        },
-    )
-    .expect("diverge the private state");
-    make_dynamic(&harness, true);
-    let stored = GlobalSettingsStore::load(database).expect("settings");
-    let mut settings = stored.settings;
-    settings.dynamic_memory.run_mode = lettuce_settings::MemoryRunMode::Manual;
-    GlobalSettingsStore::save(database, settings, None, stored.revision).expect("no model");
-    let workers = startup(&harness.context).await.expect("startup");
-    workers.started().await;
-    let accepted = memory_trigger(&harness.context, trigger_request(&source, "pool-trigger"))
-        .await
-        .expect("trigger in the source chat");
-    tokio::time::timeout(
-        std::time::Duration::from_secs(5),
-        harness.events.until(|events| {
-            events.iter().any(|event| {
-                matches!(event, dto::ApiEvent::JobUpdated { job }
-                    if job.id == accepted.job_id && job.state == dto::JobStateDto::Failed)
-            })
-        }),
-    )
-    .await
-    .expect("the cycle failed");
-    workers.stop().await;
-    let status = |chat: String| {
-        let context = harness.context.clone();
-        async move {
-            memory_get(
-                &context,
-                dto::ConversationRequest {
-                    conversation_id: chat,
-                },
-            )
-            .await
-            .expect("memory")
-            .status
-        }
-    };
-    let in_source = status(source.clone()).await;
-    let in_copy = status(copy.clone()).await;
-    assert_eq!(
-        in_source.failure,
-        Some(dto::MemoryFailureCode::ModelMissing)
-    );
-    assert_eq!(in_copy, in_source);
-    assert_eq!(in_copy.latest_job_id, Some(accepted.job_id));
-    assert_eq!(
-        CompanionStateRepository::get(database, owner)
-            .expect("private state")
-            .expect("exists")
-            .state,
-        changed
-    );
-    memory_error_dismiss(
-        &harness.context,
-        dto::MemoryErrorDismissRequest {
-            conversation_id: copy,
-            client_operation_id: "pool-dismiss".into(),
-        },
-    )
-    .await
-    .expect("dismiss from the copy");
-    assert_eq!(status(source).await.failure, None);
-}
-
 #[tokio::test]
 async fn a_fork_lists_and_reverts_only_its_own_cycles_and_never_touches_the_parent() {
     use lettuce_conversations::ConversationReader;
@@ -2105,7 +1955,7 @@ async fn a_manual_edit_emits_one_memory_changed_after_it_commits_and_a_rollback_
 }
 
 #[tokio::test]
-async fn a_cycle_in_one_pooled_chat_emits_memory_changed_for_the_other() {
+async fn a_cycle_in_one_companion_chat_emits_memory_changed_only_for_itself() {
     use crate::api::conversations::feed::ConversationFeed;
     let harness = harness(Reply::Text("reply"));
     let database = harness.context.backend().database();
@@ -2144,17 +1994,18 @@ async fn a_cycle_in_one_pooled_chat_emits_memory_changed_for_the_other() {
     .await
     .expect("message");
     let _ = message;
-    let b = conversation_duplicate(
+    let b = conversation_launch_direct(
         &harness.context,
-        dto::ConversationDuplicateRequest {
-            conversation_id: a.clone(),
+        dto::LaunchDirectRequest {
+            character_id: character.to_string(),
             title: None,
-            with_messages: true,
+            scene_id: None,
+            starter_id: None,
             client_operation_id: "pool-events-b".into(),
         },
     )
     .await
-    .expect("duplicate")
+    .expect("second chat")
     .conversation_id;
     let mut feed = ConversationFeed::start(&harness.context)
         .await
@@ -2164,7 +2015,7 @@ async fn a_cycle_in_one_pooled_chat_emits_memory_changed_for_the_other() {
     recorded_cycle(&harness, &a, "Pool summary", "Pool fact", 1_000, 0).await;
     feed.publish(&harness.context).await.expect("publish");
     assert_eq!(memory_events(&harness, &a), before_a + 1);
-    assert_eq!(memory_events(&harness, &b), before_b + 1);
+    assert_eq!(memory_events(&harness, &b), before_b);
 }
 
 #[tokio::test]
@@ -2231,7 +2082,7 @@ async fn a_memory_retry_receipt_replays_before_the_selected_model_is_resolved_ag
 }
 
 #[tokio::test]
-async fn pooled_delete_after_preserves_retained_user_edits_when_undoing_model_tools() {
+async fn delete_after_undoes_the_model_tools_of_the_removed_suffix() {
     use lettuce_jobs::{JobMutation, JobOutcome, JobStore, OutcomeRef};
     use lettuce_memory::{DynamicMemoryAttemptStatus, DynamicMemoryRunRepository};
     for tool in ["pin_memory", "unpin_memory", "create_memory"] {
@@ -2256,10 +2107,6 @@ async fn pooled_delete_after_preserves_retained_user_edits_when_undoing_model_to
             conversation_id: a.clone(), text: "Keep".into(), expected_revision: 1,
             client_operation_id: "tool-pool-first".into(),
         }).await.expect("kept anchor");
-        let b = conversation_duplicate(&harness.context, dto::ConversationDuplicateRequest {
-            conversation_id: a.clone(), title: None, with_messages: true,
-            client_operation_id: "tool-pool-b".into(),
-        }).await.expect("pooled duplicate").conversation_id;
         let target = if tool == "create_memory" {
             None
         } else {
@@ -2305,38 +2152,16 @@ async fn pooled_delete_after_preserves_retained_user_edits_when_undoing_model_to
                 result_ref: OutcomeRef::Conversation(a.parse().expect("conversation")),
             }, at: harness.context.now(),
         }).expect("finished job");
-        let revision = status_of(&harness, &b).await.revision;
-        match tool {
-            "pin_memory" => { memory_pin(&harness.context, dto::MemoryPinRequest {
-                conversation_id: b.clone(), memory_id: target.clone(), pinned: true,
-                expected_revision: revision, client_operation_id: "tool-pool-retained-pin".into(),
-                perspective_character_id: None,
-            }).await.expect("retained equal pin"); }
-            "unpin_memory" => { memory_set_temperature(&harness.context, dto::MemoryTemperatureRequest {
-                conversation_id: b.clone(), memory_id: target.clone(), temperature: dto::MemoryTemperature::Cold,
-                expected_revision: revision, client_operation_id: "tool-pool-retained-cold".into(),
-                perspective_character_id: None,
-            }).await.expect("retained cold setter"); }
-            _ => { memory_update(&harness.context, dto::MemoryUpdateRequest {
-                conversation_id: b.clone(), memory_id: target.clone(), text: Some("User-confirmed fact".into()),
-                category: dto::MemoryCategoryChange::Keep, observed_at: dto::MemoryObservedAtChange::Keep,
-                expected_revision: revision, client_operation_id: "tool-pool-retained-text".into(),
-                perspective_character_id: None,
-            }).await.expect("retained edit of model-created item"); }
-        }
         messages_delete_after(&harness.context, dto::MessageDeleteRequest {
             conversation_id: a.clone(), message_id: first.message.id, expected_revision: later.revision,
             client_operation_id: "tool-pool-delete-after".into(),
-        }).await.expect("delete after preserves retained pool edits");
-        let memory = status_of(&harness, &b).await;
-        let item = memory.items.iter().find(|item| item.id == target).expect("retained item");
+        }).await.expect("delete after");
+        let memory = status_of(&harness, &a).await;
+        let item = memory.items.iter().find(|item| item.id == target);
         match tool {
-            "pin_memory" => assert!(item.pinned, "the retained user pin owns this field"),
-            "unpin_memory" => {
-                assert!(!item.pinned);
-                assert_eq!(item.temperature, dto::MemoryTemperature::Cold);
-            }
-            _ => assert_eq!(item.text, "User-confirmed fact"),
+            "pin_memory" => assert!(!item.expect("kept item").pinned),
+            "unpin_memory" => assert!(item.expect("kept item").pinned),
+            _ => assert!(item.is_none(), "the model-created item goes with its cycle"),
         }
     }
 }
@@ -2402,10 +2227,10 @@ async fn generated_summary_with_failed_tokenizer_keeps_usage_without_publishing_
 }
 
 #[tokio::test]
-async fn delete_after_removes_a_decayed_manual_add_unless_another_pool_chat_edited_it() {
+async fn delete_after_removes_a_decayed_manual_add() {
     use lettuce_jobs::{JobMutation, JobOutcome, JobStore, OutcomeRef};
     use lettuce_memory::{DynamicMemoryAttemptStatus, DynamicMemoryRunRepository};
-    for retained in [false, true] {
+    {
         let harness = crate::api::tests::harness_in(
             Reply::Text("reply"), std::sync::Arc::new(lettuce_jobs::SystemClock), None, None,
             std::sync::Arc::new(crate::api::app::inspect_tests::AllModels),
@@ -2427,10 +2252,6 @@ async fn delete_after_removes_a_decayed_manual_add_unless_another_pool_chat_edit
             conversation_id: a.clone(), text: "Keep this anchor".into(), expected_revision: 1,
             client_operation_id: "decay-first".into(),
         }).await.expect("first");
-        let b = conversation_duplicate(&harness.context, dto::ConversationDuplicateRequest {
-            conversation_id: a.clone(), title: None, with_messages: true,
-            client_operation_id: "decay-b".into(),
-        }).await.expect("pooled chat").conversation_id;
         let later = conversation_add_user_message(&harness.context, dto::ConversationAddUserMessageRequest {
             conversation_id: a.clone(), text: "Removed anchor".into(), expected_revision: first.revision,
             client_operation_id: "decay-later".into(),
@@ -2457,25 +2278,12 @@ async fn delete_after_removes_a_decayed_manual_add_unless_another_pool_chat_edit
                 result_ref: OutcomeRef::Conversation(a.parse().expect("conversation")),
             }, at: harness.context.now(),
         }).expect("finish job");
-        if retained {
-            memory_update(&harness.context, dto::MemoryUpdateRequest {
-                conversation_id: b.clone(), memory_id: added.clone(), text: Some("Retained user's fact".into()),
-                category: dto::MemoryCategoryChange::Keep, observed_at: dto::MemoryObservedAtChange::Keep,
-                expected_revision: status_of(&harness, &b).await.revision,
-                client_operation_id: "decay-retained-edit".into(),
-                perspective_character_id: None,
-            }).await.expect("retained pooled edit");
-        }
         messages_delete_after(&harness.context, dto::MessageDeleteRequest {
             conversation_id: a.clone(), message_id: first.message.id, expected_revision: later.revision,
             client_operation_id: "decay-delete-after".into(),
         }).await.expect("rewind decayed add");
-        let memory = status_of(&harness, &b).await;
-        let kept = memory.items.iter().find(|item| item.id == added);
-        if retained {
-            assert_eq!(kept.expect("retained pooled item").text, "Retained user's fact");
-        } else {
-            assert!(kept.is_none(), "background decay must not turn an undone manual Add into a retained item");
-        }
+        let memory = status_of(&harness, &a).await;
+        assert!(memory.items.iter().all(|item| item.id != added),
+            "background decay must not turn an undone manual Add into a retained item");
     }
 }

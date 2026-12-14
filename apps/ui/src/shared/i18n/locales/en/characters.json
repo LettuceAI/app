@@ -93,6 +93,7 @@
     "modelHint": "Which model answers as this character",
     "memoryDynamicBody": "Remembers what matters on its own",
     "memoryManualBody": "Only what you pin",
+    "memoryCompanion": "Companions always use dynamic memory",
     "memoryDynamicOff": "Turn on dynamic memory in settings to use it",
     "recommended": "Recommended",
     "prompts": "Prompts",
@@ -300,12 +301,7 @@
     },
     "styleNotes": "Style notes",
     "styleNotesHint": "How their replies should read. Added to the companion prompt.",
-    "styleNotesPlaceholder": "Short replies, no emoji, never narrates his own feelings",
-    "acrossChats": "Across chats",
-    "shareMemory": "Share memory",
-    "shareMemoryBody": "Every chat with them uses one memory",
-    "shareGrowth": "Share how they grow",
-    "shareGrowthBody": "What they learn about themselves carries across chats"
+    "styleNotesPlaceholder": "Short replies, no emoji, never narrates his own feelings"
   },
   "generateSoul": {
     "title": "Generate from character",

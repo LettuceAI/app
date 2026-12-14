@@ -90,6 +90,7 @@
     "promptMissing": "Lời nhắc không còn tồn tại",
     "modelHint": "Mô hình nào trả lời với tư cách nhân vật này",
     "memoryDynamicBody": "Tự ghi nhớ những điều quan trọng",
+    "memoryCompanion": "Bạn đồng hành luôn dùng bộ nhớ động",
     "memoryManualBody": "Chỉ những gì bạn ghim",
     "memoryDynamicOff": "Bật bộ nhớ động trong cài đặt để dùng",
     "recommended": "Khuyên dùng",
@@ -295,12 +296,7 @@
     },
     "styleNotes": "Ghi chú phong cách",
     "styleNotesHint": "Câu trả lời nên được viết thế nào. Được thêm vào lời nhắc bạn đồng hành.",
-    "styleNotesPlaceholder": "Câu trả lời ngắn, không emoji, không bao giờ tự kể cảm xúc của mình",
-    "acrossChats": "Xuyên suốt các cuộc trò chuyện",
-    "shareMemory": "Chia sẻ bộ nhớ",
-    "shareMemoryBody": "Mọi cuộc trò chuyện với họ dùng chung một bộ nhớ",
-    "shareGrowth": "Chia sẻ sự phát triển",
-    "shareGrowthBody": "Những gì họ học về bản thân được giữ qua các cuộc trò chuyện"
+    "styleNotesPlaceholder": "Câu trả lời ngắn, không emoji, không bao giờ tự kể cảm xúc của mình"
   },
   "generateSoul": {
     "title": "Tạo từ nhân vật",

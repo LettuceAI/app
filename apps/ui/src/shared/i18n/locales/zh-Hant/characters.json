@@ -90,6 +90,7 @@
     "promptMissing": "已不存在的提示",
     "modelHint": "由哪個模型扮演此角色回覆",
     "memoryDynamicBody": "自動記住重要的事",
+    "memoryCompanion": "夥伴一律使用動態記憶",
     "memoryManualBody": "只保留你標記的內容",
     "memoryDynamicOff": "在設定中開啟動態記憶後即可使用",
     "recommended": "建議",
@@ -295,12 +296,7 @@
     },
     "styleNotes": "風格備註",
     "styleNotesHint": "角色的回覆應該怎麼呈現。會加入夥伴提示。",
-    "styleNotesPlaceholder": "回覆簡短、不用表情符號、從不描述自己的感受",
-    "acrossChats": "跨對話",
-    "shareMemory": "共用記憶",
-    "shareMemoryBody": "與角色的每段對話共用同一份記憶",
-    "shareGrowth": "共用成長",
-    "shareGrowthBody": "角色對自己的新認識會延續到其他對話"
+    "styleNotesPlaceholder": "回覆簡短、不用表情符號、從不描述自己的感受"
   },
   "generateSoul": {
     "title": "從角色生成",

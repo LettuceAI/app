@@ -23,7 +23,7 @@ export function CharacterMode({ api, form, update, onLoadingChange }: StepProps 
         ? (await queryClient.ensureQueryData(draftDefaultQuery(api, "companion"))).defaults.companion_soul
         : form.draft.defaults.companion_soul;
       if (interaction_mode === "companion" && !config) throw new Error("Companion defaults are missing");
-      update((current) => ({ ...current, draft: { ...current.draft, defaults: { ...current.draft.defaults, interaction_mode, companion_soul: current.draft.defaults.companion_soul ?? config } } }));
+      update((current) => ({ ...current, draft: { ...current.draft, defaults: { ...current.draft.defaults, interaction_mode, memory_policy: interaction_mode === "companion" ? "dynamic" : current.draft.defaults.memory_policy, companion_soul: current.draft.defaults.companion_soul ?? config } } }));
       if (interaction_mode === "companion") setEmotionMissing((await queryClient.fetchQuery(emotionStatusQuery(api))).type !== "installed");
     } catch (error) {
       toast.error(common(`errors.code.${isApiFailure(error) ? error.code : "internal"}`));

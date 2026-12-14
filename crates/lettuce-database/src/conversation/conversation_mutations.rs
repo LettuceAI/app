@@ -364,6 +364,52 @@ fn branch_parent(
     conversation_query::parse_opt(parent)
 }
 
+/// The active branch's last message in a direct companion chat; `None` for any other chat.
+fn companion_chat_tail(
+    transaction: &Transaction<'_>,
+    conversation_id: ConversationId,
+    branch_id: ConversationBranchId,
+) -> Result<Option<Option<MessageId>>, ConversationRepositoryError> {
+    let tail: Option<Option<String>> = transaction
+        .query_row(
+            "SELECT COALESCE(branch.head_message_id, branch.fork_message_id)
+             FROM conversation_branches AS branch
+             JOIN companion_session_states AS session
+               ON session.conversation_id = branch.conversation_id
+             WHERE branch.conversation_id = ?1 AND branch.id = ?2",
+            params![conversation_id.to_string(), branch_id.to_string()],
+            |row| row.get(0),
+        )
+        .optional()
+        .map_err(slice::db)?;
+    tail.map(conversation_query::parse_opt).transpose()
+}
+
+/// Whether a direct companion chat refuses to change this message: only the branch's
+/// last message may change, and only while no other branch continues from it.
+fn companion_message_locked(
+    transaction: &Transaction<'_>,
+    conversation_id: ConversationId,
+    branch_id: ConversationBranchId,
+    message_id: MessageId,
+) -> Result<bool, ConversationRepositoryError> {
+    let Some(tail) = companion_chat_tail(transaction, conversation_id, branch_id)? else {
+        return Ok(false);
+    };
+    if tail != Some(message_id) {
+        return Ok(true);
+    }
+    transaction
+        .query_row(
+            "SELECT EXISTS(SELECT 1 FROM conversation_messages
+                            WHERE conversation_id = ?1 AND parent_message_id = ?2
+                              AND visibility <> 'tombstoned')",
+            params![conversation_id.to_string(), message_id.to_string()],
+            |row| row.get(0),
+        )
+        .map_err(slice::db)
+}
+
 fn branch_head(
     transaction: &Transaction<'_>,
     conversation_id: ConversationId,
@@ -2760,6 +2806,16 @@ where
                 context.conversation_id,
                 command.message_id,
             )?;
+            if companion_message_locked(
+                transaction,
+                context.conversation_id,
+                conversation_value(transaction, context.conversation_id)?.active_branch_id,
+                command.message_id,
+            )? {
+                return Err(ConversationRepositoryError::Unsupported {
+                    reason: lettuce_conversations::COMPANION_EDIT_ONLY_LAST,
+                });
+            }
             let state =
                 message_state(transaction, context.conversation_id, command.message_id)?;
             if state.visibility == "tombstoned" {
@@ -2891,6 +2947,16 @@ where
                 command.expected_revision,
             )?;
             kernel::require_writable(&conversation)?;
+            if companion_message_locked(
+                transaction,
+                context.conversation_id,
+                conversation_value(transaction, context.conversation_id)?.active_branch_id,
+                command.message_id,
+            )? {
+                return Err(ConversationRepositoryError::Unsupported {
+                    reason: lettuce_conversations::COMPANION_EDIT_ONLY_LAST,
+                });
+            }
             let written = write_edit(transaction, context, command)?;
             hook(transaction, command.message_id)?;
             let revision =
@@ -3142,6 +3208,28 @@ fn tombstone_staged(
     for descendant in &descendants {
         require_no_live_turn_for_message(transaction, context.conversation_id, *descendant)?;
     }
+    // Memory progress taken over from elsewhere must not reach past the first deleted message.
+    transaction
+        .execute(
+            "WITH RECURSIVE prefix(id) AS (
+                 SELECT ?3 UNION ALL SELECT message.parent_message_id
+                   FROM conversation_messages message JOIN prefix ON message.id = prefix.id
+                  WHERE message.conversation_id = ?1 AND message.parent_message_id IS NOT NULL
+             )
+             UPDATE memory_synced_cursors
+                SET window_end = min(window_end, (
+                    SELECT count(*) FROM conversation_messages message
+                      JOIN prefix ON message.id = prefix.id
+                     WHERE message.conversation_id = ?1 AND message.id <> ?3
+                       AND message.role IN ('user','assistant') AND message.visibility = 'visible'))
+              WHERE conversation_id = ?1 AND branch_id = ?2",
+            params![
+                context.conversation_id.to_string(),
+                state.branch_id.to_string(),
+                command.message_id.to_string(),
+            ],
+        )
+        .map_err(kernel::map_constraint)?;
     let mut owned_deltas = Vec::new();
     let mut affected_revision_ids = Vec::new();
     let mut scene_tombstoned = false;
@@ -3570,19 +3658,15 @@ fn delete_message_with(
         |transaction, context| {
             let active_branch_id =
                 conversation_value(transaction, context.conversation_id)?.active_branch_id;
-            // Deleting the active branch's tail reverts the companion state to that
-            // message's pre-turn checkpoint (its effect is undone). Deleting any
-            // earlier message leaves the companion state untouched. No-op outside
-            // companion chats or when no checkpoint exists.
-            if branch_head(transaction, context.conversation_id, active_branch_id)?
-                == Some(command.message_id)
-            {
-                crate::conversation::state_adapter::revert_companion_state_to_message_pre_state_in(
-                    transaction,
-                    context.conversation_id,
-                    command.message_id,
-                    context.now,
-                )?;
+            if companion_message_locked(
+                transaction,
+                context.conversation_id,
+                active_branch_id,
+                command.message_id,
+            )? {
+                return Err(ConversationRepositoryError::Unsupported {
+                    reason: lettuce_conversations::COMPANION_DELETE_ONLY_LAST,
+                });
             }
             let shared = conversation_query::any_on_other_branches(
                 transaction,
@@ -3594,11 +3678,6 @@ fn delete_message_with(
                 return branch_around_message(transaction, context, command);
             }
             let staged = tombstone_staged(transaction, context, command, false)?;
-            crate::conversation::state_adapter::invalidate_processing_effects_for_messages_in(
-                transaction,
-                context.conversation_id,
-                &[command.message_id],
-            )?;
             Ok(kernel::Staged {
                 value: DeleteMessageOutcome::Tombstoned(staged.value),
                 result: staged.result,
@@ -3979,13 +4058,6 @@ impl ConversationRepository for Database {
                         ],
                     )
                     .map_err(kernel::map_constraint)?;
-                crate::conversation::state_adapter::retry_turn_effect_draft_in(
-                    transaction,
-                    context.conversation_id,
-                    command.turn_id,
-                    turn_id,
-                    context.now,
-                )?;
                 insert_first_attempt(transaction, context.conversation_id, turn_id)?;
                 let revision =
                     kernel::bump_conversation(transaction, context.conversation_id, context.now)?;
@@ -4799,17 +4871,6 @@ impl ConversationRepository for Database {
                     Some(GenerationTurnStatus::Cancelled),
                     context.now,
                 )?;
-                crate::conversation::state_adapter::revert_companion_state_to_pre_turn_in(
-                    transaction,
-                    context.conversation_id,
-                    command.turn_id,
-                    context.now,
-                )?;
-                crate::conversation::state_adapter::discard_turn_effect_draft_in(
-                    transaction,
-                    context.conversation_id,
-                    command.turn_id,
-                )?;
                 let revision =
                     kernel::bump_conversation(transaction, context.conversation_id, context.now)?;
                 let settled = load_turn(transaction, context.conversation_id, command.turn_id)?;
@@ -5157,15 +5218,8 @@ impl ConversationRepository for Database {
                     )?;
                 }
                 select_active_branch(transaction, context.conversation_id, branch_id)?;
-                // A fresh fork's tail is its fork message, so restore the per
-                // conversation companion state to that message's post-turn state
-                // rather than leaving it on the source branch's tail.
-                crate::conversation::state_adapter::restore_companion_state_to_message_post_state_in(
-                    transaction,
-                    context.conversation_id,
-                    fork_message_id,
-                    context.now,
-                )?;
+                // The companion emotion follows the active branch tail at read time
+                // (companion_message_effects), so a fork needs no state re-pointing.
                 let revision =
                     kernel::bump_conversation(transaction, context.conversation_id, context.now)?;
                 let value = BranchResult {
@@ -5495,17 +5549,9 @@ impl ConversationRepository for Database {
                     return Err(ConversationRepositoryError::Conflict);
                 }
                 select_active_branch(transaction, context.conversation_id, command.branch_id)?;
-                // The companion session state is per conversation, not per branch,
-                // so point it at the newly active branch tail's post-turn state.
-                // No-op outside companion chats or when the tail has no checkpoint.
-                if let Some(head) = branch.head_message_id.or(branch.fork_message_id) {
-                    crate::conversation::state_adapter::restore_companion_state_to_message_post_state_in(
-                        transaction,
-                        context.conversation_id,
-                        head,
-                        context.now,
-                    )?;
-                }
+                // The companion emotion follows the active branch tail at read time
+                // (companion_message_effects), so selecting a branch needs no state
+                // re-pointing.
                 let revision =
                     kernel::bump_conversation(transaction, context.conversation_id, context.now)?;
                 Ok(kernel::Staged {
@@ -6313,13 +6359,6 @@ impl Database {
                     message_id,
                     candidate_id,
                     draft.scene_follow_up.as_ref(),
-                    context.now,
-                )?;
-                crate::conversation::state_adapter::finalize_turn_effect_in(
-                    transaction,
-                    context.conversation_id,
-                    turn_id,
-                    message_id,
                     context.now,
                 )?;
                 hook(transaction, turn_id, message_id)?;
@@ -7943,27 +7982,6 @@ mod tests {
                 TimestampMillis::new(20),
             )
             .expect("send");
-        {
-            let mut connection = fixture.database.connection().expect("connection");
-            let tx = connection.transaction().expect("transaction");
-            let mut seed = lettuce_companions::CompanionTurnEffectSeed::default();
-            seed.relationship_delta.closeness = 0.4;
-            seed.signal_changes.added.push("retry signal".into());
-            crate::conversation::state_adapter::insert_effect_draft_in(
-                &tx,
-                fixture.conversation_id,
-                send.value.turn.id,
-                match send.value.turn.input {
-                    GenerationInput::UserMessage { message_id } => Some(message_id),
-                    _ => None,
-                },
-                &seed,
-                None,
-                TimestampMillis::new(20),
-            )
-            .expect("effect seed");
-            tx.commit().expect("commit");
-        }
         settle_failed(&fixture, &send.value.turn, 21);
         fixture.revision = conversation_revision(&fixture);
         let command = RetryGeneration {
@@ -7978,13 +7996,6 @@ mod tests {
             .database
             .begin_retry(&command, TimestampMillis::new(22))
             .expect("retry");
-        {
-            let connection = fixture.database.connection().expect("connection");
-            let closeness: f64 = connection.query_row("SELECT closeness_delta FROM companion_turn_effect_drafts WHERE conversation_id = ?1 AND turn_id = ?2", params![fixture.conversation_id.to_string(), result.value.turn.id.to_string()], |row| row.get(0)).expect("retry retains effect");
-            assert_eq!(closeness, 0.4);
-            let signal: String = connection.query_row("SELECT value FROM companion_turn_effect_signal_changes WHERE conversation_id = ?1 AND turn_id = ?2", params![fixture.conversation_id.to_string(), result.value.turn.id.to_string()], |row| row.get(0)).expect("retry retains signals");
-            assert_eq!(signal, "retry signal");
-        }
         assert_eq!(result.value.turn.retry_of_turn_id, Some(send.value.turn.id));
         assert_eq!(result.value.turn.status, GenerationTurnStatus::Created);
         assert_eq!(result.value.turn.attempts.len(), 1);
@@ -17018,6 +17029,51 @@ mod tests {
     }
 
     #[test]
+    fn deleting_messages_caps_the_memory_progress_taken_over_from_elsewhere() {
+        for (stored, expected) in [(4_i64, 2_i64), (1, 1)] {
+            let mut fixture = direct_fixture();
+            let messages = conversation_with_two_exchanges(&mut fixture, "cursor-cap");
+            let conversation = fixture.conversation_id.to_string();
+            let branch = fixture.branch_id.to_string();
+            let visible: i64 = scalar(
+                &fixture.database,
+                "SELECT count(*) FROM conversation_messages WHERE conversation_id = ?1 AND role IN ('user','assistant') AND visibility = 'visible'",
+                &conversation,
+            );
+            assert_eq!(visible, 4);
+            fixture
+                .database
+                .connection()
+                .expect("connection")
+                .execute(
+                    "INSERT INTO memory_synced_cursors (conversation_id, branch_id, window_end) VALUES (?1, ?2, ?3)",
+                    params![conversation, branch, stored],
+                )
+                .expect("synced cursor");
+            let deleted = fixture
+                .database
+                .tombstone_message(
+                    &TombstoneMessage {
+                        conversation_id: fixture.conversation_id,
+                        message_id: messages[2],
+                        expected_revision: fixture.revision,
+                        operation: token("cursor-cap-delete", "cd"),
+                        descendants: DescendantPolicy::Tombstone,
+                    },
+                    TimestampMillis::new(300),
+                )
+                .expect("delete from the third message on");
+            assert_eq!(deleted.value.descendant_count, 1);
+            let window_end: i64 = scalar(
+                &fixture.database,
+                "SELECT window_end FROM memory_synced_cursors WHERE branch_id = ?1",
+                &branch,
+            );
+            assert_eq!(window_end, expected, "cursor stored as {stored}");
+        }
+    }
+
+    #[test]
     fn tombstone_policies_preserve_cascade_and_fork() {
         let mut fixture = direct_fixture();
         let messages = conversation_with_two_exchanges(&mut fixture, "tomb-preserve");
@@ -18233,7 +18289,7 @@ mod tests {
         )
         .expect("relationship state");
         raw.execute(
-            "INSERT INTO companion_session_states (conversation_id,character_id,persona_key,persona_id,initial_hash,confidence,emotional_updated_at,state_updated_at,revision,created_at,updated_at) SELECT conversation_id,source_id,'__default__',NULL,zeroblob(32),0.5,1,1,1,1,1 FROM conversation_participants WHERE conversation_id = ?1 AND source_kind = 'character'",
+            "INSERT INTO companion_session_states (conversation_id,character_id,persona_key,persona_id,initial_hash,created_at,updated_at) SELECT conversation_id,source_id,'__default__',NULL,zeroblob(32),1,1 FROM conversation_participants WHERE conversation_id = ?1 AND source_kind = 'character'",
             [fixture.conversation_id.to_string()],
         )
         .expect("session state");

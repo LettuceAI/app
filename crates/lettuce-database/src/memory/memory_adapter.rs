@@ -170,6 +170,16 @@ pub(crate) fn join_companion_pool_in(
     branch_id: ConversationBranchId,
     character_id: lettuce_types::CharacterId,
 ) -> Result<MemorySpaceId, lettuce_conversations::ConversationRepositoryError> {
+    let space_id = ensure_companion_pool_in(transaction, character_id)?;
+    insert_pool_binding_in(transaction, conversation_id, branch_id, space_id)?;
+    Ok(space_id)
+}
+
+/// The companion's pool, created empty when it has none; group chats read it and write back to it.
+pub(crate) fn ensure_companion_pool_in(
+    transaction: &Transaction<'_>,
+    character_id: lettuce_types::CharacterId,
+) -> Result<MemorySpaceId, lettuce_conversations::ConversationRepositoryError> {
     let existing = transaction
         .query_row(
             "SELECT space_id FROM companion_memory_pools WHERE character_id = ?1",
@@ -178,26 +188,19 @@ pub(crate) fn join_companion_pool_in(
         )
         .optional()
         .map_err(space_storage_error)?;
-    let space_id = match existing {
-        Some(value) => value.parse().map_err(space_storage_error)?,
-        None => {
-            let space_id = MemorySpaceId::new();
-            transaction
-                .execute(
-                    "INSERT INTO memory_spaces (id, revision) VALUES (?1, 1)",
-                    [space_id.to_string()],
-                )
-                .map_err(space_storage_error)?;
-            transaction
-                .execute(
-                    "INSERT INTO companion_memory_pools (character_id, space_id) VALUES (?1, ?2)",
-                    params![character_id.to_string(), space_id.to_string()],
-                )
-                .map_err(space_storage_error)?;
-            space_id
-        }
-    };
-    insert_pool_binding_in(transaction, conversation_id, branch_id, space_id)?;
+    if let Some(value) = existing {
+        return value.parse().map_err(space_storage_error);
+    }
+    let space_id = MemorySpaceId::new();
+    transaction
+        .execute("INSERT INTO memory_spaces (id, revision) VALUES (?1, 1)", [space_id.to_string()])
+        .map_err(space_storage_error)?;
+    transaction
+        .execute(
+            "INSERT INTO companion_memory_pools (character_id, space_id) VALUES (?1, ?2)",
+            params![character_id.to_string(), space_id.to_string()],
+        )
+        .map_err(space_storage_error)?;
     Ok(space_id)
 }
 
@@ -221,7 +224,7 @@ fn insert_pool_binding_in(
     Ok(())
 }
 
-/// Resolves a branch's own space or its conversation's shared pool.
+/// Resolves a branch's own space; a companion pool is never a chat's memory.
 pub(crate) fn branch_space_id_in(
     connection: &rusqlite::Connection,
     conversation_id: ConversationId,
@@ -234,27 +237,6 @@ pub(crate) fn branch_space_id_in(
     )?;
     if !branch_exists {
         return Ok(None);
-    }
-    let pool = connection
-        .query_row(
-            "SELECT pool.character_id, pool.space_id FROM conversation_memory_spaces binding
-               JOIN companion_memory_pools pool ON pool.space_id = binding.space_id
-              WHERE binding.conversation_id = ?1 AND binding.pooled = 1",
-            [conversation_id.to_string()],
-            |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)),
-        )
-        .optional()?;
-    if let Some((character_id, space_id)) = pool {
-        let character_id = character_id
-            .parse()
-            .map_err(|_| rusqlite::Error::InvalidQuery)?;
-        if crate::catalog::character_adapter::companion_memory_shared_in(connection, character_id)?
-        {
-            return space_id
-                .parse()
-                .map(Some)
-                .map_err(|_| rusqlite::Error::InvalidQuery);
-        }
     }
     connection
         .query_row(
@@ -1511,6 +1493,32 @@ impl MemorySummaryRepository for Database {
         )?;
         transaction.commit().map_err(storage)?;
         Ok(summary)
+    }
+
+    fn failed_cycles_since_success(
+        &self,
+        conversation_id: ConversationId,
+        branch_id: ConversationBranchId,
+    ) -> Result<u32, MemoryRepositoryError> {
+        let connection = self.connection().map_err(storage)?;
+        let count: i64 = connection
+            .query_row(
+                "SELECT COUNT(DISTINCT attempt.job_id)
+                   FROM dynamic_memory_run_attempts attempt
+                   JOIN dynamic_memory_runs run ON run.id = attempt.run_id
+                  WHERE run.conversation_id = ?1 AND run.branch_id = ?2
+                    AND attempt.status = 'failed'
+                    AND attempt.finished_at > COALESCE((
+                        SELECT MAX(done.finished_at)
+                          FROM dynamic_memory_run_attempts done
+                          JOIN dynamic_memory_runs done_run ON done_run.id = done.run_id
+                         WHERE done_run.conversation_id = ?1 AND done_run.branch_id = ?2
+                           AND done.status = 'succeeded'), -1)",
+                params![conversation_id.to_string(), branch_id.to_string()],
+                |row| row.get(0),
+            )
+            .map_err(storage)?;
+        u32::try_from(count).map_err(storage)
     }
 
     fn summary_cursor(

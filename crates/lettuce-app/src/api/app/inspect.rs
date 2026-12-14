@@ -4,7 +4,7 @@
 
 use std::collections::HashMap;
 
-use lettuce_companions::{CompanionTurnEffect, CompanionTurnEffectRepository, EmotionVector};
+use lettuce_companions::{CompanionTurnEffectRepository, EmotionVector};
 use lettuce_contracts::{self as dto, ApiError, ApiErrorCode};
 use lettuce_conversations::{
     ContextSectionKind, ConversationOverviewReader, ConversationReader, GenerationOperation,
@@ -406,44 +406,122 @@ fn emotion_change(vector: &EmotionVector) -> dto::EmotionChange {
     }
 }
 
-fn effect_view(effect: &CompanionTurnEffect) -> dto::MessageCompanionEffect {
-    let ids = |ids: &[lettuce_types::MemoryId]| ids.iter().map(ToString::to_string).collect();
-    dto::MessageCompanionEffect {
-        status: match effect.status {
-            lettuce_companions::CompanionTurnEffectStatus::Processing => {
-                dto::CompanionEffectStatus::Processing
+/// Status and memory changes come from the memory system, not from the log row.
+fn effect_view(
+    context: &ApiContext,
+    conversation_id: lettuce_types::ConversationId,
+    message_id: MessageId,
+    sheet: &lettuce_companions::CompanionMessageSheet,
+) -> Result<dto::MessageCompanionEffect, ApiError> {
+    use lettuce_companions::CompanionMemoryChanges;
+    use lettuce_memory::{DynamicMemoryRunRepository, MemoryRepository, MemorySummaryRepository};
+
+    let database = context.backend().database();
+    fn unreadable<E>(_: E) -> ApiError {
+        api_error(ApiErrorCode::Internal, "the companion effect could not be read")
+    }
+    let mut changes = CompanionMemoryChanges::default();
+    let status = if sheet.invalidated {
+        dto::CompanionEffectStatus::Invalidated
+    } else {
+        let aggregate = ConversationReader::get(database, conversation_id)
+            .map_err(IntoApiError::into_api_error)?;
+        let branch_id = aggregate.conversation.active_branch_id;
+        let progress = database
+            .memory_progress_for_message(conversation_id, message_id, branch_id)
+            .map_err(unreadable)?;
+        let space = MemoryRepository::get_for_branch(database, conversation_id, branch_id)
+            .map_err(unreadable)?;
+        let cursor = match &space {
+            Some(space) => MemorySummaryRepository::summary_cursor(
+                database,
+                space.id,
+                conversation_id,
+                branch_id,
+            )
+            .map_err(unreadable)?,
+            None => 0,
+        };
+        if progress.dialogue_index < cursor {
+            if let Some(space) = &space {
+                let before = progress
+                    .succeeded_run_id
+                    .map(|id| database.load_dynamic_memory_run(id))
+                    .transpose()
+                    .map_err(unreadable)?
+                    .map(|run| {
+                        run.starting_memory
+                            .items
+                            .into_iter()
+                            .map(|item| item.id)
+                            .collect::<std::collections::HashSet<_>>()
+                    })
+                    .unwrap_or_default();
+                let from_turn =
+                    |item: &lettuce_memory::MemoryItem| item.source_message_id == Some(message_id);
+                for item in &space.items {
+                    if from_turn(item) {
+                        if before.contains(&item.id) {
+                            changes.updated.push(item.id);
+                        } else {
+                            changes.added.push(item.id);
+                        }
+                    } else if item.superseded_by.is_some_and(|replacement| {
+                        space
+                            .items
+                            .iter()
+                            .any(|other| other.id == replacement && from_turn(other))
+                    }) {
+                        changes.superseded.push(item.id);
+                    }
+                }
             }
-            lettuce_companions::CompanionTurnEffectStatus::Ready => {
+            dto::CompanionEffectStatus::Ready
+        } else if progress.latest_attempt_failed {
+            dto::CompanionEffectStatus::Failed
+        } else {
+            let settings = lettuce_settings::GlobalSettingsStore::load(database)
+                .map_err(unreadable)?
+                .settings;
+            let memory_on = crate::companion::companion_memory_host::dynamic_memory_on(
+                database,
+                &aggregate.conversation,
+                &settings,
+            )
+            .map_err(unreadable)?;
+            if memory_on {
+                dto::CompanionEffectStatus::Processing
+            } else {
                 dto::CompanionEffectStatus::Ready
             }
-            lettuce_companions::CompanionTurnEffectStatus::Failed => {
-                dto::CompanionEffectStatus::Failed
-            }
-            lettuce_companions::CompanionTurnEffectStatus::Invalidated => {
-                dto::CompanionEffectStatus::Invalidated
-            }
-        },
-        summary: effect.summary.clone(),
+        }
+    };
+    let ids = |ids: &[lettuce_types::MemoryId]| ids.iter().map(ToString::to_string).collect();
+    Ok(dto::MessageCompanionEffect {
+        status,
+        summary: (status == dto::CompanionEffectStatus::Ready)
+            .then(|| crate::companion::companion_memory_effect::summarize_turn_effect(sheet, &changes))
+            .flatten(),
         relationship: dto::RelationshipChange {
-            closeness: effect.seed.relationship_delta.closeness,
-            trust: effect.seed.relationship_delta.trust,
-            affection: effect.seed.relationship_delta.affection,
-            tension: effect.seed.relationship_delta.tension,
-            stability: effect.seed.relationship_delta.stability,
+            closeness: sheet.relationship_delta.closeness,
+            trust: sheet.relationship_delta.trust,
+            affection: sheet.relationship_delta.affection,
+            tension: sheet.relationship_delta.tension,
+            stability: sheet.relationship_delta.stability,
         },
-        felt: emotion_change(&effect.seed.emotion_delta.felt),
-        expressed: emotion_change(&effect.seed.emotion_delta.expressed),
-        blocked: emotion_change(&effect.seed.emotion_delta.blocked),
-        signals_added: effect.seed.signal_changes.added.clone(),
-        signals_removed: effect.seed.signal_changes.removed.clone(),
-        memories_added: ids(&effect.memory_changes.added),
-        memories_updated: ids(&effect.memory_changes.updated),
-        memories_superseded: ids(&effect.memory_changes.superseded),
-    }
+        felt: emotion_change(&sheet.emotion_delta.felt),
+        expressed: emotion_change(&sheet.emotion_delta.expressed),
+        blocked: emotion_change(&sheet.emotion_delta.blocked),
+        signals_added: sheet.signal_changes.added.clone(),
+        signals_removed: sheet.signal_changes.removed.clone(),
+        memories_added: ids(&changes.added),
+        memories_updated: ids(&changes.updated),
+        memories_superseded: ids(&changes.superseded),
+    })
 }
 
-/// What a companion chat's reply changed: none for a message without an
-/// effect. An effect that is still processing settles later, and
+/// What a message of a direct companion chat changed: none for a message without a
+/// log row. An effect that is still processing settles later, and
 /// `ApiEvent::MessageEffectSettled` says when to read it again.
 pub async fn message_companion_effect(
     context: &ApiContext,
@@ -453,7 +531,7 @@ pub async fn message_companion_effect(
     context
         .blocking(move |context| {
             let conversation_id = conversation_of(context, message_id)?;
-            let effect = CompanionTurnEffectRepository::get_for_message(
+            let sheet = CompanionTurnEffectRepository::sheet_for_message(
                 context.backend().database(),
                 conversation_id,
                 message_id,
@@ -464,7 +542,10 @@ pub async fn message_companion_effect(
                     "the companion effect could not be read",
                 )
             })?;
-            Ok(effect.as_ref().map(effect_view))
+            sheet
+                .as_ref()
+                .map(|sheet| effect_view(context, conversation_id, message_id, sheet))
+                .transpose()
         })
         .await
 }

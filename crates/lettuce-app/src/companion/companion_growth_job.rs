@@ -322,12 +322,14 @@ impl<
                 Err(error) => return Err(CompanionGrowthJobAdmissionError::Run(error)),
             }
         }
+        // A 1:1 chat grows its own Soul; a group still follows the companion's sharing setting.
+        let group = matches!(conversation.kind, lettuce_conversations::ConversationKind::Group(_));
         let owner = SoulOwner::for_conversation(
             character_id,
             conversation.id,
-            config.share_soul_growth_across_chats,
+            group && config.share_soul_growth_across_chats,
         );
-        let soul = self.soul_or_default(owner, config, created_at)?;
+        let soul = self.soul_or_default(owner, group, config, created_at)?;
         let run = self
             .sources
             .admit_companion_growth_run(CompanionGrowthRun {
@@ -363,12 +365,11 @@ impl<
         })
     }
 
-    /// The Soul the conversation grows, created from the companion settings
-    /// when it has none yet; a conversation's own Soul starts from the shared
-    /// one when that exists.
+    /// The Soul the conversation grows, created from the companion settings when it has none yet; a group's own Soul starts from the shared one.
     fn soul_or_default(
         &self,
         owner: SoulOwner,
+        group: bool,
         config: &lettuce_companions::CompanionSoulConfig,
         now: lettuce_types::TimestampMillis,
     ) -> Result<lettuce_companions::SoulState, CompanionGrowthJobAdmissionError> {
@@ -378,11 +379,11 @@ impl<
             return Ok(soul);
         }
         let shared = match owner {
-            SoulOwner::Character(_) => None,
-            SoulOwner::Conversation { character_id, .. } => {
+            SoulOwner::Conversation { character_id, .. } if group => {
                 SoulRepository::get(self.sources, SoulOwner::Character(character_id))
                     .map_err(CompanionGrowthJobAdmissionError::Soul)?
             }
+            _ => None,
         };
         let initial = match shared {
             Some(shared) => lettuce_companions::SoulState {

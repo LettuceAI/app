@@ -538,7 +538,11 @@ mod tests {
 
     #[test]
     fn current_schema_fingerprint_is_stable_and_complete() {
-        assert_eq!(crate::CONVERSATION_MESSAGE_SYNC_VERSION, 5);
+        assert_eq!(
+            crate::CONVERSATION_MESSAGE_SYNC_VERSION,
+            6,
+            "a message carries its companion log rows"
+        );
         assert_eq!(crate::PROMPT_SYNC_VERSION, 3);
         assert_eq!(
             crate::JOB_USAGE_SYNC_VERSION,
@@ -573,7 +577,7 @@ mod tests {
         );
         assert_eq!(
             current_sync_schema_fingerprint().as_str(),
-            "253a5714eb6e2167c3e0e2771bd987f1133304bd9a071000dca7ae157c077d70"
+            "be883250df6a0b0d9ff8dfde8f27971bc3c56967617515ebb9118157166d0b38"
         );
     }
 

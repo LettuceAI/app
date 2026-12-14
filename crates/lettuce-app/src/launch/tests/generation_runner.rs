@@ -4820,7 +4820,6 @@ async fn run_plain_dynamic_cycle_with_racing_edits(edits: usize, cancel: bool) {
     assert_eq!(expected_sources.len(), 2);
     assert_eq!(expected_sources[0].1, MessageRole::User);
     assert_eq!(expected_sources[1].1, MessageRole::Assistant);
-    assert!(work.admission.batch.effects().is_empty());
     assert_eq!(
         dispatch
             .pending_approval_count(scenario.conversation_id)
@@ -5015,7 +5014,6 @@ async fn run_plain_dynamic_cycle_with_racing_edits(edits: usize, cancel: bool) {
         2,
         "without recursive loops a cycle makes one summary and one memory request"
     );
-    assert!(result.effects.is_empty());
     let space_id = scenario.space_id.expect("dynamic memory space");
     let summary = MemorySummaryRepository::get_summary(database, space_id)
         .expect("summary")
@@ -6789,27 +6787,43 @@ fn companion_conversation_with_processing_effect(
         SnapshotSelection::Inherited(model) | SnapshotSelection::Explicit(model) => model.clone(),
         SnapshotSelection::Disabled => panic!("expected resolved model"),
     };
-    database
-        .finalize_generation(
-            turn_id,
-            attempt_id,
-            conversation.revision,
-            turn.revision,
-            &operation(&format!("{prefix}-finalize")),
-            FinalizationDraft {
-                parts: vec![MessagePart::Text {
-                    text: "I missed you too.".into(),
-                }],
-                ordinal: 0,
-                model,
-                replay: None,
-                outcome: GenerationCheckpointEvent::Completed,
-                scene_follow_up: None,
-            },
-            UsageEventId::new(),
-            TimestampMillis::new(NOW.get() + 10),
-        )
-        .expect("finalize assistant");
+    // Finalize through the production companion path so the assistant message's
+    // companion log row (the log-backed processing effect) is written.
+    let emotion = ScenarioEmotionEngine::new(Ok(None));
+    let prepared = crate::companion::companion_turn::prepare_companion_reply(
+        database,
+        Some(&emotion),
+        &conversation,
+        conversation.id,
+        None,
+        "I missed you too.",
+        &CancellationToken::new(),
+        TimestampMillis::new(NOW.get() + 10),
+    )
+    .expect("prepare companion reply")
+    .expect("dynamic companion reply");
+    lettuce_companions::CompanionConversationFinalizer::finalize_companion_generation(
+        database,
+        turn_id,
+        attempt_id,
+        conversation.revision,
+        turn.revision,
+        &operation(&format!("{prefix}-finalize")),
+        FinalizationDraft {
+            parts: vec![MessagePart::Text {
+                text: "I missed you too.".into(),
+            }],
+            ordinal: 0,
+            model,
+            replay: None,
+            outcome: GenerationCheckpointEvent::Completed,
+            scene_follow_up: None,
+        },
+        UsageEventId::new(),
+        prepared,
+        TimestampMillis::new(NOW.get() + 10),
+    )
+    .expect("finalize assistant");
     conversation.id
 }
 
@@ -6830,12 +6844,6 @@ async fn post_turn_memory_host_admits_only_this_companion_conversation_effects()
     .expect("save dynamic memory settings");
     let first = companion_conversation_with_processing_effect(&backend, "companion-host-a");
     let second = companion_conversation_with_processing_effect(&backend, "companion-host-b");
-    assert_eq!(
-        CompanionTurnEffectRepository::list_processing(database, 512)
-            .expect("processing effects")
-            .len(),
-        2
-    );
     let engine = ScenarioEmbeddingEngine;
     let memory = scripted(Vec::new());
     let host = backend.companion_memory_host(&engine, &memory);
@@ -6851,9 +6859,10 @@ async fn post_turn_memory_host_admits_only_this_companion_conversation_effects()
         .expect("companion after_turn");
     assert_eq!(work.len(), 1);
     assert_eq!(work[0].admission.batch.conversation_id, first);
-    let effects = work[0].admission.batch.effects();
-    assert_eq!(effects.len(), 1);
-    assert_eq!(effects[0].conversation_id, first);
+    assert_eq!(
+        work[0].admission.batch.source_messages().map(|messages| messages.len()),
+        Some(2)
+    );
     let inputs = host
         .resolve_runtime_inputs(&work[0].admission)
         .expect("runtime inputs for a companion conversation");
@@ -6896,37 +6905,6 @@ async fn post_turn_memory_host_admits_only_this_companion_conversation_effects()
             .expect("time-aware runtime inputs")
             .time_awareness_enabled
     );
-    assert!(
-        CompanionTurnEffectRepository::list_processing(database, 512)
-            .expect("processing effects")
-            .iter()
-            .any(|effect| effect.conversation_id == second),
-        "the other companion conversation's effect stays untouched"
-    );
-
-    let settled = CompanionTurnEffectRepository::list_processing(database, 512)
-        .expect("processing effects")
-        .into_iter()
-        .find(|effect| effect.conversation_id == second)
-        .expect("second effect");
-    CompanionTurnEffectRepository::settle(
-        database,
-        settled.id,
-        lettuce_companions::CompanionTurnEffectOutcome::Ready {
-            summary: None,
-            memory_changes: lettuce_companions::CompanionMemoryChanges::default(),
-            source_window: lettuce_companions::CompanionEffectSourceWindow {
-                message_ids: settled
-                    .user_message_id
-                    .into_iter()
-                    .chain([settled.assistant_message_id])
-                    .collect(),
-                enqueued_at: TimestampMillis::new(1_032),
-            },
-        },
-        TimestampMillis::new(1_032),
-    )
-    .expect("settle the second effect");
     let forced = host
         .trigger(
             second,
@@ -6945,7 +6923,6 @@ async fn post_turn_memory_host_admits_only_this_companion_conversation_effects()
         forced.admission.batch.window_selection,
         crate::CompanionMemoryWindowSelection::Recent
     );
-    assert!(forced.admission.batch.effects().is_empty());
     assert_eq!(
         forced
             .admission
@@ -9117,10 +9094,9 @@ async fn a_deleted_chat_goes_with_its_media_here_and_on_the_sync_peer() {
     std::fs::remove_dir_all(root).expect("cleanup");
 }
 
-/// Deleting a chat drops only its own memories; deleting a character drops
-/// the companion's shared memory and its soul, notes and episodes.
+/// Deleting a 1:1 chat drops its own memory and Soul; the group pool and character Soul go with the companion.
 #[tokio::test]
-async fn a_companion_pool_outlives_its_chats_and_goes_with_the_companion() {
+async fn a_companion_chat_takes_its_own_memory_and_soul_and_the_pool_goes_with_the_companion() {
     let root = hard_delete_root("hard-delete-companion");
     let path = hard_delete_path(&root, "app.sqlite3");
     let backend = AppBackend::open(&path, TimestampMillis::new(1)).expect("backend");
@@ -9144,8 +9120,8 @@ async fn a_companion_pool_outlives_its_chats_and_goes_with_the_companion() {
             defaults.companion_soul = Some(lettuce_companions::CompanionSoulConfig::default());
         },
     );
-    let pool = scenario.space_id.expect("companion pool");
-    seed_retrieved_and_hot_memories(database, pool);
+    let own = scenario.space_id.expect("chat memory");
+    seed_retrieved_and_hot_memories(database, own);
     let work = admit_and_claim(database, &scenario, 1_015);
     backend
         .prepared_conversation_generation_runner(
@@ -9161,6 +9137,20 @@ async fn a_companion_pool_outlives_its_chats_and_goes_with_the_companion() {
         .await
         .expect("companion turn");
     let character = direct_character(database, scenario.conversation_id);
+    let pool = database
+        .companion_pool_space(character)
+        .expect("pool space")
+        .expect("the launch creates the pool");
+    assert_ne!(own, pool);
+    let chat_soul = lettuce_companions::SoulOwner::Conversation {
+        character_id: character,
+        conversation_id: scenario.conversation_id,
+    };
+    assert!(
+        lettuce_companions::SoulRepository::get(database, chat_soul)
+            .expect("chat soul")
+            .is_some()
+    );
 
     crate::delete_conversation(
         database,
@@ -9170,13 +9160,17 @@ async fn a_companion_pool_outlives_its_chats_and_goes_with_the_companion() {
     )
     .expect("delete chat");
     assert!(ConversationReader::get(database, scenario.conversation_id).is_err());
+    assert_eq!(MemoryRepository::get(database, own).expect("own"), None);
     assert_eq!(
+        lettuce_companions::SoulRepository::get(database, chat_soul).expect("chat soul"),
+        None
+    );
+    assert!(
         MemoryRepository::get(database, pool)
             .expect("pool")
             .expect("pool kept")
             .items
-            .len(),
-        2
+            .is_empty()
     );
     assert!(
         lettuce_companions::SoulRepository::get(

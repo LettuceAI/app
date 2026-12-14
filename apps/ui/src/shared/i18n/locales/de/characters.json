@@ -93,6 +93,7 @@
     "modelHint": "Welches Modell als dieser Charakter antwortet",
     "memoryDynamicBody": "Merkt sich von selbst, was wichtig ist",
     "memoryManualBody": "Nur, was du festhältst",
+    "memoryCompanion": "Companions nutzen immer den dynamischen Speicher",
     "memoryDynamicOff": "Aktiviere den dynamischen Speicher in den Einstellungen, um ihn zu nutzen",
     "recommended": "Empfohlen",
     "prompts": "Prompts",
@@ -300,12 +301,7 @@
     },
     "styleNotes": "Stilnotizen",
     "styleNotesHint": "Wie sich ihre Antworten lesen sollen. Wird dem Companion-Prompt hinzugefügt.",
-    "styleNotesPlaceholder": "Kurze Antworten, keine Emojis, beschreibt nie die eigenen Gefühle",
-    "acrossChats": "Über Chats hinweg",
-    "shareMemory": "Speicher teilen",
-    "shareMemoryBody": "Jeder Chat mit ihnen verwendet einen gemeinsamen Speicher",
-    "shareGrowth": "Entwicklung teilen",
-    "shareGrowthBody": "Was sie über sich selbst lernen, gilt über Chats hinweg"
+    "styleNotesPlaceholder": "Kurze Antworten, keine Emojis, beschreibt nie die eigenen Gefühle"
   },
   "generateSoul": {
     "title": "Aus Charakter generieren",

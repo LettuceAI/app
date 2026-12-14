@@ -1,17 +1,16 @@
 use std::str::FromStr;
 
 use lettuce_characters::{CharacterDetails, RepositoryError};
-use lettuce_companions::{CompanionScheduledNoteError, RelationshipState, SoulOwner};
+use lettuce_companions::CompanionScheduledNoteError;
 use lettuce_context::LorebookRepositoryError;
 use lettuce_transfer::{
-    CharacterExportRecord, CharacterFileCompanionMemory, CharacterFileImport,
-    CharacterFileReferences, CharacterFileRelationship, CharacterFileRepository,
+    CharacterExportRecord, CharacterFileImport, CharacterFileReferences, CharacterFileRepository,
     CharacterFileRepositoryError,
 };
 use lettuce_types::{
-    CharacterId, LorebookId, ModelProfileId, PersonaId, TimestampMillis, VoiceProfileId,
+    CharacterId, LorebookId, ModelProfileId, PersonaId, VoiceProfileId,
 };
-use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
+use rusqlite::{Connection, TransactionBehavior, params};
 
 use crate::Database;
 
@@ -192,9 +191,6 @@ fn import_character_file_in(
             },
         )?;
     }
-    if let Some(memory) = &import.companion_memory {
-        insert_companion_memory(tx, import.character.character.id, memory)?;
-    }
     let details =
         crate::catalog::character_adapter::load_details(tx, import.character.character.id)
             .map_err(|error| {
@@ -207,86 +203,6 @@ fn import_character_file_in(
                 reason: "import character file in: a required value is missing",
             })?;
     Ok(details)
-}
-
-fn insert_companion_memory(
-    tx: &rusqlite::Transaction<'_>,
-    character_id: CharacterId,
-    memory: &CharacterFileCompanionMemory,
-) -> Result<(), CharacterFileRepositoryError> {
-    let storage = |error| {
-        tracing::warn!(%error, "insert companion memory failed");
-        CharacterFileRepositoryError::Storage {
-            reason: "insert companion memory: a storage step failed",
-        }
-    };
-    if let Some(pool) = &memory.pool {
-        pool.validate().map_err(|error| {
-            tracing::warn!(%error, "insert companion memory failed");
-            CharacterFileRepositoryError::InvalidInput {
-                reason: "insert companion memory: a value could not be read or converted",
-            }
-        })?;
-        tx.execute(
-            "INSERT INTO memory_spaces (id, revision) VALUES (?1, 1)",
-            [pool.id.to_string()],
-        )
-        .map_err(storage)?;
-        tx.execute(
-            "INSERT INTO companion_memory_pools (character_id, space_id) VALUES (?1, ?2)",
-            params![character_id.to_string(), pool.id.to_string()],
-        )
-        .map_err(storage)?;
-        crate::memory::memory_adapter::insert_items(tx, pool.id, &pool.items).map_err(|error| {
-            tracing::warn!(%error, "insert companion memory failed");
-            CharacterFileRepositoryError::InvalidInput {
-                reason: "insert companion memory: a value could not be read or converted",
-            }
-        })?;
-    }
-    if let Some(facts) = &memory.soul_facts {
-        crate::companion::soul_adapter::replace_facts_in(
-            tx,
-            SoulOwner::Character(character_id),
-            facts,
-            memory.updated_at,
-        )
-        .map_err(|error| {
-            tracing::warn!(?error, "insert companion memory failed");
-            CharacterFileRepositoryError::InvalidInput {
-                reason: "insert companion memory: a value could not be read or converted",
-            }
-        })?;
-    }
-    for relationship in &memory.relationships {
-        let state = &relationship.state;
-        tx.execute(
-            "INSERT INTO companion_relationship_states (character_id, persona_key, persona_id, closeness, trust, affection, tension, stability, interaction_count, last_interaction_at, revision, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, 1, ?11, ?12)",
-            params![
-                character_id.to_string(),
-                relationship
-                    .persona_id
-                    .map_or_else(|| "__default__".to_owned(), |id| id.to_string()),
-                relationship.persona_id.map(|id| id.to_string()),
-                state.closeness,
-                state.trust,
-                state.affection,
-                state.tension,
-                state.stability,
-                i64::from(state.interaction_count),
-                state.last_interaction_at.get(),
-                memory.created_at.get(),
-                memory.updated_at.get(),
-            ],
-        )
-        .map_err(|error| match error.sqlite_error_code() {
-            Some(rusqlite::ErrorCode::ConstraintViolation) => {
-                CharacterFileRepositoryError::InvalidInput { reason: "insert companion memory: a value failed validation" }
-            }
-            _ => CharacterFileRepositoryError::Storage { reason: "insert companion memory: a stored value is not recognised" },
-        })?;
-    }
-    Ok(())
 }
 
 fn load_export_record(
@@ -323,90 +239,14 @@ fn load_export_record(
                 .map_err(|_| rusqlite::Error::InvalidQuery)
         })?
         .collect::<Result<Vec<_>, _>>()?;
-    let companion_memory = load_companion_memory(connection, id)?;
+    // What a companion learned belongs to its chats and stays with them.
+    let companion_memory = None;
     Ok(Some(CharacterExportRecord {
         details,
         lorebooks,
         scheduled_notes,
         companion_memory,
     }))
-}
-
-fn load_companion_memory(
-    tx: &rusqlite::Transaction<'_>,
-    id: CharacterId,
-) -> rusqlite::Result<Option<CharacterFileCompanionMemory>> {
-    let pool_id = tx
-        .query_row(
-            "SELECT space_id FROM companion_memory_pools WHERE character_id = ?1",
-            [id.to_string()],
-            |row| row.get::<_, String>(0),
-        )
-        .optional()?;
-    let pool = match pool_id {
-        Some(pool_id) => {
-            let pool_id = pool_id.parse().map_err(|_| rusqlite::Error::InvalidQuery)?;
-            crate::memory::memory_adapter::get_in(tx, pool_id).map_err(invalid)?
-        }
-        None => None,
-    };
-    let soul_facts = crate::companion::soul_adapter::get_in(tx, SoulOwner::Character(id))
-        .map_err(invalid)?
-        .map(|state| state.facts);
-    let mut relationships = Vec::new();
-    let mut created_at = None::<i64>;
-    let mut updated_at = None::<i64>;
-    let mut statement = tx.prepare(
-        "SELECT persona_id, closeness, trust, affection, tension, stability, interaction_count,
-                last_interaction_at, created_at, updated_at
-           FROM companion_relationship_states WHERE character_id = ?1 ORDER BY persona_key",
-    )?;
-    let rows = statement.query_map([id.to_string()], |row| {
-        Ok((
-            row.get::<_, Option<String>>(0)?,
-            RelationshipState {
-                closeness: row.get(1)?,
-                trust: row.get(2)?,
-                affection: row.get(3)?,
-                tension: row.get(4)?,
-                stability: row.get(5)?,
-                interaction_count: row.get(6)?,
-                last_interaction_at: TimestampMillis::new(row.get(7)?),
-            },
-            row.get::<_, i64>(8)?,
-            row.get::<_, i64>(9)?,
-        ))
-    })?;
-    for row in rows {
-        let (persona_id, state, created, updated) = row?;
-        let persona_id = persona_id
-            .map(|id| PersonaId::from_str(&id))
-            .transpose()
-            .map_err(|_| rusqlite::Error::InvalidQuery)?;
-        created_at = Some(created_at.map_or(created, |value| value.min(created)));
-        updated_at = Some(updated_at.map_or(updated, |value| value.max(updated)));
-        relationships.push(CharacterFileRelationship { persona_id, state });
-    }
-    if pool.is_none() && soul_facts.is_none() && relationships.is_empty() {
-        return Ok(None);
-    }
-    let created_at = created_at.unwrap_or_else(|| {
-        pool.as_ref()
-            .and_then(|pool| pool.items.iter().map(|item| item.created_at.get()).min())
-            .unwrap_or(0)
-    });
-    let updated_at = updated_at.unwrap_or(created_at).max(created_at);
-    Ok(Some(CharacterFileCompanionMemory {
-        pool,
-        soul_facts,
-        relationships,
-        created_at: TimestampMillis::new(created_at),
-        updated_at: TimestampMillis::new(updated_at),
-    }))
-}
-
-fn invalid<E>(_: E) -> rusqlite::Error {
-    rusqlite::Error::InvalidQuery
 }
 
 fn load_references(connection: &Connection) -> rusqlite::Result<CharacterFileReferences> {
@@ -471,7 +311,7 @@ mod tests {
     use crate::Database;
 
     #[test]
-    fn a_companion_file_writes_its_pool_soul_and_relationships_with_the_character() {
+    fn a_companion_file_brings_no_learned_state_with_the_character() {
         let database = Database::open_in_memory().expect("database");
         let package: CharacterPackage = serde_json::from_value(json!({
             "version": 1,
@@ -527,37 +367,16 @@ mod tests {
         let details = database.import_character_file(&import).expect("import");
         let id = details.character.id.to_string();
         let connection = database.connection().expect("connection");
-        let texts = connection
-            .prepare(
-                "SELECT item.text FROM memory_items item
-                 JOIN companion_memory_pools pool ON pool.space_id = item.space_id
-                 WHERE pool.character_id = ?1 ORDER BY item.ordinal",
-            )
-            .expect("pool query")
-            .query_map([&id], |row| row.get::<_, String>(0))
-            .expect("pool rows")
-            .collect::<Result<Vec<_>, _>>()
-            .expect("pool items");
-        assert_eq!(texts, ["Ada loves tea", "Ada fears storms"]);
-        let relationship: (String, f64, i64) = connection
+        let learned: (i64, i64) = connection
             .query_row(
-                "SELECT persona_key, closeness, updated_at FROM companion_relationship_states WHERE character_id = ?1",
+                "SELECT (SELECT count(*) FROM memory_items item
+                           JOIN companion_memory_pools pool ON pool.space_id = item.space_id
+                          WHERE pool.character_id = ?1),
+                        (SELECT count(*) FROM companion_relationship_states WHERE character_id = ?1)",
                 [&id],
-                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+                |row| Ok((row.get(0)?, row.get(1)?)),
             )
-            .expect("relationship");
-        assert_eq!(relationship, ("__default__".to_owned(), 0.6, 30));
-        let facts: i64 = connection
-            .query_row(
-                "SELECT count(*) FROM companion_soul_facts WHERE character_id = ?1 AND scope = ''",
-                [&id],
-                |row| row.get(0),
-            )
-            .expect("soul facts");
-        assert_eq!(facts, 1);
-        drop(connection);
-        let graph = crate::backup::restore_writer::tests::assert_backup_round_trip(&database);
-        assert_eq!(graph.memory.unbound_pools.len(), 1);
-        assert_eq!(graph.memory.unbound_pools[0].items.len(), 2);
+            .expect("learned state");
+        assert_eq!(learned, (0, 0));
     }
 }

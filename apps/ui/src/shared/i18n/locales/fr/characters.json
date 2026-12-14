@@ -94,6 +94,7 @@
     "promptMissing": "Un prompt qui n'existe plus",
     "modelHint": "Quel modèle répond en tant que ce personnage",
     "memoryDynamicBody": "Retient ce qui compte de lui-même",
+    "memoryCompanion": "Les compagnons utilisent toujours la mémoire dynamique",
     "memoryManualBody": "Uniquement ce que vous épinglez",
     "memoryDynamicOff": "Activez la mémoire dynamique dans les paramètres pour l'utiliser",
     "recommended": "Recommandé",
@@ -305,12 +306,7 @@
     },
     "styleNotes": "Notes de style",
     "styleNotesHint": "Comment ses réponses doivent se lire. Ajouté au prompt du compagnon.",
-    "styleNotesPlaceholder": "Réponses courtes, pas d'emoji, ne raconte jamais ses propres sentiments",
-    "acrossChats": "Entre les discussions",
-    "shareMemory": "Partager la mémoire",
-    "shareMemoryBody": "Chaque discussion avec lui utilise une seule mémoire",
-    "shareGrowth": "Partager son évolution",
-    "shareGrowthBody": "Ce qu'il apprend sur lui-même se transmet entre les discussions"
+    "styleNotesPlaceholder": "Réponses courtes, pas d'emoji, ne raconte jamais ses propres sentiments"
   },
   "generateSoul": {
     "title": "Générer à partir du personnage",

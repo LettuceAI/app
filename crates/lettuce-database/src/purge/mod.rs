@@ -151,6 +151,27 @@ impl<'c, 'conn> Purge<'c, 'conn> {
         Ok(deleted)
     }
 
+    /// Like [`Self::delete`], but a no-op for a table that migration 0059 has dropped.
+    fn delete_if_exists(
+        &mut self,
+        table: &str,
+        filter: &str,
+        values: &[Value],
+    ) -> Result<usize, PurgeError> {
+        let exists: bool = self
+            .connection
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?1)",
+                [table],
+                |row| row.get(0),
+            )
+            .map_err(storage)?;
+        if !exists {
+            return Ok(0);
+        }
+        self.delete(table, filter, values)
+    }
+
     fn scan(&mut self, table: &str, filter: &str, values: &[Value]) -> Result<(), PurgeError> {
         let columns = text_columns(self.connection, table)?;
         let artifact_columns: Vec<(String, String)> = self
@@ -255,23 +276,25 @@ impl<'c, 'conn> Purge<'c, 'conn> {
             self.authorize(space)?;
         }
         let one = std::slice::from_ref(&text);
+        self.delete("companion_message_effects", "conversation_id = ?1", one)?;
+        // The pre-consolidation effect tables are retired after the startup
+        // backfill; clear them only while a deferred drop still leaves them.
         let effects =
             "effect_id IN (SELECT id FROM companion_turn_effects WHERE conversation_id = ?1)";
-        self.delete("companion_turn_effect_memory_changes", effects, one)?;
-        self.delete("companion_turn_effect_source_messages", effects, one)?;
+        self.delete_if_exists("companion_turn_effect_memory_changes", effects, one)?;
+        self.delete_if_exists("companion_turn_effect_source_messages", effects, one)?;
         for table in [
             "companion_turn_effect_invalidations",
             "companion_turn_effects",
             "companion_turn_effect_emotion_deltas",
             "companion_turn_effect_signal_changes",
             "companion_turn_effect_drafts",
-            "companion_state_apply_receipts",
             "companion_emotion_vectors",
             "companion_state_signals",
-            "companion_session_states",
         ] {
-            self.delete(table, "conversation_id = ?1", one)?;
+            self.delete_if_exists(table, "conversation_id = ?1", one)?;
         }
+        self.delete("companion_session_states", "conversation_id = ?1", one)?;
         self.connection
             .execute(
                 "UPDATE companion_continuity_episodes
@@ -283,6 +306,21 @@ impl<'c, 'conn> Purge<'c, 'conn> {
             )
             .map_err(storage)?;
         self.delete("companion_continuity_episodes", "conversation_id = ?1", one)?;
+        // A chat's own Soul goes with the chat; its receipts are released through their character.
+        for owner in
+            self.strings("SELECT character_id FROM companion_soul_states WHERE scope = ?1", one)?
+        {
+            self.authorize(&owner)?;
+        }
+        for table in [
+            "companion_soul_apply_receipts",
+            "companion_soul_fact_supersedes",
+            "companion_soul_fact_sources",
+            "companion_soul_facts",
+            "companion_soul_states",
+        ] {
+            self.delete(table, "scope = ?1", one)?;
+        }
         self.delete("group_companion_effects", "conversation_id = ?1", one)?;
         self.delete("group_companion_checkpoints", "conversation_id = ?1", one)?;
         self.delete(
@@ -408,7 +446,7 @@ impl<'c, 'conn> Purge<'c, 'conn> {
                 break;
             }
         }
-        self.delete(
+        self.delete_if_exists(
             "companion_turn_effect_invalidations",
             &format!(
                 "(conversation_id = ?1 OR operation_id IN (
@@ -587,9 +625,8 @@ impl<'c, 'conn> Purge<'c, 'conn> {
             one,
         )?;
         let sessions = "conversation_id IN (SELECT conversation_id FROM companion_session_states WHERE character_id = ?1)";
-        self.delete("companion_state_apply_receipts", "character_id = ?1", one)?;
-        self.delete("companion_emotion_vectors", sessions, one)?;
-        self.delete("companion_state_signals", sessions, one)?;
+        self.delete_if_exists("companion_emotion_vectors", sessions, one)?;
+        self.delete_if_exists("companion_state_signals", sessions, one)?;
         for table in [
             "companion_session_states",
             "companion_continuity_episodes",

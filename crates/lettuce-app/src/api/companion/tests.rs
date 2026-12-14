@@ -62,6 +62,60 @@ async fn launch_companion(harness: &Harness, character: CharacterId, key: &str) 
 }
 
 #[tokio::test]
+async fn a_companion_chat_starts_no_turn_while_dynamic_memory_is_switched_off() {
+    use lettuce_settings::GlobalSettingsStore;
+
+    let harness = harness(Reply::Text("reply"));
+    let character = companion(&harness, "Gated", true);
+    let chat = launch_companion(&harness, character, "gated-launch").await;
+    let database = harness.context.backend().database();
+    assert!(!database.load().expect("settings").settings.dynamic_memory.enabled);
+
+    let refused = crate::api::tests::send(
+        &harness,
+        &chat,
+        "gated-send",
+        "Hello",
+        Arc::new(crate::api::tests::RecordingStream::default()),
+    )
+    .await
+    .expect_err("dynamic memory is off");
+    assert_eq!(refused.code, ApiErrorCode::Unsupported);
+    assert_eq!(
+        refused.details,
+        Some(dto::ApiErrorDetails::MemoryGate { gate: dto::MemoryGateReason::Disabled })
+    );
+    let plain = crate::api::tests::launch(&harness, "plain-launch").await;
+    crate::api::tests::send(
+        &harness,
+        &plain,
+        "plain-send",
+        "Hello",
+        Arc::new(crate::api::tests::RecordingStream::default()),
+    )
+    .await
+    .expect("a plain chat is not gated");
+
+    let stored = database.load().expect("settings");
+    let mut settings = stored.settings;
+    settings.dynamic_memory.enabled = true;
+    database
+        .save(settings, stored.default_model_profile_id, stored.revision)
+        .expect("switch on");
+    // Past the memory gate the next check is the emotion model, which this harness does not install.
+    let next = crate::api::tests::send(
+        &harness,
+        &chat,
+        "gated-send-again",
+        "Hello",
+        Arc::new(crate::api::tests::RecordingStream::default()),
+    )
+    .await
+    .expect_err("no emotion model");
+    assert_eq!(next.code, ApiErrorCode::ModelRequired);
+}
+
+#[tokio::test]
 async fn companion_state_reads_the_chat_state_and_nothing_for_plain_chats() {
     let harness = harness(Reply::Text("reply"));
     let character = companion(&harness, "Stateful", false);
@@ -412,23 +466,12 @@ async fn the_soul_of_a_group_member_is_read_through_the_group_chat_and_a_strange
 }
 
 #[tokio::test]
-async fn soul_commands_act_on_the_conversation_soul_or_the_shared_character_soul() {
+async fn soul_commands_in_a_direct_chat_act_on_its_own_soul_whatever_the_sharing_setting() {
     for shared in [false, true] {
         let harness = harness(Reply::Text("reply"));
         let character = companion(&harness, "Soulful", shared);
         let source = launch_companion(&harness, character, "soul-source").await;
-        let copy = conversation_duplicate(
-            &harness.context,
-            dto::ConversationDuplicateRequest {
-                conversation_id: source.clone(),
-                title: None,
-                with_messages: false,
-                client_operation_id: "soul-copy".into(),
-            },
-        )
-        .await
-        .expect("duplicate")
-        .conversation_id;
+        let copy = launch_companion(&harness, character, "soul-copy").await;
         let view = |conversation: Option<&str>| {
             let context = harness.context.clone();
             let conversation = conversation.map(str::to_owned);
@@ -445,14 +488,7 @@ async fn soul_commands_act_on_the_conversation_soul_or_the_shared_character_soul
             }
         };
         let in_copy = view(Some(&copy)).await;
-        assert_eq!(
-            in_copy.growth.owner,
-            if shared {
-                dto::SoulOwnerKind::Character
-            } else {
-                dto::SoulOwnerKind::Conversation
-            }
-        );
+        assert_eq!(in_copy.growth.owner, dto::SoulOwnerKind::Conversation);
         assert_eq!(in_copy.config.soul.essence, "");
         assert_eq!(in_copy.config.authored_facts[0].id, "authored-fact");
         assert_eq!(in_copy.growth.facts.len(), 1);
@@ -478,11 +514,8 @@ async fn soul_commands_act_on_the_conversation_soul_or_the_shared_character_soul
         );
         assert!(view(Some(&copy)).await.growth.facts[0].locked);
         let in_source = view(Some(&source)).await;
-        assert_eq!(in_source.growth.facts[0].locked, shared);
-        assert_eq!(
-            view(None).await.growth.facts.iter().any(|f| f.locked),
-            shared
-        );
+        assert!(!in_source.growth.facts[0].locked);
+        assert!(!view(None).await.growth.facts.iter().any(|f| f.locked));
         assert!(
             !companion_soul_growth_remove(
                 &harness.context,
@@ -510,10 +543,7 @@ async fn soul_commands_act_on_the_conversation_soul_or_the_shared_character_soul
             .expect("remove locked entry too")
         );
         assert!(view(Some(&copy)).await.growth.facts.is_empty());
-        assert_eq!(
-            view(Some(&source)).await.growth.facts.len(),
-            usize::from(!shared)
-        );
+        assert_eq!(view(Some(&source)).await.growth.facts.len(), 1);
         let clear = dto::CompanionSoulGrowthClearRequest {
             character_id: character.to_string(),
             conversation_id: Some(source.clone()),
@@ -522,7 +552,7 @@ async fn soul_commands_act_on_the_conversation_soul_or_the_shared_character_soul
         let cleared = companion_soul_growth_clear(&harness.context, clear.clone())
             .await
             .expect("clear");
-        assert_eq!(cleared, u32::from(!shared));
+        assert_eq!(cleared, 1);
         assert_eq!(
             companion_soul_growth_clear(&harness.context, clear)
                 .await
@@ -728,7 +758,7 @@ async fn the_soul_writer_names_a_missing_model_and_a_blank_name() {
 }
 
 #[tokio::test]
-async fn delete_after_in_one_pooled_chat_keeps_the_other_chats_later_edit() {
+async fn delete_after_in_one_chat_leaves_another_chat_of_the_same_companion_untouched() {
     let harness = crate::api::tests::harness_in(
         Reply::Text("reply"),
         Arc::new(lettuce_jobs::SystemClock),
@@ -758,18 +788,7 @@ async fn delete_after_in_one_pooled_chat_keeps_the_other_chats_later_edit() {
     )
     .await
     .expect("first message");
-    let b = conversation_duplicate(
-        &harness.context,
-        dto::ConversationDuplicateRequest {
-            conversation_id: a.clone(),
-            title: None,
-            with_messages: true,
-            client_operation_id: "pool-b".into(),
-        },
-    )
-    .await
-    .expect("duplicate")
-    .conversation_id;
+    let b = launch_companion(&harness, character, "pool-b").await;
     let revision = |chat: String| {
         let context = harness.context.clone();
         async move {
@@ -831,7 +850,7 @@ async fn delete_after_in_one_pooled_chat_keeps_the_other_chats_later_edit() {
     )
     .await
     .expect("edit in a");
-    memory_update(
+    let foreign = memory_update(
         &harness.context,
         edit(
             &b,
@@ -841,7 +860,22 @@ async fn delete_after_in_one_pooled_chat_keeps_the_other_chats_later_edit() {
         ),
     )
     .await
-    .expect("edit in b");
+    .expect_err("the other chat cannot reach this memory");
+    assert_eq!(foreign.code, ApiErrorCode::NotFound);
+    memory_add(
+        &harness.context,
+        dto::MemoryAddRequest {
+            conversation_id: b.clone(),
+            text: "Coffee".into(),
+            category: None,
+            observed_at: None,
+            expected_revision: revision(b.clone()).await.revision,
+            client_operation_id: "pool-b-add".into(),
+            perspective_character_id: None,
+        },
+    )
+    .await
+    .expect("add in b");
     messages_delete_after(
         &harness.context,
         dto::MessageDeleteRequest {
@@ -853,13 +887,15 @@ async fn delete_after_in_one_pooled_chat_keeps_the_other_chats_later_edit() {
     )
     .await
     .expect("delete after in a");
-    let texts = revision(b)
-        .await
-        .items
-        .into_iter()
-        .map(|item| item.text)
-        .collect::<Vec<_>>();
-    assert_eq!(texts, vec!["Tea v3".to_owned()]);
+    let texts = |memory: dto::MemoryView| {
+        memory
+            .items
+            .into_iter()
+            .map(|item| item.text)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(texts(revision(a).await), vec!["Tea v1".to_owned()]);
+    assert_eq!(texts(revision(b).await), vec!["Coffee".to_owned()]);
 }
 
 #[tokio::test]

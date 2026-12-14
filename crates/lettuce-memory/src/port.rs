@@ -179,6 +179,16 @@ pub trait MemorySummaryRepository: Send + Sync {
         self.get_summary(space_id)
     }
 
+    /// Memory cycles of a branch that failed since its last successful one.
+    fn failed_cycles_since_success(
+        &self,
+        conversation_id: ConversationId,
+        branch_id: ConversationBranchId,
+    ) -> Result<u32, MemoryRepositoryError> {
+        let _ = (conversation_id, branch_id);
+        Ok(0)
+    }
+
     /// The summary cursor of one branch, including inside shared pools.
     fn summary_cursor(
         &self,

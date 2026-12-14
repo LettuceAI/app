@@ -322,6 +322,9 @@ pub async fn message_edit(
                 ConversationRepositoryError::Invalid(ValidationError::TooLarge { .. }) => {
                     invalid_field("text", "the message text is too long")
                 }
+                ConversationRepositoryError::Unsupported { reason } => {
+                    api_error(ApiErrorCode::Unsupported, reason)
+                }
                 error => error.into_api_error(),
             };
             let database = context.backend().database();
@@ -346,11 +349,7 @@ pub async fn message_edit(
                     None
                 }
             };
-            // The companion recompute commits in the edit's own transaction. If it
-            // loses a race (the shared relationship moved under it), fall back to
-            // committing the plain edit — the user's edit must never be blocked by
-            // the emotion write. The failed transaction rolled back cleanly and did
-            // not record the operation, so the plain retry with the same token is safe.
+            // If the companion write fails, the edit is committed alone; the failed transaction recorded nothing, so the same token is safe.
             let edited = match companion {
                 Some(prepared) => {
                     match lettuce_companions::CompanionConversationEditor::edit_message_with_companion(
@@ -430,6 +429,11 @@ pub async fn message_delete(
                 context.now(),
             )
             .map_err(|error| match error {
+                ConversationRepositoryError::Unsupported { reason }
+                    if reason == lettuce_conversations::COMPANION_DELETE_ONLY_LAST =>
+                {
+                    api_error(ApiErrorCode::Unsupported, reason)
+                }
                 ConversationRepositoryError::Unsupported { .. } => api_error(
                     ApiErrorCode::Unsupported,
                     "the first message is shown by another branch and cannot be deleted from this one",
@@ -502,7 +506,7 @@ pub async fn messages_delete_after(
         .blocking(move |context| {
             let database = context.backend().database();
             let summary_message_interval = summary_message_interval(context, conversation_id)?;
-            crate::DynamicMemoryDeleteAfterCoordinator::new(database, database)
+            crate::DynamicMemoryDeleteAfterCoordinator::new(database)
                 .delete_after(
                     &crate::DeleteAfterMessages {
                         conversation_id,
@@ -1226,7 +1230,7 @@ pub async fn memory_rewind_retry(
             let database = context.backend().database();
             ConversationReader::get(database, conversation_id)
                 .map_err(IntoApiError::into_api_error)?;
-            let report = crate::DynamicMemoryDeleteAfterCoordinator::new(database, database)
+            let report = crate::DynamicMemoryDeleteAfterCoordinator::new(database)
                 .complete_pending(Some(conversation_id), context.now())
                 .map_err(|error| api_error(ApiErrorCode::Internal, error.to_string()))?;
             Ok(if report.failed.is_empty() {

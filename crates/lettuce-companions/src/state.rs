@@ -339,15 +339,11 @@ pub struct CompanionStateOwner {
 #[derive(Debug, Clone, PartialEq)]
 pub struct CompanionStateSnapshot {
     pub owner: CompanionStateOwner,
-    pub session_revision: Revision,
-    pub relationship_revision: Revision,
     pub state: CompanionRuntimeState,
 }
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct CompanionStateReplacement {
-    pub expected_session_revision: Revision,
-    pub expected_relationship_revision: Revision,
     pub state: CompanionRuntimeState,
     pub applied_at: TimestampMillis,
 }
@@ -392,13 +388,6 @@ pub trait CompanionStateRepository: Send + Sync {
         &self,
         conversation_id: ConversationId,
     ) -> Result<Option<CompanionContinuityEpisode>, CompanionStateRepositoryError>;
-
-    fn replace(
-        &self,
-        owner: CompanionStateOwner,
-        operation_id: OperationRecordId,
-        replacement: CompanionStateReplacement,
-    ) -> Result<CompanionStateApplyReceipt, CompanionStateRepositoryError>;
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -502,15 +491,18 @@ pub struct PreparedCompanionSend {
     command: SendConversation,
     owner: CompanionStateOwner,
     replacement: CompanionStateReplacement,
-    effect_seed: Option<CompanionTurnEffectSeed>,
+    effect_seed: CompanionTurnEffectSeed,
 }
 
 impl PreparedCompanionSend {
+    /// `effect_seed` always carries the turn's pre/post checkpoint so the state is
+    /// logged on every send; `track_memory` gates only the dynamic-memory draft
+    /// (which a memory job later settles) — the state log is unconditional.
     pub fn new(
         command: SendConversation,
         owner: CompanionStateOwner,
         replacement: CompanionStateReplacement,
-        effect_seed: Option<CompanionTurnEffectSeed>,
+        effect_seed: CompanionTurnEffectSeed,
     ) -> Result<Self, CompanionSendRepositoryError> {
         command
             .validate()
@@ -519,9 +511,7 @@ impl PreparedCompanionSend {
             })?;
         if command.conversation_id != owner.conversation_id
             || validate_runtime_state(&replacement.state).is_err()
-            || effect_seed
-                .as_ref()
-                .is_some_and(|seed| seed.validate().is_err())
+            || effect_seed.validate().is_err()
         {
             return Err(CompanionSendRepositoryError::Invalid {
                 reason: "the send replacement state, effect seed or conversation does not validate"
@@ -548,9 +538,14 @@ impl PreparedCompanionSend {
         SendConversation,
         CompanionStateOwner,
         CompanionStateReplacement,
-        Option<CompanionTurnEffectSeed>,
+        CompanionTurnEffectSeed,
     ) {
-        (self.command, self.owner, self.replacement, self.effect_seed)
+        (
+            self.command,
+            self.owner,
+            self.replacement,
+            self.effect_seed,
+        )
     }
 }
 
@@ -605,7 +600,11 @@ impl PreparedCompanionReply {
         CompanionStateReplacement,
         CompanionTurnEffectSeed,
     ) {
-        (self.owner, self.replacement, self.effect_seed)
+        (
+            self.owner,
+            self.replacement,
+            self.effect_seed,
+        )
     }
 }
 
@@ -643,7 +642,6 @@ pub struct PreparedCompanionEdit {
     owner: CompanionStateOwner,
     replacement: CompanionStateReplacement,
     effect_seed: CompanionTurnEffectSeed,
-    turn_id: GenerationTurnId,
 }
 
 impl PreparedCompanionEdit {
@@ -651,7 +649,6 @@ impl PreparedCompanionEdit {
         owner: CompanionStateOwner,
         replacement: CompanionStateReplacement,
         effect_seed: CompanionTurnEffectSeed,
-        turn_id: GenerationTurnId,
     ) -> Result<Self, CompanionEditRepositoryError> {
         if validate_runtime_state(&replacement.state).is_err() || effect_seed.validate().is_err() {
             return Err(CompanionEditRepositoryError::Invalid {
@@ -662,7 +659,6 @@ impl PreparedCompanionEdit {
             owner,
             replacement,
             effect_seed,
-            turn_id,
         })
     }
 
@@ -673,9 +669,8 @@ impl PreparedCompanionEdit {
         CompanionStateOwner,
         CompanionStateReplacement,
         CompanionTurnEffectSeed,
-        GenerationTurnId,
     ) {
-        (self.owner, self.replacement, self.effect_seed, self.turn_id)
+        (self.owner, self.replacement, self.effect_seed)
     }
 }
 
@@ -909,31 +904,7 @@ pub fn apply_turn(
 ) -> CompanionTurnTransition {
     let previous = state.clone();
     let mut state = apply_passive_decay(state, baseline, regulation, input.now);
-    let mut effect_baseline = state.clone();
-    effect_baseline.emotional_state.expressed =
-        regulate_expressed(&effect_baseline.emotional_state.felt, regulation);
-    effect_baseline.emotional_state.blocked = effect_baseline
-        .emotional_state
-        .felt
-        .subtract_positive(&effect_baseline.emotional_state.expressed);
-    effect_baseline.relationship_state.closeness = apply_bipolar_delta(
-        RelationshipAxis::Closeness,
-        effect_baseline.relationship_state.closeness,
-        0.0,
-        relationship_defaults.closeness,
-    );
-    effect_baseline.relationship_state.trust = apply_bipolar_delta(
-        RelationshipAxis::Trust,
-        effect_baseline.relationship_state.trust,
-        0.0,
-        relationship_defaults.trust,
-    );
-    effect_baseline.relationship_state.affection = apply_bipolar_delta(
-        RelationshipAxis::Affection,
-        effect_baseline.relationship_state.affection,
-        0.0,
-        relationship_defaults.affection,
-    );
+    let effect_baseline = turn_effect_baseline(&state, regulation, relationship_defaults);
 
     let volatility = 0.75 + regulation.volatility * 0.9;
     let delta = input.emotion_delta.scaled(volatility);
@@ -980,6 +951,100 @@ pub fn apply_turn(
         previous,
         effect_baseline,
         current: state,
+    }
+}
+
+/// The effect baseline `apply_turn` derives after passive decay and before it
+/// folds in the classifier input: expressed and blocked are re-regulated from
+/// the decayed felt, and the three dynamic relationship axes are pulled toward
+/// their defaults with a zero delta. Factored out of `apply_turn` so the
+/// one-time backfill can replay a stored effect against the identical baseline
+/// the live write used (the stored delta is `current - effect_baseline`).
+fn turn_effect_baseline(
+    decayed: &CompanionRuntimeState,
+    regulation: &RegulationStyle,
+    relationship_defaults: &RelationshipDefaults,
+) -> CompanionRuntimeState {
+    let mut baseline = decayed.clone();
+    baseline.emotional_state.expressed =
+        regulate_expressed(&baseline.emotional_state.felt, regulation);
+    baseline.emotional_state.blocked = baseline
+        .emotional_state
+        .felt
+        .subtract_positive(&baseline.emotional_state.expressed);
+    baseline.relationship_state.closeness = apply_bipolar_delta(
+        RelationshipAxis::Closeness,
+        baseline.relationship_state.closeness,
+        0.0,
+        relationship_defaults.closeness,
+    );
+    baseline.relationship_state.trust = apply_bipolar_delta(
+        RelationshipAxis::Trust,
+        baseline.relationship_state.trust,
+        0.0,
+        relationship_defaults.trust,
+    );
+    baseline.relationship_state.affection = apply_bipolar_delta(
+        RelationshipAxis::Affection,
+        baseline.relationship_state.affection,
+        0.0,
+        relationship_defaults.affection,
+    );
+    baseline
+}
+
+/// Deterministically rebuilds the post-turn runtime state from the state before
+/// the turn and that turn's stored effect seed, without the classifier. Used by
+/// the one-time backfill that forward-chains historical effects into
+/// `companion_message_effects`.
+///
+/// Exact for everything the seed records: `felt`, `expressed`, `blocked` and the
+/// five relationship axes re-add onto the identical baseline `apply_turn` used,
+/// so `base + (current - base) = current` even across the non-linear relationship
+/// dynamics; active signals and drivers follow the recorded signal changes (set
+/// order may differ). `momentum` is not in the seed and resets to neutral;
+/// `confidence` is carried from the previous state. Never call this on the live
+/// write path — a real turn carries its own classifier input.
+#[must_use]
+pub fn replay_stored_turn(
+    previous: &CompanionRuntimeState,
+    baseline: &EmotionVector,
+    regulation: &RegulationStyle,
+    relationship_defaults: &RelationshipDefaults,
+    seed: &CompanionTurnEffectSeed,
+    now: TimestampMillis,
+) -> CompanionRuntimeState {
+    let decayed = apply_passive_decay(previous, baseline, regulation, now);
+    let base = turn_effect_baseline(&decayed, regulation, relationship_defaults);
+    let mut signals = previous.active_signals.clone();
+    signals.retain(|signal| !seed.signal_changes.removed.contains(signal));
+    for added in &seed.signal_changes.added {
+        if !signals.contains(added) {
+            signals.push(added.clone());
+        }
+    }
+    let relationship = &base.relationship_state;
+    CompanionRuntimeState {
+        emotional_state: EmotionalState {
+            felt: base.emotional_state.felt.add(&seed.emotion_delta.felt),
+            expressed: base.emotional_state.expressed.add(&seed.emotion_delta.expressed),
+            blocked: base.emotional_state.blocked.add(&seed.emotion_delta.blocked),
+            momentum: EmotionVector::default(),
+            active_drivers: signals.clone(),
+            confidence: previous.emotional_state.confidence,
+            updated_at: now,
+        },
+        relationship_state: RelationshipState {
+            closeness: clamp_signed(relationship.closeness + seed.relationship_delta.closeness),
+            trust: clamp_signed(relationship.trust + seed.relationship_delta.trust),
+            affection: clamp_signed(relationship.affection + seed.relationship_delta.affection),
+            tension: clamp01(relationship.tension + seed.relationship_delta.tension),
+            stability: clamp01(relationship.stability + seed.relationship_delta.stability),
+            interaction_count: previous.relationship_state.interaction_count.saturating_add(1),
+            last_interaction_at: now,
+        },
+        active_signals: signals,
+        updated_at: now,
     }
 }
 
@@ -1134,6 +1199,126 @@ mod tests {
         let low_gain = apply_bipolar_delta(RelationshipAxis::Affection, 0.0, 0.1, 0.15);
         let high_gain = apply_bipolar_delta(RelationshipAxis::Affection, 0.9, 0.1, 0.15) - 0.9;
         assert!(high_gain < low_gain);
+    }
+
+    #[test]
+    fn replay_stored_turn_reconstructs_the_apply_turn_result() {
+        fn close(a: f64, b: f64) -> bool {
+            (a - b).abs() < 1e-9
+        }
+        fn vectors_close(a: &EmotionVector, b: &EmotionVector) -> bool {
+            close(a.warmth, b.warmth)
+                && close(a.trust, b.trust)
+                && close(a.calm, b.calm)
+                && close(a.vulnerability, b.vulnerability)
+                && close(a.longing, b.longing)
+                && close(a.hurt, b.hurt)
+                && close(a.tension, b.tension)
+                && close(a.irritation, b.irritation)
+                && close(a.affection_intensity, b.affection_intensity)
+                && close(a.reassurance_need, b.reassurance_need)
+        }
+
+        let regulation = RegulationStyle::default();
+        let defaults = RelationshipDefaults::default();
+        let baseline = baseline();
+        // A state with real history so decay, re-regulation and the relationship
+        // baseline pull all do work during both the forward turn and the replay.
+        let mut previous = initial_runtime_state(&baseline, &regulation, &defaults);
+        previous.emotional_state.felt.warmth = 0.7;
+        previous.emotional_state.felt.hurt = 0.3;
+        previous.emotional_state.confidence = 0.42;
+        previous.emotional_state.updated_at = TimestampMillis::new(1_000_000);
+        previous.relationship_state.closeness = 0.4;
+        previous.relationship_state.trust = 0.3;
+        previous.relationship_state.tension = 0.25;
+        previous.relationship_state.interaction_count = 2;
+        previous.active_signals = vec!["warm".to_owned()];
+        previous.updated_at = TimestampMillis::new(1_000_000);
+
+        let now = TimestampMillis::new(1_000_000 + 60 * 60_000);
+        let input = CompanionTurnInput {
+            signals: vec!["warm".to_owned(), "curious".to_owned()],
+            emotion_delta: EmotionVector {
+                warmth: 0.5,
+                hurt: -0.2,
+                longing: 0.3,
+                ..EmotionVector::default()
+            },
+            relationship_delta: RelationshipDelta {
+                closeness: 0.2,
+                trust: 0.1,
+                affection: 0.15,
+                tension: -0.05,
+                stability: 0.05,
+            },
+            // deliberately different from previous.confidence (0.42) so the test
+            // proves the replay carries the previous value rather than
+            // reconstructing this turn's confidence, which the seed never records.
+            confidence: 0.9,
+            now,
+        };
+
+        let transition = apply_turn(&previous, &baseline, &regulation, &defaults, &input);
+        let seed = CompanionTurnEffectSeed::from_transition(&transition);
+        let replayed = replay_stored_turn(&previous, &baseline, &regulation, &defaults, &seed, now);
+        let want = &transition.current;
+
+        assert!(vectors_close(&replayed.emotional_state.felt, &want.emotional_state.felt));
+        assert!(vectors_close(
+            &replayed.emotional_state.expressed,
+            &want.emotional_state.expressed
+        ));
+        assert!(vectors_close(
+            &replayed.emotional_state.blocked,
+            &want.emotional_state.blocked
+        ));
+        // momentum is not recorded in the seed and resets to neutral.
+        assert_eq!(replayed.emotional_state.momentum, EmotionVector::default());
+        assert_eq!(
+            replayed.emotional_state.active_drivers,
+            want.emotional_state.active_drivers
+        );
+        assert_eq!(replayed.active_signals, want.active_signals);
+        assert!(close(
+            replayed.relationship_state.closeness,
+            want.relationship_state.closeness
+        ));
+        assert!(close(
+            replayed.relationship_state.trust,
+            want.relationship_state.trust
+        ));
+        assert!(close(
+            replayed.relationship_state.affection,
+            want.relationship_state.affection
+        ));
+        assert!(close(
+            replayed.relationship_state.tension,
+            want.relationship_state.tension
+        ));
+        assert!(close(
+            replayed.relationship_state.stability,
+            want.relationship_state.stability
+        ));
+        assert_eq!(
+            replayed.relationship_state.interaction_count,
+            want.relationship_state.interaction_count
+        );
+        assert_eq!(
+            replayed.relationship_state.last_interaction_at,
+            want.relationship_state.last_interaction_at
+        );
+        assert_eq!(replayed.updated_at, want.updated_at);
+        // confidence is NOT reconstructed from the seed: the replay carries the
+        // previous state's value, which here differs from the turn's confidence.
+        assert_eq!(
+            replayed.emotional_state.confidence,
+            previous.emotional_state.confidence
+        );
+        assert_ne!(
+            replayed.emotional_state.confidence,
+            want.emotional_state.confidence
+        );
     }
 
     #[test]

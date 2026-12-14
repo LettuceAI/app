@@ -96,6 +96,7 @@
     "promptMissing": "Prompt, który już nie istnieje",
     "modelHint": "Który model odpowiada jako ta postać",
     "memoryDynamicBody": "Sama pamięta, co ważne",
+    "memoryCompanion": "Towarzysze zawsze używają pamięci dynamicznej",
     "memoryManualBody": "Tylko to, co przypniesz",
     "memoryDynamicOff": "Włącz pamięć dynamiczną w ustawieniach, aby jej używać",
     "recommended": "Zalecane",
@@ -310,12 +311,7 @@
     },
     "styleNotes": "Notatki o stylu",
     "styleNotesHint": "Jak powinny brzmieć ich odpowiedzi. Dodawane do promptu towarzysza.",
-    "styleNotesPlaceholder": "Krótkie odpowiedzi, bez emoji, nigdy nie narratuje własnych uczuć",
-    "acrossChats": "Między czatami",
-    "shareMemory": "Współdziel pamięć",
-    "shareMemoryBody": "Każdy czat z nimi używa jednej pamięci",
-    "shareGrowth": "Współdziel rozwój",
-    "shareGrowthBody": "To, czego dowiadują się o sobie, przechodzi między czatami"
+    "styleNotesPlaceholder": "Krótkie odpowiedzi, bez emoji, nigdy nie narratuje własnych uczuć"
   },
   "generateSoul": {
     "title": "Generuj z postaci",

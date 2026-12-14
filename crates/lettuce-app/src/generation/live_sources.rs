@@ -245,6 +245,29 @@ pub(crate) fn live_memory<S: CharacterRepository + GroupRepository + ?Sized>(
     conversation: &Conversation,
     settings: &lettuce_settings::GlobalSettings,
 ) -> Result<Option<MemorySettingsSnapshot>, RepositoryError> {
+    // A companion chat always runs dynamic memory, whatever the chat or its launch chose.
+    if let ConversationKind::Direct(details) = &conversation.kind {
+        let companion = CharacterRepository::get(sources, details.character.source_id)?
+            .is_some_and(|character| {
+                crate::launch::policy::is_companion(&character.character.defaults)
+            });
+        if companion {
+            let mode = MemoryModeSnapshot::Dynamic;
+            return Ok(Some(
+                selection_value(&details.memory)
+                    .filter(|launch| launch.mode == mode)
+                    .unwrap_or_else(|| MemorySettingsSnapshot {
+                        policy_ref: None,
+                        mode,
+                        selected_revision_ids: Vec::new(),
+                        dynamic_policy: crate::launch::planner::dynamic_memory_policy_snapshot(
+                            mode,
+                            &settings.dynamic_memory,
+                        ),
+                    }),
+            ));
+        }
+    }
     if let Some(own) = conversation.current_settings.as_ref() {
         match own.memory_provenance {
             SettingProvenance::CurrentOverride => return Ok(own.memory.clone()),

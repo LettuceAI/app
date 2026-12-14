@@ -232,7 +232,7 @@ pub(crate) fn direct_app_default_prompt<S: PromptRepository + ?Sized>(
 }
 
 pub(crate) const fn memory_mode(defaults: &CharacterDefaults) -> MemoryModeSnapshot {
-    memory_mode_of(defaults.memory_policy)
+    memory_mode_of(defaults.interaction_mode.memory_policy(defaults.memory_policy))
 }
 
 pub(crate) const fn memory_mode_of(policy: MemoryPolicy) -> MemoryModeSnapshot {

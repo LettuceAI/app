@@ -2682,7 +2682,9 @@ fn materialize_conversations(
             .map_err(|_| LegacyImportRepositoryError::Storage)?;
         return Ok(receipt);
     }
+    let mut companion_chats = Vec::new();
     for record in request.conversations {
+        companion_chats.extend(record.companion.iter().map(|companion| companion.owner.conversation_id));
         let conversation_id = record.history.aggregate.conversation.id;
         let operation = lettuce_conversations::OperationToken {
             key: lettuce_conversations::IdempotencyKey::new(format!(
@@ -2719,10 +2721,23 @@ fn materialize_conversations(
             }
             _ => LegacyImportRepositoryError::Storage,
         })?;
-        for effect in &record.companion_effects {
-            crate::conversation::state_adapter::insert_restored_effect_in(&transaction, effect)
-                .map_err(|_| LegacyImportRepositoryError::InvalidInput)?;
-        }
+        let live = record
+            .companion
+            .iter()
+            .map(|companion| {
+                (
+                    companion.owner.conversation_id,
+                    (companion.owner, companion.initial.clone()),
+                )
+            })
+            .collect();
+        crate::conversation::companion_log_transfer::rebuild_log_from_turn_effects_in(
+            &transaction,
+            &record.companion_effects,
+            &live,
+            &std::collections::HashSet::new(),
+        )
+        .map_err(|_| LegacyImportRepositoryError::InvalidInput)?;
         for stats in &record.generation_stats {
             if !stats.summary.is_object() {
                 return Err(LegacyImportRepositoryError::InvalidInput);
@@ -2749,6 +2764,11 @@ fn materialize_conversations(
             request.completed_at,
         )
         .map_err(|_| LegacyImportRepositoryError::InvalidInput)?;
+    }
+    // The old app shared Soul and memory across a companion's chats: each imported chat takes its share along.
+    for conversation_id in companion_chats {
+        crate::companion_chat_state_migration::adopt_shared_in(&transaction, conversation_id)
+        .map_err(|_| LegacyImportRepositoryError::Storage)?;
     }
     for note in &request.scheduled_notes {
         crate::memory::scheduled_note_adapter::insert_note_in(&transaction, note)

@@ -1,4 +1,5 @@
 pub(crate) mod chat_import_adapter;
+pub(crate) mod companion_log_transfer;
 pub(crate) mod conversation_artifact_adapter;
 pub(crate) mod conversation_copy_adapter;
 pub(crate) mod conversation_creator;

@@ -448,12 +448,10 @@ fn read_creation_outbox(
     Ok(record.clone())
 }
 
-/// A new conversation's memory: its own space, and for a companion also its
-/// character's pool.
+/// A new conversation's memory: its own space.
 #[derive(Debug, Clone, Copy)]
 pub(crate) enum MemoryBinding {
     PerConversation,
-    CompanionPool(lettuce_types::CharacterId),
 }
 
 /// Creates a conversation and runs `hook` in the same transaction. A replay of
@@ -597,19 +595,6 @@ where
                     transaction,
                     plan.conversation_id,
                     root_branch_id,
-                )?;
-            }
-            MemoryBinding::CompanionPool(character_id) => {
-                crate::memory::memory_adapter::create_conversation_space_in(
-                    transaction,
-                    plan.conversation_id,
-                    root_branch_id,
-                )?;
-                crate::memory::memory_adapter::join_companion_pool_in(
-                    transaction,
-                    plan.conversation_id,
-                    root_branch_id,
-                    character_id,
                 )?;
             }
         }

@@ -29,12 +29,14 @@ export function MemoryGroup({ api, form, update }: StepProps) {
   const { data: dynamicMemory = false } = useQuery(dynamicMemoryEnabledQuery(api));
   const { setDefaults } = draftSetters(update);
   const { defaults } = form.draft;
+  // A companion always runs dynamic memory: the choice stays visible but locked.
+  const companion = defaults.interaction_mode === "companion";
   return <ListGroup label={t("details.memory")}>
     {(["dynamic", "manual"] as const).map((policy) => {
-      const selected = defaults.memory_policy === policy;
+      const selected = companion ? policy === "dynamic" : defaults.memory_policy === policy;
       const key = policy === "dynamic" ? "memoryDynamic" : "memoryManual";
-      const unavailable = policy === "dynamic" && !dynamicMemory;
-      return <ListRowButton key={policy} role="radio" aria-checked={selected} disabled={unavailable} chevron={false} title={policy === "dynamic" && dynamicMemory ? <span className="flex items-center gap-2">{t(`details.${key}`)}<Badge tone="accent">{t("details.recommended")}</Badge></span> : t(`details.${key}`)} description={t(unavailable ? "details.memoryDynamicOff" : `details.${key}Body`)} trailing={selected ? <Check size={icon.md} className="text-accent" /> : undefined} onClick={() => setDefaults({ memory_policy: policy })} />;
+      const unavailable = !companion && policy === "dynamic" && !dynamicMemory;
+      return <ListRowButton key={policy} role="radio" aria-checked={selected} disabled={unavailable || companion} chevron={false} title={policy === "dynamic" && dynamicMemory ? <span className="flex items-center gap-2">{t(`details.${key}`)}<Badge tone="accent">{t("details.recommended")}</Badge></span> : t(`details.${key}`)} description={t(unavailable ? "details.memoryDynamicOff" : companion && policy === "dynamic" ? "details.memoryCompanion" : `details.${key}Body`)} trailing={selected ? <Check size={icon.md} className="text-accent" /> : undefined} onClick={() => setDefaults({ memory_policy: policy })} />;
     })}
   </ListGroup>;
 }

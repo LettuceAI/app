@@ -286,7 +286,7 @@ pub(in crate::api) fn prepare(
     )?;
     let defaults = CharacterDefaults {
         interaction_mode: card.behavior.interaction_mode,
-        memory_policy: card.behavior.memory,
+        memory_policy: card.behavior.interaction_mode.memory_policy(card.behavior.memory),
         default_scene_id: card
             .default_scene
             .as_deref()

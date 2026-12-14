@@ -1591,8 +1591,8 @@ async fn parent_delete_after_never_changes_a_forked_childs_memory() {
 }
 
 #[tokio::test]
-async fn delete_after_in_one_pooled_chat_preserves_a_later_equal_pin() {
-    for mode in ["equal", "aba", "cold"] {
+async fn delete_after_undoes_a_pin_change_made_in_the_removed_suffix() {
+    for pinned_before in [false, true] {
     let harness = crate::api::tests::harness_in(
         Reply::Text("reply"),
         std::sync::Arc::new(lettuce_jobs::SystemClock),
@@ -1625,18 +1625,6 @@ async fn delete_after_in_one_pooled_chat_preserves_a_later_equal_pin() {
     )
     .await
     .expect("first message");
-    let b = conversation_duplicate(
-        &harness.context,
-        dto::ConversationDuplicateRequest {
-            conversation_id: a.clone(),
-            title: None,
-            with_messages: true,
-            client_operation_id: "pool-b".into(),
-        },
-    )
-    .await
-    .expect("duplicate")
-    .conversation_id;
     let revision = |chat: String| {
         let context = harness.context.clone();
         async move {
@@ -1666,7 +1654,7 @@ async fn delete_after_in_one_pooled_chat_preserves_a_later_equal_pin() {
     .expect("add")
     .memory_id
     .expect("id");
-    if mode == "cold" {
+    if pinned_before {
         memory_pin(&harness.context, dto::MemoryPinRequest {
             conversation_id: a.clone(), memory_id: added.clone(), pinned: true,
             expected_revision: revision(a.clone()).await.revision,
@@ -1685,32 +1673,19 @@ async fn delete_after_in_one_pooled_chat_preserves_a_later_equal_pin() {
     )
     .await
     .expect("later message");
-    let mut pins = vec![(&a, "pin-a", mode != "cold")];
-    if mode == "aba" { pins.push((&b, "unpin-b", false)); }
-    if mode != "cold" { pins.push((&b, "pin-b", true)); }
-    for (chat, key, pinned) in pins {
-        memory_pin(
-            &harness.context,
-            dto::MemoryPinRequest {
-                conversation_id: chat.clone(),
-                memory_id: added.clone(),
-                pinned,
-                expected_revision: revision(chat.clone()).await.revision,
-                client_operation_id: key.into(),
-                perspective_character_id: None,
-            },
-        )
-        .await
-        .expect("explicit pin");
-    }
-    if mode == "cold" {
-        memory_set_temperature(&harness.context, dto::MemoryTemperatureRequest {
-            conversation_id: b.clone(), memory_id: added.clone(), temperature: dto::MemoryTemperature::Cold,
-            expected_revision: revision(b.clone()).await.revision,
-            client_operation_id: "pool-retained-cold".into(),
+    memory_pin(
+        &harness.context,
+        dto::MemoryPinRequest {
+            conversation_id: a.clone(),
+            memory_id: added.clone(),
+            pinned: !pinned_before,
+            expected_revision: revision(a.clone()).await.revision,
+            client_operation_id: "pool-suffix-pin".into(),
             perspective_character_id: None,
-        }).await.expect("retained cold setter");
-    }
+        },
+    )
+    .await
+    .expect("pin change in the suffix");
     messages_delete_after(
         &harness.context,
         dto::MessageDeleteRequest {
@@ -1722,14 +1697,9 @@ async fn delete_after_in_one_pooled_chat_preserves_a_later_equal_pin() {
     )
     .await
     .expect("delete after in a");
-    let kept = revision(b).await;
+    let kept = revision(a).await;
     assert_eq!(kept.items.len(), 1);
-    if mode == "cold" {
-        assert!(!kept.items[0].pinned, "the retained cold setter prevents restoring a pin");
-        assert_eq!(kept.items[0].temperature, dto::MemoryTemperature::Cold);
-    } else {
-        assert!(kept.items[0].pinned, "the retained chat owns the later pin");
-    }
+    assert_eq!(kept.items[0].pinned, pinned_before);
     }
 }
 

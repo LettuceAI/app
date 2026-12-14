@@ -116,7 +116,10 @@ pub fn character_plan_from_candidate<R: CharacterPlanResolver + ?Sized>(
         provenance: candidate.provenance.clone(),
         defaults: CharacterDefaults {
             interaction_mode: candidate.defaults.interaction_mode,
-            memory_policy: candidate.defaults.memory_policy,
+            memory_policy: candidate
+                .defaults
+                .interaction_mode
+                .memory_policy(candidate.defaults.memory_policy),
             model_profile_id,
             default_scene_id: candidate.defaults.default_scene_id.map(scene_id),
             default_starter_id: candidate

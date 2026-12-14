@@ -92,6 +92,7 @@
     "promptMissing": "Artık mevcut olmayan bir prompt",
     "modelHint": "Bu karakter olarak hangi modelin yanıt vereceği",
     "memoryDynamicBody": "Önemli olanları kendi başına hatırlar",
+    "memoryCompanion": "Yoldaşlar her zaman dinamik hafızayı kullanır",
     "memoryManualBody": "Yalnızca sizin sabitledikleriniz",
     "memoryDynamicOff": "Kullanmak için ayarlardan dinamik hafızayı açın",
     "recommended": "Önerilen",
@@ -300,12 +301,7 @@
     },
     "styleNotes": "Tarz notları",
     "styleNotesHint": "Yanıtlarının nasıl okunması gerektiği. Yoldaş promptuna eklenir.",
-    "styleNotesPlaceholder": "Kısa yanıtlar, emoji yok, kendi duygularını asla anlatmaz",
-    "acrossChats": "Sohbetler arasında",
-    "shareMemory": "Hafızayı paylaş",
-    "shareMemoryBody": "Onunla yapılan her sohbet tek bir hafıza kullanır",
-    "shareGrowth": "Gelişimlerini paylaş",
-    "shareGrowthBody": "Kendileri hakkında öğrendikleri sohbetler arasında taşınır"
+    "styleNotesPlaceholder": "Kısa yanıtlar, emoji yok, kendi duygularını asla anlatmaz"
   },
   "generateSoul": {
     "title": "Karakterden oluştur",

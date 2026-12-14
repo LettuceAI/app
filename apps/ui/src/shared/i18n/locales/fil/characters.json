@@ -92,6 +92,7 @@
     "promptMissing": "Prompt na wala na",
     "modelHint": "Kung aling modelo ang sasagot bilang karakter na ito",
     "memoryDynamicBody": "Kusang naaalala ang mahahalagang bagay",
+    "memoryCompanion": "Laging gumagamit ng dynamic memory ang mga companion",
     "memoryManualBody": "Ang mga naka-pin mo lang",
     "memoryDynamicOff": "I-on ang dynamic memory sa settings para magamit ito",
     "recommended": "Inirerekomenda",
@@ -300,12 +301,7 @@
     },
     "styleNotes": "Mga tala sa istilo",
     "styleNotesHint": "Paano dapat basahin ang mga tugon nila. Idinadagdag sa companion prompt.",
-    "styleNotesPlaceholder": "Maikling tugon, walang emoji, hindi kailanman isinasalaysay ang sariling damdamin",
-    "acrossChats": "Sa lahat ng chat",
-    "shareMemory": "Ibahagi ang memory",
-    "shareMemoryBody": "Isang memory ang ginagamit sa bawat chat kasama nila",
-    "shareGrowth": "Ibahagi ang paglago nila",
-    "shareGrowthBody": "Dala sa lahat ng chat ang natututuhan nila tungkol sa sarili"
+    "styleNotesPlaceholder": "Maikling tugon, walang emoji, hindi kailanman isinasalaysay ang sariling damdamin"
   },
   "generateSoul": {
     "title": "Gumawa mula sa karakter",

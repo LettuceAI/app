@@ -1634,39 +1634,22 @@ mod tests {
             lettuce_sync::ConversationForkRepository::unresolved_conversation_forks(&restored)
                 .expect("fork notices");
         assert_eq!(forks.len(), 2);
-        let effect = &graph.companion_effects.effects[0];
-        assert_eq!(graph.companion_effects.effects.len(), 1);
-        assert_eq!(
-            effect.assistant_message_id,
-            lettuce_types::MessageId::from_uuid(scope.source("message", &reply))
-        );
-        assert_eq!(effect.seed.relationship_delta.trust, 0.1);
-        assert_eq!(effect.seed.signal_changes.added, vec!["curious".to_owned()]);
-        assert_eq!(
-            effect.status,
-            lettuce_companions::CompanionTurnEffectStatus::Ready
-        );
-        assert_eq!(
-            effect
-                .source_window
-                .as_ref()
-                .expect("ready effect source window")
-                .message_ids,
-            vec![
-                lettuce_types::MessageId::from_uuid(scope.source("message", &greeting)),
-                lettuce_types::MessageId::from_uuid(scope.source("message", &reply)),
-            ],
-            "the legacy window's unordered message ids import in canonical [user, assistant] order"
-        );
-        assert_eq!(
-            effect
-                .source_window
-                .as_ref()
-                .expect("ready effect source window")
-                .enqueued_at,
-            TimestampMillis::new(40),
-            "a window enqueued one ms before the effect clamps up to the effect's created_at"
-        );
+        // The legacy turn effect lands in the log rows of its turn; its memory status is not carried.
+        assert!(graph.companion_effects.effects.is_empty());
+        let reply_id = lettuce_types::MessageId::from_uuid(scope.source("message", &reply));
+        let rows = &graph.companion_effects.message_effects;
+        let conversation_id = rows
+            .iter()
+            .find(|row| row.message_id == reply_id)
+            .expect("the reply's log row")
+            .conversation_id;
+        let effect = rows
+            .iter()
+            .find(|row| {
+                row.conversation_id == conversation_id && row.draft.relationship_delta.trust == 0.1
+            })
+            .expect("the turn's delta is in the log");
+        assert_eq!(effect.draft.signal_changes.added, vec!["curious".to_owned()]);
         let backend = AppBackend::open(
             &first.database_path,
             TimestampMillis::new(1_700_000_000_200),

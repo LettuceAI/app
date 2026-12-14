@@ -90,6 +90,7 @@
     "promptMissing": "더 이상 존재하지 않는 프롬프트",
     "modelHint": "이 캐릭터로 답할 모델",
     "memoryDynamicBody": "중요한 내용을 스스로 기억해요",
+    "memoryCompanion": "동반자는 항상 동적 메모리를 사용해요",
     "memoryManualBody": "내가 고정한 내용만",
     "memoryDynamicOff": "사용하려면 설정에서 동적 메모리를 켜세요",
     "recommended": "추천",
@@ -295,12 +296,7 @@
     },
     "styleNotes": "문체 노트",
     "styleNotesHint": "답장이 어떤 느낌으로 읽혀야 하는지. 동반자 프롬프트에 추가돼요.",
-    "styleNotesPlaceholder": "짧은 답장, 이모지 없음, 자기 감정을 절대 서술하지 않음",
-    "acrossChats": "채팅 전체",
-    "shareMemory": "기억 공유",
-    "shareMemoryBody": "이 캐릭터와의 모든 채팅이 하나의 기억을 사용해요",
-    "shareGrowth": "성장 공유",
-    "shareGrowthBody": "자기 자신에 대해 배운 것이 채팅 전체에 이어져요"
+    "styleNotesPlaceholder": "짧은 답장, 이모지 없음, 자기 감정을 절대 서술하지 않음"
   },
   "generateSoul": {
     "title": "캐릭터에서 생성",

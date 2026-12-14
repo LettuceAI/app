@@ -316,6 +316,8 @@
     "modelNamed": "Ten czat wymaga modelu {{model}}, który nie jest zainstalowany.",
     "modelsMissing": "Ten czat wymaga modelu, który nie jest zainstalowany: {{models}}.",
     "openModels": "Otwórz modele",
+    "dynamicMemoryRequired": "Towarzysze potrzebują pamięci dynamicznej. Skonfiguruj ją w ustawieniach, aby czatować.",
+    "openMemory": "Otwórz ustawienia pamięci",
     "memoryBlocked": "Pamięć jest wstrzymana, ponieważ nie udało się dokończyć wcześniejszego cofnięcia.",
     "memoryRetry": "Spróbuj ponownie",
     "memoryRetryStill": "Nadal nie udało się dokończyć.",
@@ -1388,6 +1390,7 @@
     },
     "effect": {
       "title": "Co zmieniła ta odpowiedź",
+      "titleOwn": "Co zmieniła twoja wiadomość",
       "feels": "Co czuje",
       "pickedUp": "Pochwycono",
       "letGo": "Odpuszczono",

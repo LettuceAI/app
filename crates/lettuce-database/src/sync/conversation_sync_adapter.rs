@@ -419,6 +419,9 @@ pub(crate) struct SyncConversationMessage {
     pub message: BackupMessage,
     pub turns: Vec<GenerationTurn>,
     pub usage: Vec<UsageEvent>,
+    /// The companion log rows of this message; empty outside companion chats.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub companion_effects: Vec<crate::sync::companion_sync_adapter::SyncCompanionMessageEffect>,
 }
 
 pub(crate) fn sync_message_ids(connection: &Connection) -> rusqlite::Result<Vec<String>> {
@@ -523,10 +526,16 @@ pub(crate) fn sync_load_conversation_message(
                 .filter(|event| settled.contains(&event.id)),
         );
     }
+    let companion_effects = crate::sync::companion_sync_adapter::load_message_effects(
+        transaction,
+        conversation_id,
+        message_id,
+    )?;
     Ok(Some(SyncConversationMessage {
         message: backup,
         turns,
         usage,
+        companion_effects,
     }))
 }
 
@@ -657,6 +666,12 @@ pub(crate) fn sync_merge_conversation_message(
     } else {
         insert_synced_message(transaction, incoming, &evidence)?;
     }
+    crate::sync::companion_sync_adapter::replace_message_effects(
+        transaction,
+        conversation_id,
+        message.id,
+        &incoming.companion_effects,
+    )?;
     history::insert_turn_snapshot_refs(transaction, conversation_id, &incoming.turns, &[])?;
     let tombstoned = exists(
         transaction,

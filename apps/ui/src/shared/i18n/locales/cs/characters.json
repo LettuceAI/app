@@ -96,6 +96,7 @@
     "promptMissing": "Prompt, který už neexistuje",
     "modelHint": "Který model odpovídá jako tato postava",
     "memoryDynamicBody": "Sama si pamatuje, co je důležité",
+    "memoryCompanion": "Společníci vždy používají dynamickou paměť",
     "memoryManualBody": "Jen to, co si připneš",
     "memoryDynamicOff": "Chceš-li ji použít, zapni dynamickou paměť v nastavení",
     "recommended": "Doporučeno",
@@ -310,12 +311,7 @@
     },
     "styleNotes": "Poznámky ke stylu",
     "styleNotesHint": "Jak mají jejich odpovědi znít. Přidá se k promptu společníka.",
-    "styleNotesPlaceholder": "Krátké odpovědi, žádné emoji, nikdy nevypráví o vlastních pocitech",
-    "acrossChats": "Napříč chaty",
-    "shareMemory": "Sdílet paměť",
-    "shareMemoryBody": "Každý chat s nimi používá jednu paměť",
-    "shareGrowth": "Sdílet, jak rostou",
-    "shareGrowthBody": "Co se o sobě naučí, přetrvává mezi chaty"
+    "styleNotesPlaceholder": "Krátké odpovědi, žádné emoji, nikdy nevypráví o vlastních pocitech"
   },
   "generateSoul": {
     "title": "Vygenerovat z postavy",

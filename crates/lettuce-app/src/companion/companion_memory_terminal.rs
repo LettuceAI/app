@@ -1,6 +1,6 @@
 use std::collections::HashSet;
 
-use lettuce_companions::{CompanionTurnEffect, CompanionTurnEffectRepository, MAX_GROWTH_MEMORIES};
+use lettuce_companions::MAX_GROWTH_MEMORIES;
 use lettuce_conversations::{PortError, ProviderFailureKind};
 use lettuce_jobs::handle::JobHandle;
 use lettuce_memory::{
@@ -13,17 +13,14 @@ use lettuce_types::{DynamicMemoryAttemptId, DynamicMemoryRunId, TimestampMillis}
 
 use crate::{
     CompanionMemoryContinuationError, CompanionMemoryInferenceError, CompanionMemoryLoopError,
-    CompanionMemoryRoundExecutionError, CompanionPostTurnEffectCoordinator,
-    CompanionPostTurnEffectError, CompanionPostTurnMemoryBatch, DynamicMemoryPreparationError,
+    CompanionMemoryRoundExecutionError, CompanionPostTurnMemoryBatch, DynamicMemoryPreparationError,
 };
 
 /// Failed memory cycles after which an effect settles failed.
-pub const MAX_FAILED_EFFECT_CYCLES: u32 = 3;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct CompanionMemoryTerminalResult {
     pub attempt: DynamicMemoryAttempt,
-    pub effects: Vec<CompanionTurnEffect>,
     pub fresh_memories: Vec<MemoryItem>,
 }
 
@@ -129,21 +126,6 @@ impl CompanionMemoryTerminalFailure {
         }
     }
 
-    /// Why an effect's memory failed, shown with the effect.
-    const fn effect_summary(self) -> &'static str {
-        match self {
-            Self::ProviderUnavailable => "Dynamic memory provider was unavailable",
-            Self::ProviderRejected => "Dynamic memory provider rejected the request",
-            Self::InvalidResponse => "Dynamic memory could not process the model response",
-            Self::EmptyResponse => "Dynamic memory provider returned an empty response",
-            Self::RoundLimit => "Dynamic memory reached its round limit",
-            Self::Tool => "Dynamic memory tool execution failed",
-            Self::EmbeddingUnavailable => "Dynamic memory needs the embedding model",
-            Self::Cancelled => "Dynamic memory was cancelled",
-            Self::Recovery => "Dynamic memory recovery failed",
-        }
-    }
-
     const fn attempt_terminal(
         self,
     ) -> (
@@ -193,7 +175,6 @@ impl<'a, R: ?Sized> CompanionMemoryTerminalCoordinator<'a, R> {
 impl<
     R: DynamicMemoryRunRepository
         + MemoryRepository
-        + CompanionTurnEffectRepository
         + GlobalSettingsStore
         + ?Sized,
 > CompanionMemoryTerminalCoordinator<'_, R>
@@ -221,13 +202,6 @@ impl<
             },
         )?;
         let fresh_memories = fresh_growth_memories(&run.starting_memory, &after);
-        let effects = if batch.settle_effects() {
-            CompanionPostTurnEffectCoordinator::new(self.repository)
-                .with_attempt(attempt.id)
-                .settle_ready(&batch.terminal_effects(), &run.starting_memory, &after, now)?
-        } else {
-            batch.effects().to_vec()
-        };
         let first_settlement = attempt.status == DynamicMemoryAttemptStatus::Processing;
         let attempt = if first_settlement {
             self.repository.transition_dynamic_memory_attempt(
@@ -265,16 +239,11 @@ impl<
         }
         Ok(CompanionMemoryTerminalResult {
             attempt,
-            effects,
             fresh_memories,
         })
     }
 
-    /// Ends a failed or cancelled attempt. Its companion effects stay
-    /// processing, so the next cycle summarizes their messages again; an
-    /// effect whose messages failed [`MAX_FAILED_EFFECT_CYCLES`] cycles
-    /// settles failed with the last failure, until a user-triggered cycle
-    /// reopens it.
+    /// Ends a failed or cancelled attempt; its messages stay unsummarized.
     #[allow(clippy::too_many_arguments)]
     pub fn settle_failure(
         &self,
@@ -305,34 +274,8 @@ impl<
         } else {
             attempt
         };
-        let mut effects = batch.effects().to_vec();
-        if batch.settle_effects() && status == DynamicMemoryAttemptStatus::Failed {
-            for effect in &mut effects {
-                if effect.status != lettuce_companions::CompanionTurnEffectStatus::Processing
-                    || self
-                        .repository
-                        .failed_memory_cycles(effect)
-                        .map_err(CompanionPostTurnEffectError::Repository)?
-                        < MAX_FAILED_EFFECT_CYCLES
-                {
-                    continue;
-                }
-                *effect = self
-                    .repository
-                    .settle_for_memory_attempt(
-                        attempt.id,
-                        effect.id,
-                        lettuce_companions::CompanionTurnEffectOutcome::Failed {
-                            summary: failure.effect_summary().to_owned(),
-                        },
-                        now,
-                    )
-                    .map_err(CompanionPostTurnEffectError::Repository)?;
-            }
-        }
         Ok(CompanionMemoryTerminalResult {
             attempt,
-            effects,
             fresh_memories: Vec::new(),
         })
     }
@@ -358,10 +301,6 @@ impl<
         if attempt.run_id != run.id
             || attempt.job_id != handle.id()
             || run.conversation_id != batch.conversation_id
-            || batch
-                .effects()
-                .iter()
-                .any(|effect| effect.conversation_id != run.conversation_id)
             || run
                 .source_messages
                 .iter()
@@ -411,8 +350,6 @@ pub enum CompanionMemoryTerminalError {
     Run(#[from] DynamicMemoryRunRepositoryError),
     #[error("background memory persistence failed: {0}")]
     Memory(#[from] MemoryRepositoryError),
-    #[error("background memory effect settlement failed: {0}")]
-    Effect(#[from] CompanionPostTurnEffectError),
 }
 
 #[cfg(test)]

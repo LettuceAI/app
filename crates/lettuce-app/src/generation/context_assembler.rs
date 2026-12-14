@@ -1491,20 +1491,12 @@ where
                 },
                 |snapshot| snapshot.state,
             );
-        let episode_index = CompanionStateRepository::get_continuity_episode(
-            self.sources,
-            aggregate.conversation.id,
-        )
-        .map_err(|_| ContextAssemblyError::ConversationUnavailable)?
-        .filter(|episode| episode.character_id == character.character.id)
-        .map_or(0, |episode| episode.episode_index);
         let soul = SoulRepository::get(
             self.sources,
-            SoulOwner::for_conversation(
-                character.character.id,
-                aggregate.conversation.id,
-                config.share_soul_growth_across_chats,
-            ),
+            SoulOwner::Conversation {
+                character_id: character.character.id,
+                conversation_id: aggregate.conversation.id,
+            },
         )
         .map_err(|_| ContextAssemblyError::ConversationUnavailable)?
         .map_or_else(
@@ -1523,7 +1515,8 @@ where
             soul_state: &soul,
             runtime_state: &state,
             style_notes: &config.prompting.style_notes,
-            continuity_episode: episode_index,
+            // Every chat is its own world: none is a later episode of another.
+            continuity_episode: 0,
             effective_at,
         });
         crate::companion::companion_prompt_text::render_companion_state(

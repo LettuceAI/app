@@ -310,6 +310,8 @@
     "modelNamed": "Denne samtalen trenger modellen {{model}}, som ikke er installert.",
     "modelsMissing": "Denne samtalen trenger en modell som ikke er installert: {{models}}.",
     "openModels": "Åpne modeller",
+    "dynamicMemoryRequired": "Kompanjonger trenger dynamisk minne. Sett det opp i innstillingene for å chatte.",
+    "openMemory": "Åpne minneinnstillinger",
     "memoryBlocked": "Minnet er satt på pause fordi en tidligere tilbakespoling ikke kunne fullføres.",
     "memoryRetry": "Prøv igjen",
     "memoryRetryStill": "Det kunne fortsatt ikke fullføres.",
@@ -1310,6 +1312,7 @@
     },
     "effect": {
       "title": "Hva dette svaret endret",
+      "titleOwn": "Hva meldingen din endret",
       "feels": "Hva de føler",
       "pickedUp": "Tok opp",
       "letGo": "Slapp taket i",

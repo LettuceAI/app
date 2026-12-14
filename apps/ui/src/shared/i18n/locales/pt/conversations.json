@@ -313,6 +313,8 @@
     "modelNamed": "Esta conversa precisa do modelo {{model}}, que não está instalado.",
     "modelsMissing": "Esta conversa precisa de um modelo que não está instalado: {{models}}.",
     "openModels": "Abrir modelos",
+    "dynamicMemoryRequired": "Companions precisam da memória dinâmica. Configure-a nas configurações para conversar.",
+    "openMemory": "Abrir configurações de memória",
     "memoryBlocked": "A memória está pausada porque um retrocesso anterior não pôde ser concluído.",
     "memoryRetry": "Tentar novamente",
     "memoryRetryStill": "Ainda não foi possível concluir.",
@@ -1349,6 +1351,7 @@
     },
     "effect": {
       "title": "O que esta resposta mudou",
+      "titleOwn": "O que sua mensagem mudou",
       "feels": "O que ele sente",
       "pickedUp": "Aprendeu",
       "letGo": "Deixou ir",

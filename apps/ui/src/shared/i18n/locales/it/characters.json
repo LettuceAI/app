@@ -94,6 +94,7 @@
     "promptMissing": "Un prompt che non esiste più",
     "modelHint": "Quale modello risponde nei panni di questo personaggio",
     "memoryDynamicBody": "Ricorda da sola ciò che conta",
+    "memoryCompanion": "I companion usano sempre la memoria dinamica",
     "memoryManualBody": "Solo ciò che fissi tu",
     "memoryDynamicOff": "Attiva la memoria dinamica nelle impostazioni per usarla",
     "recommended": "Consigliato",
@@ -305,12 +306,7 @@
     },
     "styleNotes": "Note di stile",
     "styleNotesHint": "Come devono suonare le sue risposte. Aggiunte al prompt del companion.",
-    "styleNotesPlaceholder": "Risposte brevi, niente emoji, non racconta mai i propri sentimenti",
-    "acrossChats": "Tra le chat",
-    "shareMemory": "Condividi la memoria",
-    "shareMemoryBody": "Ogni chat con lui usa un'unica memoria",
-    "shareGrowth": "Condividi la sua crescita",
-    "shareGrowthBody": "Ciò che impara su di sé passa da una chat all'altra"
+    "styleNotesPlaceholder": "Risposte brevi, niente emoji, non racconta mai i propri sentimenti"
   },
   "generateSoul": {
     "title": "Genera dal personaggio",

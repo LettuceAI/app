@@ -90,6 +90,7 @@
     "promptMissing": "已不存在的提示词",
     "modelHint": "由哪个模型以这个角色的身份回答",
     "memoryDynamicBody": "自动记住重要的事",
+    "memoryCompanion": "伙伴始终使用动态记忆",
     "memoryManualBody": "只有你固定的内容",
     "memoryDynamicOff": "在设置中开启动态记忆后才能使用",
     "recommended": "推荐",
@@ -295,12 +296,7 @@
     },
     "styleNotes": "风格说明",
     "styleNotesHint": "他们的回复应该读起来如何。会加入伙伴提示词。",
-    "styleNotesPlaceholder": "简短回复，不用表情符号，从不叙述自己的感受",
-    "acrossChats": "跨聊天",
-    "shareMemory": "共享记忆",
-    "shareMemoryBody": "与他们的每段聊天都使用同一份记忆",
-    "shareGrowth": "共享成长",
-    "shareGrowthBody": "他们对自己的新认识会延续到其他聊天"
+    "styleNotesPlaceholder": "简短回复，不用表情符号，从不叙述自己的感受"
   },
   "generateSoul": {
     "title": "从角色生成",

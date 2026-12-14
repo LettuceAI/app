@@ -310,6 +310,8 @@
     "modelNamed": "Deze chat heeft het model {{model}} nodig, dat niet is geïnstalleerd.",
     "modelsMissing": "Deze chat heeft een model nodig dat niet is geïnstalleerd: {{models}}.",
     "openModels": "Modellen openen",
+    "dynamicMemoryRequired": "Metgezellen hebben dynamisch geheugen nodig. Stel het in via de instellingen om te chatten.",
+    "openMemory": "Geheugeninstellingen openen",
     "memoryBlocked": "Geheugen is gepauzeerd omdat een eerdere terugspoeling niet kon worden afgerond.",
     "memoryRetry": "Opnieuw proberen",
     "memoryRetryStill": "Het kon nog steeds niet worden afgerond.",
@@ -1310,6 +1312,7 @@
     },
     "effect": {
       "title": "Wat dit antwoord veranderde",
+      "titleOwn": "Wat je bericht veranderde",
       "feels": "Wat ze voelen",
       "pickedUp": "Opgepikt",
       "letGo": "Losgelaten",

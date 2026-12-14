@@ -591,15 +591,14 @@ fn seed_companion_pool(
     operation_key: &str,
     text: &str,
 ) -> MemorySpaceId {
-    let direct = ConversationLaunchPlanner::new(database)
+    // Launching a 1:1 chat creates the character's pool; the chat itself is not bound to it.
+    ConversationLaunchPlanner::new(database)
         .launch_direct(&request(character_id, operation_key), NOW)
-        .expect("launch companion direct chat")
-        .value
-        .conversation;
-    let pool = MemoryRepository::get_for_branch(database, direct.id, direct.active_branch_id)
+        .expect("launch companion direct chat");
+    let pool = database
+        .companion_pool_space(character_id)
         .expect("companion pool")
-        .expect("companion pool space")
-        .id;
+        .expect("companion pool space");
     seed_axis_zero_memory(database, pool, text, None);
     pool
 }
@@ -1162,7 +1161,6 @@ fn group_memory_result(
             completed_rounds: 0,
             projection_repairs_pending: Vec::new(),
         },
-        effects: Vec::new(),
         fresh_memories: Vec::new(),
     }
 }

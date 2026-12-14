@@ -61,41 +61,10 @@ fn invalid() -> rusqlite::Error {
     rusqlite::Error::InvalidQuery
 }
 
-/// Whether the character's companion conversations grow its shared Soul; a
-/// companion without companion settings shares.
-pub(crate) fn companion_soul_shared_in(
-    connection: &Connection,
-    character_id: CharacterId,
-) -> Result<bool, rusqlite::Error> {
-    Ok(companion_soul_sharing_in(connection, character_id)?.unwrap_or(true))
-}
-
-fn companion_soul_sharing_in(
-    connection: &Connection,
-    character_id: CharacterId,
-) -> Result<Option<bool>, rusqlite::Error> {
-    let defaults: String = connection.query_row(
-        "SELECT defaults_json FROM characters WHERE id = ?1",
-        [character_id.to_string()],
-        |row| row.get(0),
-    )?;
-    let defaults: CharacterDefaults = decode(defaults, DEFAULTS_VERSION)?;
-    Ok(soul_sharing(&defaults))
-}
-
-/// The toggle of a companion with settings; a character in another mode has
-/// none, and leaving or entering companion mode changes nothing.
-fn soul_sharing(defaults: &CharacterDefaults) -> Option<bool> {
-    (defaults.interaction_mode == lettuce_characters::InteractionMode::Companion)
-        .then_some(defaults.companion_soul.as_ref())
-        .flatten()
-        .map(|config| config.share_soul_growth_across_chats)
-}
-
+/// Gives a companion character its Soul and reconciles its authored facts.
 fn follow_soul_sharing(
     tx: &Transaction<'_>,
     character_id: CharacterId,
-    was_shared: Option<bool>,
     defaults: &CharacterDefaults,
     synced: bool,
     now: TimestampMillis,
@@ -110,25 +79,14 @@ fn follow_soul_sharing(
         )
         .map_err(|error| RepositoryError::Storage { reason: format!("{error:?}") })?;
     }
-    let (Some(was_shared), Some(shared)) = (was_shared, soul_sharing(defaults)) else {
-        return Ok(());
-    };
-    crate::companion::soul_adapter::apply_sharing_change_in(
-        tx,
-        character_id,
-        was_shared,
-        shared,
-        synced,
-        now,
-    )
-    .map_err(|error| RepositoryError::Storage { reason: format!("{error:?}") })
+    Ok(())
 }
 
-/// Gives the character of a new companion conversation its shared Soul when
-/// it has none yet.
+/// Gives the character of a new companion chat its Soul when it has none, and the chat its own Soul from the authored settings.
 pub(crate) fn ensure_companion_soul_in(
     tx: &Transaction<'_>,
     character_id: CharacterId,
+    conversation_id: lettuce_types::ConversationId,
     now: TimestampMillis,
 ) -> Result<(), RepositoryError> {
     let defaults: String = tx
@@ -139,6 +97,7 @@ pub(crate) fn ensure_companion_soul_in(
         )
         .map_err(db_error)?;
     let defaults: CharacterDefaults = decode(defaults, DEFAULTS_VERSION).map_err(db_error)?;
+    let storage = |error| RepositoryError::Storage { reason: format!("{error:?}") };
     crate::companion::soul_adapter::ensure_character_soul_in(
         tx,
         character_id,
@@ -146,7 +105,15 @@ pub(crate) fn ensure_companion_soul_in(
         false,
         now,
     )
-    .map_err(|error| RepositoryError::Storage { reason: format!("{error:?}") })
+    .map_err(storage)?;
+    crate::companion::soul_adapter::ensure_chat_soul_in(
+        tx,
+        character_id,
+        conversation_id,
+        defaults.companion_soul.as_ref(),
+        now,
+    )
+    .map_err(storage)
 }
 
 /// Whether the character's companion conversations use its memory pool: only
@@ -390,7 +357,10 @@ fn parse_character_row(row: &Row<'_>, id: CharacterId) -> rusqlite::Result<Chara
     let provenance: CharacterProvenance = decode(row.get::<_, String>(6)?, PROVENANCE_VERSION)?;
     let defaults: CharacterDefaults = decode(row.get::<_, String>(7)?, DEFAULTS_VERSION)?;
     if defaults.interaction_mode != interaction_from_name(&row.get::<_, String>(8)?)?
-        || defaults.memory_policy != memory_from_name(&row.get::<_, String>(9)?)?
+        || defaults.memory_policy
+            != defaults
+                .interaction_mode
+                .memory_policy(memory_from_name(&row.get::<_, String>(9)?)?)
         || defaults.model_profile_id
             != row
                 .get::<_, Option<String>>(10)?
@@ -898,7 +868,7 @@ fn insert_character(tx: &Transaction<'_>, character: &Character) -> Result<(), R
             character.id.to_string(), status_name(character.status), character.profile.name,
             character.profile.nickname, canonical_name(&character.profile.name),
             character.profile.nickname.as_deref().map(canonical_name), profile, provenance, defaults,
-            interaction_name(character.defaults.interaction_mode), memory_name(character.defaults.memory_policy),
+            interaction_name(character.defaults.interaction_mode), memory_name(character.defaults.interaction_mode.memory_policy(character.defaults.memory_policy)),
             id_text(character.defaults.model_profile_id), id_text(character.defaults.default_scene_id),
             id_text(character.defaults.default_starter_id), id_text(character.defaults.direct_prompt_id),
             None::<String>, id_text(character.defaults.group_roleplay_prompt_id),
@@ -931,7 +901,6 @@ fn update_character_root(
         }
         None => (None, None),
     };
-    let was_shared = companion_soul_sharing_in(tx, character.id).map_err(db_error)?;
     let (voice_provider, voice_id) = provider_voice_columns(&character.defaults);
     tx.execute(
         "UPDATE characters SET status=?2,name=?3,nickname=?4,normalized_name=?5,normalized_nickname=?6,profile_json=?7,provenance_json=?8,defaults_json=?9,interaction_mode=?10,memory_policy=?11,model_profile_id=?12,default_scene_id=?13,default_starter_id=?14,direct_prompt_id=?15,group_conversation_prompt_id=?16,group_roleplay_prompt_id=?17,voice_profile_id=?18,voice_legacy_locator=?19,voice_autoplay=?20,presentation_json=?21,image_recommendation_json=?22,revision=?23,created_at=?24,updated_at=?25,voice_audio_provider_id=?26,voice_provider_voice_id=?27 WHERE id=?1",
@@ -939,7 +908,7 @@ fn update_character_root(
             character.id.to_string(), status_name(character.status), character.profile.name,
             character.profile.nickname, canonical_name(&character.profile.name),
             character.profile.nickname.as_deref().map(canonical_name), profile, provenance, defaults,
-            interaction_name(character.defaults.interaction_mode), memory_name(character.defaults.memory_policy),
+            interaction_name(character.defaults.interaction_mode), memory_name(character.defaults.interaction_mode.memory_policy(character.defaults.memory_policy)),
             id_text(character.defaults.model_profile_id), id_text(character.defaults.default_scene_id),
             id_text(character.defaults.default_starter_id), id_text(character.defaults.direct_prompt_id),
             None::<String>, id_text(character.defaults.group_roleplay_prompt_id),
@@ -950,7 +919,6 @@ fn update_character_root(
     follow_soul_sharing(
         tx,
         character.id,
-        was_shared,
         &character.defaults,
         synced,
         character.updated_at,
@@ -1629,9 +1597,8 @@ impl CharacterRepository for Database {
             None => (None, None),
         };
         let (voice_provider, voice_id) = provider_voice_columns(&defaults);
-        let was_shared = companion_soul_sharing_in(&tx, id).map_err(db_error)?;
-        tx.execute("UPDATE characters SET defaults_json=?2,interaction_mode=?3,memory_policy=?4,model_profile_id=?5,default_scene_id=?6,default_starter_id=?7,direct_prompt_id=?8,group_conversation_prompt_id=?9,group_roleplay_prompt_id=?10,voice_profile_id=?11,voice_legacy_locator=?12,voice_autoplay=?13,voice_audio_provider_id=?14,voice_provider_voice_id=?15 WHERE id=?1", params![id.to_string(), encode(&defaults, DEFAULTS_VERSION)?, interaction_name(defaults.interaction_mode), memory_name(defaults.memory_policy), id_text(defaults.model_profile_id), id_text(defaults.default_scene_id), id_text(defaults.default_starter_id), id_text(defaults.direct_prompt_id), None::<String>, id_text(defaults.group_roleplay_prompt_id), voice_profile_id, voice_legacy_locator, defaults.voice_autoplay, voice_provider, voice_id]).map_err(db_error)?;
-        follow_soul_sharing(&tx, id, was_shared, &defaults, false, now)?;
+        tx.execute("UPDATE characters SET defaults_json=?2,interaction_mode=?3,memory_policy=?4,model_profile_id=?5,default_scene_id=?6,default_starter_id=?7,direct_prompt_id=?8,group_conversation_prompt_id=?9,group_roleplay_prompt_id=?10,voice_profile_id=?11,voice_legacy_locator=?12,voice_autoplay=?13,voice_audio_provider_id=?14,voice_provider_voice_id=?15 WHERE id=?1", params![id.to_string(), encode(&defaults, DEFAULTS_VERSION)?, interaction_name(defaults.interaction_mode), memory_name(defaults.interaction_mode.memory_policy(defaults.memory_policy)), id_text(defaults.model_profile_id), id_text(defaults.default_scene_id), id_text(defaults.default_starter_id), id_text(defaults.direct_prompt_id), None::<String>, id_text(defaults.group_roleplay_prompt_id), voice_profile_id, voice_legacy_locator, defaults.voice_autoplay, voice_provider, voice_id]).map_err(db_error)?;
+        follow_soul_sharing(&tx, id, &defaults, false, now)?;
         bump_root(&tx, id, expected_revision, now)?;
         let character = load_character(&tx, id)?;
         tx.commit().map_err(db_error)?;
