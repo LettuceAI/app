@@ -578,13 +578,13 @@ mod tests {
                 .iter()
                 .any(|skip| skip.source_key == "companion_scheduled_notes:late")
         );
-        assert!(imported.skipped.iter().any(|skip| skip.reason
-            == lettuce_transfer::LegacyImportSkipReason::MissingPersona));
+        assert!(imported.skipped.iter().all(|skip| skip.reason
+            != lettuce_transfer::LegacyImportSkipReason::MissingPersona));
         assert!(
             imported
                 .notices
                 .iter()
-                .any(|notice| notice.field == "memory_summary")
+                .all(|notice| notice.field != "memory_summary")
         );
         let record = backend
             .database()
