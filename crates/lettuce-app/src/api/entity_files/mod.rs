@@ -511,7 +511,6 @@ fn preview(context: &ApiContext, file: ImportFile) -> Result<dto::ImportPreview,
         }
         Some(dto::ImportUec3Preview {
             dependencies,
-            include_learned: card.document.state.is_some(),
             character: None,
             persona: None,
             prompt: None,
@@ -570,7 +569,6 @@ fn preview(context: &ApiContext, file: ImportFile) -> Result<dto::ImportPreview,
                 details,
                 lorebooks: import.lorebooks,
                 scheduled_notes: import.scheduled_notes,
-                companion_memory: import.companion_memory,
                 avatar_data: None,
                 background_image_data: None,
                 scene_backgrounds: Default::default(),
@@ -1785,8 +1783,7 @@ pub async fn character_export(
             );
             if request.format == dto::CharacterExportFormat::Uec {
                 let mut warnings = Vec::new();
-                let export =
-                    character3::export(context, id, request.include_learned, &mut warnings)?;
+                let export = character3::export(context, id, &mut warnings)?;
                 publish(
                     context,
                     request.target,

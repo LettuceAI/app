@@ -785,12 +785,6 @@
     "characterAppearanceHint": "Зовнішній вигляд для всіх чатів із цим персонажем",
     "companionMode": {
       "title": "Режим компаньйона"
-    },
-    "companionPersonalMemories": {
-      "title": "Приносити спогади з особистих чатів"
-    },
-    "companionMemoryWriteBack": {
-      "title": "Записувати назад в особисті чати"
     }
   },
   "appearance": {
@@ -1114,6 +1108,7 @@
         "pinned_target": "Спогад закріплено"
       },
       "duplicate": {
+        "description": "«{{proposed}}» — дублікат «{{existing}}».",
         "matches": "Збігається з «{{text}}»",
         "missing": "Збігається зі спогадом, якого вже немає",
         "similarity": "(схожість {{similarity}}%, поріг {{threshold}}%)",
@@ -1443,6 +1438,7 @@
       "axisToward": "{{axis}} ({{target}})",
       "feels": "Відчуває: {{emotion}}",
       "reason": {
+        "spoke": "Автор повідомлення",
         "witnessed": "Свідок",
         "addressed": "Звернення",
         "social_event": "Соціальна подія: {{kind}}"

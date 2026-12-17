@@ -27,7 +27,7 @@
     "exportWarnings_many": "Exporté avec {{count}} avertissements",
     "exportWarnings_other": "Exporté avec {{count}} avertissements",
     "deleteTitle": "Supprimer {{name}} ?",
-    "deleteBody": "Le persona est retiré des discussions qui l'utilisent.",
+    "deleteBody": "Voulez-vous vraiment supprimer ce persona ? Toutes ses discussions, ses relations et tout ce qui lui appartient seront aussi supprimés. Cette action est irréversible.",
     "deleteConfirm": "Supprimer",
     "deleteCancel": "Annuler",
     "deleted": "{{name}} supprimé",

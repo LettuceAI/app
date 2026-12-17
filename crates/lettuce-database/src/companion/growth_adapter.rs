@@ -146,7 +146,7 @@ impl CompanionGrowthRunRepository for Database {
         run: CompanionGrowthRun,
     ) -> Result<CompanionGrowthRun, CompanionGrowthRunRepositoryError> {
         run.validate()?;
-        if run.proposal_checkpoint.is_some() {
+        if run.proposal_checkpoint.is_some() || run.soul_conversation_id != Some(run.conversation_id) {
             return Err(CompanionGrowthRunRepositoryError::Invalid {
                 reason: "admit companion growth run: a value failed validation",
             });
@@ -241,5 +241,89 @@ impl CompanionGrowthRunRepository for Database {
             })?;
         tx.commit().map_err(failure)?;
         Ok(stored)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use lettuce_companions::{
+        CompanionGrowthRun, CompanionGrowthRunRepository, CompanionGrowthRunRepositoryError,
+        GrowthMemoryEvidence, SoulOwner, SoulState,
+    };
+    use lettuce_types::{
+        CharacterId, ConversationId, DynamicMemoryAttemptId, DynamicMemoryRunId, JobId,
+        OperationRecordId, Revision, TimestampMillis,
+    };
+
+    use crate::Database;
+
+    /// A run stored before every chat owned its Soul names no Soul chat: it still loads and acts on the Soul of the chat that started it. A new run without one is refused.
+    #[test]
+    fn a_run_stored_without_a_soul_chat_loads_and_acts_on_its_own_chat() {
+        let database = Database::open_in_memory().expect("database");
+        let old = CompanionGrowthRun {
+            job_id: JobId::new(),
+            conversation_id: ConversationId::new(),
+            character_id: CharacterId::new(),
+            memory_run_id: DynamicMemoryRunId::new(),
+            memory_attempt_id: DynamicMemoryAttemptId::new(),
+            profile: crate::memory::dynamic_memory_run_adapter::tests::profile(),
+            companion_name: "Ada".into(),
+            authored_soul: Default::default(),
+            soul: SoulState {
+                revision: Revision::INITIAL,
+                facts: Vec::new(),
+            },
+            fresh_memories: vec![GrowthMemoryEvidence {
+                id: "memory".into(),
+                text: "Likes tea".into(),
+            }],
+            operation_id: OperationRecordId::new(),
+            created_at: TimestampMillis::new(5),
+            proposal_checkpoint: None,
+            soul_conversation_id: None,
+        };
+        assert!(matches!(
+            database.admit_companion_growth_run(old.clone()),
+            Err(CompanionGrowthRunRepositoryError::Invalid { .. })
+        ));
+        let current = CompanionGrowthRun {
+            job_id: JobId::new(),
+            memory_run_id: DynamicMemoryRunId::new(),
+            memory_attempt_id: DynamicMemoryAttemptId::new(),
+            operation_id: OperationRecordId::new(),
+            soul_conversation_id: Some(old.conversation_id),
+            ..old.clone()
+        };
+        {
+            let mut connection = database.connection().expect("connection");
+            // The rows a run hangs on are beside the point here.
+            connection
+                .pragma_update(None, "foreign_keys", false)
+                .expect("foreign keys off");
+            let tx = connection.transaction().expect("transaction");
+            super::insert_restored_in(&tx, &old).expect("stored old run");
+            super::insert_restored_in(&tx, &current).expect("stored current run");
+            let stated: i64 = tx
+                .query_row(
+                    "SELECT count(*) FROM companion_growth_runs WHERE instr(run_json, 'soul_conversation_id') > 0",
+                    [],
+                    |row| row.get(0),
+                )
+                .expect("runs stating a soul chat");
+            assert_eq!(stated, 1);
+            tx.commit().expect("commit");
+        }
+        let chat = SoulOwner {
+            character_id: old.character_id,
+            conversation_id: old.conversation_id,
+        };
+        for run in [old, current] {
+            let loaded = database
+                .load_companion_growth_run(run.job_id)
+                .expect("the stored run loads");
+            assert_eq!(loaded, run);
+            assert_eq!(loaded.soul_owner(), chat);
+        }
     }
 }

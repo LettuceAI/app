@@ -6,9 +6,10 @@ use std::str::FromStr;
 use lettuce_companions::{
     CompanionRuntimeState, CompanionStateOwner, CompanionTurnEffect,
     CompanionTurnEffectRepositoryError as EffectError, CompanionTurnEffectSeed, EffectActor,
+    EffectSource, MessageEffectOrigin,
 };
 use lettuce_transfer::BackupCompanionMessageEffect;
-use lettuce_types::{CharacterId, ConversationId, PersonaId, TimestampMillis};
+use lettuce_types::{CharacterId, ConversationId, MessageId, PersonaId, TimestampMillis};
 use rusqlite::{OptionalExtension, Transaction, params};
 
 use super::state_adapter::{effect_corrupt, effect_failure, seed_tail_effect_in};
@@ -30,6 +31,11 @@ struct StoredRow {
     persona_id: Option<String>,
     message_id: String,
     actor: String,
+    counterpart_character_id: Option<String>,
+    source: String,
+    ordinal: i64,
+    run_id: Option<String>,
+    event_json: Option<String>,
     pre_state_json: String,
     draft_json: String,
     calculated_state_json: String,
@@ -41,15 +47,38 @@ struct StoredRow {
 pub(crate) fn read_message_effects_in(
     tx: &Transaction<'_>,
 ) -> Result<Vec<BackupCompanionMessageEffect>, EffectError> {
+    read_rows_in(tx, "ORDER BY id", [])
+}
+
+/// Reads the log rows of one message in the order of their key.
+pub(crate) fn read_rows_of_message_in(
+    tx: &Transaction<'_>,
+    conversation_id: ConversationId,
+    message_id: MessageId,
+) -> Result<Vec<BackupCompanionMessageEffect>, EffectError> {
+    read_rows_in(
+        tx,
+        "WHERE conversation_id = ?1 AND message_id = ?2
+         ORDER BY character_id, persona_key, source, ordinal",
+        params![conversation_id.to_string(), message_id.to_string()],
+    )
+}
+
+fn read_rows_in(
+    tx: &Transaction<'_>,
+    selection: &str,
+    values: impl rusqlite::Params,
+) -> Result<Vec<BackupCompanionMessageEffect>, EffectError> {
     let stored = tx
-        .prepare(
+        .prepare(&format!(
             "SELECT conversation_id, character_id, persona_id, message_id, actor,
-                    pre_state_json, draft_json, calculated_state_json, created_at, updated_at
-             FROM companion_message_effects ORDER BY id",
-        )
+                    pre_state_json, draft_json, calculated_state_json, created_at, updated_at,
+                    counterpart_character_id, source, ordinal, run_id, event_json
+             FROM companion_message_effects {selection}"
+        ))
         .and_then(|mut statement| {
             statement
-                .query_map([], |row| {
+                .query_map(values, |row| {
                     Ok(StoredRow {
                         conversation_id: row.get(0)?,
                         character_id: row.get(1)?,
@@ -61,6 +90,11 @@ pub(crate) fn read_message_effects_in(
                         calculated_state_json: row.get(7)?,
                         created_at: row.get(8)?,
                         updated_at: row.get(9)?,
+                        counterpart_character_id: row.get(10)?,
+                        source: row.get(11)?,
+                        ordinal: row.get(12)?,
+                        run_id: row.get(13)?,
+                        event_json: row.get(14)?,
                     })
                 })?
                 .collect::<rusqlite::Result<Vec<_>>>()
@@ -74,10 +108,19 @@ pub(crate) fn read_message_effects_in(
                 character_id: parse(&row.character_id)?,
                 persona_id: row.persona_id.as_deref().map(parse).transpose()?,
                 message_id: parse(&row.message_id)?,
-                actor: match row.actor.as_str() {
-                    "user" => EffectActor::User,
-                    "companion" => EffectActor::Companion,
-                    other => return Err(effect_corrupt(other)),
+                actor: EffectActor::from_db_str(&row.actor)
+                    .ok_or_else(|| effect_corrupt(&row.actor))?,
+                origin: MessageEffectOrigin {
+                    counterpart_character_id: row
+                        .counterpart_character_id
+                        .as_deref()
+                        .map(parse)
+                        .transpose()?,
+                    source: EffectSource::from_db_str(&row.source)
+                        .ok_or_else(|| effect_corrupt(&row.source))?,
+                    ordinal: u32::try_from(row.ordinal).map_err(effect_corrupt)?,
+                    run_id: row.run_id.as_deref().map(parse).transpose()?,
+                    event_json: row.event_json,
                 },
                 pre_state: serde_json::from_str(&row.pre_state_json).map_err(effect_corrupt)?,
                 draft: serde_json::from_str(&row.draft_json).map_err(effect_corrupt)?,
@@ -99,8 +142,9 @@ pub(crate) fn insert_message_effects_in(
         tx.execute(
             "INSERT INTO companion_message_effects (
                conversation_id, character_id, persona_key, persona_id, message_id, actor,
-               pre_state_json, draft_json, calculated_state_json, created_at, updated_at
-             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
+               pre_state_json, draft_json, calculated_state_json, created_at, updated_at,
+               counterpart_character_id, source, ordinal, run_id, event_json
+             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16)",
             params![
                 row.conversation_id.to_string(),
                 row.character_id.to_string(),
@@ -113,6 +157,11 @@ pub(crate) fn insert_message_effects_in(
                 serde_json::to_string(&row.calculated_state).map_err(effect_failure)?,
                 row.created_at.get(),
                 row.updated_at.get(),
+                row.origin.counterpart_character_id.map(|id| id.to_string()),
+                row.origin.source.as_db_str(),
+                row.origin.ordinal,
+                row.origin.run_id.map(|id| id.to_string()),
+                row.origin.event_json,
             ],
         )
         .map_err(effect_failure)?;
@@ -379,7 +428,7 @@ fn pin_active_tail_in(
         Some(target) => tx
             .execute(
                 "UPDATE companion_message_effects SET calculated_state_json = ?3
-                 WHERE conversation_id = ?1 AND message_id = ?2",
+                 WHERE conversation_id = ?1 AND message_id = ?2 AND source = 'turn'",
                 params![
                     owner.conversation_id.to_string(),
                     target,

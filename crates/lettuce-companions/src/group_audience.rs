@@ -2,14 +2,18 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use lettuce_types::{CharacterId, MessageId};
 
-use crate::{GroupCompanionCheckpoint, GroupCompanionEffectReason};
+use crate::{
+    EffectSource, GroupAudienceChange, GroupLogEventKind, GroupLogRow,
+};
 
-#[derive(Debug, Clone, PartialEq)]
+/// Who heard what on the visible path of a branch.
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GroupBranchAudience {
+    /// The visible messages of the branch, oldest first.
     pub path: Vec<MessageId>,
     pub authors: BTreeMap<MessageId, CharacterId>,
-    pub checkpoints: Vec<GroupCompanionCheckpoint>,
     pub audience: BTreeMap<MessageId, BTreeSet<CharacterId>>,
+    /// Members away after the last message.
     pub away: BTreeSet<CharacterId>,
 }
 
@@ -20,44 +24,83 @@ pub struct GroupMessageAudienceMember {
     pub away_after: bool,
 }
 
-/// Who heard each message of `path`, walking it in order. A member is in a
-/// message's audience when it has a checkpoint there and is not away, or when
-/// the message corrects that: `LeftAudience` makes the member away from that
-/// message on and `JoinedAudience` ends it; `Unheard` and `Overheard` change
-/// only that message. The message's author always heard it and is no longer away.
-pub fn group_message_audience(
-    path: &[MessageId],
-    authors: &BTreeMap<MessageId, CharacterId>,
-    checkpoints: &[GroupCompanionCheckpoint],
-) -> BTreeMap<MessageId, BTreeSet<CharacterId>> {
-    walk(path, authors, checkpoints).0
+/// What one log row says about who heard its message; `None` is the turn row itself.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct GroupHearingMark {
+    pub message_id: MessageId,
+    pub character_id: CharacterId,
+    pub ordinal: u32,
+    pub change: Option<GroupAudienceChange>,
 }
 
-/// Members away after the last message of `path`.
-pub fn group_audience_away(
-    path: &[MessageId],
-    authors: &BTreeMap<MessageId, CharacterId>,
-    checkpoints: &[GroupCompanionCheckpoint],
-) -> BTreeSet<CharacterId> {
-    walk(path, authors, checkpoints).1
+impl GroupHearingMark {
+    #[must_use]
+    pub fn of_row(row: &GroupLogRow) -> Option<Self> {
+        let change = match (&row.event.kind, row.source) {
+            (GroupLogEventKind::Audience { change, .. }, _) => Some(*change),
+            (_, EffectSource::Turn) => None,
+            _ => return None,
+        };
+        Some(Self {
+            message_id: row.message_id,
+            character_id: row.character_id,
+            ordinal: row.ordinal,
+            change,
+        })
+    }
 }
 
-fn walk(
+/// Who heard each message of `path` by its log rows, and who is away after the last one.
+///
+/// A member heard a message when it has a turn row there and is not away. The correction with the
+/// highest ordinal changes that: `LeftAudience` makes the member away from that message on and
+/// `JoinedAudience` ends it; `Unheard` and `Overheard` change only that message. The message's
+/// author always heard it and is no longer away.
+#[must_use]
+pub fn group_log_audience(
     path: &[MessageId],
     authors: &BTreeMap<MessageId, CharacterId>,
-    checkpoints: &[GroupCompanionCheckpoint],
+    hearing: impl IntoIterator<Item = GroupHearingMark>,
 ) -> (
     BTreeMap<MessageId, BTreeSet<CharacterId>>,
     BTreeSet<CharacterId>,
 ) {
-    let mut by_message =
-        BTreeMap::<MessageId, BTreeMap<CharacterId, &GroupCompanionCheckpoint>>::new();
-    for checkpoint in checkpoints {
-        by_message
-            .entry(checkpoint.message_id)
+    let mut marks = Marks::new();
+    for entry in hearing {
+        let mark = marks
+            .entry(entry.message_id)
             .or_default()
-            .insert(checkpoint.character_id, checkpoint);
+            .entry(entry.character_id)
+            .or_default();
+        match entry.change {
+            Some(change) => {
+                if mark.change.is_none_or(|(ordinal, _)| ordinal < entry.ordinal) {
+                    mark.change = Some((entry.ordinal, change));
+                }
+            }
+            None => mark.present = true,
+        }
     }
+    walk(path, authors, &marks)
+}
+
+/// What is stored about a member's hearing of one message.
+#[derive(Default)]
+struct Mark {
+    present: bool,
+    change: Option<(u32, GroupAudienceChange)>,
+}
+
+type Marks = BTreeMap<MessageId, BTreeMap<CharacterId, Mark>>;
+
+fn walk(
+    path: &[MessageId],
+    authors: &BTreeMap<MessageId, CharacterId>,
+    by_message: &Marks,
+) -> (
+    BTreeMap<MessageId, BTreeSet<CharacterId>>,
+    BTreeSet<CharacterId>,
+) {
     let empty = BTreeMap::new();
     let mut audience_by_message = BTreeMap::new();
     let mut away = BTreeSet::new();
@@ -77,24 +120,19 @@ fn walk(
                 audience.insert(member);
                 continue;
             }
-            let checkpoint = at_message.get(&member).copied();
-            let mut heard = checkpoint.is_some() && !away.contains(&member);
-            if let Some(checkpoint) = checkpoint {
-                for effect in &checkpoint.effects {
-                    match effect.reason {
-                        GroupCompanionEffectReason::Unheard => heard = false,
-                        GroupCompanionEffectReason::Overheard => heard = true,
-                        GroupCompanionEffectReason::LeftAudience => {
-                            heard = false;
-                            away.insert(member);
-                        }
-                        GroupCompanionEffectReason::JoinedAudience => {
-                            heard = true;
-                            away.remove(&member);
-                        }
-                        GroupCompanionEffectReason::Witnessed
-                        | GroupCompanionEffectReason::Addressed
-                        | GroupCompanionEffectReason::SocialEvent => {}
+            let mark = at_message.get(&member);
+            let mut heard = mark.is_some_and(|mark| mark.present) && !away.contains(&member);
+            if let Some((_, change)) = mark.and_then(|mark| mark.change) {
+                match change {
+                    GroupAudienceChange::Unheard => heard = false,
+                    GroupAudienceChange::Overheard => heard = true,
+                    GroupAudienceChange::LeftAudience => {
+                        heard = false;
+                        away.insert(member);
+                    }
+                    GroupAudienceChange::JoinedAudience => {
+                        heard = true;
+                        away.remove(&member);
                     }
                 }
             }
@@ -110,157 +148,110 @@ fn walk(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{
-        CompanionEmotionDelta, CompanionSignalChanges, EmotionVector, EmotionalState,
-        GroupCompanionEffect, GroupCompanionMessageSource,
-    };
-    use lettuce_types::TimestampMillis;
+    use GroupAudienceChange::{JoinedAudience, LeftAudience, Overheard, Unheard};
 
-    fn checkpoint(
-        message_id: MessageId,
-        character_id: CharacterId,
-        effects: Vec<GroupCompanionEffectReason>,
-    ) -> GroupCompanionCheckpoint {
-        GroupCompanionCheckpoint {
-            message_id,
-            character_id,
-            source: GroupCompanionMessageSource {
-                revision_id: None,
-                candidate_id: None,
-            },
-            emotional_state: EmotionalState {
-                felt: EmotionVector::default(),
-                expressed: EmotionVector::default(),
-                blocked: EmotionVector::default(),
-                momentum: EmotionVector::default(),
-                active_drivers: Vec::new(),
-                confidence: 0.5,
-                updated_at: TimestampMillis::UNIX_EPOCH,
-            },
-            member_relationships: Vec::new(),
-            effects: effects
-                .into_iter()
-                .map(|reason| GroupCompanionEffect {
-                    reason,
-                    social_event: None,
-                    emotion_delta: CompanionEmotionDelta::default(),
-                    relationship_change: None,
-                    signal_changes: CompanionSignalChanges::default(),
-                    by_user: false,
-                })
-                .collect(),
-            created_at: TimestampMillis::UNIX_EPOCH,
-        }
+    type Heard = (BTreeMap<MessageId, BTreeSet<CharacterId>>, BTreeSet<CharacterId>);
+
+    fn heard(
+        path: &[MessageId],
+        authors: &[(MessageId, CharacterId)],
+        marks: &[(MessageId, CharacterId, Option<GroupAudienceChange>)],
+    ) -> Heard {
+        let marks = marks.iter().zip(0..).map(|((message_id, character_id, change), ordinal)| {
+            GroupHearingMark {
+                message_id: *message_id,
+                character_id: *character_id,
+                ordinal,
+                change: *change,
+            }
+        });
+        group_log_audience(path, &authors.iter().copied().collect(), marks)
     }
 
     #[test]
     fn left_audience_hides_later_messages_until_the_member_speaks() {
-        let path = [MessageId::new(), MessageId::new(), MessageId::new()];
-        let left = CharacterId::new();
-        let other = CharacterId::new();
-        let checkpoints = vec![
-            checkpoint(path[0], left, Vec::new()),
-            checkpoint(path[0], other, Vec::new()),
-            checkpoint(
-                path[1],
-                left,
-                vec![GroupCompanionEffectReason::LeftAudience],
-            ),
-            checkpoint(path[1], other, Vec::new()),
-            checkpoint(path[2], other, Vec::new()),
+        let path = [(); 3].map(|()| MessageId::new());
+        let (left, other) = (CharacterId::new(), CharacterId::new());
+        let marks = [
+            (path[0], left, None),
+            (path[0], other, None),
+            (path[1], left, None),
+            (path[1], left, Some(LeftAudience)),
+            (path[2], other, None),
         ];
-        let audience = group_message_audience(&path, &BTreeMap::new(), &checkpoints);
+        let (audience, away) = heard(&path, &[], &marks);
         assert!(audience[&path[0]].contains(&left));
         assert!(!audience[&path[1]].contains(&left));
-        assert!(!audience[&path[2]].contains(&left));
-        assert!(audience[&path[2]].contains(&other));
+        assert_eq!(audience[&path[2]], BTreeSet::from([other]));
+        assert_eq!(away, BTreeSet::from([left]));
 
-        let mut authors = BTreeMap::new();
-        authors.insert(path[2], left);
-        let audience = group_message_audience(&path, &authors, &checkpoints);
+        let (audience, away) = heard(&path, &[(path[2], left)], &marks);
         assert!(audience[&path[2]].contains(&left));
-        assert!(!group_audience_away(&path, &authors, &checkpoints).contains(&left));
+        assert!(away.is_empty());
     }
 
     #[test]
     fn joined_audience_returns_a_member_without_speaking() {
-        let path = [MessageId::new(), MessageId::new(), MessageId::new()];
+        let path = [(); 3].map(|()| MessageId::new());
         let member = CharacterId::new();
-        let checkpoints = vec![
-            checkpoint(
-                path[0],
-                member,
-                vec![GroupCompanionEffectReason::LeftAudience],
-            ),
-            checkpoint(
-                path[2],
-                member,
-                vec![GroupCompanionEffectReason::JoinedAudience],
-            ),
-        ];
-        let audience = group_message_audience(&path, &BTreeMap::new(), &checkpoints);
-        assert!(!audience[&path[0]].contains(&member));
-        assert!(!audience[&path[1]].contains(&member));
-        assert!(audience[&path[2]].contains(&member));
-        assert!(!group_audience_away(&path, &BTreeMap::new(), &checkpoints).contains(&member));
+        let (audience, away) = heard(
+            &path,
+            &[],
+            &[
+                (path[0], member, Some(LeftAudience)),
+                (path[2], member, Some(JoinedAudience)),
+            ],
+        );
+        assert_eq!(path.map(|id| audience[&id].contains(&member)), [false, false, true]);
+        assert!(away.is_empty());
     }
 
     #[test]
     fn unheard_and_overheard_change_only_their_message() {
-        let path = [MessageId::new(), MessageId::new(), MessageId::new()];
+        let path = [(); 3].map(|()| MessageId::new());
         let member = CharacterId::new();
-        let checkpoints = vec![
-            checkpoint(path[0], member, Vec::new()),
-            checkpoint(path[1], member, vec![GroupCompanionEffectReason::Unheard]),
-            checkpoint(path[2], member, Vec::new()),
-        ];
-        let audience = group_message_audience(&path, &BTreeMap::new(), &checkpoints);
-        assert!(audience[&path[0]].contains(&member));
-        assert!(!audience[&path[1]].contains(&member));
-        assert!(audience[&path[2]].contains(&member));
+        let turns = path.map(|id| (id, member, None));
+        let mut marks = turns.to_vec();
+        marks.push((path[1], member, Some(Unheard)));
+        let (audience, _) = heard(&path, &[], &marks);
+        assert_eq!(path.map(|id| audience[&id].contains(&member)), [true, false, true]);
 
-        let checkpoints = vec![
-            checkpoint(
-                path[0],
-                member,
-                vec![GroupCompanionEffectReason::LeftAudience],
-            ),
-            checkpoint(path[1], member, vec![GroupCompanionEffectReason::Overheard]),
-            checkpoint(path[2], member, Vec::new()),
-        ];
-        let audience = group_message_audience(&path, &BTreeMap::new(), &checkpoints);
-        assert!(!audience[&path[0]].contains(&member));
-        assert!(audience[&path[1]].contains(&member));
-        assert!(!audience[&path[2]].contains(&member));
-        assert!(group_audience_away(&path, &BTreeMap::new(), &checkpoints).contains(&member));
+        let mut marks = turns.to_vec();
+        marks.push((path[0], member, Some(LeftAudience)));
+        marks.push((path[1], member, Some(Overheard)));
+        let (audience, away) = heard(&path, &[], &marks);
+        assert_eq!(path.map(|id| audience[&id].contains(&member)), [false, true, false]);
+        assert!(away.contains(&member));
     }
 
     #[test]
-    fn a_member_without_checkpoints_is_never_in_the_audience() {
-        let path = [MessageId::new(), MessageId::new()];
+    fn only_the_newest_correction_of_a_message_counts() {
+        let path = [(); 2].map(|()| MessageId::new());
         let member = CharacterId::new();
+        let mut marks = path.map(|id| (id, member, None)).to_vec();
+        marks.push((path[0], member, Some(LeftAudience)));
+        marks.push((path[0], member, Some(Unheard)));
+        let (audience, away) = heard(&path, &[], &marks);
+        assert_eq!(path.map(|id| audience[&id].contains(&member)), [false, true]);
+        assert!(away.is_empty());
+    }
+
+    #[test]
+    fn a_member_without_rows_is_never_in_the_audience() {
+        let path = [(); 2].map(|()| MessageId::new());
         let other = CharacterId::new();
-        let checkpoints = vec![checkpoint(path[0], other, Vec::new())];
-        let audience = group_message_audience(&path, &BTreeMap::new(), &checkpoints);
-        assert!(!audience[&path[0]].contains(&member));
-        assert!(!audience[&path[1]].contains(&member));
-        assert!(audience[&path[0]].contains(&other));
-        assert!(!audience[&path[1]].contains(&other));
+        let (audience, _) = heard(&path, &[], &[(path[0], other, None)]);
+        assert_eq!(audience[&path[0]], BTreeSet::from([other]));
+        assert!(audience[&path[1]].is_empty());
     }
 
     #[test]
     fn the_author_outranks_a_correction_at_the_same_message() {
         let path = [MessageId::new()];
         let member = CharacterId::new();
-        let checkpoints = vec![checkpoint(
-            path[0],
-            member,
-            vec![GroupCompanionEffectReason::LeftAudience],
-        )];
-        let mut authors = BTreeMap::new();
-        authors.insert(path[0], member);
-        let audience = group_message_audience(&path, &authors, &checkpoints);
+        let (audience, away) =
+            heard(&path, &[(path[0], member)], &[(path[0], member, Some(LeftAudience))]);
         assert!(audience[&path[0]].contains(&member));
-        assert!(!group_audience_away(&path, &authors, &checkpoints).contains(&member));
+        assert!(away.is_empty());
     }
 }

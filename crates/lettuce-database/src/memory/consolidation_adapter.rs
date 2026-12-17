@@ -138,7 +138,7 @@ impl CompanionConsolidationRunRepository for Database {
         run: CompanionConsolidationRun,
     ) -> Result<CompanionConsolidationRun, CompanionConsolidationRunRepositoryError> {
         run.validate()?;
-        if run.proposal_checkpoint.is_some() {
+        if run.proposal_checkpoint.is_some() || run.soul_conversation_id != Some(run.conversation_id) {
             return Err(CompanionConsolidationRunRepositoryError::Invalid {
                 reason: "admit companion consolidation run: a value failed validation",
             });
@@ -263,5 +263,97 @@ impl CompanionConsolidationRunRepository for Database {
         })?;
         tx.commit().map_err(failure)?;
         Ok(stored)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use lettuce_companions::{
+        CompanionConsolidationRun, CompanionConsolidationRunRepository,
+        CompanionConsolidationRunRepositoryError, SoulFact, SoulOwner, SoulState,
+    };
+    use lettuce_types::{
+        CharacterId, ConversationId, JobId, OperationRecordId, Revision, TimestampMillis,
+    };
+
+    use crate::Database;
+
+    /// A run stored before every chat owned its Soul names no Soul chat: it still loads and acts on the Soul of the chat that started it. A new run without one is refused.
+    #[test]
+    fn a_run_stored_without_a_soul_chat_loads_and_acts_on_its_own_chat() {
+        let database = Database::open_in_memory().expect("database");
+        let facts = (0..lettuce_companions::CONSOLIDATION_THRESHOLD)
+            .map(|index| -> SoulFact {
+                serde_json::from_value(serde_json::json!({
+                    "id": format!("habit-{index}"),
+                    "category": "habits",
+                    "value": format!("Habit {index}"),
+                    "kind": "add",
+                    "policy": "adaptive",
+                    "slot": format!("habit-{index}"),
+                    "validFrom": 1,
+                    "createdAt": 1,
+                }))
+                .expect("soul fact")
+            })
+            .collect();
+        let old = CompanionConsolidationRun {
+            job_id: JobId::new(),
+            growth_job_id: JobId::new(),
+            conversation_id: ConversationId::new(),
+            character_id: CharacterId::new(),
+            profile: crate::memory::dynamic_memory_run_adapter::tests::profile(),
+            companion_name: "Ada".into(),
+            authored_soul: Default::default(),
+            soul: SoulState {
+                revision: Revision::INITIAL,
+                facts,
+            },
+            operation_id: OperationRecordId::new(),
+            created_at: TimestampMillis::new(5),
+            proposal_checkpoint: None,
+            soul_conversation_id: None,
+        };
+        assert!(matches!(
+            database.admit_companion_consolidation_run(old.clone()),
+            Err(CompanionConsolidationRunRepositoryError::Invalid { .. })
+        ));
+        let current = CompanionConsolidationRun {
+            job_id: JobId::new(),
+            growth_job_id: JobId::new(),
+            operation_id: OperationRecordId::new(),
+            soul_conversation_id: Some(old.conversation_id),
+            ..old.clone()
+        };
+        {
+            let mut connection = database.connection().expect("connection");
+            // The rows a run hangs on are beside the point here.
+            connection
+                .pragma_update(None, "foreign_keys", false)
+                .expect("foreign keys off");
+            let tx = connection.transaction().expect("transaction");
+            super::insert_restored_in(&tx, &old).expect("stored old run");
+            super::insert_restored_in(&tx, &current).expect("stored current run");
+            let stated: i64 = tx
+                .query_row(
+                    "SELECT count(*) FROM companion_consolidation_runs WHERE instr(run_json, 'soul_conversation_id') > 0",
+                    [],
+                    |row| row.get(0),
+                )
+                .expect("runs stating a soul chat");
+            assert_eq!(stated, 1);
+            tx.commit().expect("commit");
+        }
+        let chat = SoulOwner {
+            character_id: old.character_id,
+            conversation_id: old.conversation_id,
+        };
+        for run in [old, current] {
+            let loaded = database
+                .load_companion_consolidation_run(run.job_id)
+                .expect("the stored run loads");
+            assert_eq!(loaded, run);
+            assert_eq!(loaded.soul_owner(), chat);
+        }
     }
 }

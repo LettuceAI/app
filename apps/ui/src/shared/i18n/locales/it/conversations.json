@@ -772,12 +772,6 @@
     "characterAppearanceHint": "Aspetto per tutte le chat con questo personaggio",
     "companionMode": {
       "title": "Modalità Companion"
-    },
-    "companionPersonalMemories": {
-      "title": "Porta i ricordi delle chat dirette"
-    },
-    "companionMemoryWriteBack": {
-      "title": "Riscrivi nelle chat dirette"
     }
   },
   "appearance": {
@@ -1086,6 +1080,7 @@
         "pinned_target": "Il ricordo è fissato"
       },
       "duplicate": {
+        "description": "«{{proposed}}» è un duplicato di «{{existing}}».",
         "matches": "Corrisponde a «{{text}}»",
         "missing": "Corrisponde a un ricordo che non esiste più",
         "similarity": "({{similarity}}% simile, limite {{threshold}}%)",
@@ -1403,6 +1398,7 @@
       "axisToward": "{{axis}} verso {{target}}",
       "feels": "Prova {{emotion}}",
       "reason": {
+        "spoke": "Ha scritto questo",
         "witnessed": "Ha assistito",
         "addressed": "È stato interpellato",
         "social_event": "Evento sociale: {{kind}}"

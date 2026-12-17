@@ -212,6 +212,10 @@
     "awarenessBody": "Yeni sohbetler modele yerel tarih ve saati verir, mesajları bununla damgalar ve anıları tarihlendirir"
   },
   "soul": {
+    "baseline": {
+      "title": "Burası başlangıç noktası",
+      "body": "Her sohbet bu değerlerle başlar ve kendi Soul'unu geliştirir. Bir sohbetin öğrendikleri burada görünmez."
+    },
     "identity": "Kimlik",
     "feelings": "Duygular",
     "fields": {

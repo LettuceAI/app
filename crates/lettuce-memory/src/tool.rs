@@ -846,7 +846,7 @@ pub fn undo_memory_tool_outcomes(
 }
 
 /// Rewinds tool effects without replacing fields claimed by later retained
-/// manual edits, including equal-value setters from another pooled chat.
+/// manual edits, including equal-value setters.
 pub fn undo_memory_tool_outcomes_preserving(
     items: &mut Vec<MemoryItem>,
     before: &[MemoryItem],

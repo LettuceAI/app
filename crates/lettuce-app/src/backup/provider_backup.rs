@@ -2598,7 +2598,7 @@ mod tests {
             corrupt_outbox.canonicalize_and_validate(&history, &runtime, &usage),
             Err(lettuce_transfer::ConversationOutboxBackupError::InvalidData { .. })
         ));
-        // The shared relationship table is written by group chats only.
+        // A chat keeps its relationship in its message log; no backup carries a shared one.
         assert!(companion.relationships.is_empty());
         assert_eq!(companion.sessions.len(), 1);
         assert_eq!(companion.episodes.len(), 1);
@@ -2634,9 +2634,9 @@ mod tests {
             corrupt_effects.canonicalize_and_validate(&history, &runtime),
             Err(lettuce_transfer::CompanionEffectBackupError::InvalidData { .. })
         ));
-        // The companion's pool is bound to no chat: it travels beside the three chat spaces.
+        // A launch creates no companion pool: only the three chat spaces travel.
         assert_eq!(memory.spaces.len(), 3);
-        assert_eq!(memory.unbound_pools.len(), 1);
+        assert!(memory.unbound_pools.is_empty());
         let child_backup = memory
             .spaces
             .iter()

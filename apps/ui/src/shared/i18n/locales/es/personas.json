@@ -27,7 +27,7 @@
     "exportWarnings_many": "Exportada con {{count}} advertencias",
     "exportWarnings_other": "Exportada con {{count}} advertencias",
     "deleteTitle": "¿Eliminar a {{name}}?",
-    "deleteBody": "La persona se quitará de los chats que la usen.",
+    "deleteBody": "¿Seguro que quieres eliminar esta persona? También se eliminarán todos sus chats, sus relaciones y todo lo demás que le pertenece. Esto no se puede deshacer.",
     "deleteConfirm": "Eliminar",
     "deleteCancel": "Cancelar",
     "deleted": "{{name}} eliminada",

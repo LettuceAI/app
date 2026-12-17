@@ -958,7 +958,7 @@ function ConversationScreen({ conversationId }: { conversationId: string }) {
               message={shownMenu}
               companion={companion}
               companionTailOnly={
-                companion &&
+                companionPage &&
                 !(!timeline.windowed && shownMenu.id === messages[messages.length - 1]?.id)
               }
               groupCompanion={groupCompanion}

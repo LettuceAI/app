@@ -128,7 +128,9 @@ pub(crate) fn settings_view(
                     dto::SettingSource::Conversation
                 }
                 _ => match &details.persona {
-                    SnapshotSelection::Explicit(launch) if persona == Some(launch.source_id) => {
+                    SnapshotSelection::Explicit(launch) | SnapshotSelection::Inherited(launch)
+                        if persona == Some(launch.source_id) =>
+                    {
                         dto::SettingSource::Launch
                     }
                     _ => dto::SettingSource::AppDefault,
@@ -209,8 +211,6 @@ pub(crate) fn settings_view(
                 disable_character_lorebooks: None,
                 disable_character_notes: None,
                 companion_mode: None,
-                companion_personal_memories: None,
-                companion_memory_write_back: None,
                 speaker_selection: None,
                 members: None,
                 model_settings,
@@ -227,7 +227,8 @@ pub(crate) fn settings_view(
                     dto::SettingSource::Conversation
                 }
                 _ => match (&details.group.persona, profile) {
-                    (SnapshotSelection::Explicit(_), _) | (_, None) => dto::SettingSource::Launch,
+                    (SnapshotSelection::Explicit(_) | SnapshotSelection::Inherited(_), _)
+                    | (_, None) => dto::SettingSource::Launch,
                     (_, Some(profile)) => match profile.persona {
                         Selection::Inherit => dto::SettingSource::AppDefault,
                         Selection::Explicit(_) | Selection::Disabled => dto::SettingSource::Group,
@@ -329,28 +330,6 @@ pub(crate) fn settings_view(
                         .unwrap_or(false),
                     source: own_or_group(
                         own.and_then(|settings| settings.companion_mode).is_some(),
-                        profile,
-                    ),
-                }),
-                companion_personal_memories: Some(dto::SettingFlag {
-                    value: own
-                        .and_then(|settings| settings.companion_personal_memories)
-                        .or_else(|| profile.map(|profile| profile.companion_personal_memories))
-                        .unwrap_or(true),
-                    source: own_or_group(
-                        own.and_then(|settings| settings.companion_personal_memories)
-                            .is_some(),
-                        profile,
-                    ),
-                }),
-                companion_memory_write_back: Some(dto::SettingFlag {
-                    value: own
-                        .and_then(|settings| settings.companion_memory_write_back)
-                        .or_else(|| profile.map(|profile| profile.companion_memory_write_back))
-                        .unwrap_or(true),
-                    source: own_or_group(
-                        own.and_then(|settings| settings.companion_memory_write_back)
-                            .is_some(),
                         profile,
                     ),
                 }),
@@ -906,18 +885,6 @@ fn settings_change(
             dto::FlagChange::Set { value } => Change::Set(value),
             dto::FlagChange::Reset => Change::Reset,
         }),
-        companion_personal_memories: patch
-            .companion_personal_memories
-            .map(|change| match change {
-                dto::FlagChange::Set { value } => Change::Set(value),
-                dto::FlagChange::Reset => Change::Reset,
-            }),
-        companion_memory_write_back: patch
-            .companion_memory_write_back
-            .map(|change| match change {
-                dto::FlagChange::Set { value } => Change::Set(value),
-                dto::FlagChange::Reset => Change::Reset,
-            }),
         model_settings: patch
             .model_settings
             .map(|layer| {

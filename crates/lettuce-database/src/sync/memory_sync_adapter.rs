@@ -2,7 +2,7 @@
 //!
 //! Each device picks its own space ids, so memory is exchanged under the
 //! space's owner: `conversation:<id>:branch:<id>` for a branch's own space and
-//! `pool:<character id>` for a companion character's shared pool. Every item
+//! `perspective:<id>:branch:<id>:character:<id>` for a group member's. Every item
 //! is its own entity (`<owner>/<memory id>`), so a retrieval that touches a
 //! few items journals only those, concurrent additions on two devices are
 //! both kept and a deleted item stays deleted. Short ids (the numbers memory
@@ -25,9 +25,7 @@ fn exchanged_space_id() -> MemorySpaceId {
     MemorySpaceId::from_uuid(uuid::Uuid::nil())
 }
 
-const OWNERS: &str = "SELECT 'pool:' || character_id AS owner, space_id FROM companion_memory_pools
-     UNION ALL
-     SELECT 'conversation:' || conversation_id || ':branch:' || branch_id AS owner, space_id FROM conversation_memory_spaces
+const OWNERS: &str = "SELECT 'conversation:' || conversation_id || ':branch:' || branch_id AS owner, space_id FROM conversation_memory_spaces
       WHERE pooled = 0
      UNION ALL
      SELECT 'perspective:' || conversation_id || ':branch:' || branch_id || ':character:' || character_id AS owner, space_id
@@ -74,7 +72,6 @@ pub(crate) fn owner_branch(
 
 pub(crate) fn valid_owner(owner: &str) -> bool {
     match owner.split_once(':') {
-        Some(("pool", id)) => id.parse::<lettuce_types::CharacterId>().is_ok(),
         Some(("conversation", _)) => branch_owner(owner).is_some(),
         Some(("perspective", _)) => perspective_owner(owner).is_some(),
         _ => false,
@@ -323,6 +320,9 @@ pub(crate) fn sync_load_memory_summary(
     transaction: &Transaction<'_>,
     owner: &str,
 ) -> Result<Option<MemorySummary>, MemoryRepositoryError> {
+    if !valid_owner(owner) {
+        return Err(storage("invalid memory summary owner"));
+    }
     let Some(space_id) = local_space(transaction, owner)? else {
         return Ok(None);
     };
@@ -542,75 +542,6 @@ pub(crate) fn sync_delete_inherited_summary(
         delete_inherited_rows(transaction, space_id)?;
     }
     Ok(true)
-}
-
-pub(crate) fn sync_memory_cursor_ids(connection: &Connection) -> rusqlite::Result<Vec<String>> {
-    connection
-        .prepare(
-            "SELECT 'conversation:' || binding.conversation_id || ':branch:' || branch.id FROM conversation_memory_spaces binding JOIN conversation_branches branch ON branch.conversation_id = binding.conversation_id WHERE binding.pooled = 1 ORDER BY 1",
-        )?
-        .query_map([], |row| row.get(0))?
-        .collect()
-}
-
-/// A pool conversation's dynamic-memory cursor from this device's own runs,
-/// when it has one. Only run cursors are exchanged, so a cursor received from
-/// another device is never echoed back.
-pub(crate) fn sync_load_memory_cursor(
-    transaction: &Transaction<'_>,
-    conversation_id: lettuce_types::ConversationId,
-    branch_id: lettuce_types::ConversationBranchId,
-) -> Result<Option<u64>, MemoryRepositoryError> {
-    let space: Option<String> = transaction
-        .query_row(
-            "SELECT space_id FROM conversation_memory_spaces
-              WHERE conversation_id = ?1 AND pooled = 1",
-            [conversation_id.to_string()],
-            |row| row.get(0),
-        )
-        .optional()
-        .map_err(storage)?;
-    let Some(space) = space else {
-        return Ok(None);
-    };
-    let cursor = memory_adapter::run_cursor_in(
-        transaction,
-        space.parse().map_err(storage)?,
-        conversation_id,
-        branch_id,
-    )?;
-    Ok((cursor > 0).then_some(cursor))
-}
-
-/// Stores the pool cursor another device reported. Pools no longer advance for 1:1 chats, so a report can only be an older stand and never lowers the local one.
-pub(crate) fn sync_store_memory_cursor(
-    transaction: &Transaction<'_>,
-    conversation_id: lettuce_types::ConversationId,
-    branch_id: lettuce_types::ConversationBranchId,
-    window_end: u64,
-) -> Result<(), MemoryRepositoryError> {
-    let present: bool = transaction
-        .query_row(
-            "SELECT EXISTS(SELECT 1 FROM conversation_branches WHERE conversation_id = ?1 AND id = ?2)",
-            params![conversation_id.to_string(), branch_id.to_string()],
-            |row| row.get(0),
-        )
-        .map_err(storage)?;
-    if !present {
-        return Err(MemoryRepositoryError::NotFound);
-    }
-    transaction
-        .execute(
-            "INSERT INTO memory_synced_cursors (conversation_id, branch_id, window_end) VALUES (?1, ?3, ?2)
-             ON CONFLICT(conversation_id, branch_id) DO UPDATE SET window_end = max(window_end, excluded.window_end)",
-            params![
-                conversation_id.to_string(),
-                i64::try_from(window_end).map_err(storage)?,
-                branch_id.to_string(),
-            ],
-        )
-        .map_err(storage)?;
-    Ok(())
 }
 
 pub(crate) fn manual_owner(id: &str) -> Option<(&str, lettuce_types::OperationId)> {
@@ -947,34 +878,5 @@ mod tests {
             )
             .expect("imported item");
         assert_eq!(text, memory.text);
-    }
-
-    #[test]
-    fn a_synced_memory_cursor_never_lowers_the_local_one() {
-        let database = Database::open_in_memory().expect("database");
-        let conversation_id = ConversationId::new();
-        let branch_id = ConversationBranchId::new();
-        insert_fixture(&database, conversation_id, branch_id, CharacterId::new());
-        let mut connection = database.connection().expect("connection");
-        let transaction = connection.transaction().expect("transaction");
-        transaction
-            .execute(
-                "INSERT INTO memory_synced_cursors (conversation_id, branch_id, window_end) VALUES (?1, ?2, 40)",
-                params![conversation_id.to_string(), branch_id.to_string()],
-            )
-            .expect("local cursor");
-        let stored = |transaction: &rusqlite::Transaction<'_>| -> i64 {
-            transaction
-                .query_row(
-                    "SELECT window_end FROM memory_synced_cursors WHERE conversation_id = ?1 AND branch_id = ?2",
-                    params![conversation_id.to_string(), branch_id.to_string()],
-                    |row| row.get(0),
-                )
-                .expect("cursor")
-        };
-        sync_store_memory_cursor(&transaction, conversation_id, branch_id, 20).expect("older report");
-        assert_eq!(stored(&transaction), 40);
-        sync_store_memory_cursor(&transaction, conversation_id, branch_id, 55).expect("newer report");
-        assert_eq!(stored(&transaction), 55);
     }
 }

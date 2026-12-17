@@ -217,6 +217,10 @@
     "awarenessBody": "Les nouvelles discussions donnent au modèle la date et l'heure locales, horodatent les messages et datent les souvenirs"
   },
   "soul": {
+    "baseline": {
+      "title": "Ceci est le point de départ",
+      "body": "Chaque discussion part de ces valeurs et développe sa propre âme. Ce qu'une discussion apprend n'apparaît pas ici."
+    },
     "identity": "Identité",
     "feelings": "Émotions",
     "fields": {

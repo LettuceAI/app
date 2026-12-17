@@ -217,6 +217,10 @@
     "awarenessBody": "Le nuove chat forniscono al modello data e ora locali, le aggiungono ai messaggi e datano i ricordi"
   },
   "soul": {
+    "baseline": {
+      "title": "Questo è il punto di partenza",
+      "body": "Ogni chat parte da questi valori e sviluppa la propria anima. Ciò che una chat impara non compare qui."
+    },
     "identity": "Identità",
     "feelings": "Emozioni",
     "fields": {

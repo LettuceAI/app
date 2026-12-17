@@ -120,111 +120,7 @@ pub(crate) fn insert_item_at(
     Ok(())
 }
 
-/// Creates a companion character's memory pool from an imported snapshot, or
-/// makes the conversation a member of the pool an earlier conversation
-/// created. Returns whether this call created the pool.
-pub(crate) fn insert_pool_space_in(
-    transaction: &Transaction<'_>,
-    conversation_id: ConversationId,
-    branch_id: ConversationBranchId,
-    character_id: lettuce_types::CharacterId,
-    space: &lettuce_memory::MemorySpaceSnapshot,
-) -> Result<bool, lettuce_conversations::ConversationRepositoryError> {
-    let exists = transaction
-        .query_row(
-            "SELECT EXISTS(SELECT 1 FROM companion_memory_pools WHERE character_id = ?1)",
-            [character_id.to_string()],
-            |row| row.get::<_, bool>(0),
-        )
-        .map_err(space_storage_error)?;
-    if exists {
-        join_companion_pool_in(transaction, conversation_id, branch_id, character_id)?;
-        return Ok(false);
-    }
-    space.validate().map_err(space_storage_error)?;
-    transaction
-        .execute(
-            "INSERT INTO memory_spaces (id, revision) VALUES (?1, ?2)",
-            params![
-                space.id.to_string(),
-                i64::try_from(space.revision.get()).map_err(space_storage_error)?
-            ],
-        )
-        .map_err(space_storage_error)?;
-    transaction
-        .execute(
-            "INSERT INTO companion_memory_pools (character_id, space_id) VALUES (?1, ?2)",
-            params![character_id.to_string(), space.id.to_string()],
-        )
-        .map_err(space_storage_error)?;
-    insert_pool_binding_in(transaction, conversation_id, branch_id, space.id)?;
-    insert_items(transaction, space.id, &space.items).map_err(space_storage_error)?;
-    Ok(true)
-}
-
-/// Makes a companion conversation a member of its character's memory pool,
-/// creating the pool space the first time the companion needs one.
-pub(crate) fn join_companion_pool_in(
-    transaction: &Transaction<'_>,
-    conversation_id: ConversationId,
-    branch_id: ConversationBranchId,
-    character_id: lettuce_types::CharacterId,
-) -> Result<MemorySpaceId, lettuce_conversations::ConversationRepositoryError> {
-    let space_id = ensure_companion_pool_in(transaction, character_id)?;
-    insert_pool_binding_in(transaction, conversation_id, branch_id, space_id)?;
-    Ok(space_id)
-}
-
-/// The companion's pool, created empty when it has none; group chats read it and write back to it.
-pub(crate) fn ensure_companion_pool_in(
-    transaction: &Transaction<'_>,
-    character_id: lettuce_types::CharacterId,
-) -> Result<MemorySpaceId, lettuce_conversations::ConversationRepositoryError> {
-    let existing = transaction
-        .query_row(
-            "SELECT space_id FROM companion_memory_pools WHERE character_id = ?1",
-            [character_id.to_string()],
-            |row| row.get::<_, String>(0),
-        )
-        .optional()
-        .map_err(space_storage_error)?;
-    if let Some(value) = existing {
-        return value.parse().map_err(space_storage_error);
-    }
-    let space_id = MemorySpaceId::new();
-    transaction
-        .execute("INSERT INTO memory_spaces (id, revision) VALUES (?1, 1)", [space_id.to_string()])
-        .map_err(space_storage_error)?;
-    transaction
-        .execute(
-            "INSERT INTO companion_memory_pools (character_id, space_id) VALUES (?1, ?2)",
-            params![character_id.to_string(), space_id.to_string()],
-        )
-        .map_err(space_storage_error)?;
-    Ok(space_id)
-}
-
-fn insert_pool_binding_in(
-    transaction: &Transaction<'_>,
-    conversation_id: ConversationId,
-    branch_id: ConversationBranchId,
-    space_id: MemorySpaceId,
-) -> Result<(), lettuce_conversations::ConversationRepositoryError> {
-    transaction
-        .execute(
-            "INSERT INTO conversation_memory_spaces (conversation_id, branch_id, space_id, pooled)
-             VALUES (?1, ?3, ?2, 1)",
-            params![
-                conversation_id.to_string(),
-                space_id.to_string(),
-                branch_id.to_string()
-            ],
-        )
-        .map_err(space_storage_error)?;
-    Ok(())
-}
-
-/// Resolves a branch's own space; a companion pool is never a chat's memory.
+/// Resolves a branch's own space.
 pub(crate) fn branch_space_id_in(
     connection: &rusqlite::Connection,
     conversation_id: ConversationId,
@@ -274,23 +170,6 @@ pub(crate) fn perspective_space_in(
         .transpose()
 }
 
-/// Resolves a companion character's shared memory pool.
-pub(crate) fn companion_pool_space_in(
-    transaction: &Transaction<'_>,
-    character_id: lettuce_types::CharacterId,
-) -> Result<Option<MemorySpaceId>, MemoryRepositoryError> {
-    transaction
-        .query_row(
-            "SELECT space_id FROM companion_memory_pools WHERE character_id = ?1",
-            [character_id.to_string()],
-            |row| row.get::<_, String>(0),
-        )
-        .optional()
-        .map_err(storage)?
-        .map(|value| value.parse().map_err(storage))
-        .transpose()
-}
-
 /// Whether `space_id` is writable on `branch_id`: its branch space or one of
 /// its members' perspective spaces.
 pub(crate) fn space_is_on_branch_in(
@@ -314,8 +193,8 @@ pub(crate) fn space_is_on_branch_in(
     )
 }
 
-/// The conversations that can write a space: its owner, a pool's members, or
-/// the member whose perspective space it is.
+/// The conversations that can write a space: its owner, or the one whose
+/// member's perspective space it is.
 pub(crate) fn space_conversations_in(
     connection: &rusqlite::Connection,
     space_id: MemorySpaceId,
@@ -1089,53 +968,9 @@ pub(crate) fn summary_cursor_in(
                 .transpose()
                 .map_err(storage)?
                 .unwrap_or(0);
-            let cursor =
-                run_cursor_in(transaction, space_id, conversation_id, branch_id)?.max(synced);
-            if cursor > 0 {
-                return Ok(cursor);
-            }
-            inherited_pool_cursor_in(transaction, space_id, conversation_id, branch_id)
+            Ok(run_cursor_in(transaction, space_id, conversation_id, branch_id)?.max(synced))
         }
     }
-}
-
-/// A forked branch of a pooled conversation that has no pool cursor of its
-/// own continues where its parent was at the fork message.
-fn inherited_pool_cursor_in(
-    transaction: &Transaction<'_>,
-    space_id: MemorySpaceId,
-    conversation_id: ConversationId,
-    branch_id: ConversationBranchId,
-) -> Result<u64, MemoryRepositoryError> {
-    let pooled: bool = transaction
-        .query_row(
-            "SELECT EXISTS(SELECT 1 FROM companion_memory_pools WHERE space_id = ?1)",
-            [space_id.to_string()],
-            |row| row.get(0),
-        )
-        .map_err(storage)?;
-    if !pooled {
-        return Ok(0);
-    }
-    let fork: Option<(Option<String>, Option<String>)> = transaction
-        .query_row(
-            "SELECT parent_branch_id, fork_message_id FROM conversation_branches
-              WHERE conversation_id = ?1 AND id = ?2",
-            params![conversation_id.to_string(), branch_id.to_string()],
-            |row| Ok((row.get(0)?, row.get(1)?)),
-        )
-        .optional()
-        .map_err(storage)?;
-    let Some((Some(parent), Some(fork_message))) = fork else {
-        return Ok(0);
-    };
-    let position = crate::memory::memory_branch_adapter::message_position_in(
-        transaction,
-        conversation_id,
-        parse_id(fork_message)?,
-    )
-    .map_err(|_| storage("fork position"))?;
-    Ok(summary_cursor_in(transaction, space_id, conversation_id, parse_id(parent)?)?.min(position))
 }
 
 impl MemoryRepository for Database {
@@ -2419,142 +2254,53 @@ mod tests {
     }
 
     #[test]
-    fn companion_conversations_share_one_pool_and_keep_their_own_summary_cursor() {
+    fn a_space_belongs_to_one_branch_and_a_synced_cursor_moves_only_its_own_branch() {
         let database = Database::open_in_memory().expect("database");
-        database
-            .connection()
-            .expect("connection")
-            .execute_batch("PRAGMA foreign_keys = OFF")
-            .expect("fixture mode");
-        let character_id = lettuce_types::CharacterId::new();
-        let first = lettuce_types::ConversationId::new();
-        let second = lettuce_types::ConversationId::new();
-        let first_branch = ConversationBranchId::new();
-        let second_branch = ConversationBranchId::new();
-        let sibling_branch = ConversationBranchId::new();
-        let (first_space, second_space) = {
-            let mut connection = database.connection().expect("connection");
-            let transaction = connection.transaction().expect("transaction");
-            let first_space = crate::memory::memory_adapter::join_companion_pool_in(
-                &transaction,
-                first,
-                first_branch,
-                character_id,
-            )
-            .expect("first binding");
-            let second_space = crate::memory::memory_adapter::join_companion_pool_in(
-                &transaction,
-                second,
-                second_branch,
-                character_id,
-            )
-            .expect("second binding");
-            transaction.commit().expect("commit");
-            (first_space, second_space)
+        let conversation = lettuce_types::ConversationId::new();
+        let other = lettuce_types::ConversationId::new();
+        let branch = ConversationBranchId::new();
+        let space = MemorySpaceId::new();
+        {
+            let connection = database.connection().expect("connection");
+            connection
+                .execute_batch("PRAGMA foreign_keys = OFF")
+                .expect("fixture mode");
+            connection
+                .execute(
+                    "INSERT INTO memory_spaces (id, revision) VALUES (?1, 1)",
+                    [space.to_string()],
+                )
+                .expect("space");
+            let bind = |conversation: lettuce_types::ConversationId, pooled: bool| {
+                connection.execute(
+                    "INSERT INTO conversation_memory_spaces (conversation_id, branch_id, space_id, pooled) VALUES (?1, ?2, ?3, ?4)",
+                    rusqlite::params![conversation.to_string(), branch.to_string(), space.to_string(), pooled],
+                )
+            };
+            bind(conversation, false).expect("own space");
+            assert!(bind(other, false).is_err());
+            assert!(bind(other, true).is_err());
+            connection
+                .execute(
+                    "INSERT INTO memory_summaries (space_id, conversation_id, branch_id, text, token_count, window_start, window_end, updated_at) VALUES (?1, ?2, ?3, 'Summary', 2, 0, 2, 10)",
+                    rusqlite::params![space.to_string(), conversation.to_string(), branch.to_string()],
+                )
+                .expect("summary");
+        }
+        let cursor = |conversation| {
+            database
+                .summary_cursor(space, conversation, branch)
+                .expect("cursor")
         };
-        assert_eq!(first_space, second_space);
-        assert_eq!(
-            database
-                .summary_cursor(first_space, first, sibling_branch)
-                .expect("sibling cursor"),
-            0
-        );
+        assert_eq!((cursor(conversation), cursor(other)), (2, 0));
         database
             .connection()
             .expect("connection")
             .execute(
-                "INSERT INTO memory_summaries (space_id, conversation_id, branch_id, text, token_count, window_start, window_end, updated_at) VALUES (?1, ?2, ?3, 'Shared summary', 2, 0, 2, 10)",
-                rusqlite::params![first_space.to_string(), first.to_string(), first_branch.to_string()],
+                "INSERT INTO memory_synced_cursors (conversation_id, branch_id, window_end) VALUES (?1, ?2, 7)",
+                rusqlite::params![other.to_string(), branch.to_string()],
             )
-            .expect("summary");
-        assert_eq!(
-            lettuce_memory::MemorySummaryRepository::summary_cursor(
-                &database,
-                first_space,
-                first,
-                first_branch
-            )
-            .expect("cursor"),
-            2
-        );
-        assert_eq!(
-            database
-                .summary_cursor(first_space, second, second_branch)
-                .expect("cursor"),
-            0
-        );
-        database
-            .connection()
-            .expect("connection")
-            .execute_batch(&format!(
-                "PRAGMA foreign_keys = OFF; INSERT INTO memory_synced_cursors (conversation_id, branch_id, window_end) VALUES ('{second}', '{second_branch}', 7)"
-            ))
             .expect("synced cursor");
-        database.connection().expect("connection").execute("INSERT INTO memory_synced_cursors (conversation_id,branch_id,window_end) VALUES (?1,?2,9)", rusqlite::params![first.to_string(),sibling_branch.to_string()]).expect("sibling synced cursor");
-        assert_eq!(
-            database
-                .summary_cursor(first_space, first, sibling_branch)
-                .expect("sibling synced cursor"),
-            9
-        );
-        assert_eq!(
-            database
-                .summary_cursor(first_space, second, second_branch)
-                .expect("cursor from another device"),
-            7
-        );
-        assert_eq!(
-            database
-                .summary_cursor(first_space, first, first_branch)
-                .expect("owner cursor"),
-            2
-        );
-
-        database
-            .connection()
-            .expect("connection")
-            .execute(
-                "DELETE FROM memory_summaries WHERE space_id = ?1",
-                [first_space.to_string()],
-            )
-            .expect("remove pool summary");
-        assert_eq!(
-            database
-                .summary_cursor(first_space, second, second_branch)
-                .expect("synced cursor without summary"),
-            7
-        );
-
-        let private_space = MemorySpaceId::new();
-        let connection = database.connection().expect("connection");
-        connection
-            .execute(
-                "INSERT INTO memory_spaces (id, revision) VALUES (?1, 1)",
-                [private_space.to_string()],
-            )
-            .expect("space");
-        connection
-            .execute(
-                "INSERT INTO conversation_memory_spaces (conversation_id, branch_id, space_id) VALUES (?1, 'test-branch', ?2)",
-                rusqlite::params![lettuce_types::ConversationId::new().to_string(), private_space.to_string()],
-            )
-            .expect("private binding");
-        assert!(
-            connection
-                .execute(
-                    "INSERT INTO conversation_memory_spaces (conversation_id, branch_id, space_id) VALUES (?1, 'test-branch', ?2)",
-                    rusqlite::params![lettuce_types::ConversationId::new().to_string(), private_space.to_string()],
-                )
-                .is_err()
-        );
-        assert!(
-            connection
-                .execute(
-                    "INSERT INTO conversation_memory_spaces (conversation_id, branch_id, space_id) VALUES (?1, 'test-branch', ?2)",
-                    rusqlite::params![lettuce_types::ConversationId::new().to_string(), first_space.to_string()],
-                )
-                .is_err(),
-            "a pool is never a conversation's own space"
-        );
+        assert_eq!((cursor(conversation), cursor(other)), (2, 7));
     }
 }

@@ -217,6 +217,10 @@
     "awarenessBody": "Los chats nuevos dan al modelo la fecha y hora locales, marcan los mensajes con ellas y fechan los recuerdos"
   },
   "soul": {
+    "baseline": {
+      "title": "Este es el punto de partida",
+      "body": "Cada chat empieza con estos valores y desarrolla su propia alma. Lo que un chat aprende no aparece aquí."
+    },
     "identity": "Identidad",
     "feelings": "Sentimientos",
     "fields": {

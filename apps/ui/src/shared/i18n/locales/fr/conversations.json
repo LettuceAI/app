@@ -772,12 +772,6 @@
     "characterAppearanceHint": "Apparence de toutes les discussions avec ce personnage",
     "companionMode": {
       "title": "Mode compagnon"
-    },
-    "companionPersonalMemories": {
-      "title": "Apporter les souvenirs des discussions directes"
-    },
-    "companionMemoryWriteBack": {
-      "title": "Écrire en retour dans les discussions directes"
     }
   },
   "appearance": {
@@ -1086,6 +1080,7 @@
         "pinned_target": "Le souvenir est épinglé"
       },
       "duplicate": {
+        "description": "« {{proposed}} » est un doublon de « {{existing}} ».",
         "matches": "Correspond à « {{text}} »",
         "missing": "Correspond à un souvenir qui n'existe plus",
         "similarity": "({{similarity}} % de similarité, limite {{threshold}} %)",
@@ -1403,6 +1398,7 @@
       "axisToward": "{{axis}} envers {{target}}",
       "feels": "Ressent {{emotion}}",
       "reason": {
+        "spoke": "A écrit ceci",
         "witnessed": "A été témoin",
         "addressed": "S'est fait interpeller",
         "social_event": "Événement social : {{kind}}"

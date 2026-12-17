@@ -1,18 +1,17 @@
+use crate::companion_pool_retirement::PARKED_SPACES;
 use lettuce_transfer::{
     ASR_LEARNING_DOCUMENT_VERSION, AsrLearningAudioAsset, AsrLearningDocument,
     AuthoredProfileBackup, BackupConversation, BackupConversationOutbox, BackupConversationRuntime,
     BackupConversationUsage, BackupDynamicMemoryAttempt, BackupDynamicMemoryRound,
     BackupDynamicMemoryRun, BackupGenerationAttemptRuntime, BackupGenerationCheckpoint,
-    BackupGenerationTurn, BackupGlobalSettings, BackupGroupCompanionCheckpoint,
-    BackupGroupCompanionPersonaApplication, BackupJobInference, BackupLorebookBindings,
+    BackupGenerationTurn, BackupGlobalSettings, BackupJobInference, BackupLorebookBindings,
     BackupMemoryProjection, BackupMemoryProjectionState, BackupMemorySpace, BackupMessage,
     COMPANION_EFFECT_BACKUP_VERSION, COMPANION_STATE_BACKUP_VERSION,
     CONVERSATION_HISTORY_BACKUP_VERSION, CONVERSATION_OUTBOX_BACKUP_VERSION,
     CONVERSATION_RUNTIME_BACKUP_VERSION, CONVERSATION_USAGE_BACKUP_VERSION, CompanionEffectBackup,
     CompanionStateBackup, ConversationHistoryBackup, ConversationOutboxBackup,
     ConversationRuntimeBackup, ConversationUsageBackup, DYNAMIC_MEMORY_BACKUP_VERSION,
-    DynamicMemoryBackup, GROUP_COMPANION_BACKUP_VERSION, GroupCompanionBackup, JOB_BACKUP_VERSION,
-    JobBackup, MEMORY_BACKUP_VERSION, MEMORY_PROJECTION_BACKUP_VERSION, MemoryBackup,
+    DynamicMemoryBackup, GroupCompanionBackup, JOB_BACKUP_VERSION, JobBackup, MEMORY_BACKUP_VERSION, MEMORY_PROJECTION_BACKUP_VERSION, MemoryBackup,
     MemoryProjectionBackup, PROVIDER_BACKUP_GRAPH_VERSION, ProviderBackupGraph,
     ProviderBackupSelections, ProviderBackupSource, ProviderBackupSourceError,
 };
@@ -146,7 +145,7 @@ fn read_companion_effects(
     transaction: &rusqlite::Transaction<'_>,
 ) -> Result<CompanionEffectBackup, ProviderBackupSourceError> {
     let rows = transaction
-        .prepare("SELECT operation_id,request_digest,conversation_id,invalid_run_id,space_id,source_memory_revision,resulting_memory_revision,restored_summary_run_id,resulting_memory_json,resulting_summary_json,applied_at,invalidated_effect_ids_json FROM dynamic_memory_suffix_rewinds ORDER BY applied_at,operation_id")
+        .prepare(&format!("SELECT operation_id,request_digest,conversation_id,invalid_run_id,space_id,source_memory_revision,resulting_memory_revision,restored_summary_run_id,resulting_memory_json,resulting_summary_json,applied_at,invalidated_effect_ids_json FROM dynamic_memory_suffix_rewinds WHERE space_id NOT IN {PARKED_SPACES} ORDER BY applied_at,operation_id"))
         .and_then(|mut statement| {
             statement
                 .query_map([], |row| {
@@ -305,172 +304,11 @@ fn read_companion_effects(
     })
 }
 
-fn read_group_companion(
-    transaction: &rusqlite::Transaction<'_>,
-) -> Result<GroupCompanionBackup, ProviderBackupSourceError> {
-    let rows = transaction
-        .prepare(
-            "SELECT conversation_id,message_id,character_id,source_revision_id,source_candidate_id,emotional_state_json,member_relationships_json,created_at FROM group_companion_checkpoints ORDER BY conversation_id,message_id,character_id",
-        )
-        .and_then(|mut statement| {
-            statement
-                .query_map([], |row| {
-                    Ok((
-                        row.get::<_, String>(0)?,
-                        row.get::<_, String>(1)?,
-                        row.get::<_, String>(2)?,
-                        row.get::<_, Option<String>>(3)?,
-                        row.get::<_, Option<String>>(4)?,
-                        row.get::<_, String>(5)?,
-                        row.get::<_, String>(6)?,
-                        row.get::<_, i64>(7)?,
-                    ))
-                })?
-                .collect::<rusqlite::Result<Vec<_>>>()
-        })
-        .map_err(backup_error)?;
-    let checkpoints = rows
-        .into_iter()
-        .map(
-            |(
-                conversation_id,
-                message_id,
-                character_id,
-                source_revision_id,
-                source_candidate_id,
-                emotional_state,
-                member_relationships,
-                created_at,
-            )| {
-                let invalid = |error: &dyn std::fmt::Display| {
-                    tracing::warn!(%error, "read group companion failed");
-                    ProviderBackupSourceError::InvalidData {
-                        reason: "read group companion: a value could not be read or converted",
-                    }
-                };
-                let conversation_id: ConversationId = conversation_id.parse().map_err(|error| {
-                    invalid(&error)
-                })?;
-                let message_id: lettuce_types::MessageId = message_id.parse().map_err(|error| {
-                    invalid(&error)
-                })?;
-                let character_id: CharacterId = character_id.parse().map_err(|error| {
-                    invalid(&error)
-                })?;
-                let effects = read_group_companion_effects(
-                    transaction,
-                    conversation_id,
-                    message_id,
-                    character_id,
-                )?;
-                Ok(BackupGroupCompanionCheckpoint {
-                    conversation_id,
-                    message_id,
-                    character_id,
-                    source: lettuce_companions::GroupCompanionMessageSource {
-                        revision_id: source_revision_id
-                            .map(|value| value.parse())
-                            .transpose()
-                            .map_err(|error| invalid(&error))?,
-                        candidate_id: source_candidate_id
-                            .map(|value| value.parse())
-                            .transpose()
-                            .map_err(|error| invalid(&error))?,
-                    },
-                    emotional_state: serde_json::from_str(&emotional_state)
-                        .map_err(|error| invalid(&error))?,
-                    member_relationships: serde_json::from_str(&member_relationships)
-                        .map_err(|error| invalid(&error))?,
-                    effects,
-                    created_at: TimestampMillis::new(created_at),
-                })
-            },
-        )
-        .collect::<Result<Vec<_>, ProviderBackupSourceError>>()?;
-    let applications = transaction
-        .prepare(
-            "SELECT conversation_id,message_id,character_id,persona_key,applied_at FROM group_companion_persona_applications ORDER BY conversation_id,message_id,character_id,persona_key",
-        )
-        .and_then(|mut statement| {
-            statement
-                .query_map([], |row| {
-                    Ok((
-                        row.get::<_, String>(0)?,
-                        row.get::<_, String>(1)?,
-                        row.get::<_, String>(2)?,
-                        row.get::<_, String>(3)?,
-                        row.get::<_, i64>(4)?,
-                    ))
-                })?
-                .collect::<rusqlite::Result<Vec<_>>>()
-        })
-        .map_err(backup_error)?
-        .into_iter()
-        .map(
-            |(conversation_id, message_id, character_id, persona_key, applied_at)| {
-                let invalid = |error: &dyn std::fmt::Display| {
-                    tracing::warn!(%error, "read group companion failed");
-                    ProviderBackupSourceError::InvalidData {
-                        reason: "read group companion: a value could not be read or converted",
-                    }
-                };
-                Ok(BackupGroupCompanionPersonaApplication {
-                    conversation_id: conversation_id.parse().map_err(|error| invalid(&error))?,
-                    message_id: message_id.parse().map_err(|error| invalid(&error))?,
-                    character_id: character_id.parse().map_err(|error| invalid(&error))?,
-                    persona_key,
-                    applied_at: TimestampMillis::new(applied_at),
-                })
-            },
-        )
-        .collect::<Result<Vec<_>, ProviderBackupSourceError>>()?;
-    Ok(GroupCompanionBackup {
-        version: GROUP_COMPANION_BACKUP_VERSION,
-        checkpoints,
-        persona_applications: applications,
-    })
-}
-
-fn read_group_companion_effects(
-    transaction: &rusqlite::Transaction<'_>,
-    conversation_id: ConversationId,
-    message_id: lettuce_types::MessageId,
-    character_id: CharacterId,
-) -> Result<Vec<lettuce_companions::GroupCompanionEffect>, ProviderBackupSourceError> {
-    transaction
-        .prepare(
-            "SELECT effect_json FROM group_companion_effects WHERE conversation_id = ?1 AND message_id = ?2 AND character_id = ?3 ORDER BY ordinal",
-        )
-        .and_then(|mut statement| {
-            statement
-                .query_map(
-                    params![
-                        conversation_id.to_string(),
-                        message_id.to_string(),
-                        character_id.to_string()
-                    ],
-                    |row| row.get::<_, String>(0),
-                )?
-                .collect::<rusqlite::Result<Vec<_>>>()
-        })
-        .map_err(backup_error)?
-        .into_iter()
-        .map(|value| {
-            serde_json::from_str(&value).map_err(|error| {
-                tracing::warn!(%error, "read group companion failed");
-                ProviderBackupSourceError::InvalidData {
-                    reason: "read group companion: a value could not be read or converted",
-                }
-            })
-        })
-        .collect()
-}
-
 fn read_memory(
     transaction: &rusqlite::Transaction<'_>,
 ) -> Result<MemoryBackup, ProviderBackupSourceError> {
     let owners = transaction
-        .prepare("SELECT conversation_id,space_id,branch_id,pooled FROM conversation_memory_spaces ORDER BY conversation_id, branch_id, pooled")
+        .prepare("SELECT conversation_id,space_id,branch_id FROM conversation_memory_spaces WHERE pooled = 0 ORDER BY conversation_id, branch_id")
         .and_then(|mut statement| {
             statement
                 .query_map([], |row| {
@@ -478,7 +316,6 @@ fn read_memory(
                         row.get::<_, String>(0)?,
                         row.get::<_, String>(1)?,
                         row.get::<_, String>(2)?,
-                        row.get::<_, bool>(3)?,
                     ))
                 })?
                 .collect::<rusqlite::Result<Vec<_>>>()
@@ -486,19 +323,16 @@ fn read_memory(
         .map_err(backup_error)?;
     let mut bound = std::collections::BTreeMap::<String, Vec<ConversationId>>::new();
     let mut own_branches = std::collections::BTreeMap::new();
-    for (conversation_id, space_id, branch_id, pooled) in owners {
-        if !pooled {
-            own_branches.insert(
-                space_id.clone(),
-                branch_id.parse::<lettuce_types::ConversationBranchId>()
-                    .map_err(|error| {
-                        tracing::warn!(%error, "read memory failed");
-                        ProviderBackupSourceError::InvalidData {
-                            reason: "read memory: a value could not be read or converted",
-                        }
-                    })?,
-            );
-        }
+    for (conversation_id, space_id, branch_id) in owners {
+        own_branches.insert(
+            space_id.clone(),
+            branch_id.parse::<lettuce_types::ConversationBranchId>().map_err(|error| {
+                tracing::warn!(%error, "read memory failed");
+                ProviderBackupSourceError::InvalidData {
+                    reason: "read memory: a value could not be read or converted",
+                }
+            })?,
+        );
         bound.entry(space_id).or_default().push(
             conversation_id
                 .parse()
@@ -635,7 +469,7 @@ fn read_memory(
         })
         .collect::<Result<Vec<_>, ProviderBackupSourceError>>()?;
     let rows = transaction
-        .prepare("SELECT conversation_id,turn_id,attempt_id,space_id,expected_revision,resulting_revision,selected_memory_ids_json,accessed_at,promoted_memory_ids_json FROM memory_retrieval_accesses ORDER BY conversation_id,turn_id,attempt_id")
+        .prepare(&format!("SELECT conversation_id,turn_id,attempt_id,space_id,expected_revision,resulting_revision,selected_memory_ids_json,accessed_at,promoted_memory_ids_json FROM memory_retrieval_accesses WHERE space_id NOT IN {PARKED_SPACES} ORDER BY conversation_id,turn_id,attempt_id"))
         .and_then(|mut statement| {
             statement
                 .query_map([], |row| {
@@ -716,58 +550,6 @@ fn read_memory(
             })
         })
         .collect::<Result<Vec<_>, ProviderBackupSourceError>>()?;
-    let pools = transaction
-        .prepare("SELECT character_id, space_id FROM companion_memory_pools ORDER BY character_id")
-        .and_then(|mut statement| {
-            statement
-                .query_map([], |row| {
-                    Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
-                })?
-                .collect::<rusqlite::Result<Vec<_>>>()
-        })
-        .map_err(backup_error)?
-        .into_iter()
-        .map(|(character_id, space_id)| {
-            Ok(lettuce_transfer::BackupCompanionMemoryPool {
-                character_id: character_id
-                    .parse()
-                    .map_err(|error| {
-                        tracing::warn!(%error, "read memory failed");
-                        ProviderBackupSourceError::InvalidData {
-                            reason: "read memory: a value could not be read or converted",
-                        }
-                    })?,
-                space_id: space_id
-                    .parse()
-                    .map_err(|error| {
-                        tracing::warn!(%error, "read memory failed");
-                        ProviderBackupSourceError::InvalidData {
-                            reason: "read memory: a value could not be read or converted",
-                        }
-                    })?,
-            })
-        })
-        .collect::<Result<Vec<_>, ProviderBackupSourceError>>()?;
-    let unbound_pools = pools
-        .iter()
-        .filter(|pool| {
-            !spaces
-                .iter()
-                .any(|space| space.snapshot.id == pool.space_id)
-        })
-        .map(|pool| {
-            crate::memory::memory_adapter::get_in(transaction, pool.space_id)
-                .map_err(|error| {
-                    tracing::warn!(%error, "read memory failed");
-                    ProviderBackupSourceError::InvalidData {
-                        reason: "read memory: a value could not be read or converted",
-                    }
-                })?
-                .ok_or(ProviderBackupSourceError::InvalidData {
-                    reason: "read memory: a required value is missing",
-                })
-        })
-        .collect::<Result<Vec<_>, ProviderBackupSourceError>>()?;
     let synced_cursors = transaction
         .prepare("SELECT conversation_id, branch_id, window_end FROM memory_synced_cursors ORDER BY conversation_id, branch_id")
         .and_then(|mut statement| {
@@ -807,7 +589,7 @@ fn read_memory(
             })
         })
         .collect::<Result<Vec<_>, ProviderBackupSourceError>>()?;
-    let manual_edits = transaction.prepare("SELECT history_json,undone_at FROM memory_manual_edits ORDER BY sequence")
+    let manual_edits = transaction.prepare(&format!("SELECT history_json,undone_at FROM memory_manual_edits WHERE space_id NOT IN {PARKED_SPACES} ORDER BY sequence"))
         .and_then(|mut statement| statement.query_map([], |row| Ok((row.get::<_, String>(0)?, row.get::<_, Option<i64>>(1)?)))?.collect::<rusqlite::Result<Vec<_>>>())
         .map_err(backup_error)?.into_iter().map(|(history, undone_at)| {
             Ok(lettuce_transfer::BackupMemoryManualEdit {
@@ -845,8 +627,8 @@ fn read_memory(
         version: MEMORY_BACKUP_VERSION,
         spaces,
         retrieval_accesses,
-        pools,
-        unbound_pools,
+        pools: Vec::new(),
+        unbound_pools: Vec::new(),
     })
 }
 
@@ -854,7 +636,7 @@ fn read_memory_projections(
     transaction: &rusqlite::Transaction<'_>,
 ) -> Result<MemoryProjectionBackup, ProviderBackupSourceError> {
     let rows = transaction
-        .prepare("SELECT space_id,memory_id,source_revision,dimensions,source_text,status,vector,updated_at FROM memory_embedding_projections ORDER BY space_id,memory_id,source_revision,dimensions")
+        .prepare(&format!("SELECT space_id,memory_id,source_revision,dimensions,source_text,status,vector,updated_at FROM memory_embedding_projections WHERE space_id NOT IN {PARKED_SPACES} ORDER BY space_id,memory_id,source_revision,dimensions"))
         .and_then(|mut statement| {
             statement
                 .query_map([], |row| {
@@ -1005,7 +787,7 @@ pub(crate) fn read_dynamic_memory(
         })
         .collect::<Result<Vec<_>, ProviderBackupSourceError>>()?;
     let run_ids = transaction
-        .prepare("SELECT id FROM dynamic_memory_runs ORDER BY id")
+        .prepare(&format!("SELECT id FROM dynamic_memory_runs WHERE space_id NOT IN {PARKED_SPACES} ORDER BY id"))
         .and_then(|mut statement| {
             statement
                 .query_map([], |row| row.get::<_, String>(0))?
@@ -1129,93 +911,6 @@ pub(crate) fn read_dynamic_memory(
 fn read_companion_state(
     transaction: &rusqlite::Transaction<'_>,
 ) -> Result<CompanionStateBackup, ProviderBackupSourceError> {
-    let relationships = transaction
-        .prepare("SELECT character_id,persona_key,persona_id,closeness,trust,affection,tension,stability,interaction_count,last_interaction_at,revision,created_at,updated_at FROM companion_relationship_states ORDER BY character_id,persona_key")
-        .and_then(|mut statement| {
-            statement
-                .query_map([], |row| {
-                    let character_id = row.get::<_, String>(0)?;
-                    let persona_key = row.get::<_, String>(1)?;
-                    let persona_id = row.get::<_, Option<String>>(2)?;
-                    Ok((
-                        character_id,
-                        persona_key,
-                        persona_id,
-                        row.get::<_, f64>(3)?,
-                        row.get::<_, f64>(4)?,
-                        row.get::<_, f64>(5)?,
-                        row.get::<_, f64>(6)?,
-                        row.get::<_, f64>(7)?,
-                        row.get::<_, i64>(8)?,
-                        row.get::<_, i64>(9)?,
-                        row.get::<_, i64>(10)?,
-                        row.get::<_, i64>(11)?,
-                        row.get::<_, i64>(12)?,
-                    ))
-                })?
-                .collect::<rusqlite::Result<Vec<_>>>()
-        })
-        .map_err(backup_error)?;
-    let relationships = relationships
-        .into_iter()
-        .map(
-            |(
-                character_id,
-                persona_key,
-                persona_id,
-                closeness,
-                trust,
-                affection,
-                tension,
-                stability,
-                interaction_count,
-                last_interaction_at,
-                revision,
-                created_at,
-                updated_at,
-            )| {
-                let persona_id = persona_id
-                    .map(|value| value.parse::<PersonaId>())
-                    .transpose()
-                    .map_err(|error| {
-                        tracing::warn!(%error, "read companion state failed");
-                        ProviderBackupSourceError::InvalidData {
-                            reason: "read companion state: a value could not be read or converted",
-                        }
-                    })?;
-                validate_persona_key(&persona_key, persona_id)?;
-                Ok(lettuce_transfer::BackupCompanionRelationship {
-                    character_id: character_id
-                        .parse()
-                        .map_err(|error| {
-                            tracing::warn!(%error, "read companion state failed");
-                            ProviderBackupSourceError::InvalidData {
-                                reason: "read companion state: a value could not be read or converted",
-                            }
-                        })?,
-                    persona_id,
-                    state: lettuce_companions::RelationshipState {
-                        closeness,
-                        trust,
-                        affection,
-                        tension,
-                        stability,
-                        interaction_count: u32::try_from(interaction_count)
-                            .map_err(|error| {
-                                tracing::warn!(%error, "read companion state failed");
-                                ProviderBackupSourceError::InvalidData {
-                                    reason: "read companion state: a value could not be read or converted",
-                                }
-                            })?,
-                        last_interaction_at: TimestampMillis::new(last_interaction_at),
-                    },
-                    revision: backup_revision(revision)?,
-                    created_at: TimestampMillis::new(created_at),
-                    updated_at: TimestampMillis::new(updated_at),
-                })
-            },
-        )
-        .collect::<Result<Vec<_>, _>>()?;
     let session_rows = transaction
         .prepare("SELECT conversation_id,character_id,persona_key,persona_id,initial_hash,created_at,updated_at FROM companion_session_states ORDER BY conversation_id")
         .and_then(|mut statement| {
@@ -1371,7 +1066,7 @@ fn read_companion_state(
     let receipts = Vec::new();
     let soul_rows = transaction
         .prepare(
-            "SELECT character_id, created_at, updated_at, scope FROM companion_soul_states ORDER BY character_id, scope",
+            "SELECT character_id, created_at, updated_at, scope FROM companion_soul_states WHERE scope <> '' ORDER BY character_id, scope",
         )
         .and_then(|mut statement| {
             statement
@@ -1396,13 +1091,15 @@ fn read_companion_state(
                     reason: "read companion state: a value could not be read or converted",
                 }
             })?;
-        let owner = crate::companion::soul_adapter::owner_of(character_id, &scope)
-            .map_err(|error| {
-                tracing::warn!(?error, "read companion state failed");
+        let owner = lettuce_companions::SoulOwner {
+            character_id,
+            conversation_id: scope.parse().map_err(|error| {
+                tracing::warn!(%error, "read companion state failed");
                 ProviderBackupSourceError::InvalidData {
                     reason: "read companion state: a value could not be read or converted",
                 }
-            })?;
+            })?,
+        };
         let state = crate::companion::soul_adapter::get_in(transaction, owner)
             .map_err(|error| {
                 tracing::warn!(?error, "read companion state failed");
@@ -1452,7 +1149,7 @@ fn read_companion_state(
             .collect::<Result<Vec<_>, ProviderBackupSourceError>>()?;
         souls.push(lettuce_transfer::BackupCompanionSoul {
             character_id,
-            conversation_id: owner.conversation_id(),
+            conversation_id: Some(owner.conversation_id),
             revision: state.revision,
             created_at: TimestampMillis::new(created_at),
             updated_at: TimestampMillis::new(updated_at),
@@ -1489,7 +1186,10 @@ fn read_companion_state(
         .map_err(backup_error)?;
     let growth_runs = read_ids::<lettuce_types::JobId>(
         transaction,
-        "SELECT job_id FROM companion_growth_runs ORDER BY job_id",
+        &format!(
+            "SELECT job_id FROM companion_growth_runs
+              WHERE NOT (memory_run_id IN (SELECT id FROM dynamic_memory_runs WHERE space_id IN {PARKED_SPACES})) ORDER BY job_id"
+        ),
     )?
     .into_iter()
     .map(|id| {
@@ -1507,7 +1207,11 @@ fn read_companion_state(
     .collect::<Result<Vec<_>, _>>()?;
     let consolidation_runs = read_ids::<lettuce_types::JobId>(
         transaction,
-        "SELECT job_id FROM companion_consolidation_runs ORDER BY job_id",
+        &format!(
+            "SELECT job_id FROM companion_consolidation_runs
+              WHERE growth_job_id NOT IN (SELECT job_id FROM companion_growth_runs
+                    WHERE memory_run_id IN (SELECT id FROM dynamic_memory_runs WHERE space_id IN {PARKED_SPACES})) ORDER BY job_id"
+        ),
     )?
     .into_iter()
     .map(|id| {
@@ -1543,7 +1247,7 @@ fn read_companion_state(
     .collect::<Result<Vec<_>, _>>()?;
     Ok(CompanionStateBackup {
         version: COMPANION_STATE_BACKUP_VERSION,
-        relationships,
+        relationships: Vec::new(),
         sessions,
         episodes,
         receipts,
@@ -1901,7 +1605,6 @@ impl ProviderBackupSource for Database {
         let conversation_outbox = read_conversation_outbox(&transaction, &conversation_history)?;
         let companion_state = read_companion_state(&transaction)?;
         let companion_effects = read_companion_effects(&transaction)?;
-        let group_companion = read_group_companion(&transaction)?;
         let memory = read_memory(&transaction)?;
         let memory_projections = read_memory_projections(&transaction)?;
         let dynamic_memory = read_dynamic_memory(&transaction)?;
@@ -1945,10 +1648,11 @@ impl ProviderBackupSource for Database {
             conversation_outbox,
             companion_state,
             companion_effects,
-            group_companion,
+            group_companion: GroupCompanionBackup::empty(),
             memory,
             memory_projections,
             dynamic_memory,
+            legacy_sharing: Default::default(),
         })
     }
 }

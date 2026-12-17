@@ -1261,8 +1261,6 @@ pub struct LegacyConversationRecord {
     pub snapshots: Vec<lettuce_conversations::SnapshotArtifactDraft>,
     /// The conversation's own memory.
     pub memory: Option<BackupMemorySpace>,
-    /// The companion memory pool, on each of the character's conversations.
-    pub pool: Option<BackupMemorySpace>,
     pub memory_projections: Vec<BackupMemoryProjection>,
     pub companion: Option<LegacyCompanionConversation>,
     /// Legacy per-message companion effects whose generation turn the import
@@ -1300,6 +1298,18 @@ pub struct LegacyCompanionEpisodeRecord {
     pub updated_at: TimestampMillis,
 }
 
+/// The memory the old app shared across a companion's conversations. Every
+/// conversation the space names takes a copy into its own memory; nothing
+/// stays shared.
+#[derive(Debug, Clone)]
+pub struct LegacyCompanionPool {
+    pub character_id: CharacterId,
+    pub space: BackupMemorySpace,
+    pub projections: Vec<BackupMemoryProjection>,
+    /// How far each of those conversations was already read.
+    pub cursors: Vec<BackupMemoryCursor>,
+}
+
 #[derive(Debug)]
 pub struct LegacyDirectConversationMaterializationRequest {
     pub run_id: LegacyImportRunId,
@@ -1307,6 +1317,7 @@ pub struct LegacyDirectConversationMaterializationRequest {
     pub source_fingerprint: ContentHash,
     pub conversations: Vec<LegacyConversationRecord>,
     pub companion_souls: Vec<(CharacterId, Vec<lettuce_companions::SoulFact>)>,
+    pub companion_pools: Vec<LegacyCompanionPool>,
     pub scheduled_notes: Vec<lettuce_companions::CompanionScheduledNote>,
     pub completed_at: TimestampMillis,
 }

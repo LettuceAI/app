@@ -425,8 +425,6 @@ async function createGroup(api: ApiClient, name: string, characterIds: string[],
     time_awareness: false,
     disable_character_notes: false,
     companion_mode: companion,
-    companion_personal_memories: true,
-    companion_memory_write_back: true,
     group_roleplay_prompt_id: null,
     presentation: base.presentation.chat_appearance,
     presentation_overrides: [],
@@ -466,8 +464,6 @@ const noChange: ConversationSettingsPatch_Deserialize = {
   disable_character_lorebooks: null,
   disable_character_notes: null,
   companion_mode: null,
-  companion_personal_memories: null,
-  companion_memory_write_back: null,
 };
 
 async function changeChat(api: ApiClient, conversationId: string, view: ConversationSettingsView_Serialize, change: Partial<ConversationSettingsPatch_Deserialize>) {

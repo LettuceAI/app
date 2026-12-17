@@ -654,11 +654,9 @@ mod tests {
         ))
         .expect("decode old row without the key");
         assert!(!off.time_awareness);
-        assert!(
-            !off.companion_soul
-                .expect("companion soul")
-                .share_memory_across_chats
-        );
+        assert_eq!(off.companion_soul, Some(CompanionSoulConfig::default()));
+        let reencoded = serde_json::to_value(&off).expect("encode without the switch");
+        assert!(reencoded["companion_soul"].get("shareMemoryAcrossChats").is_none());
 
         let both: CharacterDefaults = serde_json::from_value(defaults_json(
             Some(serde_json::json!({"timeAwareness": false})),

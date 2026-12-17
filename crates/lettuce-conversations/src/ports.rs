@@ -1905,7 +1905,6 @@ pub struct MemoryContribution {
     pub summary: Option<String>,
     pub key_memories: Vec<MemoryPromptLine>,
     pub perspective_memories: Vec<MemoryPromptLine>,
-    pub private_memories: Vec<MemoryPromptLine>,
 }
 
 impl MemoryContribution {
@@ -1922,7 +1921,6 @@ impl MemoryContribution {
             .key_memories
             .iter()
             .chain(&self.perspective_memories)
-            .chain(&self.private_memories)
         {
             crate::validation::validate_text(
                 "memory_contribution.memory",
@@ -2915,7 +2913,6 @@ mod tests {
                 }),
             }],
             perspective_memories: Vec::new(),
-            private_memories: Vec::new(),
         };
         assert!(memory.validate().is_ok());
     }

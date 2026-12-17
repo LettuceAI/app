@@ -229,8 +229,8 @@ pub(crate) fn prior_summary(
 }
 
 /// Reverts only what the rewound conversation's invalid run and its later
-/// runs' memory tools did, latest first: decay, retrieval access, user edits
-/// and, in a shared companion pool, the other conversations' changes stay.
+/// runs' memory tools did, latest first: decay, retrieval access and user
+/// edits stay.
 /// Runs an earlier rewind already reverted are skipped.
 pub(crate) fn undo_runs_and_manual(
     transaction: &Transaction<'_>,
@@ -239,6 +239,7 @@ pub(crate) fn undo_runs_and_manual(
     invalid_run_id: Option<DynamicMemoryRunId>,
     manual: &[lettuce_memory::MemoryManualHistory],
     summary: &mut Option<MemorySummary>,
+    now: lettuce_types::TimestampMillis,
 ) -> Result<lettuce_memory::MemorySpaceSnapshot, DynamicMemorySuffixRewindError> {
     let run_ids = if let Some(invalid_run_id) = invalid_run_id {
         let mut statement = transaction.prepare("SELECT run.id FROM dynamic_memory_runs run JOIN dynamic_memory_runs invalid ON invalid.id=?2 WHERE run.conversation_id=?1 AND run.space_id=invalid.space_id AND run.branch_id=invalid.branch_id AND run.created_at>=invalid.created_at AND NOT EXISTS (SELECT 1 FROM dynamic_memory_cycle_reverts revert WHERE revert.run_id = run.id) AND NOT EXISTS(SELECT 1 FROM dynamic_memory_suffix_rewinds rewind JOIN dynamic_memory_runs undone ON undone.id=rewind.invalid_run_id WHERE rewind.conversation_id=run.conversation_id AND undone.branch_id=run.branch_id AND undone.created_at<=run.created_at AND rewind.applied_at>=run.created_at) ORDER BY run.created_at DESC,run.id DESC").map_err(storage)?;
@@ -262,11 +263,13 @@ pub(crate) fn undo_runs_and_manual(
         manual,
         summary,
         always_apply,
+        now,
     )
 }
 
 /// Undoes the outcomes of `run_ids` and the `manual` edits together, latest
 /// first, and applies the resulting items under the space's revision.
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn undo_events(
     transaction: &Transaction<'_>,
     current: &lettuce_memory::MemorySpaceSnapshot,
@@ -275,6 +278,7 @@ pub(crate) fn undo_events(
     manual: &[lettuce_memory::MemoryManualHistory],
     summary: &mut Option<MemorySummary>,
     always_apply: bool,
+    now: lettuce_types::TimestampMillis,
 ) -> Result<lettuce_memory::MemorySpaceSnapshot, DynamicMemorySuffixRewindError> {
     enum Undo {
         Consolidation(Box<lettuce_memory::ConsolidationGroup>),
@@ -290,6 +294,13 @@ pub(crate) fn undo_events(
     let mut perspective_removals = BTreeMap::<MemorySpaceId, Vec<MemoryId>>::new();
     for run_id in run_ids {
         let run = dynamic_memory_run_adapter::load_run_in(transaction, run_id).map_err(storage)?;
+        crate::conversation::group_companion_log::remove_group_run_rows_in(
+            transaction,
+            conversation_id,
+            run_id,
+            now,
+        )
+        .map_err(storage)?;
         if let Some(phase) = super::duplicate_consolidation_adapter::load(transaction, run_id).map_err(storage)? {
             for group in phase.groups {
                 if group.status == lettuce_memory::ConsolidationStatus::Applied
@@ -329,30 +340,17 @@ pub(crate) fn undo_events(
             if let lettuce_memory::MemoryToolOutcome::PerspectiveCreated {
                 character_id,
                 id,
-                pool_id,
                 ..
             } = &outcome
-            {
-                if let Some(space_id) = memory_adapter::perspective_space_in(
+                && let Some(space_id) = memory_adapter::perspective_space_in(
                     transaction,
                     run.conversation_id,
                     run.branch_id,
                     *character_id,
                 )
                 .map_err(memory_error)?
-                {
-                    perspective_removals.entry(space_id).or_default().push(*id);
-                }
-                if let Some(pool_id) = pool_id
-                    && let Some(space_id) =
-                        memory_adapter::companion_pool_space_in(transaction, *character_id)
-                            .map_err(memory_error)?
-                {
-                    perspective_removals
-                        .entry(space_id)
-                        .or_default()
-                        .push(*pool_id);
-                }
+            {
+                perspective_removals.entry(space_id).or_default().push(*id);
             }
             events.push((at, revision, ordinal, Undo::Tool { before, outcome }));
         }
@@ -378,13 +376,16 @@ pub(crate) fn undo_events(
                     scope,
                 } = &outcome
                 {
-                    crate::conversation::group_companion_adapter::remove_audience_correction_in(
+                    crate::conversation::group_companion_log::remove_unnamed_audience_correction_in(
                         transaction,
                         conversation_id,
-                        *message_id,
-                        *character_id,
-                        *heard,
-                        *scope,
+                        &lettuce_companions::GroupAudienceCorrection {
+                            character_id: *character_id,
+                            message_id: *message_id,
+                            heard: *heard,
+                            scope: *scope,
+                        },
+                        now,
                     )
                     .map_err(storage)?;
                 }
@@ -595,7 +596,7 @@ impl DynamicMemorySuffixRewindRepository for Database {
         removed_message_ids: &[lettuce_types::MessageId],
     ) -> Result<bool, DynamicMemorySuffixRewindError> {
         let connection = self.connection().map_err(storage)?;
-        let anchors=connection.prepare("SELECT anchor_message_id FROM memory_manual_edits WHERE conversation_id=?1 AND branch_id=?2 AND undone_at IS NULL AND anchor_message_id IS NOT NULL").and_then(|mut statement| statement.query_map(params![conversation_id.to_string(),branch_id.to_string()], |row| row.get::<_, String>(0))?.collect::<rusqlite::Result<Vec<_>>>()).map_err(storage)?;
+        let anchors=connection.prepare(&format!("SELECT anchor_message_id FROM memory_manual_edits WHERE conversation_id=?1 AND branch_id=?2 AND undone_at IS NULL AND anchor_message_id IS NOT NULL AND space_id NOT IN {}", crate::companion_pool_retirement::PARKED_SPACES)).and_then(|mut statement| statement.query_map(params![conversation_id.to_string(),branch_id.to_string()], |row| row.get::<_, String>(0))?.collect::<rusqlite::Result<Vec<_>>>()).map_err(storage)?;
         Ok(anchors.into_iter().any(|id| {
             id.parse()
                 .ok()
@@ -685,14 +686,6 @@ impl DynamicMemorySuffixRewindRepository for Database {
         if current.revision != rewind.expected_memory_revision {
             return Err(DynamicMemorySuffixRewindError::Conflict);
         }
-        let shared_pool = transaction
-            .query_row(
-                "SELECT EXISTS(SELECT 1 FROM companion_memory_pools WHERE space_id = ?1)",
-                [space_id.to_string()],
-                |row| row.get::<_, bool>(0),
-            )
-            .map_err(storage)?;
-
         let history = super::memory_manual_adapter::history_in(
             &transaction,
             rewind.conversation_id,
@@ -717,6 +710,7 @@ impl DynamicMemorySuffixRewindRepository for Database {
             rewind.invalid_run_id,
             &manual,
             &mut own_summary,
+            rewind.at,
         )?;
         for edit in &manual {
             transaction
@@ -746,39 +740,35 @@ impl DynamicMemorySuffixRewindRepository for Database {
                 if run.conversation_id != rewind.conversation_id || run.space_id != space_id {
                     return Err(DynamicMemorySuffixRewindError::Conflict);
                 }
-                if shared_pool {
-                    (memory, None, own_summary.clone())
-                } else {
-                    let (prior_run_id, mut summary) = prior_summary(
+                let (prior_run_id, mut summary) = prior_summary(
+                    &transaction,
+                    rewind.conversation_id,
+                    space_id,
+                    invalid_run_id,
+                    run.summary_window.start,
+                )?;
+                if prior_run_id.is_none() {
+                    summary = crate::memory::memory_branch_adapter::inherited_summary_in(
                         &transaction,
                         rewind.conversation_id,
-                        space_id,
-                        invalid_run_id,
-                        run.summary_window.start,
-                    )?;
-                    if prior_run_id.is_none() {
-                        summary = crate::memory::memory_branch_adapter::inherited_summary_in(
-                            &transaction,
-                            rewind.conversation_id,
-                            run.branch_id,
-                        )
-                        .map_err(|error| {
-                            tracing::warn!(%error, "rewind dynamic memory suffix failed");
-                            DynamicMemorySuffixRewindError::Storage {
-                                reason: "rewind dynamic memory suffix: a storage step failed",
-                            }
-                        })?
-                        .filter(|inherited| inherited.window_end <= run.summary_window.start)
-                        .map(|mut inherited| {
-                            inherited.space_id = space_id;
-                            inherited.branch_id = run.branch_id;
-                            inherited
-                        });
-                    }
-                    memory_adapter::replace_summary_in(&transaction, space_id, summary.as_ref())
-                        .map_err(memory_error)?;
-                    (memory, prior_run_id, summary)
+                        run.branch_id,
+                    )
+                    .map_err(|error| {
+                        tracing::warn!(%error, "rewind dynamic memory suffix failed");
+                        DynamicMemorySuffixRewindError::Storage {
+                            reason: "rewind dynamic memory suffix: a storage step failed",
+                        }
+                    })?
+                    .filter(|inherited| inherited.window_end <= run.summary_window.start)
+                    .map(|mut inherited| {
+                        inherited.space_id = space_id;
+                        inherited.branch_id = run.branch_id;
+                        inherited
+                    });
                 }
+                memory_adapter::replace_summary_in(&transaction, space_id, summary.as_ref())
+                    .map_err(memory_error)?;
+                (memory, prior_run_id, summary)
             }
             None => {
                 memory_adapter::replace_summary_in(&transaction, space_id, own_summary.as_ref())
@@ -1022,7 +1012,7 @@ mod manual_undo_tests {
             let mut connection = database.connection().expect("connection");
             let tx = connection.transaction().expect("transaction");
             let kept =
-                undo_runs_and_manual(&tx, &current, conversation_id, Some(run_id), &[], &mut None)
+                undo_runs_and_manual(&tx, &current, conversation_id, Some(run_id), &[], &mut None, TimestampMillis::new(15))
                     .expect("undo only run");
             assert_eq!(kept.items[0].text, "Kept edit");
         }
@@ -1041,6 +1031,7 @@ mod manual_undo_tests {
                 Some(run_id),
                 std::slice::from_ref(&history),
                 &mut None,
+                TimestampMillis::new(15),
             )
             .expect("undo together");
             assert_eq!(undone.items[0].text, "Original");

@@ -29,7 +29,7 @@
     "exportWarnings_many": "Exportováno s {{count}} upozorněním",
     "exportWarnings_other": "Exportováno s {{count}} upozorněními",
     "deleteTitle": "Smazat {{name}}?",
-    "deleteBody": "Persona se odebere z chatů, které ji používají.",
+    "deleteBody": "Opravdu chceš tuto personu smazat? Smažou se s ní všechny její chaty, vztahy a vše, co k ní patří. Tohle nejde vrátit.",
     "deleteConfirm": "Smazat",
     "deleteCancel": "Zrušit",
     "deleted": "{{name}} smazána",

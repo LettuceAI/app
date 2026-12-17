@@ -359,7 +359,6 @@ pub struct ImportUec3LorebookBinding {
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct ImportUec3Preview {
     pub dependencies: Vec<ImportUec3Dependency>,
-    pub include_learned: bool,
     pub character: Option<Box<crate::CharacterDraft>>,
     pub persona: Option<crate::PersonaDraft>,
     pub prompt: Option<crate::PromptView>,
@@ -436,8 +435,6 @@ pub enum LorebookExportFormat {
 #[serde(deny_unknown_fields)]
 pub struct CharacterExportRequest {
     pub id: String,
-    #[serde(default)]
-    pub include_learned: bool,
     pub format: CharacterExportFormat,
     pub target: Option<FileTarget>,
 }

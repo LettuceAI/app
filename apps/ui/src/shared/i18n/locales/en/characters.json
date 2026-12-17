@@ -212,6 +212,10 @@
     "awarenessBody": "New chats give the model the local date and time, stamp messages with it and date memories"
   },
   "soul": {
+    "baseline": {
+      "title": "This is the starting point",
+      "body": "Every chat starts from these values and grows its own Soul. What a chat learns along the way does not appear here."
+    },
     "identity": "Identity",
     "feelings": "Feelings",
     "fields": {

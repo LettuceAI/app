@@ -25,7 +25,7 @@
     "exportWarnings_one": "Mit {{count}} Warnung exportiert",
     "exportWarnings_other": "Mit {{count}} Warnungen exportiert",
     "deleteTitle": "{{name}} löschen?",
-    "deleteBody": "Die Persona wird aus Chats entfernt, die sie verwenden.",
+    "deleteBody": "Bist du sicher, dass du diese Persona löschen möchtest? Damit werden auch alle ihre Chats, Beziehungen und alles andere gelöscht, was an ihr hängt. Das kann nicht rückgängig gemacht werden.",
     "deleteConfirm": "Löschen",
     "deleteCancel": "Abbrechen",
     "deleted": "{{name}} gelöscht",

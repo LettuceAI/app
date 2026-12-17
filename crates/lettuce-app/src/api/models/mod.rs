@@ -23,7 +23,7 @@ pub(super) mod profiles;
 #[cfg(test)]
 mod profiles_tests;
 #[cfg(test)]
-mod tests;
+pub(super) mod tests;
 #[cfg(test)]
 mod memory_cycle_tests;
 #[cfg(test)]

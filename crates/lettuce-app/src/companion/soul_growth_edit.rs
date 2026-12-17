@@ -1,6 +1,5 @@
 //! The user's direct Soul growth edits. The edits act on the Soul the
-//! conversation grows: its character's shared Soul, or its own while the
-//! character does not share Soul growth ([`SoulOwner::for_conversation`]).
+//! conversation grows: its own Soul of the companion.
 
 use lettuce_companions::{
     SoulApplyReceipt, SoulOwner, SoulRepository, SoulRepositoryError, SoulUserEdit,
@@ -259,7 +258,10 @@ mod tests {
     #[test]
     fn growth_is_prepared_again_on_a_soul_a_concurrent_edit_changed() {
         let souls = Souls::default();
-        let owner = SoulOwner::Character(CharacterId::new());
+        let owner = SoulOwner {
+            character_id: CharacterId::new(),
+            conversation_id: lettuce_types::ConversationId::new(),
+        };
         let initial = SoulState {
             revision: Revision::INITIAL,
             facts: Vec::new(),

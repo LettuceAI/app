@@ -1,4 +1,5 @@
 {
+  "dateTime": { "hour": "Time", "minute": "Minutt", "separator": ":", "format24": "(24-timersformat)" },
   "onnxModelsUnloaded": "Frigjorde ledige modeller for å spare minne: {{models}}. De lastes inn igjen ved behov.",
   "app": {
     "name": "LettuceAI"

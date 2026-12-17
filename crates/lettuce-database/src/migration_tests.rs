@@ -14,7 +14,7 @@ use lettuce_types::{
 };
 use rusqlite::{Connection, params};
 
-use super::{Database, MIGRATIONS, apply_migrations, configure, migration_checksum};
+use super::{Database, MIGRATIONS, Migration, apply_migrations, configure, migration_checksum};
 
 #[test]
 fn migration_checksums_match_append_only_history() {
@@ -1065,4 +1065,94 @@ fn migration_39_gives_existing_lorebook_entries_no_secondary_condition() {
             )
             .is_err()
     );
+}
+
+/// The schema that still has the checkpoint tables of group chats.
+fn before_migration_74() -> &'static [Migration] {
+    &MIGRATIONS[..MIGRATIONS.iter().take_while(|migration| migration.id < 74).count()]
+}
+
+#[test]
+fn migration_67_gives_existing_group_checkpoints_no_persona_relationships() {
+    let mut connection = Connection::open_in_memory().expect("database");
+    configure(&connection, false).expect("configure");
+    let before: Vec<_> = MIGRATIONS
+        .iter()
+        .copied()
+        .filter(|migration| migration.id <= 66)
+        .collect();
+    apply_migrations(&mut connection, &before).expect("old schema");
+    connection
+        .pragma_update(None, "foreign_keys", false)
+        .expect("foreign keys off");
+    connection
+        .execute(
+            "INSERT INTO group_companion_checkpoints (
+               conversation_id, message_id, character_id, emotional_state_json,
+               member_relationships_json, created_at
+             ) VALUES ('conversation', 'message', 'character', '{}', '[]', 1)",
+            [],
+        )
+        .expect("checkpoint");
+    apply_migrations(&mut connection, before_migration_74()).expect("upgrade");
+    let stored: String = connection
+        .query_row(
+            "SELECT persona_relationships_json FROM group_companion_checkpoints",
+            [],
+            |row| row.get(0),
+        )
+        .expect("stored checkpoint");
+    assert_eq!(stored, "[]");
+    assert!(
+        connection
+            .execute(
+                "UPDATE group_companion_checkpoints SET persona_relationships_json = '{}'",
+                [],
+            )
+            .is_err()
+    );
+    let upgraded = recorded_migrations(&connection);
+    assert_eq!(upgraded.iter().filter(|entry| entry.0 == 67).count(), 1);
+}
+
+#[test]
+fn migration_68_recomputes_the_persona_relationships_of_existing_group_checkpoints() {
+    let mut connection = Connection::open_in_memory().expect("database");
+    configure(&connection, false).expect("configure");
+    let before: Vec<_> = MIGRATIONS
+        .iter()
+        .copied()
+        .filter(|migration| migration.id <= 67)
+        .collect();
+    apply_migrations(&mut connection, &before).expect("old schema");
+    connection
+        .pragma_update(None, "foreign_keys", false)
+        .expect("foreign keys off");
+    connection
+        .execute_batch(
+            "INSERT INTO conversations (id, kind, lifecycle, title, active_branch_id, kind_json, revision, created_at, updated_at)
+             VALUES ('conversation', 'group', 'active', 'Group', 'branch', '{\"format_version\":1}', 1, 1, 1);
+             INSERT INTO conversation_messages (conversation_id, id, branch_id, role, timeline_ordinal, logical_time, effective_time, visibility, pinned, scene_edited, active_revision_id, revision, created_at, updated_at)
+             VALUES ('conversation', 'message', 'branch', 'system', 1, 1, 1, 'visible', 0, 0, 'revision', 1, 1, 1);
+             INSERT INTO group_companion_checkpoints (conversation_id, message_id, character_id, emotional_state_json, member_relationships_json, created_at)
+             VALUES ('conversation', 'message', 'character', '{}', '[]', 1);
+             INSERT INTO group_companion_effects (conversation_id, message_id, character_id, ordinal, effect_json)
+             VALUES ('conversation', 'message', 'character', 0,
+                     '{\"reason\":\"social_event\",\"social_event\":\"apology\",\"relationship_change\":{\"target\":{\"kind\":\"persona\",\"persona_id\":null},\"delta\":{\"closeness\":0.0,\"trust\":0.25,\"affection\":0.0,\"tension\":0.0,\"stability\":0.0}}}');",
+        )
+        .expect("older group chat");
+    apply_migrations(&mut connection, before_migration_74()).expect("upgrade");
+    let (persona, trust): (Option<String>, f64) = connection
+        .query_row(
+            "SELECT json_extract(persona_relationships_json, '$[0].persona_id'),
+                    json_extract(persona_relationships_json, '$[0].state.trust')
+               FROM group_companion_checkpoints",
+            [],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .expect("stored checkpoint");
+    assert_eq!(persona, None);
+    assert!((trust - 0.35).abs() < 1e-9);
+    let upgraded = recorded_migrations(&connection);
+    assert_eq!(upgraded.iter().filter(|entry| entry.0 == 68).count(), 1);
 }

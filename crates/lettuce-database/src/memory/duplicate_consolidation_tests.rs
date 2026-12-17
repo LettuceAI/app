@@ -105,7 +105,7 @@ mod duplicate_consolidation_tests {
         assert_eq!(crate::memory::duplicate_consolidation_adapter::load(&tx, restored_run_id).expect("restore receipt").expect("phase").groups, vec![stored]);
         let current = memory_adapter::get_in(&tx, space).expect("get").expect("space");
         let run = load_run_in(&tx, restored_run_id).expect("run");
-        let result = crate::memory::dynamic_memory_rewind_adapter::undo_events(&tx, &current, run.conversation_id, vec![run.id], &[], &mut None, true).expect("undo source effects");
+        let result = crate::memory::dynamic_memory_rewind_adapter::undo_events(&tx, &current, run.conversation_id, vec![run.id], &[], &mut None, true, TimestampMillis::new(1)).expect("undo source effects");
         assert_eq!(result.items, vec![base]);
         tx.commit().expect("commit rewind");
     }

@@ -785,12 +785,6 @@
     "characterAppearanceHint": "Оформление для всех чатов с этим персонажем",
     "companionMode": {
       "title": "Режим компаньона"
-    },
-    "companionPersonalMemories": {
-      "title": "Приносить воспоминания из личных чатов"
-    },
-    "companionMemoryWriteBack": {
-      "title": "Записывать обратно в личные чаты"
     }
   },
   "appearance": {
@@ -1114,6 +1108,7 @@
         "pinned_target": "Воспоминание закреплено"
       },
       "duplicate": {
+        "description": "«{{proposed}}» — дубликат «{{existing}}».",
         "matches": "Совпадает с «{{text}}»",
         "missing": "Совпадает с воспоминанием, которого больше нет",
         "similarity": "(сходство {{similarity}}%, порог {{threshold}}%)",
@@ -1443,6 +1438,7 @@
       "axisToward": "{{axis}} ({{target}})",
       "feels": "Чувствует: {{emotion}}",
       "reason": {
+        "spoke": "Автор сообщения",
         "witnessed": "Свидетель",
         "addressed": "Обращение",
         "social_event": "Социальное событие: {{kind}}"

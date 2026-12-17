@@ -42,8 +42,6 @@ pub(crate) struct HistoricalConversation<'a> {
     pub creation: HistoricalCreation<'a>,
     /// The conversation's own memory space.
     pub memory: Option<&'a BackupMemorySpace>,
-    /// The companion memory pool the conversation belongs to.
-    pub pool: Option<&'a BackupMemorySpace>,
     pub memory_projections: &'a [BackupMemoryProjection],
     pub runtime: &'a [lettuce_transfer::BackupGenerationAttemptRuntime],
     pub companion: Option<&'a lettuce_transfer::LegacyCompanionConversation>,
@@ -109,7 +107,7 @@ pub(crate) fn insert_historical_conversation(
         .ok_or_else(|| invalid("history.root_branch"))?
         .id;
     let uses_memory = conversation_creator::conversation_uses_memory(&conversation.kind);
-    let own_created = match input.memory {
+    match input.memory {
         Some(space)
             if space.conversation_id == conversation_id
                 && space.branch_id == Some(root_branch_id)
@@ -121,7 +119,6 @@ pub(crate) fn insert_historical_conversation(
                 root_branch_id,
                 &space.snapshot,
             )?;
-            true
         }
         Some(_) => return Err(invalid("history.memory_space")),
         None if uses_memory => {
@@ -130,43 +127,9 @@ pub(crate) fn insert_historical_conversation(
                 conversation_id,
                 root_branch_id,
             )?;
-            false
         }
-        None => false,
-    };
-    let pool_character = match (input.companion, &conversation.kind) {
-        (Some(companion), _) => Some(companion.owner.character_id),
-        (None, ConversationKind::Direct(details)) if input.pool.is_some() => {
-            Some(details.character.source_id)
-        }
-        (None, _) if input.pool.is_some() => return Err(invalid("history.memory_pool")),
-        (None, _) => None,
-    };
-    let pool_created = match (input.pool, pool_character) {
-        (Some(space), Some(character_id))
-            if space.conversation_id == conversation_id
-                || space.shared_conversation_ids.contains(&conversation_id) =>
-        {
-            crate::memory::memory_adapter::insert_pool_space_in(
-                transaction,
-                conversation_id,
-                root_branch_id,
-                character_id,
-                &space.snapshot,
-            )?
-        }
-        (Some(_), _) => return Err(invalid("history.memory_pool")),
-        (None, Some(character_id)) if uses_memory => {
-            crate::memory::memory_adapter::join_companion_pool_in(
-                transaction,
-                conversation_id,
-                root_branch_id,
-                character_id,
-            )?;
-            false
-        }
-        (None, _) => false,
-    };
+        None => {}
+    }
     insert_snapshot_refs(transaction, input.history)?;
     insert_turn_snapshot_refs(transaction, conversation_id, input.turns, input.runtime)?;
 
@@ -278,28 +241,21 @@ pub(crate) fn insert_historical_conversation(
         )
         .map_err(slice::db)?;
 
-    let known = [input.memory, input.pool]
-        .into_iter()
-        .flatten()
-        .map(|space| space.snapshot.id)
-        .collect::<BTreeSet<_>>();
+    let known = input.memory.map(|space| space.snapshot.id);
     if input
         .memory_projections
         .iter()
-        .any(|projection| !known.contains(&projection.space_id))
+        .any(|projection| known != Some(projection.space_id))
     {
         return Err(invalid("history.memory_projection_space"));
     }
-    for (space, created) in [(input.memory, own_created), (input.pool, pool_created)] {
-        if let Some(space) = space {
-            insert_memory_state(
-                transaction,
-                conversation_id,
-                space,
-                created,
-                input.memory_projections,
-            )?;
-        }
+    if let Some(space) = input.memory {
+        insert_memory_state(
+            transaction,
+            conversation_id,
+            space,
+            input.memory_projections,
+        )?;
     }
     if let Some(companion) = input.companion {
         crate::conversation::state_adapter::create_in(
@@ -346,13 +302,10 @@ pub(crate) fn insert_memory_state(
     transaction: &Transaction<'_>,
     conversation_id: ConversationId,
     space: &BackupMemorySpace,
-    created: bool,
     projections: &[BackupMemoryProjection],
 ) -> Result<(), ConversationRepositoryError> {
     let space_id = space.snapshot.id;
-    if created {
-        insert_projections_in(transaction, space_id, projections)?;
-    }
+    insert_projections_in(transaction, space_id, projections)?;
     if space.conversation_id == conversation_id
         && let Some(summary) = &space.summary
     {

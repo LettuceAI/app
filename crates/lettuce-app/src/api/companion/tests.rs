@@ -8,7 +8,9 @@ use lettuce_contracts::{self as dto, ApiErrorCode};
 use lettuce_conversations::ConversationReader;
 use lettuce_types::{CharacterId, ConversationId, GroupId};
 
-fn companion(harness: &Harness, name: &str, share_soul_growth: bool) -> CharacterId {
+mod message_log_tests;
+
+fn companion(harness: &Harness, name: &str) -> CharacterId {
     let fact = lettuce_companions::SoulFact {
         id: "authored-fact".into(),
         category: lettuce_companions::SoulCategory::Traits,
@@ -35,8 +37,6 @@ fn companion(harness: &Harness, name: &str, share_soul_growth: bool) -> Characte
             interaction_mode: lettuce_characters::InteractionMode::Companion,
             companion_soul: Some(lettuce_companions::CompanionSoulConfig {
                 authored_facts: vec![fact],
-                share_soul_growth_across_chats: share_soul_growth,
-                share_memory_across_chats: false,
                 ..lettuce_companions::CompanionSoulConfig::default()
             }),
             memory_policy: lettuce_characters::MemoryPolicy::Dynamic,
@@ -66,7 +66,7 @@ async fn a_companion_chat_starts_no_turn_while_dynamic_memory_is_switched_off() 
     use lettuce_settings::GlobalSettingsStore;
 
     let harness = harness(Reply::Text("reply"));
-    let character = companion(&harness, "Gated", true);
+    let character = companion(&harness, "Gated");
     let chat = launch_companion(&harness, character, "gated-launch").await;
     let database = harness.context.backend().database();
     assert!(!database.load().expect("settings").settings.dynamic_memory.enabled);
@@ -118,7 +118,7 @@ async fn a_companion_chat_starts_no_turn_while_dynamic_memory_is_switched_off() 
 #[tokio::test]
 async fn companion_state_reads_the_chat_state_and_nothing_for_plain_chats() {
     let harness = harness(Reply::Text("reply"));
-    let character = companion(&harness, "Stateful", false);
+    let character = companion(&harness, "Stateful");
     let chat = launch_companion(&harness, character, "state-chat").await;
     let get = |conversation: String| {
         let context = harness.context.clone();
@@ -206,7 +206,7 @@ async fn launch_group_chat(harness: &Harness, group_id: GroupId, key: &str) -> S
     .conversation_id
 }
 
-fn send_with_checkpoints(
+fn send_heard_by(
     harness: &Harness,
     chat: &str,
     present: CharacterId,
@@ -247,23 +247,16 @@ fn send_with_checkpoints(
         swap_roles: false,
     };
     let now = harness.context.now();
-    let prepared = lettuce_companions::PreparedGroupCompanionTurn {
+    let prepared = lettuce_companions::PreparedGroupMessage {
         conversation_id: conversation.id,
         persona_id: None,
-        members: vec![(present, lettuce_companions::CompanionSoulConfig::default())],
-        applied: Vec::new(),
-        states: std::collections::BTreeMap::new(),
-        persona_relationships: std::collections::BTreeMap::new(),
-        persona_revisions: std::collections::BTreeMap::from([(present, None)]),
-        user_event: Some(lettuce_companions::GroupCompanionUserEvent {
-            present: vec![present],
-            addressed: vec![present],
-            signals: lettuce_companions::unavailable_signal_bundle(),
-            at: now,
-        }),
+        members: vec![present],
+        named: vec![present],
+        signals: lettuce_companions::unavailable_signal_bundle(),
+        at: now,
     };
     let sent = database
-        .begin_group_companion_send(&command, prepared, now)
+        .begin_group_companion_send(&command, &prepared, now)
         .expect("send with companion state");
     match sent.value.turn.input {
         GenerationInput::UserMessage { message_id } => message_id,
@@ -285,7 +278,7 @@ async fn group_state(
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn group_companion_state_lists_members_with_and_without_a_checkpoint() {
+async fn group_companion_state_lists_members_with_and_without_a_logged_message() {
     let harness = harness(Reply::Text("Hello."));
     let (group_id, ada, bea) = companion_group(&harness, true);
     let chat = launch_group_chat(&harness, group_id, "group-state-launch").await;
@@ -307,7 +300,7 @@ async fn group_companion_state_lists_members_with_and_without_a_checkpoint() {
     assert_eq!(fresh.members[0].relationship.interaction_count, 0);
     assert!(fresh.members[0].member_relationships.is_empty());
 
-    let message_id = send_with_checkpoints(&harness, &chat, ada, "Hello Ada.");
+    let message_id = send_heard_by(&harness, &chat, ada, "Hello Ada.");
 
     let state = group_state(&harness, &chat)
         .await
@@ -359,7 +352,7 @@ async fn group_message_audience_get_and_set_round_trip_and_replay() {
     let harness = harness(Reply::Text("Hello."));
     let (group_id, ada, bea) = companion_group(&harness, true);
     let chat = launch_group_chat(&harness, group_id, "group-audience-launch").await;
-    let message_id = send_with_checkpoints(&harness, &chat, ada, "Hello Ada.");
+    let message_id = send_heard_by(&harness, &chat, ada, "Hello Ada.");
 
     let before = group_message_audience_get(
         &harness.context,
@@ -423,7 +416,7 @@ async fn group_companion_state_is_none_without_companion_mode_or_for_other_chats
     let chat = launch_group_chat(&harness, group_id, "group-state-off").await;
     assert_eq!(group_state(&harness, &chat).await.expect("group"), None);
 
-    let character = companion(&harness, "Direct", false);
+    let character = companion(&harness, "Direct");
     let direct = launch_companion(&harness, character, "group-state-direct").await;
     assert_eq!(group_state(&harness, &direct).await.expect("direct"), None);
 
@@ -450,7 +443,7 @@ async fn the_soul_of_a_group_member_is_read_through_the_group_chat_and_a_strange
                 &context,
                 dto::CompanionSoulGetRequest {
                     character_id: character.to_string(),
-                    conversation_id: Some(chat),
+                    conversation_id: chat,
                 },
             )
             .await
@@ -458,7 +451,7 @@ async fn the_soul_of_a_group_member_is_read_through_the_group_chat_and_a_strange
     };
     let soul = get(ada).await.expect("member soul");
     assert_eq!(soul.character_id, ada.to_string());
-    assert_eq!(soul.conversation_id.as_deref(), Some(chat.as_str()));
+    assert_eq!(soul.conversation_id, chat);
     assert_eq!(
         get(stranger).await.expect_err("not a member").code,
         ApiErrorCode::InvalidInput
@@ -466,110 +459,107 @@ async fn the_soul_of_a_group_member_is_read_through_the_group_chat_and_a_strange
 }
 
 #[tokio::test]
-async fn soul_commands_in_a_direct_chat_act_on_its_own_soul_whatever_the_sharing_setting() {
-    for shared in [false, true] {
-        let harness = harness(Reply::Text("reply"));
-        let character = companion(&harness, "Soulful", shared);
-        let source = launch_companion(&harness, character, "soul-source").await;
-        let copy = launch_companion(&harness, character, "soul-copy").await;
-        let view = |conversation: Option<&str>| {
-            let context = harness.context.clone();
-            let conversation = conversation.map(str::to_owned);
-            async move {
-                companion_soul_get(
-                    &context,
-                    dto::CompanionSoulGetRequest {
-                        character_id: character.to_string(),
-                        conversation_id: conversation,
-                    },
-                )
-                .await
-                .expect("soul")
-            }
-        };
-        let in_copy = view(Some(&copy)).await;
-        assert_eq!(in_copy.growth.owner, dto::SoulOwnerKind::Conversation);
-        assert_eq!(in_copy.config.soul.essence, "");
-        assert_eq!(in_copy.config.authored_facts[0].id, "authored-fact");
-        assert_eq!(in_copy.growth.facts.len(), 1);
-        assert_eq!(in_copy.growth.active_count, 1);
-        assert_eq!(in_copy.growth.superseded_count, 0);
-        let fact = in_copy.growth.facts[0].id.clone();
-        let lock = dto::CompanionSoulGrowthLockRequest {
-            character_id: character.to_string(),
-            conversation_id: Some(copy.clone()),
-            fact_id: fact.clone(),
-            locked: true,
-            client_operation_id: "soul-lock".into(),
-        };
-        assert!(
-            companion_soul_growth_lock(&harness.context, lock.clone())
-                .await
-                .expect("lock")
-        );
-        assert!(
-            companion_soul_growth_lock(&harness.context, lock)
-                .await
-                .expect("replay")
-        );
-        assert!(view(Some(&copy)).await.growth.facts[0].locked);
-        let in_source = view(Some(&source)).await;
-        assert!(!in_source.growth.facts[0].locked);
-        assert!(!view(None).await.growth.facts.iter().any(|f| f.locked));
-        assert!(
-            !companion_soul_growth_remove(
-                &harness.context,
-                dto::CompanionSoulGrowthRemoveRequest {
+async fn soul_commands_in_a_direct_chat_act_on_its_own_soul() {
+    let harness = harness(Reply::Text("reply"));
+    let character = companion(&harness, "Soulful");
+    let source = launch_companion(&harness, character, "soul-source").await;
+    let copy = launch_companion(&harness, character, "soul-copy").await;
+    let view = |conversation: &str| {
+        let context = harness.context.clone();
+        let conversation = conversation.to_owned();
+        async move {
+            companion_soul_get(
+                &context,
+                dto::CompanionSoulGetRequest {
                     character_id: character.to_string(),
-                    conversation_id: Some(copy.clone()),
-                    fact_id: "no-such-fact".into(),
-                    client_operation_id: "soul-remove-missing".into(),
+                    conversation_id: conversation,
                 },
             )
             .await
-            .expect("remove missing")
-        );
-        assert!(
-            companion_soul_growth_remove(
-                &harness.context,
-                dto::CompanionSoulGrowthRemoveRequest {
-                    character_id: character.to_string(),
-                    conversation_id: Some(copy.clone()),
-                    fact_id: fact,
-                    client_operation_id: "soul-remove".into(),
-                },
-            )
+            .expect("soul")
+        }
+    };
+    let in_copy = view(&copy).await;
+    assert_eq!(in_copy.conversation_id, copy);
+    assert_eq!(in_copy.config.soul.essence, "");
+    assert_eq!(in_copy.config.authored_facts[0].id, "authored-fact");
+    assert_eq!(in_copy.growth.facts.len(), 1);
+    assert_eq!(in_copy.growth.active_count, 1);
+    assert_eq!(in_copy.growth.superseded_count, 0);
+    let fact = in_copy.growth.facts[0].id.clone();
+    let lock = dto::CompanionSoulGrowthLockRequest {
+        character_id: character.to_string(),
+        conversation_id: copy.clone(),
+        fact_id: fact.clone(),
+        locked: true,
+        client_operation_id: "soul-lock".into(),
+    };
+    assert!(
+        companion_soul_growth_lock(&harness.context, lock.clone())
             .await
-            .expect("remove locked entry too")
-        );
-        assert!(view(Some(&copy)).await.growth.facts.is_empty());
-        assert_eq!(view(Some(&source)).await.growth.facts.len(), 1);
-        let clear = dto::CompanionSoulGrowthClearRequest {
-            character_id: character.to_string(),
-            conversation_id: Some(source.clone()),
-            client_operation_id: "soul-clear".into(),
-        };
-        let cleared = companion_soul_growth_clear(&harness.context, clear.clone())
+            .expect("lock")
+    );
+    assert!(
+        companion_soul_growth_lock(&harness.context, lock)
             .await
-            .expect("clear");
-        assert_eq!(cleared, 1);
-        assert_eq!(
-            companion_soul_growth_clear(&harness.context, clear)
-                .await
-                .expect("replay"),
-            cleared
-        );
-        assert!(view(Some(&source)).await.growth.facts.is_empty());
-    }
+            .expect("replay")
+    );
+    assert!(view(&copy).await.growth.facts[0].locked);
+    let in_source = view(&source).await;
+    assert!(!in_source.growth.facts[0].locked);
+    assert!(
+        !companion_soul_growth_remove(
+            &harness.context,
+            dto::CompanionSoulGrowthRemoveRequest {
+                character_id: character.to_string(),
+                conversation_id: copy.clone(),
+                fact_id: "no-such-fact".into(),
+                client_operation_id: "soul-remove-missing".into(),
+            },
+        )
+        .await
+        .expect("remove missing")
+    );
+    assert!(
+        companion_soul_growth_remove(
+            &harness.context,
+            dto::CompanionSoulGrowthRemoveRequest {
+                character_id: character.to_string(),
+                conversation_id: copy.clone(),
+                fact_id: fact,
+                client_operation_id: "soul-remove".into(),
+            },
+        )
+        .await
+        .expect("remove locked entry too")
+    );
+    assert!(view(&copy).await.growth.facts.is_empty());
+    assert_eq!(view(&source).await.growth.facts.len(), 1);
+    let clear = dto::CompanionSoulGrowthClearRequest {
+        character_id: character.to_string(),
+        conversation_id: source.clone(),
+        client_operation_id: "soul-clear".into(),
+    };
+    let cleared = companion_soul_growth_clear(&harness.context, clear.clone())
+        .await
+        .expect("clear");
+    assert_eq!(cleared, 1);
+    assert_eq!(
+        companion_soul_growth_clear(&harness.context, clear)
+            .await
+            .expect("replay"),
+        cleared
+    );
+    assert!(view(&source).await.growth.facts.is_empty());
 }
 
 #[tokio::test]
 async fn soul_commands_refuse_unknown_non_companion_and_foreign_targets() {
     let harness = harness(Reply::Text("reply"));
-    let character = companion(&harness, "Soulful", true);
-    let other = companion(&harness, "Other", true);
+    let character = companion(&harness, "Soulful");
+    let other = companion(&harness, "Other");
     let chat = launch_companion(&harness, other, "soul-foreign").await;
-    let get = |character: String, conversation: Option<String>| {
+    let get = |character: String, conversation: String| {
         let context = harness.context.clone();
         async move {
             companion_soul_get(
@@ -583,26 +573,118 @@ async fn soul_commands_refuse_unknown_non_companion_and_foreign_targets() {
         }
     };
     assert_eq!(
-        get(CharacterId::new().to_string(), None)
+        get(CharacterId::new().to_string(), chat.clone())
             .await
             .expect_err("unknown character")
             .code,
         ApiErrorCode::NotFound
     );
     assert_eq!(
-        get(harness.character_id.to_string(), None)
+        get(harness.character_id.to_string(), chat.clone())
             .await
             .expect_err("roleplay character")
             .code,
         ApiErrorCode::Unsupported
     );
     assert_eq!(
-        get(character.to_string(), Some(chat))
+        get(character.to_string(), chat)
             .await
             .expect_err("another character's chat")
             .code,
         ApiErrorCode::InvalidInput
     );
+}
+
+/// A Soul belongs to a chat: every Soul command names one, and a request without a usable one is refused before anything is read or changed.
+#[tokio::test]
+async fn soul_commands_need_a_conversation() {
+    let harness = harness(Reply::Text("reply"));
+    let character = companion(&harness, "Soulful").to_string();
+    for request in [
+        serde_json::json!({"character_id": character}),
+        serde_json::json!({"character_id": character, "conversation_id": null}),
+    ] {
+        assert!(serde_json::from_value::<dto::CompanionSoulGetRequest>(request.clone()).is_err());
+        let mut edit = request;
+        edit["client_operation_id"] = "soul-edit".into();
+        assert!(
+            serde_json::from_value::<dto::CompanionSoulGrowthClearRequest>(edit.clone()).is_err()
+        );
+        edit["fact_id"] = "fact".into();
+        assert!(
+            serde_json::from_value::<dto::CompanionSoulGrowthRemoveRequest>(edit.clone()).is_err()
+        );
+        edit["locked"] = true.into();
+        assert!(serde_json::from_value::<dto::CompanionSoulGrowthLockRequest>(edit).is_err());
+    }
+    for (conversation, code) in [
+        (String::new(), ApiErrorCode::InvalidInput),
+        (ConversationId::new().to_string(), ApiErrorCode::NotFound),
+    ] {
+        let case = format!("conversation {conversation:?}");
+        assert_eq!(
+            companion_soul_get(
+                &harness.context,
+                dto::CompanionSoulGetRequest {
+                    character_id: character.clone(),
+                    conversation_id: conversation.clone(),
+                },
+            )
+            .await
+            .expect_err(&case)
+            .code,
+            code,
+            "{case}"
+        );
+        assert_eq!(
+            companion_soul_growth_clear(
+                &harness.context,
+                dto::CompanionSoulGrowthClearRequest {
+                    character_id: character.clone(),
+                    conversation_id: conversation.clone(),
+                    client_operation_id: format!("clear-{code:?}"),
+                },
+            )
+            .await
+            .expect_err(&case)
+            .code,
+            code,
+            "{case}"
+        );
+        assert_eq!(
+            companion_soul_growth_remove(
+                &harness.context,
+                dto::CompanionSoulGrowthRemoveRequest {
+                    character_id: character.clone(),
+                    conversation_id: conversation.clone(),
+                    fact_id: "fact".into(),
+                    client_operation_id: format!("remove-{code:?}"),
+                },
+            )
+            .await
+            .expect_err(&case)
+            .code,
+            code,
+            "{case}"
+        );
+        assert_eq!(
+            companion_soul_growth_lock(
+                &harness.context,
+                dto::CompanionSoulGrowthLockRequest {
+                    character_id: character.clone(),
+                    conversation_id: conversation,
+                    fact_id: "fact".into(),
+                    locked: true,
+                    client_operation_id: format!("lock-{code:?}"),
+                },
+            )
+            .await
+            .expect_err(&case)
+            .code,
+            code,
+            "{case}"
+        );
+    }
 }
 
 #[derive(Default)]
@@ -619,12 +701,13 @@ impl JobEventSink for RecordingJob {
 const SOUL_REPLY: &str = r#"{"operations":[{"name":"set_identity","arguments":{"traits":"Patient and observant"}},{"name":"set_authored_facts","arguments":{"facts":[{"category":"backstory","value":"Raised by the sea","policy":"historical","slot":"origin","confidence":1.0}]}},{"name":"done","arguments":{}}]}"#;
 
 async fn base_draft(harness: &Harness) -> dto::CompanionSoulDraft {
-    let character = companion(harness, "Draft base", true);
+    let character = companion(harness, "Draft base");
+    let chat = launch_companion(harness, character, "draft-base").await;
     let view = companion_soul_get(
         &harness.context,
         dto::CompanionSoulGetRequest {
             character_id: character.to_string(),
-            conversation_id: None,
+            conversation_id: chat,
         },
     )
     .await
@@ -899,12 +982,12 @@ async fn delete_after_in_one_chat_leaves_another_chat_of_the_same_companion_unto
 }
 
 #[tokio::test]
-async fn source_free_user_summaries_sync_to_fresh_direct_and_pooled_peers() {
+async fn source_free_user_summaries_sync_to_fresh_direct_and_companion_peers() {
     use lettuce_memory::{MemoryRepository, MemorySummaryRepository};
     use lettuce_sync::{IncomingBatchState, IncomingChangeRepository, LocalChangeJournal};
-    for pooled in [false, true] {
+    for companion in [false, true] {
         let harness = harness(Reply::Text("reply"));
-        let chat = if pooled {
+        let chat = if companion {
             let character = crate::api::tests::create_character(
                 harness.context.backend().database(),
                 "Summary pool",

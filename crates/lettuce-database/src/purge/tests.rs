@@ -324,184 +324,248 @@ fn persona_purge_failure_notice_is_a_sync_entity() {
 }
 
 #[test]
-fn character_purge_removes_group_companion_checkpoints_and_relationships_toward_it() {
+fn purging_a_member_leaves_the_state_of_the_others_as_it_was() {
+    use crate::conversation::group_companion_log as log;
+    use crate::group_companion_chat_state_migration::tests::{Chat, companion, warm_config};
     use lettuce_companions::{
-        GroupCompanionCheckpoint, GroupCompanionEffect, GroupCompanionEffectReason,
-        GroupCompanionMessageSource, GroupCompanionRepository, GroupMemberRelationship,
-        RelationshipState,
+        EffectSource, EmotionClassification, EmotionLabelScore, GroupCompanionRepository,
+        GroupSocialEvent, GroupSocialEventCatalog, PreparedGroupMessage, group_social_rows,
+        signals_from_classification,
     };
-    use lettuce_types::{
-        ConversationBranchId, ConversationId, ConversationParticipantId, MessageId,
-        MessageRevisionId,
-    };
+    use lettuce_types::DynamicMemoryRunId;
 
     let database = Database::open_in_memory().expect("database");
-    let deleted = CharacterId::new();
-    let survivor = CharacterId::new();
-    let conversation_id = ConversationId::new();
-    let branch_id = ConversationBranchId::new();
-    let user_participant = ConversationParticipantId::new();
-    let message_id = MessageId::new();
-    let revision_id = MessageRevisionId::new();
-    let relationship = |target_character_id| GroupMemberRelationship {
-        target_character_id,
-        state: RelationshipState {
-            closeness: 0.0,
-            trust: 0.1,
-            affection: 0.0,
-            tension: 0.0,
-            stability: 0.0,
-            interaction_count: 0,
-            last_interaction_at: TimestampMillis::new(10),
-        },
+    let members = ["Ada", "Bea", "Cas"].map(|name| companion(&database, name, warm_config()));
+    let [deleted, bea, cas] = members;
+    let chat = Chat::new(&database, &members, None, None);
+    let say = |parent, author, named: &[CharacterId], label: &str| {
+        let message = chat.message(chat.root, parent, author, 1_000);
+        let prepared = PreparedGroupMessage {
+            conversation_id: chat.conversation,
+            persona_id: None,
+            members: members.to_vec(),
+            named: named.to_vec(),
+            signals: signals_from_classification(&EmotionClassification {
+                labels: vec![EmotionLabelScore { label: label.into(), score: 0.9, threshold: 0.0 }],
+                confidence: 0.9,
+            }),
+            at: TimestampMillis::new(1_000),
+        };
+        let mut connection = database.connection().expect("connection");
+        let tx = connection.transaction().expect("transaction");
+        log::write_group_message_in(&tx, &prepared, message, TimestampMillis::new(2_000)).expect("turn");
+        tx.commit().expect("commit");
+        message
     };
-    let effect = |signal: &str| GroupCompanionEffect {
-        reason: GroupCompanionEffectReason::Witnessed,
-        social_event: None,
-        emotion_delta: lettuce_companions::CompanionEmotionDelta::default(),
-        relationship_change: None,
-        signal_changes: lettuce_companions::CompanionSignalChanges {
-            added: vec![signal.into()],
-            removed: Vec::new(),
-        },
-        by_user: false,
+    let m1 = say(None, None, &members, "anger");
+    let m2 = say(Some(m1), Some(deleted), &[bea], "annoyance");
+    let m3 = say(Some(m2), Some(bea), &[deleted], "love");
+    let m4 = say(Some(m3), None, &[bea, cas], "joy");
+    let messages = [m1, m2, m3, m4];
+    let run = DynamicMemoryRunId::new();
+    {
+        let mut connection = database.connection().expect("connection");
+        let tx = connection.transaction().expect("transaction");
+        let catalog = GroupSocialEventCatalog::from_json(
+            r#"{"version":1,"kinds":[{"kind":"apology","emotion":{"hurt":-0.1},
+                "relationship":{"closeness":0.0,"trust":0.1,"affection":0.0,"tension":-0.1,"stability":0.0},
+                "witness_emotion":null}]}"#,
+        )
+        .expect("catalog");
+        let found = group_social_rows(
+            &members,
+            &[m2],
+            &[(m2, deleted)].into(),
+            &[(m2, members.into())].into(),
+            &log::group_log_rows_in(&tx, chat.conversation, &[m2]).expect("rows"),
+            None,
+            &[GroupSocialEvent { kind: "apology".into(), from: Some(deleted), to: bea, source_message_id: m2 }],
+            &catalog,
+            Some(run),
+            TimestampMillis::new(3_000),
+        );
+        assert_eq!(found.rows.len(), 1);
+        log::add_group_log_rows_in(&tx, chat.conversation, found.rows, TimestampMillis::new(3_000))
+            .expect("event");
+        tx.commit().expect("commit");
+    }
+    let before = messages
+        .map(|message| database.group_member_states_at(chat.conversation, message).expect("states"));
+    let rows = || {
+        let mut rows = database.group_log_rows(chat.conversation, &messages).expect("rows");
+        rows.retain(|row| row.character_id != deleted);
+        rows
     };
-    let checkpoint = |character_id, target_character_id, signal: &str| GroupCompanionCheckpoint {
-        message_id,
-        character_id,
-        source: GroupCompanionMessageSource {
-            revision_id: Some(revision_id),
-            candidate_id: None,
-        },
-        emotional_state: lettuce_companions::EmotionalState {
-            felt: lettuce_companions::EmotionVector::default(),
-            expressed: lettuce_companions::EmotionVector::default(),
-            blocked: lettuce_companions::EmotionVector::default(),
-            momentum: lettuce_companions::EmotionVector::default(),
-            active_drivers: Vec::new(),
-            confidence: 0.5,
-            updated_at: TimestampMillis::new(10),
-        },
-        member_relationships: vec![relationship(target_character_id)],
-        effects: vec![effect(signal)],
-        created_at: TimestampMillis::new(10),
+    let kept = rows();
+    assert!(kept.iter().any(|row| row.source == EffectSource::Social && row.counterpart == Some(deleted)));
+    assert!(before[3][&bea].member_relationships.iter().any(|stance| stance.target_character_id == deleted));
+
+    database.purge_character(deleted, TimestampMillis::new(5_000)).expect("purge character");
+
+    assert_eq!(rows(), kept);
+    let left: i64 = database
+        .connection()
+        .expect("connection")
+        .query_row(
+            "SELECT (SELECT count(*) FROM companion_message_effects WHERE character_id = ?1)
+                  + (SELECT count(*) FROM pragma_foreign_key_check)",
+            [deleted.to_string()],
+            |row| row.get(0),
+        )
+        .expect("left rows");
+    assert_eq!(left, 0);
+    for (message, mut expected) in messages.into_iter().zip(before) {
+        expected.remove(&deleted);
+        for state in expected.values_mut() {
+            state.member_relationships.retain(|stance| stance.target_character_id != deleted);
+        }
+        let read = database.group_member_states_at(chat.conversation, message).expect("states");
+        assert_eq!(read, expected);
+    }
+    // What was calculated on top of the deleted member still is when a later message changes.
+    let last = messages[3];
+    let trust = |database: &Database| {
+        database.group_member_states_at(chat.conversation, last).expect("states")[&bea]
+            .persona_relationships[0]
+            .state
+            .interaction_count
     };
+    let counted = trust(&database);
+    let mut connection = database.connection().expect("connection");
+    let tx = connection.transaction().expect("transaction");
+    log::forget_group_message_in(&tx, chat.conversation, last, TimestampMillis::new(6_000)).expect("forget");
+    tx.commit().expect("commit");
+    drop(connection);
+    assert!(trust(&database) < counted);
+    let after = database.group_member_states_at(chat.conversation, last).expect("states");
+    assert_eq!(after, database.group_member_states_at(chat.conversation, m3).expect("states"));
+}
+
+/// Since migration 0070 there is no shared relationship and no persona application to delete: a companion chat, its persona and its character go without them.
+#[test]
+fn a_companion_chat_its_persona_and_its_character_are_purged_without_the_retired_tables() {
+    use lettuce_types::{ConversationBranchId, ConversationId, ConversationParticipantId};
+
+    let database = Database::open_in_memory().expect("database");
+    let character = CharacterId::new();
+    let persona = PersonaId::new();
+    let chats = [ConversationId::new(), ConversationId::new()];
     {
         let mut connection = database.connection().expect("lock");
-        let transaction = connection
+        let connection = connection
             .transaction_with_behavior(TransactionBehavior::Immediate)
             .expect("transaction");
-        for (character_id, name) in [(deleted, "Deleted"), (survivor, "Survivor")] {
-            transaction
+        let retired: i64 = connection
+            .query_row(
+                "SELECT count(*) FROM sqlite_master WHERE name IN
+                 ('companion_relationship_states', 'group_companion_persona_applications')",
+                [],
+                |row| row.get(0),
+            )
+            .expect("schema");
+        assert_eq!(retired, 0);
+        connection
+            .execute(
+                "INSERT INTO characters (
+                   id, status, name, normalized_name, profile_json, provenance_json,
+                   defaults_json, interaction_mode, memory_policy, voice_autoplay,
+                   presentation_json, revision, created_at, updated_at
+                 ) VALUES (?1, 'active', 'Companion', 'companion', '{}', '{}', '{}',
+                           'companion', 'manual', 0, '{}', 1, 1, 1)",
+                [character.to_string()],
+            )
+            .expect("character");
+        connection
+            .execute(
+                "INSERT INTO personas (id,status,title,normalized_title,description,revision,created_at,updated_at)
+                 VALUES (?1,'active','Persona','persona','Description',1,1,1)",
+                [persona.to_string()],
+            )
+            .expect("persona");
+        for chat in chats {
+            let branch = ConversationBranchId::new();
+            connection
                 .execute(
-                    "INSERT INTO characters (
-                       id, status, name, normalized_name, profile_json,
-                       provenance_json, defaults_json, interaction_mode,
-                       memory_policy, voice_autoplay, presentation_json, revision,
+                    "INSERT INTO conversations (
+                       id, kind, lifecycle, title, active_branch_id, kind_json, revision,
                        created_at, updated_at
-                     ) VALUES (?1, 'active', ?2, ?3, '{}', '{}', '{}',
-                               'companion', 'manual', 0, '{}', 1, 1, 1)",
-                    params![character_id.to_string(), name, name.to_ascii_lowercase()],
+                     ) VALUES (?1, 'direct', 'active', 'Companion', ?2,
+                               '{\"format_version\":1,\"value\":null}', 1, 1, 1)",
+                    params![chat.to_string(), branch.to_string()],
                 )
-                .expect("character");
+                .expect("conversation");
+            connection
+                .execute(
+                    "INSERT INTO conversation_branches (
+                       conversation_id, id, status, revision, created_at, updated_at
+                     ) VALUES (?1, ?2, 'active', 1, 1, 1)",
+                    params![chat.to_string(), branch.to_string()],
+                )
+                .expect("branch");
+            connection
+                .execute(
+                    "INSERT INTO conversation_participants (
+                       conversation_id, id, role, ordinal, source_kind, source_id, enabled, muted,
+                       display_name, model_selection_json, revision, created_at, updated_at
+                     ) VALUES (?1, ?2, 'character', 0, 'character', ?3, 1, 0, 'Companion',
+                               '{\"format_version\":1,\"value\":null}', 1, 1, 1)",
+                    params![
+                        chat.to_string(),
+                        ConversationParticipantId::new().to_string(),
+                        character.to_string()
+                    ],
+                )
+                .expect("participant");
+            connection
+                .execute(
+                    "INSERT INTO companion_session_states (
+                       conversation_id, character_id, persona_key, persona_id, initial_hash,
+                       created_at, updated_at
+                     ) VALUES (?1, ?2, ?3, ?3, zeroblob(32), 1, 1)",
+                    params![chat.to_string(), character.to_string(), persona.to_string()],
+                )
+                .expect("session");
         }
-        transaction
-            .execute(
-                "INSERT INTO conversations (
-                   id, kind, lifecycle, title, active_branch_id, kind_json,
-                   revision, created_at, updated_at
-                 ) VALUES (?1, 'group', 'active', 'Group', ?2,
-                           '{\"format_version\":1,\"value\":null}', 1, 1, 1)",
-                params![conversation_id.to_string(), branch_id.to_string()],
-            )
-            .expect("conversation");
-        transaction
-            .execute(
-                "INSERT INTO conversation_branches (
-                   conversation_id, id, status, revision, created_at, updated_at
-                 ) VALUES (?1, ?2, 'active', 1, 1, 1)",
-                params![conversation_id.to_string(), branch_id.to_string()],
-            )
-            .expect("branch");
-        transaction
-            .execute(
-                "INSERT INTO conversation_participants (
-                   conversation_id, id, role, ordinal, source_kind, source_id,
-                   enabled, muted, display_name, model_selection_json, revision,
-                   created_at, updated_at
-                 ) VALUES (?1, ?2, 'user', 0, 'user', NULL, 1, 0, 'User',
-                           '{\"format_version\":1}', 1, 1, 1)",
-                params![conversation_id.to_string(), user_participant.to_string()],
-            )
-            .expect("user participant");
-        transaction
-            .execute(
-                "INSERT INTO conversation_messages (
-                   conversation_id, id, branch_id, author_participant_id, role,
-                   timeline_ordinal, logical_time, effective_time, visibility, pinned,
-                   scene_edited, active_revision_id, revision, created_at, updated_at
-                 ) VALUES (?1, ?2, ?3, ?4, 'user', 1, 1, 1, 'visible', 0, 0, ?5, 1, 1, 1)",
-                params![
-                    conversation_id.to_string(),
-                    message_id.to_string(),
-                    branch_id.to_string(),
-                    user_participant.to_string(),
-                    revision_id.to_string()
-                ],
-            )
-            .expect("message");
-        transaction
-            .execute(
-                "INSERT INTO conversation_message_revisions (
-                   conversation_id, id, message_id, branch_id, sequence, parts_json,
-                   authored_at
-                 ) VALUES (?1, ?2, ?3, ?4, 1,
-                           '{\"format_version\":1,\"value\":null}', 1)",
-                params![
-                    conversation_id.to_string(),
-                    revision_id.to_string(),
-                    message_id.to_string(),
-                    branch_id.to_string()
-                ],
-            )
-            .expect("revision");
-        crate::conversation::group_companion_adapter::replace_message_checkpoints_in(
-            &transaction,
-            conversation_id,
-            message_id,
-            &[
-                checkpoint(deleted, survivor, "deleted"),
-                checkpoint(survivor, deleted, "survivor"),
-            ],
-        )
-        .expect("checkpoints");
-        crate::conversation::group_companion_adapter::record_persona_application_in(
-            &transaction,
-            conversation_id,
-            message_id,
-            deleted,
-            "__default__",
+        connection.commit().expect("commit");
+    }
+
+    database
+        .purge_conversation(chats[0], TimestampMillis::new(10))
+        .expect("purge chat");
+    database
+        .purge_library_operation(
+            crate::LibraryKind::Persona,
+            &persona.to_string(),
+            Revision::new(1),
+            "delete-persona",
+            "digest",
             TimestampMillis::new(20),
         )
-        .expect("persona application");
-        transaction.commit().expect("commit");
-    }
+        .expect("purge persona");
     database
-        .purge_character(deleted, TimestampMillis::new(30))
+        .purge_character(character, TimestampMillis::new(30))
         .expect("purge character");
-    let checkpoints = database
-        .checkpoints_for_message(conversation_id, message_id)
-        .expect("checkpoints");
-    assert_eq!(checkpoints.len(), 1);
-    assert_eq!(checkpoints[0].character_id, survivor);
-    assert!(checkpoints[0].member_relationships.is_empty());
-    assert_eq!(checkpoints[0].effects.len(), 1);
-    assert_eq!(
-        database
-            .recorded_persona_applications(conversation_id, &[message_id], None)
-            .expect("persona applications"),
-        Vec::new()
-    );
+
+    assert_eq!(remaining_rows(&database, "character_id", &character.to_string()), Vec::new());
+    for chat in chats {
+        // The change feed keeps the deletion itself.
+        assert_eq!(
+            remaining_rows(&database, "conversation_id", &chat.to_string()),
+            vec![("conversation_changes".to_owned(), 1)]
+        );
+    }
+    let connection = database.connection().expect("lock");
+    let left: i64 = connection
+        .query_row(
+            "SELECT (SELECT count(*) FROM characters) + (SELECT count(*) FROM personas)
+                  + (SELECT count(*) FROM conversations)",
+            [],
+            |row| row.get(0),
+        )
+        .expect("left");
+    assert_eq!(left, 0);
+    let mut check = connection.prepare("PRAGMA foreign_key_check").expect("check");
+    assert!(check.query([]).expect("rows").next().expect("row").is_none());
 }
 
 #[test]

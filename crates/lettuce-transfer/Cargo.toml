@@ -38,6 +38,7 @@ lettuce-usage.workspace = true
 rand.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+tracing.workspace = true
 thiserror.workspace = true
 unified-entity-card.workspace = true
 uuid.workspace = true

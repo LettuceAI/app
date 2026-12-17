@@ -100,34 +100,20 @@ fn parse_policy(value: &str) -> Result<SoulFactPolicy, SoulRepositoryError> {
     }
 }
 
-/// The `scope` column of an owner's rows: empty for the character's shared
-/// Soul, else the conversation id.
-pub(crate) fn scope(owner: SoulOwner) -> String {
-    owner
-        .conversation_id()
-        .map(|id| id.to_string())
-        .unwrap_or_default()
-}
+/// Scope of the retired character-wide Soul; only staged older data sits under it, inside one transaction.
+pub(crate) const RETIRED_CHARACTER_SCOPE: &str = "";
 
-pub(crate) fn owner_of(
-    character_id: CharacterId,
-    scope: &str,
-) -> Result<SoulOwner, SoulRepositoryError> {
-    Ok(if scope.is_empty() {
-        SoulOwner::Character(character_id)
-    } else {
-        SoulOwner::Conversation {
-            character_id,
-            conversation_id: scope.parse().map_err(corrupt)?,
-        }
-    })
+/// The `scope` column of an owner's rows: its conversation id.
+pub(crate) fn scope(owner: SoulOwner) -> String {
+    owner.conversation_id.to_string()
 }
 
 fn load_strings(
     tx: &Transaction<'_>,
     table: &str,
     column: &str,
-    owner: SoulOwner,
+    character_id: CharacterId,
+    scope: &str,
     fact_id: &str,
 ) -> Result<Vec<String>, SoulRepositoryError> {
     let sql = format!(
@@ -136,7 +122,7 @@ fn load_strings(
     let mut statement = tx.prepare(&sql).map_err(corrupt)?;
     statement
         .query_map(
-            params![owner.character_id().to_string(), scope(owner), fact_id],
+            params![character_id.to_string(), scope, fact_id],
             |row| row.get(0),
         )
         .map_err(corrupt)?
@@ -148,11 +134,18 @@ pub(crate) fn get_in(
     tx: &Transaction<'_>,
     owner: SoulOwner,
 ) -> Result<Option<SoulState>, SoulRepositoryError> {
-    let character_id = owner.character_id();
+    get_scoped(tx, owner.character_id, &scope(owner))
+}
+
+fn get_scoped(
+    tx: &Transaction<'_>,
+    character_id: CharacterId,
+    scope: &str,
+) -> Result<Option<SoulState>, SoulRepositoryError> {
     let revision = tx
         .query_row(
             "SELECT revision FROM companion_soul_states WHERE character_id = ?1 AND scope = ?2",
-            params![character_id.to_string(), scope(owner)],
+            params![character_id.to_string(), scope],
             |row| row.get::<_, i64>(0),
         )
         .optional()
@@ -172,7 +165,7 @@ pub(crate) fn get_in(
             )
             .map_err(corrupt)?;
         let rows = statement
-            .query_map(params![character_id.to_string(), scope(owner)], |row| {
+            .query_map(params![character_id.to_string(), scope], |row| {
                 Ok((
                     row.get::<_, String>(0)?,
                     row.get::<_, String>(1)?,
@@ -214,7 +207,8 @@ pub(crate) fn get_in(
                     tx,
                     "companion_soul_fact_sources",
                     "memory_id",
-                    owner,
+                    character_id,
+                    scope,
                     &row.0,
                 )?,
                 created_at: TimestampMillis::new(row.12),
@@ -222,7 +216,8 @@ pub(crate) fn get_in(
                     tx,
                     "companion_soul_fact_supersedes",
                     "superseded_fact_id",
-                    owner,
+                    character_id,
+                    scope,
                     &row.0,
                 )?,
                 superseded_by: row.13,
@@ -246,8 +241,15 @@ pub(crate) fn insert_facts(
     owner: SoulOwner,
     facts: &[SoulFact],
 ) -> Result<(), SoulRepositoryError> {
-    let character_id = owner.character_id();
-    let scope = scope(owner);
+    insert_facts_scoped(tx, owner.character_id, &scope(owner), facts)
+}
+
+fn insert_facts_scoped(
+    tx: &Transaction<'_>,
+    character_id: CharacterId,
+    scope: &str,
+    facts: &[SoulFact],
+) -> Result<(), SoulRepositoryError> {
     for (ordinal, fact) in facts.iter().enumerate() {
         tx.execute(
             "INSERT INTO companion_soul_facts (
@@ -312,7 +314,16 @@ pub(crate) fn replace_facts_in(
     facts: &[SoulFact],
     now: TimestampMillis,
 ) -> Result<(), SoulRepositoryError> {
-    let character_id = owner.character_id();
+    replace_facts_scoped(tx, owner.character_id, &scope(owner), facts, now)
+}
+
+fn replace_facts_scoped(
+    tx: &Transaction<'_>,
+    character_id: CharacterId,
+    scope: &str,
+    facts: &[SoulFact],
+    now: TimestampMillis,
+) -> Result<(), SoulRepositoryError> {
     validate_state(&SoulState {
         revision: Revision::INITIAL,
         facts: facts.to_vec(),
@@ -320,15 +331,15 @@ pub(crate) fn replace_facts_in(
     .map_err(SoulRepositoryError::Invalid)?;
     tx.execute(
         "INSERT OR IGNORE INTO companion_soul_states (character_id, scope, revision, created_at, updated_at) VALUES (?1, ?2, 1, ?3, ?3)",
-        params![character_id.to_string(), scope(owner), now.get()],
+        params![character_id.to_string(), scope, now.get()],
     )
     .map_err(failure)?;
     tx.execute(
         "DELETE FROM companion_soul_facts WHERE character_id = ?1 AND scope = ?2",
-        params![character_id.to_string(), scope(owner)],
+        params![character_id.to_string(), scope],
     )
     .map_err(failure)?;
-    insert_facts(tx, owner, facts)
+    insert_facts_scoped(tx, character_id, scope, facts)
 }
 
 /// Writes `facts` as an owner's Soul as one new revision, creating the Soul
@@ -345,14 +356,14 @@ fn overwrite_in(
         tx.execute(
             "UPDATE companion_soul_states SET revision = revision + 1, updated_at = max(updated_at, ?3)
               WHERE character_id = ?1 AND scope = ?2",
-            params![owner.character_id().to_string(), scope(owner), now.get()],
+            params![owner.character_id.to_string(), scope(owner), now.get()],
         )
         .map_err(failure)?;
     }
     Ok(())
 }
 
-/// Gives a 1:1 companion chat its own Soul from the companion's authored settings; one that has a Soul keeps it.
+/// Gives a chat its own Soul of a companion from the companion's authored settings; one that has a Soul keeps it.
 pub(crate) fn ensure_chat_soul_in(
     tx: &Transaction<'_>,
     character_id: CharacterId,
@@ -360,7 +371,7 @@ pub(crate) fn ensure_chat_soul_in(
     config: Option<&lettuce_companions::CompanionSoulConfig>,
     now: TimestampMillis,
 ) -> Result<(), SoulRepositoryError> {
-    let owner = SoulOwner::Conversation {
+    let owner = SoulOwner {
         character_id,
         conversation_id,
     };
@@ -372,78 +383,65 @@ pub(crate) fn ensure_chat_soul_in(
     create_in(tx, owner, &state, now)
 }
 
-/// Carries the Soul of a 1:1 companion chat into its copy with the same companion.
+/// Carries each companion's Soul of a chat into its copy, for every companion that is also in the copy.
 pub(crate) fn copy_chat_soul_in(
     tx: &Transaction<'_>,
     source: lettuce_types::ConversationId,
     target: lettuce_types::ConversationId,
 ) -> Result<(), SoulRepositoryError> {
-    let shared: Option<(String, i64)> = tx
-        .query_row(
+    let souls: Vec<(String, i64)> = tx
+        .prepare(
             "SELECT soul.character_id, soul.updated_at
-               FROM companion_session_states origin
-               JOIN companion_session_states copy
-                 ON copy.character_id = origin.character_id AND copy.conversation_id = ?2
-               JOIN companion_soul_states soul
-                 ON soul.character_id = origin.character_id AND soul.scope = origin.conversation_id
-              WHERE origin.conversation_id = ?1",
-            params![source.to_string(), target.to_string()],
-            |row| Ok((row.get(0)?, row.get(1)?)),
+               FROM companion_soul_states soul
+               JOIN conversation_participants member
+                 ON member.conversation_id = ?2 AND member.role = 'character'
+                AND member.source_kind = 'character' AND member.source_id = soul.character_id
+              WHERE soul.scope = ?1 ORDER BY soul.character_id",
         )
-        .optional()
+        .and_then(|mut statement| {
+            statement
+                .query_map(params![source.to_string(), target.to_string()], |row| {
+                    Ok((row.get(0)?, row.get(1)?))
+                })?
+                .collect::<rusqlite::Result<Vec<_>>>()
+        })
         .map_err(failure)?;
-    let Some((character, updated_at)) = shared else {
-        return Ok(());
-    };
-    let character_id: CharacterId = character.parse().map_err(corrupt)?;
-    let Some(soul) = get_in(
-        tx,
-        SoulOwner::Conversation {
-            character_id,
-            conversation_id: source,
-        },
-    )?
-    else {
-        return Ok(());
-    };
-    replace_facts_in(
-        tx,
-        SoulOwner::Conversation {
-            character_id,
-            conversation_id: target,
-        },
-        &soul.facts,
-        TimestampMillis::new(updated_at),
-    )
+    for (character, updated_at) in souls {
+        let character_id: CharacterId = character.parse().map_err(corrupt)?;
+        let Some(soul) = get_in(
+            tx,
+            SoulOwner {
+                character_id,
+                conversation_id: source,
+            },
+        )?
+        else {
+            continue;
+        };
+        replace_facts_in(
+            tx,
+            SoulOwner {
+                character_id,
+                conversation_id: target,
+            },
+            &soul.facts,
+            TimestampMillis::new(updated_at),
+        )?;
+    }
+    Ok(())
 }
 
-/// Gives a companion character its shared Soul when it has none, seeded from
-/// its current settings. With `reconcile_authored`, an existing Soul also
-/// gains every authored fact of the settings whose id it lacks; facts it
-/// already holds keep their stored form.
-pub(crate) fn ensure_character_soul_in(
+/// Adds every authored fact of the settings to each chat's Soul of the companion that lacks its id; facts a Soul holds keep their stored form.
+pub(crate) fn add_authored_facts_to_chat_souls_in(
     tx: &Transaction<'_>,
     character_id: CharacterId,
-    config: Option<&lettuce_companions::CompanionSoulConfig>,
-    reconcile_authored: bool,
+    config: &lettuce_companions::CompanionSoulConfig,
     now: TimestampMillis,
 ) -> Result<(), SoulRepositoryError> {
-    let owner = SoulOwner::Character(character_id);
-    let Some(current) = get_in(tx, owner)? else {
-        let state = lettuce_companions::initial_soul_state(config, now)
-            .map_err(SoulRepositoryError::Invalid)?;
-        return create_in(tx, owner, &state, now);
-    };
-    let Some(config) = config.filter(|_| reconcile_authored) else {
-        return Ok(());
-    };
-    add_missing_authored_in(tx, owner, current, config, now)?;
-    // The authored facts are the author's, not growth: every 1:1 chat of the companion gains them too.
     let chats = tx
         .prepare(
             "SELECT soul.scope FROM companion_soul_states soul
-               JOIN companion_session_states chat
-                 ON chat.conversation_id = soul.scope AND chat.character_id = soul.character_id
+               JOIN conversations chat ON chat.id = soul.scope
               WHERE soul.character_id = ?1 ORDER BY soul.scope",
         )
         .and_then(|mut statement| {
@@ -453,7 +451,7 @@ pub(crate) fn ensure_character_soul_in(
         })
         .map_err(failure)?;
     for chat in chats {
-        let owner = SoulOwner::Conversation {
+        let owner = SoulOwner {
             character_id,
             conversation_id: chat.parse().map_err(corrupt)?,
         };
@@ -462,6 +460,84 @@ pub(crate) fn ensure_character_soul_in(
         }
     }
     Ok(())
+}
+
+/// Adoption staging (legacy import, restore of an older backup): parks a companion's authored baseline as the retired character Soul, unless one is staged.
+pub(crate) fn stage_retired_character_baseline_in(
+    tx: &Transaction<'_>,
+    character_id: CharacterId,
+    config: Option<&lettuce_companions::CompanionSoulConfig>,
+    now: TimestampMillis,
+) -> Result<(), SoulRepositoryError> {
+    if get_scoped(tx, character_id, RETIRED_CHARACTER_SCOPE)?.is_some() {
+        return Ok(());
+    }
+    let state = lettuce_companions::initial_soul_state(config, now)
+        .map_err(SoulRepositoryError::Invalid)?;
+    replace_facts_scoped(tx, character_id, RETIRED_CHARACTER_SCOPE, &state.facts, now)
+}
+
+/// Adoption staging (legacy import): parks the facts of the Soul the old app shared across a companion's chats.
+pub(crate) fn stage_retired_character_soul_in(
+    tx: &Transaction<'_>,
+    character_id: CharacterId,
+    facts: &[SoulFact],
+    now: TimestampMillis,
+) -> Result<(), SoulRepositoryError> {
+    replace_facts_scoped(tx, character_id, RETIRED_CHARACTER_SCOPE, facts, now)
+}
+
+/// A backed-up Soul's state row and facts.
+pub(crate) struct RestoredSoul<'a> {
+    pub(crate) revision: Revision,
+    pub(crate) created_at: TimestampMillis,
+    pub(crate) updated_at: TimestampMillis,
+    pub(crate) facts: &'a [SoulFact],
+}
+
+/// Writes a chat's backed-up Soul as stored, replacing what the chat holds.
+pub(crate) fn restore_in(
+    tx: &Transaction<'_>,
+    owner: SoulOwner,
+    soul: &RestoredSoul<'_>,
+) -> Result<(), SoulRepositoryError> {
+    restore_scoped(tx, owner.character_id, &scope(owner), soul)
+}
+
+/// Adoption staging (restore of an older backup): parks the backed-up character-wide Soul as stored, replacing a staged baseline.
+pub(crate) fn stage_retired_character_soul_restore_in(
+    tx: &Transaction<'_>,
+    character_id: CharacterId,
+    soul: &RestoredSoul<'_>,
+) -> Result<(), SoulRepositoryError> {
+    restore_scoped(tx, character_id, RETIRED_CHARACTER_SCOPE, soul)
+}
+
+fn restore_scoped(
+    tx: &Transaction<'_>,
+    character_id: CharacterId,
+    scope: &str,
+    soul: &RestoredSoul<'_>,
+) -> Result<(), SoulRepositoryError> {
+    for table in ["companion_soul_facts", "companion_soul_states"] {
+        tx.execute(
+            &format!("DELETE FROM {table} WHERE character_id = ?1 AND scope = ?2"),
+            params![character_id.to_string(), scope],
+        )
+        .map_err(failure)?;
+    }
+    tx.execute(
+        "INSERT INTO companion_soul_states (character_id, scope, revision, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?5)",
+        params![
+            character_id.to_string(),
+            scope,
+            sql_revision(soul.revision)?,
+            soul.created_at.get(),
+            soul.updated_at.get()
+        ],
+    )
+    .map_err(failure)?;
+    insert_facts_scoped(tx, character_id, scope, soul.facts)
 }
 
 fn add_missing_authored_in(
@@ -622,10 +698,12 @@ fn load_receipt(
     .optional()
     .map_err(corrupt)?
     .map(|row| {
-        let character_id = CharacterId::from_str(&row.0).map_err(corrupt)?;
         let receipt = SoulApplyReceipt {
             operation_id,
-            owner: owner_of(character_id, &row.5)?,
+            owner: SoulOwner {
+                character_id: CharacterId::from_str(&row.0).map_err(corrupt)?,
+                conversation_id: row.5.parse().map_err(corrupt)?,
+            },
             expected_revision: parse_revision(row.1)?,
             resulting_revision: parse_revision(row.2)?,
             applied_at: TimestampMillis::new(row.3),
@@ -756,7 +834,10 @@ mod tests {
     use super::Database;
 
     fn owner(id: CharacterId) -> SoulOwner {
-        SoulOwner::Character(id)
+        SoulOwner {
+            character_id: id,
+            conversation_id: lettuce_types::ConversationId::from_uuid(id.as_uuid()),
+        }
     }
 
     fn insert_character(database: &Database, id: CharacterId, name: &str) {
@@ -804,7 +885,7 @@ mod tests {
     }
 
     #[test]
-    fn creates_and_round_trips_character_owned_typed_soul_state() {
+    fn creates_and_round_trips_typed_soul_state() {
         let database = Database::open_in_memory().expect("database");
         let character_id = CharacterId::new();
         insert_character(&database, character_id, "one");
@@ -1144,40 +1225,42 @@ mod tests {
         };
         let database = Database::open_in_memory().expect("database");
         let character_id = CharacterId::new();
-        let conversation_id = ConversationId::new();
         insert_character(&database, character_id, "one");
-        let chat = SoulOwner::Conversation {
-            character_id,
-            conversation_id,
-        };
         let mut connection = database.connection().expect("connection");
         let tx = connection.transaction().expect("transaction");
-        let branch_id = ConversationBranchId::new().to_string();
-        tx.execute(
-            "INSERT INTO conversations (id, kind, lifecycle, title, active_branch_id, kind_json, revision, created_at, updated_at)
-             VALUES (?1, 'direct', 'active', 'Companion', ?2, '{\"format_version\":1,\"value\":null}', 1, 1, 1)",
-            params![conversation_id.to_string(), branch_id],
-        )
-        .expect("conversation");
-        tx.execute(
-            "INSERT INTO conversation_branches (conversation_id, id, status, revision, created_at, updated_at)
-             VALUES (?1, ?2, 'active', 1, 1, 1)",
-            params![conversation_id.to_string(), branch_id],
-        )
-        .expect("branch");
-        tx.execute(
-            "INSERT INTO companion_session_states (conversation_id, character_id, persona_key, persona_id, initial_hash, created_at, updated_at)
-             VALUES (?1, ?2, '__default__', NULL, zeroblob(32), 1, 1)",
-            params![conversation_id.to_string(), character_id.to_string()],
-        )
-        .expect("session");
-        let authored = config(&["a"]);
-        super::ensure_character_soul_in(&tx, character_id, Some(&authored), false, TimestampMillis::new(1))
-            .expect("character soul");
+        let chat_of = |kind: &str| {
+            let conversation_id = ConversationId::new();
+            let branch_id = ConversationBranchId::new().to_string();
+            tx.execute(
+                "INSERT INTO conversations (id, kind, lifecycle, title, active_branch_id, kind_json, revision, created_at, updated_at)
+                 VALUES (?1, ?3, 'active', 'Companion', ?2, '{\"format_version\":1,\"value\":null}', 1, 1, 1)",
+                params![conversation_id.to_string(), branch_id, kind],
+            )
+            .expect("conversation");
+            tx.execute(
+                "INSERT INTO conversation_branches (conversation_id, id, status, revision, created_at, updated_at)
+                 VALUES (?1, ?2, 'active', 1, 1, 1)",
+                params![conversation_id.to_string(), branch_id],
+            )
+            .expect("branch");
+            SoulOwner {
+                character_id,
+                conversation_id,
+            }
+        };
+        let (direct, group) = (chat_of("direct"), chat_of("group"));
         let mut grown = fact("grown");
         grown.kind = SoulFactKind::Add;
-        super::replace_facts_in(&tx, chat, &[fact("a"), grown], TimestampMillis::new(1))
-            .expect("chat soul");
+        super::replace_facts_in(&tx, direct, &[fact("a"), grown], TimestampMillis::new(1))
+            .expect("direct chat soul");
+        super::ensure_chat_soul_in(
+            &tx,
+            character_id,
+            group.conversation_id,
+            Some(&config(&["a"])),
+            TimestampMillis::new(1),
+        )
+        .expect("group chat soul");
         let ids = |soul_owner: SoulOwner| -> Vec<String> {
             let mut ids = super::get_in(&tx, soul_owner)
                 .expect("read soul")
@@ -1190,16 +1273,24 @@ mod tests {
             ids
         };
 
-        let extended = config(&["a", "b"]);
-        super::ensure_character_soul_in(&tx, character_id, Some(&extended), false, TimestampMillis::new(2))
-            .expect("no reconcile");
-        assert_eq!(ids(chat), ["a", "grown"]);
-        assert_eq!(ids(owner(character_id)), ["a"]);
-
-        super::ensure_character_soul_in(&tx, character_id, Some(&extended), true, TimestampMillis::new(3))
-            .expect("reconcile");
-        assert_eq!(ids(chat), ["a", "b", "grown"]);
-        assert_eq!(ids(owner(character_id)), ["a", "b"]);
+        super::add_authored_facts_to_chat_souls_in(
+            &tx,
+            character_id,
+            &config(&["a", "b"]),
+            TimestampMillis::new(3),
+        )
+        .expect("reconcile");
+        assert_eq!(ids(direct), ["a", "b", "grown"]);
+        assert_eq!(ids(group), ["a", "b"]);
+        let character_wide: i64 = tx
+            .query_row(
+                "SELECT (SELECT count(*) FROM companion_soul_states WHERE scope = '')
+                      + (SELECT count(*) FROM companion_soul_facts WHERE scope = '')",
+                [],
+                |row| row.get(0),
+            )
+            .expect("character-wide rows");
+        assert_eq!(character_wide, 0);
     }
 
     #[test]

@@ -17,12 +17,12 @@ const ok = <T,>(data: T) => ({ status: "ok" as const, data });
 const vector = (patch: Partial<CompanionEmotionVector> = {}): CompanionEmotionVector => ({ warmth: null, trust: null, calm: null, vulnerability: null, longing: null, hurt: null, tension: null, irritation: null, affection_intensity: null, reassurance_need: null, ...patch });
 const message = (id = "a1", role: TimelineMessage["role"] = "assistant", text = "A reply."): TimelineMessage => ({ id, role, author_participant_id: role === "user" ? "pu" : "pc", parts: [{ type: "text", text }], reasoning: null, created_at: NOW, effective_time: NOW, candidate_index: null, candidate_count: 1, pinned: false, scene_image: null });
 const conversation = (): ConversationView => ({ id: "c1", origin_conversation_id: null, origin_message_id: null, kind: "direct", title: "Harbour", branch: { branch_id: "b1", head_message_id: "a1" }, participants: [{ id: "pc", role: "character", name: "Mira", character_id: "ch1", avatar: null }, { id: "pu", role: "user", name: "You", character_id: null, avatar: null }], messages: { items: [message("u1", "user", "Hello."), message()], next_cursor: null }, pending_turn_id: null, can_send: true, revision: 4, settings_revision: 2, archived: false, source: { type: "direct", character_id: "ch1" }, missing_models: [], memory_blocked: null });
-const settings = (): ConversationSettingsView => ({ conversation_id: "c1", kind: "direct", title: "Harbour", revision: 4, settings_revision: 2, author_note: null, persona: { id: null, source: "app_default" }, prompt: { id: null, source: "app_default" }, lorebooks: { ids: [], source: "app_default" }, model: { id: "m1", source: "character" }, background: { asset: null, hidden: false, source: "character" }, scene: { id: null, source: "app_default" }, memory: { mode: "dynamic", source: "character" }, disable_character_lorebooks: null, disable_character_notes: null, companion_mode: null, companion_personal_memories: null, companion_memory_write_back: null, speaker_selection: null, members: null, model_settings: null, companion: true, time: { enabled: true, mode: "live", anchor_at: null, set_at: null, effective_at: NOW } });
+const settings = (): ConversationSettingsView => ({ conversation_id: "c1", kind: "direct", title: "Harbour", revision: 4, settings_revision: 2, author_note: null, persona: { id: null, source: "app_default" }, prompt: { id: null, source: "app_default" }, lorebooks: { ids: [], source: "app_default" }, model: { id: "m1", source: "character" }, background: { asset: null, hidden: false, source: "character" }, scene: { id: null, source: "app_default" }, memory: { mode: "dynamic", source: "character" }, disable_character_lorebooks: null, disable_character_notes: null, companion_mode: null, speaker_selection: null, members: null, model_settings: null, companion: true, time: { enabled: true, mode: "live", anchor_at: null, set_at: null, effective_at: NOW } });
 const state = (): CompanionStateView => ({ conversation_id: "c1", character_id: "ch1", persona_id: null, relationship: { closeness: 0.46, trust: -0.38, affection: 0.52, tension: 0.22, stability: 0.71, interaction_count: 1284, last_interaction_at: NOW }, felt: vector({ warmth: 0.72, longing: 0.41 }), expressed: vector({ warmth: 0.58 }), blocked: vector({ hurt: 0.18 }), momentum: vector({ trust: 0.24 }), active_drivers: ["caring"], active_signals: [], confidence: null, emotions_updated_at: NOW, updated_at: NOW });
 const fact = (id = "f1", patch: Partial<SoulFactView> = {}): SoulFactView => ({ id, category: "likes", value: "Enjoys morning runs.", kind: "add", policy: "adaptive", slot: "running", confidence: 0.82, evidence_count: 1, weight: 0.7, valid_from: NOW, valid_until: null, locked: false, created_at: NOW, source_memory_ids: ["m1"], supersedes: [], superseded_by: null, superseded_at: null, ...patch });
 const soul = (): CompanionSoulView => {
   const config = structuredClone(companionDraft).defaults.companion_soul;
-  return { character_id: "ch1", conversation_id: "c1", config: { ...config, soul: { ...config.soul, essence: "Patient and curious." }, authored_facts: [], relationship_defaults: { closeness: 0.1, trust: 0.1, affection: 0.05, tension: 0 } }, growth: { owner: "conversation", revision: 8, active_count: 1, superseded_count: 0, facts: [fact()] } };
+  return { character_id: "ch1", conversation_id: "c1", config: { ...config, soul: { ...config.soul, essence: "Patient and curious." }, authored_facts: [], relationship_defaults: { closeness: 0.1, trust: 0.1, affection: 0.05, tension: 0 } }, growth: { revision: 8, active_count: 1, superseded_count: 0, facts: [fact()] } };
 };
 const item = (id = "m1", patch: Partial<MemoryItemView> = {}): MemoryItemView => ({ id, short_id: id, text: "We went running by the lake.", category: "milestone", origin: "model", pinned: false, temperature: "hot", observed_at: NOW, observed_time_precision: null, token_count: 12, cycle_label: "1-20", ...patch });
 const memory = (): MemoryView => ({ items: [item()], allowed_categories: ["profile", "relationship", "milestone", "boundary", "preference", "routine", "episodic", "emotional_snapshot"], summary: null, summary_parts: null, status: { run_mode: "auto", interval: 20, messages_since_last_cycle: 11, messages_until_next_cycle: 9, total_conversation_messages: 11, pending_approval_count: null, skipped: false, latest_cycle_status: null, latest_job_id: null, failure: null, paused_reason: null }, revision: 4 });
@@ -67,7 +67,7 @@ async function open(setup: Setup = {}) {
       world.soul = { ...world.soul, growth: { ...world.soul.growth, facts, active_count: facts.filter((entry) => entry.superseded_by === null).length, revision: world.soul.growth.revision + 1 } };
       return ok(true);
     },
-    companionSoulGrowthClear: (request) => { record("companionSoulGrowthClear", request); world.soul = { ...world.soul, growth: { revision: world.soul.growth.revision + 1, owner: "conversation", active_count: 0, superseded_count: 0, facts: [] } }; return ok(1); },
+    companionSoulGrowthClear: (request) => { record("companionSoulGrowthClear", request); world.soul = { ...world.soul, growth: { revision: world.soul.growth.revision + 1, active_count: 0, superseded_count: 0, facts: [] } }; return ok(1); },
     memoryGet: () => { record("memoryGet", null); return ok(structuredClone(world.memory)); },
     memoryCycles: () => ok({ items: world.cycles, next_cursor: null }),
     memoryAdd: (request) => { record("memoryAdd", request); world.memory = { ...world.memory, items: [...world.memory.items, item("new", { text: request.text, category: request.category, origin: "user" })], revision: world.memory.revision + 1 }; return ok({ revision: world.memory.revision, memory_id: "new" }); },
@@ -513,6 +513,33 @@ describe("group companion chat", () => {
     await waitFor(() => expect(served).toBeGreaterThan(0));
     await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
     expect(screen.queryByRole("button", { name: /What this reply changed/ })).toBeNull();
+  });
+
+  it.each([[true], [false]])("keeps older messages locked only while companion mode is on (%s)", async (on) => {
+    await open({ path: "/chat/c1", calls: groupCalls(on) });
+    fireEvent.contextMenu(await screen.findByText("Hello."));
+    await screen.findByRole("button", { name: /^Copy/ });
+    if (on) {
+      expect(await screen.findByText("Only the last message can be edited")).toBeTruthy();
+      expect(screen.getByText("Only the last message can be deleted")).toBeTruthy();
+    } else {
+      expect(screen.queryByText("Only the last message can be edited")).toBeNull();
+      expect(screen.queryByText("Only the last message can be deleted")).toBeNull();
+    }
+    expect((screen.getByRole("button", { name: /^Delete/ }) as HTMLButtonElement).disabled).toBe(on);
+  });
+
+  it("names the author's own share and reads the group state again once a run settles", async () => {
+    const own: GroupCompanionMemberEffectView[] = [{ character_id: "ca", display_name: "Ada", effects: [{ reason: "spoke", social_event: null, target: { kind: "persona" }, relationship: null, felt: vector({ warmth: 0.12 }) }] }];
+    let served = 0;
+    const app = await open({ path: "/chat/c1", calls: { ...groupCalls(), groupCompanionMessageEffects: () => { served += 1; return ok(own); } } });
+    fireEvent.contextMenu(await screen.findByText("A reply."));
+    fireEvent.click(await screen.findByRole("button", { name: /What this reply changed/ }));
+    const sheet = await screen.findByRole("dialog", { name: "What this reply changed" });
+    expect(within(sheet).getByText("Wrote this")).toBeTruthy();
+    const before = served;
+    await act(async () => app.transport.emitAppEvent({ type: "message_effect_settled", conversation_id: "c1", message_id: "a1" }));
+    await waitFor(() => expect(served).toBeGreaterThan(before));
   });
 
   it("lists who a message affected and what it did to each member", async () => {

@@ -1,4 +1,5 @@
 {
+  "dateTime": { "hour": "Hodina", "minute": "Minuta", "separator": ":", "format24": "(24hodinový formát)" },
   "onnxModelsUnloaded": "Bezčinné modely byly uvolněny z paměti: {{models}}. Až je bude potřeba, znovu se načtou.",
   "app": {
     "name": "LettuceAI"

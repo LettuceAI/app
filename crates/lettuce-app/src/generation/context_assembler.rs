@@ -11,11 +11,10 @@ use async_trait::async_trait;
 use lettuce_characters::{CharacterRepository, GroupRepository, PersonaRepository};
 use lettuce_companions::{
     CompanionPromptStateInput, CompanionScheduledNoteError, CompanionScheduledNoteRepository,
-    CompanionStateRepository, GroupCompanionMemberState, GroupCompanionRepository,
+    CompanionStateRepository, CompanionTurnEffectRepository, GroupCompanionRepository,
     GroupScheduledNoteError, GroupScheduledNoteRepository, SoulOwner, SoulRepository,
     active_group_scheduled_notes, active_scheduled_notes, group_member_stances,
-    group_speaker_runtime_state, initial_group_member_state, initial_group_relationship,
-    prompt_state,
+    group_member_runtime_state, initial_group_member_state, prompt_state,
 };
 use lettuce_context::{
     CharacterLorebookBindingRepository, GroupLorebookBindingRepository, LorebookActivationSource,
@@ -114,6 +113,7 @@ where
         + PersonaRepository
         + SoulRepository
         + CompanionStateRepository
+        + CompanionTurnEffectRepository
         + CompanionScheduledNoteRepository
         + GroupScheduledNoteRepository
         + GroupCompanionRepository
@@ -336,9 +336,7 @@ where
             .memory
             .as_ref()
             .filter(|memory| {
-                !memory.key_memories.is_empty()
-                    || !memory.perspective_memories.is_empty()
-                    || !memory.private_memories.is_empty()
+                !memory.key_memories.is_empty() || !memory.perspective_memories.is_empty()
             })
             .map(|_| {
                 crate::generation::runtime_text::RuntimeText::load(
@@ -381,12 +379,6 @@ where
             .map(|memory| memory_lines(&memory.perspective_memories, observed))
             .transpose()?
             .unwrap_or_default();
-        let mut private_lines = request
-            .memory
-            .as_ref()
-            .map(|memory| memory_lines(&memory.private_memories, observed))
-            .transpose()?
-            .unwrap_or_default();
         // One ordering note, before the first non-empty memory bin; time awareness
         // picks the wording. Only dynamic memory ranks by relevance, so the note is
         // confined to it; manual/legacy memory lists items in storage order.
@@ -405,7 +397,7 @@ where
                 )
                 .map_err(runtime_text_error)?;
             if !hint.is_empty() {
-                for lines in [&mut key_lines, &mut perspective_lines, &mut private_lines] {
+                for lines in [&mut key_lines, &mut perspective_lines] {
                     if !lines.is_empty() {
                         *lines = format!("{hint}\n{lines}");
                         break;
@@ -439,10 +431,6 @@ where
         runtime_values.purpose_values.insert(
             PromptVariable::CompanionPerspectiveMemories,
             perspective_lines.clone(),
-        );
-        runtime_values.purpose_values.insert(
-            PromptVariable::CompanionPrivateMemories,
-            private_lines.clone(),
         );
         let runtime_lore_sources = lore_sources(&lore_entries, &runtime_values, group);
         resolve_substituted_values(&mut runtime_values, group);
@@ -494,10 +482,6 @@ where
             values.purpose_values.insert(
                 PromptVariable::CompanionPerspectiveMemories,
                 perspective_lines.clone(),
-            );
-            values.purpose_values.insert(
-                PromptVariable::CompanionPrivateMemories,
-                private_lines.clone(),
             );
             for (variable, binding, filler) in [
                 (
@@ -662,8 +646,6 @@ where
         let keys_placeholder = template_has_placeholder(prompt, "{{key_memories}}");
         let perspective_placeholder =
             template_has_placeholder(prompt, "{{companion_perspective_memories}}");
-        let private_placeholder =
-            template_has_placeholder(prompt, "{{companion_private_memories}}");
         let memory_used = if group {
             (!memory_summary.is_empty() && summary_placeholder)
                 || (!key_lines.is_empty() && keys_placeholder)
@@ -681,8 +663,6 @@ where
             && uses_memory_value(&["{{key_memories}}", "{{selected_memories}}"]);
         let mut perspective_items_used = !perspective_lines.is_empty()
             && uses_memory_value(&["{{companion_perspective_memories}}"]);
-let mut private_items_used =
-            !private_lines.is_empty() && uses_memory_value(&["{{companion_private_memories}}"]);
         let mut memory_summary_used = !memory_summary.is_empty()
             && uses_memory_value(&["{{context_summary}}", "{{memory_summary}}"]);
         if !group && !memory_summary.is_empty() && !summary_placeholder {
@@ -698,11 +678,6 @@ let mut private_items_used =
         if !perspective_lines.is_empty() && !perspective_placeholder {
             let section = runtime.section("runtime_companion_perspective_memories");
             perspective_items_used |= section.is_some();
-            place(section);
-        }
-        if !private_lines.is_empty() && !private_placeholder {
-            let section = runtime.section("runtime_companion_private_memories");
-            private_items_used |= section.is_some();
             place(section);
         }
         if !lorebook_text.trim().is_empty() && !template_has_placeholder(prompt, "{{lorebook}}") {
@@ -881,7 +856,6 @@ let mut private_items_used =
                         for (lines, include) in [
                             (&memory.key_memories, memory_items_used),
                             (&memory.perspective_memories, perspective_items_used),
-                            (&memory.private_memories, private_items_used),
                         ] {
                             if !include {
                                 continue;
@@ -967,6 +941,7 @@ where
         + PersonaRepository
         + SoulRepository
         + CompanionStateRepository
+        + CompanionTurnEffectRepository
         + CompanionScheduledNoteRepository
         + GroupScheduledNoteRepository
         + GroupCompanionRepository
@@ -1479,21 +1454,36 @@ where
             .companion_soul
             .unwrap_or_default();
         let persona_id = owner.persona_id;
-        let state = CompanionStateRepository::get(self.sources, owner)
-            .map_err(|_| ContextAssemblyError::ConversationUnavailable)?
-            .map_or_else(
-                || {
-                    lettuce_companions::initial_runtime_state(
-                        &config.soul.baseline_affect,
-                        &config.soul.regulation_style,
-                        &config.relationship_defaults,
-                    )
-                },
-                |snapshot| snapshot.state,
-            );
+        // A reply written anew starts from the state before it, the one its effect is calculated from.
+        let before_reply = match request.operation {
+            GenerationOperation::Regenerate => {
+                CompanionTurnEffectRepository::companion_pre_state_for_message(
+                    self.sources,
+                    owner,
+                    request.source_message_id,
+                )
+                .map_err(|_| ContextAssemblyError::ConversationUnavailable)?
+            }
+            GenerationOperation::Send | GenerationOperation::Continue => None,
+        };
+        let state = match before_reply {
+            Some(state) => state,
+            None => CompanionStateRepository::get(self.sources, owner)
+                .map_err(|_| ContextAssemblyError::ConversationUnavailable)?
+                .map_or_else(
+                    || {
+                        lettuce_companions::initial_runtime_state(
+                            &config.soul.baseline_affect,
+                            &config.soul.regulation_style,
+                            &config.relationship_defaults,
+                        )
+                    },
+                    |snapshot| snapshot.state,
+                ),
+        };
         let soul = SoulRepository::get(
             self.sources,
-            SoulOwner::Conversation {
+            SoulOwner {
                 character_id: character.character.id,
                 conversation_id: aggregate.conversation.id,
             },
@@ -1561,37 +1551,29 @@ where
             .companion_soul
             .clone()
             .unwrap_or_default();
-        let state = GroupCompanionRepository::latest_checkpoints(
-            self.sources,
-            aggregate.conversation.id,
-            path,
-        )
-        .map_err(|_| ContextAssemblyError::ConversationUnavailable)?
-        .into_iter()
-        .find(|checkpoint| checkpoint.character_id == speaker)
-        .map_or_else(
-            || initial_group_member_state(&config),
-            |checkpoint| GroupCompanionMemberState {
-                emotional_state: checkpoint.emotional_state,
-                member_relationships: checkpoint.member_relationships,
-            },
-        );
+        // The path ends before the message being written, so a regenerate reads the state its message started from.
+        let state = path
+            .last()
+            .map(|message_id| {
+                GroupCompanionRepository::group_member_states_at(
+                    self.sources,
+                    aggregate.conversation.id,
+                    *message_id,
+                )
+            })
+            .transpose()
+            .map_err(|_| ContextAssemblyError::ConversationUnavailable)?
+            .and_then(|mut states| states.remove(&speaker))
+            .unwrap_or_else(|| initial_group_member_state(&config));
         let persona_id = lettuce_conversations::effective_persona(&aggregate.conversation)
             .map(|persona| persona.source_id);
-        let relationship =
-            GroupCompanionRepository::persona_relationship(self.sources, speaker, persona_id)
-                .map_err(|_| ContextAssemblyError::ConversationUnavailable)?
-                .map(|(_, state)| state)
-                .unwrap_or_else(|| initial_group_relationship(&config));
-        let runtime_state =
-            group_speaker_runtime_state(&state, &relationship, &config, request.reference_time);
+        let runtime_state = group_member_runtime_state(&state, None, persona_id, &config);
         let soul = SoulRepository::get(
             self.sources,
-            SoulOwner::for_conversation(
-                speaker,
-                aggregate.conversation.id,
-                config.share_soul_growth_across_chats,
-            ),
+            SoulOwner {
+                character_id: speaker,
+                conversation_id: aggregate.conversation.id,
+            },
         )
         .map_err(|_| ContextAssemblyError::ConversationUnavailable)?
         .map_or_else(

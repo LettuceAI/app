@@ -1,4 +1,5 @@
 {
+  "dateTime": { "hour": "Godzina", "minute": "Minuta", "separator": ":", "format24": "(format 24-godzinny)" },
   "onnxModelsUnloaded": "Zwolniono bezczynne modele, aby zwolnić pamięć: {{models}}. Zostaną ponownie załadowane, gdy będą potrzebne.",
   "app": {
     "name": "LettuceAI"

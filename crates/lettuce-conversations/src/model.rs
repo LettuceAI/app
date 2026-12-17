@@ -1,6 +1,6 @@
 use lettuce_types::{
     CharacterId, ConversationBranchId, ConversationId, ConversationParticipantId, GroupId,
-    LorebookId, Revision, TimestampMillis,
+    LorebookId, PersonaId, Revision, TimestampMillis,
 };
 use serde::{Deserialize, Serialize};
 
@@ -48,6 +48,20 @@ impl ConversationKind {
                 persona(&mut details.group.persona) || books
             }
         }
+    }
+
+    /// Turns the launch persona off when it is `id`; reports whether it was.
+    pub fn remove_persona(&mut self, id: PersonaId) -> bool {
+        let persona = match self {
+            Self::Direct(details) => &mut details.persona,
+            Self::Group(details) => &mut details.group.persona,
+        };
+        let held = matches!(persona,
+            SnapshotSelection::Inherited(held) | SnapshotSelection::Explicit(held) if held.source_id == id);
+        if held {
+            *persona = SnapshotSelection::Disabled;
+        }
+        held
     }
 
     pub fn validate(&self) -> Result<(), ValidationError> {
@@ -118,7 +132,7 @@ pub enum ConversationBackground {
 /// carry [`CurrentConversationSettingsPatch`] values; this type is the
 /// resolved, revisioned state returned by reads and mutations.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(from = "CurrentConversationSettingsRecord")]
 pub struct CurrentConversationSettings {
     #[serde(default)]
     pub companion_clock: Option<crate::ConversationClockSettings>,
@@ -167,14 +181,6 @@ pub struct CurrentConversationSettings {
     /// the group.
     #[serde(default)]
     pub companion_mode: Option<bool>,
-    /// The chat's own override of the group's personal companion memories;
-    /// `None` follows the group.
-    #[serde(default)]
-    pub companion_personal_memories: Option<bool>,
-    /// The chat's own override of the group's companion memory write-back;
-    /// `None` follows the group.
-    #[serde(default)]
-    pub companion_memory_write_back: Option<bool>,
     /// The participants' enabled flags are the conversation's own instead of
     /// the group's member list.
     #[serde(default)]
@@ -185,6 +191,90 @@ pub struct CurrentConversationSettings {
     /// The participants' model choices are the conversation's own.
     #[serde(default)]
     pub member_models_overridden: bool,
+}
+
+/// The stored shape of [`CurrentConversationSettings`]: older documents still carry the two companion memory overrides, which are read and dropped.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct CurrentConversationSettingsRecord {
+    #[serde(default)]
+    companion_clock: Option<crate::ConversationClockSettings>,
+    #[serde(default)]
+    model_settings: lettuce_models::ModelSettingsLayer,
+    #[serde(default)]
+    background: Option<ConversationBackground>,
+    revision: Revision,
+    author_note: Option<String>,
+    author_note_provenance: crate::commands::SettingProvenance,
+    memory: Option<crate::snapshot::MemorySettingsSnapshot>,
+    memory_provenance: crate::commands::SettingProvenance,
+    model_override: Option<ModelSelectionSnapshot>,
+    model_provenance: crate::commands::SettingProvenance,
+    voice: Option<crate::snapshot::VoiceSettingsSnapshot>,
+    voice_provenance: crate::commands::SettingProvenance,
+    prompt: Option<crate::snapshot::PromptLaunchSnapshot>,
+    prompt_provenance: crate::commands::SettingProvenance,
+    lorebooks: Option<Vec<crate::snapshot::LorebookLaunchSnapshot>>,
+    lorebooks_provenance: crate::commands::SettingProvenance,
+    persona: Option<crate::snapshot::PersonaLaunchSnapshot>,
+    persona_provenance: crate::commands::SettingProvenance,
+    scene: Option<crate::snapshot::SceneLaunchSnapshot>,
+    scene_provenance: crate::commands::SettingProvenance,
+    #[serde(default)]
+    speaker_selection: Option<crate::snapshot::GroupSpeakerSelectionSnapshot>,
+    #[serde(default)]
+    speaker_selection_provenance: crate::commands::SettingProvenance,
+    #[serde(default)]
+    disable_character_lorebooks: Option<bool>,
+    #[serde(default)]
+    disable_character_notes: Option<bool>,
+    #[serde(default)]
+    companion_mode: Option<bool>,
+    #[serde(default, rename = "companion_personal_memories")]
+    _companion_personal_memories: Option<bool>,
+    #[serde(default, rename = "companion_memory_write_back")]
+    _companion_memory_write_back: Option<bool>,
+    #[serde(default)]
+    members_overridden: bool,
+    #[serde(default)]
+    muted_overridden: bool,
+    #[serde(default)]
+    member_models_overridden: bool,
+}
+
+impl From<CurrentConversationSettingsRecord> for CurrentConversationSettings {
+    fn from(record: CurrentConversationSettingsRecord) -> Self {
+        Self {
+            companion_clock: record.companion_clock,
+            model_settings: record.model_settings,
+            background: record.background,
+            revision: record.revision,
+            author_note: record.author_note,
+            author_note_provenance: record.author_note_provenance,
+            memory: record.memory,
+            memory_provenance: record.memory_provenance,
+            model_override: record.model_override,
+            model_provenance: record.model_provenance,
+            voice: record.voice,
+            voice_provenance: record.voice_provenance,
+            prompt: record.prompt,
+            prompt_provenance: record.prompt_provenance,
+            lorebooks: record.lorebooks,
+            lorebooks_provenance: record.lorebooks_provenance,
+            persona: record.persona,
+            persona_provenance: record.persona_provenance,
+            scene: record.scene,
+            scene_provenance: record.scene_provenance,
+            speaker_selection: record.speaker_selection,
+            speaker_selection_provenance: record.speaker_selection_provenance,
+            disable_character_lorebooks: record.disable_character_lorebooks,
+            disable_character_notes: record.disable_character_notes,
+            companion_mode: record.companion_mode,
+            members_overridden: record.members_overridden,
+            muted_overridden: record.muted_overridden,
+            member_models_overridden: record.member_models_overridden,
+        }
+    }
 }
 
 impl CurrentConversationSettings {
@@ -217,8 +307,6 @@ impl CurrentConversationSettings {
             disable_character_lorebooks: None,
             disable_character_notes: None,
             companion_mode: None,
-            companion_personal_memories: None,
-            companion_memory_write_back: None,
             members_overridden: false,
             muted_overridden: false,
             member_models_overridden: false,
@@ -397,9 +485,7 @@ impl CurrentConversationSettings {
         if matches!(kind, ConversationKind::Direct(_))
             && (self.disable_character_lorebooks.is_some()
                 || self.disable_character_notes.is_some()
-                || self.companion_mode.is_some()
-                || self.companion_personal_memories.is_some()
-                || self.companion_memory_write_back.is_some())
+                || self.companion_mode.is_some())
         {
             return Err(ValidationError::InvalidReference {
                 field: "conversation_settings.group_overrides",

@@ -1,5 +1,6 @@
 mod generation_runner;
 mod initial_inference;
+mod group_companion_log;
 mod group_companion_prompt;
 
 use std::time::Duration;
@@ -17,7 +18,7 @@ use lettuce_companions::{
     CompanionStateReplacement, CompanionStateRepository, CompanionTurnEffectRepository,
     CompanionTurnEffectStatus, CompanionTurnInput, EffectActor, EmotionClassification,
     EmotionLabelScore,
-    GroupCompanionEffectReason, GroupCompanionRepository, GroupScheduledNoteRepository,
+    GroupCompanionRepository, GroupScheduledNoteRepository,
     PreparedCompanionSend, SoulRepository, apply_turn,
 };
 use lettuce_context::{
@@ -1077,7 +1078,7 @@ fn a_time_aware_character_starts_its_new_direct_conversations_time_aware() {
 }
 
 #[test]
-fn each_direct_companion_chat_keeps_its_own_memory_space_whatever_the_share_memory_toggle() {
+fn each_direct_companion_chat_keeps_its_own_memory_space() {
     use lettuce_memory::MemoryRepository;
     let database = database_with_builtins();
     let character_id = seed_character(&database, Vec::new(), Vec::new(), Vec::new(), |defaults| {
@@ -1106,39 +1107,8 @@ fn each_direct_companion_chat_keeps_its_own_memory_space_whatever_the_share_memo
             .expect("bound space")
             .id
     };
-    let pool = database
-        .companion_pool_space(character_id)
-        .expect("pool space")
-        .expect("the launch creates the pool");
     let (first_own, second_own) = (space(first), space(second));
-    assert_ne!(first_own, pool);
-    assert_ne!(second_own, pool);
     assert_ne!(first_own, second_own);
-    let set_shared = |shared| {
-        let character = CharacterRepository::get(&database, character_id)
-            .expect("character")
-            .expect("exists")
-            .character;
-        let mut defaults = character.defaults.clone();
-        defaults
-            .companion_soul
-            .as_mut()
-            .expect("companion config")
-            .share_memory_across_chats = shared;
-        CharacterRepository::update_defaults(
-            &database,
-            character_id,
-            character.revision,
-            defaults,
-            NOW,
-        )
-        .expect("update defaults");
-    };
-    for shared in [false, true] {
-        set_shared(shared);
-        assert_eq!(space(first), first_own);
-        assert_eq!(space(second), second_own);
-    }
     let character = CharacterRepository::get(&database, character_id)
         .expect("character")
         .expect("exists")
@@ -1159,7 +1129,7 @@ fn each_direct_companion_chat_keeps_its_own_memory_space_whatever_the_share_memo
 }
 
 #[test]
-fn the_share_soul_growth_toggle_leaves_each_direct_chats_own_soul_alone() {
+fn each_direct_companion_chat_grows_its_own_soul() {
     use lettuce_companions::SoulOwner;
     let database = database_with_builtins();
     let character_id = seed_character(&database, Vec::new(), Vec::new(), Vec::new(), |defaults| {
@@ -1175,8 +1145,7 @@ fn the_share_soul_growth_toggle_leaves_each_direct_chats_own_soul_alone() {
             .id
     };
     let (first, second) = (launch("soul-first"), launch("soul-second"));
-    let shared = SoulOwner::Character(character_id);
-    let own = |conversation_id| SoulOwner::Conversation {
+    let own = |conversation_id| SoulOwner {
         character_id,
         conversation_id,
     };
@@ -1217,34 +1186,10 @@ fn the_share_soul_growth_toggle_leaves_each_direct_chats_own_soul_alone() {
         SoulRepository::apply(&database, owner, OperationRecordId::new(), change)
             .expect("grow soul");
     };
-    let set_shared = |shared: bool, at: i64| {
-        let character = CharacterRepository::get(&database, character_id)
-            .expect("character")
-            .expect("exists")
-            .character;
-        let mut defaults = character.defaults.clone();
-        defaults
-            .companion_soul
-            .as_mut()
-            .expect("companion config")
-            .share_soul_growth_across_chats = shared;
-        CharacterRepository::update_defaults(
-            &database,
-            character_id,
-            character.revision,
-            defaults,
-            TimestampMillis::new(at),
-        )
-        .expect("update defaults");
-    };
     grow(own(first), "rain", NOW.get() + 1);
     grow(own(second), "snow", NOW.get() + 2);
-    for (step, on) in [false, true].into_iter().enumerate() {
-        set_shared(on, NOW.get() + 3 + step as i64);
-        assert_eq!(facts(own(first)), Some(vec!["rain".to_owned()]));
-        assert_eq!(facts(own(second)), Some(vec!["snow".to_owned()]));
-        assert_eq!(facts(shared), Some(Vec::new()));
-    }
+    assert_eq!(facts(own(first)), Some(vec!["rain".to_owned()]));
+    assert_eq!(facts(own(second)), Some(vec!["snow".to_owned()]));
     let third = launch("soul-third");
     assert_eq!(facts(own(third)), Some(Vec::new()));
 }
@@ -3425,7 +3370,6 @@ async fn companion_effect_appears_once_with_the_finalized_assistant_message() {
                 operation: operation("companion-effect-continue"),
             },
             TimestampMillis::new(NOW.get() + 20),
-            &CancellationToken::new(),
         )
         .expect("begin companion continue");
     let continued_finalization = finalize_started_companion_turn(
@@ -5717,7 +5661,6 @@ fn companion_continue_creates_missing_companion_state() {
                 },
             },
             TimestampMillis::new(NOW.get() + 1),
-            &CancellationToken::new(),
         );
     assert!(
         CompanionStateRepository::get(&database, owner)
@@ -5970,7 +5913,7 @@ async fn companion_context_assembles_live_prompt_state_deterministically() {
     assert!(story_text(story_time + 3_600_000).await);
     assert!(!story_text(story_time - 1).await);
     assert!(!story_text(NOW.get() + 10).await);
-    let soul_owner = lettuce_companions::SoulOwner::Conversation {
+    let soul_owner = lettuce_companions::SoulOwner {
         character_id,
         conversation_id: launched.value.conversation.id,
     };
@@ -7411,7 +7354,6 @@ async fn a_manual_memory_send_adds_the_relevant_memories_block_like_legacy() {
                 observed: None,
             }],
             perspective_memories: Vec::new(),
-            private_memories: Vec::new(),
         });
         request
     };
@@ -7543,7 +7485,7 @@ async fn direct_prompt_text(
 }
 
 #[tokio::test]
-async fn a_chat_reads_its_persona_and_character_live_like_legacy_choose_persona() {
+async fn a_chat_keeps_its_launch_persona_and_reads_it_and_its_character_live() {
     let database = database_with_builtins();
     let prompt_id = prompt_with_text(
         &database,
@@ -7574,7 +7516,7 @@ async fn a_chat_reads_its_persona_and_character_live_like_legacy_choose_persona(
     set_default_persona(&database, nia);
     set_character_texts(&database, character_id, Some("Ada now sails."), None);
     let text = inherited().await;
-    assert!(text.contains("User=Nia"), "{text}");
+    assert!(text.contains("User=Mara"), "{text}");
     assert!(text.contains("Desc=Ada now sails."), "{text}");
     assert!(explicit().await.contains("User=Ola"));
 
@@ -16760,7 +16702,10 @@ fn companion_state_soul_and_notes_sync_with_the_conversation() {
         },
     )
     .expect("note");
-    let soul_owner = lettuce_companions::SoulOwner::Character(character_id);
+    let soul_owner = lettuce_companions::SoulOwner {
+        character_id,
+        conversation_id: owner.conversation_id,
+    };
     let initial_soul = SoulRepository::get(&a, soul_owner)
         .expect("soul")
         .expect("initial soul");
@@ -16887,8 +16832,6 @@ fn group_flags_and_notes_sync_with_the_group() {
             group.time_awareness = true;
             group.disable_character_notes = true;
             group.companion_mode = true;
-            group.companion_personal_memories = false;
-            group.companion_memory_write_back = false;
         },
     );
     let note = a
@@ -16904,9 +16847,6 @@ fn group_flags_and_notes_sync_with_the_group() {
         on_b.group.time_awareness
             && on_b.group.disable_character_notes
             && on_b.group.companion_mode
-    );
-    assert!(
-        !on_b.group.companion_personal_memories && !on_b.group.companion_memory_write_back
     );
     assert_eq!(
         b.list_group_notes(group_id).expect("b notes"),
@@ -17517,7 +17457,7 @@ async fn starter_scene_image(edit_after_admission: bool) {
 }
 
 #[test]
-fn missing_and_archived_group_personas_follow_the_default() {
+fn a_group_chat_keeps_its_launch_persona_until_it_is_missing_or_archived() {
     let backend = backend();
     let database = backend.database();
     let authored = seed_persona(database, "Authored");
@@ -17544,6 +17484,14 @@ fn missing_and_archived_group_personas_follow_the_default() {
         .expect("group")
         .expect("exists")
         .group;
+    for later in [Selection::Explicit(fallback), Selection::Inherit, Selection::Disabled] {
+        group.persona = later;
+        let kept =
+            crate::generation::live_sources::live_persona(database, &conversation, Some(&group))
+                .expect("resolve")
+                .expect("launch persona");
+        assert_eq!(kept.id, authored);
+    }
     let persona = PersonaRepository::get(database, authored)
         .expect("persona")
         .expect("exists");
@@ -17629,148 +17577,6 @@ fn live_companion_mode_resolves_override_then_group_then_false() {
     );
 }
 
-#[test]
-fn live_companion_personal_memories_resolves_override_then_group() {
-    let backend = backend();
-    let database = backend.database();
-    let first = seed_named_character(database, "First");
-    let second = seed_named_character(database, "Second");
-    let group_id = seed_group(
-        database,
-        vec![member(first, 0), member(second, 1)],
-        None,
-        |group| group.companion_personal_memories = true,
-    );
-    let mut group_conversation = ConversationLaunchPlanner::new(database)
-        .launch_group(&group_request(group_id, "personal-memories-live"), NOW)
-        .expect("launch group")
-        .value
-        .conversation;
-    assert!(
-        crate::generation::live_sources::live_companion_personal_memories(
-            database,
-            &group_conversation
-        )
-        .expect("group personal memories")
-    );
-    group_conversation.current_settings = Some(
-        lettuce_conversations::CurrentConversationSettingsPatch {
-            companion_personal_memories: lettuce_conversations::PatchValue::Set(false),
-            ..lettuce_conversations::CurrentConversationSettingsPatch::default()
-        }
-        .apply(None, None)
-        .expect("override"),
-    );
-    assert!(
-        !crate::generation::live_sources::live_companion_personal_memories(
-            database,
-            &group_conversation
-        )
-        .expect("override personal memories")
-    );
-    let plain_group = seed_group(
-        database,
-        vec![member(first, 0), member(second, 1)],
-        None,
-        |_| {},
-    );
-    let plain_conversation = ConversationLaunchPlanner::new(database)
-        .launch_group(&group_request(plain_group, "personal-memories-default-live"), NOW)
-        .expect("launch plain group")
-        .value
-        .conversation;
-    assert!(
-        crate::generation::live_sources::live_companion_personal_memories(
-            database,
-            &plain_conversation
-        )
-        .expect("plain group personal memories")
-    );
-    let direct_conversation = ConversationLaunchPlanner::new(database)
-        .launch_direct(&request(first, "personal-memories-direct-live"), NOW)
-        .expect("launch direct")
-        .value
-        .conversation;
-    assert!(
-        !crate::generation::live_sources::live_companion_personal_memories(
-            database,
-            &direct_conversation
-        )
-        .expect("direct personal memories")
-    );
-}
-
-#[test]
-fn live_companion_memory_write_back_resolves_override_then_group() {
-    let backend = backend();
-    let database = backend.database();
-    let first = seed_named_character(database, "First");
-    let second = seed_named_character(database, "Second");
-    let group_id = seed_group(
-        database,
-        vec![member(first, 0), member(second, 1)],
-        None,
-        |group| group.companion_memory_write_back = true,
-    );
-    let mut group_conversation = ConversationLaunchPlanner::new(database)
-        .launch_group(&group_request(group_id, "memory-write-back-live"), NOW)
-        .expect("launch group")
-        .value
-        .conversation;
-    assert!(
-        crate::generation::live_sources::live_companion_memory_write_back(
-            database,
-            &group_conversation
-        )
-        .expect("group write back")
-    );
-    group_conversation.current_settings = Some(
-        lettuce_conversations::CurrentConversationSettingsPatch {
-            companion_memory_write_back: lettuce_conversations::PatchValue::Set(false),
-            ..lettuce_conversations::CurrentConversationSettingsPatch::default()
-        }
-        .apply(None, None)
-        .expect("override"),
-    );
-    assert!(
-        !crate::generation::live_sources::live_companion_memory_write_back(
-            database,
-            &group_conversation
-        )
-        .expect("override write back")
-    );
-    let plain_group = seed_group(
-        database,
-        vec![member(first, 0), member(second, 1)],
-        None,
-        |_| {},
-    );
-    let plain_conversation = ConversationLaunchPlanner::new(database)
-        .launch_group(&group_request(plain_group, "memory-write-back-default-live"), NOW)
-        .expect("launch plain group")
-        .value
-        .conversation;
-    assert!(
-        crate::generation::live_sources::live_companion_memory_write_back(
-            database,
-            &plain_conversation
-        )
-        .expect("plain group write back")
-    );
-    let direct_conversation = ConversationLaunchPlanner::new(database)
-        .launch_direct(&request(first, "memory-write-back-direct-live"), NOW)
-        .expect("launch direct")
-        .value
-        .conversation;
-    assert!(
-        !crate::generation::live_sources::live_companion_memory_write_back(
-            database,
-            &direct_conversation
-        )
-        .expect("direct write back")
-    );
-}
-
 fn group_companion_engine() -> ScenarioEmotionEngine {
     ScenarioEmotionEngine::new(Ok(Some(EmotionClassification {
         labels: vec![EmotionLabelScore {
@@ -17840,7 +17646,7 @@ fn launch_group_companion(
     (database, conversation, first, second)
 }
 
-fn set_group_companion_mode(
+pub(crate) fn set_group_companion_mode(
     database: &Database,
     conversation_id: lettuce_types::ConversationId,
     enabled: bool,
@@ -17922,6 +17728,22 @@ fn group_companion_participant_model(
     }
 }
 
+/// The member's relationship to the default persona on the active branch.
+fn group_companion_persona_relationship(
+    database: &Database,
+    conversation_id: lettuce_types::ConversationId,
+    character_id: CharacterId,
+) -> Option<lettuce_companions::RelationshipState> {
+    let conversation = ConversationReader::get(database, conversation_id)
+        .expect("conversation")
+        .conversation;
+    let states = database
+        .group_member_states(conversation_id, conversation.active_branch_id)
+        .expect("member states");
+    lettuce_companions::group_persona_relationship(&states[&character_id].persona_relationships, None)
+        .cloned()
+}
+
 fn group_companion_user_message_id(result: &lettuce_conversations::BeginGeneration) -> MessageId {
     match result.turn.input {
         GenerationInput::UserMessage { message_id } => message_id,
@@ -17978,526 +17800,200 @@ fn cancel_started_group_turn(
 }
 
 #[test]
-fn group_companion_send_updates_only_the_addressed_member_relationship() {
-    let (database, conversation, first, second) =
-        launch_group_companion("group-companion-send", true);
+fn group_companion_chats_keep_their_own_persona_relationship() {
+    let (database, conversation, first, _) =
+        launch_group_companion("group-companion-worlds-a", true);
     let database = &database;
-    let engine = group_companion_engine();
-    let sent = CompanionTurnCoordinator::new(database, Some(&engine))
-        .begin_send(
-            &direct_send_command(&conversation, "group-companion-send-user", "Hello Ada."),
-            TimestampMillis::new(NOW.get() + 1),
-            &CancellationToken::new(),
+    let ConversationKind::Group(details) = &conversation.kind else {
+        panic!("expected a group conversation");
+    };
+    let other = ConversationLaunchPlanner::new(database)
+        .launch_group(
+            &group_request(details.group.source_id, "group-companion-worlds-b"),
+            NOW,
         )
-        .expect("send");
-    let user_message_id = group_companion_user_message_id(&sent.value);
-    let checkpoints = database
-        .checkpoints_for_message(conversation.id, user_message_id)
-        .expect("checkpoints");
-    assert_eq!(checkpoints.len(), 2);
-    let first_checkpoint = checkpoints
-        .iter()
-        .find(|checkpoint| checkpoint.character_id == first)
-        .expect("first checkpoint");
-    assert_eq!(first_checkpoint.effects.len(), 1);
-    assert_eq!(
-        first_checkpoint.effects[0].reason,
-        GroupCompanionEffectReason::Addressed
-    );
-    assert!(first_checkpoint.effects[0].relationship_change.is_some());
-    let second_checkpoint = checkpoints
-        .iter()
-        .find(|checkpoint| checkpoint.character_id == second)
-        .expect("second checkpoint");
-    assert_eq!(
-        second_checkpoint.effects[0].reason,
-        GroupCompanionEffectReason::Witnessed
-    );
-    assert!(second_checkpoint.effects[0].relationship_change.is_none());
-    let first_relationship = database
-        .persona_relationship(first, None)
-        .expect("first relationship");
-    assert_eq!(
-        first_relationship.expect("addressed relationship").0,
-        Revision::INITIAL
-    );
-    assert!(
-        database
-            .persona_relationship(second, None)
-            .expect("second relationship")
-            .is_none()
-    );
-}
-
-#[test]
-fn group_companion_continue_applies_the_previous_assistant_message() {
-    let (database, conversation, first, second) =
-        launch_group_companion("group-companion-continue", true);
-    let database = &database;
+        .expect("launch the second chat")
+        .value
+        .conversation;
     let engine = group_companion_engine();
     let coordinator = CompanionTurnCoordinator::new(database, Some(&engine));
     let sent = coordinator
         .begin_send(
-            &direct_send_command(&conversation, "group-companion-continue-user", "Hello Ada."),
+            &direct_send_command(&conversation, "group-companion-worlds-a-user", "Hello Ada."),
             TimestampMillis::new(NOW.get() + 1),
             &CancellationToken::new(),
         )
-        .expect("send");
+        .expect("send in the first chat");
     cancel_started_group_turn(
         database,
         &sent.value,
-        "group-companion-continue",
+        "group-companion-worlds-a",
         NOW.get() + 2,
     );
-    let current = ConversationReader::get(database, conversation.id)
-        .expect("conversation after send")
-        .conversation;
-    let first_speaker = group_companion_participant(&current, first);
-    let continued = coordinator
-        .begin_continue(
-            &group_companion_continue_command(&current, first_speaker, "group-companion-reply"),
-            TimestampMillis::new(NOW.get() + 4),
-            &CancellationToken::new(),
-        )
-        .expect("continue");
-    let model = group_companion_participant_model(&current, first_speaker);
-    let finalized = finalize_started_turn(
-        database,
-        &continued.value,
-        model,
-        "group-companion-reply",
-        NOW.get() + 5,
-    );
-    let assistant_message_id = finalized.value.assistant_message.id;
-    let current = ConversationReader::get(database, conversation.id)
-        .expect("conversation after reply")
-        .conversation;
-    let second_speaker = group_companion_participant(&current, second);
-    let _ = coordinator
-        .begin_continue(
-            &group_companion_continue_command(&current, second_speaker, "group-companion-witness"),
-            TimestampMillis::new(NOW.get() + 6),
-            &CancellationToken::new(),
-        )
-        .expect("continue applies the assistant message");
-    let checkpoints = database
-        .checkpoints_for_message(conversation.id, assistant_message_id)
-        .expect("assistant checkpoints");
-    assert_eq!(checkpoints.len(), 2);
-    let author_checkpoint = checkpoints
-        .iter()
-        .find(|checkpoint| checkpoint.character_id == first)
-        .expect("author checkpoint");
-    assert!(author_checkpoint.effects.is_empty());
-    let witness_checkpoint = checkpoints
-        .iter()
-        .find(|checkpoint| checkpoint.character_id == second)
-        .expect("witness checkpoint");
+    let in_first = group_companion_persona_relationship(database, conversation.id, first)
+        .expect("relationship in the first chat");
+    assert_eq!(in_first.interaction_count, 1);
     assert_eq!(
-        witness_checkpoint.effects[0].reason,
-        GroupCompanionEffectReason::Witnessed
+        group_companion_persona_relationship(database, other.id, first),
+        None
     );
-}
 
-#[test]
-fn group_companion_edited_assistant_message_checkpoints_use_the_new_revision() {
-    let (database, conversation, first, second) =
-        launch_group_companion("group-companion-edit", true);
-    let database = &database;
-    let engine = group_companion_engine();
-    let coordinator = CompanionTurnCoordinator::new(database, Some(&engine));
-    let sent = coordinator
-        .begin_send(
-            &direct_send_command(&conversation, "group-companion-edit-user", "Hello Ada."),
-            TimestampMillis::new(NOW.get() + 1),
-            &CancellationToken::new(),
-        )
-        .expect("send");
-    cancel_started_group_turn(database, &sent.value, "group-companion-edit", NOW.get() + 2);
     let current = ConversationReader::get(database, conversation.id)
-        .expect("conversation after send")
-        .conversation;
-    let first_speaker = group_companion_participant(&current, first);
-    let continued = coordinator
-        .begin_continue(
-            &group_companion_continue_command(
-                &current,
-                first_speaker,
-                "group-companion-edit-reply",
-            ),
-            TimestampMillis::new(NOW.get() + 4),
-            &CancellationToken::new(),
-        )
-        .expect("continue");
-    let model = group_companion_participant_model(&current, first_speaker);
-    let _ = finalize_started_turn(
-        database,
-        &continued.value,
-        model,
-        "group-companion-edit-reply",
-        NOW.get() + 5,
-    );
-    let current = ConversationReader::get(database, conversation.id)
-        .expect("conversation after reply")
-        .conversation;
-    let second_speaker = group_companion_participant(&current, second);
-    let continued = coordinator
-        .begin_continue(
-            &group_companion_continue_command(
-                &current,
-                second_speaker,
-                "group-companion-edit-apply",
-            ),
-            TimestampMillis::new(NOW.get() + 6),
-            &CancellationToken::new(),
-        )
-        .expect("continue applies the assistant message");
-    let model = group_companion_participant_model(&current, second_speaker);
-    let applied = finalize_started_turn(
-        database,
-        &continued.value,
-        model,
-        "group-companion-edit-apply",
-        NOW.get() + 7,
-    );
-    let assistant_message_id = applied.value.assistant_message.id;
-    let current = ConversationReader::get(database, conversation.id)
-        .expect("conversation after apply")
-        .conversation;
-    let applying = coordinator
-        .begin_continue(
-            &group_companion_continue_command(
-                &current,
-                first_speaker,
-                "group-companion-edit-applied-assistant",
-            ),
-            TimestampMillis::new(NOW.get() + 8),
-            &CancellationToken::new(),
-        )
-        .expect("continue applies the second assistant message");
-    cancel_started_group_turn(
-        database,
-        &applying.value,
-        "group-companion-edit-applied-assistant",
-        NOW.get() + 9,
-    );
-    let current = ConversationReader::get(database, conversation.id)
-        .expect("conversation after apply")
-        .conversation;
-    let edited = database
-        .edit_message(
-            &EditMessage {
-                conversation_id: conversation.id,
-                message_id: assistant_message_id,
-                expected_revision: current.revision,
-                operation: OperationToken {
-                    key: key("group-companion-edit-message"),
-                    request_digest: ContentHash::parse("ac".repeat(32)).expect("digest"),
-                },
-                draft: MessageEditDraft {
-                    parts: vec![MessagePart::Text {
-                        text: "A different reply.".into(),
-                    }],
-                    visibility: MessageVisibility::Visible,
-                    pinned: false,
-                    scene_edited: false,
-                },
-            },
-            TimestampMillis::new(NOW.get() + 30),
-        )
-        .expect("edit assistant message");
-    let new_revision = edited.value.revision.id;
-    let current = ConversationReader::get(database, conversation.id)
-        .expect("conversation after edit")
+        .expect("first chat")
         .conversation;
     let _ = coordinator
-        .begin_continue(
-            &group_companion_continue_command(
-                &current,
-                first_speaker,
-                "group-companion-edit-replace",
-            ),
-            TimestampMillis::new(NOW.get() + 31),
-            &CancellationToken::new(),
-        )
-        .expect("continue replaces the checkpoints");
-    let checkpoints = database
-        .checkpoints_for_message(conversation.id, assistant_message_id)
-        .expect("assistant checkpoints");
-    assert!(
-        checkpoints
-            .iter()
-            .all(|checkpoint| checkpoint.source.revision_id == Some(new_revision))
-    );
-}
-
-#[test]
-fn group_companion_persona_delta_applies_once_per_user_message() {
-    let (database, conversation, first, _) = launch_group_companion("group-companion-once", true);
-    let database = &database;
-    let engine = group_companion_engine();
-    let coordinator = CompanionTurnCoordinator::new(database, Some(&engine));
-    let sent = coordinator
-        .begin_send(
-            &direct_send_command(&conversation, "group-companion-once-user", "Hello Ada."),
-            TimestampMillis::new(NOW.get() + 1),
-            &CancellationToken::new(),
-        )
-        .expect("send");
-    let user_message_id = group_companion_user_message_id(&sent.value);
-    cancel_started_group_turn(database, &sent.value, "group-companion-once", NOW.get() + 2);
-    let current = ConversationReader::get(database, conversation.id)
-        .expect("conversation after send")
-        .conversation;
-    let first_speaker = group_companion_participant(&current, first);
-    let continued = coordinator
-        .begin_continue(
-            &group_companion_continue_command(
-                &current,
-                first_speaker,
-                "group-companion-once-reply",
-            ),
-            TimestampMillis::new(NOW.get() + 4),
-            &CancellationToken::new(),
-        )
-        .expect("continue");
-    let model = group_companion_participant_model(&current, first_speaker);
-    let _ = finalize_started_turn(
-        database,
-        &continued.value,
-        model,
-        "group-companion-once-reply",
-        NOW.get() + 5,
-    );
-    let current = ConversationReader::get(database, conversation.id)
-        .expect("conversation after reply")
-        .conversation;
-    let _ = database
-        .edit_message(
-            &EditMessage {
-                conversation_id: conversation.id,
-                message_id: user_message_id,
-                expected_revision: current.revision,
-                operation: OperationToken {
-                    key: key("group-companion-once-edit"),
-                    request_digest: ContentHash::parse("ad".repeat(32)).expect("digest"),
-                },
-                draft: MessageEditDraft {
-                    parts: vec![MessagePart::Text {
-                        text: "Hello Ada, again.".into(),
-                    }],
-                    visibility: MessageVisibility::Visible,
-                    pinned: false,
-                    scene_edited: false,
-                },
-            },
-            TimestampMillis::new(NOW.get() + 6),
-        )
-        .expect("edit user message");
-    let current = ConversationReader::get(database, conversation.id)
-        .expect("conversation after edit")
-        .conversation;
-    let _ = coordinator
-        .begin_continue(
-            &group_companion_continue_command(
-                &current,
-                first_speaker,
-                "group-companion-once-reapply",
-            ),
-            TimestampMillis::new(NOW.get() + 7),
-            &CancellationToken::new(),
-        )
-        .expect("continue reapplies the pending messages");
-    assert_eq!(
-        database
-            .persona_relationship(first, None)
-            .expect("relationship")
-            .expect("addressed relationship")
-            .0,
-        Revision::INITIAL
-    );
-}
-
-#[test]
-fn group_companion_edited_user_message_is_not_applied_twice() {
-    let (bug_database, bug_conversation, first, _) =
-        launch_group_companion("group-companion-double-bug", true);
-    let bug_database = &bug_database;
-    let engine = group_companion_engine();
-    let coordinator = CompanionTurnCoordinator::new(bug_database, Some(&engine));
-    let sent = coordinator
         .begin_send(
             &direct_send_command(
-                &bug_conversation,
-                "group-companion-double-seed",
-                "Hello Ada.",
+                &current,
+                "group-companion-worlds-a-again",
+                "Hello Ada again.",
             ),
-            TimestampMillis::new(NOW.get() + 1),
+            TimestampMillis::new(NOW.get() + 4),
             &CancellationToken::new(),
         )
-        .expect("seed send");
-    cancel_started_group_turn(
-        bug_database,
-        &sent.value,
-        "group-companion-double-seed",
-        NOW.get() + 2,
+        .expect("second send in the first chat");
+    let _ = coordinator
+        .begin_send(
+            &direct_send_command(&other, "group-companion-worlds-b-user", "Hello Ada."),
+            TimestampMillis::new(NOW.get() + 6),
+            &CancellationToken::new(),
+        )
+        .expect("send in the second chat");
+    assert_eq!(
+        group_companion_persona_relationship(database, conversation.id, first)
+            .expect("relationship in the first chat")
+            .interaction_count,
+        2
     );
-    let current = ConversationReader::get(bug_database, bug_conversation.id)
-        .expect("conversation after seed")
-        .conversation;
+    assert_eq!(
+        group_companion_persona_relationship(database, other.id, first)
+            .expect("relationship in the second chat")
+            .interaction_count,
+        1
+    );
+}
+
+#[test]
+fn group_companion_deleting_the_last_message_restores_the_previous_persona_relationship() {
+    let (database, conversation, first, _) =
+        launch_group_companion("group-companion-delete", true);
+    let database = &database;
+    let engine = group_companion_engine();
+    let coordinator = CompanionTurnCoordinator::new(database, Some(&engine));
     let sent = coordinator
         .begin_send(
-            &direct_send_command(&current, "group-companion-double-first", "Hello Ada."),
-            TimestampMillis::new(NOW.get() + 4),
+            &direct_send_command(&conversation, "group-companion-delete-first", "Hello Ada."),
+            TimestampMillis::new(NOW.get() + 1),
             &CancellationToken::new(),
         )
         .expect("first send");
-    let user_message_id = group_companion_user_message_id(&sent.value);
+    let first_message_id = group_companion_user_message_id(&sent.value);
     cancel_started_group_turn(
-        bug_database,
+        database,
         &sent.value,
-        "group-companion-double-first",
-        NOW.get() + 5,
+        "group-companion-delete-first",
+        NOW.get() + 2,
     );
-    let current = ConversationReader::get(bug_database, bug_conversation.id)
-        .expect("conversation before edit")
+    let after_first = group_companion_persona_relationship(database, conversation.id, first)
+        .expect("relationship after the first message");
+    let current = ConversationReader::get(database, conversation.id)
+        .expect("conversation after the first message")
         .conversation;
-    let _ = bug_database
-        .edit_message(
-            &EditMessage {
-                conversation_id: bug_conversation.id,
-                message_id: user_message_id,
-                expected_revision: current.revision,
-                operation: OperationToken {
-                    key: key("group-companion-double-edit"),
-                    request_digest: ContentHash::parse("bc".repeat(32)).expect("digest"),
-                },
-                draft: MessageEditDraft {
-                    parts: vec![MessagePart::Text {
-                        text: "Hello Ada, again.".into(),
-                    }],
-                    visibility: MessageVisibility::Visible,
-                    pinned: false,
-                    scene_edited: false,
-                },
-            },
-            TimestampMillis::new(NOW.get() + 7),
-        )
-        .expect("edit first message");
-    let current = ConversationReader::get(bug_database, bug_conversation.id)
-        .expect("conversation after edit")
-        .conversation;
-    let _ = coordinator
+    let sent = coordinator
         .begin_send(
             &direct_send_command(
                 &current,
-                "group-companion-double-second",
+                "group-companion-delete-second",
                 "Hello Ada again.",
-            ),
-            TimestampMillis::new(NOW.get() + 8),
-            &CancellationToken::new(),
-        )
-        .expect("second send");
-    let bug_relationship = bug_database
-        .persona_relationship(first, None)
-        .expect("bug relationship")
-        .expect("addressed relationship");
-
-    let (control_database, control_conversation, control_first, _) =
-        launch_group_companion("group-companion-double-control", true);
-    let control_database = &control_database;
-    let control_coordinator = CompanionTurnCoordinator::new(control_database, Some(&engine));
-    let sent = control_coordinator
-        .begin_send(
-            &direct_send_command(
-                &control_conversation,
-                "group-companion-double-control-seed",
-                "Hello Ada.",
-            ),
-            TimestampMillis::new(NOW.get() + 1),
-            &CancellationToken::new(),
-        )
-        .expect("control seed send");
-    cancel_started_group_turn(
-        control_database,
-        &sent.value,
-        "group-companion-double-control-seed",
-        NOW.get() + 2,
-    );
-    let conversation_off = set_group_companion_mode(
-        control_database,
-        control_conversation.id,
-        false,
-        "group-companion-double-control-off",
-        NOW.get() + 3,
-    );
-    let sent = control_coordinator
-        .begin_send(
-            &direct_send_command(
-                &conversation_off,
-                "group-companion-double-control-first",
-                "Hello Ada.",
             ),
             TimestampMillis::new(NOW.get() + 4),
             &CancellationToken::new(),
         )
-        .expect("control first send");
-    let user_message_id = group_companion_user_message_id(&sent.value);
+        .expect("second send");
+    let second_message_id = group_companion_user_message_id(&sent.value);
     cancel_started_group_turn(
-        control_database,
+        database,
         &sent.value,
-        "group-companion-double-control-first",
+        "group-companion-delete-second",
         NOW.get() + 5,
     );
-    let current = ConversationReader::get(control_database, control_conversation.id)
-        .expect("control conversation before edit")
-        .conversation;
-    let _ = control_database
-        .edit_message(
-            &EditMessage {
-                conversation_id: control_conversation.id,
-                message_id: user_message_id,
+    let after_second = group_companion_persona_relationship(database, conversation.id, first)
+        .expect("relationship after the second message");
+    assert_eq!(after_second.interaction_count, 2);
+    assert_ne!(after_second, after_first);
+
+    let delete = |message_id, operation_key: &str, now: i64| {
+        let current = ConversationReader::get(database, conversation.id)
+            .expect("conversation before delete")
+            .conversation;
+        ConversationRepository::delete_message(
+            database,
+            &lettuce_conversations::TombstoneMessage {
+                conversation_id: conversation.id,
+                message_id,
                 expected_revision: current.revision,
                 operation: OperationToken {
-                    key: key("group-companion-double-control-edit"),
-                    request_digest: ContentHash::parse("bd".repeat(32)).expect("digest"),
+                    key: key(operation_key),
+                    request_digest: ContentHash::parse("be".repeat(32)).expect("digest"),
                 },
-                draft: MessageEditDraft {
-                    parts: vec![MessagePart::Text {
-                        text: "Hello Ada, again.".into(),
-                    }],
-                    visibility: MessageVisibility::Visible,
-                    pinned: false,
-                    scene_edited: false,
-                },
+                descendants: lettuce_conversations::DescendantPolicy::Preserve,
             },
-            TimestampMillis::new(NOW.get() + 7),
+            TimestampMillis::new(now),
         )
-        .expect("control edit first message");
-    let conversation_on = set_group_companion_mode(
-        control_database,
-        control_conversation.id,
-        true,
-        "group-companion-double-control-on",
-        NOW.get() + 8,
+        .expect("delete the last message");
+    };
+    delete(
+        second_message_id,
+        "group-companion-delete-second-apply",
+        NOW.get() + 7,
     );
-    let _ = control_coordinator
+    assert_eq!(
+        group_companion_persona_relationship(database, conversation.id, first),
+        Some(after_first)
+    );
+
+    let current = ConversationReader::get(database, conversation.id)
+        .expect("conversation after delete")
+        .conversation;
+    let sent = coordinator
         .begin_send(
             &direct_send_command(
-                &conversation_on,
-                "group-companion-double-control-second",
-                "Hello Ada again.",
+                &current,
+                "group-companion-delete-third",
+                "Hello Ada once more.",
             ),
-            TimestampMillis::new(NOW.get() + 8),
+            TimestampMillis::new(NOW.get() + 9),
             &CancellationToken::new(),
         )
-        .expect("control second send");
-    let control_relationship = control_database
-        .persona_relationship(control_first, None)
-        .expect("control relationship")
-        .expect("addressed relationship");
+        .expect("send after delete");
+    let third_message_id = group_companion_user_message_id(&sent.value);
+    cancel_started_group_turn(
+        database,
+        &sent.value,
+        "group-companion-delete-third",
+        NOW.get() + 10,
+    );
+    assert_eq!(
+        group_companion_persona_relationship(database, conversation.id, first)
+            .expect("relationship after the third message")
+            .interaction_count,
+        2
+    );
 
-    assert_eq!(bug_relationship.1, control_relationship.1);
+    delete(
+        third_message_id,
+        "group-companion-delete-third-apply",
+        NOW.get() + 12,
+    );
+    delete(
+        first_message_id,
+        "group-companion-delete-first-apply",
+        NOW.get() + 14,
+    );
+    assert_eq!(
+        group_companion_persona_relationship(database, conversation.id, first),
+        None
+    );
 }
 
 #[test]
@@ -18515,8 +18011,8 @@ fn group_companion_mode_off_takes_the_plain_path() {
     let user_message_id = group_companion_user_message_id(&sent.value);
     assert!(
         database
-            .checkpoints_for_message(conversation.id, user_message_id)
-            .expect("checkpoints")
+            .group_log_rows(conversation.id, &[user_message_id])
+            .expect("rows")
             .is_empty()
     );
 }

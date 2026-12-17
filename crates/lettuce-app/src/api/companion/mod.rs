@@ -1,22 +1,22 @@
 #[cfg(test)]
 mod tests;
 
-use lettuce_characters::{CharacterDetails, CharacterRepository, InteractionMode};
+use lettuce_characters::{
+    CharacterDetails, CharacterRepository, GroupRepository, InteractionMode,
+};
 use lettuce_companions::{
     CompanionSoulConfig, CompanionStateRepository, CompanionStateSnapshot,
-    GroupCompanionEffectReason, GroupCompanionRepository, GroupCompanionTarget, RelationshipState,
+    GroupCompanionRepository, GroupHearing, GroupLogEventKind, GroupLogRow, RelationshipState,
     SoulFact, SoulOwner, SoulRepository, SoulRepositoryError, initial_group_member_state,
-    initial_group_relationship,
 };
 use lettuce_contracts::{self as dto, ApiError, ApiErrorCode};
 use lettuce_conversations::{
-    Conversation, ConversationKind, ConversationLifecycle, ConversationOverviewReader,
-    ConversationParticipant, ConversationReader, MessageRole, MessageVisibility,
-    ParticipantSource,
+    Conversation, ConversationKind, ConversationLifecycle, ConversationParticipant,
+    ConversationReader, ParticipantSource,
 };
 use lettuce_settings::GlobalSettingsStore;
 use lettuce_types::{
-    CharacterId, ConversationId, MessageId, ModelProfileId, PageLimit, PageRequest, RequestId,
+    CharacterId, ConversationId, MessageId, ModelProfileId, RequestId,
     TimestampMillis,
 };
 
@@ -69,68 +69,49 @@ fn require_companion(details: &CharacterDetails) -> Result<(), ApiError> {
 }
 
 struct Target {
-    character_id: CharacterId,
-    conversation_id: Option<ConversationId>,
     owner: SoulOwner,
     config: CompanionSoulConfig,
 }
 
+/// The Soul a chat holds of one of its companions.
 fn target(
     database: &lettuce_database::Database,
     character_id: &str,
-    conversation_id: Option<&str>,
+    conversation_id: &str,
 ) -> Result<Target, ApiError> {
     let character_id: CharacterId = parse_id(character_id, "character_id")?;
     let (details, config) = character_with_config(database, character_id)?;
-    let conversation_id: Option<ConversationId> = conversation_id
-        .map(|value| parse_id(value, "conversation_id"))
-        .transpose()?;
-    let owner = match conversation_id {
-        None => {
+    let conversation_id: ConversationId = parse_id(conversation_id, "conversation_id")?;
+    let aggregate = ConversationReader::get(database, conversation_id)
+        .map_err(IntoApiError::into_api_error)?;
+    if aggregate.conversation.lifecycle == ConversationLifecycle::Tombstoned {
+        return Err(api_error(
+            ApiErrorCode::NotFound,
+            "the conversation was not found",
+        ));
+    }
+    let belongs = match &aggregate.conversation.kind {
+        ConversationKind::Direct(direct) => {
             require_companion(&details)?;
-            SoulOwner::Character(character_id)
+            direct.character.source_id == character_id
         }
-        Some(conversation_id) => {
-            let aggregate = ConversationReader::get(database, conversation_id)
-                .map_err(IntoApiError::into_api_error)?;
-            if aggregate.conversation.lifecycle == ConversationLifecycle::Tombstoned {
-                return Err(api_error(
-                    ApiErrorCode::NotFound,
-                    "the conversation was not found",
-                ));
-            }
-            let belongs = match &aggregate.conversation.kind {
-                ConversationKind::Direct(direct) => {
-                    require_companion(&details)?;
-                    direct.character.source_id == character_id
-                }
-                ConversationKind::Group(_) => aggregate
-                    .conversation
-                    .participants
-                    .iter()
-                    .any(|participant| {
-                        participant.source == ParticipantSource::Character(character_id)
-                    }),
-            };
-            if !belongs {
-                return Err(invalid_field(
-                    "conversation_id",
-                    "the conversation is not a chat with this character",
-                ));
-            }
-            // A 1:1 chat grows its own Soul; a group still follows the companion's sharing setting.
-            SoulOwner::for_conversation(
-                character_id,
-                conversation_id,
-                matches!(aggregate.conversation.kind, ConversationKind::Group(_))
-                    && config.share_soul_growth_across_chats,
-            )
-        }
+        ConversationKind::Group(_) => aggregate
+            .conversation
+            .participants
+            .iter()
+            .any(|participant| participant.source == ParticipantSource::Character(character_id)),
     };
+    if !belongs {
+        return Err(invalid_field(
+            "conversation_id",
+            "the conversation is not a chat with this character",
+        ));
+    }
     Ok(Target {
-        character_id,
-        conversation_id,
-        owner,
+        owner: SoulOwner {
+            character_id,
+            conversation_id,
+        },
         config,
     })
 }
@@ -357,8 +338,6 @@ pub(crate) fn config_view(config: &CompanionSoulConfig) -> dto::CompanionSoulCon
             prompt_template_id: config.prompting.prompt_template_id.map(|id| id.to_string()),
             style_notes: config.prompting.style_notes.clone(),
         },
-        share_memory_across_chats: config.share_memory_across_chats,
-        share_soul_growth_across_chats: config.share_soul_growth_across_chats,
     }
 }
 
@@ -371,8 +350,6 @@ pub(crate) fn config_from(config: &dto::CompanionSoulConfigView) -> Result<Compa
             prompt_template_id: config.prompting.prompt_template_id.as_deref().map(|id| parse_id(id, "companion_soul.prompt_template_id")).transpose()?,
             style_notes: config.prompting.style_notes.clone(),
         },
-        share_memory_across_chats: config.share_memory_across_chats,
-        share_soul_growth_across_chats: config.share_soul_growth_across_chats,
     })
 }
 
@@ -495,55 +472,31 @@ fn live_conversation(
     Ok(conversation)
 }
 
+/// The characters that take part in the chat now, in order.
 fn character_participants(
+    database: &lettuce_database::Database,
     conversation: &Conversation,
-) -> Vec<(CharacterId, &ConversationParticipant)> {
-    let mut participants = conversation.participants.iter().collect::<Vec<_>>();
+) -> Result<Vec<(CharacterId, ConversationParticipant)>, ApiError> {
+    let group = match &conversation.kind {
+        ConversationKind::Group(details) => {
+            GroupRepository::get(database, details.group.source_id)
+                .map_err(IntoApiError::into_api_error)?
+        }
+        ConversationKind::Direct(_) => None,
+    };
+    let mut participants = crate::generation::live_sources::effective_participants(
+        conversation,
+        group.as_ref().map(|group| &group.group),
+    );
     participants.sort_by_key(|participant| participant.ordinal);
-    participants
+    Ok(participants
         .into_iter()
         .filter(|participant| participant.enabled)
         .filter_map(|participant| match participant.source {
             ParticipantSource::Character(character_id) => Some((character_id, participant)),
             _ => None,
         })
-        .collect()
-}
-
-fn active_path(
-    database: &lettuce_database::Database,
-    conversation: &Conversation,
-) -> Result<Vec<MessageId>, ApiError> {
-    let mut cursor = None;
-    let mut path = Vec::new();
-    loop {
-        let page = ConversationOverviewReader::timeline_page_after(
-            database,
-            conversation.id,
-            conversation.active_branch_id,
-            &PageRequest {
-                cursor,
-                limit: PageLimit::new(200),
-            },
-        )
-        .map_err(IntoApiError::into_api_error)?;
-        path.extend(
-            page.items
-                .iter()
-                .filter(|item| {
-                    item.message.visibility == MessageVisibility::Visible
-                        && matches!(
-                            item.message.role,
-                            MessageRole::User | MessageRole::Assistant
-                        )
-                })
-                .map(|item| item.message.id),
-        );
-        match page.next_cursor {
-            Some(next) => cursor = Some(next),
-            None => return Ok(path),
-        }
-    }
+        .collect())
 }
 
 fn group_repository_error(
@@ -557,8 +510,8 @@ fn group_repository_error(
 
 /// The companion state of every enabled member of a companion-mode group
 /// chat, read for the persona the chat uses now; `None` for a chat that is
-/// not a group or has companion mode off. A member without a checkpoint on
-/// the active branch shows the initial state of its companion settings.
+/// not a group or has companion mode off. A member no message of the active
+/// branch has moved yet shows the initial state of its companion settings.
 pub async fn group_companion_state_get(
     context: &ApiContext,
     request: dto::GroupCompanionStateGetRequest,
@@ -574,48 +527,34 @@ pub async fn group_companion_state_get(
             {
                 return Ok(None);
             }
-            let path = active_path(database, &conversation)?;
-            let checkpoints =
-                GroupCompanionRepository::latest_checkpoints(database, conversation_id, &path)
+            let branch_id = conversation.active_branch_id;
+            let mut states =
+                GroupCompanionRepository::group_member_states(database, conversation_id, branch_id)
                     .map_err(group_repository_error)?;
-            let branch_audience = GroupCompanionRepository::branch_audience(
-                database,
-                conversation_id,
-                conversation.active_branch_id,
-            )
-            .map_err(group_repository_error)?;
+            let logged =
+                GroupCompanionRepository::group_logged_members(database, conversation_id, branch_id)
+                    .map_err(group_repository_error)?;
+            let away =
+                GroupCompanionRepository::branch_audience(database, conversation_id, branch_id)
+                    .map_err(group_repository_error)?
+                    .away;
             let persona_id = lettuce_conversations::effective_persona(&conversation)
                 .map(|persona| persona.source_id);
             let mut members = Vec::new();
-            for (character_id, participant) in character_participants(&conversation) {
+            for (character_id, participant) in character_participants(database, &conversation)? {
                 let (_, config) = character_with_config(database, character_id)?;
-                let checkpoint = checkpoints
-                    .iter()
-                    .find(|checkpoint| checkpoint.character_id == character_id);
-                let (emotions, member_relationships) = match checkpoint {
-                    Some(checkpoint) => (
-                        checkpoint.emotional_state.clone(),
-                        checkpoint.member_relationships.clone(),
-                    ),
-                    None => {
-                        let initial = initial_group_member_state(&config);
-                        (initial.emotional_state, initial.member_relationships)
-                    }
-                };
-                let relationship = GroupCompanionRepository::persona_relationship(
-                    database,
-                    character_id,
-                    persona_id,
-                )
-                .map_err(group_repository_error)?
-                .map(|(_, state)| state)
-                .unwrap_or_else(|| initial_group_relationship(&config));
+                let state = states
+                    .remove(&character_id)
+                    .unwrap_or_else(|| initial_group_member_state(&config));
+                let relationship = state.persona_relationship(persona_id, &config);
+                let emotions = state.emotional_state;
+                let member_relationships = state.member_relationships;
                 members.push(dto::GroupCompanionMemberView {
                     character_id: character_id.to_string(),
                     participant_id: participant.id.to_string(),
                     display_name: participant.display_name.clone(),
-                    has_checkpoint: checkpoint.is_some(),
-                    following: !branch_audience.away.contains(&character_id),
+                    has_checkpoint: logged.contains(&character_id),
+                    following: !away.contains(&character_id),
                     relationship: relationship_view(&relationship),
                     expressed: emotion_view(&emotions.expressed),
                     felt: emotion_view(&emotions.felt),
@@ -651,8 +590,45 @@ fn emotion_change(value: &lettuce_companions::EmotionVector) -> dto::EmotionChan
     }
 }
 
-/// What one message did to each member of a group chat: one row per member
-/// whose checkpoint for the message holds at least one effect.
+/// One log row as the effect sheet shows it; a hearing correction or a carried-over state is no effect.
+fn group_effect_view(row: &GroupLogRow) -> Option<dto::GroupCompanionEffectView> {
+    let (reason, social_event) = match &row.event.kind {
+        GroupLogEventKind::Message { hearing } => (
+            match hearing {
+                GroupHearing::Spoke => dto::GroupCompanionEffectReason::Spoke,
+                GroupHearing::Addressed => dto::GroupCompanionEffectReason::Addressed,
+                GroupHearing::Witnessed => dto::GroupCompanionEffectReason::Witnessed,
+            },
+            None,
+        ),
+        GroupLogEventKind::Social { event, .. } => {
+            (dto::GroupCompanionEffectReason::SocialEvent, Some(event.clone()))
+        }
+        GroupLogEventKind::Audience { .. } | GroupLogEventKind::Carry => return None,
+    };
+    let delta = &row.draft.relationship_delta;
+    Some(dto::GroupCompanionEffectView {
+        reason,
+        social_event,
+        target: row.event.relationship.then(|| match row.counterpart {
+            None => dto::GroupCompanionEffectTarget::Persona,
+            Some(character_id) => dto::GroupCompanionEffectTarget::Character {
+                character_id: character_id.to_string(),
+            },
+        }),
+        relationship: row.event.relationship.then(|| dto::RelationshipChange {
+            closeness: delta.closeness,
+            trust: delta.trust,
+            affection: delta.affection,
+            tension: delta.tension,
+            stability: delta.stability,
+        }),
+        felt: emotion_change(&row.draft.emotion_delta.felt),
+    })
+}
+
+/// What one message did to each member of a group chat, the speaker
+/// included: one entry per member with at least one effect.
 pub async fn group_companion_message_effects(
     context: &ApiContext,
     request: dto::GroupCompanionMessageEffectsRequest,
@@ -663,77 +639,36 @@ pub async fn group_companion_message_effects(
         .blocking(move |context| {
             let database = context.backend().database();
             let conversation = live_conversation(database, conversation_id)?;
-            let checkpoints = GroupCompanionRepository::checkpoints_for_message(
-                database,
-                conversation_id,
-                message_id,
-            )
-            .map_err(group_repository_error)?;
-            Ok(checkpoints
-                .into_iter()
-                .filter_map(|checkpoint| {
-                    let effects = checkpoint
-                        .effects
-                        .iter()
-                        .filter_map(|effect| {
-                            let reason = match effect.reason {
-                                GroupCompanionEffectReason::Witnessed => {
-                                    dto::GroupCompanionEffectReason::Witnessed
-                                }
-                                GroupCompanionEffectReason::Addressed => {
-                                    dto::GroupCompanionEffectReason::Addressed
-                                }
-                                GroupCompanionEffectReason::SocialEvent => {
-                                    dto::GroupCompanionEffectReason::SocialEvent
-                                }
-                                GroupCompanionEffectReason::Unheard
-                                | GroupCompanionEffectReason::LeftAudience
-                                | GroupCompanionEffectReason::Overheard
-                                | GroupCompanionEffectReason::JoinedAudience => return None,
-                            };
-                            Some(dto::GroupCompanionEffectView {
-                                reason,
-                                social_event: effect.social_event.clone(),
-                                target: effect.relationship_change.as_ref().map(|change| {
-                                    match change.target {
-                                        GroupCompanionTarget::Persona { .. } => {
-                                            dto::GroupCompanionEffectTarget::Persona
-                                        }
-                                        GroupCompanionTarget::Character { character_id } => {
-                                            dto::GroupCompanionEffectTarget::Character {
-                                                character_id: character_id.to_string(),
-                                            }
-                                        }
-                                    }
-                                }),
-                                relationship: effect.relationship_change.as_ref().map(|change| {
-                                    dto::RelationshipChange {
-                                        closeness: change.delta.closeness,
-                                        trust: change.delta.trust,
-                                        affection: change.delta.affection,
-                                        tension: change.delta.tension,
-                                        stability: change.delta.stability,
-                                    }
-                                }),
-                                felt: emotion_change(&effect.emotion_delta.felt),
-                            })
-                        })
-                        .collect::<Vec<_>>();
-                    (!effects.is_empty()).then(|| dto::GroupCompanionMemberEffectView {
-                        character_id: checkpoint.character_id.to_string(),
-                        display_name: conversation
-                            .participants
-                            .iter()
-                            .find(|participant| {
-                                participant.source
-                                    == ParticipantSource::Character(checkpoint.character_id)
-                            })
-                            .map(|participant| participant.display_name.clone())
-                            .unwrap_or_default(),
-                        effects,
+            let rows =
+                GroupCompanionRepository::group_log_rows(database, conversation_id, &[message_id])
+                    .map_err(group_repository_error)?;
+            let mut members = Vec::<dto::GroupCompanionMemberEffectView>::new();
+            for row in &rows {
+                let Some(effect) = group_effect_view(row) else {
+                    continue;
+                };
+                let character_id = row.character_id.to_string();
+                if let Some(member) = members.last_mut()
+                    && member.character_id == character_id
+                {
+                    member.effects.push(effect);
+                    continue;
+                }
+                let display_name = conversation
+                    .participants
+                    .iter()
+                    .find(|participant| {
+                        participant.source == ParticipantSource::Character(row.character_id)
                     })
-                })
-                .collect())
+                    .map(|participant| participant.display_name.clone())
+                    .unwrap_or_default();
+                members.push(dto::GroupCompanionMemberEffectView {
+                    character_id,
+                    display_name,
+                    effects: vec![effect],
+                });
+            }
+            Ok(members)
         })
         .await
 }
@@ -852,9 +787,7 @@ pub async fn group_message_audience_set(
     .await
 }
 
-/// The companion's authored Soul configuration together with the growth of
-/// the Soul in effect: the conversation's own while its character does not
-/// share Soul growth, otherwise the character's.
+/// The companion's authored Soul configuration together with the growth of the chat's own Soul.
 pub async fn companion_soul_get(
     context: &ApiContext,
     request: dto::CompanionSoulGetRequest,
@@ -862,29 +795,27 @@ pub async fn companion_soul_get(
     context
         .blocking(move |context| {
             let database = context.backend().database();
-            let target = target(
-                database,
-                &request.character_id,
-                request.conversation_id.as_deref(),
-            )?;
+            let target = target(database, &request.character_id, &request.conversation_id)?;
             let state = SoulRepository::get(database, target.owner).map_err(soul_error)?;
-            let facts = state
-                .as_ref()
-                .map(|state| state.facts.iter().map(fact_view).collect::<Vec<_>>())
-                .unwrap_or_default();
+            // A member of a group has no stored Soul before it grows or is edited; the prompt reads the authored one.
+            let facts = match &state {
+                Some(state) => state.facts.iter().map(fact_view).collect::<Vec<_>>(),
+                None => lettuce_companions::initial_soul_state(Some(&target.config), context.now())
+                    .map_err(|error| soul_error(SoulRepositoryError::Invalid(error)))?
+                    .facts
+                    .iter()
+                    .map(fact_view)
+                    .collect(),
+            };
             let superseded = facts
                 .iter()
                 .filter(|fact| fact.superseded_by.is_some())
                 .count();
             Ok(dto::CompanionSoulView {
-                character_id: target.character_id.to_string(),
-                conversation_id: target.conversation_id.map(|id| id.to_string()),
+                character_id: target.owner.character_id.to_string(),
+                conversation_id: target.owner.conversation_id.to_string(),
                 config: config_view(&target.config),
                 growth: dto::SoulGrowthView {
-                    owner: match target.owner {
-                        SoulOwner::Character(_) => dto::SoulOwnerKind::Character,
-                        SoulOwner::Conversation { .. } => dto::SoulOwnerKind::Conversation,
-                    },
                     revision: state.as_ref().map_or(0, |state| state.revision.get()),
                     active_count: u32::try_from(facts.len() - superseded).unwrap_or(u32::MAX),
                     superseded_count: u32::try_from(superseded).unwrap_or(u32::MAX),
@@ -912,7 +843,7 @@ pub async fn companion_soul_growth_clear(
         "companion_soul_growth_clear",
         &key,
         &request,
-        move |context| target(context.backend().database(), &character, conversation.as_deref()).map(|target| target.owner),
+        move |context| target(context.backend().database(), &character, &conversation).map(|target| target.owner),
         move |scope, owner| {
             let state = scope.edit_soul_growth(owner, lettuce_companions::SoulUserEdit::ClearAll, at)
                 .map_err(|error| EditFailure(soul_error(error)))?;
@@ -940,7 +871,7 @@ pub async fn companion_soul_growth_remove(
         "companion_soul_growth_remove",
         &key,
         &request,
-        move |context| target(context.backend().database(), &character, conversation.as_deref()).map(|target| target.owner),
+        move |context| target(context.backend().database(), &character, &conversation).map(|target| target.owner),
         move |scope, owner| {
             let state = scope.edit_soul_growth(owner, lettuce_companions::SoulUserEdit::Remove { fact_id: fact.clone() }, at)
                 .map_err(|error| EditFailure(soul_error(error)))?;
@@ -969,7 +900,7 @@ pub async fn companion_soul_growth_lock(
         "companion_soul_growth_lock",
         &key,
         &request,
-        move |context| target(context.backend().database(), &character, conversation.as_deref()).map(|target| target.owner),
+        move |context| target(context.backend().database(), &character, &conversation).map(|target| target.owner),
         move |scope, owner| {
             let state = scope.edit_soul_growth(owner, lettuce_companions::SoulUserEdit::SetLocked { fact_id: fact.clone(), locked }, at)
                 .map_err(|error| EditFailure(soul_error(error)))?;

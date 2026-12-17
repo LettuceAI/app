@@ -264,6 +264,8 @@ where
         + MemorySummaryRepository
         + lettuce_settings::GlobalSettingsStore
         + lettuce_companions::CompanionConversationFinalizer
+        + lettuce_companions::CompanionEffectForgetter
+        + lettuce_companions::GroupCompanionTurnWriter
         + lettuce_companions::CompanionTurnEffectRepository
         + lettuce_context::PromptRepository
         + lettuce_characters::GroupRepository
@@ -923,12 +925,6 @@ where
                 &aggregate.conversation,
             )
             .map_err(|_| unavailable())?;
-        let companion_personal_memories = companion_mode
-            && crate::generation::live_sources::live_companion_personal_memories(
-                self.repository,
-                &aggregate.conversation,
-            )
-            .map_err(|_| unavailable())?;
         let settings = lettuce_conversations::resolve_effective_settings(
             &aggregate.conversation,
             selected_speaker
@@ -1035,7 +1031,6 @@ where
                     group,
                     companion: clock.companion,
                     companion_mode,
-                    companion_personal_memories,
                     speaker,
                     conversation_id,
                     branch_id,
@@ -1046,8 +1041,8 @@ where
                 let selected = self
                     .retrieve_memories(None, &timeline.items, &visible, policy, shape, now)
                     .await?;
-                let (perspective_selected, private_selected) = self
-                    .retrieve_companion_memory_layers(None, &timeline.items, policy, shape, now)
+                let perspective_selected = self
+                    .retrieve_perspective_memories(None, &timeline.items, policy, shape, now)
                     .await?;
                 let lines = |selected: &[(lettuce_memory::MemoryItem, Option<i32>)]| {
                     selected
@@ -1064,12 +1059,10 @@ where
                 };
                 let key_memories = lines(&selected);
                 let perspective_memories = lines(&perspective_selected);
-                let private_memories = lines(&private_selected);
                 (
                     (summary.is_some()
                         || !key_memories.is_empty()
-                        || !perspective_memories.is_empty()
-                        || !private_memories.is_empty())
+                        || !perspective_memories.is_empty())
                     .then(|| MemoryContribution {
                         attribution: MemoryAttribution {
                             revision_id: memory_revision_id(memory.id, memory.revision),
@@ -1077,7 +1070,6 @@ where
                         summary,
                         key_memories,
                         perspective_memories,
-                        private_memories,
                     }),
                     Some(usage_snapshot),
                 )
@@ -1777,16 +1769,6 @@ where
                     ContextAssemblyError::ConversationUnavailable,
                 )
             })?;
-        let companion_personal_memories = companion_mode
-            && crate::generation::live_sources::live_companion_personal_memories(
-                self.repository,
-                &aggregate.conversation,
-            )
-            .map_err(|_| {
-                ConversationGenerationInputError::Context(
-                    ContextAssemblyError::ConversationUnavailable,
-                )
-            })?;
         let clock = crate::companion::companion_clock::conversation_clock_context(
             self.repository,
             &aggregate.conversation,
@@ -1886,7 +1868,6 @@ where
                         group,
                         companion,
                         companion_mode,
-                        companion_personal_memories,
                         speaker,
                         conversation_id: work.conversation_id,
                         branch_id: turn.branch_id,
@@ -2264,8 +2245,8 @@ where
             (selected, revision, now)
         };
         let effective_now = shape.clock.effective_now(effective_now);
-        let (perspective_selected, private_selected) = self
-            .retrieve_companion_memory_layers(Some(work), timeline, settings, shape, now)
+        let perspective_selected = self
+            .retrieve_perspective_memories(Some(work), timeline, settings, shape, now)
             .await?;
         let lines = |selected: &[(lettuce_memory::MemoryItem, Option<i32>)]| {
             selected
@@ -2280,11 +2261,9 @@ where
         };
         let key_memories = lines(&selected);
         let perspective_memories = lines(&perspective_selected);
-        let private_memories = lines(&private_selected);
         let contribution = (summary.is_some()
             || !key_memories.is_empty()
-            || !perspective_memories.is_empty()
-            || !private_memories.is_empty())
+            || !perspective_memories.is_empty())
         .then(|| MemoryContribution {
             attribution: MemoryAttribution {
                 revision_id: memory_revision_id(memory.id, revision),
@@ -2292,7 +2271,6 @@ where
             summary,
             key_memories,
             perspective_memories,
-            private_memories,
         });
         Ok((contribution, Some(usage_snapshot)))
     }
@@ -2334,7 +2312,6 @@ where
                 summary,
                 key_memories,
                 perspective_memories: Vec::new(),
-                private_memories: Vec::new(),
             }),
         )
     }
@@ -2520,52 +2497,32 @@ where
         }).collect())
     }
 
-    async fn retrieve_companion_memory_layers(
+    async fn retrieve_perspective_memories(
         &self,
         work: Option<&ConversationGenerationClaimedWork>,
         timeline: &[lettuce_conversations::TimelineItem],
         settings: &DynamicMemoryPolicySnapshot,
         shape: MemoryPromptShape,
         now: TimestampMillis,
-    ) -> Result<
-        (
-            Vec<(lettuce_memory::MemoryItem, Option<i32>)>,
-            Vec<(lettuce_memory::MemoryItem, Option<i32>)>,
-        ),
-        ConversationGenerationInputError,
-    > {
+    ) -> Result<Vec<(lettuce_memory::MemoryItem, Option<i32>)>, ConversationGenerationInputError>
+    {
         if !(shape.group && shape.companion_mode) {
-            return Ok((Vec::new(), Vec::new()));
+            return Ok(Vec::new());
         }
         let Some(speaker) = shape.speaker else {
-            return Ok((Vec::new(), Vec::new()));
+            return Ok(Vec::new());
         };
         let perspective = self
             .repository
             .perspective_space(shape.conversation_id, shape.branch_id, speaker)
             .map_err(companion_space_error)?;
-        let perspective = match perspective {
+        match perspective {
             Some(space) => {
                 self.retrieve_memory_space(work, timeline, space, settings, shape, now)
-                    .await?
+                    .await
             }
-            None => Vec::new(),
-        };
-        let pool = if shape.companion_personal_memories {
-            self.repository
-                .companion_pool_space(speaker)
-                .map_err(companion_space_error)?
-        } else {
-            None
-        };
-        let private = match pool {
-            Some(space) => {
-                self.retrieve_memory_space(work, timeline, space, settings, shape, now)
-                    .await?
-            }
-            None => Vec::new(),
-        };
-        Ok((perspective, private))
+            None => Ok(Vec::new()),
+        }
     }
 
     async fn retrieve_memory_space(
@@ -2599,14 +2556,12 @@ where
         let Some(speaker) = shape.speaker else {
             return Ok(memory.clone());
         };
-        let path = timeline
-            .iter()
-            .map(|item| item.message.id)
-            .collect::<Vec<_>>();
-        let presence = self
+        let mut presence = self
             .repository
-            .message_presence(shape.conversation_id, shape.branch_id, &path)
-            .map_err(companion_space_error)?;
+            .branch_audience(shape.conversation_id, shape.branch_id)
+            .map_err(companion_space_error)?
+            .audience;
+        presence.retain(|message_id, _| timeline.iter().any(|item| item.message.id == *message_id));
         let mut visible = memory.clone();
         retain_visible_shared_items(&mut visible, &presence, speaker);
         Ok(visible)
@@ -2704,7 +2659,6 @@ struct MemoryPromptShape {
     group: bool,
     companion: bool,
     companion_mode: bool,
-    companion_personal_memories: bool,
     speaker: Option<CharacterId>,
     conversation_id: lettuce_types::ConversationId,
     branch_id: ConversationBranchId,

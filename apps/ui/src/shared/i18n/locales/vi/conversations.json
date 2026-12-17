@@ -746,12 +746,6 @@
     "characterAppearanceHint": "Giao diện cho mọi cuộc trò chuyện với nhân vật này",
     "companionMode": {
       "title": "Chế độ bạn đồng hành"
-    },
-    "companionPersonalMemories": {
-      "title": "Mang theo ký ức từ chat trực tiếp"
-    },
-    "companionMemoryWriteBack": {
-      "title": "Ghi ngược về chat trực tiếp"
     }
   },
   "appearance": {
@@ -1030,6 +1024,7 @@
         "pinned_target": "Ký ức đã được ghim"
       },
       "duplicate": {
+        "description": "“{{proposed}}” trùng lặp với “{{existing}}”.",
         "matches": "Trùng với “{{text}}”",
         "missing": "Trùng với một ký ức không còn nữa",
         "similarity": "(giống {{similarity}}%, ngưỡng {{threshold}}%)",
@@ -1323,6 +1318,7 @@
       "axisToward": "{{axis}} đối với {{target}}",
       "feels": "Cảm thấy {{emotion}}",
       "reason": {
+        "spoke": "Đã viết tin này",
         "witnessed": "Đã chứng kiến việc này",
         "addressed": "Được nhắc đến",
         "social_event": "Sự kiện xã hội: {{kind}}"

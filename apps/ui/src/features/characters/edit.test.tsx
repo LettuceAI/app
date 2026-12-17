@@ -444,6 +444,16 @@ describe("character edit page", () => {
     expect(soul.soul.baseline_affect.warmth).toBe(0.7);
   });
 
+  it("tells on the Soul tab that it holds the starting point and not what a chat learns", async () => {
+    for (const view of [roleplay(), companion()]) {
+      await renderEdit(view);
+      fireEvent.click(tab("Soul"));
+      expect(await screen.findByText("This is the starting point")).toBeTruthy();
+      expect(screen.getByText("Every chat starts from these values and grows its own Soul. What a chat learns along the way does not appear here.")).toBeTruthy();
+      cleanup();
+    }
+  });
+
   it("writes time awareness to the character defaults from the Chat tab, for any mode", async () => {
     for (const view of [roleplay(), companion()]) {
       const save = vi.fn((request: CharacterSaveRequest_Deserialize) => ok(saved(request)));

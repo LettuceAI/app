@@ -189,7 +189,7 @@ pub trait MemorySummaryRepository: Send + Sync {
         Ok(0)
     }
 
-    /// The summary cursor of one branch, including inside shared pools.
+    /// The summary cursor of one branch.
     fn summary_cursor(
         &self,
         space_id: MemorySpaceId,

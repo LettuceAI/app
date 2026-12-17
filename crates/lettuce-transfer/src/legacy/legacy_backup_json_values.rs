@@ -119,6 +119,8 @@ pub(crate) struct LegacyCompanion {
     pub(crate) soul: Option<CompanionSoulConfig>,
     pub(crate) prompt_source_id: Option<String>,
     pub(crate) time_awareness: bool,
+    /// Legacy `memory.sharedAcrossSessions`: whether the companion's chats shared one memory pool.
+    pub(crate) shares_memory: bool,
 }
 
 /// Legacy `characters.companion`: keys the rewrite has no field for are
@@ -136,14 +138,13 @@ pub(crate) fn legacy_companion(
         soul: None,
         prompt_source_id: None,
         time_awareness: false,
+        shares_memory: true,
     };
     let private_memory = || LegacyCompanion {
-        soul: Some(CompanionSoulConfig {
-            share_memory_across_chats: false,
-            ..CompanionSoulConfig::default()
-        }),
+        soul: Some(CompanionSoulConfig::default()),
         prompt_source_id: None,
         time_awareness: false,
+        shares_memory: false,
     };
     let value = match value {
         Some(Value::String(text)) => match serde_json::from_str::<Value>(&text) {
@@ -156,7 +157,7 @@ pub(crate) fn legacy_companion(
         return if companion_mode {
             private_memory()
         } else {
-            none()
+            LegacyCompanion { shares_memory: false, ..none() }
         };
     };
     let Value::Object(mut object) = value else {
@@ -169,7 +170,13 @@ pub(crate) fn legacy_companion(
     };
     if !companion_mode {
         skipped.push(unknown(FIELD, character_key));
-        return none();
+        // Chats started while the character was a companion still followed its switch.
+        let shares_memory = object.get("memory").is_none_or(|memory| {
+            memory.as_object().is_some_and(|memory| {
+                memory.get("sharedAcrossSessions").is_none_or(|shared| shared.as_bool() == Some(true))
+            })
+        });
+        return LegacyCompanion { shares_memory, ..none() };
     }
     let extra = object
         .keys()
@@ -220,7 +227,7 @@ pub(crate) fn legacy_companion(
         }
     };
     let time_awareness = top_level || context;
-    config.share_memory_across_chats = match object.remove("memory") {
+    let shares_memory = match object.remove("memory") {
         None => true,
         Some(Value::Object(mut memory)) => {
             let shared = match memory.remove("sharedAcrossSessions") {
@@ -317,18 +324,17 @@ pub(crate) fn legacy_companion(
     if !valid_companion(&config, created_at) {
         skipped.push(malformed(FIELD, character_key));
         return LegacyCompanion {
-            soul: Some(CompanionSoulConfig {
-                share_memory_across_chats: config.share_memory_across_chats,
-                ..CompanionSoulConfig::default()
-            }),
+            soul: Some(CompanionSoulConfig::default()),
             prompt_source_id: None,
             time_awareness: false,
+            shares_memory,
         };
     }
     LegacyCompanion {
         soul: Some(config),
         prompt_source_id,
         time_awareness,
+        shares_memory,
     }
 }
 
@@ -981,7 +987,7 @@ mod tests {
         );
         let soul = companion.soul.expect("companion soul");
         assert_eq!(soul.soul.essence, "Kind");
-        assert!(soul.share_memory_across_chats);
+        assert!(companion.shares_memory);
         assert!(skipped.is_empty(), "{skipped:?}");
         let mut broken = Vec::new();
         let fallback = legacy_companion(
@@ -991,12 +997,8 @@ mod tests {
             TimestampMillis::new(1),
             &mut broken,
         );
-        assert!(
-            !fallback
-                .soul
-                .expect("default soul")
-                .share_memory_across_chats
-        );
+        assert!(fallback.soul.is_some());
+        assert!(!fallback.shares_memory);
         assert_eq!(broken.len(), 1);
     }
 
@@ -1037,8 +1039,7 @@ mod tests {
         assert!(companion.time_awareness);
         assert_eq!(skipped.len(), 3);
 
-        assert!(soul.share_memory_across_chats);
-        assert!(soul.share_soul_growth_across_chats);
+        assert!(companion.shares_memory);
 
         let mut memory_skips = Vec::new();
         let private = legacy_companion(
@@ -1048,12 +1049,8 @@ mod tests {
             TimestampMillis::new(1),
             &mut memory_skips,
         );
-        assert!(
-            !private
-                .soul
-                .expect("companion soul")
-                .share_memory_across_chats
-        );
+        assert!(private.soul.is_some());
+        assert!(!private.shares_memory);
         assert_eq!(memory_skips.len(), 1);
         let unset = legacy_companion(
             None,
@@ -1062,12 +1059,24 @@ mod tests {
             TimestampMillis::new(1),
             &mut memory_skips,
         );
-        assert!(
-            !unset
-                .soul
-                .expect("companion soul")
-                .share_memory_across_chats
-        );
+        assert!(unset.soul.is_some());
+        assert!(!unset.shares_memory);
+        for (value, shared) in [
+            (None, false),
+            (Some(serde_json::json!({})), true),
+            (Some(serde_json::json!({"memory": {"sharedAcrossSessions": false}})), false),
+            (Some(serde_json::json!({"memory": {"sharedAcrossSessions": true}})), true),
+        ] {
+            let former = legacy_companion(
+                value,
+                "character",
+                false,
+                TimestampMillis::new(1),
+                &mut Vec::new(),
+            );
+            assert!(former.soul.is_none());
+            assert_eq!(former.shares_memory, shared);
+        }
 
         let mut context_skips = Vec::new();
         let context = legacy_companion(

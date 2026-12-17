@@ -2894,6 +2894,21 @@ mod tests {
     }
 
     #[test]
+    fn retired_private_memories_placeholder_stays_valid_and_renders_empty() {
+        let mut group = document(PromptEntry {
+            id: PromptEntryId::new(),
+            name: "inner".into(),
+            content: "Before[{{companion_private_memories}}]{{#if companion_private_memories}}\n## Between You\n{{companion_private_memories}}{{/if}}After".into(),
+            ..PromptEntry::default()
+        });
+        group.purpose = PromptPurpose::GroupChatRoleplay;
+        group.validate().expect("an older template stays valid");
+        let rendered = render_prompt(&group, &PromptRenderContext::default())
+            .expect("the retired placeholder renders");
+        assert_eq!(rendered.relative[0].content, "Before[]After");
+    }
+
+    #[test]
     fn purpose_values_enforce_closed_vocabulary_per_prompt_purpose() {
         let entry = PromptEntry {
             id: PromptEntryId::new(),

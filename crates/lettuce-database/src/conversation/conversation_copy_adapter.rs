@@ -5,7 +5,7 @@ use lettuce_conversations::{
     MessageRevision, SelectedConversationCopyKind, ValidationError,
 };
 use lettuce_transfer::BackupMessage;
-use lettuce_types::{ConversationId, MessageId, MessageRevisionId, Revision};
+use lettuce_types::{MessageId, MessageRevisionId, Revision};
 
 use super::{
     conversation_history_writer as history, conversation_mutations as mutations,
@@ -14,62 +14,6 @@ use super::{
 
 fn invalid(field: &'static str) -> ConversationRepositoryError {
     ConversationRepositoryError::Invalid(ValidationError::InvalidReference { field })
-}
-
-fn copy_error(error: impl std::fmt::Debug) -> ConversationRepositoryError {
-    ConversationRepositoryError::Storage {
-        reason: format!("{error:?}"),
-    }
-}
-
-fn copy_group_companion_for_message_in(
-    transaction: &rusqlite::Transaction<'_>,
-    source_conversation_id: ConversationId,
-    target_conversation_id: ConversationId,
-    source_message_id: MessageId,
-    target_message_id: MessageId,
-) -> Result<(), ConversationRepositoryError> {
-    let mut checkpoints = super::group_companion_adapter::load_checkpoints_for_message_in(
-        transaction,
-        source_conversation_id,
-        source_message_id,
-    )
-    .map_err(copy_error)?;
-    let source = super::group_companion_adapter::load_message_source(
-        transaction,
-        target_conversation_id,
-        target_message_id,
-    )
-    .map_err(copy_error)?;
-    for checkpoint in &mut checkpoints {
-        checkpoint.message_id = target_message_id;
-        checkpoint.source = source.clone();
-    }
-    super::group_companion_adapter::replace_message_checkpoints_in(
-        transaction,
-        target_conversation_id,
-        target_message_id,
-        &checkpoints,
-    )
-    .map_err(copy_error)?;
-    let applications = super::group_companion_adapter::load_persona_applications_for_message_in(
-        transaction,
-        source_conversation_id,
-        source_message_id,
-    )
-    .map_err(copy_error)?;
-    for (character_id, persona_key, applied_at) in applications {
-        super::group_companion_adapter::record_persona_application_in(
-            transaction,
-            target_conversation_id,
-            target_message_id,
-            character_id,
-            &persona_key,
-            applied_at,
-        )
-        .map_err(copy_error)?;
-    }
-    Ok(())
 }
 
 fn replace_copy_placeholders(parts: &mut [MessagePart], kind: &SelectedConversationCopyKind) {
@@ -617,15 +561,6 @@ impl crate::ApiOperationTransaction<'_, '_> {
                 history::insert_copied_scene_source(self.transaction, &backup)?;
             }
             message_ids.insert(old_id, id);
-            if copies_group_companion {
-                copy_group_companion_for_message_in(
-                    self.transaction,
-                    command.source_conversation_id,
-                    command.target_conversation_id,
-                    old_id,
-                    id,
-                )?;
-            }
             result.push(id);
             parent = Some(id);
         }
@@ -642,6 +577,17 @@ impl crate::ApiOperationTransaction<'_, '_> {
             &message_ids,
         )
         .map_err(super::state_adapter::conversation_state_error)?;
+        if copies_group_companion {
+            super::group_companion_log::copy_group_log_in(
+                self.transaction,
+                command.source_conversation_id,
+                command.target_conversation_id,
+                &message_ids,
+            )
+            .map_err(|error| ConversationRepositoryError::Storage {
+                reason: format!("{error:?}"),
+            })?;
+        }
         crate::companion::soul_adapter::copy_chat_soul_in(
             self.transaction,
             command.source_conversation_id,
@@ -1018,7 +964,50 @@ impl crate::ApiOperationTransaction<'_, '_> {
             through_message_id: draft.through_message_id,
             kind: draft.kind.clone(),
         })?;
-        if initialize
+        let from_group = matches!(
+            draft.kind,
+            SelectedConversationCopyKind::GroupToCharacter { .. }
+                | SelectedConversationCopyKind::GroupToCharacterFromMessage { .. }
+        );
+        let group_error = |error| ConversationRepositoryError::Storage { reason: format!("{error:?}") };
+        let end = match draft.through_message_id {
+            Some(message_id) => Some(message_id),
+            None => super::group_companion_log::branch_end_in(
+                self.transaction,
+                draft.source_conversation_id,
+                draft.source_branch_id,
+            )
+            .map_err(group_error)?,
+        };
+        // A member of the group goes on from where the group left it, not from a blank start.
+        let member_state = match (&companion, end) {
+            (Some((owner, _, _)), Some(end)) if from_group => {
+                super::group_companion_log::member_state_for_direct_chat_in(
+                    self.transaction,
+                    draft.source_conversation_id,
+                    end,
+                    *owner,
+                )
+                .map_err(group_error)?
+            }
+            _ => None,
+        };
+        if matches!(draft.kind, SelectedConversationCopyKind::DirectToGroup)
+            && let Some(end) = end
+        {
+            super::state_adapter::carry_direct_state_into_group_in(
+                self.transaction,
+                draft.source_conversation_id,
+                end,
+                (target, root),
+                now,
+            )
+            .map_err(super::state_adapter::conversation_state_error)?;
+        }
+        if let (Some((owner, _, _)), Some(state)) = (&companion, &member_state) {
+            super::state_adapter::seed_tail_effect_in(self.transaction, *owner, state, now)
+                .map_err(super::state_adapter::conversation_state_error)?;
+        } else if initialize
             && let Some((owner, state, _)) = &companion
             && !super::state_adapter::branch_has_effect_in(self.transaction, *owner)
                 .map_err(super::state_adapter::conversation_state_error)?
@@ -1066,18 +1055,17 @@ mod tests {
     use super::*;
     use crate::Database;
     use lettuce_companions::{
-        GroupCompanionCheckpoint, GroupCompanionEffect, GroupCompanionEffectReason,
-        GroupCompanionMessageSource, GroupCompanionRepository, GroupMemberRelationship,
-        RelationshipState,
+        EffectSource, GroupCompanionRepository, GroupHearing, GroupLogEventKind,
+        PreparedGroupMessage,
     };
     use lettuce_types::{
-        CharacterId, ConversationBranchId, ConversationParticipantId, MessageRevisionId,
-        TimestampMillis,
+        CharacterId, ConversationBranchId, ConversationId, ConversationParticipantId,
+        MessageRevisionId, TimestampMillis,
     };
     use rusqlite::{TransactionBehavior, params};
 
     #[test]
-    fn copying_a_group_message_copies_its_group_companion_checkpoints_effects_and_persona_applications() {
+    fn copying_a_group_message_copies_its_group_companion_log() {
         let database = Database::open_in_memory().expect("database");
         let source_conversation_id = ConversationId::new();
         let target_conversation_id = ConversationId::new();
@@ -1091,65 +1079,18 @@ mod tests {
         let target_revision_id = MessageRevisionId::new();
         let first_character = CharacterId::new();
         let second_character = CharacterId::new();
-        let checkpoint = GroupCompanionCheckpoint {
-            message_id: source_message_id,
-            character_id: first_character,
-            source: GroupCompanionMessageSource {
-                revision_id: Some(source_revision_id),
-                candidate_id: None,
-            },
-            emotional_state: lettuce_companions::EmotionalState {
-                felt: lettuce_companions::EmotionVector::default(),
-                expressed: lettuce_companions::EmotionVector::default(),
-                blocked: lettuce_companions::EmotionVector::default(),
-                momentum: lettuce_companions::EmotionVector::default(),
-                active_drivers: Vec::new(),
-                confidence: 0.5,
-                updated_at: TimestampMillis::new(10),
-            },
-            member_relationships: vec![GroupMemberRelationship {
-                target_character_id: second_character,
-                state: RelationshipState {
-                    closeness: 0.0,
-                    trust: 0.1,
-                    affection: 0.0,
-                    tension: 0.0,
-                    stability: 0.0,
-                    interaction_count: 0,
-                    last_interaction_at: TimestampMillis::new(10),
-                },
-            }],
-            effects: vec![GroupCompanionEffect {
-                reason: GroupCompanionEffectReason::Witnessed,
-                social_event: None,
-                emotion_delta: lettuce_companions::CompanionEmotionDelta::default(),
-                relationship_change: None,
-                signal_changes: lettuce_companions::CompanionSignalChanges::default(),
-                by_user: false,
-            }],
-            created_at: TimestampMillis::new(10),
-        };
+        for (character_id, name) in [(first_character, "First"), (second_character, "Second")] {
+            super::super::group_companion_adapter::tests::create_companion_character(
+                &database,
+                character_id,
+                name,
+            );
+        }
         {
             let mut connection = database.connection().expect("connection");
             let transaction = connection
                 .transaction_with_behavior(TransactionBehavior::Immediate)
                 .expect("transaction");
-            for (character_id, name) in
-                [(first_character, "First"), (second_character, "Second")]
-            {
-                transaction
-                    .execute(
-                        "INSERT INTO characters (
-                           id, status, name, normalized_name, profile_json,
-                           provenance_json, defaults_json, interaction_mode,
-                           memory_policy, voice_autoplay, presentation_json, revision,
-                           created_at, updated_at
-                         ) VALUES (?1, 'active', ?2, ?3, '{}', '{}', '{}',
-                                   'companion', 'manual', 0, '{}', 1, 1, 1)",
-                        params![character_id.to_string(), name, name.to_ascii_lowercase()],
-                    )
-                    .expect("character");
-            }
             for (conversation_id, branch_id, participant, message_id, revision_id) in [
                 (
                     source_conversation_id,
@@ -1227,62 +1168,80 @@ mod tests {
                     )
                     .expect("revision");
             }
-            super::super::group_companion_adapter::replace_message_checkpoints_in(
+            for (ordinal, character_id) in [(1, first_character), (2, second_character)] {
+                for conversation_id in [source_conversation_id, target_conversation_id] {
+                    transaction
+                        .execute(
+                            "INSERT INTO conversation_participants (
+                               conversation_id, id, role, ordinal, source_kind, source_id,
+                               enabled, muted, display_name, model_selection_json, revision,
+                               created_at, updated_at
+                             ) VALUES (?1, ?2, 'character', ?3, 'character', ?4, 1, 0, 'Member',
+                                       '{\"format_version\":1}', 1, 1, 1)",
+                            params![
+                                conversation_id.to_string(),
+                                ConversationParticipantId::new().to_string(),
+                                ordinal,
+                                character_id.to_string()
+                            ],
+                        )
+                        .expect("member");
+                }
+            }
+            let prepared = PreparedGroupMessage {
+                conversation_id: source_conversation_id,
+                persona_id: None,
+                members: vec![first_character, second_character],
+                named: vec![first_character],
+                signals: lettuce_companions::unavailable_signal_bundle(),
+                at: TimestampMillis::new(1),
+            };
+            super::super::group_companion_log::write_group_message_in(
                 &transaction,
-                source_conversation_id,
+                &prepared,
                 source_message_id,
-                std::slice::from_ref(&checkpoint),
+                TimestampMillis::new(1),
             )
-            .expect("checkpoints");
-            super::super::group_companion_adapter::record_persona_application_in(
-                &transaction,
-                source_conversation_id,
-                source_message_id,
-                first_character,
-                "__default__",
-                TimestampMillis::new(20),
-            )
-            .expect("persona application");
+            .expect("log");
             transaction.commit().expect("commit");
         }
         let mut connection = database.connection().expect("connection");
         let transaction = connection
             .transaction_with_behavior(TransactionBehavior::Immediate)
             .expect("transaction");
-        copy_group_companion_for_message_in(
+        let source_rows = super::super::group_companion_log::group_log_rows_in(
+            &transaction,
+            source_conversation_id,
+            &[source_message_id],
+        )
+        .expect("source rows");
+        super::super::group_companion_log::copy_group_log_in(
             &transaction,
             source_conversation_id,
             target_conversation_id,
-            source_message_id,
-            target_message_id,
+            &std::collections::HashMap::from([(source_message_id, target_message_id)]),
         )
-        .expect("copy group companion");
+        .expect("copy log");
         transaction.commit().expect("commit");
         drop(connection);
-        let target_source = GroupCompanionMessageSource {
-            revision_id: Some(target_revision_id),
-            candidate_id: None,
-        };
-        let mut copied = checkpoint.clone();
-        copied.message_id = target_message_id;
-        copied.source = target_source.clone();
-        assert_eq!(
-            database
-                .checkpoints_for_message(target_conversation_id, target_message_id)
-                .expect("copied checkpoints"),
-            vec![copied]
+        let copied = database
+            .group_log_rows(target_conversation_id, &[target_message_id])
+            .expect("copied rows");
+        assert_eq!(copied.len(), 2);
+        assert!(copied.iter().all(|row| row.source == EffectSource::Turn));
+        assert!(
+            copied
+                .iter()
+                .any(|row| row.character_id == first_character
+                    && row.event.kind == GroupLogEventKind::Message { hearing: GroupHearing::Addressed })
         );
-        assert_eq!(
-            database
-                .recorded_persona_applications(target_conversation_id, &[target_message_id], None)
-                .expect("copied persona applications"),
-            vec![(target_message_id, first_character)]
-        );
-        assert_eq!(
-            database
-                .path_checkpoint_sources(target_conversation_id, &[target_message_id])
-                .expect("copied checkpoint sources"),
-            vec![(target_message_id, target_source)]
-        );
+        let expected = source_rows
+            .into_iter()
+            .map(|mut row| {
+                row.message_id = target_message_id;
+                row
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(copied, expected);
     }
 }

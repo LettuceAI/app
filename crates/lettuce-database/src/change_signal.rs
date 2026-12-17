@@ -164,7 +164,6 @@ impl ChangeSignal {
                     | "companion_soul_facts"
                     | "companion_soul_fact_sources"
                     | "companion_soul_fact_supersedes"
-                    | "companion_relationship_states"
                     | "companion_scheduled_notes"
                     | "companion_session_states"
                     | "companion_continuity_episodes" => LibraryKind::Character,
@@ -476,7 +475,6 @@ mod sync_feed_tests {
             ("companion_soul_facts", 0),
             ("companion_soul_fact_sources", 0),
             ("companion_soul_fact_supersedes", 0),
-            ("companion_relationship_states", 0),
             ("companion_scheduled_notes", 1),
             ("companion_session_states", 1),
             ("companion_continuity_episodes", 1),

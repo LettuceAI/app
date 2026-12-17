@@ -222,6 +222,10 @@
     "awarenessBody": "Nové chaty dají modelu místní datum a čas, označí jím zprávy a datují paměti"
   },
   "soul": {
+    "baseline": {
+      "title": "Tohle je výchozí bod",
+      "body": "Každý chat začíná s těmito hodnotami a rozvíjí si vlastní duši. Co se chat naučí, se tady neobjeví."
+    },
     "identity": "Identita",
     "feelings": "Pocity",
     "fields": {

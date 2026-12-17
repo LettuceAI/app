@@ -11,7 +11,7 @@ The crate is pure. It validates state and computes change sets; it never touches
 
 ## Memory spaces
 
-A `MemorySpaceSnapshot` is the authoritative state: a space id, a revision and the ordered `MemoryItem`s. Every direct or group conversation launched with manual or dynamic memory gets a root-branch space in the same transaction that creates the conversation. Each fork gets its own seeded space, and `MemoryRepository::get_for_branch` resolves a specific conversation and branch. A companion character's memory pool is one space shared by several conversations.
+A `MemorySpaceSnapshot` is the authoritative state: a space id, a revision and the ordered `MemoryItem`s. Every direct or group conversation launched with manual or dynamic memory gets a root-branch space in the same transaction that creates the conversation. Each fork gets its own seeded space, and `MemoryRepository::get_for_branch` resolves a specific conversation and branch. A space is never shared between conversations.
 
 Each revision has a stable identity, `memory_revision_id(space_id, revision)`, a UUIDv5 of the two. Conversation preparation records which revision a prompt was built from without a separate revision table.
 
@@ -28,7 +28,7 @@ A `MemoryItem` carries:
 
 A space holds any number of items. `MemoryPolicy` decides what a memory cycle keeps: `max_entries` (at most `MAX_MEMORY_ITEMS`, 4096), the hot token budget, the cold threshold, the default delete confidence, the per-cycle hard-delete ratio and the decay rate.
 
-`MemorySummary` carries its origin, text and nullable token count. Item and summary counts are null until the memory tokenizer has counted their text; null is distinct from a known zero. `MemoryTokenCountRepository` stores derived counts only while the read text still matches and the count remains unknown, without advancing the memory revision. A user-authored summary has no source messages or coverage window; its window coordinates are both zero. Model and imported summaries store a half-open range of message positions and the exact ids covered, with the window length equal to the id count. Model coverage advances the summary cursor, where the next cycle starts reading. The summary records its owning branch; in a companion pool the cursor is per conversation and branch (`MemorySummaryRepository::summary_cursor`).
+`MemorySummary` carries its origin, text and nullable token count. Item and summary counts are null until the memory tokenizer has counted their text; null is distinct from a known zero. `MemoryTokenCountRepository` stores derived counts only while the read text still matches and the count remains unknown, without advancing the memory revision. A user-authored summary has no source messages or coverage window; its window coordinates are both zero. Model and imported summaries store a half-open range of message positions and the exact ids covered, with the window length equal to the id count. Model coverage advances the summary cursor, where the next cycle starts reading. The summary records its owning branch; the cursor is per conversation and branch (`MemorySummaryRepository::summary_cursor`).
 
 ## Writing memory
 
@@ -123,7 +123,7 @@ For models that do not return tool calls, the run freezes a JSON or XML fallback
 
 When messages are deleted, memory built from them must go too. `DynamicMemorySuffixRewindRepository::rewind_dynamic_memory_suffix` takes the earliest invalid run and, in one transaction:
 
-- reverts the stored tool outcomes of that run and every later run of the same conversation, latest first, with `undo_memory_tool_outcomes`: a created memory is removed (releasing what it superseded), a hard delete is restored from the run's starting snapshot, a soft delete is made hot again, and pins flip back. Decay, retrieval access, user edits and, in a companion pool, other conversations' changes stay;
+- reverts the stored tool outcomes of that run and every later run of the same conversation, latest first, with `undo_memory_tool_outcomes`: a created memory is removed (releasing what it superseded), a hard delete is restored from the run's starting snapshot, a soft delete is made hot again, and pins flip back. Decay, retrieval access and user edits stay;
 - restores the summary of the latest earlier successful run's checkpoint, or clears the summary;
 - retires the named companion effects.
 
@@ -133,7 +133,7 @@ It is idempotent by operation id. Working out which run is the first invalid one
 
 The space, item, summary and retrieval-access types are also the versioned backup document. Backup validation reuses their invariants and keeps the exact access metadata that later retrieval depends on; scores are never recalculated. Separate versioned documents carry the embedding projection cache and the full run graph (approvals, runs, attempts, rounds, results and summary checkpoints). Export runs no workflow.
 
-A summary carries its owning branch. `MemorySummaryRepository::summary_cursor` requires the conversation and branch: the pool's latest summary advances only its owner, and other branches use their own succeeded runs and synced cursors. A seeded child summary is rebound to the child branch.
+A summary carries its owning branch. `MemorySummaryRepository::summary_cursor` requires the conversation and branch: a summary advances only its owner, and other branches use their own succeeded runs and synced cursors. A seeded child summary is rebound to the child branch.
 
 A dynamic attempt can record the job claim attempt that owns it. The database checks this monotonic generation inside each memory write transaction; a newly claimed worker recovers into a new dynamic attempt while retaining the frozen run and settled evidence. Imported or repository-only records may omit the claim generation.
 

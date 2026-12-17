@@ -196,7 +196,7 @@ impl<
                 )),
                 created_at: receipt.applied_at,
                 proposal_checkpoint: None,
-                soul_conversation_id: growth_run.soul_conversation_id,
+                soul_conversation_id: Some(growth_run.conversation_id),
             })
             .map_err(CompanionConsolidationJobAdmissionError::Run)?;
         Ok(Some(CompanionConsolidationJobAdmission {

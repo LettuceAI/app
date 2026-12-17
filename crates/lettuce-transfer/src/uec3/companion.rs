@@ -156,12 +156,19 @@ pub struct Companion {
     /// character setting (`behavior.timeAwareness`); exports never set it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub time_awareness: Option<bool>,
+    /// Older app versions require both switches; exports write `true`, imports ignore them.
+    #[serde(default = "shared")]
     pub share_memory_across_chats: bool,
+    #[serde(default = "shared")]
     pub share_soul_growth_across_chats: bool,
     /// Present only in files written before scheduled notes became a
     /// character-level list (`Character::scheduled_notes`); exports never set it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub scheduled_notes: Option<Vec<ScheduledNote>>,
+}
+
+const fn shared() -> bool {
+    true
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

@@ -94,28 +94,41 @@ fn finalize_group_reply(
     let conversation = ConversationReader::get(database, started.conversation.id)
         .expect("current conversation")
         .conversation;
-    database
-        .finalize_generation(
-            turn.id,
-            started.attempt.id,
-            conversation.revision,
-            turn.revision,
-            &OperationToken {
-                key: key(&format!("{key_prefix}-finalize")),
-                request_digest: ContentHash::parse("ed".repeat(32)).expect("digest"),
-            },
-            FinalizationDraft {
-                parts: vec![MessagePart::Text { text: text.into() }],
-                ordinal: 0,
-                model,
-                replay: None,
-                outcome: GenerationCheckpointEvent::Completed,
-                scene_follow_up: None,
-            },
-            UsageEventId::new(),
-            TimestampMillis::new(now + 10),
-        )
-        .expect("finalize turn")
+    let engine = group_companion_engine();
+    let finished_at = TimestampMillis::new(now + 10);
+    let prepared = crate::companion::group_companion_turn::prepare_group_message(
+        database,
+        Some(&engine),
+        &conversation,
+        text,
+        finished_at,
+        &CancellationToken::new(),
+    )
+    .expect("classify reply")
+    .expect("companion group");
+    lettuce_companions::GroupCompanionTurnWriter::finalize_group_companion_generation(
+        database,
+        turn.id,
+        started.attempt.id,
+        conversation.revision,
+        turn.revision,
+        &OperationToken {
+            key: key(&format!("{key_prefix}-finalize")),
+            request_digest: ContentHash::parse("ed".repeat(32)).expect("digest"),
+        },
+        FinalizationDraft {
+            parts: vec![MessagePart::Text { text: text.into() }],
+            ordinal: 0,
+            model,
+            replay: None,
+            outcome: GenerationCheckpointEvent::Completed,
+            scene_follow_up: None,
+        },
+        UsageEventId::new(),
+        &prepared,
+        finished_at,
+    )
+    .expect("finalize turn")
 }
 
 #[tokio::test]
@@ -150,7 +163,6 @@ async fn group_companion_prompt_renders_the_speakers_state_and_member_stances() 
                 "group-companion-prompt-reply",
             ),
             TimestampMillis::new(NOW.get() + 4),
-            &CancellationToken::new(),
         )
         .expect("continue as Bea");
     let model = group_companion_participant_model(&current, second_speaker);
@@ -167,34 +179,6 @@ async fn group_companion_prompt_renders_the_speakers_state_and_member_stances() 
         .expect("conversation after reply")
         .conversation;
     let first_speaker = group_companion_participant(&current, first);
-    let witnessing = coordinator
-        .begin_continue(
-            &group_companion_continue_command(
-                &current,
-                first_speaker,
-                "group-companion-prompt-witness",
-            ),
-            TimestampMillis::new(NOW.get() + 6),
-            &CancellationToken::new(),
-        )
-        .expect("witness Bea's reply");
-    cancel_started_group_turn(
-        database,
-        &witnessing.value,
-        "group-companion-prompt-witness",
-        NOW.get() + 7,
-    );
-    let witness_checkpoint = database
-        .checkpoints_for_message(conversation.id, assistant_message_id)
-        .expect("assistant checkpoints")
-        .into_iter()
-        .find(|checkpoint| checkpoint.character_id == first)
-        .expect("Ada witness checkpoint");
-    assert_eq!(witness_checkpoint.member_relationships.len(), 1);
-    assert_eq!(
-        witness_checkpoint.member_relationships[0].target_character_id,
-        second
-    );
     let member_prompt = prompt_with_text(
         database,
         "Member group prompt",
@@ -228,7 +212,7 @@ async fn group_companion_prompt_renders_the_speakers_state_and_member_stances() 
 }
 
 #[tokio::test]
-async fn group_companion_prompt_without_checkpoints_renders_the_initial_state() {
+async fn group_companion_prompt_without_log_rows_renders_the_initial_state() {
     let (backend, conversation, first, _) =
         companion_prompt_group("group-companion-prompt-initial", true);
     let database = backend.database();
@@ -359,7 +343,7 @@ fn group_companion_prompt_ignores_the_app_default_prompt() {
 }
 
 #[tokio::test]
-async fn group_companion_prompt_renders_perspective_and_private_memory_layers() {
+async fn group_companion_prompt_renders_the_perspective_memory_layer() {
     let (backend, conversation, first, _) =
         companion_prompt_group("group-companion-memory-layers", true);
     let database = backend.database();
@@ -398,19 +382,12 @@ async fn group_companion_prompt_renders_perspective_and_private_memory_layers() 
             text: "Ada thought Bea was hiding something.".into(),
             observed: None,
         }],
-        private_memories: vec![lettuce_conversations::MemoryPromptLine {
-            memory_id: None,
-            match_score_basis_points: None,
-            text: "Ada told the user a secret.".into(),
-            observed: None,
-        }],
     });
     let (_, text) = assembled_prompt_with_text(database, request).await;
     assert!(text.contains("The group met at the harbor."));
     assert!(text.contains("## What You Make of This Group"));
     assert!(text.contains("Ada thought Bea was hiding something."));
-    assert!(text.contains("## Between You and "));
-    assert!(text.contains("Ada told the user a secret."));
+    assert!(!text.contains("## Between You and "));
 }
 
 struct PreviewInference;
@@ -446,7 +423,6 @@ impl crate::ReplyMediaStore for PreviewReplyMedia {
 
 fn companion_memory_group(
     operation_key: &str,
-    personal: bool,
 ) -> (
     AppBackend,
     lettuce_conversations::Conversation,
@@ -477,10 +453,7 @@ fn companion_memory_group(
     let first = seed_named_character_with(database, "Ada", |defaults| {
         defaults.model_profile_id = Some(model_id);
         defaults.interaction_mode = InteractionMode::Companion;
-        defaults.companion_soul = Some(lettuce_companions::CompanionSoulConfig {
-            share_memory_across_chats: true,
-            ..Default::default()
-        });
+        defaults.companion_soul = Some(lettuce_companions::CompanionSoulConfig::default());
     });
     let second = seed_named_character_with(database, "Bea", |defaults| {
         defaults.model_profile_id = Some(model_id);
@@ -493,7 +466,6 @@ fn companion_memory_group(
         None,
         |group| {
             group.companion_mode = true;
-            group.companion_personal_memories = personal;
             group.memory_policy = MemoryPolicy::Dynamic;
         },
     );
@@ -585,65 +557,33 @@ fn seed_axis_zero_memory(
     .expect("seed projection");
 }
 
-fn seed_companion_pool(
-    database: &Database,
-    character_id: CharacterId,
-    operation_key: &str,
-    text: &str,
-) -> MemorySpaceId {
-    // Launching a 1:1 chat creates the character's pool; the chat itself is not bound to it.
-    ConversationLaunchPlanner::new(database)
-        .launch_direct(&request(character_id, operation_key), NOW)
-        .expect("launch companion direct chat");
-    let pool = database
-        .companion_pool_space(character_id)
-        .expect("companion pool")
-        .expect("companion pool space");
-    seed_axis_zero_memory(database, pool, text, None);
-    pool
-}
-
-fn hide_ada_from_user_message_checkpoints(
+fn send_heard_only_by(
     database: &Database,
     conversation: &lettuce_conversations::Conversation,
-    user_message_id: MessageId,
-    bea: CharacterId,
-) {
-    let bea_checkpoint = database
-        .checkpoints_for_message(conversation.id, user_message_id)
-        .expect("user message checkpoints")
-        .into_iter()
-        .find(|checkpoint| checkpoint.character_id == bea)
-        .expect("Bea checkpoint");
-    let prepared = lettuce_companions::PreparedGroupCompanionTurn {
-        conversation_id: conversation.id,
-        persona_id: None,
-        members: Vec::new(),
-        applied: vec![(
-            user_message_id,
-            lettuce_companions::GroupCompanionStep {
-                checkpoints: vec![bea_checkpoint],
-                persona_relationships: Vec::new(),
-            },
-        )],
-        states: std::collections::BTreeMap::new(),
-        persona_relationships: std::collections::BTreeMap::new(),
-        persona_revisions: std::collections::BTreeMap::new(),
-        user_event: None,
-    };
-    let current = ConversationReader::get(database, conversation.id)
-        .expect("conversation before checkpoint replacement")
-        .conversation;
-    let speaker = group_companion_participant(&current, bea);
-    let command =
-        group_companion_continue_command(&current, speaker, "group-companion-memory-hide-ada");
-    lettuce_companions::GroupCompanionTurnWriter::begin_group_companion_continue(
+    member: CharacterId,
+) -> MessageId {
+    let now = TimestampMillis::new(NOW.get() + 4);
+    let sent = lettuce_companions::GroupCompanionTurnWriter::begin_group_companion_send(
         database,
-        &command,
-        prepared,
-        TimestampMillis::new(NOW.get() + 4),
+        &direct_send_command(conversation, "group-companion-heard-by-one", "Only you."),
+        &lettuce_companions::PreparedGroupMessage {
+            conversation_id: conversation.id,
+            persona_id: None,
+            members: vec![member],
+            named: Vec::new(),
+            signals: lettuce_companions::unavailable_signal_bundle(),
+            at: now,
+        },
+        now,
     )
-    .expect("replace user message checkpoints");
+    .expect("send");
+    cancel_started_group_turn(
+        database,
+        &sent.value,
+        "group-companion-heard-by-one",
+        NOW.get() + 5,
+    );
+    group_companion_user_message_id(&sent.value)
 }
 
 fn mark_member_left_audience(
@@ -725,9 +665,9 @@ async fn preview_memory_values(
 }
 
 #[tokio::test]
-async fn group_companion_perspective_and_pool_memories_stay_with_their_member() {
+async fn group_companion_speaker_gets_only_its_own_perspective() {
     let (backend, conversation, ada, bea, _) =
-        companion_memory_group("group-companion-memory-owner", true);
+        companion_memory_group("group-companion-memory-owner");
     let database = backend.database();
     let ada_space = database
         .ensure_perspective_space(conversation.id, conversation.active_branch_id, ada)
@@ -742,57 +682,219 @@ async fn group_companion_perspective_and_pool_memories_stay_with_their_member() 
         .ensure_perspective_space(conversation.id, conversation.active_branch_id, bea)
         .expect("Bea perspective space");
     seed_axis_zero_memory(database, bea_space, "Bea thought Ada was bluffing.", None);
-    seed_companion_pool(
-        database,
-        ada,
-        "group-companion-memory-pool",
-        "Ada told the user a secret.",
-    );
 
     let (_, ada_perspective, ada_private) =
         preview_memory_values(&backend, conversation.id, ada).await;
     assert!(ada_perspective.contains("Ada thought Bea was hiding something."));
-    assert!(ada_private.contains("Ada told the user a secret."));
     assert!(!ada_perspective.contains("Bea thought Ada was bluffing."));
+    assert_eq!(ada_private, "");
 
     let (_, bea_perspective, bea_private) =
         preview_memory_values(&backend, conversation.id, bea).await;
     assert!(bea_perspective.contains("Bea thought Ada was bluffing."));
     assert!(!bea_perspective.contains("Ada thought Bea was hiding something."));
-    assert!(!bea_private.contains("Ada told the user a secret."));
+    assert_eq!(bea_private, "");
 }
 
 #[tokio::test]
-async fn group_companion_personal_memories_toggle_hides_the_pool() {
-    let (backend, conversation, ada, _, _) =
-        companion_memory_group("group-companion-memory-personal-off", false);
-    let database = backend.database();
-    let ada_space = database
-        .ensure_perspective_space(conversation.id, conversation.active_branch_id, ada)
-        .expect("Ada perspective space");
-    seed_axis_zero_memory(
-        database,
-        ada_space,
-        "Ada thought Bea was hiding something.",
-        None,
-    );
-    seed_companion_pool(
-        database,
-        ada,
-        "group-companion-memory-personal-off-pool",
-        "Ada told the user a secret.",
-    );
+async fn a_perspective_memory_is_kept_by_its_member_in_the_group_chat() {
+    use lettuce_conversations::ConversationOverviewReader;
+    use lettuce_jobs::{
+        JobKind, JobSpec, JobStore, JobSubject, OutcomeRef, ResourceAvailability, ResourceClass,
+        SubjectKind, WorkerId,
+    };
+    use lettuce_memory::{
+        DynamicMemoryAttemptStatus, DynamicMemoryRoundFinishReason, DynamicMemoryRoundKind,
+        DynamicMemoryRunRepository, DynamicMemorySourceMessage, MemoryToolOutcome,
+        NewDynamicMemoryInferenceRound, NewDynamicMemoryRunAttempt, NewDynamicMemoryToolCall,
+    };
+    use lettuce_types::{DynamicMemoryAttemptId, DynamicMemoryRunId, ToolExecutionId};
 
-    let (_, perspective, private) = preview_memory_values(&backend, conversation.id, ada).await;
-    assert!(perspective.contains("Ada thought Bea was hiding something."));
-    assert!(!private.contains("Ada told the user a secret."));
+    let (backend, conversation, ada, bea, user_message_id) =
+        companion_memory_group("perspective-memory-of-a-member");
+    let database = backend.database();
+    let branch_id = conversation.active_branch_id;
+    let item = ConversationOverviewReader::timeline_anchor(
+        database,
+        conversation.id,
+        branch_id,
+        user_message_id,
+    )
+    .expect("anchor")
+    .item;
+    let shared = MemoryRepository::get_for_branch(database, conversation.id, branch_id)
+        .expect("shared memory")
+        .expect("shared space");
+    let job = JobStore::create_or_get(
+        database,
+        JobSpec::new(
+            JobKind::MemoryExtraction,
+            JobSubject::new(SubjectKind::Conversation, "group-no-write-back").expect("subject"),
+            OutcomeRef::Conversation(conversation.id),
+        )
+        .with_resources(vec![
+            ResourceClass::Network,
+            ResourceClass::ModelLoad,
+            ResourceClass::DiskRead,
+            ResourceClass::DiskWrite,
+            ResourceClass::Cpu,
+        ])
+        .with_policies(
+            lettuce_jobs::RecoveryPolicy::Restart,
+            lettuce_jobs::CancellationPolicy::Cooperative,
+        ),
+    )
+    .expect("job")
+    .job;
+    let at = TimestampMillis::now().expect("clock");
+    let claim = JobStore::claim(
+        database,
+        job.id,
+        WorkerId::new(),
+        at,
+        std::time::Duration::from_secs(600),
+        &ResourceAvailability::all(),
+    )
+    .expect("claim")
+    .expect("claimed job");
+    let (run_id, attempt_id) = (DynamicMemoryRunId::new(), DynamicMemoryAttemptId::new());
+    let admitted = database
+        .admit_dynamic_memory_run_attempt(NewDynamicMemoryRunAttempt {
+            run_id,
+            attempt_id,
+            conversation_id: conversation.id,
+            branch_id,
+            space_id: shared.id,
+            cycle_start_change: None,
+            starting_memory: shared,
+            source_messages: vec![DynamicMemorySourceMessage {
+                message_id: item.message.id,
+                role: item.message.role,
+                render_source: item.message.active_render_source,
+                effective_time: item.message.effective_time,
+            }],
+            profile: crate::companion::companion_memory_run::tests::profile(),
+            time_awareness_enabled: false,
+            supersession_enabled: false,
+            group_companion_members: vec![("m1".into(), ada), ("m2".into(), bea)],
+            structured_fallback_format: lettuce_memory::DynamicMemoryStructuredFallbackFormat::Xml,
+            summary_window: lettuce_memory::DynamicMemorySummaryWindow {
+                message_interval: 1,
+                start: 0,
+                end: 1,
+            },
+            tool_request: lettuce_memory::dynamic_memory_tool_request_for_run(
+                lettuce_memory::DynamicMemoryToolOptions {
+                    group: true,
+                    supersession_enabled: false,
+                    require_source_message_id: false,
+                    group_companion: Some(vec!["m1".into(), "m2".into()]),
+                },
+                &|key| key.to_owned(),
+            ),
+            job_id: job.id,
+            job_attempt: None,
+            now: at,
+        })
+        .expect("run");
+    database
+        .transition_dynamic_memory_attempt(
+            attempt_id,
+            admitted.attempt.revision,
+            DynamicMemoryAttemptStatus::Processing,
+            None,
+            at,
+        )
+        .expect("processing");
+    database
+        .admit_dynamic_memory_inference_round(
+            run_id,
+            attempt_id,
+            0,
+            0,
+            NewDynamicMemoryInferenceRound {
+                ordinal: 0,
+                request_context: lettuce_conversations::ProviderNeutralContext {
+                    messages: vec![],
+                    attributions: Default::default(),
+                    budget: Default::default(),
+                },
+                parts: vec![],
+                provider_replay: None,
+                usage: None,
+                finish_reason: DynamicMemoryRoundFinishReason::Stop,
+                kind: DynamicMemoryRoundKind::Manager,
+                provider_request_id: None,
+                calls: vec![NewDynamicMemoryToolCall {
+                    id: ToolExecutionId::new(),
+                    definition_version: 1,
+                    call: lettuce_conversations::ProposedToolCall {
+                        provider_call_id: Some("perspective-0".into()),
+                        name: "create_perspective_memory".into(),
+                        arguments: serde_json::json!({
+                            "member": "m1",
+                            "text": "Ada thinks Bea was covering for Cole.",
+                            "category": "relationship",
+                            "source_message_id": user_message_id.to_string()
+                        }),
+                        raw_arguments: None,
+                        provider_replay: None,
+                    },
+                }],
+                admitted_at: TimestampMillis::new(at.get() + 1),
+            },
+        )
+        .expect("round");
+    let settlement = crate::CompanionMemoryRoundExecutor::new(&ScenarioEmbeddingEngine, database)
+        .execute_round(
+            run_id,
+            attempt_id,
+            0,
+            &lettuce_memory::MemoryPolicy {
+                max_entries: 10,
+                hot_token_budget: 1_000,
+                cold_threshold: lettuce_memory::Score::from_basis_points(2_000).expect("score"),
+                delete_confidence_default: lettuce_memory::Score::from_basis_points(5_000)
+                    .expect("score"),
+                max_hard_delete_ratio_per_cycle: lettuce_memory::Score::FULL,
+                decay_rate: lettuce_memory::Score::from_basis_points(800).expect("score"),
+                model_pinning_enabled: true,
+            },
+            &[],
+            None,
+            &claim,
+            &lettuce_jobs::handle::JobHandle::new(job.id),
+            TimestampMillis::new(at.get() + 2),
+        )
+        .expect("settle")
+        .settlement;
+    assert!(matches!(
+        settlement.results[0].outcome,
+        MemoryToolOutcome::PerspectiveCreated { character_id, pool_id: None, .. }
+            if character_id == ada
+    ));
+    let perspective = database
+        .perspective_space(conversation.id, branch_id, ada)
+        .expect("perspective space")
+        .expect("Ada perspective");
+    let texts = |space| {
+        MemoryRepository::get(database, space)
+            .expect("memory")
+            .expect("space")
+            .items
+            .into_iter()
+            .map(|item| item.text)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(texts(perspective), ["Ada thinks Bea was covering for Cole."]);
 }
 
 #[tokio::test]
 async fn group_companion_shared_memory_visibility_follows_checkpoints() {
-    let (backend, conversation, ada, bea, user_message_id) =
-        companion_memory_group("group-companion-memory-visibility", false);
+    let (backend, conversation, ada, bea, _) =
+        companion_memory_group("group-companion-memory-visibility");
     let database = backend.database();
+    let user_message_id = send_heard_only_by(database, &conversation, bea);
     let shared =
         MemoryRepository::get_for_branch(database, conversation.id, conversation.active_branch_id)
             .expect("shared memory")
@@ -803,7 +905,6 @@ async fn group_companion_shared_memory_visibility_follows_checkpoints() {
         "The group met at the harbor.",
         Some(user_message_id),
     );
-    hide_ada_from_user_message_checkpoints(database, &conversation, user_message_id, bea);
 
     let (ada_keys, _, _) = preview_memory_values(&backend, conversation.id, ada).await;
     assert!(!ada_keys.contains("The group met at the harbor."));
@@ -814,7 +915,7 @@ async fn group_companion_shared_memory_visibility_follows_checkpoints() {
 #[tokio::test]
 async fn group_companion_shared_memory_visibility_follows_the_audience() {
     let (backend, conversation, ada, bea, user_message_id) =
-        companion_memory_group("group-companion-memory-audience", false);
+        companion_memory_group("group-companion-memory-audience");
     let database = backend.database();
     let shared =
         MemoryRepository::get_for_branch(database, conversation.id, conversation.active_branch_id)
@@ -881,18 +982,18 @@ async fn group_companion_turn_start_skips_away_members_until_they_speak() {
         "group-companion-turn-audience-two",
         NOW.get() + 4,
     );
-    let checkpoints = database
-        .checkpoints_for_message(conversation.id, second_user_message_id)
-        .expect("second user message checkpoints");
+    let rows = database
+        .group_log_rows(conversation.id, &[second_user_message_id])
+        .expect("second user message rows");
     assert!(
-        !checkpoints
+        !rows
             .iter()
-            .any(|checkpoint| checkpoint.character_id == ada)
+            .any(|row| row.character_id == ada)
     );
     assert!(
-        checkpoints
+        rows
             .iter()
-            .any(|checkpoint| checkpoint.character_id == bea)
+            .any(|row| row.character_id == bea)
     );
 
     let current = ConversationReader::get(database, conversation.id)
@@ -907,7 +1008,6 @@ async fn group_companion_turn_start_skips_away_members_until_they_speak() {
                 "group-companion-turn-audience-ada-speaks",
             ),
             TimestampMillis::new(NOW.get() + 5),
-            &CancellationToken::new(),
         )
         .expect("continue as Ada");
     let model = group_companion_participant_model(&current, ada_speaker);
@@ -920,48 +1020,25 @@ async fn group_companion_turn_start_skips_away_members_until_they_speak() {
         NOW.get() + 6,
     );
     let assistant_message_id = finalized.value.assistant_message.id;
-    let current = ConversationReader::get(database, conversation.id)
-        .expect("conversation after Ada speaks")
-        .conversation;
-    let bea_speaker = group_companion_participant(&current, bea);
-    let witnessing = coordinator
-        .begin_continue(
-            &group_companion_continue_command(
-                &current,
-                bea_speaker,
-                "group-companion-turn-audience-witness",
-            ),
-            TimestampMillis::new(NOW.get() + 7),
-            &CancellationToken::new(),
-        )
-        .expect("witness Ada's reply");
-    cancel_started_group_turn(
-        database,
-        &witnessing.value,
-        "group-companion-turn-audience-witness",
-        NOW.get() + 8,
-    );
-    let checkpoints = database
-        .checkpoints_for_message(conversation.id, assistant_message_id)
-        .expect("assistant message checkpoints");
+    let rows = database
+        .group_log_rows(conversation.id, &[assistant_message_id])
+        .expect("assistant message rows");
     assert!(
-        checkpoints
+        rows
             .iter()
-            .any(|checkpoint| checkpoint.character_id == ada)
+            .any(|row| row.character_id == ada)
     );
     assert!(
-        checkpoints
+        rows
             .iter()
-            .any(|checkpoint| checkpoint.character_id == bea)
+            .any(|row| row.character_id == bea)
     );
 }
 
 fn growth_group_fixture(
     operation_key: &str,
     ada_soul: bool,
-    ada_share: bool,
     bea_soul: bool,
-    bea_share: bool,
 ) -> (
     Database,
     lettuce_conversations::Conversation,
@@ -980,20 +1057,14 @@ fn growth_group_fixture(
         defaults.model_profile_id = Some(model_id);
         defaults.interaction_mode = InteractionMode::Companion;
         if ada_soul {
-            defaults.companion_soul = Some(lettuce_companions::CompanionSoulConfig {
-                share_soul_growth_across_chats: ada_share,
-                ..Default::default()
-            });
+            defaults.companion_soul = Some(lettuce_companions::CompanionSoulConfig::default());
         }
     });
     let second = seed_named_character_with(&database, "Bea", |defaults| {
         defaults.model_profile_id = Some(model_id);
         defaults.interaction_mode = InteractionMode::Companion;
         if bea_soul {
-            defaults.companion_soul = Some(lettuce_companions::CompanionSoulConfig {
-                share_soul_growth_across_chats: bea_share,
-                ..Default::default()
-            });
+            defaults.companion_soul = Some(lettuce_companions::CompanionSoulConfig::default());
         }
     });
     let group_id = seed_group(
@@ -1167,48 +1238,49 @@ fn group_memory_result(
 
 #[test]
 fn group_cycle_growth_admits_the_member_with_perspective_memories() {
-    for share in [true, false] {
-        let key = format!("group-growth-one-{share}");
-        let (database, conversation, ada, bea, user_message_id) =
-            growth_group_fixture(&key, true, share, true, true);
-        let ada_space = database
-            .ensure_perspective_space(conversation.id, conversation.active_branch_id, ada)
-            .expect("Ada perspective space");
-        database
-            .ensure_perspective_space(conversation.id, conversation.active_branch_id, bea)
-            .expect("Bea perspective space");
-        let result = group_memory_result(&database, &conversation, user_message_id, |database| {
-            seed_axis_zero_memory(
-                database,
-                ada_space,
-                "Ada noticed the tide turning.",
-                Some(user_message_id),
-            );
-        });
-        let admissions = crate::CompanionGrowthJobAdmissionCoordinator::new(&database, &database)
-            .admit_group_after_memory(&result)
-            .expect("group growth admission");
-        assert_eq!(admissions.len(), 1);
-        let admission = &admissions[0];
-        assert_eq!(admission.run.character_id, ada);
-        assert_eq!(admission.job.kind, JobKind::CompanionGrowth);
-        assert_eq!(
-            admission.run.soul_owner(),
-            lettuce_companions::SoulOwner::for_conversation(ada, conversation.id, share)
+    let (database, conversation, ada, bea, user_message_id) =
+        growth_group_fixture("group-growth-one", true, true);
+    let ada_space = database
+        .ensure_perspective_space(conversation.id, conversation.active_branch_id, ada)
+        .expect("Ada perspective space");
+    database
+        .ensure_perspective_space(conversation.id, conversation.active_branch_id, bea)
+        .expect("Bea perspective space");
+    let result = group_memory_result(&database, &conversation, user_message_id, |database| {
+        seed_axis_zero_memory(
+            database,
+            ada_space,
+            "Ada noticed the tide turning.",
+            Some(user_message_id),
         );
-        assert_eq!(admission.run.conversation_id, conversation.id);
-        assert_eq!(admission.run.fresh_memories.len(), 1);
-        assert_eq!(
-            admission.run.fresh_memories[0].text,
-            "Ada noticed the tide turning."
-        );
-    }
+    });
+    let admissions = crate::CompanionGrowthJobAdmissionCoordinator::new(&database, &database)
+        .admit_group_after_memory(&result)
+        .expect("group growth admission");
+    assert_eq!(admissions.len(), 1);
+    let admission = &admissions[0];
+    assert_eq!(admission.run.character_id, ada);
+    assert_eq!(admission.job.kind, JobKind::CompanionGrowth);
+    assert_eq!(
+        admission.run.soul_owner(),
+        lettuce_companions::SoulOwner {
+            character_id: ada,
+            conversation_id: conversation.id,
+        },
+        "a group chat grows its own Soul of the member"
+    );
+    assert_eq!(admission.run.conversation_id, conversation.id);
+    assert_eq!(admission.run.fresh_memories.len(), 1);
+    assert_eq!(
+        admission.run.fresh_memories[0].text,
+        "Ada noticed the tide turning."
+    );
 }
 
 #[test]
 fn group_cycle_growth_skips_a_member_without_a_companion_soul() {
     let (database, conversation, ada, bea, user_message_id) =
-        growth_group_fixture("group-growth-no-soul", false, true, true, true);
+        growth_group_fixture("group-growth-no-soul", false, true);
     let ada_space = database
         .ensure_perspective_space(conversation.id, conversation.active_branch_id, ada)
         .expect("Ada perspective space");
@@ -1234,7 +1306,7 @@ fn group_cycle_growth_skips_a_member_without_a_companion_soul() {
 #[test]
 fn group_cycle_growth_admits_each_member_once_for_the_same_memory_run() {
     let (database, conversation, ada, bea, user_message_id) =
-        growth_group_fixture("group-growth-two", true, true, true, false);
+        growth_group_fixture("group-growth-two", true, true);
     let ada_space = database
         .ensure_perspective_space(conversation.id, conversation.active_branch_id, ada)
         .expect("Ada perspective space");

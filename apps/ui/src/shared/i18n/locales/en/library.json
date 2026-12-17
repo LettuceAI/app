@@ -72,7 +72,7 @@
     "title": "Delete {{name}}?",
     "confirm": "Delete",
     "character": "Its chats and memories are deleted with it.",
-    "persona": "The persona is removed from chats that use it.",
+    "persona": "Are you sure you want to delete this persona? All of its chats, relationships and everything else that belongs to it are deleted too. This cannot be undone.",
     "lorebook": "Characters and chats that use it lose access to its entries.",
     "image": "The image is removed from this device. Images still in use cannot be deleted.",
     "audio": "The recording is removed from this device. Recordings still in use cannot be deleted."

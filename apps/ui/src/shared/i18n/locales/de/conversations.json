@@ -759,12 +759,6 @@
     "characterAppearanceHint": "Darstellung für alle Chats mit diesem Charakter",
     "companionMode": {
       "title": "Companion-Modus"
-    },
-    "companionPersonalMemories": {
-      "title": "Erinnerungen aus Einzelchats einbeziehen"
-    },
-    "companionMemoryWriteBack": {
-      "title": "In Einzelchats zurückschreiben"
     }
   },
   "appearance": {
@@ -1364,6 +1358,7 @@
       "axisToward": "{{axis}} gegenüber {{target}}",
       "feels": "Fühlt {{emotion}}",
       "reason": {
+        "spoke": "Hat das selbst geschrieben",
         "witnessed": "Hat das miterlebt",
         "addressed": "Wurde angesprochen",
         "social_event": "Soziales Ereignis: {{kind}}"

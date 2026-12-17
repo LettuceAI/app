@@ -746,12 +746,6 @@
     "characterAppearanceHint": "การแสดงผลสำหรับทุกแชทกับตัวละครนี้",
     "companionMode": {
       "title": "โหมดเพื่อนคู่ใจ"
-    },
-    "companionPersonalMemories": {
-      "title": "นำความจำจากแชทส่วนตัวมาด้วย"
-    },
-    "companionMemoryWriteBack": {
-      "title": "เขียนกลับไปที่แชทส่วนตัว"
     }
   },
   "appearance": {
@@ -1030,6 +1024,7 @@
         "pinned_target": "ความทรงจำนี้ถูกปักหมุด"
       },
       "duplicate": {
+        "description": "“{{proposed}}” ซ้ำกับ “{{existing}}”",
         "matches": "ตรงกับ “{{text}}”",
         "missing": "ตรงกับความทรงจำที่ไม่มีอยู่แล้ว",
         "similarity": "(คล้ายกัน {{similarity}}%, เกณฑ์ {{threshold}}%)",
@@ -1323,6 +1318,7 @@
       "axisToward": "{{axis}} ต่อ {{target}}",
       "feels": "รู้สึก{{emotion}}",
       "reason": {
+        "spoke": "เขียนข้อความนี้",
         "witnessed": "เห็นเหตุการณ์นี้",
         "addressed": "ถูกพูดด้วย",
         "social_event": "เหตุการณ์ทางสังคม: {{kind}}"

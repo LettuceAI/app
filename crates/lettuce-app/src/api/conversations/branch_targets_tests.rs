@@ -166,7 +166,7 @@ async fn branch_targets_copy_only_local_companion_memories_into_an_independent_s
                 category: None, observed_at: None, expected_revision: current.revision,
                 client_operation_id: format!("memory-{}-{index}", characters.len()),
                 perspective_character_id: None,
-            }).await.expect("shared pool memory");
+            }).await.expect("companion memory");
             chats.push(chat);
         }
     }

@@ -772,12 +772,6 @@
     "characterAppearanceHint": "Apariencia de todos los chats con este personaje",
     "companionMode": {
       "title": "Modo compañero"
-    },
-    "companionPersonalMemories": {
-      "title": "Traer memorias de chats directos"
-    },
-    "companionMemoryWriteBack": {
-      "title": "Escribir de vuelta en los chats directos"
     }
   },
   "appearance": {
@@ -1086,6 +1080,7 @@
         "pinned_target": "El recuerdo está fijado"
       },
       "duplicate": {
+        "description": "«{{proposed}}» es un duplicado de «{{existing}}».",
         "matches": "Coincide con «{{text}}»",
         "missing": "Coincide con un recuerdo que ya no existe",
         "similarity": "({{similarity}} % de similitud, límite {{threshold}} %)",
@@ -1403,6 +1398,7 @@
       "axisToward": "{{axis}} hacia {{target}}",
       "feels": "Siente {{emotion}}",
       "reason": {
+        "spoke": "Escribió esto",
         "witnessed": "Presenció esto",
         "addressed": "Se dirigieron a esta persona",
         "social_event": "Evento social: {{kind}}"

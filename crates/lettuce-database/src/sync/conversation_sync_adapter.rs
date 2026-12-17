@@ -15,7 +15,7 @@ use lettuce_conversations::{
 };
 use lettuce_transfer::{BackupConversation, BackupMessage};
 use lettuce_types::{
-    AssetId, CharacterId, ConversationBranchId, ConversationId, MessageId, Revision,
+    AssetId, ConversationBranchId, ConversationId, MessageId, Revision,
     TimestampMillis,
 };
 use lettuce_usage::UsageEvent;
@@ -30,7 +30,6 @@ use crate::conversation::conversation_vertical_slice as slice;
 pub(crate) enum SyncMemoryBinding {
     None,
     Conversation,
-    CompanionPool(CharacterId),
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -117,25 +116,14 @@ fn memory_binding(
     connection: &Connection,
     conversation_id: ConversationId,
 ) -> Result<SyncMemoryBinding, ConversationRepositoryError> {
-    let binding: Option<Option<String>> = connection
+    let owns_space: bool = connection
         .query_row(
-            "SELECT pool.character_id FROM conversation_memory_spaces own
-             LEFT JOIN conversation_memory_spaces binding
-                    ON binding.conversation_id = own.conversation_id AND binding.pooled = 1
-             LEFT JOIN companion_memory_pools pool ON pool.space_id = binding.space_id
-             WHERE own.conversation_id = ?1 AND own.pooled = 0",
+            "SELECT EXISTS(SELECT 1 FROM conversation_memory_spaces WHERE conversation_id = ?1 AND pooled = 0)",
             [conversation_id.to_string()],
             |row| row.get(0),
         )
-        .optional()
         .map_err(storage)?;
-    Ok(match binding {
-        None => SyncMemoryBinding::None,
-        Some(None) => SyncMemoryBinding::Conversation,
-        Some(Some(character)) => {
-            SyncMemoryBinding::CompanionPool(character.parse().map_err(storage)?)
-        }
-    })
+    Ok(if owns_space { SyncMemoryBinding::Conversation } else { SyncMemoryBinding::None })
 }
 
 pub(crate) fn sync_load_conversation_root(
@@ -256,18 +244,6 @@ pub(crate) fn sync_replace_conversation_root(
             return Err(ConversationRepositoryError::NotFound);
         }
     }
-    if let SyncMemoryBinding::CompanionPool(character) = &root.memory {
-        let present: bool = transaction
-            .query_row(
-                "SELECT EXISTS(SELECT 1 FROM characters WHERE id = ?1)",
-                [character.to_string()],
-                |row| row.get(0),
-            )
-            .map_err(storage)?;
-        if !present {
-            return Err(ConversationRepositoryError::NotFound);
-        }
-    }
     if let Some(asset_id) = root.background_asset()
         && !exists(
             transaction,
@@ -328,19 +304,6 @@ pub(crate) fn sync_replace_conversation_root(
                 transaction,
                 conversation.id,
                 root.root_branch.id,
-            )?;
-        }
-        SyncMemoryBinding::CompanionPool(character) => {
-            crate::memory::memory_adapter::create_conversation_space_in(
-                transaction,
-                conversation.id,
-                root.root_branch.id,
-            )?;
-            crate::memory::memory_adapter::join_companion_pool_in(
-                transaction,
-                conversation.id,
-                root.root_branch.id,
-                *character,
             )?;
         }
     }

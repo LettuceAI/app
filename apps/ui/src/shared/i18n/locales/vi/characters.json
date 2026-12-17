@@ -207,6 +207,10 @@
     "awarenessBody": "Cuộc trò chuyện mới cung cấp ngày giờ cục bộ cho mô hình, gắn dấu thời gian vào tin nhắn và ghi ngày cho ký ức"
   },
   "soul": {
+    "baseline": {
+      "title": "Đây là điểm khởi đầu",
+      "body": "Mỗi cuộc trò chuyện bắt đầu từ các giá trị này và phát triển Soul của riêng nó. Những gì một cuộc trò chuyện học được sẽ không hiện ở đây."
+    },
     "identity": "Danh tính",
     "feelings": "Cảm xúc",
     "fields": {

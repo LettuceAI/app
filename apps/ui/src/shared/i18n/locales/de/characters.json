@@ -212,6 +212,10 @@
     "awarenessBody": "Neue Chats geben dem Modell das lokale Datum und die Uhrzeit, versehen Nachrichten damit und datieren Erinnerungen"
   },
   "soul": {
+    "baseline": {
+      "title": "Das hier ist die Ausgangsbasis",
+      "body": "Jeder Chat startet mit diesen Werten und entwickelt seine eigene Soul. Was ein Chat dazulernt, erscheint hier nicht."
+    },
     "identity": "Identität",
     "feelings": "Gefühle",
     "fields": {

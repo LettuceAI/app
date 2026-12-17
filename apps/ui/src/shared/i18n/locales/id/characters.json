@@ -207,6 +207,10 @@
     "awarenessBody": "Obrolan baru memberi model tanggal dan waktu lokal, menandai pesan dengannya, dan menanggali memori"
   },
   "soul": {
+    "baseline": {
+      "title": "Ini adalah titik awal",
+      "body": "Setiap obrolan dimulai dari nilai-nilai ini dan mengembangkan jiwanya sendiri. Apa yang dipelajari sebuah obrolan tidak muncul di sini."
+    },
     "identity": "Identitas",
     "feelings": "Perasaan",
     "fields": {

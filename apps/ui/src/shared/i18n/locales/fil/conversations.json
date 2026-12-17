@@ -759,12 +759,6 @@
     "characterAppearanceHint": "Appearance para sa lahat ng chat sa karakter na ito",
     "companionMode": {
       "title": "Companion mode"
-    },
-    "companionPersonalMemories": {
-      "title": "Isama ang mga memory ng direktang chat"
-    },
-    "companionMemoryWriteBack": {
-      "title": "Isulat pabalik sa mga direktang chat"
     }
   },
   "appearance": {
@@ -1058,6 +1052,7 @@
         "pinned_target": "Naka-pin ang alaala"
       },
       "duplicate": {
+        "description": "Duplicate ng “{{existing}}” ang “{{proposed}}”.",
         "matches": "Tugma sa “{{text}}”",
         "missing": "Tugma sa alaalang wala na ngayon",
         "similarity": "({{similarity}}% magkatulad, limitasyon {{threshold}}%)",
@@ -1363,6 +1358,7 @@
       "axisToward": "{{axis}} papunta kay {{target}}",
       "feels": "Nakararamdam ng {{emotion}}",
       "reason": {
+        "spoke": "Sumulat nito",
         "witnessed": "Nasaksihan ito",
         "addressed": "Kinausap",
         "social_event": "Social event: {{kind}}"

@@ -785,12 +785,6 @@
     "characterAppearanceHint": "Vzhled pro všechny chaty s touto postavou",
     "companionMode": {
       "title": "Režim společníka"
-    },
-    "companionPersonalMemories": {
-      "title": "Přinést paměti z přímých chatů"
-    },
-    "companionMemoryWriteBack": {
-      "title": "Zapisovat zpět do přímých chatů"
     }
   },
   "appearance": {
@@ -1114,6 +1108,7 @@
         "pinned_target": "Vzpomínka je připnutá"
       },
       "duplicate": {
+        "description": "„{{proposed}}“ je duplikát vzpomínky „{{existing}}“.",
         "matches": "Shoduje se s „{{text}}“",
         "missing": "Shoduje se se vzpomínkou, která už neexistuje",
         "similarity": "({{similarity}}% podobnost, limit {{threshold}}%)",
@@ -1443,6 +1438,7 @@
       "axisToward": "{{axis}} ({{target}})",
       "feels": "Cítí {{emotion}}",
       "reason": {
+        "spoke": "Napsal(a) to",
         "witnessed": "Svědek události",
         "addressed": "Osloveno",
         "social_event": "Společenská událost: {{kind}}"

@@ -22,7 +22,7 @@ use lettuce_types::{
 use crate::launch::documents;
 use crate::legacy::legacy_direct_conversation_import::{
     ImportContext, LegacyConversationSource, SessionSettingsSource, TimelineMessage, TimelineSpeed,
-    TimelineVariant, committed_stage, conversation_record, import_context, launch_key, legacy_user,
+    TimelineVariant, committed_stage, companion_souls, conversation_record, import_context, launch_key, legacy_user,
     memory_owner, parse, persona_selection, selected_model, session_settings,
 };
 use crate::{
@@ -54,6 +54,7 @@ where
         plan: &LegacyImportPlan,
         sessions: &[LegacyBackupGroupSession],
         memories: &[lettuce_transfer::LegacyBackupMemoryEmbeddingOwner],
+        companions: &[lettuce_transfer::LegacyBackupCompanionSharedMemory],
         completed_at: TimestampMillis,
     ) -> Result<LegacyImportStageReceipt, Error> {
         let plan_fingerprint = crate::legacy::legacy_import::plan_fingerprint(plan);
@@ -86,13 +87,21 @@ where
                 self.map_session(session, memory, &context, completed_at)
             })
             .collect::<Result<Vec<_>, _>>()?;
+        let companion_souls = companion_souls(companions, context.scope, |id| {
+            Ok(CharacterRepository::get(self.sources, id)
+                .map_err(|_| Error::Storage)?
+                .is_some_and(|details| {
+                    crate::launch::policy::is_companion(&details.character.defaults)
+                }))
+        })?;
         self.sources.materialize_group_conversations(
             LegacyDirectConversationMaterializationRequest {
                 run_id: admission.run_id,
                 plan_fingerprint,
                 source_fingerprint,
                 conversations,
-                companion_souls: Vec::new(),
+                companion_souls,
+                companion_pools: Vec::new(),
                 scheduled_notes: Vec::new(),
                 completed_at,
             },
@@ -110,6 +119,7 @@ where
             &import.plan,
             &import.compatibility.group_sessions().sessions,
             &import.compatibility.memory_embeddings().owners,
+            &import.compatibility.memory_embeddings().source.states,
             completed_at,
         )
     }

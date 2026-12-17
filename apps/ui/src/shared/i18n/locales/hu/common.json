@@ -1,4 +1,5 @@
 {
+  "dateTime": { "hour": "Óra", "minute": "Perc", "separator": ":", "format24": "(24 órás formátum)" },
   "onnxModelsUnloaded": "A tétlen modellek memóriája felszabadult: {{models}}. Szükség esetén újra betöltődnek.",
   "app": {
     "name": "LettuceAI"

@@ -33,7 +33,7 @@ const settings: ConversationSettingsView = {
   persona: { id: null, source: "app_default" }, prompt: { id: null, source: "app_default" },
   lorebooks: { ids: [], source: "app_default" }, model: { id: "m1", source: "character" }, background: { asset: null, hidden: false, source: "character" },
   scene: { id: null, source: "app_default" }, memory: { mode: "manual", source: "app_default" },
-  disable_character_lorebooks: null, disable_character_notes: null, companion_mode: null, companion_personal_memories: null, companion_memory_write_back: null, speaker_selection: null, members: null, model_settings: { chat_parameters: {}, llama_cpp: {}, stable_diffusion: {} } as never, time: { enabled: false, mode: "live", anchor_at: null, set_at: null, effective_at: 1_700_000_000_000 }, companion: false,
+  disable_character_lorebooks: null, disable_character_notes: null, companion_mode: null, speaker_selection: null, members: null, model_settings: { chat_parameters: {}, llama_cpp: {}, stable_diffusion: {} } as never, time: { enabled: false, mode: "live", anchor_at: null, set_at: null, effective_at: 1_700_000_000_000 }, companion: false,
 };
 
 interface Setup {
@@ -285,36 +285,25 @@ describe("chat settings panel", () => {
     expect(direct).toBeTruthy();
   });
 
-  it("shows the direct-chat memory rows only while companion mode is on and resets a chat override", async () => {
+  it("shows no direct-chat memory switches in a companion group chat and sends a patch without them", async () => {
     const member = (id: string, name: string): ParticipantSettings => ({ participant_id: `p-${id}`, character_id: id, name, enabled: true, muted: false, model: { id: null, source: "group" } });
-    const groupSettings = (companion: boolean): ConversationSettingsView => ({ ...settings, kind: "group", model: { id: null, source: "group" }, prompt: { id: null, source: "group" }, companion_mode: { value: companion, source: "group" }, companion_personal_memories: { value: true, source: "conversation" }, companion_memory_write_back: { value: false, source: "group" }, members: { members_source: "conversation", muted_source: "conversation", models_source: "conversation", participants: [member("ca", "Ada")] } });
-    const update = vi.fn<NonNullable<MockCallHandlers["conversationSettingsUpdate"]>>(() => ({ status: "ok", data: groupSettings(true) }));
-    const calls = (companion: boolean): MockCallHandlers => ({
+    const groupSettings: ConversationSettingsView = { ...settings, kind: "group", model: { id: null, source: "group" }, prompt: { id: null, source: "group" }, companion_mode: { value: true, source: "group" }, members: { members_source: "conversation", muted_source: "conversation", models_source: "conversation", participants: [member("ca", "Ada")] } };
+    const update = vi.fn<NonNullable<MockCallHandlers["conversationSettingsUpdate"]>>(() => ({ status: "ok", data: groupSettings }));
+    await open({ path: "/chat/c1?panel=settings", calls: {
       ...panelCalls,
       conversationOpen: () => ({ status: "ok", data: view([], { kind: "group", source: { type: "group", group_id: "g1" } }) }),
-      conversationSettingsGet: () => ({ status: "ok", data: groupSettings(companion) }),
+      conversationSettingsGet: () => ({ status: "ok", data: groupSettings }),
       conversationSettingsUpdate: update,
       conversationParticipationStats: () => ({ status: "ok", data: { total_messages: 0, items: [] } }),
-    });
-    await open({ path: "/chat/c1?panel=settings", calls: calls(false) });
-    await screen.findByRole("switch", { name: "Companion mode" });
-    expect(screen.queryByRole("switch", { name: "Bring direct-chat memories" })).toBeNull();
-    expect(screen.queryByRole("switch", { name: "Write back to direct chats" })).toBeNull();
-    cleanup();
-    await open({ path: "/chat/c1?panel=settings", calls: calls(true) });
-    const personal = await screen.findByRole("switch", { name: "Bring direct-chat memories" });
-    const writeBack = screen.getByRole("switch", { name: "Write back to direct chats" });
-    expect(personal.getAttribute("aria-checked")).toBe("true");
-    expect(writeBack.getAttribute("aria-checked")).toBe("false");
-    expect(within(personal.parentElement!.parentElement!.parentElement!).getByText("This chat only")).toBeTruthy();
-    expect(within(writeBack.parentElement!.parentElement!.parentElement!).getByText("From the group")).toBeTruthy();
-    expect(within(writeBack.parentElement!).queryByRole("button", { name: "Reset" })).toBeNull();
-    fireEvent.click(writeBack);
+    } });
+    const mode = await screen.findByRole("switch", { name: "Companion mode" });
+    expect(mode.getAttribute("aria-checked")).toBe("true");
+    fireEvent.click(mode);
     await waitFor(() => expect(update).toHaveBeenCalledTimes(1));
-    expect(update.mock.calls[0]![0].patch).toMatchObject({ companion_memory_write_back: { type: "set", value: true } });
-    fireEvent.click(within(personal.parentElement!).getByRole("button", { name: "Reset" }));
-    await waitFor(() => expect(update).toHaveBeenCalledTimes(2));
-    expect(update.mock.calls[1]![0].patch).toMatchObject({ companion_personal_memories: { type: "reset" } });
+    const patch = update.mock.calls[0]![0].patch;
+    expect(patch).toMatchObject({ companion_mode: { type: "set", value: false } });
+    expect(patch).not.toHaveProperty("companion_personal_memories");
+    expect(patch).not.toHaveProperty("companion_memory_write_back");
   });
 
   it("opens the group's notes from a group chat and saves a note aimed at one member", async () => {

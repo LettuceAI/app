@@ -746,12 +746,6 @@
     "characterAppearanceHint": "Tampilan untuk semua obrolan dengan karakter ini",
     "companionMode": {
       "title": "Mode Companion"
-    },
-    "companionPersonalMemories": {
-      "title": "Bawa memori dari obrolan langsung"
-    },
-    "companionMemoryWriteBack": {
-      "title": "Tulis balik ke obrolan langsung"
     }
   },
   "appearance": {
@@ -1030,6 +1024,7 @@
         "pinned_target": "Memori disematkan"
       },
       "duplicate": {
+        "description": "“{{proposed}}” adalah duplikat dari “{{existing}}”.",
         "matches": "Cocok dengan “{{text}}”",
         "missing": "Cocok dengan memori yang sudah tidak ada",
         "similarity": "({{similarity}}% mirip, batas {{threshold}}%)",
@@ -1323,6 +1318,7 @@
       "axisToward": "{{axis}} terhadap {{target}}",
       "feels": "Merasa {{emotion}}",
       "reason": {
+        "spoke": "Menulis ini",
         "witnessed": "Menyaksikan ini",
         "addressed": "Diajak bicara",
         "social_event": "Peristiwa sosial: {{kind}}"

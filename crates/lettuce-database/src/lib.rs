@@ -20,6 +20,11 @@ mod reset_database;
 pub use reset_database::{ResetDatabaseError, ResetDatabaseSeed};
 mod companion_chat_state_migration;
 mod companion_log_migration;
+mod companion_memory_run_rehang_migration;
+mod companion_pool_retirement;
+mod group_companion_chat_state_migration;
+mod group_companion_checkpoints;
+mod group_companion_log_migration;
 #[cfg(test)]
 mod reset_database_tests;
 #[cfg(test)]
@@ -413,6 +418,67 @@ const MIGRATION_66: Migration = Migration {
     )),
 };
 
+const MIGRATION_67: Migration = Migration {
+    id: 67,
+    step: MigrationStep::Sql(include_str!(
+        "../migrations/0067_group_companion_persona_relationships.sql"
+    )),
+};
+
+const MIGRATION_68: Migration = Migration {
+    id: 68,
+    step: MigrationStep::Rust {
+        tag: group_companion_chat_state_migration::TAG,
+        run: group_companion_chat_state_migration::run,
+    },
+};
+
+const MIGRATION_69: Migration = Migration {
+    id: 69,
+    step: MigrationStep::Rust {
+        tag: companion_memory_run_rehang_migration::TAG,
+        run: companion_memory_run_rehang_migration::run,
+    },
+};
+
+const MIGRATION_70: Migration = Migration {
+    id: 70,
+    step: MigrationStep::Sql(include_str!(
+        "../migrations/0070_drop_shared_companion_relationship.sql"
+    )),
+};
+
+const MIGRATION_71: Migration = Migration {
+    id: 71,
+    step: MigrationStep::Rust {
+        tag: companion_pool_retirement::TAG,
+        run: companion_pool_retirement::run,
+    },
+};
+
+const MIGRATION_72: Migration = Migration {
+    id: 72,
+    step: MigrationStep::Sql(include_str!(
+        "../migrations/0072_companion_message_effect_members.sql"
+    )),
+};
+
+const MIGRATION_73: Migration = Migration {
+    id: 73,
+    step: MigrationStep::Rust {
+        tag: group_companion_log_migration::TAG,
+        run: group_companion_log_migration::run,
+    },
+};
+
+const MIGRATION_74: Migration = Migration {
+    id: 74,
+    step: MigrationStep::Rust {
+        tag: group_companion_checkpoints::TAG,
+        run: group_companion_checkpoints::run,
+    },
+};
+
 const MIGRATIONS: &[Migration] = &[
     MIGRATION_1,
     MIGRATION_2,
@@ -480,6 +546,14 @@ const MIGRATIONS: &[Migration] = &[
     MIGRATION_64,
     MIGRATION_65,
     MIGRATION_66,
+    MIGRATION_67,
+    MIGRATION_68,
+    MIGRATION_69,
+    MIGRATION_70,
+    MIGRATION_71,
+    MIGRATION_72,
+    MIGRATION_73,
+    MIGRATION_74,
 ];
 
 const PROVIDER_CONFIG_FORMAT_VERSION: u32 = 1;
@@ -642,8 +716,21 @@ impl Database {
     /// An in-memory database whose schema stops just before the given migration.
     #[cfg(test)]
     pub(crate) fn open_in_memory_before_migration(id: u32) -> Result<Self, DatabaseError> {
+        let mut migrations: Vec<Migration> =
+            MIGRATIONS.iter().copied().filter(|migration| migration.id < id).collect();
+        // Tests of 0065 to 0071 fill these databases with today's code, which knows only the log table of 0072.
+        if (65..72).contains(&id) {
+            migrations.push(MIGRATION_72);
+        }
+        Self::open_in_memory_with(&migrations)
+    }
+
+    /// Brings a database opened before some migration up to the schema just before the given one.
+    #[cfg(test)]
+    pub(crate) fn apply_migrations_before(&self, id: u32) -> Result<(), DatabaseError> {
         let count = MIGRATIONS.iter().take_while(|migration| migration.id < id).count();
-        Self::open_in_memory_with(&MIGRATIONS[..count])
+        let mut connection = self.connection.lock().map_err(|_| DatabaseError::Lock)?;
+        apply_migrations(&mut connection, &MIGRATIONS[..count])
     }
 
     /// Brings a database opened before some migration up to the current schema.
@@ -3393,6 +3480,172 @@ mod tests {
         );
         assert_eq!(sync_to(&a, &b, 230), 0);
         assert_eq!(sync_to(&b, &a, 240), 0);
+    }
+
+    /// An install that exchanged the shared companion relationship opens after migration 0070: its journal rows, conflicts and notices of that kind are gone and sync runs without the entity.
+    #[test]
+    fn a_journal_of_the_retired_shared_relationship_opens_and_sync_converges_without_it() {
+        use lettuce_sync::LocalChangeJournal;
+        let path = std::env::temp_dir()
+            .join(format!("lettuce-retired-relationship-{}.db", AssetId::new()));
+        let entity = format!("{}:__default__", CharacterId::new());
+        let kept = CharacterId::new().to_string();
+        {
+            let mut connection = rusqlite::Connection::open(&path).expect("open file");
+            super::configure(&connection, true).expect("configure");
+            let before: Vec<_> =
+                super::MIGRATIONS.iter().copied().filter(|migration| migration.id < 70).collect();
+            super::apply_migrations(&mut connection, &before).expect("schema before 0070");
+            let device = lettuce_sync::SyncDeviceId::new().as_uuid().to_string();
+            connection
+                .execute(
+                    "INSERT INTO sync_journal_format (id, schema_fingerprint) VALUES (1, ?1)",
+                    ["bef15595905aeb1a5f89d2e0d2a1aa935346ffa437eb4fcc95dece8551b7211f"],
+                )
+                .expect("the fingerprint of the build that still exchanged the relationship");
+            connection
+                .execute(
+                    "INSERT INTO sync_local_state (id, device_id, origin_sequence, hlc_wall_time, hlc_counter)
+                     VALUES (1, ?1, 2, 100, 0)",
+                    [&device],
+                )
+                .expect("device");
+            let changes = [uuid::Uuid::new_v4().to_string(), uuid::Uuid::new_v4().to_string()];
+            for (sequence, (change, (operation, base))) in changes
+                .iter()
+                .zip([("insert", None), ("update", Some("c".repeat(64)))])
+                .enumerate()
+            {
+                connection
+                    .execute(
+                        "INSERT INTO sync_changes (
+                           change_id, operation_id, format_version, fingerprint, origin_device_id,
+                           origin_sequence, hlc_wall_time, hlc_counter, entity_kind, entity_id,
+                           operation, base_revision, payload_schema, payload_version, payload_bytes,
+                           payload_hash, created_at
+                         ) VALUES (?1, NULL, 1, ?2, ?3, ?4, 100, ?4, 'companion_relationship', ?5,
+                                   ?6, ?7, 'companion.relationship', 1, X'7B7D', ?8, 100)",
+                        params![
+                            change,
+                            ["a", "b"][sequence].repeat(64),
+                            device,
+                            i64::try_from(sequence).expect("sequence") + 1,
+                            entity,
+                            operation,
+                            base,
+                            ["c", "d"][sequence].repeat(64),
+                        ],
+                    )
+                    .expect("journaled relationship change");
+            }
+            connection
+                .execute(
+                    "INSERT INTO sync_conflicts (
+                       conflict_id, entity_kind, entity_id, current_change_id, incoming_change_id,
+                       winning_side, current_payload, incoming_payload, detected_at
+                     ) VALUES (?1, 'companion_relationship', ?2, ?3, ?4, 'current', X'7B7D', X'5B5D', 100)",
+                    params![uuid::Uuid::new_v4().to_string(), entity, changes[0], changes[1]],
+                )
+                .expect("unresolved relationship conflict");
+            for (kind, id) in [("companion_relationship", &entity), ("character", &kept)] {
+                connection
+                    .execute(
+                        "INSERT INTO sync_carried_conflicts (
+                           conflict_id, entity_kind, entity_id, winning_side, current_payload,
+                           incoming_payload, detected_at, carried_at
+                         ) VALUES (?1, ?2, ?3, 'current', X'7B7D', X'5B5D', 90, 95)",
+                        params![uuid::Uuid::new_v4().to_string(), kind, id],
+                    )
+                    .expect("carried conflict");
+                connection
+                    .execute(
+                        "INSERT INTO purge_notices (entity_kind, entity_id, reason, recorded_at)
+                         VALUES ('sync_entity', ?1, 'conflict_carried', 95)",
+                        [format!("{kind}/{id}")],
+                    )
+                    .expect("carried notice");
+            }
+            connection
+                .execute(
+                    "INSERT INTO sync_deleted_entities (entity_kind, entity_id, deleted_at)
+                     VALUES ('companion_relationship', ?1, 99)",
+                    [&entity],
+                )
+                .expect("recorded delete");
+        }
+
+        let a = Database::open(&path).expect("the upgraded file opens");
+        {
+            let connection = a.connection().expect("connection");
+            let count = |sql: &str| -> i64 {
+                connection.query_row(sql, [], |row| row.get(0)).expect("count")
+            };
+            assert_eq!(
+                count(
+                    "SELECT count(*) FROM sqlite_master WHERE tbl_name IN
+                     ('companion_relationship_states', 'group_companion_persona_applications')"
+                ),
+                0
+            );
+            for table in ["sync_changes", "sync_conflicts", "sync_deleted_entities"] {
+                assert_eq!(count(&format!("SELECT count(*) FROM {table}")), 0, "{table}");
+            }
+            let left = |table: &str, column: &str| -> Vec<String> {
+                connection
+                    .prepare(&format!("SELECT {column} FROM {table} ORDER BY 1"))
+                    .expect("statement")
+                    .query_map([], |row| row.get(0))
+                    .expect("rows")
+                    .collect::<Result<_, _>>()
+                    .expect("values")
+            };
+            assert_eq!(left("sync_carried_conflicts", "entity_id"), vec![kept.clone()]);
+            assert_eq!(left("purge_notices", "entity_id"), vec![format!("character/{kept}")]);
+            assert_eq!(
+                count(
+                    "SELECT count(*) FROM sqlite_master
+                     WHERE type = 'trigger' AND name = 'sync_conflicts_no_delete'"
+                ),
+                1
+            );
+        }
+        assert!(
+            lettuce_sync::SyncConflictRepository::unresolved_sync_conflicts(&a)
+                .expect("conflicts")
+                .is_empty()
+        );
+
+        let b = Database::open_in_memory().expect("b");
+        let account = ProviderAccountRepository::upsert(&a, provider(), None).expect("account");
+        assert_eq!(sync_to(&a, &b, 200), 1);
+        sync_to(&b, &a, 210);
+        assert_eq!(
+            ProviderAccountRepository::get(&b, account.id).expect("b account"),
+            Some(account)
+        );
+        assert_eq!(sync_to(&a, &b, 220), 0);
+        assert_eq!(sync_to(&b, &a, 230), 0);
+        for database in [&a, &b] {
+            assert_eq!(
+                database.journal_current_state(TimestampMillis::new(240)).expect("rescan"),
+                0
+            );
+            let retired: i64 = database
+                .connection()
+                .expect("connection")
+                .query_row(
+                    "SELECT count(*) FROM sync_changes WHERE entity_kind = 'companion_relationship'",
+                    [],
+                    |row| row.get(0),
+                )
+                .expect("count");
+            assert_eq!(retired, 0);
+        }
+        drop(a);
+        drop(Database::open(&path).expect("the file opens again"));
+        for suffix in ["", "-wal", "-shm"] {
+            let _ = std::fs::remove_file(format!("{}{suffix}", path.display()));
+        }
     }
 
     #[test]
@@ -6420,9 +6673,7 @@ mod tests {
                 "companion_consolidation_runs",
                 "companion_continuity_episodes",
                 "companion_growth_runs",
-                "companion_memory_pools",
                 "companion_message_effects",
-                "companion_relationship_states",
                 "companion_scheduled_notes",
                 "companion_session_states",
                 "companion_soul_apply_receipts",
@@ -6490,10 +6741,7 @@ mod tests {
                 "generation_initial_dispatches",
                 "generation_initial_replay_refs",
                 "generation_speaker_dispatches",
-                "group_companion_checkpoints",
-                "group_companion_effects",
                 "group_companion_memory_spaces",
-                "group_companion_persona_applications",
                 "group_lorebook_bindings",
                 "group_members",
                 "group_presentation_asset_refs",

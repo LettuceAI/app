@@ -78,8 +78,6 @@ pub enum LegacyBackupCompanionSharedMemoryError {
     Malformed { field: String },
     #[error("legacy backup companion shared-memory document exceeds its record limit: {reason}")]
     LimitExceeded { reason: &'static str },
-    #[error("legacy backup companion shared-memory graph contains an orphaned link")]
-    Orphan { field: String },
 }
 
 #[derive(Deserialize)]
@@ -97,7 +95,7 @@ struct StateRow {
     soul_growth: String,
     relationship_states: String,
     #[serde(default)]
-    episodes: Vec<EpisodeRow>,
+    episodes: Vec<Value>,
     created_at: i64,
     updated_at: i64,
     #[serde(flatten)]
@@ -154,7 +152,7 @@ pub fn plan_legacy_backup_companion_shared_memory(
     let mut skipped = Vec::new();
     let states = match document {
         Some(document) => {
-            let rows: Vec<StateRow> =
+            let rows: Vec<Value> =
                 serde_json::from_slice(&document.bytes).map_err(|_| malformed("$"))?;
             map_states(rows, &source, &mut skipped, &mut notices)?
         }
@@ -176,7 +174,7 @@ pub fn plan_legacy_backup_companion_shared_memory(
 }
 
 fn map_states(
-    rows: Vec<StateRow>,
+    rows: Vec<Value>,
     source: &LegacyBackupScheduledNotePlan,
     skipped: &mut Vec<crate::LegacyImportSkip>,
     notices: &mut Vec<LegacyBackupConversionNotice>,
@@ -214,17 +212,24 @@ fn map_states(
     let mut states = Vec::with_capacity(rows.len());
     for (index, row) in rows.into_iter().enumerate() {
         let path = format!("[{index}]");
+        let Ok(mut row) = serde_json::from_value::<StateRow>(row) else {
+            skip_value(&path, skipped, notices);
+            continue;
+        };
         report_extra(&path, &row.extra, notices);
-        let character_id = row
+        let Some(character_id) = row
             .character_id
             .parse::<CharacterId>()
-            .map_err(|_| malformed(format!("{path}.character_id")))?;
-        if !owners.insert(character_id) {
-            return Err(malformed(format!("{path}.character_id")));
-        }
+            .ok()
+            .filter(|id| owners.insert(*id))
+        else {
+            skip_value(&format!("{path}.character_id"), skipped, notices);
+            continue;
+        };
         // Legacy kept a character's shared memory after the character was
-        // deleted or left companion mode, and also wrote it for a roleplay
-        // character's companion-mode sessions. Only companions own it here.
+        // deleted or left companion mode, and chats started as companion chats
+        // went on reading it. Those take its memory along; a roleplay
+        // character's Soul and relationships stay in the source.
         if !all_character_ids.contains(&character_id) {
             skip_reference(
                 &format!("{path}.character_id"),
@@ -243,36 +248,62 @@ fn map_states(
                 skipped,
                 notices,
             );
-            continue;
+            let source_id = character_id.to_string();
+            if !direct.sessions.iter().any(|session| {
+                session.character_source_id.eq_ignore_ascii_case(&source_id)
+                    && session.mode.eq_ignore_ascii_case("companion")
+            }) {
+                continue;
+            }
         }
-        validate_string_array(&row.memories, &format!("{path}.memories"))?;
-        validate_json_array(&row.memory_embeddings, &format!("{path}.memory_embeddings"))?;
-        validate_json_array(
-            &row.memory_tool_events,
-            &format!("{path}.memory_tool_events"),
-        )?;
-        validate_text(
-            row.memory_summary.as_deref(),
-            &format!("{path}.memory_summary"),
-        )?;
-        validate_text(
-            row.memory_status.as_deref(),
-            &format!("{path}.memory_status"),
-        )?;
-        validate_text(row.memory_error.as_deref(), &format!("{path}.memory_error"))?;
-        let soul_value = validate_json_array(&row.soul_growth, &format!("{path}.soul_growth"))?;
-        validate_soul_shape(&soul_value, &format!("{path}.soul_growth"))?;
-        let relationship_value = validate_json_object(
-            &row.relationship_states,
-            &format!("{path}.relationship_states"),
-        )?;
+        row.memories = string_array(row.memories, &format!("{path}.memories"), skipped, notices)?;
+        if json_array(&row.memory_tool_events)?.is_none() {
+            skip_value(&format!("{path}.memory_tool_events"), skipped, notices);
+            row.memory_tool_events = empty_array();
+        }
+        for (field, value) in [
+            ("memory_summary", &mut row.memory_summary),
+            ("memory_status", &mut row.memory_status),
+            ("memory_error", &mut row.memory_error),
+        ] {
+            if value.take_if(|value| !valid_text(value)).is_some() {
+                skip_value(&format!("{path}.{field}"), skipped, notices);
+            }
+        }
+        let soul_value = match json_array(&row.soul_growth)? {
+            Some(facts) => Value::Array(
+                facts
+                    .into_iter()
+                    .enumerate()
+                    .filter_map(|(index, fact)| {
+                        match validate_soul_fact(&fact, &format!("{path}.soul_growth[{index}]")) {
+                            Ok(()) => Some(fact),
+                            Err(field) => {
+                                skip_value(&field, skipped, notices);
+                                None
+                            }
+                        }
+                    })
+                    .collect(),
+            ),
+            None => {
+                skip_value(&format!("{path}.soul_growth"), skipped, notices);
+                Value::Array(Vec::new())
+            }
+        };
+        let relationship_value = parsed_json(&row.relationship_states)?
+            .filter(Value::is_object)
+            .unwrap_or_else(|| {
+                skip_value(&format!("{path}.relationship_states"), skipped, notices);
+                Value::Object(serde_json::Map::new())
+            });
         let mut relationship_states = map_relationships(
             &relationship_value,
             &persona_ids,
             &format!("{path}.relationship_states"),
             skipped,
             notices,
-        )?;
+        );
         let episodes = map_episodes(
             row.episodes,
             character_id,
@@ -294,19 +325,27 @@ fn map_states(
                 LegacyBackupCompanionMaterialization::ExactInitialSnapshot
             };
         }
-        let created_at = count(row.created_at, &format!("{path}.created_at"))?;
-        let updated_at = count(row.updated_at, &format!("{path}.updated_at"))?;
-        if created_at > updated_at {
-            return Err(malformed(format!("{path}.updated_at")));
-        }
-        let mut repaired = Vec::new();
+        let mut counted = |value: i64, field: &str| {
+            u64::try_from(value).unwrap_or_else(|_| {
+                skip_value(&format!("{path}.{field}"), skipped, notices);
+                0
+            })
+        };
+        let created_at = counted(row.created_at, "created_at");
+        let updated_at = counted(row.updated_at, "updated_at").max(created_at);
+        let memory_summary_token_count =
+            counted(row.memory_summary_token_count, "memory_summary_token_count");
+        let memory_progress_step = row
+            .memory_progress_step
+            .map(|value| counted(value, "memory_progress_step"));
+        let skips_before_soul = skipped.len();
         let soul_facts = crate::legacy::legacy_backup_json_values::legacy_soul_growth(
             &soul_value,
             &character_id.to_string(),
             lettuce_types::TimestampMillis::new(row.updated_at),
-            &mut repaired,
+            skipped,
         );
-        if !repaired.is_empty() {
+        if skipped.len() > skips_before_soul {
             notices.push(notice(
                 LegacyBackupConversionNoticeKind::Lossy,
                 &format!("{path}.soul_growth"),
@@ -339,17 +378,11 @@ fn map_states(
             memories_json: row.memories,
             memory_embeddings_json: row.memory_embeddings,
             memory_summary: row.memory_summary,
-            memory_summary_token_count: count(
-                row.memory_summary_token_count,
-                &format!("{path}.memory_summary_token_count"),
-            )?,
+            memory_summary_token_count,
             memory_tool_events_json: row.memory_tool_events,
             memory_status: row.memory_status,
             memory_error: row.memory_error,
-            memory_progress_step: row
-                .memory_progress_step
-                .map(|value| count(value, &format!("{path}.memory_progress_step")))
-                .transpose()?,
+            memory_progress_step,
             soul_growth_json: row.soul_growth,
             soul_facts,
             relationship_states_json: row.relationship_states,
@@ -371,15 +404,17 @@ fn map_relationships(
     path: &str,
     skipped: &mut Vec<crate::LegacyImportSkip>,
     notices: &mut Vec<LegacyBackupConversionNotice>,
-) -> Result<Vec<LegacyBackupRelationshipState>, LegacyBackupCompanionSharedMemoryError> {
-    let object = value.as_object().ok_or_else(|| malformed(path))?;
-    let mut relationships = Vec::with_capacity(object.len());
-    for (key, value) in object {
+) -> Vec<LegacyBackupRelationshipState> {
+    let mut relationships = Vec::new();
+    for (key, value) in value.as_object().into_iter().flatten() {
         let field = format!("{path}.{key}");
         let persona_id = if key == "__default__" {
             None
         } else {
-            let id = key.parse::<PersonaId>().map_err(|_| malformed(&field))?;
+            let Ok(id) = key.parse::<PersonaId>() else {
+                skip_value(&field, skipped, notices);
+                continue;
+            };
             if !persona_ids.contains(&id) {
                 skip_reference(
                     &field,
@@ -392,7 +427,10 @@ fn map_relationships(
             }
             Some(id)
         };
-        let state = legacy_relationship_state(value).ok_or_else(|| malformed(&field))?;
+        let Some(state) = legacy_relationship_state(value) else {
+            skip_value(&field, skipped, notices);
+            continue;
+        };
         for key in value.as_object().into_iter().flat_map(|object| object.keys()) {
             if !matches!(
                 key.as_str(),
@@ -412,11 +450,11 @@ fn map_relationships(
             materialization: LegacyBackupCompanionMaterialization::RetainedEvidence,
         });
     }
-    Ok(relationships)
+    relationships
 }
 
 fn map_episodes(
-    rows: Vec<EpisodeRow>,
+    rows: Vec<Value>,
     character_id: CharacterId,
     persona_ids: &BTreeSet<PersonaId>,
     sessions: &BTreeMap<&str, &str>,
@@ -428,12 +466,16 @@ fn map_episodes(
     let mut identities = BTreeSet::new();
     let mut session_ids = BTreeSet::new();
     let mut episodes = Vec::with_capacity(rows.len());
-    for (index, mut row) in rows.into_iter().enumerate() {
+    for (index, row) in rows.into_iter().enumerate() {
         let path = format!("{parent_path}.episodes[{index}]");
+        let Ok(mut row) = serde_json::from_value::<EpisodeRow>(row) else {
+            skip_value(&path, skipped, notices);
+            continue;
+        };
         report_extra(&path, &row.extra, notices);
-        validate_identifier(&row.session_id, &format!("{path}.session_id"))?;
         if !session_ids.insert(row.session_id.clone()) {
-            return Err(malformed(format!("{path}.session_id")));
+            skip_value(&format!("{path}.session_id"), skipped, notices);
+            continue;
         }
         if !sessions.contains_key(row.session_id.as_str()) {
             skip_reference(
@@ -446,15 +488,22 @@ fn map_episodes(
             continue;
         }
         if sessions.get(row.session_id.as_str()).copied() != Some(character_source_id.as_str()) {
-            return Err(orphan(format!("{path}.session_id")));
+            skip_reference(
+                &format!("{path}.session_id"),
+                crate::LegacyImportSkipKind::SessionLink,
+                crate::LegacyImportSkipReason::IncompatibleReference,
+                skipped,
+                notices,
+            );
+            continue;
         }
         let persona_id = if row.persona_key == "__default__" || row.persona_key.trim().is_empty() {
             None
         } else {
-            let id = row
-                .persona_key
-                .parse::<PersonaId>()
-                .map_err(|_| malformed(format!("{path}.persona_key")))?;
+            let Ok(id) = row.persona_key.parse::<PersonaId>() else {
+                skip_value(&format!("{path}.persona_key"), skipped, notices);
+                continue;
+            };
             if !persona_ids.contains(&id) {
                 skip_reference(
                     &format!("{path}.persona_key"),
@@ -467,36 +516,35 @@ fn map_episodes(
             }
             Some(id)
         };
-        let episode_index = u32::try_from(row.episode_index)
+        let Some(episode_index) = u32::try_from(row.episode_index)
             .ok()
-            .filter(|value| *value > 0)
-            .ok_or_else(|| malformed(format!("{path}.episode_index")))?;
-        if !identities.insert((persona_id, episode_index)) {
-            return Err(malformed(format!("{path}.episode_index")));
-        }
-        if let Some(previous) = row.previous_session_id.as_deref() {
-            validate_identifier(previous, &format!("{path}.previous_session_id"))?;
-            if !sessions.contains_key(previous) {
-                skip_reference(
-                    &format!("{path}.previous_session_id"),
-                    crate::LegacyImportSkipKind::SessionLink,
-                    crate::LegacyImportSkipReason::MissingSession,
-                    skipped,
-                    notices,
-                );
-                row.previous_session_id = None;
-            } else if sessions.get(previous).copied() != Some(character_source_id.as_str()) {
-                return Err(orphan(format!("{path}.previous_session_id")));
+            .filter(|value| *value > 0 && identities.insert((persona_id, *value)))
+        else {
+            skip_value(&format!("{path}.episode_index"), skipped, notices);
+            continue;
+        };
+        if let Some(reason) = row.previous_session_id.as_deref().and_then(|previous| {
+            match sessions.get(previous) {
+                None => Some(crate::LegacyImportSkipReason::MissingSession),
+                Some(owner) if *owner != character_source_id => {
+                    Some(crate::LegacyImportSkipReason::IncompatibleReference)
+                }
+                Some(_) => None,
             }
+        }) {
+            skip_reference(
+                &format!("{path}.previous_session_id"),
+                crate::LegacyImportSkipKind::SessionLink,
+                reason,
+                skipped,
+                notices,
+            );
+            row.previous_session_id = None;
         }
-        let started_at = timestamp(row.started_at, &format!("{path}.started_at"))?;
-        let ended_at = row
-            .ended_at
-            .map(|value| timestamp(value, &format!("{path}.ended_at")))
-            .transpose()?;
-        let updated_at = timestamp(row.updated_at, &format!("{path}.updated_at"))?;
+        let EpisodeRow { started_at, ended_at, updated_at, .. } = row;
         if ended_at.is_some_and(|value| value < started_at) || updated_at < started_at {
-            return Err(malformed(format!("{path}.timestamps")));
+            skip_value(&format!("{path}.timestamps"), skipped, notices);
+            continue;
         }
         episodes.push(LegacyBackupCompanionEpisode {
             ordinal: u64::try_from(index).map_err(|_| {
@@ -526,7 +574,9 @@ fn map_episodes(
         let Some(previous_id) = episode.previous_conversation_source_id.as_deref() else {
             continue;
         };
-        let Some(previous) = by_session.get(previous_id) else {
+        if by_session.get(previous_id).is_none_or(|previous| {
+            previous.0 != episode.persona_id || previous.1 >= episode.episode_index
+        }) {
             skip_reference(
                 &format!("{parent_path}.episodes[{index}].previous_session_id"),
                 crate::LegacyImportSkipKind::SessionLink,
@@ -535,12 +585,6 @@ fn map_episodes(
                 notices,
             );
             episode.previous_conversation_source_id = None;
-            continue;
-        };
-        if previous.0 != episode.persona_id || previous.1 >= episode.episode_index {
-            return Err(malformed(format!(
-                "{parent_path}.episodes[{index}].previous_session_id"
-            )));
         }
     }
     Ok(episodes)
@@ -561,6 +605,20 @@ fn skip_reference(
     notices.push(notice(LegacyBackupConversionNoticeKind::Lossy, field));
 }
 
+fn skip_value(
+    field: &str,
+    skipped: &mut Vec<crate::LegacyImportSkip>,
+    notices: &mut Vec<LegacyBackupConversionNotice>,
+) {
+    skip_reference(
+        field,
+        crate::LegacyImportSkipKind::LegacyValue,
+        crate::LegacyImportSkipReason::MalformedLegacyValue,
+        skipped,
+        notices,
+    );
+}
+
 /// One stored legacy relationship state, when it is in range.
 pub(crate) fn legacy_relationship_state(value: &Value) -> Option<RelationshipState> {
     let legacy: LegacyRelationshipState = serde_json::from_value(value.clone()).ok()?;
@@ -576,73 +634,62 @@ pub(crate) fn legacy_relationship_state(value: &Value) -> Option<RelationshipSta
     valid_relationship(&state).then_some(state)
 }
 
-fn validate_soul_shape(
-    value: &Value,
-    path: &str,
-) -> Result<(), LegacyBackupCompanionSharedMemoryError> {
-    for (index, item) in value
-        .as_array()
-        .ok_or_else(|| malformed(path))?
-        .iter()
-        .enumerate()
-    {
-        let field = format!("{path}[{index}]");
-        let object = item.as_object().ok_or_else(|| malformed(&field))?;
-        for key in [
-            "id",
-            "category",
-            "value",
-            "kind",
-            "policy",
-            "slot",
-            "supersededBy",
-        ] {
-            if object
-                .get(key)
-                .is_some_and(|value| !value.is_null() && value.as_str().is_none())
-            {
-                return Err(malformed(format!("{field}.{key}")));
-            }
-        }
-        for key in ["confidence", "weight"] {
-            if object
-                .get(key)
-                .is_some_and(|value| !value.as_f64().is_some_and(|number| number.is_finite()))
-            {
-                return Err(malformed(format!("{field}.{key}")));
-            }
-        }
-        for key in ["evidenceCount", "validFrom", "validUntil"] {
-            if object
-                .get(key)
-                .is_some_and(|value| !value.is_null() && value.as_u64().is_none())
-            {
-                return Err(malformed(format!("{field}.{key}")));
-            }
-        }
-        for key in ["createdAt", "supersededAt"] {
-            if object
-                .get(key)
-                .is_some_and(|value| {
-                    !value.is_null() && value.as_i64().is_none() && value.as_u64().is_none()
-                })
-            {
-                return Err(malformed(format!("{field}.{key}")));
-            }
-        }
-        for key in ["sourceMemoryIds", "supersedes"] {
-            if let Some(value) = object.get(key)
-                && serde_json::from_value::<Vec<String>>(value.clone()).is_err()
-            {
-                return Err(malformed(format!("{field}.{key}")));
-            }
-        }
+fn validate_soul_fact(value: &Value, field: &str) -> Result<(), String> {
+    let object = value.as_object().ok_or_else(|| field.to_owned())?;
+    for key in [
+        "id",
+        "category",
+        "value",
+        "kind",
+        "policy",
+        "slot",
+        "supersededBy",
+    ] {
         if object
-            .get("locked")
-            .is_some_and(|value| value.as_bool().is_none())
+            .get(key)
+            .is_some_and(|value| !value.is_null() && value.as_str().is_none())
         {
-            return Err(malformed(format!("{field}.locked")));
+            return Err(format!("{field}.{key}"));
         }
+    }
+    for key in ["confidence", "weight"] {
+        if object
+            .get(key)
+            .is_some_and(|value| !value.as_f64().is_some_and(|number| number.is_finite()))
+        {
+            return Err(format!("{field}.{key}"));
+        }
+    }
+    for key in ["evidenceCount", "validFrom", "validUntil"] {
+        if object
+            .get(key)
+            .is_some_and(|value| !value.is_null() && value.as_u64().is_none())
+        {
+            return Err(format!("{field}.{key}"));
+        }
+    }
+    for key in ["createdAt", "supersededAt"] {
+        if object
+            .get(key)
+            .is_some_and(|value| {
+                !value.is_null() && value.as_i64().is_none() && value.as_u64().is_none()
+            })
+        {
+            return Err(format!("{field}.{key}"));
+        }
+    }
+    for key in ["sourceMemoryIds", "supersedes"] {
+        if let Some(value) = object.get(key)
+            && serde_json::from_value::<Vec<String>>(value.clone()).is_err()
+        {
+            return Err(format!("{field}.{key}"));
+        }
+    }
+    if object
+        .get("locked")
+        .is_some_and(|value| value.as_bool().is_none())
+    {
+        return Err(format!("{field}.locked"));
     }
     Ok(())
 }
@@ -656,91 +703,55 @@ fn valid_relationship(state: &RelationshipState) -> bool {
             .all(|value| value.is_finite() && (0.0..=1.0).contains(&value))
 }
 
-fn validate_string_array(
-    raw: &str,
+/// The valid texts of a stored string list; damaged ones are skipped.
+fn string_array(
+    raw: String,
     field: &str,
-) -> Result<(), LegacyBackupCompanionSharedMemoryError> {
-    if raw.len() > JSON_LIMIT {
-        return Err(LegacyBackupCompanionSharedMemoryError::LimitExceeded {
-            reason: "string array json exceeds the size limit",
-        });
+    skipped: &mut Vec<crate::LegacyImportSkip>,
+    notices: &mut Vec<LegacyBackupConversionNotice>,
+) -> Result<String, LegacyBackupCompanionSharedMemoryError> {
+    let Some(values) = json_array(&raw)? else {
+        skip_value(field, skipped, notices);
+        return Ok(empty_array());
+    };
+    let total = values.len();
+    let kept = values
+        .into_iter()
+        .enumerate()
+        .filter(|(index, value)| {
+            let valid = value.as_str().is_some_and(valid_text);
+            if !valid {
+                skip_value(&format!("{field}[{index}]"), skipped, notices);
+            }
+            valid
+        })
+        .map(|(_, value)| value)
+        .collect::<Vec<_>>();
+    if kept.len() == total {
+        Ok(raw)
+    } else {
+        Ok(Value::Array(kept).to_string())
     }
-    let values: Vec<String> = serde_json::from_str(raw).map_err(|_| malformed(field))?;
-    if values
-        .iter()
-        .any(|value| value.chars().count() > TEXT_LIMIT || value.contains('\0'))
-    {
-        return Err(malformed(field));
-    }
-    Ok(())
 }
 
-fn validate_json_array(
-    raw: &str,
-    field: &str,
-) -> Result<Value, LegacyBackupCompanionSharedMemoryError> {
-    validate_json(raw, field, true)
+fn json_array(raw: &str) -> Result<Option<Vec<Value>>, LegacyBackupCompanionSharedMemoryError> {
+    Ok(match parsed_json(raw)? {
+        Some(Value::Array(values)) => Some(values),
+        _ => None,
+    })
 }
 
-fn validate_json_object(
-    raw: &str,
-    field: &str,
-) -> Result<Value, LegacyBackupCompanionSharedMemoryError> {
-    validate_json(raw, field, false)
-}
-
-fn validate_json(
-    raw: &str,
-    field: &str,
-    array: bool,
-) -> Result<Value, LegacyBackupCompanionSharedMemoryError> {
+fn parsed_json(raw: &str) -> Result<Option<Value>, LegacyBackupCompanionSharedMemoryError> {
     if raw.len() > JSON_LIMIT {
         return Err(LegacyBackupCompanionSharedMemoryError::LimitExceeded {
             reason: "json document exceeds the size limit",
         });
     }
-    let value: Value = serde_json::from_str(raw).map_err(|_| malformed(field))?;
-    if (array && !value.is_array()) || (!array && !value.is_object()) {
-        return Err(malformed(field));
-    }
-    Ok(value)
+    Ok(serde_json::from_str(raw).ok())
 }
 
-fn validate_text(
-    value: Option<&str>,
-    field: &str,
-) -> Result<(), LegacyBackupCompanionSharedMemoryError> {
-    if value.is_some_and(|value| value.chars().count() > TEXT_LIMIT || value.contains('\0')) {
-        Err(malformed(field))
-    } else {
-        Ok(())
-    }
-}
-
-fn validate_identifier(
-    value: &str,
-    field: &str,
-) -> Result<(), LegacyBackupCompanionSharedMemoryError> {
-    if value.trim().is_empty()
-        || value.trim() != value
-        || value.chars().count() > 1_024
-        || value.chars().any(char::is_control)
-    {
-        Err(malformed(field))
-    } else {
-        Ok(())
-    }
-}
-
-fn count(value: i64, field: &str) -> Result<u64, LegacyBackupCompanionSharedMemoryError> {
-    u64::try_from(value).map_err(|_| malformed(field))
-}
-
-// Legacy episode timestamps are epoch millis and may be negative (pre-1970),
-// which the signed `TimestampMillis` preserves. The `_field` stays for call-site
-// symmetry with `count` even though any `i64` is a valid instant.
-fn timestamp(value: i64, _field: &str) -> Result<i64, LegacyBackupCompanionSharedMemoryError> {
-    Ok(value)
+fn valid_text(value: &str) -> bool {
+    value.chars().count() <= TEXT_LIMIT && !value.contains('\0')
 }
 
 fn report_extra(
@@ -766,12 +777,6 @@ fn notice(kind: LegacyBackupConversionNoticeKind, field: &str) -> LegacyBackupCo
 
 fn malformed(field: impl Into<String>) -> LegacyBackupCompanionSharedMemoryError {
     LegacyBackupCompanionSharedMemoryError::Malformed {
-        field: field.into(),
-    }
-}
-
-fn orphan(field: impl Into<String>) -> LegacyBackupCompanionSharedMemoryError {
-    LegacyBackupCompanionSharedMemoryError::Orphan {
         field: field.into(),
     }
 }
@@ -1023,45 +1028,80 @@ mod tests {
     }
 
     #[test]
-    fn shared_memory_rejects_duplicate_or_wrong_owners_and_bad_nested_state() {
+    fn damaged_shared_values_are_skipped_one_by_one() {
         let character_id = id(20);
         let session_id = id(21);
+        let broken_persona = id(22);
         let row = shared_state(&character_id, &session_id);
-        assert!(matches!(
-            plan_legacy_backup_companion_shared_memory(source(
-                Some(json!([row.clone(), row.clone()])),
-                &character_id,
-                &session_id,
-                true,
-            )),
-            Err(LegacyBackupCompanionSharedMemoryError::Malformed { ref field })
-                if field == "[1].character_id"
-        ));
-        let mut invalid = row;
-        invalid["relationship_states"] = json!("{\"__default__\":{\"trust\":2}}");
-        assert!(matches!(
-            plan_legacy_backup_companion_shared_memory(source(
-                Some(json!([invalid])),
-                &character_id,
-                &session_id,
-                true,
-            )),
-            Err(LegacyBackupCompanionSharedMemoryError::Malformed { ref field })
-                if field == "[0].relationship_states.__default__"
-        ));
+        let intact = plan_legacy_backup_companion_shared_memory(source(
+            Some(json!([row.clone()])),
+            &character_id,
+            &session_id,
+            true,
+        ))
+        .expect("intact state");
+        let mut damaged = row.clone();
+        let mut relationships: Value =
+            serde_json::from_str(row["relationship_states"].as_str().expect("JSON")).expect("JSON");
+        relationships[&broken_persona] = json!({ "trust": 2 });
+        relationships["not a persona"] = json!({});
+        damaged["relationship_states"] = json!(relationships.to_string());
+        let mut facts: Vec<Value> =
+            serde_json::from_str(row["soul_growth"].as_str().expect("JSON")).expect("JSON");
+        facts.push(json!({ "id": 5 }));
+        damaged["soul_growth"] = json!(serde_json::to_string(&facts).expect("JSON"));
+        damaged["memories"] = json!("[\"kept\", 4]");
+        damaged["memory_tool_events"] = json!("{broken");
+        damaged["memory_progress_step"] = json!(-1);
+        damaged["episodes"]
+            .as_array_mut()
+            .expect("episodes")
+            .push(json!({ "session_id": 7 }));
+        let plan = plan_legacy_backup_companion_shared_memory(source(
+            Some(json!([damaged, row, { "character_id": 1 }])),
+            &character_id,
+            &session_id,
+            true,
+        ))
+        .expect("damaged values do not abort the import");
+
+        assert_eq!(plan.states.len(), 1);
+        let (state, expected) = (&plan.states[0], &intact.states[0]);
+        assert_eq!(state.relationship_states, expected.relationship_states);
+        assert_eq!(state.soul_facts, expected.soul_facts);
+        assert_eq!(state.episodes, expected.episodes);
+        assert_eq!(state.memory_summary, expected.memory_summary);
+        assert_eq!(state.memories_json, r#"["kept"]"#);
+        assert_eq!(state.memory_tool_events_json, "[]");
+        for field in [
+            "[0].relationship_states.not a persona",
+            "[0].memories[1]",
+            "[0].memory_tool_events",
+            "[0].memory_progress_step",
+            "[0].episodes[1]",
+            "[1].character_id",
+            "[2]",
+        ] {
+            assert!(plan.skipped.iter().any(|skip| {
+                skip.reason == crate::LegacyImportSkipReason::MalformedLegacyValue
+                    && skip.source_key == format!("companion_shared_memory:{field}")
+            }), "{field}");
+        }
     }
 
     #[test]
     fn shared_memory_of_a_roleplay_or_deleted_character_is_skipped() {
         let character_id = id(24);
         let session_id = id(25);
-        let roleplay = plan_legacy_backup_companion_shared_memory(source(
+        let mut roleplay = source(
             Some(json!([shared_state(&character_id, &session_id)])),
             &character_id,
             &session_id,
             false,
-        ))
-        .expect("a roleplay character's leftover shared memory");
+        );
+        roleplay.source.source.sessions[0].mode = "roleplay".to_owned();
+        let roleplay = plan_legacy_backup_companion_shared_memory(roleplay)
+            .expect("a roleplay character's leftover shared memory");
         let deleted = plan_legacy_backup_companion_shared_memory(source(
             Some(json!([shared_state(&id(26), &session_id)])),
             &character_id,
@@ -1083,6 +1123,23 @@ mod tests {
                 notice.kind == LegacyBackupConversionNoticeKind::Lossy && notice.field == "[0].character_id"
             }));
         }
+    }
+
+    #[test]
+    fn a_chat_started_as_companion_keeps_the_shared_memory_of_its_roleplay_character() {
+        let character_id = id(27);
+        let session_id = id(28);
+        let mut source = source(
+            Some(json!([shared_state(&character_id, &session_id)])),
+            &character_id,
+            &session_id,
+            false,
+        );
+        source.source.source.sessions[0].mode = "companion".to_owned();
+        let plan = plan_legacy_backup_companion_shared_memory(source).expect("shared memory");
+        assert_eq!(plan.states.len(), 1);
+        assert_eq!(plan.states[0].character_id.to_string(), character_id);
+        assert_eq!(plan.skipped.len(), 1, "Soul and relationships are still reported as left out");
     }
 
     #[test]
@@ -1110,7 +1167,7 @@ mod tests {
     }
 
     #[test]
-    fn persona_relationships_accept_signed_dates_and_still_reject_invalid_state() {
+    fn persona_relationships_accept_signed_dates_and_skip_invalid_state() {
         let persona = id(32).parse::<PersonaId>().expect("persona id");
         let key = persona.to_string();
         let path = "[2].relationship_states";
@@ -1121,7 +1178,7 @@ mod tests {
             "tension": 0.1, "stability": 0.8, "interactionCount": 7,
             "lastInteractionAt": -315_619_200_000_i64
         } });
-        let mapped = map_relationships(&value, &personas, path, &mut Vec::new(), &mut Vec::new()).expect("persona relationship");
+        let mapped = map_relationships(&value, &personas, path, &mut Vec::new(), &mut Vec::new());
         assert_eq!(mapped[0].persona_id, Some(persona));
         assert_eq!(mapped[0].state.last_interaction_at.get(), -315_619_200_000);
         for (property, invalid) in [
@@ -1133,8 +1190,9 @@ mod tests {
         ] {
             let mut invalid_state = value.clone();
             invalid_state[&key][property] = invalid;
-            assert!(matches!(map_relationships(&invalid_state, &personas, path, &mut Vec::new(), &mut Vec::new()),
-                Err(LegacyBackupCompanionSharedMemoryError::Malformed { field: actual }) if actual == field));
+            let mut skipped = Vec::new();
+            assert!(map_relationships(&invalid_state, &personas, path, &mut skipped, &mut Vec::new()).is_empty());
+            assert_eq!(skipped[0].source_key, format!("companion_shared_memory:{field}"));
         }
     }
 
@@ -1223,7 +1281,7 @@ mod tests {
     }
 
     #[test]
-    fn episode_links_to_a_different_character_still_reject() {
+    fn episode_links_to_a_different_character_are_dropped() {
         let character = id(80);
         let session = id(81);
         let other_character = id(82);
@@ -1243,28 +1301,30 @@ mod tests {
             } else {
                 "[2].episodes[0].session_id"
             };
-            assert!(matches!(
-                map_episodes(episodes, character.parse().expect("character"), &BTreeSet::new(),
-                    &sessions, "[2]", &mut Vec::new(), &mut Vec::new()),
-                Err(LegacyBackupCompanionSharedMemoryError::Orphan { field }) if field == expected
-            ));
+            let mut skipped = Vec::new();
+            let mapped = map_episodes(episodes, character.parse().expect("character"), &BTreeSet::new(),
+                &sessions, "[2]", &mut skipped, &mut Vec::new()).expect("episodes");
+            assert_eq!(mapped.len(), usize::from(wrong_previous));
+            assert!(mapped.iter().all(|episode| episode.previous_conversation_source_id.is_none()));
+            assert_eq!(skipped[0].source_key, format!("companion_shared_memory:{expected}"));
+            assert_eq!(skipped[0].reason, crate::LegacyImportSkipReason::IncompatibleReference);
         }
     }
 
     #[test]
     fn soul_growth_shape_accepts_signed_dates_without_relaxing_counters_or_validity_dates() {
         let value = json!([{ "createdAt": -300, "supersededAt": -200 }]);
-        validate_soul_shape(&value, "soul").expect("signed legacy soul dates");
+        validate_soul_fact(&value[0], "soul").expect("signed legacy soul dates");
         for field in ["evidenceCount", "validFrom", "validUntil"] {
             let mut invalid = value.clone();
             invalid[0][field] = json!(-1);
-            assert!(validate_soul_shape(&invalid, "soul").is_err());
+            assert!(validate_soul_fact(&invalid[0], "soul").is_err());
         }
         for field in ["createdAt", "supersededAt"] {
             for invalid_date in [json!(1.5), json!("20")] {
                 let mut invalid = value.clone();
                 invalid[0][field] = invalid_date;
-                assert!(validate_soul_shape(&invalid, "soul").is_err());
+                assert!(validate_soul_fact(&invalid[0], "soul").is_err());
             }
         }
     }

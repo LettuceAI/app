@@ -2,16 +2,6 @@ use serde::{Deserialize, Serialize};
 
 use crate::{EmotionChange, RelationshipChange};
 
-/// Which Soul a view or edit acts on: the character's, shared by all of its
-/// chats, or one chat's own while the character does not share Soul growth.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "specta", derive(specta::Type))]
-#[serde(rename_all = "snake_case")]
-pub enum SoulOwnerKind {
-    Character,
-    Conversation,
-}
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "snake_case")]
@@ -80,7 +70,6 @@ pub struct SoulFactView {
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(deny_unknown_fields)]
 pub struct SoulGrowthView {
-    pub owner: SoulOwnerKind,
     #[cfg_attr(feature = "specta", specta(type = specta_typescript::Number))]
     pub revision: u64,
     pub active_count: u32,
@@ -166,8 +155,6 @@ pub struct CompanionSoulConfigView {
     pub authored_facts: Vec<SoulFactView>,
     pub relationship_defaults: CompanionRelationshipDefaults,
     pub prompting: CompanionPrompting,
-    pub share_memory_across_chats: bool,
-    pub share_soul_growth_across_chats: bool,
 }
 
 /// What the Soul writer drafts and takes as the draft to refine: the Soul
@@ -188,7 +175,7 @@ pub struct CompanionSoulDraft {
 #[serde(deny_unknown_fields)]
 pub struct CompanionSoulView {
     pub character_id: String,
-    pub conversation_id: Option<String>,
+    pub conversation_id: String,
     pub config: CompanionSoulConfigView,
     pub growth: SoulGrowthView,
 }
@@ -198,7 +185,7 @@ pub struct CompanionSoulView {
 #[serde(deny_unknown_fields)]
 pub struct CompanionSoulGetRequest {
     pub character_id: String,
-    pub conversation_id: Option<String>,
+    pub conversation_id: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -251,7 +238,7 @@ pub struct CompanionStateView {
 #[serde(deny_unknown_fields)]
 pub struct CompanionSoulGrowthClearRequest {
     pub character_id: String,
-    pub conversation_id: Option<String>,
+    pub conversation_id: String,
     pub client_operation_id: String,
 }
 
@@ -260,7 +247,7 @@ pub struct CompanionSoulGrowthClearRequest {
 #[serde(deny_unknown_fields)]
 pub struct CompanionSoulGrowthRemoveRequest {
     pub character_id: String,
-    pub conversation_id: Option<String>,
+    pub conversation_id: String,
     pub fact_id: String,
     pub client_operation_id: String,
 }
@@ -270,7 +257,7 @@ pub struct CompanionSoulGrowthRemoveRequest {
 #[serde(deny_unknown_fields)]
 pub struct CompanionSoulGrowthLockRequest {
     pub character_id: String,
-    pub conversation_id: Option<String>,
+    pub conversation_id: String,
     pub fact_id: String,
     pub locked: bool,
     pub client_operation_id: String,
@@ -313,7 +300,7 @@ pub struct GroupMemberRelationshipView {
 }
 
 /// One member of a companion-mode group chat: its latest state on the active
-/// branch (the initial state while it has no checkpoint), its relationship
+/// branch (the initial state while `has_checkpoint` is false: no message has moved it yet), its relationship
 /// with the persona the chat uses now and its stance toward the other
 /// members.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -388,6 +375,8 @@ pub struct GroupMessageAudienceMemberView {
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "snake_case")]
 pub enum GroupCompanionEffectReason {
+    /// The member wrote the message itself.
+    Spoke,
     Witnessed,
     Addressed,
     SocialEvent,

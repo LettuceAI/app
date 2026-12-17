@@ -217,6 +217,10 @@
     "awarenessBody": "Novas conversas dão ao modelo a data e a hora locais, marcam as mensagens com elas e datam as memórias"
   },
   "soul": {
+    "baseline": {
+      "title": "Este é o ponto de partida",
+      "body": "Cada conversa começa com estes valores e desenvolve sua própria Soul. O que uma conversa aprende não aparece aqui."
+    },
     "identity": "Identidade",
     "feelings": "Sentimentos",
     "fields": {

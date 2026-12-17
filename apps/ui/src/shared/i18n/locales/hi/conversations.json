@@ -759,12 +759,6 @@
     "characterAppearanceHint": "इस कैरेक्टर की सभी चैट्स की दिखावट",
     "companionMode": {
       "title": "साथी मोड"
-    },
-    "companionPersonalMemories": {
-      "title": "सीधी चैट की यादें साथ लाएँ"
-    },
-    "companionMemoryWriteBack": {
-      "title": "सीधी चैट में वापस लिखें"
     }
   },
   "appearance": {
@@ -1058,6 +1052,7 @@
         "pinned_target": "याद पिन की हुई है"
       },
       "duplicate": {
+        "description": "“{{proposed}}”, “{{existing}}” का डुप्लिकेट है।",
         "matches": "“{{text}}” से मेल खाता है",
         "missing": "ऐसी याद से मेल खाता है जो अब नहीं है",
         "similarity": "({{similarity}}% समान, सीमा {{threshold}}%)",
@@ -1363,6 +1358,7 @@
       "axisToward": "{{axis}}, {{target}} के प्रति",
       "feels": "{{emotion}} महसूस करता है",
       "reason": {
+        "spoke": "यह लिखा",
         "witnessed": "यह देखा",
         "addressed": "संबोधित किया गया",
         "social_event": "सामाजिक घटना: {{kind}}"

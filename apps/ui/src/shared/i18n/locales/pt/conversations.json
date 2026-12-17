@@ -772,12 +772,6 @@
     "characterAppearanceHint": "Aparência para todas as conversas com este personagem",
     "companionMode": {
       "title": "Modo Companion"
-    },
-    "companionPersonalMemories": {
-      "title": "Trazer memórias dos chats diretos"
-    },
-    "companionMemoryWriteBack": {
-      "title": "Escrever de volta nos chats diretos"
     }
   },
   "appearance": {
@@ -1086,6 +1080,7 @@
         "pinned_target": "A memória está fixada"
       },
       "duplicate": {
+        "description": "“{{proposed}}” é uma duplicata de “{{existing}}”.",
         "matches": "Corresponde a “{{text}}”",
         "missing": "Corresponde a uma memória que não existe mais",
         "similarity": "({{similarity}}% semelhante, limite {{threshold}}%)",
@@ -1403,6 +1398,7 @@
       "axisToward": "{{axis}} em relação a {{target}}",
       "feels": "Sente {{emotion}}",
       "reason": {
+        "spoke": "Escreveu isto",
         "witnessed": "Presenciou isto",
         "addressed": "Foi abordado",
         "social_event": "Evento social: {{kind}}"

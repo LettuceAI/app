@@ -209,7 +209,7 @@ mod tests {
         let app = tauri::test::mock_builder().build(context).expect("mock shell");
         builder.mount_events(&app);
         tauri::WebviewWindowBuilder::new(&app, "main", tauri::WebviewUrl::default()).build().expect("main webview");
-        let output = lettuce_observability::install(lettuce_observability::ObservabilityConfig::default().with_local_output(lettuce_observability::LocalOutputConfig::new(root.join("logs")))).expect("logging").expect("local output");
+        let output = lettuce_observability::local_output(lettuce_observability::LocalOutputConfig::new(root.join("logs"))).expect("local output");
         app.manage(output);
         let original = Arc::new(crate::open_context(app.handle(), Arc::new(lettuce_settings::InMemorySecretStore::new())).expect("ordinary context construction"));
         let old_file = lettuce_app::api::storage_database_files_list(&original).await.expect("original inventory").into_iter().find(|file| file.active).expect("active file").file;
@@ -252,7 +252,7 @@ mod tests {
         let app = tauri::test::mock_builder().build(context).expect("mock shell");
         builder.mount_events(&app);
         tauri::WebviewWindowBuilder::new(&app, "main", tauri::WebviewUrl::default()).build().expect("main webview");
-        let output = lettuce_observability::install(lettuce_observability::ObservabilityConfig::default().with_local_output(lettuce_observability::LocalOutputConfig::new(root.join("logs")))).expect("logging").expect("local output");
+        let output = lettuce_observability::local_output(lettuce_observability::LocalOutputConfig::new(root.join("logs"))).expect("local output");
         app.manage(output);
         let original = Arc::new(crate::open_context(app.handle(), Arc::new(lettuce_settings::InMemorySecretStore::new())).expect("context"));
         let old_file = lettuce_app::api::storage_database_files_list(&original).await.expect("inventory").into_iter().find(|file| file.active).expect("active").file;

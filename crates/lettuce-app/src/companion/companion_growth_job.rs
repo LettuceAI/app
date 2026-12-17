@@ -322,14 +322,12 @@ impl<
                 Err(error) => return Err(CompanionGrowthJobAdmissionError::Run(error)),
             }
         }
-        // A 1:1 chat grows its own Soul; a group still follows the companion's sharing setting.
-        let group = matches!(conversation.kind, lettuce_conversations::ConversationKind::Group(_));
-        let owner = SoulOwner::for_conversation(
+        // Every chat grows its own Soul of the companion, a group chat one per member.
+        let owner = SoulOwner {
             character_id,
-            conversation.id,
-            group && config.share_soul_growth_across_chats,
-        );
-        let soul = self.soul_or_default(owner, group, config, created_at)?;
+            conversation_id: conversation.id,
+        };
+        let soul = self.soul_or_default(owner, config, created_at)?;
         let run = self
             .sources
             .admit_companion_growth_run(CompanionGrowthRun {
@@ -355,7 +353,7 @@ impl<
                 )),
                 created_at,
                 proposal_checkpoint: None,
-                soul_conversation_id: owner.conversation_id(),
+                soul_conversation_id: Some(owner.conversation_id),
             })
             .map_err(CompanionGrowthJobAdmissionError::Run)?;
         Ok(CompanionGrowthJobAdmission {
@@ -365,11 +363,10 @@ impl<
         })
     }
 
-    /// The Soul the conversation grows, created from the companion settings when it has none yet; a group's own Soul starts from the shared one.
+    /// The Soul the conversation grows, created from the companion settings when it has none yet.
     fn soul_or_default(
         &self,
         owner: SoulOwner,
-        group: bool,
         config: &lettuce_companions::CompanionSoulConfig,
         now: lettuce_types::TimestampMillis,
     ) -> Result<lettuce_companions::SoulState, CompanionGrowthJobAdmissionError> {
@@ -378,22 +375,9 @@ impl<
         {
             return Ok(soul);
         }
-        let shared = match owner {
-            SoulOwner::Conversation { character_id, .. } if group => {
-                SoulRepository::get(self.sources, SoulOwner::Character(character_id))
-                    .map_err(CompanionGrowthJobAdmissionError::Soul)?
-            }
-            _ => None,
-        };
-        let initial = match shared {
-            Some(shared) => lettuce_companions::SoulState {
-                revision: lettuce_types::Revision::INITIAL,
-                facts: shared.facts,
-            },
-            None => lettuce_companions::initial_soul_state(Some(config), now).map_err(|error| {
-                CompanionGrowthJobAdmissionError::Soul(SoulRepositoryError::Invalid(error))
-            })?,
-        };
+        let initial = lettuce_companions::initial_soul_state(Some(config), now).map_err(|error| {
+            CompanionGrowthJobAdmissionError::Soul(SoulRepositoryError::Invalid(error))
+        })?;
         match SoulRepository::create(self.sources, owner, initial, now) {
             Ok(soul) => Ok(soul),
             Err(SoulRepositoryError::AlreadyExists) => SoulRepository::get(self.sources, owner)

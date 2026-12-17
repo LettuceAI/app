@@ -26,7 +26,7 @@ pub async fn group_delete(
     let id: lettuce_types::GroupId = parse_id(&request.group_id, "group_id")?;
     let expected = crate::api::lorebooks::revision(request.expected_revision, "expected_revision")?;
     let bytes = serde_json::to_vec(&request).map_err(|_| api_error(ApiErrorCode::Internal, "request encoding failed"))?;
-    delete_and_settle(context, true, id.to_string(), expected, request.client_operation_id, bytes).await
+    delete_and_settle(context, lettuce_database::LibraryKind::Group, id.to_string(), expected, request.client_operation_id, bytes).await
 }
 
 pub async fn character_delete(
@@ -36,21 +36,26 @@ pub async fn character_delete(
     let id: lettuce_types::CharacterId = parse_id(&request.character_id, "character_id")?;
     let expected = crate::api::lorebooks::revision(request.expected_revision, "expected_revision")?;
     let bytes = serde_json::to_vec(&request).map_err(|_| api_error(ApiErrorCode::Internal, "request encoding failed"))?;
-    delete_and_settle(context, false, id.to_string(), expected, request.client_operation_id, bytes).await
+    delete_and_settle(context, lettuce_database::LibraryKind::Character, id.to_string(), expected, request.client_operation_id, bytes).await
 }
 
 async fn delete_and_settle(
     context: &ApiContext,
-    is_group: bool,
+    kind: lettuce_database::LibraryKind,
     id: String,
     expected: lettuce_types::Revision,
     key: String,
     bytes: Vec<u8>,
 ) -> Result<(), ApiError> {
-    let (kind, digest) = if is_group {
-        (lettuce_database::LibraryKind::Group, crate::api::conversations::messages::operation(key.clone(), &[b"group_delete", &bytes])?.request_digest.to_string())
-    } else {
-        (lettuce_database::LibraryKind::Character, blake3::hash(&bytes).to_hex().to_string())
+    use lettuce_database::LibraryKind;
+    let operation_digest = |command: &[u8]| {
+        crate::api::conversations::messages::operation(key.clone(), &[command, &bytes])
+            .map(|operation| operation.request_digest.to_string())
+    };
+    let digest = match kind {
+        LibraryKind::Group => operation_digest(b"group_delete")?,
+        LibraryKind::Persona => operation_digest(b"persona_delete")?,
+        LibraryKind::Character => blake3::hash(&bytes).to_hex().to_string(),
     };
     let mut changes = context.committed_changes();
     let deadline = tokio::time::Instant::now() + DELETE_SETTLE_LIMIT;
@@ -69,23 +74,31 @@ async fn delete_and_settle(
             .blocking(move |context| {
                 let database = context.backend().database();
                 let hook = Arc::new(|_: &ApiContext| {}) as BeforeSettle;
-                if is_group {
-                    let group = parse_id(&id, "group_id")?;
-                    if let Some(conversations) = database.group_delete_conversations(group, expected, &key, &digest).map_err(failure)? {
-                        for conversation in conversations {
-                            cancel_work(context, conversation, &hook)?;
+                let conversations = match kind {
+                    LibraryKind::Group => database
+                        .group_delete_conversations(parse_id(&id, "group_id")?, expected, &key, &digest)
+                        .map_err(failure)?,
+                    LibraryKind::Persona => database
+                        .persona_delete_conversations(parse_id(&id, "persona_id")?, expected, &key, &digest)
+                        .map_err(failure)?,
+                    LibraryKind::Character => {
+                        let character = parse_id(&id, "character_id")?;
+                        let work = database
+                            .character_delete_conversations(character, expected, &key, &digest)
+                            .map_err(failure)?;
+                        match work {
+                            Some(work) => {
+                                for conversation in work.group_conversations {
+                                    cancel_character_group_turn(context, conversation, character, &hook)?;
+                                }
+                                Some(work.direct_conversations)
+                            }
+                            None => None,
                         }
                     }
-                } else {
-                    let character = parse_id(&id, "character_id")?;
-                    if let Some(work) = database.character_delete_conversations(character, expected, &key, &digest).map_err(failure)? {
-                        for conversation in work.direct_conversations {
-                            cancel_work(context, conversation, &hook)?;
-                        }
-                        for conversation in work.group_conversations {
-                            cancel_character_group_turn(context, conversation, character, &hook)?;
-                        }
-                    }
+                };
+                for conversation in conversations.unwrap_or_default() {
+                    cancel_work(context, conversation, &hook)?;
                 }
                 match database.purge_library_operation(kind, &id,
                     expected,
@@ -137,44 +150,7 @@ pub async fn persona_delete(
     let expected = crate::api::lorebooks::revision(request.expected_revision, "expected_revision")?;
     let bytes = serde_json::to_vec(&request)
         .map_err(|_| api_error(ApiErrorCode::Internal, "request encoding failed"))?;
-    let digest = crate::api::conversations::messages::operation(
-        request.client_operation_id.clone(),
-        &[b"persona_delete", &bytes],
-    )?
-    .request_digest;
-    if context.shutdown_token().is_cancelled() {
-        return Err(api_error(
-            ApiErrorCode::Cancelled,
-            "shutdown interrupted deletion",
-        ));
-    }
-    context
-        .blocking(move |context| {
-            context
-                .backend()
-                .database()
-                .purge_library_operation(lettuce_database::LibraryKind::Persona, &id.to_string(),
-                    expected,
-                    &request.client_operation_id,
-                    digest.as_str(),
-                    context.now(),
-                )
-                .map_err(failure)?;
-            if let (Some(store), Some(files)) = (context.media(), context.database_files()) {
-                crate::collect_media_garbage(
-                    context.backend().database(),
-                    &crate::MediaGarbageScope {
-                        store,
-                        location: &files.location,
-                        open_database: &files.active,
-                    },
-                    context.now(),
-                )
-                .map_err(|error| api_error(ApiErrorCode::Unavailable, error.to_string()))?;
-            }
-            Ok(())
-        })
-        .await
+    delete_and_settle(context, lettuce_database::LibraryKind::Persona, id.to_string(), expected, request.client_operation_id, bytes).await
 }
 
 pub(super) fn cancel_character_group_turn(

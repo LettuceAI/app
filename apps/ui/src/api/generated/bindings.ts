@@ -200,7 +200,7 @@ export const commands = {
 	filesInspect: (request: FilesInspectRequest) => typedError<FileInspection, ApiError_Serialize>(__TAURI_INVOKE("files_inspect", { request })),
 	importPreview: (request: ImportPreviewRequest) => typedError<ImportPreview_Serialize, ApiError_Serialize>(__TAURI_INVOKE("import_preview", { request })),
 	importCommit: (request: ImportCommitRequest_Deserialize) => typedError<ImportCommitResult, ApiError_Serialize>(__TAURI_INVOKE("import_commit", { request })),
-	characterExport: (request: CharacterExportRequest_Deserialize) => typedError<EntityExportResult, ApiError_Serialize>(__TAURI_INVOKE("character_export", { request })),
+	characterExport: (request: CharacterExportRequest) => typedError<EntityExportResult, ApiError_Serialize>(__TAURI_INVOKE("character_export", { request })),
 	personaExport: (request: EntityExportRequest) => typedError<EntityExportResult, ApiError_Serialize>(__TAURI_INVOKE("persona_export", { request })),
 	lorebookExport: (request: LorebookExportRequest) => typedError<EntityExportResult, ApiError_Serialize>(__TAURI_INVOKE("lorebook_export", { request })),
 	promptExport: (request: EntityExportRequest) => typedError<EntityExportResult, ApiError_Serialize>(__TAURI_INVOKE("prompt_export", { request })),
@@ -1128,18 +1128,8 @@ export type CharacterDuplicateRequest = {
 
 export type CharacterExportFormat = "uec" | "v3" | "v2";
 
-export type CharacterExportRequest = CharacterExportRequest_Serialize | CharacterExportRequest_Deserialize;
-
-export type CharacterExportRequest_Deserialize = {
+export type CharacterExportRequest = {
 	id: string,
-	include_learned?: boolean,
-	format: CharacterExportFormat,
-	target: FileTarget | null,
-};
-
-export type CharacterExportRequest_Serialize = {
-	id: string,
-	include_learned: boolean,
 	format: CharacterExportFormat,
 	target: FileTarget | null,
 };
@@ -1531,8 +1521,6 @@ export type CompanionSoulConfigView = {
 	authored_facts: SoulFactView[],
 	relationship_defaults: CompanionRelationshipDefaults,
 	prompting: CompanionPrompting,
-	share_memory_across_chats: boolean,
-	share_soul_growth_across_chats: boolean,
 };
 
 /**
@@ -1547,18 +1535,18 @@ export type CompanionSoulDraft = {
 
 export type CompanionSoulGetRequest = {
 	character_id: string,
-	conversation_id: string | null,
+	conversation_id: string,
 };
 
 export type CompanionSoulGrowthClearRequest = {
 	character_id: string,
-	conversation_id: string | null,
+	conversation_id: string,
 	client_operation_id: string,
 };
 
 export type CompanionSoulGrowthLockRequest = {
 	character_id: string,
-	conversation_id: string | null,
+	conversation_id: string,
 	fact_id: string,
 	locked: boolean,
 	client_operation_id: string,
@@ -1566,7 +1554,7 @@ export type CompanionSoulGrowthLockRequest = {
 
 export type CompanionSoulGrowthRemoveRequest = {
 	character_id: string,
-	conversation_id: string | null,
+	conversation_id: string,
 	fact_id: string,
 	client_operation_id: string,
 };
@@ -1594,7 +1582,7 @@ export type CompanionSoulIdentity = {
  */
 export type CompanionSoulView = {
 	character_id: string,
-	conversation_id: string | null,
+	conversation_id: string,
 	config: CompanionSoulConfigView,
 	growth: SoulGrowthView,
 };
@@ -2030,8 +2018,6 @@ export type ConversationSettingsPatch_Deserialize = {
 	disable_character_lorebooks: FlagChange | null,
 	disable_character_notes: FlagChange | null,
 	companion_mode: FlagChange | null,
-	companion_personal_memories: FlagChange | null,
-	companion_memory_write_back: FlagChange | null,
 	/**  Replaces the chat's own layer; an empty layer clears it. */
 	model_settings?: SettingsModelSettingsLayer | null,
 	/**  The members and their muted flags follow the group again. */
@@ -2057,8 +2043,6 @@ export type ConversationSettingsPatch_Serialize = {
 	disable_character_lorebooks: FlagChange | null,
 	disable_character_notes: FlagChange | null,
 	companion_mode: FlagChange | null,
-	companion_personal_memories: FlagChange | null,
-	companion_memory_write_back: FlagChange | null,
 	/**  Replaces the chat's own layer; an empty layer clears it. */
 	model_settings: SettingsModelSettingsLayer | null,
 	/**  The members and their muted flags follow the group again. */
@@ -2124,8 +2108,6 @@ export type ConversationSettingsView_Deserialize = {
 	disable_character_lorebooks: SettingFlag | null,
 	disable_character_notes: SettingFlag | null,
 	companion_mode: SettingFlag | null,
-	companion_personal_memories: SettingFlag | null,
-	companion_memory_write_back: SettingFlag | null,
 	speaker_selection: SettingSpeakerSelection | null,
 	members: GroupMembersSettings | null,
 	/**
@@ -2169,8 +2151,6 @@ export type ConversationSettingsView_Serialize = {
 	disable_character_lorebooks: SettingFlag | null,
 	disable_character_notes: SettingFlag | null,
 	companion_mode: SettingFlag | null,
-	companion_personal_memories: SettingFlag | null,
-	companion_memory_write_back: SettingFlag | null,
 	speaker_selection: SettingSpeakerSelection | null,
 	members: GroupMembersSettings | null,
 	/**
@@ -2938,7 +2918,9 @@ export type GradientColor = {
 
 export type GroupAudienceScope = "message" | "onward";
 
-export type GroupCompanionEffectReason = "witnessed" | "addressed" | "social_event";
+export type GroupCompanionEffectReason =
+/**  The member wrote the message itself. */
+"spoke" | "witnessed" | "addressed" | "social_event";
 
 export type GroupCompanionEffectTarget = { kind: "persona" } | { kind: "character"; character_id: string };
 
@@ -2963,7 +2945,7 @@ export type GroupCompanionMemberEffectView = {
 
 /**
  *  One member of a companion-mode group chat: its latest state on the active
- *  branch (the initial state while it has no checkpoint), its relationship
+ *  branch (the initial state while `has_checkpoint` is false: no message has moved it yet), its relationship
  *  with the persona the chat uses now and its stance toward the other
  *  members.
  */
@@ -3014,8 +2996,6 @@ export type GroupDraft_Deserialize = {
 	time_awareness: boolean,
 	disable_character_notes: boolean,
 	companion_mode: boolean,
-	companion_personal_memories: boolean,
-	companion_memory_write_back: boolean,
 	group_roleplay_prompt_id: string | null,
 	presentation: LibraryChatAppearanceV1_Deserialize,
 	presentation_overrides?: string[] | null,
@@ -3033,8 +3013,6 @@ export type GroupDraft_Serialize = {
 	time_awareness: boolean,
 	disable_character_notes: boolean,
 	companion_mode: boolean,
-	companion_personal_memories: boolean,
-	companion_memory_write_back: boolean,
 	group_roleplay_prompt_id: string | null,
 	presentation: LibraryChatAppearanceV1_Serialize,
 	presentation_overrides?: string[] | null,
@@ -4599,7 +4577,6 @@ export type ImportUec3Preview = ImportUec3Preview_Serialize | ImportUec3Preview_
 
 export type ImportUec3Preview_Deserialize = {
 	dependencies: ImportUec3Dependency[],
-	include_learned: boolean,
 	character: CharacterDraft_Deserialize | null,
 	persona: PersonaDraft_Deserialize | null,
 	prompt: PromptView | null,
@@ -4608,7 +4585,6 @@ export type ImportUec3Preview_Deserialize = {
 
 export type ImportUec3Preview_Serialize = {
 	dependencies: ImportUec3Dependency[],
-	include_learned: boolean,
 	character: CharacterDraft_Serialize | null,
 	persona: PersonaDraft_Serialize | null,
 	prompt: PromptView | null,
@@ -9792,18 +9768,11 @@ export type SoulFactView = {
 };
 
 export type SoulGrowthView = {
-	owner: SoulOwnerKind,
 	revision: number,
 	active_count: number,
 	superseded_count: number,
 	facts: SoulFactView[],
 };
-
-/**
- *  Which Soul a view or edit acts on: the character's, shared by all of its
- *  chats, or one chat's own while the character does not share Soul growth.
- */
-export type SoulOwnerKind = "character" | "conversation";
 
 /**  The owners whose configuration a hard delete changed. */
 export type SourceDeleteResult = {

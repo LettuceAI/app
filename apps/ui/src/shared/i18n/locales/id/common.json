@@ -1,4 +1,5 @@
 {
+  "dateTime": { "hour": "Jam", "minute": "Menit", "separator": ":", "format24": "(format 24 jam)" },
   "onnxModelsUnloaded": "Model diam dibebaskan untuk mengosongkan memori: {{models}}. Model akan dimuat lagi saat dibutuhkan.",
   "app": {
     "name": "LettuceAI"

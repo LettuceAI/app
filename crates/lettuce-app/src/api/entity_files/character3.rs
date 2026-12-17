@@ -373,12 +373,6 @@ pub(in crate::api) fn prepare(
             })
         })
         .collect::<Result<_, ApiError>>()?;
-    let companion_memory = import_state(
-        document.state.as_ref(),
-        card,
-        details.character.defaults.companion_soul.as_ref(),
-        now,
-    )?;
     let character = CreateCharacterPlan {
         character: details.character,
         scenes: details.scenes,
@@ -390,7 +384,6 @@ pub(in crate::api) fn prepare(
         character,
         lorebook_bindings,
         scheduled_notes,
-        companion_memory,
         skipped: Vec::new(),
         notices: Vec::new(),
     })
@@ -399,7 +392,6 @@ pub(in crate::api) fn prepare(
 pub(super) fn export(
     context: &ApiContext,
     id: CharacterId,
-    include_learned: bool,
     warnings: &mut Vec<dto::FileWarning>,
 ) -> Result<Uec3Export, ApiError> {
     let record = lettuce_transfer::CharacterFileRepository::character_export_record(
@@ -705,21 +697,15 @@ pub(super) fn export(
         scheduled_notes: Some(export_notes(&record.scheduled_notes)),
         companion,
     };
-    let state = if include_learned {
-        export_state(&record)?
-    } else {
-        None
-    };
-    let mut export = Uec3Export::new(
+    // What a companion learned belongs to its chats; a file carries none of it.
+    Ok(Uec3Export::new(
         context,
         wire::Entity::Character(Box::new(card)),
         (character.created_at, character.updated_at),
         dependencies,
         assets,
         ids,
-    );
-    export.document.state = state;
-    Ok(export)
+    ))
 }
 
 fn kind_name(kind: lettuce_speech::AudioProviderKind) -> Result<String, ApiError> {
@@ -986,8 +972,6 @@ fn prepare_companion(
             prompt_template_id: prompt(&source.prompting.prompt)?,
             style_notes: source.prompting.style_notes.clone(),
         },
-        share_memory_across_chats: source.share_memory_across_chats,
-        share_soul_growth_across_chats: source.share_soul_growth_across_chats,
     };
     Ok(Some(config))
 }
@@ -1089,328 +1073,9 @@ fn export_companion(
             style_notes: source.prompting.style_notes.clone(),
         },
         time_awareness: None,
-        share_memory_across_chats: source.share_memory_across_chats,
-        share_soul_growth_across_chats: source.share_soul_growth_across_chats,
+        // Older app versions require both switches in a character file; every chat owns its state now.
+        share_memory_across_chats: true,
+        share_soul_growth_across_chats: true,
         scheduled_notes: None,
-    }))
-}
-
-fn portable_reference(values: &BTreeMap<String, String>, key: &str) -> Result<String, ApiError> {
-    values
-        .get(key)
-        .cloned()
-        .ok_or_else(|| format_error(format!("unmapped historical reference: {key}")))
-}
-
-fn export_state(
-    record: &lettuce_transfer::CharacterExportRecord,
-) -> Result<Option<wire::State>, ApiError> {
-    use lettuce_companions::SoulFactKind;
-    let Some(memory) = &record.companion_memory else {
-        return Ok(None);
-    };
-    let Some(config) = &record.details.character.defaults.companion_soul else {
-        return Ok(None);
-    };
-    let mut fact_keys = config
-        .authored_facts
-        .iter()
-        .enumerate()
-        .map(|(index, fact)| (fact.id.clone(), format!("f{}", index + 1)))
-        .collect::<BTreeMap<_, _>>();
-    let learned = memory
-        .soul_facts
-        .as_deref()
-        .unwrap_or_default()
-        .iter()
-        .collect::<Vec<_>>();
-    for (index, fact) in learned.iter().enumerate() {
-        if !fact_keys.contains_key(&fact.id) {
-            fact_keys.insert(fact.id.clone(), format!("g{}", index + 1));
-        }
-    }
-    let items = memory
-        .pool
-        .as_ref()
-        .map(|pool| pool.items.as_slice())
-        .unwrap_or_default();
-    let mut memory_keys = items
-        .iter()
-        .enumerate()
-        .map(|(index, item)| (item.id.to_string(), format!("m{}", index + 1)))
-        .collect::<BTreeMap<_, _>>();
-    fact_keys.insert("consolidation".into(), "consolidation".into());
-    for fact in memory.soul_facts.as_deref().unwrap_or_default() {
-        for id in fact.supersedes.iter().chain(fact.superseded_by.iter()) {
-            if !fact_keys.contains_key(id) {
-                fact_keys.insert(id.clone(), format!("hf{}", fact_keys.len() + 1));
-            }
-        }
-        for id in &fact.source_memory_ids {
-            if !memory_keys.contains_key(id) {
-                memory_keys.insert(id.clone(), format!("hm{}", memory_keys.len() + 1));
-            }
-        }
-    }
-    for item in items {
-        for id in item.supersedes.iter().chain(item.superseded_by.iter()) {
-            let id = id.to_string();
-            if !memory_keys.contains_key(&id) {
-                memory_keys.insert(id, format!("hm{}", memory_keys.len() + 1));
-            }
-        }
-    }
-    let soul = learned
-        .into_iter()
-        .map(|fact| {
-            Ok(wire::LearnedFact {
-                key: portable_reference(&fact_keys, &fact.id)?,
-                category: fact.category,
-                value: fact.value.clone(),
-                kind: match fact.kind {
-                    SoulFactKind::Add => wire::LearnedFactKind::Add,
-                    SoulFactKind::Adjust => wire::LearnedFactKind::Adjust,
-                    SoulFactKind::Consolidated => wire::LearnedFactKind::Consolidated,
-                    SoulFactKind::Authored => wire::LearnedFactKind::Authored,
-                },
-                policy: fact.policy,
-                slot: fact.slot.clone(),
-                confidence: fact.confidence,
-                evidence_count: fact.evidence_count,
-                weight: fact.weight,
-                valid_from: fact.valid_from.get(),
-                valid_until: fact.valid_until.map(TimestampMillis::get),
-                locked: fact.locked,
-                created_at: fact.created_at.get(),
-                supersedes: fact
-                    .supersedes
-                    .iter()
-                    .map(|id| portable_reference(&fact_keys, id))
-                    .collect::<Result<_, _>>()?,
-                superseded_by: fact
-                    .superseded_by
-                    .as_deref()
-                    .map(|id| portable_reference(&fact_keys, id))
-                    .transpose()?,
-                superseded_at: fact.superseded_at.map(TimestampMillis::get),
-                source_memories: fact
-                    .source_memory_ids
-                    .iter()
-                    .map(|id| portable_reference(&memory_keys, id))
-                    .collect::<Result<_, _>>()?,
-            })
-        })
-        .collect::<Result<_, ApiError>>()?;
-    let items = items
-        .iter()
-        .map(|item| {
-            Ok(wire::MemoryItem {
-                key: portable_reference(&memory_keys, &item.id.to_string())?,
-                text: item.text.clone(),
-                category: item.category,
-                origin: item.origin,
-                observed_at: item.observed_at.map(TimestampMillis::get),
-                observed_precision: item
-                    .observed_time_precision
-                    .as_ref()
-                    .map(|_| wire::ObservedPrecision::User),
-                supersedes: item
-                    .supersedes
-                    .iter()
-                    .map(|id| portable_reference(&memory_keys, &id.to_string()))
-                    .collect::<Result<_, _>>()?,
-                superseded_by: item
-                    .superseded_by
-                    .map(|id| portable_reference(&memory_keys, &id.to_string()))
-                    .transpose()?,
-                superseded_at: item.superseded_at.map(TimestampMillis::get),
-                pinned: item.is_pinned,
-                cold: item.is_cold,
-                importance: item.importance.basis_points(),
-                persistence_importance: item.persistence_importance.basis_points(),
-                prompt_importance: item.prompt_importance.basis_points(),
-                volatility: item.volatility.basis_points(),
-                created_at: item.created_at.get(),
-            })
-        })
-        .collect::<Result<_, ApiError>>()?;
-    Ok(Some(wire::State {
-        companion: wire::CompanionState {
-            soul,
-            memory: wire::Memory { items },
-        },
-    }))
-}
-
-fn import_state(
-    source: Option<&wire::State>,
-    card: &wire::Character,
-    config: Option<&lettuce_companions::CompanionSoulConfig>,
-    now: TimestampMillis,
-) -> Result<Option<lettuce_transfer::CharacterFileCompanionMemory>, ApiError> {
-    use lettuce_companions::{SoulFact, SoulFactKind, SoulState};
-    use lettuce_memory::{MemoryItem, MemoryShortId, MemorySpaceSnapshot, Score};
-    let Some(source) = source else {
-        return Ok(None);
-    };
-    let config =
-        config.ok_or_else(|| format_error("learned state requires companion configuration"))?;
-    let companion = card
-        .companion
-        .as_ref()
-        .ok_or_else(|| format_error("learned state requires companion configuration"))?;
-    let mut fact_ids = BTreeMap::new();
-    for (wire, fact) in companion.authored_facts.iter().zip(&config.authored_facts) {
-        if wire.key.is_empty()
-            || wire.key == "consolidation"
-            || fact_ids.insert(wire.key.clone(), fact.id.clone()).is_some()
-        {
-            return Err(format_error("duplicate or empty fact key"));
-        }
-    }
-    let mut shared_keys = std::collections::BTreeSet::new();
-    for fact in &source.companion.soul {
-        if fact.key.is_empty() || fact.key == "consolidation" || !shared_keys.insert(&fact.key) {
-            return Err(format_error("duplicate or reserved fact key"));
-        }
-        if fact_ids.contains_key(&fact.key) && fact.kind != wire::LearnedFactKind::Authored {
-            return Err(format_error("config fact key requires authored kind"));
-        }
-        fact_ids
-            .entry(fact.key.clone())
-            .or_insert_with(|| uuid::Uuid::new_v4().to_string());
-    }
-    let mut memory_ids = BTreeMap::new();
-    for item in &source.companion.memory.items {
-        if item.key.is_empty()
-            || memory_ids
-                .insert(item.key.clone(), MemoryId::new())
-                .is_some()
-        {
-            return Err(format_error("duplicate or empty memory key"));
-        }
-    }
-    fact_ids.insert("consolidation".into(), "consolidation".into());
-    for fact in &source.companion.soul {
-        for key in fact.supersedes.iter().chain(fact.superseded_by.iter()) {
-            if key.is_empty() {
-                return Err(format_error("empty fact reference"));
-            }
-            fact_ids
-                .entry(key.clone())
-                .or_insert_with(|| uuid::Uuid::new_v4().to_string());
-        }
-        for key in &fact.source_memories {
-            if key.is_empty() {
-                return Err(format_error("empty memory reference"));
-            }
-            memory_ids.entry(key.clone()).or_insert_with(MemoryId::new);
-        }
-    }
-    for item in &source.companion.memory.items {
-        for key in item.supersedes.iter().chain(item.superseded_by.iter()) {
-            if key.is_empty() {
-                return Err(format_error("empty memory reference"));
-            }
-            memory_ids.entry(key.clone()).or_insert_with(MemoryId::new);
-        }
-    }
-    let mut facts = Vec::new();
-    for fact in &source.companion.soul {
-        facts.push(SoulFact {
-            id: portable_reference(&fact_ids, &fact.key)?,
-            category: fact.category,
-            value: fact.value.clone(),
-            kind: match fact.kind {
-                wire::LearnedFactKind::Authored => SoulFactKind::Authored,
-                wire::LearnedFactKind::Add => SoulFactKind::Add,
-                wire::LearnedFactKind::Adjust => SoulFactKind::Adjust,
-                wire::LearnedFactKind::Consolidated => SoulFactKind::Consolidated,
-            },
-            policy: fact.policy,
-            slot: fact.slot.clone(),
-            confidence: fact.confidence,
-            evidence_count: fact.evidence_count,
-            weight: fact.weight,
-            valid_from: TimestampMillis::new(fact.valid_from),
-            valid_until: fact.valid_until.map(TimestampMillis::new),
-            locked: fact.locked,
-            created_at: TimestampMillis::new(fact.created_at),
-            supersedes: fact
-                .supersedes
-                .iter()
-                .map(|key| portable_reference(&fact_ids, key))
-                .collect::<Result<_, _>>()?,
-            superseded_by: fact
-                .superseded_by
-                .as_deref()
-                .map(|key| portable_reference(&fact_ids, key))
-                .transpose()?,
-            superseded_at: fact.superseded_at.map(TimestampMillis::new),
-            source_memory_ids: fact
-                .source_memories
-                .iter()
-                .map(|key| reference(&memory_ids, key).map(|id| id.to_string()))
-                .collect::<Result<_, _>>()?,
-        });
-    }
-    lettuce_companions::validate_state(&SoulState {
-        revision: Revision::INITIAL,
-        facts: facts.clone(),
-    })
-    .map_err(|error| format_error(format!("invalid Soul state: {error:?}")))?;
-    let score = |value| {
-        Score::from_basis_points(value).ok_or_else(|| format_error("memory score exceeds 10000"))
-    };
-    let items = source
-        .companion
-        .memory
-        .items
-        .iter()
-        .enumerate()
-        .map(|(index, item)| {
-            let mut value = MemoryItem::written(
-                reference(&memory_ids, &item.key)?,
-                MemoryShortId::new(ordinal(index)?)
-                    .ok_or_else(|| format_error("memory short id space exhausted"))?,
-                item.text.clone(),
-                TimestampMillis::new(item.created_at),
-            );
-            value.category = item.category;
-            value.origin = item.origin;
-            value.observed_at = item.observed_at.map(TimestampMillis::new);
-            value.observed_time_precision = item.observed_precision.map(|_| "user".into());
-            value.supersedes = item
-                .supersedes
-                .iter()
-                .map(|key| reference(&memory_ids, key))
-                .collect::<Result<_, _>>()?;
-            value.superseded_by = item
-                .superseded_by
-                .as_deref()
-                .map(|key| reference(&memory_ids, key))
-                .transpose()?;
-            value.superseded_at = item.superseded_at.map(TimestampMillis::new);
-            value.is_pinned = item.pinned;
-            value.is_cold = item.cold;
-            value.importance = score(item.importance)?;
-            value.persistence_importance = score(item.persistence_importance)?;
-            value.prompt_importance = score(item.prompt_importance)?;
-            value.volatility = score(item.volatility)?;
-            Ok(value)
-        })
-        .collect::<Result<_, ApiError>>()?;
-    let pool = MemorySpaceSnapshot {
-        id: MemorySpaceId::new(),
-        revision: Revision::INITIAL,
-        items,
-    };
-    pool.validate().map_err(format_error)?;
-    Ok(Some(lettuce_transfer::CharacterFileCompanionMemory {
-        pool: Some(pool),
-        soul_facts: Some(facts),
-        relationships: Vec::new(),
-        created_at: now,
-        updated_at: now,
     }))
 }

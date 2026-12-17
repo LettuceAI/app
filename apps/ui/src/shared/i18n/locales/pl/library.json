@@ -74,7 +74,7 @@
     "title": "Usunąć {{name}}?",
     "confirm": "Usuń",
     "character": "Jej czaty i wspomnienia zostaną usunięte razem z nią.",
-    "persona": "Persona zostanie usunięta z czatów, które jej używają.",
+    "persona": "Czy na pewno chcesz usunąć tę personę? Razem z nią zostaną usunięte wszystkie jej czaty, relacje i wszystko inne, co do niej należy. Tego nie można cofnąć.",
     "lorebook": "Postacie i czaty, które go używają, utracą dostęp do jego wpisów.",
     "image": "Obraz zostanie usunięty z tego urządzenia. Obrazów nadal używanych nie można usunąć.",
     "audio": "Nagranie zostanie usunięte z tego urządzenia. Nagrań nadal używanych nie można usunąć."

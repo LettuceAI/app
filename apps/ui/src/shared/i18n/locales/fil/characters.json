@@ -212,6 +212,10 @@
     "awarenessBody": "Binibigyan ng mga bagong chat ang modelo ng lokal na petsa at oras, minamarkahan ang mga mensahe nito at nilalagyan ng petsa ang mga memory"
   },
   "soul": {
+    "baseline": {
+      "title": "Ito ang panimulang punto",
+      "body": "Nagsisimula ang bawat chat sa mga value na ito at bumubuo ng sarili nitong soul. Hindi lumalabas dito ang natututunan ng isang chat."
+    },
     "identity": "Pagkakakilanlan",
     "feelings": "Mga Damdamin",
     "fields": {

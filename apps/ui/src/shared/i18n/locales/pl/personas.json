@@ -29,7 +29,7 @@
     "exportWarnings_many": "Wyeksportowano z {{count}} ostrzeżeniami",
     "exportWarnings_other": "Wyeksportowano z {{count}} ostrzeżenia",
     "deleteTitle": "Usunąć {{name}}?",
-    "deleteBody": "Persona zostanie usunięta z czatów, które jej używają.",
+    "deleteBody": "Czy na pewno chcesz usunąć tę personę? Razem z nią zostaną usunięte wszystkie jej czaty, relacje i wszystko inne, co do niej należy. Tego nie można cofnąć.",
     "deleteConfirm": "Usuń",
     "deleteCancel": "Anuluj",
     "deleted": "Usunięto {{name}}",

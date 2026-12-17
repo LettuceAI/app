@@ -342,7 +342,7 @@ describe("persona edit page", () => {
     fireEvent.click(screen.getByRole("button", { name: "More actions" }));
     fireEvent.click(await screen.findByRole("menuitem", { name: "Delete persona" }));
     const dialog = await screen.findByRole("dialog");
-    expect(within(dialog).getByText("The persona is removed from chats that use it.")).toBeTruthy();
+    expect(within(dialog).getByText("Are you sure you want to delete this persona? All of its chats, relationships and everything else that belongs to it are deleted too. This cannot be undone.")).toBeTruthy();
     fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(remove).not.toHaveBeenCalled();

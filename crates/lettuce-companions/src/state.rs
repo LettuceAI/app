@@ -13,7 +13,12 @@ use lettuce_conversations::{
 
 use crate::effect::CompanionTurnEffectSeed;
 
+/// Decay of turns stored before emotions settled per message; only [`replay_stored_turn`] still uses it.
 const DECAY_MINUTES: f64 = 45.0;
+/// Messages that do not feed an emotion until half of its distance to the resting value is gone, at the default recovery speed.
+const SETTLE_HALF_MESSAGES: f64 = 6.0;
+/// A settling value this close to its resting value lands on it.
+const SETTLED: f64 = 0.05;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase", deny_unknown_fields)]
@@ -167,7 +172,7 @@ impl EmotionVector {
     }
 
     #[must_use]
-    pub fn decay_toward(&self, baseline: &Self, elapsed_minutes: f64, recovery_speed: f64) -> Self {
+    fn decay_toward(&self, baseline: &Self, elapsed_minutes: f64, recovery_speed: f64) -> Self {
         let decay_strength = (elapsed_minutes / DECAY_MINUTES) * (0.35 + recovery_speed * 0.85);
         let factor = (-decay_strength).exp();
         Self {
@@ -184,6 +189,33 @@ impl EmotionVector {
                 + (self.affection_intensity - baseline.affection_intensity) * factor,
             reassurance_need: baseline.reassurance_need
                 + (self.reassurance_need - baseline.reassurance_need) * factor,
+        }
+        .clamp()
+    }
+
+    /// One message's settling: each emotion moves toward `baseline` unless `delta` drives it further away.
+    fn settle_toward(&self, baseline: &Self, delta: &Self, factor: f64) -> Self {
+        Self {
+            warmth: settle(self.warmth, baseline.warmth, delta.warmth, factor),
+            trust: settle(self.trust, baseline.trust, delta.trust, factor),
+            calm: settle(self.calm, baseline.calm, delta.calm, factor),
+            vulnerability: settle(self.vulnerability, baseline.vulnerability, delta.vulnerability, factor),
+            longing: settle(self.longing, baseline.longing, delta.longing, factor),
+            hurt: settle(self.hurt, baseline.hurt, delta.hurt, factor),
+            tension: settle(self.tension, baseline.tension, delta.tension, factor),
+            irritation: settle(self.irritation, baseline.irritation, delta.irritation, factor),
+            affection_intensity: settle(
+                self.affection_intensity,
+                baseline.affection_intensity,
+                delta.affection_intensity,
+                factor,
+            ),
+            reassurance_need: settle(
+                self.reassurance_need,
+                baseline.reassurance_need,
+                delta.reassurance_need,
+                factor,
+            ),
         }
         .clamp()
     }
@@ -703,6 +735,34 @@ pub trait CompanionConversationEditor: Send + Sync {
     ) -> Result<ChooseCandidateResult, CompanionEditRepositoryError>;
 }
 
+/// Saves a message whose new text has no known effect. What its old text did to the companions goes in the same transaction, so their state is the one before the message; a chat outside companion mode loses nothing.
+pub trait CompanionEffectForgetter: Send + Sync {
+    fn edit_message_forgetting_effect(
+        &self,
+        command: &EditMessage,
+        now: TimestampMillis,
+    ) -> Result<EditMessageResult, ConversationRepositoryError>;
+
+    fn choose_candidate_forgetting_effect(
+        &self,
+        command: &ChooseCandidate,
+        now: TimestampMillis,
+    ) -> Result<ChooseCandidateResult, ConversationRepositoryError>;
+
+    #[allow(clippy::too_many_arguments)]
+    fn finalize_generation_forgetting_effect(
+        &self,
+        turn_id: GenerationTurnId,
+        attempt_id: GenerationAttemptId,
+        expected_conversation_revision: Revision,
+        expected_turn_revision: Revision,
+        operation: &OperationToken,
+        draft: FinalizationDraft,
+        usage_event_id: UsageEventId,
+        now: TimestampMillis,
+    ) -> Result<GenerationFinalizationResult, ConversationRepositoryError>;
+}
+
 #[derive(Debug)]
 pub struct PreparedCompanionContinue {
     command: ContinueConversation,
@@ -851,7 +911,7 @@ pub fn initial_runtime_state(
 }
 
 #[must_use]
-pub fn elapsed_minutes(previous: TimestampMillis, now: TimestampMillis) -> f64 {
+fn elapsed_minutes(previous: TimestampMillis, now: TimestampMillis) -> f64 {
     if previous == TimestampMillis::UNIX_EPOCH || now <= previous {
         0.0
     } else {
@@ -859,8 +919,51 @@ pub fn elapsed_minutes(previous: TimestampMillis, now: TimestampMillis) -> f64 {
     }
 }
 
+fn settle_factor(recovery_speed: f64) -> f64 {
+    let speed = |recovery: f64| 0.35 + recovery * 0.85;
+    let default = RegulationStyle::default().recovery_speed;
+    (-std::f64::consts::LN_2 / SETTLE_HALF_MESSAGES * speed(recovery_speed) / speed(default)).exp()
+}
+
+fn settle(value: f64, resting: f64, delta: f64, factor: f64) -> f64 {
+    let distance = value - resting;
+    if distance * delta > 0.0 {
+        return value;
+    }
+    let left = distance * factor;
+    if left.abs() <= SETTLED { resting } else { resting + left }
+}
+
+/// What a message leaves of the feelings it does not feed. Real time plays no part: a break in the chat changes nothing.
+fn settle_for_message(
+    state: &CompanionRuntimeState,
+    baseline: &EmotionVector,
+    regulation: &RegulationStyle,
+    relationship_defaults: &RelationshipDefaults,
+    input: &CompanionTurnInput,
+) -> CompanionRuntimeState {
+    let mut state = state.clone();
+    let factor = settle_factor(regulation.recovery_speed);
+    state.emotional_state.felt =
+        state.emotional_state.felt.settle_toward(baseline, &input.emotion_delta, factor);
+    let relationship = &mut state.relationship_state;
+    // A relationship calmer than it started out does not grow tense again by itself.
+    if relationship.tension > relationship_defaults.tension {
+        relationship.tension = clamp01(settle(
+            relationship.tension,
+            relationship_defaults.tension,
+            input.relationship_delta.tension,
+            factor,
+        ));
+    }
+    relationship.stability =
+        clamp01(relationship.stability + (0.55 - relationship.tension) * 0.02);
+    state
+}
+
+/// The time-based decay of turns stored by older versions.
 #[must_use]
-pub fn apply_passive_decay(
+fn decay_by_time(
     state: &CompanionRuntimeState,
     baseline: &EmotionVector,
     regulation: &RegulationStyle,
@@ -902,8 +1005,28 @@ pub fn apply_turn(
     relationship_defaults: &RelationshipDefaults,
     input: &CompanionTurnInput,
 ) -> CompanionTurnTransition {
-    let previous = state.clone();
-    let mut state = apply_passive_decay(state, baseline, regulation, input.now);
+    let settled = settle_for_message(state, baseline, regulation, relationship_defaults, input);
+    apply_input(state, settled, regulation, relationship_defaults, input)
+}
+
+/// Applies something recognised afterwards to the state its message left; it is no message of its own, so nothing settles.
+pub fn apply_late_event(
+    state: &CompanionRuntimeState,
+    regulation: &RegulationStyle,
+    relationship_defaults: &RelationshipDefaults,
+    input: &CompanionTurnInput,
+) -> CompanionTurnTransition {
+    apply_input(state, state.clone(), regulation, relationship_defaults, input)
+}
+
+fn apply_input(
+    previous: &CompanionRuntimeState,
+    mut state: CompanionRuntimeState,
+    regulation: &RegulationStyle,
+    relationship_defaults: &RelationshipDefaults,
+    input: &CompanionTurnInput,
+) -> CompanionTurnTransition {
+    let previous = previous.clone();
     let effect_baseline = turn_effect_baseline(&state, regulation, relationship_defaults);
 
     let volatility = 0.75 + regulation.volatility * 0.9;
@@ -993,7 +1116,8 @@ fn turn_effect_baseline(
     baseline
 }
 
-/// Deterministically rebuilds the post-turn runtime state from the state before
+/// Deterministically rebuilds the post-turn runtime state of a turn an older
+/// version stored, when feelings still decayed by time, from the state before
 /// the turn and that turn's stored effect seed, without the classifier. Used by
 /// the one-time backfill that forward-chains historical effects into
 /// `companion_message_effects`.
@@ -1014,7 +1138,7 @@ pub fn replay_stored_turn(
     seed: &CompanionTurnEffectSeed,
     now: TimestampMillis,
 ) -> CompanionRuntimeState {
-    let decayed = apply_passive_decay(previous, baseline, regulation, now);
+    let decayed = decay_by_time(previous, baseline, regulation, now);
     let base = turn_effect_baseline(&decayed, regulation, relationship_defaults);
     let mut signals = previous.active_signals.clone();
     signals.retain(|signal| !seed.signal_changes.removed.contains(signal));
@@ -1259,7 +1383,8 @@ mod tests {
             now,
         };
 
-        let transition = apply_turn(&previous, &baseline, &regulation, &defaults, &input);
+        let decayed = decay_by_time(&previous, &baseline, &regulation, now);
+        let transition = apply_input(&previous, decayed, &regulation, &defaults, &input);
         let seed = CompanionTurnEffectSeed::from_transition(&transition);
         let replayed = replay_stored_turn(&previous, &baseline, &regulation, &defaults, &seed, now);
         let want = &transition.current;
@@ -1322,7 +1447,7 @@ mod tests {
     }
 
     #[test]
-    fn passive_decay_copies_legacy_exponential_and_stability_math() {
+    fn stored_turns_decay_by_the_legacy_exponential_and_stability_math() {
         let baseline = baseline();
         let mut state = initial_runtime_state(
             &baseline,
@@ -1332,7 +1457,7 @@ mod tests {
         state.updated_at = TimestampMillis::new(60_000);
         state.emotional_state.felt.warmth = 1.0;
         state.relationship_state.tension = 0.8;
-        let decayed = apply_passive_decay(
+        let decayed = decay_by_time(
             &state,
             &baseline,
             &RegulationStyle::default(),
@@ -1341,6 +1466,126 @@ mod tests {
         let factor = (-(45.0_f64 / 45.0) * (0.35 + 0.55 * 0.85)).exp();
         assert!((decayed.emotional_state.felt.warmth - (0.45 + 0.55 * factor)).abs() < 1e-12);
         assert!((decayed.relationship_state.tension - 0.8 * (-0.5_f64).exp()).abs() < 1e-12);
+    }
+
+    fn message(state: &CompanionRuntimeState, recovery: f64, irritation: f64, hours: i64) -> CompanionRuntimeState {
+        let regulation = RegulationStyle { recovery_speed: recovery, ..RegulationStyle::default() };
+        apply_turn(
+            state,
+            &baseline(),
+            &regulation,
+            &RelationshipDefaults::default(),
+            &CompanionTurnInput {
+                signals: Vec::new(),
+                emotion_delta: EmotionVector { irritation, ..EmotionVector::default() },
+                relationship_delta: RelationshipDelta { tension: irritation, ..RelationshipDelta::default() },
+                confidence: 0.5,
+                now: TimestampMillis::new(state.updated_at.get() + 1 + hours * 3_600_000),
+            },
+        )
+        .current
+    }
+
+    fn angry(irritation: f64) -> CompanionRuntimeState {
+        let mut state = initial_runtime_state(
+            &baseline(),
+            &RegulationStyle::default(),
+            &RelationshipDefaults::default(),
+        );
+        state.emotional_state.felt.irritation = baseline().irritation + irritation;
+        state.relationship_state.tension = 0.9;
+        state
+    }
+
+    fn messages_until_settled(irritation: f64, recovery: f64) -> usize {
+        let mut state = angry(irritation);
+        (1..100)
+            .find(|_| {
+                state = message(&state, recovery, 0.0, 0);
+                state.emotional_state.felt.irritation == baseline().irritation
+            })
+            .expect("a feeling reaches its resting value")
+    }
+
+    #[test]
+    fn a_feeling_no_message_feeds_settles_and_reaches_its_resting_value() {
+        let distance = |state: &CompanionRuntimeState| state.emotional_state.felt.irritation - baseline().irritation;
+        let mut state = angry(0.8);
+        for _ in 0..6 {
+            state = message(&state, 0.55, 0.0, 0);
+        }
+        assert!((distance(&state) - 0.4).abs() < 1e-9);
+        assert_eq!(messages_until_settled(0.1, 0.55), 6);
+        assert_eq!(messages_until_settled(0.5, 0.55), 20);
+        assert!(messages_until_settled(0.5, 1.0) < 20);
+        assert!(messages_until_settled(0.5, 0.0) > 40);
+        for _ in 0..40 {
+            state = message(&state, 0.55, 0.0, 0);
+        }
+        assert_eq!(state.relationship_state.tension, RelationshipDefaults::default().tension);
+        assert_eq!(state.emotional_state.felt, baseline());
+    }
+
+    #[test]
+    fn a_feeling_the_message_feeds_does_not_settle_and_an_opposite_one_sinks_further() {
+        let state = angry(0.4);
+        let volatility = 0.75 + 0.25 * 0.9;
+        let felt = |state: &CompanionRuntimeState| state.emotional_state.felt.irritation;
+        let fed = message(&state, 0.55, 0.1, 0);
+        assert!((felt(&fed) - (felt(&state) + 0.1 * volatility)).abs() < 1e-12);
+        assert!((fed.relationship_state.tension - 1.0).abs() < 1e-12);
+        let neutral = message(&state, 0.55, 0.0, 0);
+        let soothed = message(&state, 0.55, -0.1, 0);
+        assert!(felt(&soothed) < felt(&neutral) && felt(&neutral) < felt(&state));
+        assert!((felt(&neutral) - felt(&soothed) - 0.1 * volatility).abs() < 1e-12);
+    }
+
+    #[test]
+    fn a_break_in_the_chat_changes_no_feeling() {
+        let state = angry(0.6);
+        let at_once = message(&state, 0.55, 0.0, 0);
+        let next_day = message(&state, 0.55, 0.0, 24);
+        assert_eq!(at_once.emotional_state.felt, next_day.emotional_state.felt);
+        assert_eq!(at_once.relationship_state.tension, next_day.relationship_state.tension);
+        assert_eq!(at_once.relationship_state.stability, next_day.relationship_state.stability);
+    }
+
+    #[test]
+    fn a_relationship_calmer_than_it_started_does_not_grow_tense_by_itself() {
+        let defaults = RelationshipDefaults { tension: 0.5, ..RelationshipDefaults::default() };
+        let mut state = initial_runtime_state(&baseline(), &RegulationStyle::default(), &defaults);
+        state.relationship_state.tension = 0.2;
+        let input = CompanionTurnInput {
+            signals: Vec::new(),
+            emotion_delta: EmotionVector::default(),
+            relationship_delta: RelationshipDelta::default(),
+            confidence: 0.5,
+            now: TimestampMillis::new(1),
+        };
+        let after = apply_turn(&state, &baseline(), &RegulationStyle::default(), &defaults, &input).current;
+        assert_eq!(after.relationship_state.tension, 0.2);
+    }
+
+    #[test]
+    fn something_recognised_afterwards_settles_nothing() {
+        let state = angry(0.4);
+        let input = CompanionTurnInput {
+            signals: vec!["social:apology".into()],
+            emotion_delta: EmotionVector { hurt: 0.1, ..EmotionVector::default() },
+            relationship_delta: RelationshipDelta::default(),
+            confidence: 0.5,
+            now: state.updated_at,
+        };
+        let after = apply_late_event(
+            &state,
+            &RegulationStyle::default(),
+            &RelationshipDefaults::default(),
+            &input,
+        )
+        .current;
+        assert_eq!(after.emotional_state.felt.irritation, state.emotional_state.felt.irritation);
+        assert_eq!(after.relationship_state.tension, state.relationship_state.tension);
+        assert!(after.emotional_state.felt.hurt > state.emotional_state.felt.hurt);
     }
 
     #[test]

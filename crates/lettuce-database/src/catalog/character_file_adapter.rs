@@ -239,13 +239,10 @@ fn load_export_record(
                 .map_err(|_| rusqlite::Error::InvalidQuery)
         })?
         .collect::<Result<Vec<_>, _>>()?;
-    // What a companion learned belongs to its chats and stays with them.
-    let companion_memory = None;
     Ok(Some(CharacterExportRecord {
         details,
         lorebooks,
         scheduled_notes,
-        companion_memory,
     }))
 }
 
@@ -367,16 +364,14 @@ mod tests {
         let details = database.import_character_file(&import).expect("import");
         let id = details.character.id.to_string();
         let connection = database.connection().expect("connection");
-        let learned: (i64, i64) = connection
+        let learned: i64 = connection
             .query_row(
-                "SELECT (SELECT count(*) FROM memory_items item
-                           JOIN companion_memory_pools pool ON pool.space_id = item.space_id
-                          WHERE pool.character_id = ?1),
-                        (SELECT count(*) FROM companion_relationship_states WHERE character_id = ?1)",
+                "SELECT (SELECT count(*) FROM memory_items)
+                      + (SELECT count(*) FROM companion_soul_states WHERE character_id = ?1)",
                 [&id],
-                |row| Ok((row.get(0)?, row.get(1)?)),
+                |row| row.get(0),
             )
             .expect("learned state");
-        assert_eq!(learned, (0, 0));
+        assert_eq!(learned, 0);
     }
 }

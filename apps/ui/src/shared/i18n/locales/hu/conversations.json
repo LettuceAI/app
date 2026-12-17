@@ -759,12 +759,6 @@
     "characterAppearanceHint": "A karakter minden beszélgetésének megjelenése",
     "companionMode": {
       "title": "Társ mód"
-    },
-    "companionPersonalMemories": {
-      "title": "Közvetlen csevegések memóriáinak behozása"
-    },
-    "companionMemoryWriteBack": {
-      "title": "Visszaírás a közvetlen csevegésekbe"
     }
   },
   "appearance": {
@@ -1058,6 +1052,7 @@
         "pinned_target": "Az emlék ki van tűzve"
       },
       "duplicate": {
+        "description": "„{{proposed}}” ennek a másolata: „{{existing}}”.",
         "matches": "Egyezik ezzel: „{{text}}”",
         "missing": "Egy már nem létező emlékkel egyezik",
         "similarity": "({{similarity}}% hasonló, határ {{threshold}}%)",
@@ -1363,6 +1358,7 @@
       "axisToward": "{{axis}} {{target}} iránt",
       "feels": "{{emotion}} érzést érez",
       "reason": {
+        "spoke": "Ő írta ezt",
         "witnessed": "Szemtanúja volt",
         "addressed": "Megszólították",
         "social_event": "Társas esemény: {{kind}}"

@@ -1,4 +1,5 @@
 {
+  "dateTime": { "hour": "时", "minute": "分", "separator": ":", "format24": "（24 小时制）" },
   "onnxModelsUnloaded": "已释放闲置模型以节省内存：{{models}}。需要时会再次加载。",
   "app": {
     "name": "LettuceAI"

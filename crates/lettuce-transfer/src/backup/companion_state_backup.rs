@@ -20,6 +20,8 @@ pub const COMPANION_STATE_BACKUP_MIN_VERSION: u32 = 3;
 #[serde(deny_unknown_fields)]
 pub struct CompanionStateBackup {
     pub version: u32,
+    /// Only older backups carry these; a chat now keeps its relationship in its message log.
+    #[serde(default)]
     pub relationships: Vec<BackupCompanionRelationship>,
     pub sessions: Vec<BackupCompanionSession>,
     pub episodes: Vec<CompanionContinuityEpisode>,
@@ -42,7 +44,7 @@ pub struct CompanionStateBackup {
 #[serde(deny_unknown_fields)]
 pub struct BackupCompanionSoul {
     pub character_id: CharacterId,
-    /// Set for a conversation's own Soul.
+    /// The chat that owns the Soul; absent only for the character-wide Soul of a backup older than chat-owned state.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub conversation_id: Option<lettuce_types::ConversationId>,
     pub revision: Revision,

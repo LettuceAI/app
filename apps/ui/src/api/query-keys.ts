@@ -179,7 +179,7 @@ export const appEventInvalidations: AppEventInvalidations = {
     queryKeys.lorebooks.previews(),
   ],
   memory_changed: (event) => [queryKeys.memory.detail(event.conversation_id), queryKeys.companions.soul(event.conversation_id)],
-  message_effect_settled: (event) => [queryKeys.companions.effect(event.conversation_id, event.message_id), queryKeys.companions.state(event.conversation_id)],
+  message_effect_settled: (event) => [queryKeys.companions.effect(event.conversation_id, event.message_id), queryKeys.companions.state(event.conversation_id), queryKeys.companions.group(event.conversation_id)],
   required_models_changed: () => [queryKeys.conversations.all],
   onnx_models_unloaded: () => [
     queryKeys.conversations.all,

@@ -15,7 +15,6 @@ use lettuce_conversations::{
     MessageRenderSource, MessageRole, MessageVisibility, OperationKind, OperationToken,
     RegenerateCandidate, RetryGeneration, SendConversation,
 };
-use lettuce_jobs::handle::CancellationToken;
 use lettuce_types::{
     ConversationId, ConversationParticipantId, GenerationTurnId, MessageId, Revision,
 };
@@ -542,7 +541,7 @@ where
             };
             let emotion = context.emotion();
             let begun = CompanionTurnCoordinator::new(database, Some(emotion.as_ref()))
-                .begin_continue(&command, now, &CancellationToken::new())
+                .begin_continue(&command, now)
                 .map_err(|error| companion_begin_error(context, conversation_id, error))?
                 .value;
             let accepted = dto::GenerationAccepted {

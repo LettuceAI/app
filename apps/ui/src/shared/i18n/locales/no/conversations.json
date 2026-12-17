@@ -759,12 +759,6 @@
     "characterAppearanceHint": "Utseende for alle samtaler med denne karakteren",
     "companionMode": {
       "title": "Kompanjongmodus"
-    },
-    "companionPersonalMemories": {
-      "title": "Ta med minner fra direktesamtaler"
-    },
-    "companionMemoryWriteBack": {
-      "title": "Skriv tilbake til direktesamtaler"
     }
   },
   "appearance": {
@@ -1058,6 +1052,7 @@
         "pinned_target": "Minnet er festet"
       },
       "duplicate": {
+        "description": "«{{proposed}}» er et duplikat av «{{existing}}».",
         "matches": "Samsvarer med «{{text}}»",
         "missing": "Samsvarer med et minne som ikke finnes lenger",
         "similarity": "({{similarity}} % likt, grense {{threshold}} %)",
@@ -1363,6 +1358,7 @@
       "axisToward": "{{axis}} mot {{target}}",
       "feels": "Føler {{emotion}}",
       "reason": {
+        "spoke": "Skrev dette",
         "witnessed": "Var vitne til dette",
         "addressed": "Ble tiltalt",
         "social_event": "Sosial hendelse: {{kind}}"

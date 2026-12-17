@@ -5,20 +5,19 @@ use lettuce_companions::{
     CompanionSignalBundle, CompanionStateReplacement, CompanionStateRepository,
     CompanionStateRepositoryError, CompanionTurnEffectRepository,
     CompanionTurnEffectRepositoryError, CompanionTurnEffectSeed,
-    CompanionTurnInput, EffectActor, GroupCompanionRepository, GroupCompanionTurnWriter,
-    PreparedCompanionContinue, PreparedCompanionEdit, PreparedCompanionReply, PreparedCompanionSend,
+    CompanionTurnInput, EffectActor, GroupCompanionTurnWriter, PreparedCompanionContinue,
+    PreparedCompanionEdit, PreparedCompanionReply, PreparedCompanionSend, PreparedGroupMessage,
     apply_turn, signals_from_classification, unavailable_signal_bundle,
 };
 use lettuce_conversations::{
-    ContinueConversation, ContinueConversationResult, ConversationOverviewReader,
-    ConversationReader, ConversationRepository, ConversationRepositoryError, MessagePart,
+    ContinueConversation, ContinueConversationResult, ConversationReader, ConversationRepository, ConversationRepositoryError, MessagePart,
     MessageRole, OperationKind, SendConversation, SendConversationResult,
 };
 use lettuce_types::MessageId;
 use lettuce_jobs::handle::CancellationToken;
 use lettuce_types::{ConversationId, TimestampMillis};
 
-use super::group_companion_turn::prepare_group_companion_turn;
+use super::group_companion_turn::prepare_group_message;
 
 use crate::{CompanionEmotionEngine, CompanionEmotionGenerationError};
 
@@ -56,21 +55,17 @@ pub struct CompanionTurnCoordinator<'a, S, E: ?Sized> {
 impl<S, E> CompanionTurnCoordinator<'_, S, E>
 where
     S: ConversationRepository
-        + ConversationOverviewReader
         + CharacterRepository
         + lettuce_characters::GroupRepository
         + lettuce_settings::GlobalSettingsStore
         + CompanionStateRepository
-        + CompanionConversationContinuer
-        + GroupCompanionRepository
-        + GroupCompanionTurnWriter,
+        + CompanionConversationContinuer,
     E: CompanionEmotionEngine + ?Sized,
 {
     pub fn begin_continue(
         &self,
         command: &ContinueConversation,
         now: TimestampMillis,
-        cancellation: &CancellationToken,
     ) -> Result<ContinueConversationResult, CompanionTurnError> {
         lettuce_conversations::ConversationMutation::Continue(command.clone())
             .validate()
@@ -100,24 +95,7 @@ where
         let Some(owner) =
             crate::companion::companion_clock::companion_state_owner(&aggregate.conversation)
         else {
-            let prepared = prepare_group_companion_turn(
-                self.sources,
-                self.emotion,
-                &aggregate,
-                None,
-                now,
-                cancellation,
-            )?;
-            return match prepared {
-                Some(prepared) => self
-                    .sources
-                    .begin_group_companion_continue(command, prepared, now)
-                    .map_err(Into::into),
-                None => self
-                    .sources
-                    .begin_continue(command, now)
-                    .map_err(Into::into),
-            };
+            return self.sources.begin_continue(command, now).map_err(Into::into);
         };
         let companion =
             companion_state(self.sources, &aggregate.conversation, owner, now)?.is_some();
@@ -144,13 +122,11 @@ impl<'a, S, E: ?Sized> CompanionTurnCoordinator<'a, S, E> {
 impl<S, E> CompanionTurnCoordinator<'_, S, E>
 where
     S: ConversationRepository
-        + ConversationOverviewReader
         + CharacterRepository
         + lettuce_characters::GroupRepository
         + lettuce_settings::GlobalSettingsStore
         + CompanionStateRepository
         + CompanionConversationSender
-        + GroupCompanionRepository
         + GroupCompanionTurnWriter,
     E: CompanionEmotionEngine + ?Sized,
 {
@@ -187,18 +163,18 @@ where
         let Some(owner) =
             crate::companion::companion_clock::companion_state_owner(&aggregate.conversation)
         else {
-            let prepared = prepare_group_companion_turn(
+            let prepared = prepare_group_message(
                 self.sources,
                 self.emotion,
-                &aggregate,
-                Some(&text),
+                &aggregate.conversation,
+                &text,
                 now,
                 cancellation,
             )?;
             return match prepared {
                 Some(prepared) => self
                     .sources
-                    .begin_group_companion_send(command, prepared, now)
+                    .begin_group_companion_send(command, &prepared, now)
                     .map_err(Into::into),
                 None => self.sources.begin_send(command, now).map_err(Into::into),
             };
@@ -458,7 +434,7 @@ where
         .branches
         .iter()
         .find(|branch| branch.id == conversation.active_branch_id)
-        .and_then(|branch| branch.head_message_id)
+        .and_then(|branch| branch.head_message_id.or(branch.fork_message_id))
         == Some(message_id);
     if !is_tail {
         return Ok(None);
@@ -501,6 +477,105 @@ where
         applied_at: now,
     };
     Ok(Some(PreparedCompanionEdit::new(owner, replacement, effect_seed)?))
+}
+
+/// What a finished reply or a changed last message writes to the companion log besides itself.
+#[derive(Debug)]
+pub(crate) enum CompanionLogWrite<D> {
+    Direct(D),
+    Group(PreparedGroupMessage),
+    /// The effect of the new text is unknown: the one of the old text must not stand for it.
+    Forget,
+}
+
+/// [`prepare_companion_reply`] for every chat kind. A group finds the state before the reply when it writes it.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn prepare_reply_log<S, E>(
+    sources: &S,
+    emotion: Option<&E>,
+    conversation: &lettuce_conversations::Conversation,
+    existing_message_id: Option<MessageId>,
+    reply_text: &str,
+    cancellation: &CancellationToken,
+    now: TimestampMillis,
+) -> Result<Option<CompanionLogWrite<PreparedCompanionReply>>, CompanionTurnError>
+where
+    S: CharacterRepository
+        + lettuce_characters::GroupRepository
+        + lettuce_settings::GlobalSettingsStore
+        + CompanionStateRepository
+        + CompanionTurnEffectRepository
+        + ?Sized,
+    E: CompanionEmotionEngine + ?Sized,
+{
+    if conversation.kind.is_group() {
+        return Ok(prepare_group_message(
+            sources, emotion, conversation, reply_text, now, cancellation,
+        )?
+        .map(CompanionLogWrite::Group));
+    }
+    Ok(prepare_companion_reply(
+        sources,
+        emotion,
+        conversation,
+        conversation.id,
+        existing_message_id,
+        reply_text,
+        cancellation,
+        now,
+    )?
+    .map(CompanionLogWrite::Direct))
+}
+
+/// [`recompute_companion_tail`] for every chat kind.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn prepare_tail_log<S, E>(
+    sources: &S,
+    emotion: Option<&E>,
+    conversation_id: ConversationId,
+    message_id: MessageId,
+    message_role: MessageRole,
+    new_text: &str,
+    cancellation: &CancellationToken,
+    now: TimestampMillis,
+) -> Result<Option<CompanionLogWrite<PreparedCompanionEdit>>, CompanionTurnError>
+where
+    S: ConversationReader
+        + CharacterRepository
+        + lettuce_characters::GroupRepository
+        + lettuce_settings::GlobalSettingsStore
+        + CompanionStateRepository
+        + CompanionTurnEffectRepository,
+    E: CompanionEmotionEngine + ?Sized,
+{
+    let aggregate = ConversationReader::get(sources, conversation_id)?;
+    let conversation = &aggregate.conversation;
+    if conversation.kind.is_group() {
+        let is_tail = aggregate
+            .branches
+            .iter()
+            .find(|branch| branch.id == conversation.active_branch_id)
+            .and_then(|branch| branch.head_message_id.or(branch.fork_message_id))
+            == Some(message_id);
+        if !is_tail || !matches!(message_role, MessageRole::User | MessageRole::Assistant) {
+            return Ok(None);
+        }
+        return Ok(prepare_group_message(
+            sources, emotion, conversation, new_text, now, cancellation,
+        )?
+        .map(CompanionLogWrite::Group));
+    }
+    Ok(recompute_companion_tail(
+        sources,
+        emotion,
+        conversation_id,
+        message_id,
+        message_role,
+        new_text,
+        cancellation,
+        now,
+    )?
+    .map(CompanionLogWrite::Direct))
 }
 
 #[derive(Debug, thiserror::Error)]

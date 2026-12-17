@@ -25,7 +25,7 @@
     "exportWarnings_one": "Exportálva {{count}} figyelmeztetéssel",
     "exportWarnings_other": "Exportálva {{count}} figyelmeztetéssel",
     "deleteTitle": "Törlöd: {{name}}?",
-    "deleteBody": "A persona eltávolításra kerül a használó beszélgetésekből.",
+    "deleteBody": "Biztosan törlöd ezt a personát? Vele együtt törlődik az összes beszélgetése, kapcsolata és minden más, ami hozzá tartozik. Ez nem vonható vissza.",
     "deleteConfirm": "Törlés",
     "deleteCancel": "Mégse",
     "deleted": "{{name}} törölve",

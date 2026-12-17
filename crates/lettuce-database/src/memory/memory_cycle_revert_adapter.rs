@@ -2,6 +2,7 @@ use lettuce_memory::{
     MemoryCycleRevert, MemoryCycleRevertError, MemoryCycleRevertRecord, MemoryOrigin,
     MemoryRepositoryError,
 };
+use crate::companion_pool_retirement::PARKED_SPACES;
 use lettuce_types::{
     ConversationId, DynamicMemoryRunId, JobId, MemorySpaceId, Revision, TimestampMillis,
 };
@@ -99,11 +100,12 @@ pub(crate) fn revert_records_in(
     let failure =
         |_: &dyn std::fmt::Debug| MemoryRepositoryError::Failure("cycle revert read failed".into());
     let rows = transaction
-        .prepare(
+        .prepare(&format!(
             "SELECT run_id,conversation_id,space_id,source_memory_revision,
                     resulting_memory_revision,restored_summary_run_id,reverted_at
-               FROM dynamic_memory_cycle_reverts ORDER BY reverted_at,run_id",
-        )
+               FROM dynamic_memory_cycle_reverts
+              WHERE space_id NOT IN {PARKED_SPACES} ORDER BY reverted_at,run_id"
+        ))
         .and_then(|mut statement| {
             statement
                 .query_map([], |row| {
@@ -151,9 +153,10 @@ pub(crate) fn dismissal_records_in(
         MemoryRepositoryError::Failure("error dismissal read failed".into())
     };
     let rows = transaction
-        .prepare(
-            "SELECT space_id,job_id,dismissed_at FROM memory_error_dismissals ORDER BY space_id",
-        )
+        .prepare(&format!(
+            "SELECT space_id,job_id,dismissed_at FROM memory_error_dismissals
+              WHERE space_id NOT IN {PARKED_SPACES} ORDER BY space_id"
+        ))
         .and_then(|mut statement| {
             statement
                 .query_map([], |row| {
@@ -219,9 +222,8 @@ fn active_space(
 }
 
 impl ApiOperationTransaction<'_, '_> {
-    /// Hides the failure of `job_id` from the active space's status. The
-    /// space is the conversation's active resolved one, so a shared pool
-    /// dismisses it for every chat that shares it.
+    /// Hides the failure of `job_id` from the status of the conversation's
+    /// active space.
     pub fn dismiss_memory_error(
         &self,
         conversation_id: ConversationId,
@@ -328,18 +330,11 @@ impl ApiOperationTransaction<'_, '_> {
             &[],
             &mut summary,
             true,
+            revert.at,
         )
         .map_err(rewind_error)?;
-        let pooled: bool = transaction
-            .query_row(
-                "SELECT EXISTS(SELECT 1 FROM companion_memory_pools WHERE space_id = ?1)",
-                [space_id.to_string()],
-                |row| row.get(0),
-            )
-            .map_err(storage)?;
         let mut restored_summary_run_id: Option<DynamicMemoryRunId> = None;
-        if !pooled
-            && let Some(checkpoint) =
+        if let Some(checkpoint) =
                 dynamic_memory_run_adapter::load_summary_checkpoint_in(transaction, run.id)
                     .map_err(|error| {
                         tracing::warn!(%error, "revert memory cycle failed");

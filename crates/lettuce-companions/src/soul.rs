@@ -242,45 +242,40 @@ pub struct CompanionPromptingConfig {
     pub style_notes: String,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase", from = "CompanionSoulConfigRecord")]
 pub struct CompanionSoulConfig {
-    #[serde(default)]
     pub soul: CompanionSoulIdentity,
-    #[serde(default)]
     pub authored_facts: Vec<SoulFact>,
-    #[serde(default)]
     pub relationship_defaults: RelationshipDefaults,
-    #[serde(default)]
     pub prompting: CompanionPromptingConfig,
-    /// Whether the companion's conversations use one memory pool
-    /// (`memory.sharedAcrossSessions`); off, each uses its own memory.
-    #[serde(default = "shared", skip_serializing_if = "is_shared")]
-    pub share_memory_across_chats: bool,
-    /// Whether the companion's conversations grow one Soul; off, each grows
-    /// its own.
-    #[serde(default = "shared", skip_serializing_if = "is_shared")]
-    pub share_soul_growth_across_chats: bool,
 }
 
-const fn shared() -> bool {
-    true
+/// The stored shape of [`CompanionSoulConfig`]: older documents still carry the two sharing switches, which are read and dropped.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct CompanionSoulConfigRecord {
+    #[serde(default)]
+    soul: CompanionSoulIdentity,
+    #[serde(default)]
+    authored_facts: Vec<SoulFact>,
+    #[serde(default)]
+    relationship_defaults: RelationshipDefaults,
+    #[serde(default)]
+    prompting: CompanionPromptingConfig,
+    #[serde(default, rename = "shareMemoryAcrossChats")]
+    _share_memory_across_chats: bool,
+    #[serde(default, rename = "shareSoulGrowthAcrossChats")]
+    _share_soul_growth_across_chats: bool,
 }
 
-#[allow(clippy::trivially_copy_pass_by_ref)]
-const fn is_shared(value: &bool) -> bool {
-    *value
-}
-
-impl Default for CompanionSoulConfig {
-    fn default() -> Self {
+impl From<CompanionSoulConfigRecord> for CompanionSoulConfig {
+    fn from(record: CompanionSoulConfigRecord) -> Self {
         Self {
-            soul: CompanionSoulIdentity::default(),
-            authored_facts: Vec::new(),
-            relationship_defaults: RelationshipDefaults::default(),
-            prompting: CompanionPromptingConfig::default(),
-            share_memory_across_chats: true,
-            share_soul_growth_across_chats: true,
+            soul: record.soul,
+            authored_facts: record.authored_facts,
+            relationship_defaults: record.relationship_defaults,
+            prompting: record.prompting,
         }
     }
 }
@@ -343,54 +338,22 @@ pub struct SoulState {
     pub facts: Vec<SoulFact>,
 }
 
-/// Whose Soul grows: the character's, shared by all of its conversations,
-/// or one conversation's own while the character does not share Soul growth
-/// across chats.
+/// Whose Soul grows: one chat's own Soul of a companion (a group chat holds one per member); nothing is shared between chats.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum SoulOwner {
-    Character(CharacterId),
-    Conversation {
-        character_id: CharacterId,
-        conversation_id: ConversationId,
-    },
+pub struct SoulOwner {
+    pub character_id: CharacterId,
+    pub conversation_id: ConversationId,
 }
 
 impl SoulOwner {
-    /// The Soul a conversation grows given its character's toggle.
-    #[must_use]
-    pub const fn for_conversation(
-        character_id: CharacterId,
-        conversation_id: ConversationId,
-        shared: bool,
-    ) -> Self {
-        if shared {
-            Self::Character(character_id)
-        } else {
-            Self::Conversation {
-                character_id,
-                conversation_id,
-            }
-        }
-    }
-
     #[must_use]
     pub const fn character_id(self) -> CharacterId {
-        match self {
-            Self::Character(id)
-            | Self::Conversation {
-                character_id: id, ..
-            } => id,
-        }
+        self.character_id
     }
 
     #[must_use]
-    pub const fn conversation_id(self) -> Option<ConversationId> {
-        match self {
-            Self::Character(_) => None,
-            Self::Conversation {
-                conversation_id, ..
-            } => Some(conversation_id),
-        }
+    pub const fn conversation_id(self) -> ConversationId {
+        self.conversation_id
     }
 }
 
@@ -946,8 +909,6 @@ mod tests {
             }],
             relationship_defaults: RelationshipDefaults::default(),
             prompting: CompanionPromptingConfig::default(),
-            share_memory_across_chats: true,
-            share_soul_growth_across_chats: true,
         };
         let state = initial_soul_state(Some(&config), TimestampMillis::new(42)).expect("state");
         assert_eq!(state.revision, Revision::INITIAL);
@@ -975,6 +936,32 @@ mod tests {
     }
 
     #[test]
+    fn stored_sharing_switches_are_read_and_dropped() {
+        for stored in [
+            serde_json::json!({"shareMemoryAcrossChats": false, "shareSoulGrowthAcrossChats": false}),
+            serde_json::json!({"shareMemoryAcrossChats": true}),
+            serde_json::json!({"shareSoulGrowthAcrossChats": false, "prompting": {"styleNotes": "dry"}}),
+        ] {
+            let notes = stored["prompting"]["styleNotes"].as_str().unwrap_or_default().to_owned();
+            let config: CompanionSoulConfig = serde_json::from_value(stored).expect("old config");
+            assert_eq!(config.prompting.style_notes, notes);
+            let written = serde_json::to_value(&config).expect("serialize");
+            assert!(written.get("shareMemoryAcrossChats").is_none());
+            assert!(written.get("shareSoulGrowthAcrossChats").is_none());
+            let again: CompanionSoulConfig = serde_json::from_value(written).expect("round trip");
+            assert_eq!(again, config);
+        }
+        assert!(
+            serde_json::from_value::<CompanionSoulConfig>(serde_json::json!({"shareMemoryAcrossChats": "no"}))
+                .is_err()
+        );
+        assert!(
+            serde_json::from_value::<CompanionSoulConfig>(serde_json::json!({"shareEverything": true}))
+                .is_err()
+        );
+    }
+
+    #[test]
     fn authored_config_uses_legacy_camel_case_field_names() {
         let config = CompanionSoulConfig {
             soul: CompanionSoulIdentity {
@@ -992,20 +979,8 @@ mod tests {
                 prompt_template_id: Some(PromptDocumentId::new()),
                 style_notes: " restrained ".into(),
             },
-            share_memory_across_chats: true,
-            share_soul_growth_across_chats: true,
         };
         let value = serde_json::to_value(&config).expect("serialize");
-        assert!(value.get("shareMemoryAcrossChats").is_none());
-        let private: CompanionSoulConfig =
-            serde_json::from_value(serde_json::json!({"shareMemoryAcrossChats": false}))
-                .expect("private memory");
-        assert!(!private.share_memory_across_chats);
-        assert!(private.share_soul_growth_across_chats);
-        assert_eq!(
-            serde_json::to_value(&private).expect("serialize")["shareMemoryAcrossChats"],
-            false
-        );
         assert_eq!(value["soul"]["relationalStyle"], "Slow trust");
         assert!(value.get("authoredFacts").is_some());
         assert_eq!(

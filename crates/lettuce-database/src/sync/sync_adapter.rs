@@ -1456,11 +1456,6 @@ fn supported_change(change: &CanonicalChange) -> Result<bool, IncomingChangeErro
             lettuce_sync::COMPANION_SOUL_SYNC_VERSION,
         )
         | (
-            lettuce_sync::COMPANION_RELATIONSHIP_SYNC_KIND,
-            lettuce_sync::COMPANION_RELATIONSHIP_SYNC_SCHEMA,
-            lettuce_sync::COMPANION_RELATIONSHIP_SYNC_VERSION,
-        )
-        | (
             lettuce_sync::COMPANION_SESSION_SYNC_KIND,
             lettuce_sync::COMPANION_SESSION_SYNC_SCHEMA,
             lettuce_sync::COMPANION_SESSION_SYNC_VERSION,
@@ -1476,11 +1471,6 @@ fn supported_change(change: &CanonicalChange) -> Result<bool, IncomingChangeErro
             lettuce_sync::GROUP_NOTE_SYNC_VERSION,
         )
         | (
-            lettuce_sync::GROUP_COMPANION_MESSAGE_SYNC_KIND,
-            lettuce_sync::GROUP_COMPANION_MESSAGE_SYNC_SCHEMA,
-            lettuce_sync::GROUP_COMPANION_MESSAGE_SYNC_VERSION,
-        )
-        | (
             lettuce_sync::MEMORY_MANUAL_EDIT_SYNC_KIND,
             lettuce_sync::MEMORY_MANUAL_EDIT_SYNC_SCHEMA,
             lettuce_sync::MEMORY_MANUAL_EDIT_SYNC_VERSION,
@@ -1489,11 +1479,6 @@ fn supported_change(change: &CanonicalChange) -> Result<bool, IncomingChangeErro
             lettuce_sync::MEMORY_ITEM_SYNC_KIND,
             lettuce_sync::MEMORY_ITEM_SYNC_SCHEMA,
             lettuce_sync::MEMORY_ITEM_SYNC_VERSION,
-        )
-        | (
-            lettuce_sync::MEMORY_CURSOR_SYNC_KIND,
-            lettuce_sync::MEMORY_CURSOR_SYNC_SCHEMA,
-            lettuce_sync::MEMORY_CURSOR_SYNC_VERSION,
         )
         | (
             lettuce_sync::MEMORY_SUMMARY_SYNC_KIND,
@@ -2435,53 +2420,6 @@ const MEMORY_ITEM_CODEC: SnapshotCodec = SnapshotCodec {
     }),
 };
 
-const MEMORY_CURSOR_CODEC: SnapshotCodec = SnapshotCodec {
-    kind: lettuce_sync::MEMORY_CURSOR_SYNC_KIND,
-    assets: no_assets,
-    empty: None,
-    seed: None,
-    decode: |id, bytes| {
-        crate::sync::memory_sync_adapter::branch_owner(id).ok_or(ApplyOneError::Corrupt)?;
-        serde_json::from_slice::<u64>(bytes)
-            .map(|_| ())
-            .map_err(|_| ApplyOneError::Corrupt)
-    },
-    current: |tx, id| {
-        let (conversation_id, branch_id) =
-            crate::sync::memory_sync_adapter::branch_owner(id).ok_or(ApplyOneError::Corrupt)?;
-        crate::sync::memory_sync_adapter::sync_load_memory_cursor(tx, conversation_id, branch_id)
-            .map_err(memory_apply_error)?
-            .map(|cursor| {
-                json_payload(
-                    lettuce_sync::MEMORY_CURSOR_SYNC_SCHEMA,
-                    lettuce_sync::MEMORY_CURSOR_SYNC_VERSION,
-                    &cursor,
-                )
-            })
-            .transpose()
-    },
-    materialize: |tx, id, bytes| {
-        let cursor: u64 = serde_json::from_slice(bytes).map_err(|_| ApplyOneError::Corrupt)?;
-        crate::sync::memory_sync_adapter::sync_store_memory_cursor(
-            tx,
-            crate::sync::memory_sync_adapter::branch_owner(id)
-                .ok_or(ApplyOneError::Corrupt)?
-                .0,
-            crate::sync::memory_sync_adapter::branch_owner(id)
-                .ok_or(ApplyOneError::Corrupt)?
-                .1,
-            cursor,
-        )
-        .map_err(memory_apply_error)?;
-        Ok(true)
-    },
-    ids: Some(|connection| {
-        crate::sync::memory_sync_adapter::sync_memory_cursor_ids(connection)
-            .map_err(|_| ApplyOneError::Storage)
-    }),
-    delete: None,
-};
-
 fn decode_memory_summary(
     id: &str,
     bytes: &[u8],
@@ -2634,18 +2572,13 @@ fn parse_character(id: &str) -> Result<lettuce_types::CharacterId, ApplyOneError
     id.parse().map_err(|_| ApplyOneError::Corrupt)
 }
 
-/// A Soul sync id: the character id for its shared Soul, or
-/// `character:conversation` for a conversation's own Soul.
+/// A Soul sync id: `character:conversation`, the chat's own Soul of the companion.
 fn parse_soul_owner(id: &str) -> Result<lettuce_companions::SoulOwner, ApplyOneError> {
-    match id.split_once(':') {
-        None => Ok(lettuce_companions::SoulOwner::Character(parse_character(
-            id,
-        )?)),
-        Some((character, conversation)) => Ok(lettuce_companions::SoulOwner::Conversation {
-            character_id: parse_character(character)?,
-            conversation_id: conversation.parse().map_err(|_| ApplyOneError::Corrupt)?,
-        }),
-    }
+    let (character, conversation) = id.split_once(':').ok_or(ApplyOneError::Corrupt)?;
+    Ok(lettuce_companions::SoulOwner {
+        character_id: parse_character(character)?,
+        conversation_id: conversation.parse().map_err(|_| ApplyOneError::Corrupt)?,
+    })
 }
 
 const COMPANION_SOUL_CODEC: SnapshotCodec = SnapshotCodec {
@@ -2692,54 +2625,6 @@ const COMPANION_SOUL_CODEC: SnapshotCodec = SnapshotCodec {
     delete: None,
 };
 
-fn decode_relationship(
-    id: &str,
-    bytes: &[u8],
-) -> Result<crate::sync::companion_sync_adapter::SyncCompanionRelationship, ApplyOneError> {
-    let relationship: crate::sync::companion_sync_adapter::SyncCompanionRelationship =
-        serde_json::from_slice(bytes).map_err(|_| ApplyOneError::Corrupt)?;
-    if crate::sync::companion_sync_adapter::relationship_id(&relationship) != id {
-        return Err(ApplyOneError::Corrupt);
-    }
-    Ok(relationship)
-}
-
-const COMPANION_RELATIONSHIP_CODEC: SnapshotCodec = SnapshotCodec {
-    kind: lettuce_sync::COMPANION_RELATIONSHIP_SYNC_KIND,
-    assets: no_assets,
-    empty: None,
-    seed: Some(|bytes| {
-        serde_json::from_slice::<crate::sync::companion_sync_adapter::SyncCompanionRelationship>(
-            bytes,
-        )
-        .is_ok_and(|relationship| relationship.state.interaction_count == 0)
-    }),
-    decode: |id, bytes| decode_relationship(id, bytes).map(|_| ()),
-    current: |tx, id| {
-        crate::sync::companion_sync_adapter::sync_load_relationship(tx, id)
-            .map_err(conversation_apply_error)?
-            .map(|relationship| {
-                json_payload(
-                    lettuce_sync::COMPANION_RELATIONSHIP_SYNC_SCHEMA,
-                    lettuce_sync::COMPANION_RELATIONSHIP_SYNC_VERSION,
-                    &relationship,
-                )
-            })
-            .transpose()
-    },
-    materialize: |tx, id, bytes| {
-        let relationship = decode_relationship(id, bytes)?;
-        crate::sync::companion_sync_adapter::sync_replace_relationship(tx, &relationship)
-            .map_err(conversation_apply_error)?;
-        Ok(true)
-    },
-    ids: Some(|connection| {
-        crate::sync::companion_sync_adapter::sync_relationship_ids(connection)
-            .map_err(|_| ApplyOneError::Storage)
-    }),
-    delete: None,
-};
-
 fn parse_conversation(id: &str) -> Result<lettuce_types::ConversationId, ApplyOneError> {
     id.parse().map_err(|_| ApplyOneError::Corrupt)
 }
@@ -2780,42 +2665,6 @@ const COMPANION_SESSION_CODEC: SnapshotCodec = SnapshotCodec {
     },
     ids: Some(|connection| {
         crate::sync::companion_sync_adapter::sync_session_ids(connection)
-            .map_err(|_| ApplyOneError::Storage)
-    }),
-    delete: None,
-};
-
-const GROUP_COMPANION_MESSAGE_CODEC: SnapshotCodec = SnapshotCodec {
-    kind: lettuce_sync::GROUP_COMPANION_MESSAGE_SYNC_KIND,
-    assets: no_assets,
-    empty: None,
-    seed: None,
-    decode: |id, bytes| {
-        crate::sync::group_companion_sync_adapter::decode_group_companion_message(id, bytes)
-            .map_err(|_| ApplyOneError::Corrupt)
-    },
-    current: |tx, id| {
-        crate::sync::group_companion_sync_adapter::sync_load_group_companion_message(tx, id)
-            .map_err(conversation_apply_error)?
-            .map(|message| {
-                crate::sync::group_companion_sync_adapter::canonical_group_companion_message_payload(
-                    &message,
-                )
-                .map_err(conversation_apply_error)
-            })
-            .transpose()
-    },
-    materialize: |tx, id, bytes| {
-        let message: crate::sync::group_companion_sync_adapter::SyncGroupCompanionMessage =
-            serde_json::from_slice(bytes).map_err(|_| ApplyOneError::Corrupt)?;
-        crate::sync::group_companion_sync_adapter::sync_replace_group_companion_message(
-            tx, id, &message,
-        )
-        .map_err(conversation_apply_error)?;
-        Ok(true)
-    },
-    ids: Some(|connection| {
-        crate::sync::group_companion_sync_adapter::sync_group_companion_message_ids(connection)
             .map_err(|_| ApplyOneError::Storage)
     }),
     delete: None,
@@ -3289,7 +3138,7 @@ const CONVERSATION_MESSAGE_CODEC: SnapshotCodec = SnapshotCodec {
 
 /// Aggregates journaled by comparing their current state with the latest
 /// journaled snapshot, in dependency order (deletes run in reverse).
-const SCANNED_CODECS: [&SnapshotCodec; 39] = [
+const SCANNED_CODECS: [&SnapshotCodec; 36] = [
     &PROVIDER_ACCOUNT_CODEC,
     &MODEL_PROFILE_CODEC,
     &PERSONA_CODEC,
@@ -3310,12 +3159,9 @@ const SCANNED_CODECS: [&SnapshotCodec; 39] = [
     &MEMORY_SUMMARY_CODEC,
     &MEMORY_INHERITED_SUMMARY_CODEC,
     &MEMORY_MANUAL_EDIT_CODEC,
-    &MEMORY_CURSOR_CODEC,
     &COMPANION_SOUL_CODEC,
     &COMPANION_NOTE_CODEC,
-    &COMPANION_RELATIONSHIP_CODEC,
     &COMPANION_SESSION_CODEC,
-    &GROUP_COMPANION_MESSAGE_CODEC,
     &AUDIO_PROVIDER_CODEC,
     &USER_VOICE_CODEC,
     &ASR_VOCABULARY_TERM_CODEC,
@@ -3588,8 +3434,7 @@ fn journal_state_change(
 
 /// When a snapshot's content last changed: for a memory item the latest of
 /// its creation, last access and supersession; for a Soul the latest time a
-/// fact became valid, was created or was superseded; for a relationship its
-/// last interaction; for any other kind the latest `updated_at` (or
+/// fact became valid, was created or was superseded; for any other kind the latest `updated_at` (or
 /// `updatedAt`) it records at any depth. A scanned insert or update is
 /// stamped with it instead of the session time, so against a peer's version
 /// of the same entity the more recently changed content wins rather than
@@ -3623,31 +3468,6 @@ fn snapshot_source_time(kind: &str, bytes: &[u8]) -> Option<TimestampMillis> {
             .into_iter()
             .flatten()
         }));
-    }
-    if kind == lettuce_sync::COMPANION_RELATIONSHIP_SYNC_KIND {
-        let relationship = serde_json::from_slice::<
-            crate::sync::companion_sync_adapter::SyncCompanionRelationship,
-        >(bytes)
-        .ok()?;
-        return newest(&mut std::iter::once(relationship.state.last_interaction_at));
-    }
-    if kind == lettuce_sync::GROUP_COMPANION_MESSAGE_SYNC_KIND {
-        let message = serde_json::from_slice::<
-            crate::sync::group_companion_sync_adapter::SyncGroupCompanionMessage,
-        >(bytes)
-        .ok()?;
-        return newest(
-            &mut message
-                .checkpoints
-                .iter()
-                .map(|checkpoint| checkpoint.created_at)
-                .chain(
-                    message
-                        .persona_applications
-                        .iter()
-                        .map(|application| application.applied_at),
-                ),
-        );
     }
     fn latest(value: &serde_json::Value) -> Option<i64> {
         match value {
@@ -3744,7 +3564,9 @@ fn purged_conversations(
 ) -> Result<Vec<String>, ApplyOneError> {
     match kind {
         crate::purge::PurgeKind::Conversation => Ok(vec![id.to_owned()]),
-        crate::purge::PurgeKind::Persona => Ok(Vec::new()),
+        crate::purge::PurgeKind::Persona => {
+            crate::purge::persona_conversations(tx, id).map_err(|_| ApplyOneError::Storage)
+        }
         crate::purge::PurgeKind::Group => tx.prepare("SELECT id FROM conversations WHERE kind='group' AND json_extract(kind_json, '$.value.details.group.source_id')=?1 ORDER BY id")
             .and_then(|mut statement| statement.query_map([id], |row| row.get(0))?.collect())
             .map_err(|_| ApplyOneError::Storage),
@@ -3764,8 +3586,8 @@ fn purged_conversations(
 
 /// Whether a synced entity id belongs to one of `owners` (a conversation or
 /// character id): the owner itself, `<owner>:<part>` entities (messages,
-/// branches, relationships, conversation Souls, bindings) and the memory of
-/// `conversation:<owner>` or `pool:<owner>`.
+/// branches, conversation Souls, bindings) and the memory of
+/// `conversation:<owner>`.
 fn owned_entity(owners: &[String], id: &str) -> bool {
     owners.iter().any(|owner| {
         id == owner
@@ -3773,11 +3595,11 @@ fn owned_entity(owners: &[String], id: &str) -> bool {
                 .strip_prefix(owner.as_str())
                 .is_some_and(|rest| rest.starts_with(':'))
             || id.starts_with(&format!("conversation:{owner}"))
-            || id.starts_with(&format!("pool:{owner}"))
     })
 }
 
 /// What a received delete of a conversation or character takes with it.
+#[derive(Clone)]
 struct PurgeScope {
     kind: crate::purge::PurgeKind,
     id: String,
@@ -3875,6 +3697,37 @@ struct UnseenChanges {
     remote: bool,
 }
 
+/// The deletes this device already accepted for conversations of the scope and has not run yet.
+fn accepted_conversation_deletes(
+    tx: &Transaction<'_>,
+    scope: &PurgeScope,
+) -> Result<Vec<(String, CanonicalChange)>, ApplyOneError> {
+    let mut accepted = Vec::new();
+    if matches!(scope.kind, crate::purge::PurgeKind::Conversation) {
+        return Ok(accepted);
+    }
+    for conversation in &scope.conversations {
+        let change: Option<String> = tx
+            .query_row(
+                "SELECT change_id FROM purge_queue
+                 WHERE entity_kind = 'conversation' AND entity_id = ?1",
+                [conversation],
+                |row| row.get(0),
+            )
+            .optional()
+            .map_err(|_| ApplyOneError::Storage)?;
+        let Some(id) = change.and_then(|id| Uuid::parse_str(&id).ok()) else {
+            continue;
+        };
+        if let Some(change) = load_change_by_id(tx, SyncChangeId::from_uuid(id))
+            .map_err(|_| ApplyOneError::Storage)?
+        {
+            accepted.push((conversation.clone(), change));
+        }
+    }
+    Ok(accepted)
+}
+
 /// Compares the delete with everything this device holds of the scope: a
 /// journaled change of an owned entity the delete does not observe (from this
 /// device or another), the current content of every owned entity against
@@ -3884,11 +3737,29 @@ struct UnseenChanges {
 /// carried across a journal restart (the only delete without causal
 /// dependencies) observes nothing, so against it only changes stamped after
 /// it count: content journaled again by a restart is older and loses.
+/// The delete of an owner arrives after the deletes of its conversations: one
+/// already accepted is judged against its own delete, or the conversation that
+/// still waits to go would itself count as unseen.
 fn unseen_changes(
     tx: &Transaction<'_>,
     delete: &CanonicalChange,
     scope: &PurgeScope,
 ) -> Result<UnseenChanges, ApplyOneError> {
+    let accepted = accepted_conversation_deletes(tx, scope)?;
+    if !accepted.is_empty() {
+        let waiting = |id: &String| accepted.iter().any(|(conversation, _)| conversation == id);
+        let mut rest = scope.clone();
+        rest.owners.retain(|id| !waiting(id));
+        rest.conversations.retain(|id| !waiting(id));
+        let mut unseen = unseen_changes(tx, delete, &rest)?;
+        for (conversation, change) in &accepted {
+            let own = PurgeScope::load(tx, crate::purge::PurgeKind::Conversation, conversation)?;
+            let found = unseen_changes(tx, change, &own)?;
+            unseen.local |= found.local;
+            unseen.remote |= found.remote;
+        }
+        return Ok(unseen);
+    }
     let mut unseen = UnseenChanges::default();
     let device = local_device(tx).map_err(|_| ApplyOneError::Storage)?;
     let carried = delete.base_frontier().is_empty();
@@ -3898,8 +3769,7 @@ fn unseen_changes(
                 "SELECT change.change_id, change.entity_kind, change.entity_id, change.payload_bytes
                  FROM sync_changes change
                  WHERE (change.entity_id = ?1 OR change.entity_id LIKE ?1 || ':%'
-                        OR change.entity_id LIKE 'conversation:' || ?1 || '%'
-                        OR change.entity_id LIKE 'pool:' || ?1 || '%')
+                        OR change.entity_id LIKE 'conversation:' || ?1 || '%')
                    AND change.change_id <> ?2
                    AND NOT EXISTS (
                      SELECT 1 FROM sync_conflicts conflict
@@ -6721,7 +6591,7 @@ mod tests {
     }
 
     #[test]
-    fn memory_soul_and_relationship_snapshots_carry_their_latest_change_time() {
+    fn memory_and_soul_snapshots_carry_their_latest_change_time() {
         let memory_id = lettuce_types::MemoryId::new();
         let item = lettuce_memory::MemoryItem {
             id: memory_id,
@@ -6765,26 +6635,101 @@ mod tests {
             ),
             Some(TimestampMillis::new(50))
         );
-        let relationship = crate::sync::companion_sync_adapter::SyncCompanionRelationship {
-            character_id: lettuce_types::CharacterId::new(),
-            persona_id: None,
-            state: lettuce_companions::RelationshipState {
-                closeness: 0.1,
-                trust: 0.1,
-                affection: 0.1,
-                tension: 0.0,
-                stability: 0.5,
-                interaction_count: 3,
-                last_interaction_at: TimestampMillis::new(44),
-            },
+    }
+
+    /// Sync exchanges a chat's Soul only: a character-wide Soul an older install still holds is not offered, and one a peer names is refused.
+    #[test]
+    fn soul_sync_offers_and_accepts_chat_souls_only() {
+        let database = Database::open_in_memory().expect("database");
+        let character = lettuce_types::CharacterId::new();
+        let conversation = lettuce_types::ConversationId::new();
+        let chat = lettuce_companions::SoulOwner {
+            character_id: character,
+            conversation_id: conversation,
         };
-        assert_eq!(
-            snapshot_source_time(
-                lettuce_sync::COMPANION_RELATIONSHIP_SYNC_KIND,
-                &serde_json::to_vec(&relationship).expect("relationship")
-            ),
-            Some(TimestampMillis::new(44))
-        );
+        let chat_id = format!("{character}:{conversation}");
+        let fact = serde_json::json!([
+            {"id": "grown", "category": "likes", "value": "tea", "kind": "add", "policy": "current", "slot": "drink", "validFrom": 4, "createdAt": 4}
+        ]);
+        let payload = serde_json::to_vec(&fact).expect("soul");
+        let mut connection = database.connection().expect("connection");
+        let tx = connection.transaction().expect("transaction");
+        tx.execute(
+            "INSERT INTO characters (
+                id, status, name, nickname, normalized_name, normalized_nickname,
+                profile_json, provenance_json, defaults_json, interaction_mode, memory_policy,
+                model_profile_id, default_scene_id, default_starter_id, direct_prompt_id,
+                group_conversation_prompt_id, group_roleplay_prompt_id, voice_profile_id,
+                voice_legacy_locator, voice_autoplay, presentation_json, image_recommendation_json,
+                revision, created_at, updated_at
+             ) VALUES (
+                ?1, 'active', 'one', NULL, 'one', NULL, '{}', '{}', '{}', 'companion', 'dynamic',
+                NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, 0, '{}', NULL, 1, 1, 1
+             )",
+            [character.to_string()],
+        )
+        .expect("character");
+        crate::companion::soul_adapter::stage_retired_character_baseline_in(
+            &tx,
+            character,
+            None,
+            TimestampMillis::new(1),
+        )
+        .expect("retired character soul");
+        let ids = COMPANION_SOUL_CODEC.ids.expect("soul ids");
+        assert!(ids(&tx).is_ok_and(|ids| ids.is_empty()));
+
+        // A peer naming a character-wide Soul is refused before anything is written.
+        let bare = character.to_string();
+        assert!(matches!(
+            (COMPANION_SOUL_CODEC.decode)(&bare, &payload),
+            Err(ApplyOneError::Corrupt)
+        ));
+        assert!(matches!(
+            (COMPANION_SOUL_CODEC.materialize)(&tx, &bare, &payload),
+            Err(ApplyOneError::Corrupt)
+        ));
+        assert!(matches!(
+            (COMPANION_SOUL_CODEC.current)(&tx, &bare),
+            Err(ApplyOneError::Corrupt)
+        ));
+
+        // A chat's Soul waits for its chat and is then written under the chat alone.
+        assert!((COMPANION_SOUL_CODEC.decode)(&chat_id, &payload).is_ok());
+        assert!(matches!(
+            (COMPANION_SOUL_CODEC.materialize)(&tx, &chat_id, &payload),
+            Err(ApplyOneError::Pending)
+        ));
+        let branch = lettuce_types::ConversationBranchId::new().to_string();
+        tx.execute(
+            "INSERT INTO conversations (id, kind, lifecycle, title, active_branch_id, kind_json, revision, created_at, updated_at)
+             VALUES (?1, 'direct', 'active', 'Chat', ?2, '{\"format_version\":1,\"value\":null}', 1, 1, 1)",
+            params![conversation.to_string(), branch],
+        )
+        .expect("conversation");
+        tx.execute(
+            "INSERT INTO conversation_branches (conversation_id, id, status, revision, created_at, updated_at)
+             VALUES (?1, ?2, 'active', 1, 1, 1)",
+            params![conversation.to_string(), branch],
+        )
+        .expect("branch");
+        assert!(matches!(
+            (COMPANION_SOUL_CODEC.materialize)(&tx, &chat_id, &payload),
+            Ok(true)
+        ));
+        assert!(ids(&tx).is_ok_and(|ids| ids == [chat_id.clone()]));
+        let stored = crate::companion::soul_adapter::get_in(&tx, chat)
+            .expect("read chat soul")
+            .expect("chat soul");
+        assert_eq!(stored.facts.len(), 1);
+        let character_wide_facts: i64 = tx
+            .query_row(
+                "SELECT count(*) FROM companion_soul_facts WHERE scope = ''",
+                [],
+                |row| row.get(0),
+            )
+            .expect("character-wide facts");
+        assert_eq!(character_wide_facts, 0);
     }
 
     #[test]

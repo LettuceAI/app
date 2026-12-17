@@ -242,7 +242,6 @@ where
                 .collect(),
             lorebooks: record.lorebooks,
             scheduled_notes: record.scheduled_notes,
-            companion_memory: record.companion_memory,
             details: record.details,
         };
         let package = lettuce_transfer::character_package(&source, now.get());
@@ -597,7 +596,6 @@ mod tests {
                 details: record.details,
                 lorebooks: record.lorebooks,
                 scheduled_notes: record.scheduled_notes,
-                companion_memory: record.companion_memory,
                 avatar_data: Some(avatar.clone()),
                 background_image_data: None,
                 scene_backgrounds: Default::default(),

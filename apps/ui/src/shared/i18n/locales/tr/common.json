@@ -1,4 +1,5 @@
 {
+  "dateTime": { "hour": "Saat", "minute": "Dakika", "separator": ":", "format24": "(24 saat biçimi)" },
   "onnxModelsUnloaded": "Belleği boşaltmak için boşta bekleyen modeller serbest bırakıldı: {{models}}. Gerektiğinde yeniden yüklenecekler.",
   "app": {
     "name": "LettuceAI"

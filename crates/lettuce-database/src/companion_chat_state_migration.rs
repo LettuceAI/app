@@ -39,20 +39,43 @@ pub(crate) fn run(transaction: &Transaction<'_>) -> Result<(), DatabaseError> {
     let mut sharing: HashMap<String, Sharing> = HashMap::new();
     for chat in &chats {
         if !sharing.contains_key(&chat.character) {
-            sharing.insert(chat.character.clone(), read_sharing(transaction, &chat.character)?);
+            let shares = read_sharing(transaction, &chat.character).unwrap_or_else(|error| {
+                tracing::warn!(character = chat.character, ?error, "a companion's settings could not be read");
+                Sharing { soul: true, memory: true, baseline: None }
+            });
+            sharing.insert(chat.character.clone(), shares);
         }
     }
     for chat in &chats {
         let shares = &sharing[&chat.character];
-        pin_relationship(transaction, chat, shares).map_err(|error| chat_error(chat, error))?;
+        guarded_step(transaction, &chat.conversation, "relationship", || pin_relationship(transaction, chat, shares))?;
         if shares.soul {
-            copy_shared_soul(transaction, chat).map_err(|error| chat_error(chat, error))?;
+            guarded_step(transaction, &chat.conversation, "Soul", || copy_shared_soul(transaction, chat))?;
         }
-        if shares.memory {
-            copy_pool_memory(transaction, chat).map_err(|error| chat_error(chat, error))?;
+        if shares.memory
+            && !guarded_step(transaction, &chat.conversation, "memories", || copy_pool_memory(transaction, chat))?
+        {
+            crate::companion_pool_retirement::keep_pools_in(transaction, Some(&chat.conversation))?;
         }
     }
     Ok(())
+}
+
+/// Undoes and logs a step that fails for one chat, so the app still starts; says whether the step was done.
+pub(crate) fn guarded_step(
+    transaction: &Transaction<'_>,
+    conversation: &str,
+    what: &str,
+    step: impl FnOnce() -> Result<(), DatabaseError>,
+) -> Result<bool, DatabaseError> {
+    transaction.execute_batch("SAVEPOINT chat_state_step").map_err(storage)?;
+    let outcome = step();
+    if let Err(error) = &outcome {
+        tracing::warn!(conversation, what, ?error, "a chat could not take over what its companion shared");
+        transaction.execute_batch("ROLLBACK TO chat_state_step").map_err(storage)?;
+    }
+    transaction.execute_batch("RELEASE chat_state_step").map_err(storage)?;
+    Ok(outcome.is_ok())
 }
 
 /// Hands one imported or restored 1:1 chat the Soul and pool memory its companion shared; a chat that has them keeps them.
@@ -91,13 +114,6 @@ pub(crate) fn adopt_shared_in(
         copy_pool_memory(transaction, &chat)?;
     }
     Ok(())
-}
-
-fn chat_error(chat: &DirectChat, error: DatabaseError) -> DatabaseError {
-    DatabaseError::DataMigration(format!(
-        "companion chat migration failed for conversation {}: {error:?}",
-        chat.conversation
-    ))
 }
 
 struct DirectChat {
@@ -146,20 +162,98 @@ fn direct_chats(transaction: &Transaction<'_>) -> Result<Vec<DirectChat>, Databa
 fn read_sharing(transaction: &Transaction<'_>, character: &str) -> Result<Sharing, DatabaseError> {
     let character_id = CharacterId::from_str(character).map_err(storage)?;
     // A character whose settings cannot be read shared like the default; the step must never block the start.
-    let config = crate::catalog::character_adapter::load_character_details(transaction, character_id)
+    let details = crate::catalog::character_adapter::load_character_details(transaction, character_id)
         .ok()
-        .flatten()
+        .flatten();
+    let stored = match &details {
+        Some(_) => stored_sharing_in(transaction, character),
+        None => StoredSharing::SHARED,
+    };
+    let config = details
         .and_then(|details| details.character.defaults.companion_soul)
         .unwrap_or_default();
     Ok(Sharing {
-        soul: config.share_soul_growth_across_chats,
-        memory: config.share_memory_across_chats,
+        soul: stored.soul,
+        memory: stored.memory,
         baseline: Some(initial_runtime_state(
             &config.soul.baseline_affect,
             &config.soul.regulation_style,
             &config.relationship_defaults,
         )),
     })
+}
+
+/// The sharing switches a character's stored settings state.
+#[derive(Clone, Copy)]
+pub(crate) struct StoredSharing {
+    pub(crate) memory: bool,
+    pub(crate) soul: bool,
+}
+
+impl StoredSharing {
+    pub(crate) const SHARED: Self = Self { memory: true, soul: true };
+}
+
+/// The settings type no longer has the switches, so they are read from the stored document; only a stated `false` is not shared.
+pub(crate) fn stored_sharing_in(transaction: &Transaction<'_>, character: &str) -> StoredSharing {
+    transaction
+        .query_row(
+            "SELECT json_extract(defaults_json, '$.value.companion_soul.shareMemoryAcrossChats') IS NOT 0,
+                    json_extract(defaults_json, '$.value.companion_soul.shareSoulGrowthAcrossChats') IS NOT 0
+               FROM characters WHERE id = ?1",
+            [character],
+            |row| Ok(StoredSharing { memory: row.get(0)?, soul: row.get(1)? }),
+        )
+        .unwrap_or(StoredSharing::SHARED)
+}
+
+/// The switches as this step reads them for a chat: settings that cannot be loaded shared like the default.
+pub(crate) fn sharing_in(transaction: &Transaction<'_>, character: &str) -> StoredSharing {
+    let readable = CharacterId::from_str(character).ok().is_some_and(|id| {
+        crate::catalog::character_adapter::load_character_details(transaction, id)
+            .ok()
+            .flatten()
+            .is_some()
+    });
+    if readable { stored_sharing_in(transaction, character) } else { StoredSharing::SHARED }
+}
+
+/// States the switches of an older backup or of the old app on a stored character, for the steps that hand each chat its share.
+pub(crate) fn state_sharing_in(
+    transaction: &Transaction<'_>,
+    character: CharacterId,
+    memory: Option<bool>,
+    soul: Option<bool>,
+) -> Result<(), rusqlite::Error> {
+    for (path, stated) in [
+        ("$.value.companion_soul.shareMemoryAcrossChats", memory),
+        ("$.value.companion_soul.shareSoulGrowthAcrossChats", soul),
+    ] {
+        let Some(stated) = stated else { continue };
+        transaction.execute(
+            "UPDATE characters
+                SET defaults_json = json_set(defaults_json, ?2, json(?3))
+              WHERE id = ?1 AND json_type(defaults_json, '$.value.companion_soul') = 'object'",
+            params![character.to_string(), path, if stated { "true" } else { "false" }],
+        )?;
+    }
+    Ok(())
+}
+
+/// Removes the stated switches again once every chat has its share.
+pub(crate) fn forget_sharing_in(
+    transaction: &Transaction<'_>,
+    character: CharacterId,
+) -> Result<(), rusqlite::Error> {
+    transaction.execute(
+        "UPDATE characters
+            SET defaults_json = json_remove(defaults_json,
+                  '$.value.companion_soul.shareMemoryAcrossChats',
+                  '$.value.companion_soul.shareSoulGrowthAcrossChats')
+          WHERE id = ?1 AND json_type(defaults_json, '$.value.companion_soul') = 'object'",
+        [character.to_string()],
+    )?;
+    Ok(())
 }
 
 /// A branch without a log row on its path read its relationship from a table; that state is logged once, on the branch's newest visible message.
@@ -294,10 +388,19 @@ fn table_relationship(
 
 /// A chat that grew the companion's shared Soul starts its own Soul as a copy of it.
 fn copy_shared_soul(transaction: &Transaction<'_>, chat: &DirectChat) -> Result<(), DatabaseError> {
+    copy_shared_soul_in(transaction, &chat.character, &chat.conversation)
+}
+
+/// The same copy for any chat of the companion, named by its ids.
+pub(crate) fn copy_shared_soul_in(
+    transaction: &Transaction<'_>,
+    character: &str,
+    conversation: &str,
+) -> Result<(), DatabaseError> {
     let shared: bool = transaction
         .query_row(
             "SELECT EXISTS(SELECT 1 FROM companion_soul_states WHERE character_id = ?1 AND scope = '')",
-            [&chat.character],
+            [character],
             |row| row.get(0),
         )
         .map_err(storage)?;
@@ -309,7 +412,7 @@ fn copy_shared_soul(transaction: &Transaction<'_>, chat: &DirectChat) -> Result<
             "INSERT OR IGNORE INTO companion_soul_states (character_id, scope, revision, created_at, updated_at)
              SELECT character_id, ?2, 1, created_at, updated_at
                FROM companion_soul_states WHERE character_id = ?1 AND scope = ''",
-            params![chat.character, chat.conversation],
+            params![character, conversation],
         )
         .map_err(storage)?;
     if inserted == 0 {
@@ -320,7 +423,7 @@ fn copy_shared_soul(transaction: &Transaction<'_>, chat: &DirectChat) -> Result<
             transaction
                 .execute(
                     &format!("DELETE FROM {table} WHERE character_id = ?1 AND scope = ?2"),
-                    params![chat.character, chat.conversation],
+                    params![character, conversation],
                 )
                 .map_err(storage)?;
         }
@@ -328,7 +431,7 @@ fn copy_shared_soul(transaction: &Transaction<'_>, chat: &DirectChat) -> Result<
             .execute(
                 "UPDATE companion_soul_states SET revision = revision + 1
                   WHERE character_id = ?1 AND scope = ?2",
-                params![chat.character, chat.conversation],
+                params![character, conversation],
             )
             .map_err(storage)?;
     }
@@ -342,7 +445,7 @@ fn copy_shared_soul(transaction: &Transaction<'_>, chat: &DirectChat) -> Result<
                     evidence_count, weight, valid_from, valid_until, locked, created_at,
                     superseded_by, superseded_at
                FROM companion_soul_facts WHERE character_id = ?1 AND scope = ''",
-            params![chat.character, chat.conversation],
+            params![character, conversation],
         )
         .map_err(storage)?;
     transaction
@@ -350,7 +453,7 @@ fn copy_shared_soul(transaction: &Transaction<'_>, chat: &DirectChat) -> Result<
             "INSERT INTO companion_soul_fact_sources (character_id, scope, fact_id, ordinal, memory_id)
              SELECT character_id, ?2, fact_id, ordinal, memory_id
                FROM companion_soul_fact_sources WHERE character_id = ?1 AND scope = ''",
-            params![chat.character, chat.conversation],
+            params![character, conversation],
         )
         .map_err(storage)?;
     transaction
@@ -358,7 +461,7 @@ fn copy_shared_soul(transaction: &Transaction<'_>, chat: &DirectChat) -> Result<
             "INSERT INTO companion_soul_fact_supersedes (character_id, scope, fact_id, ordinal, superseded_fact_id)
              SELECT character_id, ?2, fact_id, ordinal, superseded_fact_id
                FROM companion_soul_fact_supersedes WHERE character_id = ?1 AND scope = ''",
-            params![chat.character, chat.conversation],
+            params![character, conversation],
         )
         .map_err(storage)?;
     Ok(())
@@ -397,30 +500,42 @@ fn copy_pool_memory(transaction: &Transaction<'_>, chat: &DirectChat) -> Result<
             .collect::<Result<Vec<_>, _>>()
             .map_err(storage)?
     };
-    let pool_id: MemorySpaceId = parse_id(pool.clone())?;
-    let conversation_id: ConversationId = parse_id(chat.conversation.clone())?;
     for (branch, space) in branches {
-        let branch_id: ConversationBranchId = parse_id(branch.clone())?;
-        let cursor = summary_cursor_in(transaction, pool_id, conversation_id, branch_id)?;
-        copy_items(transaction, &chat.conversation, &branch, &pool, &space)?;
-        copy_summary(transaction, &chat.conversation, &branch, &pool, &space)?;
-        if cursor > 0 {
-            transaction
-                .execute(
-                    "INSERT INTO memory_synced_cursors (conversation_id, branch_id, window_end)
-                     VALUES (?1, ?2, ?3)
-                     ON CONFLICT(conversation_id, branch_id)
-                     DO UPDATE SET window_end = max(window_end, excluded.window_end)",
-                    params![chat.conversation, branch, i64::try_from(cursor).map_err(storage)?],
-                )
-                .map_err(storage)?;
-        }
+        copy_pool_branch(transaction, &chat.conversation, &branch, &pool, &space)?;
+    }
+    Ok(())
+}
+
+/// One branch of a chat takes the pool's memories, summary and progress into its own space.
+pub(crate) fn copy_pool_branch(
+    transaction: &Transaction<'_>,
+    conversation: &str,
+    branch: &str,
+    pool: &str,
+    space: &str,
+) -> Result<(), DatabaseError> {
+    let pool_id: MemorySpaceId = parse_id(pool.to_owned())?;
+    let conversation_id: ConversationId = parse_id(conversation.to_owned())?;
+    let branch_id: ConversationBranchId = parse_id(branch.to_owned())?;
+    let cursor = summary_cursor_in(transaction, pool_id, conversation_id, branch_id)?;
+    copy_items(transaction, conversation, branch, pool, space)?;
+    copy_summary(transaction, conversation, branch, pool, space)?;
+    if cursor > 0 {
+        transaction
+            .execute(
+                "INSERT INTO memory_synced_cursors (conversation_id, branch_id, window_end)
+                 VALUES (?1, ?2, ?3)
+                 ON CONFLICT(conversation_id, branch_id)
+                 DO UPDATE SET window_end = max(window_end, excluded.window_end)",
+                params![conversation, branch, i64::try_from(cursor).map_err(storage)?],
+            )
+            .map_err(storage)?;
     }
     Ok(())
 }
 
 /// The copy's id follows from its origin, so two devices that migrate the same chat produce the same memory.
-fn copied_memory_id(conversation: &str, branch: &str, pool_item: &str) -> String {
+pub(crate) fn copied_memory_id(conversation: &str, branch: &str, pool_item: &str) -> String {
     let name = format!("lettuce/chat-owned-memory/{conversation}/{branch}/{pool_item}");
     uuid::Uuid::new_v5(&uuid::Uuid::NAMESPACE_OID, name.as_bytes()).to_string()
 }
@@ -440,6 +555,19 @@ fn copy_items(
     branch: &str,
     pool: &str,
     space: &str,
+) -> Result<(), DatabaseError> {
+    copy_items_as(transaction, conversation, pool, space, &|pool_item| {
+        copied_memory_id(conversation, branch, pool_item)
+    })
+}
+
+/// The same copy into any space of the chat; `copied_id` names the copy of a pool item.
+pub(crate) fn copy_items_as(
+    transaction: &Transaction<'_>,
+    conversation: &str,
+    pool: &str,
+    space: &str,
+    copied_id: &dyn Fn(&str) -> String,
 ) -> Result<(), DatabaseError> {
     let items: Vec<PoolItem> = {
         let mut statement = transaction
@@ -499,7 +627,7 @@ fn copy_items(
                 mapped.insert(item.id.clone(), existing.clone());
             }
             None => {
-                mapped.insert(item.id.clone(), copied_memory_id(conversation, branch, &item.id));
+                mapped.insert(item.id.clone(), copied_id(&item.id));
                 fresh.push(item);
             }
         }
@@ -518,10 +646,11 @@ fn copy_items(
             free_short_id
         };
         let superseded_by = item.superseded_by.as_ref().and_then(|id| mapped.get(id)).cloned();
-        let supersedes: Vec<String> = serde_json::from_str::<Vec<String>>(&item.supersedes_json)
-            .map_err(storage)?
+        // A reference that is no id of a copied memory is dropped; the memory itself stays.
+        let supersedes: Vec<String> = serde_json::from_str::<Vec<serde_json::Value>>(&item.supersedes_json)
+            .unwrap_or_default()
             .iter()
-            .filter_map(|id| mapped.get(id).cloned())
+            .filter_map(|id| mapped.get(id.as_str()?).cloned())
             .collect();
         // A memory taken from another chat's message keeps its text but not the pointer to that message.
         let own_source: bool = match &item.source_message_id {
@@ -832,4 +961,162 @@ fn message_position_in(
         |row| row.get(0),
     ).map_err(storage)?;
     u64::try_from(position).map_err(storage)
+}
+
+/// Writes keys into a stored companion config at the place an older app version serialized them.
+#[cfg(test)]
+pub(crate) fn write_stored_soul_keys(connection: &rusqlite::Connection, character: &str, keys: &str) {
+    let changed = connection
+        .execute(
+            "UPDATE characters
+                SET defaults_json = replace(defaults_json, '\"companion_soul\":{', '\"companion_soul\":{' || ?2 || ',')
+              WHERE id = ?1 AND instr(defaults_json, '\"value\":{') > 0
+                AND instr(defaults_json, '\"companion_soul\":{') > 0",
+            params![character, keys],
+        )
+        .expect("write stored keys");
+    assert_eq!(changed, 1, "the stored settings carry a companion config");
+}
+
+#[cfg(test)]
+mod tests {
+    use rusqlite::TransactionBehavior;
+
+    use super::*;
+    use crate::Database;
+
+    fn companion(database: &Database) -> CharacterId {
+        let id = CharacterId::new();
+        let character = lettuce_characters::Character::new(
+            id,
+            lettuce_characters::CharacterProfile {
+                name: "Ada".into(),
+                nickname: None,
+                description: None,
+                definition: Some("A companion".into()),
+                design_description: None,
+                scenario: None,
+            },
+            lettuce_characters::CharacterProvenance::default(),
+            lettuce_characters::CharacterDefaults {
+                interaction_mode: lettuce_characters::InteractionMode::Companion,
+                companion_soul: Some(Default::default()),
+                ..Default::default()
+            },
+            lettuce_characters::CharacterPresentationV1::default(),
+            None,
+            lettuce_characters::CharacterMedia::default(),
+            TimestampMillis::new(1),
+        )
+        .expect("character");
+        lettuce_characters::CharacterRepository::create(
+            database,
+            lettuce_characters::CreateCharacterPlan {
+                character,
+                scenes: Vec::new(),
+                variants: Vec::new(),
+                starters: Vec::new(),
+            },
+        )
+        .expect("create character");
+        id
+    }
+
+    #[test]
+    fn the_stored_switches_are_read_where_older_versions_wrote_them() {
+        let database = Database::open_in_memory().expect("database");
+        for (keys, memory, soul) in [
+            (None, true, true),
+            (Some(r#""shareMemoryAcrossChats":true,"shareSoulGrowthAcrossChats":true"#), true, true),
+            (Some(r#""shareMemoryAcrossChats":false"#), false, true),
+            (Some(r#""shareSoulGrowthAcrossChats":false"#), true, false),
+            (Some(r#""shareMemoryAcrossChats":false,"shareSoulGrowthAcrossChats":false"#), false, false),
+        ] {
+            let character = companion(&database);
+            let mut connection = database.connection().expect("connection");
+            let transaction = connection
+                .transaction_with_behavior(TransactionBehavior::Immediate)
+                .expect("transaction");
+            if let Some(keys) = keys {
+                write_stored_soul_keys(&transaction, &character.to_string(), keys);
+            }
+            // The settings still load with the old keys in place, so the routine reads them.
+            assert!(
+                crate::catalog::character_adapter::load_character_details(&transaction, character)
+                    .expect("load")
+                    .is_some()
+            );
+            let stored = stored_sharing_in(&transaction, &character.to_string());
+            assert_eq!((stored.memory, stored.soul), (memory, soul), "{keys:?}");
+            let sharing = read_sharing(&transaction, &character.to_string()).expect("sharing");
+            assert_eq!((sharing.memory, sharing.soul), (memory, soul), "{keys:?}");
+        }
+    }
+
+    #[test]
+    fn settings_that_cannot_be_read_share_like_the_default() {
+        let database = Database::open_in_memory().expect("database");
+        let character = companion(&database);
+        let mut connection = database.connection().expect("connection");
+        let transaction = connection
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .expect("transaction");
+        write_stored_soul_keys(
+            &transaction,
+            &character.to_string(),
+            r#""notAField":1,"shareMemoryAcrossChats":false,"shareSoulGrowthAcrossChats":false"#,
+        );
+        assert!(
+            crate::catalog::character_adapter::load_character_details(&transaction, character).is_err()
+        );
+        let sharing = read_sharing(&transaction, &character.to_string()).expect("sharing");
+        assert!(sharing.memory && sharing.soul);
+        let unknown = read_sharing(&transaction, &CharacterId::new().to_string()).expect("sharing");
+        assert!(unknown.memory && unknown.soul);
+    }
+
+    #[test]
+    fn stated_switches_match_the_old_layout_and_leave_no_trace_when_forgotten() {
+        let database = Database::open_in_memory().expect("database");
+        let (stated, written) = (companion(&database), companion(&database));
+        let mut connection = database.connection().expect("connection");
+        let transaction = connection
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .expect("transaction");
+        let text = |character: CharacterId| -> String {
+            transaction
+                .query_row(
+                    "SELECT defaults_json FROM characters WHERE id = ?1",
+                    [character.to_string()],
+                    |row| row.get(0),
+                )
+                .expect("defaults")
+        };
+        let before = text(stated);
+        state_sharing_in(&transaction, stated, Some(false), Some(true)).expect("state");
+        write_stored_soul_keys(
+            &transaction,
+            &written.to_string(),
+            r#""shareMemoryAcrossChats":false,"shareSoulGrowthAcrossChats":true"#,
+        );
+        let value = |character| serde_json::from_str::<serde_json::Value>(&text(character)).expect("json");
+        assert_eq!(
+            value(stated)["value"]["companion_soul"],
+            value(written)["value"]["companion_soul"]
+        );
+        let sharing = stored_sharing_in(&transaction, &stated.to_string());
+        assert!(!sharing.memory && sharing.soul);
+        forget_sharing_in(&transaction, stated).expect("forget");
+        assert_eq!(text(stated), before);
+        // A character without a companion config has nowhere to state a switch.
+        transaction
+            .execute(
+                "UPDATE characters SET defaults_json = json_set(defaults_json, '$.value.companion_soul', json('null')) WHERE id = ?1",
+                [written.to_string()],
+            )
+            .expect("no config");
+        let without = text(written);
+        state_sharing_in(&transaction, written, Some(false), Some(false)).expect("state nothing");
+        assert_eq!(text(written), without);
+    }
 }

@@ -16,6 +16,7 @@ const TEXT_LIMIT: usize = lettuce_types::limits::MAX_TEXT_BYTES;
 #[derive(Debug)]
 pub struct LegacyBackupScheduledNotePlan {
     pub notes: Vec<LegacyBackupScheduledNote>,
+    pub skipped: Vec<crate::LegacyImportSkip>,
     pub notices: Vec<LegacyBackupConversionNotice>,
     pub source: LegacyBackupGroupSessionPlan,
 }
@@ -69,11 +70,12 @@ pub fn plan_legacy_backup_scheduled_notes(
         .iter()
         .find(|document| document.kind == LegacyBackupDocumentKind::CompanionScheduledNotes);
     let mut notices = source.notices.clone();
+    let mut skipped = Vec::new();
     let notes = match document {
         Some(document) => {
-            let rows: Vec<NoteRow> =
+            let rows: Vec<Value> =
                 serde_json::from_slice(&document.bytes).map_err(|_| malformed("$"))?;
-            map_notes(rows, &source, &mut notices)?
+            map_notes(rows, &source, &mut skipped, &mut notices)?
         }
         None => {
             notices.push(notice(LegacyBackupConversionNoticeKind::Absent, "$"));
@@ -84,14 +86,16 @@ pub fn plan_legacy_backup_scheduled_notes(
     notices.dedup();
     Ok(LegacyBackupScheduledNotePlan {
         notes,
+        skipped,
         notices,
         source,
     })
 }
 
 fn map_notes(
-    rows: Vec<NoteRow>,
+    rows: Vec<Value>,
     source: &LegacyBackupGroupSessionPlan,
+    skipped: &mut Vec<crate::LegacyImportSkip>,
     notices: &mut Vec<LegacyBackupConversionNotice>,
 ) -> Result<Vec<LegacyBackupScheduledNote>, LegacyBackupScheduledNoteError> {
     let authored = &source.source.source.source.source.source.authored;
@@ -104,69 +108,102 @@ fn map_notes(
     let mut notes = Vec::with_capacity(rows.len());
     for (index, row) in rows.into_iter().enumerate() {
         let path = format!("[{index}]");
-        report_extra(&path, &row.extra, notices);
-        let id = Uuid::parse_str(&row.id).map_err(|_| malformed(format!("{path}.id")))?;
-        if !ids.insert(id) {
-            return Err(malformed(format!("{path}.id")));
-        }
-        let character_id = row
-            .character_id
-            .parse::<CharacterId>()
-            .map_err(|_| malformed(format!("{path}.character_id")))?;
-        if !all_character_ids.contains(&character_id) {
-            return Err(orphan(format!("{path}.character_id")));
-        }
-        validate_text(&row.label, &format!("{path}.label"))?;
-        validate_text(&row.content, &format!("{path}.content"))?;
-        if row.content.is_empty() {
-            return Err(malformed(format!("{path}.content")));
-        }
-        let recurrence = match row.recurrence.as_str() {
-            "none" => ScheduledNoteRecurrence::None,
-            "daily" => ScheduledNoteRecurrence::Daily,
-            "weekly" => ScheduledNoteRecurrence::Weekly,
-            "monthly" => ScheduledNoteRecurrence::Monthly,
-            "yearly" => ScheduledNoteRecurrence::Yearly,
-            _ => return Err(malformed(format!("{path}.recurrence"))),
+        let mapped = map_note(row, &path, &all_character_ids, notices).and_then(|note| {
+            if ids.insert(note.id) {
+                Ok(note)
+            } else {
+                Err(malformed(format!("{path}.id")))
+            }
+        });
+        let (kind, field, reason) = match mapped {
+            Ok(note) => {
+                notes.push(LegacyBackupScheduledNote {
+                    ordinal: u64::try_from(index)
+                        .map_err(|_| LegacyBackupScheduledNoteError::LimitExceeded)?,
+                    note,
+                });
+                continue;
+            }
+            Err(LegacyBackupScheduledNoteError::Malformed { field }) => (
+                crate::LegacyImportSkipKind::LegacyValue,
+                field,
+                crate::LegacyImportSkipReason::MalformedLegacyValue,
+            ),
+            Err(LegacyBackupScheduledNoteError::Orphan { field }) => (
+                crate::LegacyImportSkipKind::CharacterReference,
+                field,
+                crate::LegacyImportSkipReason::MissingCharacter,
+            ),
+            Err(error) => return Err(error),
         };
-        let available_at = timestamp(row.available_at, &format!("{path}.available_at"))?;
-        let expires_at = row
-            .expires_at
-            .map(|value| timestamp(value, &format!("{path}.expires_at")))
-            .transpose()?;
-        if expires_at.is_some_and(|value| value <= available_at) {
-            return Err(malformed(format!("{path}.expires_at")));
-        }
-        let created_at = timestamp(row.created_at, &format!("{path}.created_at"))?;
-        let updated_at = timestamp(row.updated_at, &format!("{path}.updated_at"))?;
-        if created_at > updated_at {
-            return Err(malformed(format!("{path}.updated_at")));
-        }
-        let note = CompanionScheduledNote {
-            id,
-            character_id,
-            label: row.label,
-            content: row.content,
-            available_at,
-            expires_at,
-            recurrence,
-            recurrence_window_ms: row
-                .recurrence_window_ms
-                .map(|value| count(value, &format!("{path}.recurrence_window_ms")))
-                .transpose()?,
-            enabled: row.enabled,
-            created_at,
-            updated_at,
-        };
-        note.validate()
-            .map_err(|_| malformed(format!("{path}.schedule")))?;
-        notes.push(LegacyBackupScheduledNote {
-            ordinal: u64::try_from(index)
-                .map_err(|_| LegacyBackupScheduledNoteError::LimitExceeded)?,
-            note,
+        notices.push(notice(LegacyBackupConversionNoticeKind::Lossy, &field));
+        skipped.push(crate::LegacyImportSkip {
+            kind,
+            source_key: format!("companion_scheduled_notes:{field}"),
+            reason,
         });
     }
     Ok(notes)
+}
+
+fn map_note(
+    row: Value,
+    path: &str,
+    all_character_ids: &BTreeSet<CharacterId>,
+    notices: &mut Vec<LegacyBackupConversionNotice>,
+) -> Result<CompanionScheduledNote, LegacyBackupScheduledNoteError> {
+    let row: NoteRow = serde_json::from_value(row).map_err(|_| malformed(path))?;
+    report_extra(path, &row.extra, notices);
+    let id = Uuid::parse_str(&row.id).map_err(|_| malformed(format!("{path}.id")))?;
+    let character_id = row
+        .character_id
+        .parse::<CharacterId>()
+        .map_err(|_| malformed(format!("{path}.character_id")))?;
+    if !all_character_ids.contains(&character_id) {
+        return Err(orphan(format!("{path}.character_id")));
+    }
+    validate_text(&row.label, &format!("{path}.label"))?;
+    validate_text(&row.content, &format!("{path}.content"))?;
+    if row.content.is_empty() {
+        return Err(malformed(format!("{path}.content")));
+    }
+    let recurrence = match row.recurrence.as_str() {
+        "none" => ScheduledNoteRecurrence::None,
+        "daily" => ScheduledNoteRecurrence::Daily,
+        "weekly" => ScheduledNoteRecurrence::Weekly,
+        "monthly" => ScheduledNoteRecurrence::Monthly,
+        "yearly" => ScheduledNoteRecurrence::Yearly,
+        _ => return Err(malformed(format!("{path}.recurrence"))),
+    };
+    let available_at = timestamp(row.available_at, &format!("{path}.available_at"))?;
+    let expires_at = row
+        .expires_at
+        .map(|value| timestamp(value, &format!("{path}.expires_at")))
+        .transpose()?;
+    if expires_at.is_some_and(|value| value <= available_at) {
+        return Err(malformed(format!("{path}.expires_at")));
+    }
+    let created_at = timestamp(row.created_at, &format!("{path}.created_at"))?;
+    let updated_at = timestamp(row.updated_at, &format!("{path}.updated_at"))?.max(created_at);
+    let note = CompanionScheduledNote {
+        id,
+        character_id,
+        label: row.label,
+        content: row.content,
+        available_at,
+        expires_at,
+        recurrence,
+        recurrence_window_ms: row
+            .recurrence_window_ms
+            .map(|value| count(value, &format!("{path}.recurrence_window_ms")))
+            .transpose()?,
+        enabled: row.enabled,
+        created_at,
+        updated_at,
+    };
+    note.validate()
+        .map_err(|_| malformed(format!("{path}.schedule")))?;
+    Ok(note)
 }
 
 fn validate_text(value: &str, field: &str) -> Result<(), LegacyBackupScheduledNoteError> {
@@ -351,35 +388,37 @@ mod tests {
     }
 
     #[test]
-    fn scheduled_notes_reject_duplicates_unknown_owners_and_invalid_windows() {
+    fn damaged_scheduled_notes_are_skipped_and_the_others_kept() {
         let character_id = id(20);
         let note_id = id(21);
-        let duplicate = json!([note(&note_id, &character_id), note(&note_id, &character_id)]);
-        assert!(matches!(
-            plan_legacy_backup_scheduled_notes(source(Some(duplicate), &character_id, true)),
-            Err(LegacyBackupScheduledNoteError::Malformed { ref field })
-                if field == "[1].id"
-        ));
-
-        let roleplay_owner = json!([note(&note_id, &character_id)]);
-        let plan =
-            plan_legacy_backup_scheduled_notes(source(Some(roleplay_owner), &character_id, false))
-                .expect("a note of a roleplay character is kept");
-        assert_eq!(plan.notes.len(), 1);
-
-        let unknown_owner = json!([note(&note_id, &id(99))]);
-        assert!(matches!(
-            plan_legacy_backup_scheduled_notes(source(Some(unknown_owner), &character_id, true)),
-            Err(LegacyBackupScheduledNoteError::Orphan { ref field })
-                if field == "[0].character_id"
-        ));
-
-        let mut invalid = note(&note_id, &character_id);
-        invalid["expires_at"] = json!(1_000);
-        assert!(matches!(
-            plan_legacy_backup_scheduled_notes(source(Some(json!([invalid])), &character_id, true)),
-            Err(LegacyBackupScheduledNoteError::Malformed { ref field })
-                if field == "[0].expires_at"
-        ));
+        let mut expired = note(&id(22), &character_id);
+        expired["expires_at"] = json!(1_000);
+        let mut older_update = note(&id(23), &character_id);
+        older_update["updated_at"] = json!(50);
+        let rows = json!([
+            note(&note_id, &character_id),
+            note(&note_id, &character_id),
+            note(&id(24), &id(99)),
+            expired,
+            { "id": 4 },
+            older_update,
+        ]);
+        // A note of a roleplay character is kept.
+        let plan = plan_legacy_backup_scheduled_notes(source(Some(rows), &character_id, false))
+            .expect("damaged notes do not abort the import");
+        assert_eq!(
+            plan.notes.iter().map(|note| note.note.id.to_string()).collect::<Vec<_>>(),
+            [note_id, id(23)]
+        );
+        assert_eq!(plan.notes[1].note.updated_at, plan.notes[1].note.created_at);
+        assert_eq!(
+            plan.skipped.iter().map(|skip| skip.source_key.as_str()).collect::<Vec<_>>(),
+            [
+                "companion_scheduled_notes:[1].id",
+                "companion_scheduled_notes:[2].character_id",
+                "companion_scheduled_notes:[3].expires_at",
+                "companion_scheduled_notes:[4]",
+            ]
+        );
     }
 }

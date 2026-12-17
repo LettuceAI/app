@@ -846,16 +846,10 @@ fn normalized_soul_facts(
         params![character_id],
         |r| {
             let strings = |index| -> rusqlite::Result<Vec<String>> {
-                serde_json::from_str(&r.get::<_, String>(index)?)
-                    .map_err(|_| rusqlite::Error::InvalidQuery)
+                Ok(serde_json::from_str(&r.get::<_, String>(index)?).unwrap_or_default())
             };
             let finite = |index| -> rusqlite::Result<f64> {
-                let value = r.get::<_, f64>(index)?;
-                if value.is_finite() {
-                    Ok(value)
-                } else {
-                    Err(rusqlite::Error::InvalidQuery)
-                }
+                Ok(Some(r.get::<_, f64>(index)?).filter(|value| value.is_finite()).unwrap_or(1.0))
             };
             Ok(json!({
                 "id": r.get::<_, String>(0)?,
@@ -2045,10 +2039,12 @@ mod tests {
                 [],
             )
             .expect("malformed evidence");
-        assert_eq!(
-            companion_shared_memory(&connection),
-            Err(LegacyDatabasePreflightError::InvalidSchema)
-        );
+        let states = companion_shared_memory(&connection).expect("the fact outlives its evidence");
+        let growth: Value =
+            serde_json::from_str(states[0]["soul_growth"].as_str().expect("growth"))
+                .expect("facts");
+        assert_eq!(growth[0]["value"], "current");
+        assert_eq!(growth[0]["sourceMemoryIds"], json!([]));
         connection
             .execute(
                 "UPDATE companion_soul_facts SET source_memory_ids = '[\"memory\"]'",

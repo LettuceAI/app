@@ -785,12 +785,6 @@
     "characterAppearanceHint": "Wygląd wszystkich czatów z tą postacią",
     "companionMode": {
       "title": "Tryb towarzysza"
-    },
-    "companionPersonalMemories": {
-      "title": "Przynoś wspomnienia z czatów bezpośrednich"
-    },
-    "companionMemoryWriteBack": {
-      "title": "Zapisuj z powrotem do czatów bezpośrednich"
     }
   },
   "appearance": {
@@ -1114,6 +1108,7 @@
         "pinned_target": "Wspomnienie jest przypięte"
       },
       "duplicate": {
+        "description": "„{{proposed}}” to duplikat „{{existing}}”.",
         "matches": "Pasuje do „{{text}}”",
         "missing": "Pasuje do wspomnienia, którego już nie ma",
         "similarity": "({{similarity}}% podobieństwa, limit {{threshold}}%)",
@@ -1443,6 +1438,7 @@
       "axisToward": "{{axis}} ({{target}})",
       "feels": "Czuje: {{emotion}}",
       "reason": {
+        "spoke": "Autor wiadomości",
         "witnessed": "Świadek",
         "addressed": "Zwrócono się bezpośrednio",
         "social_event": "Zdarzenie społeczne: {{kind}}"

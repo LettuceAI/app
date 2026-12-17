@@ -273,12 +273,15 @@ where
             companions,
             scheduled_notes,
             &[],
+            &std::collections::BTreeSet::new(),
             completed_at,
         )
     }
 
+    /// `unshared` names the legacy characters whose chats did not read their
+    /// companion's shared memory.
     #[allow(clippy::too_many_arguments)]
-    fn execute_with_effects(
+    pub(crate) fn execute_with_effects(
         &self,
         admission: &LegacyImportAdmission,
         plan: &LegacyImportPlan,
@@ -287,6 +290,7 @@ where
         companions: &[LegacyBackupCompanionSharedMemory],
         scheduled_notes: &[LegacyBackupScheduledNote],
         preserved: &[lettuce_transfer::LegacyPreservedRow],
+        unshared: &std::collections::BTreeSet<CharacterId>,
         completed_at: TimestampMillis,
     ) -> Result<LegacyImportStageReceipt, Error> {
         let plan_fingerprint = crate::legacy::legacy_import::plan_fingerprint(plan);
@@ -319,23 +323,35 @@ where
             mapped.push(self.map_session(session, memory, companions, &context)?);
         }
         let mut dynamic_companions = std::collections::BTreeSet::new();
-        for (_, pending) in &mapped {
-            if let Some(pending) = pending
-                && self.dynamic_memory_active(pending.owner.character_id, &context)?
-            {
-                dynamic_companions.insert(pending.owner.character_id);
+        for (session, (_, pending)) in sessions.iter().zip(&mapped) {
+            if pending.is_none() && !started_as_companion(session) {
+                continue;
+            }
+            let character_id = CharacterId::from_uuid(context.scope.uuid(
+                "character",
+                parse::<CharacterId>(&session.character_source_id)?.as_uuid(),
+            ));
+            if self.dynamic_memory_active(character_id, &context)? {
+                dynamic_companions.insert(character_id);
             }
         }
-        attach_companion_pools(
-            &mut mapped,
+        let companion_pools = companion_pools(
+            &mapped,
             sessions,
             memories,
             companions,
+            unshared,
             &dynamic_companions,
             context.scope,
         )?;
         let mut conversations = assign_companion_episodes(mapped)?;
-        attach_companion_effects(&mut conversations, sessions, preserved, context.scope);
+        attach_companion_effects(
+            &mut conversations,
+            sessions,
+            preserved,
+            &companion_pools,
+            context.scope,
+        );
         conversations.sort_by_key(|record| {
             let episode = record
                 .companion
@@ -355,30 +371,11 @@ where
             .filter_map(|record| record.companion.as_ref())
             .map(|companion| companion.owner.character_id)
             .collect::<std::collections::BTreeSet<_>>();
-        let mut companion_souls = Vec::new();
+        let companion_souls = companion_souls(companions, context.scope, |id| {
+            self.is_companion(id, &companion_characters)
+        })?;
         let character =
             |id: CharacterId| CharacterId::from_uuid(context.scope.uuid("character", id.as_uuid()));
-        for state in companions {
-            if state.soul_materialization
-                == LegacyBackupCompanionMaterialization::ExactInitialSnapshot
-                && self.is_companion(character(state.character_id), &companion_characters)?
-                && let Some(facts) = state.soul_facts.clone()
-            {
-                let pool = format!("companion-pool:{}", state.character_id);
-                let facts = facts
-                    .into_iter()
-                    .map(|fact| lettuce_companions::SoulFact {
-                        source_memory_ids: fact
-                            .source_memory_ids
-                            .iter()
-                            .map(|id| memory_item_id(context.scope, &pool, id).to_string())
-                            .collect(),
-                        ..fact
-                    })
-                    .collect();
-                companion_souls.push((character(state.character_id), facts));
-            }
-        }
         let mut notes = Vec::new();
         for note in scheduled_notes {
             let note = lettuce_companions::CompanionScheduledNote {
@@ -400,6 +397,7 @@ where
                 source_fingerprint,
                 conversations,
                 companion_souls,
+                companion_pools,
                 scheduled_notes,
                 completed_at,
             },
@@ -412,6 +410,14 @@ where
         import: &crate::LegacyDatabaseImportPlan,
         completed_at: TimestampMillis,
     ) -> Result<LegacyImportStageReceipt, Error> {
+        let unshared = import
+            .compatibility
+            .authored_plan()
+            .characters
+            .iter()
+            .filter(|character| !character.defaults.companion_shares_memory)
+            .map(|character| character.id)
+            .collect();
         self.execute_with_effects(
             admission,
             &import.plan,
@@ -420,6 +426,7 @@ where
             &import.compatibility.memory_embeddings().source.states,
             &import.compatibility.memory_embeddings().source.source.notes,
             &import.preserved,
+            &unshared,
             completed_at,
         )
     }
@@ -536,13 +543,17 @@ where
                 .as_deref()
                 .and_then(|json| legacy_companion_state(json, &initial))
                 .unwrap_or(initial);
+            // Legacy read a chat with its persona off under the default key.
+            let persona_id = session
+                .persona_source_id
+                .as_deref()
+                .filter(|_| !session.persona_disabled)
+                .and_then(|id| id.parse::<PersonaId>().ok());
             if let Some(relationship) = shared.and_then(|state| {
-                state.relationship_states.iter().find(|relationship| {
-                    relationship.persona_id.map(|id| id.to_string()).as_deref()
-                        == session.persona_source_id.as_deref()
-                        && relationship.materialization
-                            == LegacyBackupCompanionMaterialization::ExactInitialSnapshot
-                })
+                state
+                    .relationship_states
+                    .iter()
+                    .find(|relationship| relationship.persona_id == persona_id)
             }) {
                 initial.relationship_state = relationship.state.clone();
             }
@@ -567,7 +578,6 @@ where
                 owner,
                 initial,
                 legacy_episode,
-                legacy_character_id: legacy_character,
                 created_at: timestamp(session.created_at)?,
             })
         });
@@ -702,7 +712,6 @@ struct PendingCompanion {
     owner: CompanionStateOwner,
     initial: CompanionRuntimeState,
     legacy_episode: Option<LegacyCompanionEpisodeRecord>,
-    legacy_character_id: CharacterId,
     created_at: TimestampMillis,
 }
 
@@ -711,7 +720,7 @@ struct PendingCompanion {
 /// persona apart from the default persona they launch with, so indexes are
 /// renumbered along the merged chain; a legacy episode keeps its timestamps, a
 /// session legacy never recorded starts at its creation and ends where the next
-/// one starts. The latest conversation's relationship is the chain's.
+/// one starts. Every conversation keeps the relationship it showed.
 fn assign_companion_episodes(
     mapped: Vec<(LegacyConversationRecord, Option<PendingCompanion>)>,
 ) -> Result<Vec<LegacyConversationRecord>, Error> {
@@ -744,9 +753,6 @@ fn assign_companion_episodes(
                 pending.owner.conversation_id,
             )
         });
-        let relationship = chain
-            .last()
-            .map(|(_, pending)| pending.initial.relationship_state.clone());
         for (position, (index, pending)) in chain.iter().enumerate() {
             let episode_index = u32::try_from(position + 1).map_err(|_| Error::InvalidInput)?;
             let previous_conversation_id = position
@@ -769,15 +775,11 @@ fn assign_companion_episodes(
                     }
                 }
             };
-            let mut initial = pending.initial.clone();
-            if let Some(relationship) = &relationship {
-                initial.relationship_state = relationship.clone();
-            }
             assigned.insert(
                 *index,
                 LegacyCompanionConversation {
                     owner: pending.owner,
-                    initial,
+                    initial: pending.initial.clone(),
                     episode,
                 },
             );
@@ -793,121 +795,142 @@ fn assign_companion_episodes(
         .collect())
 }
 
-/// A companion character's conversations belong to one memory pool and keep
-/// their own memories beside it; the share-memory toggle picks which one they
-/// use, as legacy's live owner resolution did. The pool takes the legacy
-/// shared memory when legacy kept one, otherwise a copy of the memories of
-/// the character's most recently updated session that has any; its summary
-/// window belongs to that session.
-fn attach_companion_pools(
-    mapped: &mut [(LegacyConversationRecord, Option<PendingCompanion>)],
+/// The Soul the old app shared across each companion's chats, with its memory
+/// sources renamed to the imported ids.
+pub(crate) fn companion_souls(
+    companions: &[LegacyBackupCompanionSharedMemory],
+    scope: LegacyIdScope,
+    is_companion: impl Fn(CharacterId) -> Result<bool, Error>,
+) -> Result<Vec<(CharacterId, Vec<lettuce_companions::SoulFact>)>, Error> {
+    let mut souls = Vec::new();
+    for state in companions {
+        let character = CharacterId::from_uuid(scope.uuid("character", state.character_id.as_uuid()));
+        if state.soul_materialization == LegacyBackupCompanionMaterialization::ExactInitialSnapshot
+            && is_companion(character)?
+            && let Some(facts) = state.soul_facts.clone()
+        {
+            let pool = format!("companion-pool:{}", state.character_id);
+            let facts = facts
+                .into_iter()
+                .map(|fact| lettuce_companions::SoulFact {
+                    source_memory_ids: fact
+                        .source_memory_ids
+                        .iter()
+                        .map(|id| memory_item_id(scope, &pool, id).to_string())
+                        .collect(),
+                    ..fact
+                })
+                .collect();
+            souls.push((character, facts));
+        }
+    }
+    Ok(souls)
+}
+
+/// The memory each companion shared across its conversations, which every one
+/// of them takes a copy of; a companion whose sharing was off or that kept no
+/// shared memory has none. A chat started as a companion chat read it even
+/// after its character became a roleplay one. The summary belongs to the chat
+/// of the newest memory cycle, and each chat keeps how far its own messages
+/// were read.
+fn companion_pools(
+    mapped: &[(LegacyConversationRecord, Option<PendingCompanion>)],
     sessions: &[LegacyBackupDirectSession],
     memories: &[LegacyBackupMemoryEmbeddingOwner],
     companions: &[LegacyBackupCompanionSharedMemory],
+    unshared: &std::collections::BTreeSet<CharacterId>,
     dynamic_companions: &std::collections::BTreeSet<CharacterId>,
     scope: LegacyIdScope,
-) -> Result<(), Error> {
-    let character_of = |pending: &Option<PendingCompanion>| {
-        pending.as_ref().map(|pending| pending.owner.character_id)
-    };
-    let characters = mapped
-        .iter()
-        .filter_map(|(_, pending)| {
-            pending
-                .as_ref()
-                .map(|pending| (pending.owner.character_id, pending.legacy_character_id))
-        })
-        .collect::<std::collections::BTreeSet<_>>();
-    for (character_id, legacy_character_id) in characters {
-        let mut candidates = mapped
+) -> Result<Vec<lettuce_transfer::LegacyCompanionPool>, Error> {
+    let mut sharers = BTreeMap::<CharacterId, Vec<usize>>::new();
+    for (index, (_, pending)) in mapped.iter().enumerate() {
+        if pending.is_some() || started_as_companion(&sessions[index]) {
+            sharers
+                .entry(parse(&sessions[index].character_source_id)?)
+                .or_default()
+                .push(index);
+        }
+    }
+    let mut pools = Vec::new();
+    for (legacy_character_id, chats) in sharers {
+        if unshared.contains(&legacy_character_id) {
+            continue;
+        }
+        let Some(state) = companions
             .iter()
-            .enumerate()
-            .filter(|(_, (_, pending))| character_of(pending) == Some(character_id))
-            .map(|(index, _)| index)
-            .collect::<Vec<_>>();
-        candidates.sort_by_key(|index| std::cmp::Reverse((sessions[*index].updated_at, *index)));
-        let shared_state = companions
-            .iter()
-            .find(|state| state.character_id == legacy_character_id);
-        let shared_owner = memory_owner(
+            .find(|state| state.character_id == legacy_character_id)
+        else {
+            continue;
+        };
+        let character_id =
+            CharacterId::from_uuid(scope.uuid("character", legacy_character_id.as_uuid()));
+        let owner = memory_owner(
             memories,
             LegacyBackupMemoryOwnerKind::CompanionShared,
             &legacy_character_id.to_string(),
         );
-        let dynamic = dynamic_companions.contains(&character_id);
-        let shared_texts = shared_state
-            .and_then(|state| shown_memory_texts(dynamic, shared_owner, &state.memories_json));
-        let shared = shared_owner.is_some_and(|owner| {
-            owner.memories.iter().any(|memory| {
-                memory.materialization != LegacyBackupMemoryMaterialization::RetainedEvidence
+        let tool_events = Some(state.memory_tool_events_json.as_str());
+        let anchors = chats
+            .iter()
+            .map(|index| {
+                (*index, legacy_summary_anchor(scope, tool_events, &mapped[*index].0.history.messages))
             })
-        }) || !unembedded_memory_texts(shared_owner, shared_texts).is_empty();
-        let mut pool = None;
-        for carrier in candidates {
-            let session = &sessions[carrier];
-            let (owner, texts, summary, summary_token_count, tool_events) = if shared {
-                (
-                    shared_owner,
-                    shared_texts,
-                    shared_state.and_then(|state| state.memory_summary.as_deref()),
-                    shared_state.map_or(0, |state| state.memory_summary_token_count),
-                    shared_state.map(|state| state.memory_tool_events_json.as_str()),
-                )
-            } else {
-                let owner = memory_owner(
-                    memories,
-                    LegacyBackupMemoryOwnerKind::DirectConversation,
-                    &session.source_id,
-                );
-                (
-                    owner,
-                    shown_memory_texts(dynamic, owner, &session.memories_json),
-                    session.memory_summary.as_deref(),
-                    session.memory_summary_token_count,
-                    Some(session.memory_tool_events_json.as_str()),
-                )
-            };
-            let record = &mapped[carrier].0;
-            let (space, projections) = memory_space(
-                scope,
-                record.history.aggregate.conversation.id,
-                record.history.aggregate.conversation.active_branch_id,
-                &format!("companion-pool:{legacy_character_id}"),
+            .collect::<Vec<_>>();
+        let Some((carrier, _)) = anchors.iter().max_by_key(|(index, anchor)| {
+            (anchor.map(|(cycle, _)| cycle), sessions[*index].updated_at, *index)
+        }) else {
+            continue;
+        };
+        let conversation = |index: usize| &mapped[index].0.history.aggregate.conversation;
+        let (space, projections) = memory_space(
+            scope,
+            conversation(*carrier).id,
+            conversation(*carrier).active_branch_id,
+            &format!("companion-pool:{legacy_character_id}"),
+            owner,
+            shown_memory_texts(
+                dynamic_companions.contains(&character_id),
                 owner,
-                texts,
-                summary,
-                summary_token_count,
-                tool_events,
-                &record.history.messages,
-                record.history.aggregate.conversation.updated_at,
-            )?;
-            if let Some(space) = space {
-                pool = Some((space, projections));
-                break;
-            }
-        }
-        let Some((mut space, projections)) = pool else {
+                &state.memories_json,
+            ),
+            state.memory_summary.as_deref(),
+            state.memory_summary_token_count,
+            tool_events,
+            &mapped[*carrier].0.history.messages,
+            conversation(*carrier).updated_at,
+        )?;
+        let Some(mut space) = space else {
             continue;
         };
         space.branch_id = None;
-        space.shared_conversation_ids = mapped
+        space.shared_conversation_ids = chats
             .iter()
-            .filter(|(record, pending)| {
-                character_of(pending) == Some(character_id)
-                    && record.history.aggregate.conversation.id != space.conversation_id
-            })
-            .map(|(record, _)| record.history.aggregate.conversation.id)
+            .filter(|index| *index != carrier)
+            .map(|index| conversation(*index).id)
             .collect();
-        for (record, pending) in mapped.iter_mut() {
-            if character_of(pending) == Some(character_id) {
-                record.pool = Some(space.clone());
-                record
-                    .memory_projections
-                    .extend(projections.iter().cloned());
+        let mut cursors = Vec::new();
+        for (index, anchor) in &anchors {
+            let window_end = legacy_window_end(*anchor, &mapped[*index].0.history.messages);
+            if window_end > 0 {
+                cursors.push(lettuce_transfer::BackupMemoryCursor {
+                    conversation_id: conversation(*index).id,
+                    branch_id: conversation(*index).active_branch_id,
+                    window_end: u64::try_from(window_end).map_err(|_| Error::InvalidInput)?,
+                });
             }
         }
+        pools.push(lettuce_transfer::LegacyCompanionPool {
+            character_id,
+            space,
+            projections,
+            cursors,
+        });
     }
-    Ok(())
+    Ok(pools)
+}
+
+fn started_as_companion(session: &LegacyBackupDirectSession) -> bool {
+    session.mode.eq_ignore_ascii_case("companion")
 }
 
 /// Legacy `companion_time_awareness_enabled` / `companion_effective_now` over
@@ -1270,8 +1293,6 @@ pub(crate) fn session_settings<S: DirectLaunchSources>(
             disable_character_lorebooks: input.disable_character_lorebooks,
             disable_character_notes: None,
             companion_mode: None,
-            companion_personal_memories: None,
-            companion_memory_write_back: None,
             members_overridden: input.participant_overrides.members,
             muted_overridden: input.participant_overrides.muted,
             member_models_overridden: input.participant_overrides.member_models,
@@ -1293,7 +1314,6 @@ pub(crate) fn memory_owner<'a>(
 /// Legacy session memories that fit the rewrite's memory item become the
 /// conversation's memory space, their stored embeddings become ready
 /// projections, and the rolling summary covers the latest imported messages.
-/// Memories legacy stored in an incompatible shape stay in sealed evidence.
 #[allow(clippy::too_many_arguments)]
 fn memory_space(
     scope: LegacyIdScope,
@@ -1312,9 +1332,6 @@ fn memory_space(
     let mut items: Vec<MemoryItem> = Vec::new();
     let mut projections = Vec::new();
     for memory in owner.into_iter().flat_map(|owner| &owner.memories) {
-        if memory.materialization == LegacyBackupMemoryMaterialization::RetainedEvidence {
-            continue;
-        }
         let id = memory_item_id(scope, source_id, &memory.id);
         let short_id = MemoryShortId::allocate(id, |candidate| {
             items.iter().any(|item| item.short_id == candidate)
@@ -1403,13 +1420,6 @@ fn memory_space(
         item.origin = lettuce_memory::MemoryOrigin::Import;
         items.push(item);
     }
-    let in_dialogue = |message: &&BackupMessage| {
-        message.message.visibility == MessageVisibility::Visible
-            && matches!(
-                message.message.role,
-                MessageRole::User | MessageRole::Assistant
-            )
-    };
     let dialogue = messages
         .iter()
         .filter(in_dialogue)
@@ -1418,13 +1428,7 @@ fn memory_space(
     let summary = summary
         .filter(|text| !text.trim().is_empty() && !dialogue.is_empty())
         .map(|text| {
-            let anchor = legacy_summary_anchor(scope, tool_events, messages);
-            let end = messages
-                .iter()
-                .position(|message| Some(message.message.id) == anchor)
-                .map_or(0, |anchor| {
-                    messages[..=anchor].iter().filter(in_dialogue).count()
-                })
+            let end = legacy_window_end(legacy_summary_anchor(scope, tool_events, messages), messages)
                 .clamp(1, dialogue.len());
             Ok::<_, Error>(MemorySummary {
                 origin: lettuce_memory::MemoryOrigin::Import,
@@ -1460,18 +1464,34 @@ fn memory_space(
     ))
 }
 
+fn in_dialogue(message: &&BackupMessage) -> bool {
+    message.message.visibility == MessageVisibility::Visible
+        && matches!(
+            message.message.role,
+            MessageRole::User | MessageRole::Assistant
+        )
+}
+
+/// How many of a chat's dialogue messages its memory has read, up to `anchor`.
+fn legacy_window_end(anchor: Option<(usize, MessageId)>, messages: &[BackupMessage]) -> usize {
+    messages
+        .iter()
+        .position(|message| anchor.is_some_and(|(_, id)| id == message.message.id))
+        .map_or(0, |anchor| messages[..=anchor].iter().filter(in_dialogue).count())
+}
+
 /// Legacy `resolve_last_valid_window_end`: the last message of the newest
 /// memory cycle that still advances the cursor (not reverted, not an error or
 /// user edit) and whose anchor is a user or assistant message of this
-/// conversation.
+/// conversation, with the cycle's position in the list.
 fn legacy_summary_anchor(
     scope: LegacyIdScope,
     tool_events: Option<&str>,
     messages: &[BackupMessage],
-) -> Option<MessageId> {
+) -> Option<(usize, MessageId)> {
     use serde_json::Value;
     let events = serde_json::from_str::<Vec<Value>>(tool_events?).ok()?;
-    events.iter().rev().find_map(|event| {
+    events.iter().enumerate().rev().find_map(|(cycle, event)| {
         if event.get("revertedAt").and_then(Value::as_u64).is_some()
             || matches!(
                 event.get("status").and_then(Value::as_str),
@@ -1499,7 +1519,7 @@ fn legacy_summary_anchor(
                         MessageRole::User | MessageRole::Assistant
                     )
             })
-            .then_some(anchor)
+            .then_some((cycle, anchor))
     })
 }
 
@@ -1553,6 +1573,7 @@ fn attach_companion_effects(
     conversations: &mut [LegacyConversationRecord],
     sessions: &[LegacyBackupDirectSession],
     preserved: &[lettuce_transfer::LegacyPreservedRow],
+    pools: &[lettuce_transfer::LegacyCompanionPool],
     scope: LegacyIdScope,
 ) {
     for row in preserved
@@ -1576,7 +1597,14 @@ fn attach_companion_effects(
         else {
             continue;
         };
-        if let Some(effect) = legacy_companion_effect(&row, record, session, scope) {
+        let pool = record
+            .companion
+            .as_ref()
+            .and_then(|companion| {
+                pools.iter().find(|pool| pool.character_id == companion.owner.character_id)
+            })
+            .map(|pool| &pool.space);
+        if let Some(effect) = legacy_companion_effect(&row, record, pool, session, scope) {
             record.companion_effects.push(effect);
         }
     }
@@ -1585,6 +1613,7 @@ fn attach_companion_effects(
 fn legacy_companion_effect(
     row: &serde_json::Map<String, serde_json::Value>,
     record: &LegacyConversationRecord,
+    pool: Option<&lettuce_transfer::BackupMemorySpace>,
     session: &LegacyBackupDirectSession,
     scope: LegacyIdScope,
 ) -> Option<lettuce_companions::CompanionTurnEffect> {
@@ -1640,7 +1669,7 @@ fn legacy_companion_effect(
     let memory_ids = record
         .memory
         .iter()
-        .chain(&record.pool)
+        .chain(pool)
         .flat_map(|space| space.snapshot.items.iter().map(|item| item.id))
         .collect::<std::collections::BTreeSet<_>>();
     let pool = format!("companion-pool:{}", session.character_source_id);
@@ -1921,7 +1950,6 @@ pub(crate) fn conversation_record(
         generation_stats: writer.generation_stats,
         snapshots: source.snapshots,
         memory,
-        pool: None,
         memory_projections,
         companion: None,
         companion_effects: Vec::new(),

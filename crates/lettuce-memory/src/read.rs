@@ -55,7 +55,6 @@ pub struct MemoryReadScope {
     pub conversation_id: ConversationId,
     pub branch_id: ConversationBranchId,
     pub memory: MemorySpaceSnapshot,
-    pub pooled: bool,
     pub summary: Option<MemorySummary>,
     pub message_count: u64,
     pub summary_cursor: u64,

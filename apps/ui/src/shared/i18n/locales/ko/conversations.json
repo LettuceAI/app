@@ -746,12 +746,6 @@
     "characterAppearanceHint": "이 캐릭터와의 모든 채팅 외관",
     "companionMode": {
       "title": "동반자 모드"
-    },
-    "companionPersonalMemories": {
-      "title": "1:1 채팅의 기억 가져오기"
-    },
-    "companionMemoryWriteBack": {
-      "title": "1:1 채팅에 다시 기록하기"
     }
   },
   "appearance": {
@@ -1030,6 +1024,7 @@
         "pinned_target": "고정된 기억입니다"
       },
       "duplicate": {
+        "description": "“{{proposed}}”은(는) “{{existing}}”와(과) 중복됩니다.",
         "matches": "“{{text}}”와 일치",
         "missing": "지금은 없는 기억과 일치",
         "similarity": "(유사도 {{similarity}}%, 기준 {{threshold}}%)",
@@ -1323,6 +1318,7 @@
       "axisToward": "{{target}}에 대한 {{axis}}",
       "feels": "{{emotion}}을(를) 느낌",
       "reason": {
+        "spoke": "이 글을 씀",
         "witnessed": "이 일을 목격함",
         "addressed": "말을 걸어옴",
         "social_event": "사회적 사건: {{kind}}"

@@ -13,7 +13,7 @@ use lettuce_characters::{
     ScenePart, SceneRepository, SceneVariant, SceneVariantDraftUpdate, Selection, StarterMessage,
     StarterRepository, StarterRole, UnresolvedLegacyReference, WidgetImageSource, WidgetNode,
 };
-use lettuce_companions::{SoulOwner, initial_soul_state};
+use lettuce_companions::initial_soul_state;
 use lettuce_types::{
     AssetId, CharacterId, ConversationStarterId, LorebookId, Page, PageRequest, PromptDocumentId,
     Revision, SceneAssetLinkId, SceneId, SceneVariantId, StarterMessageId, TimestampMillis,
@@ -61,20 +61,22 @@ fn invalid() -> rusqlite::Error {
     rusqlite::Error::InvalidQuery
 }
 
-/// Gives a companion character its Soul and reconciles its authored facts.
-fn follow_soul_sharing(
+/// Carries a companion's newly authored Soul facts into the Souls of its chats; a synced character brings none along.
+fn follow_authored_soul_facts(
     tx: &Transaction<'_>,
     character_id: CharacterId,
     defaults: &CharacterDefaults,
     synced: bool,
     now: TimestampMillis,
 ) -> Result<(), RepositoryError> {
-    if defaults.interaction_mode == lettuce_characters::InteractionMode::Companion {
-        crate::companion::soul_adapter::ensure_character_soul_in(
+    if defaults.interaction_mode == lettuce_characters::InteractionMode::Companion
+        && !synced
+        && let Some(config) = defaults.companion_soul.as_ref()
+    {
+        crate::companion::soul_adapter::add_authored_facts_to_chat_souls_in(
             tx,
             character_id,
-            defaults.companion_soul.as_ref(),
-            !synced,
+            config,
             now,
         )
         .map_err(|error| RepositoryError::Storage { reason: format!("{error:?}") })?;
@@ -82,7 +84,19 @@ fn follow_soul_sharing(
     Ok(())
 }
 
-/// Gives the character of a new companion chat its Soul when it has none, and the chat its own Soul from the authored settings.
+/// Rejects companion settings no chat could form its Soul from.
+fn validate_authored_soul(
+    defaults: &CharacterDefaults,
+    now: TimestampMillis,
+) -> Result<(), RepositoryError> {
+    if defaults.interaction_mode == lettuce_characters::InteractionMode::Companion {
+        initial_soul_state(defaults.companion_soul.as_ref(), now)
+            .map_err(|error| RepositoryError::Storage { reason: format!("{error:?}") })?;
+    }
+    Ok(())
+}
+
+/// Gives a new companion chat its own Soul from the character's authored settings.
 pub(crate) fn ensure_companion_soul_in(
     tx: &Transaction<'_>,
     character_id: CharacterId,
@@ -98,14 +112,6 @@ pub(crate) fn ensure_companion_soul_in(
         .map_err(db_error)?;
     let defaults: CharacterDefaults = decode(defaults, DEFAULTS_VERSION).map_err(db_error)?;
     let storage = |error| RepositoryError::Storage { reason: format!("{error:?}") };
-    crate::companion::soul_adapter::ensure_character_soul_in(
-        tx,
-        character_id,
-        defaults.companion_soul.as_ref(),
-        false,
-        now,
-    )
-    .map_err(storage)?;
     crate::companion::soul_adapter::ensure_chat_soul_in(
         tx,
         character_id,
@@ -114,27 +120,6 @@ pub(crate) fn ensure_companion_soul_in(
         now,
     )
     .map_err(storage)
-}
-
-/// Whether the character's companion conversations use its memory pool: only
-/// a companion does, and one without companion settings shares, as a new
-/// companion does.
-pub(crate) fn companion_memory_shared_in(
-    connection: &Connection,
-    character_id: CharacterId,
-) -> Result<bool, rusqlite::Error> {
-    let defaults: String = connection.query_row(
-        "SELECT defaults_json FROM characters WHERE id = ?1",
-        [character_id.to_string()],
-        |row| row.get(0),
-    )?;
-    let defaults: CharacterDefaults = decode(defaults, DEFAULTS_VERSION)?;
-    Ok(
-        defaults.interaction_mode == lettuce_characters::InteractionMode::Companion
-            && defaults
-                .companion_soul
-                .is_none_or(|config| config.share_memory_across_chats),
-    )
 }
 
 fn db_error(error: rusqlite::Error) -> RepositoryError {
@@ -916,7 +901,7 @@ fn update_character_root(
             presentation, recommendation, sql_u64(character.revision.get())?, character.created_at.get(), character.updated_at.get(), voice_provider, voice_id
         ],
     ).map_err(db_error)?;
-    follow_soul_sharing(
+    follow_authored_soul_facts(
         tx,
         character.id,
         &character.defaults,
@@ -1026,20 +1011,7 @@ pub(crate) fn insert_character_plan(
         return Err(RepositoryError::AlreadyExists);
     }
     insert_character(tx, &plan.character)?;
-    if plan.character.defaults.interaction_mode == lettuce_characters::InteractionMode::Companion {
-        let state = initial_soul_state(
-            plan.character.defaults.companion_soul.as_ref(),
-            plan.character.created_at,
-        )
-        .map_err(|error| RepositoryError::Storage { reason: format!("{error:?}") })?;
-        crate::companion::soul_adapter::create_in(
-            tx,
-            SoulOwner::Character(plan.character.id),
-            &state,
-            plan.character.created_at,
-        )
-        .map_err(|error| RepositoryError::Storage { reason: format!("{error:?}") })?;
-    }
+    validate_authored_soul(&plan.character.defaults, plan.character.created_at)?;
     replace_character_media(tx, plan.character.id, &plan.character.media)?;
     insert_character_presentation_refs(tx, plan.character.id, &plan.character.presentation)?;
     for scene in &plan.scenes {
@@ -1598,7 +1570,7 @@ impl CharacterRepository for Database {
         };
         let (voice_provider, voice_id) = provider_voice_columns(&defaults);
         tx.execute("UPDATE characters SET defaults_json=?2,interaction_mode=?3,memory_policy=?4,model_profile_id=?5,default_scene_id=?6,default_starter_id=?7,direct_prompt_id=?8,group_conversation_prompt_id=?9,group_roleplay_prompt_id=?10,voice_profile_id=?11,voice_legacy_locator=?12,voice_autoplay=?13,voice_audio_provider_id=?14,voice_provider_voice_id=?15 WHERE id=?1", params![id.to_string(), encode(&defaults, DEFAULTS_VERSION)?, interaction_name(defaults.interaction_mode), memory_name(defaults.interaction_mode.memory_policy(defaults.memory_policy)), id_text(defaults.model_profile_id), id_text(defaults.default_scene_id), id_text(defaults.default_starter_id), id_text(defaults.direct_prompt_id), None::<String>, id_text(defaults.group_roleplay_prompt_id), voice_profile_id, voice_legacy_locator, defaults.voice_autoplay, voice_provider, voice_id]).map_err(db_error)?;
-        follow_soul_sharing(&tx, id, &defaults, false, now)?;
+        follow_authored_soul_facts(&tx, id, &defaults, false, now)?;
         bump_root(&tx, id, expected_revision, now)?;
         let character = load_character(&tx, id)?;
         tx.commit().map_err(db_error)?;
@@ -2143,16 +2115,7 @@ fn duplicate_character_in(
     plan.validate()?;
     validate_plan_assets(tx, &plan)?;
     insert_character(tx, &plan.character)?;
-    if plan.character.defaults.interaction_mode == lettuce_characters::InteractionMode::Companion {
-        crate::companion::soul_adapter::ensure_character_soul_in(
-            tx,
-            plan.character.id,
-            plan.character.defaults.companion_soul.as_ref(),
-            true,
-            request.now,
-        )
-        .map_err(|error| RepositoryError::Storage { reason: format!("{error:?}") })?;
-    }
+    validate_authored_soul(&plan.character.defaults, request.now)?;
     replace_character_media(tx, plan.character.id, &plan.character.media)?;
     insert_character_presentation_refs(tx, plan.character.id, &plan.character.presentation)?;
     for scene in &plan.scenes {
@@ -3840,7 +3803,7 @@ mod smoke_tests {
     };
     use lettuce_companions::{
         CompanionSoulConfig, CompanionSoulIdentity, SoulCategory, SoulFact, SoulFactKind,
-        SoulFactPolicy, SoulRepository,
+        SoulFactPolicy, SoulOwner, SoulRepository,
     };
     use lettuce_models::ModelProfileRepository;
     use lettuce_types::{PageLimit, PageRequest};
@@ -3925,8 +3888,6 @@ mod smoke_tests {
             .collect(),
             relationship_defaults: lettuce_companions::RelationshipDefaults::default(),
             prompting: lettuce_companions::CompanionPromptingConfig::default(),
-            share_memory_across_chats: true,
-            share_soul_growth_across_chats: true,
         };
         let character = Character::new(
             character_id,
@@ -4137,8 +4098,48 @@ mod smoke_tests {
         );
     }
 
+    fn soul_rows(database: &Database, character_id: CharacterId, scope: Option<&str>) -> i64 {
+        database
+            .connection()
+            .expect("connection")
+            .query_row(
+                "SELECT (SELECT count(*) FROM companion_soul_states WHERE character_id = ?1 AND (?2 IS NULL OR scope = ?2))
+                      + (SELECT count(*) FROM companion_soul_facts WHERE character_id = ?1 AND (?2 IS NULL OR scope = ?2))",
+                params![character_id.to_string(), scope],
+                |row| row.get(0),
+            )
+            .expect("soul rows")
+    }
+
+    /// A stored chat of the given kind with its own Soul of the companion, formed from the current settings.
+    fn chat_with_soul(database: &Database, character_id: CharacterId, kind: &str, now: i64) -> SoulOwner {
+        let conversation_id = lettuce_types::ConversationId::new();
+        let branch_id = lettuce_types::ConversationBranchId::new().to_string();
+        let mut connection = database.connection().expect("connection");
+        let tx = connection.transaction().expect("transaction");
+        tx.execute(
+            "INSERT INTO conversations (id, kind, lifecycle, title, active_branch_id, kind_json, revision, created_at, updated_at)
+             VALUES (?1, ?3, 'active', 'Chat', ?2, '{\"format_version\":1,\"value\":null}', 1, 1, 1)",
+            params![conversation_id.to_string(), branch_id, kind],
+        )
+        .expect("conversation");
+        tx.execute(
+            "INSERT INTO conversation_branches (conversation_id, id, status, revision, created_at, updated_at)
+             VALUES (?1, ?2, 'active', 1, 1, 1)",
+            params![conversation_id.to_string(), branch_id],
+        )
+        .expect("branch");
+        ensure_companion_soul_in(&tx, character_id, conversation_id, TimestampMillis::new(now))
+            .expect("chat soul");
+        tx.commit().expect("commit");
+        SoulOwner {
+            character_id,
+            conversation_id,
+        }
+    }
+
     #[test]
-    fn companion_character_create_seeds_authored_soul_atomically() {
+    fn a_new_chat_forms_its_soul_from_the_authored_settings_and_the_character_holds_none() {
         let database = Database::open_in_memory().expect("database");
         let character_id = CharacterId::new();
         let plan = companion_plan(character_id);
@@ -4150,7 +4151,11 @@ mod smoke_tests {
             loaded.character.defaults.companion_soul,
             plan.character.defaults.companion_soul
         );
-        let state = SoulRepository::get(&database, SoulOwner::Character(character_id))
+        assert_eq!(soul_rows(&database, character_id, None), 0);
+
+        let chat = chat_with_soul(&database, character_id, "direct", 7);
+        assert_eq!(soul_rows(&database, character_id, Some("")), 0);
+        let state = SoulRepository::get(&database, chat)
             .expect("get soul")
             .expect("soul");
         assert_eq!(state.revision, Revision::INITIAL);
@@ -4168,10 +4173,9 @@ mod smoke_tests {
         );
     }
 
-    /// Switching a roleplay character to companion, syncing that switch, or
-    /// duplicating a companion each gives the character its shared Soul.
+    /// Creating a companion, switching a roleplay character to companion, syncing that switch and duplicating a companion all leave the Soul to the chats.
     #[test]
-    fn switching_syncing_and_duplicating_a_companion_give_it_a_soul() {
+    fn creating_switching_syncing_and_duplicating_a_companion_write_no_character_soul() {
         let database = Database::open_in_memory().expect("database");
         let character_id = CharacterId::new();
         let mut plan = companion_plan(character_id);
@@ -4191,10 +4195,7 @@ mod smoke_tests {
             TimestampMillis::new(20),
         )
         .expect("switch to companion");
-        let soul = SoulRepository::get(&database, SoulOwner::Character(character_id))
-            .expect("get soul")
-            .expect("soul after switching");
-        assert_eq!(soul.facts.len(), 12);
+        assert_eq!(soul_rows(&database, character_id, None), 0);
 
         let copy = ProfileDuplicateRepository::duplicate_character(
             &database,
@@ -4206,15 +4207,15 @@ mod smoke_tests {
             },
         )
         .expect("duplicate");
-        let copied = SoulRepository::get(&database, SoulOwner::Character(copy.character_id))
-            .expect("get copied soul")
-            .expect("copied soul");
-        assert_eq!(copied.facts.len(), soul.facts.len());
-        assert!(
-            copied
+        assert_eq!(soul_rows(&database, copy.character_id, None), 0);
+        let copied_chat = chat_with_soul(&database, copy.character_id, "direct", 31);
+        assert_eq!(
+            SoulRepository::get(&database, copied_chat)
+                .expect("get copied soul")
+                .expect("copied soul")
                 .facts
-                .iter()
-                .all(|fact| fact.created_at == TimestampMillis::new(30))
+                .len(),
+            12
         );
 
         let synced_id = CharacterId::new();
@@ -4231,22 +4232,24 @@ mod smoke_tests {
             sync_replace_character(&transaction, &details).expect("sync switch");
             transaction.commit().expect("commit");
         }
-        assert!(
-            SoulRepository::get(&database, SoulOwner::Character(synced_id))
-                .expect("get synced soul")
-                .is_some()
-        );
+        assert_eq!(soul_rows(&database, synced_id, None), 0);
+        let created_id = CharacterId::new();
+        CharacterRepository::create(&database, companion_plan(created_id)).expect("companion");
+        assert_eq!(soul_rows(&database, created_id, None), 0);
     }
 
-    /// The current authored facts merge into the character's fact pool by id
-    /// on the next save, so an authored fact saved after creation reaches the
-    /// Soul.
+    /// An authored fact saved after creation reaches the Soul of every chat of the companion by its id, a 1:1 chat's and a group chat's alike.
     #[test]
-    fn authored_facts_saved_later_join_the_soul_by_id() {
+    fn authored_facts_saved_later_join_every_chat_soul_by_id() {
         let database = Database::open_in_memory().expect("database");
         let character_id = CharacterId::new();
         let created =
             CharacterRepository::create(&database, companion_plan(character_id)).expect("create");
+        let chats = [
+            chat_with_soul(&database, character_id, "direct", 8),
+            chat_with_soul(&database, character_id, "direct", 9),
+            chat_with_soul(&database, character_id, "group", 10),
+        ];
         let mut config = created
             .character
             .defaults
@@ -4269,20 +4272,23 @@ mod smoke_tests {
             TimestampMillis::new(20),
         )
         .expect("save authored facts");
-        let soul = SoulRepository::get(&database, SoulOwner::Character(character_id))
-            .expect("get soul")
-            .expect("soul");
-        assert_eq!(soul.facts.len(), 13);
-        assert!(
-            soul.facts
-                .iter()
-                .any(|fact| fact.id == "grew-up-in-oslo" && fact.value == "Grew up in Oslo")
-        );
-        assert!(
-            soul.facts
-                .iter()
-                .all(|fact| fact.value != "edited in settings")
-        );
+        for chat in chats {
+            let soul = SoulRepository::get(&database, chat)
+                .expect("get soul")
+                .expect("soul");
+            assert_eq!(soul.facts.len(), 13);
+            assert!(
+                soul.facts
+                    .iter()
+                    .any(|fact| fact.id == "grew-up-in-oslo" && fact.value == "Grew up in Oslo")
+            );
+            assert!(
+                soul.facts
+                    .iter()
+                    .all(|fact| fact.value != "edited in settings")
+            );
+        }
+        assert_eq!(soul_rows(&database, character_id, Some("")), 0);
     }
 
     #[test]
@@ -4293,37 +4299,32 @@ mod smoke_tests {
         plan.character.defaults.interaction_mode = lettuce_characters::InteractionMode::Roleplay;
         plan.character.defaults.companion_soul = None;
         CharacterRepository::create(&database, plan).expect("create");
-        assert_eq!(
-            SoulRepository::get(&database, SoulOwner::Character(character_id)).expect("get soul"),
-            None
-        );
+        assert_eq!(soul_rows(&database, character_id, None), 0);
     }
 
+    /// Authored settings no chat could form a Soul from are refused when the companion is created.
     #[test]
-    fn authored_soul_failure_rolls_back_character_root() {
+    fn unusable_authored_soul_settings_roll_back_the_character_root() {
         let database = Database::open_in_memory().expect("database");
         let character_id = CharacterId::new();
-        {
-            let connection = database.connection().expect("connection");
-            connection
-                .execute_batch(
-                    "CREATE TRIGGER reject_authored_soul
-                     BEFORE INSERT ON companion_soul_facts
-                     BEGIN
-                         SELECT RAISE(ABORT, 'reject authored soul');
-                     END;",
-                )
-                .expect("trigger");
-        }
-        assert!(matches!(CharacterRepository::create(&database, companion_plan(character_id)), Err(RepositoryError::Storage { .. })));
+        let mut plan = companion_plan(character_id);
+        let config = plan
+            .character
+            .defaults
+            .companion_soul
+            .as_mut()
+            .expect("companion settings");
+        // Valid on its own, but it ends before the companion exists.
+        config.authored_facts[0].valid_until = Some(TimestampMillis::new(5));
+        assert!(matches!(
+            CharacterRepository::create(&database, plan),
+            Err(RepositoryError::Storage { .. })
+        ));
         assert_eq!(
             CharacterRepository::get(&database, character_id).expect("get character"),
             None
         );
-        assert_eq!(
-            SoulRepository::get(&database, SoulOwner::Character(character_id)).expect("get soul"),
-            None
-        );
+        assert_eq!(soul_rows(&database, character_id, None), 0);
     }
 
     fn graph_fixture(
@@ -4683,11 +4684,7 @@ mod smoke_tests {
             CharacterRepository::get(&b, companion_id).expect("b companion"),
             CharacterRepository::get(&a, companion_id).expect("a companion")
         );
-        assert!(
-            SoulRepository::get(&b, SoulOwner::Character(companion_id))
-                .expect("soul")
-                .is_some()
-        );
+        assert_eq!(soul_rows(&b, companion_id, None), 0);
 
         let renamed = CharacterRepository::revise_profile(
             &b,
@@ -5514,11 +5511,21 @@ mod smoke_tests {
         let companion = CharacterId::new();
         CharacterRepository::create(&a, companion_plan(companion)).expect("companion");
         sync_characters(&a, &b, 100);
-        assert!(
-            SoulRepository::get(&b, SoulOwner::Character(companion))
-                .expect("soul")
-                .is_some()
-        );
+        assert_eq!(soul_rows(&b, companion, None), 0);
+        // An install older than chat-owned Souls still holds the character-wide Soul; the purge takes it along.
+        {
+            let mut connection = b.connection().expect("connection");
+            let transaction = connection.transaction().expect("transaction");
+            crate::companion::soul_adapter::stage_retired_character_baseline_in(
+                &transaction,
+                companion,
+                companion_plan(companion).character.defaults.companion_soul.as_ref(),
+                TimestampMillis::new(101),
+            )
+            .expect("retired character soul");
+            transaction.commit().expect("commit");
+        }
+        assert_eq!(soul_rows(&b, companion, Some("")), 13);
 
         a.purge_character(companion, TimestampMillis::new(200))
             .expect("purge on a");
@@ -5532,10 +5539,7 @@ mod smoke_tests {
             remaining_rows(&b, "character_id", &companion.to_string()),
             Vec::new()
         );
-        assert_eq!(
-            SoulRepository::get(&b, SoulOwner::Character(companion)).expect("soul"),
-            None
-        );
+        assert_eq!(soul_rows(&b, companion, None), 0);
         assert!(
             remaining_rows(&b, "entity_id", &companion.to_string())
                 .iter()
@@ -5603,10 +5607,7 @@ mod smoke_tests {
                 CharacterRepository::get(database, companion).expect("get"),
                 None
             );
-            assert_eq!(
-                SoulRepository::get(database, SoulOwner::Character(companion)).expect("soul"),
-                None
-            );
+            assert_eq!(soul_rows(database, companion, None), 0);
             let notices = database.purge_notices().expect("notices");
             assert!(notices.is_empty(), "{notices:?}");
             assert_eq!(

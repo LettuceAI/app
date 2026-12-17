@@ -92,45 +92,6 @@ pub(crate) fn live_companion_mode<S: GroupRepository + ?Sized>(
         .is_some_and(|details| details.group.companion_mode))
 }
 
-pub(crate) fn live_companion_personal_memories<S: GroupRepository + ?Sized>(
-    sources: &S,
-    conversation: &Conversation,
-) -> Result<bool, RepositoryError> {
-    let ConversationKind::Group(details) = &conversation.kind else {
-        return Ok(false);
-    };
-    if let Some(enabled) = conversation
-        .current_settings
-        .as_ref()
-        .and_then(|settings| settings.companion_personal_memories)
-    {
-        return Ok(enabled);
-    }
-    Ok(sources
-        .get(details.group.source_id)?
-        .is_some_and(|details| details.group.companion_personal_memories))
-}
-
-#[allow(dead_code)]
-pub(crate) fn live_companion_memory_write_back<S: GroupRepository + ?Sized>(
-    sources: &S,
-    conversation: &Conversation,
-) -> Result<bool, RepositoryError> {
-    let ConversationKind::Group(details) = &conversation.kind else {
-        return Ok(false);
-    };
-    if let Some(enabled) = conversation
-        .current_settings
-        .as_ref()
-        .and_then(|settings| settings.companion_memory_write_back)
-    {
-        return Ok(enabled);
-    }
-    Ok(sources
-        .get(details.group.source_id)?
-        .is_some_and(|details| details.group.companion_memory_write_back))
-}
-
 /// The participants a group turn uses (`lettuce_conversations::effective_participants`
 /// over the group's current membership).
 pub(crate) fn effective_participants(
@@ -325,13 +286,11 @@ fn selection_value<T: Clone>(selection: &SnapshotSelection<T>) -> Option<T> {
 }
 
 /// The persona a turn speaks to, read live. A persona the conversation turned
-/// off (its own disabled setting) is none. A one-to-one chat uses its chosen
-/// persona, or the current default persona when it chose none, including a
-/// launch that found no default then, or when its persona no longer exists
-/// or is archived. A group chat uses its own persona, else the persona its
-/// launch chose explicitly, else the group's current selection (the default
-/// persona when the group inherits it). Missing or archived selections follow
-/// the current default persona.
+/// off (its own disabled setting) is none. Otherwise it is the conversation's
+/// own persona, else the one it was launched with, whatever the default
+/// persona or the group's selection became since. Only a chat launched without
+/// a persona follows the group's current selection and the default persona, and
+/// so does one whose persona no longer exists or is archived.
 pub(crate) fn live_persona<S: PersonaRepository + ?Sized>(
     sources: &S,
     conversation: &Conversation,
@@ -348,22 +307,22 @@ pub(crate) fn live_persona<S: PersonaRepository + ?Sized>(
         }
         _ => match &conversation.kind {
             ConversationKind::Direct(details) => match &details.persona {
-                SnapshotSelection::Explicit(persona) => Chosen::Explicit(Some(persona.source_id)),
-                SnapshotSelection::Inherited(_) | SnapshotSelection::Disabled => Chosen::Default,
-            },
-            ConversationKind::Group(details) => match (&details.group.persona, group) {
-                (SnapshotSelection::Disabled, None) => return Ok(None),
-                (SnapshotSelection::Explicit(persona), _)
-                | (SnapshotSelection::Inherited(persona), None) => {
+                SnapshotSelection::Explicit(persona) | SnapshotSelection::Inherited(persona) => {
                     Chosen::Explicit(Some(persona.source_id))
                 }
-                (SnapshotSelection::Inherited(_) | SnapshotSelection::Disabled, Some(profile)) => {
-                    match profile.persona {
-                        Selection::Disabled => return Ok(None),
-                        Selection::Inherit => Chosen::Default,
-                        Selection::Explicit(id) => Chosen::Explicit(Some(id)),
-                    }
-                }
+                SnapshotSelection::Disabled => Chosen::Default,
+            },
+            ConversationKind::Group(details) => match (&details.group.persona, group) {
+                (
+                    SnapshotSelection::Explicit(persona) | SnapshotSelection::Inherited(persona),
+                    _,
+                ) => Chosen::Explicit(Some(persona.source_id)),
+                (SnapshotSelection::Disabled, None) => return Ok(None),
+                (SnapshotSelection::Disabled, Some(profile)) => match profile.persona {
+                    Selection::Disabled => return Ok(None),
+                    Selection::Inherit => Chosen::Default,
+                    Selection::Explicit(id) => Chosen::Explicit(Some(id)),
+                },
             },
         },
     };

@@ -32,10 +32,11 @@ use lettuce_usage::{JobInferenceUsageResult, JobUsageLedger, UsageLedger, UsageL
 use lettuce_characters::{CharacterRepository, GroupRepository};
 use lettuce_companions::{
     CompanionConversationFinalizer, CompanionStateRepository, CompanionTurnEffectRepository,
-    PreparedCompanionReply,
+    GroupCompanionTurnWriter, PreparedCompanionReply,
 };
 use lettuce_settings::GlobalSettingsStore;
 
+use crate::companion::companion_turn::{CompanionLogWrite, prepare_reply_log};
 use crate::{
     CompanionEmotionEngine, ConversationInitialInferenceCoordinator, ConversationInitialInferenceError,
 };
@@ -621,6 +622,8 @@ impl<
         + JobUsageLedger
         + UsagePort
         + CompanionConversationFinalizer
+        + lettuce_companions::CompanionEffectForgetter
+        + GroupCompanionTurnWriter
         + CompanionStateRepository
         + CompanionTurnEffectRepository
         + CharacterRepository
@@ -968,13 +971,12 @@ impl<
                     GenerationTarget::NewAssistant { .. } => None,
                 };
                 let companion_reply = if !loggable {
-                    None
+                    existing_message_id.map(|_| CompanionLogWrite::Forget)
                 } else {
-                    match crate::companion::companion_turn::prepare_companion_reply(
+                    match prepare_reply_log(
                     self.repository,
                     self.emotion,
                     &aggregate.conversation,
-                    conversation_id,
                     existing_message_id,
                     &reply_text,
                     &cancellation,
@@ -983,7 +985,7 @@ impl<
                     Ok(prepared) => prepared,
                     Err(error) => {
                         tracing::warn!(%conversation_id, %error, "companion reply effect skipped");
-                        None
+                        Some(CompanionLogWrite::Forget)
                     }
                 }
                 };
@@ -1046,7 +1048,7 @@ impl<
         profile: &ResolvedInferenceProfile,
         candidate: lettuce_conversations::InferenceCandidate,
         usage: UsageCounters,
-        companion_reply: Option<PreparedCompanionReply>,
+        companion_reply: Option<CompanionLogWrite<PreparedCompanionReply>>,
         context: FinalizationContext,
         evidence: GenerationUsageEvidence,
     ) -> Result<GenerationFinalizationResult, ConversationGenerationRunError> {
@@ -1104,24 +1106,64 @@ impl<
             outcome: GenerationCheckpointEvent::Completed,
             scene_follow_up: context.scene_follow_up,
         };
-        // If the companion write fails, the reply is committed alone: a generated reply is never lost to it.
+        // If the companion write fails, the reply is committed without it, and without the effect of the reply it replaces: a generated reply is never lost to it.
         if let Some(prepared) = companion_reply {
-            match self.repository.finalize_companion_generation(
-                attempt.turn_id,
-                attempt.id,
-                context.expected_conversation_revision,
-                context.expected_turn_revision,
-                &context.operation,
-                draft.clone(),
-                usage_event_id,
-                prepared,
-                context.finalized_at,
-            ) {
+            let written = match prepared {
+                CompanionLogWrite::Direct(prepared) => self
+                    .repository
+                    .finalize_companion_generation(
+                        attempt.turn_id,
+                        attempt.id,
+                        context.expected_conversation_revision,
+                        context.expected_turn_revision,
+                        &context.operation,
+                        draft.clone(),
+                        usage_event_id,
+                        prepared,
+                        context.finalized_at,
+                    )
+                    .map_err(|error| format!("{error:?}")),
+                CompanionLogWrite::Group(prepared) => self
+                    .repository
+                    .finalize_group_companion_generation(
+                        attempt.turn_id,
+                        attempt.id,
+                        context.expected_conversation_revision,
+                        context.expected_turn_revision,
+                        &context.operation,
+                        draft.clone(),
+                        usage_event_id,
+                        &prepared,
+                        context.finalized_at,
+                    )
+                    .map_err(|error| format!("{error:?}")),
+                CompanionLogWrite::Forget => Err("the effect of the reply is unknown".to_owned()),
+            };
+            let written = written.or_else(|error| {
+                tracing::warn!(
+                    conversation_id = %context.conversation_id,
+                    %error,
+                    "committing the reply without a companion effect",
+                );
+                self.repository
+                    .finalize_generation_forgetting_effect(
+                        attempt.turn_id,
+                        attempt.id,
+                        context.expected_conversation_revision,
+                        context.expected_turn_revision,
+                        &context.operation,
+                        draft.clone(),
+                        usage_event_id,
+                        context.finalized_at,
+                    )
+                    .map_err(|error| format!("{error:?}"))
+            });
+            match written {
                 Ok(result) => return Ok(result),
                 Err(error) => {
                     tracing::warn!(
                         conversation_id = %context.conversation_id,
-                        error = ?error,
+                        %error,
                         "committing the reply without its companion effect after a finalize conflict",
                     );
                 }

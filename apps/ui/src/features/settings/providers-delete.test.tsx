@@ -81,8 +81,8 @@ describe("provider delete", () => {
     });
     expect(await screen.findByRole("region", { name: "Cloud" })).toBeTruthy();
     expect(screen.getByRole("region", { name: "Local" })).toBeTruthy();
-    expect(await screen.findByText("OpenRouter · 2 models")).toBeTruthy();
-    expect(screen.getByText("OpenRouter · No models yet · https://proxy.example/api")).toBeTruthy();
+    expect(await screen.findByText("OpenRouter · 2 models · Audio")).toBeTruthy();
+    expect(screen.getByText("OpenRouter · No models yet · Audio · https://proxy.example/api")).toBeTruthy();
     expect(screen.getByText("LM Studio · No models yet · http://127.0.0.1:1234")).toBeTruthy();
   });
 });

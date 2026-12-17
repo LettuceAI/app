@@ -44,7 +44,7 @@ pub fn model_profile_sync_entity(id: ModelProfileId) -> Result<SyncEntity, SyncC
 
 pub const CHARACTER_SYNC_KIND: &str = "character";
 pub const CHARACTER_SYNC_SCHEMA: &str = "character.snapshot";
-pub const CHARACTER_SYNC_VERSION: u32 = 6;
+pub const CHARACTER_SYNC_VERSION: u32 = 7;
 
 /// The complete character aggregate: root, scenes, variants and starters.
 pub fn canonical_character_payload(
@@ -105,7 +105,7 @@ pub fn canonical_prompt_payload(
 
 pub const GROUP_SYNC_KIND: &str = "group";
 pub const GROUP_SYNC_SCHEMA: &str = "group.snapshot";
-pub const GROUP_SYNC_VERSION: u32 = 7;
+pub const GROUP_SYNC_VERSION: u32 = 8;
 pub const GROUP_LOREBOOK_BINDINGS_SYNC_KIND: &str = "group_lorebook_bindings";
 
 /// The complete reusable group: profile, members and starting scene.
@@ -128,11 +128,11 @@ pub const CONVERSATION_SNAPSHOT_SYNC_VERSION: u32 = 3;
 
 pub const CONVERSATION_SYNC_KIND: &str = "conversation";
 pub const CONVERSATION_SYNC_SCHEMA: &str = "conversation.root";
-pub const CONVERSATION_SYNC_VERSION: u32 = 11;
+pub const CONVERSATION_SYNC_VERSION: u32 = 13;
 
 pub const CONVERSATION_MESSAGE_SYNC_KIND: &str = "conversation_message";
 pub const CONVERSATION_MESSAGE_SYNC_SCHEMA: &str = "conversation.message";
-pub const CONVERSATION_MESSAGE_SYNC_VERSION: u32 = 6;
+pub const CONVERSATION_MESSAGE_SYNC_VERSION: u32 = 8;
 
 pub const CONVERSATION_BRANCH_SYNC_KIND: &str = "conversation_branch";
 pub const CONVERSATION_BRANCH_SYNC_SCHEMA: &str = "conversation.branch";
@@ -140,30 +140,22 @@ pub const CONVERSATION_BRANCH_SYNC_VERSION: u32 = 3;
 
 pub const MEMORY_ITEM_SYNC_KIND: &str = "memory_item";
 pub const MEMORY_ITEM_SYNC_SCHEMA: &str = "memory.item";
-pub const MEMORY_ITEM_SYNC_VERSION: u32 = 5;
+pub const MEMORY_ITEM_SYNC_VERSION: u32 = 6;
 
 pub const MEMORY_SUMMARY_SYNC_KIND: &str = "memory_summary";
 pub const MEMORY_SUMMARY_SYNC_SCHEMA: &str = "memory.summary";
-pub const MEMORY_SUMMARY_SYNC_VERSION: u32 = 4;
+pub const MEMORY_SUMMARY_SYNC_VERSION: u32 = 5;
 
 pub const MEMORY_MANUAL_EDIT_SYNC_KIND: &str = "memory_manual_edit";
 pub const MEMORY_MANUAL_EDIT_SYNC_SCHEMA: &str = "memory.manual_edit";
-pub const MEMORY_MANUAL_EDIT_SYNC_VERSION: u32 = 1;
+pub const MEMORY_MANUAL_EDIT_SYNC_VERSION: u32 = 2;
 pub const MEMORY_INHERITED_SUMMARY_SYNC_KIND: &str = "memory_inherited_summary";
 pub const MEMORY_INHERITED_SUMMARY_SYNC_SCHEMA: &str = "memory.inherited_summary";
 pub const MEMORY_INHERITED_SUMMARY_SYNC_VERSION: u32 = 3;
 
-pub const MEMORY_CURSOR_SYNC_KIND: &str = "memory_cursor";
-pub const MEMORY_CURSOR_SYNC_SCHEMA: &str = "memory.cursor";
-pub const MEMORY_CURSOR_SYNC_VERSION: u32 = 2;
-
 pub const COMPANION_SOUL_SYNC_KIND: &str = "companion_soul";
 pub const COMPANION_SOUL_SYNC_SCHEMA: &str = "companion.soul";
-pub const COMPANION_SOUL_SYNC_VERSION: u32 = 1;
-
-pub const COMPANION_RELATIONSHIP_SYNC_KIND: &str = "companion_relationship";
-pub const COMPANION_RELATIONSHIP_SYNC_SCHEMA: &str = "companion.relationship";
-pub const COMPANION_RELATIONSHIP_SYNC_VERSION: u32 = 1;
+pub const COMPANION_SOUL_SYNC_VERSION: u32 = 2;
 
 pub const COMPANION_SESSION_SYNC_KIND: &str = "companion_session";
 pub const COMPANION_SESSION_SYNC_SCHEMA: &str = "companion.session";
@@ -176,10 +168,6 @@ pub const COMPANION_NOTE_SYNC_VERSION: u32 = 1;
 pub const GROUP_NOTE_SYNC_KIND: &str = "group_note";
 pub const GROUP_NOTE_SYNC_SCHEMA: &str = "group.scheduled_note";
 pub const GROUP_NOTE_SYNC_VERSION: u32 = 1;
-
-pub const GROUP_COMPANION_MESSAGE_SYNC_KIND: &str = "group_companion_message";
-pub const GROUP_COMPANION_MESSAGE_SYNC_SCHEMA: &str = "group_companion.message";
-pub const GROUP_COMPANION_MESSAGE_SYNC_VERSION: u32 = 1;
 
 pub const USAGE_COST_SYNC_KIND: &str = "usage_cost";
 pub const USAGE_COST_SYNC_SCHEMA: &str = "usage.cost_basis";

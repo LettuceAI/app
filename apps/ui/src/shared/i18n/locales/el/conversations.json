@@ -759,12 +759,6 @@
     "characterAppearanceHint": "Εμφάνιση για όλες τις συνομιλίες με αυτόν τον χαρακτήρα",
     "companionMode": {
       "title": "Λειτουργία συντρόφου"
-    },
-    "companionPersonalMemories": {
-      "title": "Φέρε αναμνήσεις από ιδιωτικές συνομιλίες"
-    },
-    "companionMemoryWriteBack": {
-      "title": "Εγγραφή πίσω στις ιδιωτικές συνομιλίες"
     }
   },
   "appearance": {
@@ -1058,6 +1052,7 @@
         "pinned_target": "Η ανάμνηση είναι καρφιτσωμένη"
       },
       "duplicate": {
+        "description": "Το «{{proposed}}» είναι διπλότυπο του «{{existing}}».",
         "matches": "Ταιριάζει με «{{text}}»",
         "missing": "Ταιριάζει με ανάμνηση που δεν υπάρχει πια",
         "similarity": "({{similarity}}% ομοιότητα, όριο {{threshold}}%)",
@@ -1363,6 +1358,7 @@
       "axisToward": "{{axis}} προς {{target}}",
       "feels": "Νιώθει {{emotion}}",
       "reason": {
+        "spoke": "Το έγραψε",
         "witnessed": "Το είδε",
         "addressed": "Του μίλησαν",
         "social_event": "Κοινωνικό γεγονός: {{kind}}"

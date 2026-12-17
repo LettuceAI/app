@@ -212,6 +212,10 @@
     "awarenessBody": "Nye samtaler gir modellen lokal dato og tid, stempler meldinger med det og daterer minner"
   },
   "soul": {
+    "baseline": {
+      "title": "Dette er utgangspunktet",
+      "body": "Hver samtale starter med disse verdiene og utvikler sin egen sjel. Det en samtale lærer underveis, vises ikke her."
+    },
     "identity": "Identitet",
     "feelings": "Følelser",
     "fields": {

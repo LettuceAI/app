@@ -403,14 +403,6 @@ pub fn current_sync_schema_fingerprint() -> ContentHash {
             crate::GROUP_NOTE_SYNC_VERSION,
         ),
         (
-            crate::GROUP_COMPANION_MESSAGE_SYNC_SCHEMA,
-            crate::GROUP_COMPANION_MESSAGE_SYNC_VERSION,
-        ),
-        (
-            crate::COMPANION_RELATIONSHIP_SYNC_SCHEMA,
-            crate::COMPANION_RELATIONSHIP_SYNC_VERSION,
-        ),
-        (
             crate::COMPANION_SESSION_SYNC_SCHEMA,
             crate::COMPANION_SESSION_SYNC_VERSION,
         ),
@@ -445,10 +437,6 @@ pub fn current_sync_schema_fingerprint() -> ContentHash {
         ),
         (crate::LOREBOOK_SYNC_SCHEMA, crate::LOREBOOK_SYNC_VERSION),
         (MEDIA_ASSET_SYNC_SCHEMA, MEDIA_ASSET_SYNC_VERSION),
-        (
-            crate::MEMORY_CURSOR_SYNC_SCHEMA,
-            crate::MEMORY_CURSOR_SYNC_VERSION,
-        ),
         (
             crate::MEMORY_INHERITED_SUMMARY_SYNC_SCHEMA,
             crate::MEMORY_INHERITED_SUMMARY_SYNC_VERSION,
@@ -540,8 +528,8 @@ mod tests {
     fn current_schema_fingerprint_is_stable_and_complete() {
         assert_eq!(
             crate::CONVERSATION_MESSAGE_SYNC_VERSION,
-            6,
-            "a message carries its companion log rows"
+            8,
+            "the log rows of a message are the only state of a group chat that travels"
         );
         assert_eq!(crate::PROMPT_SYNC_VERSION, 3);
         assert_eq!(
@@ -551,20 +539,19 @@ mod tests {
         );
         assert_eq!(
             crate::CHARACTER_SYNC_VERSION,
-            6,
-            "time awareness is a character default and no longer part of the companion soul"
+            7,
+            "a companion soul no longer carries sharing switches"
         );
         assert_eq!(
             crate::CONVERSATION_SYNC_VERSION,
-            11,
-            "group conversations carry companion memory overrides"
+            13,
+            "a conversation is no longer bound to a companion's memory pool"
         );
         assert_eq!(
             crate::GROUP_SYNC_VERSION,
-            7,
-            "a group carries companion memory settings"
+            8,
+            "a group no longer carries companion memory settings"
         );
-        assert_eq!(crate::GROUP_COMPANION_MESSAGE_SYNC_VERSION, 1);
         assert_eq!(
             crate::LOREBOOK_SYNC_VERSION,
             2,
@@ -572,12 +559,12 @@ mod tests {
         );
         assert_eq!(
             crate::MEMORY_ITEM_SYNC_VERSION,
-            5,
-            "memory items can belong to a member's perspective space"
+            6,
+            "memory items belong to a chat or a member's perspective, never to a companion's pool"
         );
         assert_eq!(
             current_sync_schema_fingerprint().as_str(),
-            "be883250df6a0b0d9ff8dfde8f27971bc3c56967617515ebb9118157166d0b38"
+            "125132c7e129cd7dea911b1274b407b016931da39e4236bb366cc607a48bbd66"
         );
     }
 

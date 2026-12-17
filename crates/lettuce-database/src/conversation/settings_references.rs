@@ -6,7 +6,7 @@ use std::collections::BTreeSet;
 use lettuce_conversations::{
     ConversationKind, ConversationRepositoryError, LorebookLaunchSnapshot, PromptLaunchSnapshot,
 };
-use lettuce_types::{ConversationId, LorebookId, PromptDocumentId, TimestampMillis};
+use lettuce_types::{ConversationId, LorebookId, PersonaId, PromptDocumentId, TimestampMillis};
 use rusqlite::{Transaction, params};
 
 use crate::conversation::conversation_mutation_kernel as kernel;
@@ -89,6 +89,42 @@ pub(crate) fn clear_launch_lorebooks_in(
     }
     bump(transaction, &changed, now)?;
     Ok(changed)
+}
+
+/// Turns off the launch persona of every chat launched with `persona_id`.
+/// Like the rest of a persona purge it leaves the update times alone, so
+/// every device reaches the same rows.
+pub(crate) fn clear_launch_persona_in(
+    transaction: &Transaction<'_>,
+    persona_id: PersonaId,
+) -> Result<(), ConversationRepositoryError> {
+    let rows = transaction
+        .prepare(
+            "SELECT id, kind_json FROM conversations
+              WHERE json_extract(kind_json, CASE kind
+                      WHEN 'group' THEN '$.value.details.group.persona.value.source_id'
+                      ELSE '$.value.details.persona.value.source_id' END) = ?1
+              ORDER BY id",
+        )
+        .map_err(slice::db)?
+        .query_map([persona_id.to_string()], |row| {
+            Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+        })
+        .map_err(slice::db)?
+        .collect::<rusqlite::Result<Vec<_>>>()
+        .map_err(slice::db)?;
+    for (conversation, payload) in rows {
+        let mut kind: ConversationKind = slice::decode(&payload)?;
+        if kind.remove_persona(persona_id) {
+            transaction
+                .execute(
+                    "UPDATE conversations SET kind_json = ?2, revision = revision + 1 WHERE id = ?1",
+                    params![conversation, slice::encode(&kind)?],
+                )
+                .map_err(slice::db)?;
+        }
+    }
+    Ok(())
 }
 
 /// Resets every conversation's own prompt selection that names `prompt_id`

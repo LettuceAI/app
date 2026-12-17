@@ -234,7 +234,7 @@ pub(super) fn latest_memory_job(
                     .map_err(|_| {
                         api_error(ApiErrorCode::Internal, "memory job admission is invalid")
                     })?;
-            if scope.pooled || batch.branch_id == scope.branch_id {
+            if batch.branch_id == scope.branch_id {
                 return Ok(Some(job));
             }
         }

@@ -73,9 +73,7 @@
       "prompting": {
         "prompt_template_id": null,
         "style_notes": ""
-      },
-      "share_memory_across_chats": true,
-      "share_soul_growth_across_chats": true
+      }
     }
   },
   "media": [],

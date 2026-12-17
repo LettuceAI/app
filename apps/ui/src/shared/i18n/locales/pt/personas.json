@@ -27,7 +27,7 @@
     "exportWarnings_many": "Exportada com {{count}} avisos",
     "exportWarnings_other": "Exportada com {{count}} avisos",
     "deleteTitle": "Excluir {{name}}?",
-    "deleteBody": "A persona é removida das conversas que a usam.",
+    "deleteBody": "Tem certeza de que deseja excluir esta persona? Todas as suas conversas, relações e tudo o mais que pertence a ela também serão excluídos. Isto não pode ser desfeito.",
     "deleteConfirm": "Excluir",
     "deleteCancel": "Cancelar",
     "deleted": "{{name}} excluída",

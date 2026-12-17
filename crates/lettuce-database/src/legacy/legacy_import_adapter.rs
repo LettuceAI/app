@@ -2631,8 +2631,6 @@ fn legacy_group_plan(
             time_awareness: false,
             disable_character_notes: false,
             companion_mode: false,
-            companion_personal_memories: true,
-            companion_memory_write_back: true,
             group_roleplay_prompt_id: prompt(&candidate.group_roleplay_prompt_source_id)
                 .or(prompt(&candidate.group_conversation_prompt_source_id)),
             presentation: candidate.chat_appearance.clone(),
@@ -2683,9 +2681,16 @@ fn materialize_conversations(
         return Ok(receipt);
     }
     let mut companion_chats = Vec::new();
+    let mut group_chats = Vec::new();
     for record in request.conversations {
         companion_chats.extend(record.companion.iter().map(|companion| companion.owner.conversation_id));
         let conversation_id = record.history.aggregate.conversation.id;
+        if matches!(
+            record.history.aggregate.conversation.kind,
+            lettuce_conversations::ConversationKind::Group(_)
+        ) {
+            group_chats.push(conversation_id);
+        }
         let operation = lettuce_conversations::OperationToken {
             key: lettuce_conversations::IdempotencyKey::new(format!(
                 "legacy-import.{}.{conversation_id}",
@@ -2705,7 +2710,6 @@ fn materialize_conversations(
                     operation,
                 ),
                 memory: record.memory.as_ref(),
-                pool: record.pool.as_ref(),
                 memory_projections: &record.memory_projections,
                 runtime: &[],
                 companion: record.companion.as_ref(),
@@ -2756,19 +2760,15 @@ fn materialize_conversations(
                 .map_err(|_| LegacyImportRepositoryError::InvalidInput)?;
         }
     }
-    for (character_id, facts) in &request.companion_souls {
-        crate::companion::soul_adapter::replace_facts_in(
+    if !companion_chats.is_empty() || !group_chats.is_empty() || !request.companion_pools.is_empty() {
+        hand_out_shared_state(
             &transaction,
-            lettuce_companions::SoulOwner::Character(*character_id),
-            facts,
+            &companion_chats,
+            &group_chats,
+            &request.companion_souls,
+            &request.companion_pools,
             request.completed_at,
-        )
-        .map_err(|_| LegacyImportRepositoryError::InvalidInput)?;
-    }
-    // The old app shared Soul and memory across a companion's chats: each imported chat takes its share along.
-    for conversation_id in companion_chats {
-        crate::companion_chat_state_migration::adopt_shared_in(&transaction, conversation_id)
-        .map_err(|_| LegacyImportRepositoryError::Storage)?;
+        )?;
     }
     for note in &request.scheduled_notes {
         crate::memory::scheduled_note_adapter::insert_note_in(&transaction, note)
@@ -2787,6 +2787,99 @@ fn materialize_conversations(
         .commit()
         .map_err(|_| LegacyImportRepositoryError::Storage)?;
     Ok(receipt)
+}
+
+/// The old app shared a companion's Soul and memory across its chats: each imported chat takes its share, and the staged originals go.
+fn hand_out_shared_state(
+    transaction: &rusqlite::Transaction<'_>,
+    companion_chats: &[lettuce_types::ConversationId],
+    group_chats: &[lettuce_types::ConversationId],
+    souls: &[(lettuce_types::CharacterId, Vec<lettuce_companions::SoulFact>)],
+    pools: &[lettuce_transfer::LegacyCompanionPool],
+    completed_at: lettuce_types::TimestampMillis,
+) -> Result<(), LegacyImportRepositoryError> {
+    let staging = crate::companion_pool_retirement::PoolStaging::open(transaction)
+        .map_err(|_| LegacyImportRepositoryError::Storage)?;
+    let chats = serde_json::to_string(
+        &companion_chats.iter().chain(group_chats).map(ToString::to_string).collect::<Vec<_>>(),
+    )
+    .map_err(|_| LegacyImportRepositoryError::Storage)?;
+    let companions = transaction
+        .prepare(
+            "SELECT DISTINCT character.id
+               FROM conversation_participants member
+               JOIN characters character ON character.id = member.source_id
+              WHERE member.conversation_id IN (SELECT value FROM json_each(?1))
+                AND member.role = 'character' AND member.source_kind = 'character'
+                AND character.interaction_mode = 'companion'
+              ORDER BY character.id",
+        )
+        .and_then(|mut statement| {
+            statement
+                .query_map([&chats], |row| row.get::<_, String>(0))?
+                .collect::<rusqlite::Result<Vec<_>>>()
+        })
+        .map_err(|_| LegacyImportRepositoryError::Storage)?;
+    for id in companions {
+        let id = id.parse().map_err(|_| LegacyImportRepositoryError::Storage)?;
+        let character =
+            crate::catalog::character_adapter::load_character_details(transaction, id)
+                .map_err(|_| LegacyImportRepositoryError::Storage)?
+                .ok_or(LegacyImportRepositoryError::Storage)?
+                .character;
+        crate::companion::soul_adapter::stage_retired_character_baseline_in(
+            transaction,
+            id,
+            character.defaults.companion_soul.as_ref(),
+            character.created_at,
+        )
+        .map_err(|_| LegacyImportRepositoryError::InvalidInput)?;
+    }
+    for (character_id, facts) in souls {
+        crate::companion::soul_adapter::stage_retired_character_soul_in(
+            transaction,
+            *character_id,
+            facts,
+            completed_at,
+        )
+        .map_err(|_| LegacyImportRepositoryError::InvalidInput)?;
+    }
+    for pool in pools {
+        staging
+            .insert_pool(
+                transaction,
+                pool.character_id,
+                &pool.space.snapshot,
+                Some(&pool.space),
+                &pool.projections,
+            )
+            .map_err(|_| LegacyImportRepositoryError::InvalidInput)?;
+        for cursor in &pool.cursors {
+            transaction
+                .execute(
+                    "INSERT INTO memory_synced_cursors (conversation_id, branch_id, window_end)
+                     VALUES (?1, ?2, ?3)",
+                    params![
+                        cursor.conversation_id.to_string(),
+                        cursor.branch_id.to_string(),
+                        to_i64(cursor.window_end)?
+                    ],
+                )
+                .map_err(|_| LegacyImportRepositoryError::InvalidInput)?;
+        }
+    }
+    for conversation_id in companion_chats {
+        crate::companion_chat_state_migration::adopt_shared_in(transaction, *conversation_id)
+            .map_err(|_| LegacyImportRepositoryError::Storage)?;
+    }
+    for conversation_id in group_chats {
+        crate::group_companion_chat_state_migration::adopt_shared_in(transaction, *conversation_id)
+            .map_err(|_| LegacyImportRepositoryError::Storage)?;
+    }
+    // A chat imported without memory of its own still takes the companion's along.
+    crate::companion_memory_run_rehang_migration::rehang_restored_in(transaction)
+        .map_err(|_| LegacyImportRepositoryError::Storage)?;
+    staging.close(transaction).map_err(|_| LegacyImportRepositoryError::Storage)
 }
 
 type HeldLlmMetric = (i64, Option<String>, String, String);

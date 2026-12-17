@@ -1951,6 +1951,60 @@ async fn app_backend_builds_manual_inputs_for_send_continue_and_regenerate() {
 }
 
 #[tokio::test]
+async fn a_companion_group_reply_is_logged_for_every_member_or_kept_without_a_row() {
+    use lettuce_companions::GroupCompanionRepository as _;
+    for (prefix, result, logged) in [
+        (
+            "group-effect-logged",
+            Ok(Some(EmotionClassification {
+                labels: vec![EmotionLabelScore {
+                    label: "love".into(),
+                    score: 1.0,
+                    threshold: 0.0,
+                }],
+                confidence: 1.0,
+            })),
+            2,
+        ),
+        (
+            "group-effect-failed",
+            Err(CompanionEmotionGenerationError::Cancelled),
+            0,
+        ),
+    ] {
+        let backend = AppBackend::open_in_memory(TimestampMillis::new(1)).expect("backend");
+        let database = backend.database();
+        let (scenario, _) = group_scenario_with(
+            &backend,
+            prefix,
+            lettuce_characters::SpeakerSelection::RoundRobin,
+            false,
+            "Hello cast.",
+            |group| group.companion_mode = true,
+        );
+        let work = admit_and_claim(database, &scenario, 1_015);
+        let inference = scripted(vec![text_outcome(prefix, "Hello there.", 5, 2)]);
+        let emotion = ScenarioEmotionEngine::new(result);
+        let engine = ScenarioEmbeddingEngine;
+        let finished = backend
+            .prepared_conversation_generation_runner(&engine, &inference, &NoReplyMedia)
+            .with_emotion(&emotion)
+            .run(
+                &work,
+                ConversationGenerationRuntimeInput::default(),
+                TimestampMillis::new(1_020),
+            )
+            .await
+            .expect("the reply is kept");
+        assert_eq!(emotion.calls(), 1);
+        let rows = database
+            .group_log_rows(scenario.conversation_id, &[finished.candidate.message_id])
+            .expect("rows");
+        assert_eq!(rows.len(), logged);
+    }
+}
+
+#[tokio::test]
 async fn a_group_switched_to_llm_selection_uses_the_live_speaker_model() {
     use lettuce_conversations::ConversationRepository as _;
     let path = std::env::temp_dir().join(format!("lettuce-group-switch-{}.db", RequestId::new()));
@@ -9094,9 +9148,9 @@ async fn a_deleted_chat_goes_with_its_media_here_and_on_the_sync_peer() {
     std::fs::remove_dir_all(root).expect("cleanup");
 }
 
-/// Deleting a 1:1 chat drops its own memory and Soul; the group pool and character Soul go with the companion.
+/// Deleting a 1:1 chat drops its own memory and Soul.
 #[tokio::test]
-async fn a_companion_chat_takes_its_own_memory_and_soul_and_the_pool_goes_with_the_companion() {
+async fn a_companion_chat_takes_its_own_memory_and_soul_along() {
     let root = hard_delete_root("hard-delete-companion");
     let path = hard_delete_path(&root, "app.sqlite3");
     let backend = AppBackend::open(&path, TimestampMillis::new(1)).expect("backend");
@@ -9137,12 +9191,7 @@ async fn a_companion_chat_takes_its_own_memory_and_soul_and_the_pool_goes_with_t
         .await
         .expect("companion turn");
     let character = direct_character(database, scenario.conversation_id);
-    let pool = database
-        .companion_pool_space(character)
-        .expect("pool space")
-        .expect("the launch creates the pool");
-    assert_ne!(own, pool);
-    let chat_soul = lettuce_companions::SoulOwner::Conversation {
+    let chat_soul = lettuce_companions::SoulOwner {
         character_id: character,
         conversation_id: scenario.conversation_id,
     };
@@ -9165,35 +9214,11 @@ async fn a_companion_chat_takes_its_own_memory_and_soul_and_the_pool_goes_with_t
         lettuce_companions::SoulRepository::get(database, chat_soul).expect("chat soul"),
         None
     );
-    assert!(
-        MemoryRepository::get(database, pool)
-            .expect("pool")
-            .expect("pool kept")
-            .items
-            .is_empty()
-    );
-    assert!(
-        lettuce_companions::SoulRepository::get(
-            database,
-            lettuce_companions::SoulOwner::Character(character)
-        )
-        .expect("soul")
-        .is_some()
-    );
 
     let deletion =
         crate::delete_character(database, &scope, character, TimestampMillis::new(3_000))
             .expect("delete companion");
     assert_eq!(deletion.receipt.characters, vec![character]);
-    assert_eq!(MemoryRepository::get(database, pool).expect("pool"), None);
-    assert_eq!(
-        lettuce_companions::SoulRepository::get(
-            database,
-            lettuce_companions::SoulOwner::Character(character)
-        )
-        .expect("soul"),
-        None
-    );
     assert_eq!(
         CharacterRepository::get(database, character).expect("character"),
         None

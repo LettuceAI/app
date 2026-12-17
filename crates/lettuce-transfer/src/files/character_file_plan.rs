@@ -5,16 +5,12 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use lettuce_characters::{
-    CharacterDetails, CreateCharacterPlan, InteractionMode, MAX_LOCALE_SCALARS,
+    CharacterDetails, CreateCharacterPlan, MAX_LOCALE_SCALARS,
 };
-use lettuce_companions::{
-    CompanionScheduledNote, RelationshipState, ScheduledNoteRecurrence, SoulFact,
-};
+use lettuce_companions::{CompanionScheduledNote, ScheduledNoteRecurrence};
 use lettuce_context::{LorebookBinding, LorebookDetails, PromptPurpose};
-use lettuce_memory::{MAX_MEMORY_TEXT_BYTES, MemoryItem, MemoryShortId, MemorySpaceSnapshot};
 use lettuce_types::{
-    AssetId, CharacterId, ConversationStarterId, LorebookId, MemoryId, MemorySpaceId,
-    ModelProfileId, PersonaId, PromptDocumentId, Revision, SceneId, SceneVariantId,
+    AssetId, CharacterId, ConversationStarterId, LorebookId, ModelProfileId, PersonaId, PromptDocumentId, Revision, SceneId, SceneVariantId,
     StarterMessageId, TimestampMillis, VoiceProfileId,
 };
 use serde_json::{Value, json};
@@ -26,8 +22,8 @@ use crate::legacy::legacy_backup_authored::{
 };
 use crate::legacy::legacy_backup_json_values::LegacyJsonContext;
 use crate::{
-    CharacterPackage, CompanionScheduledNotePackage, CompanionSharedMemoryPackage,
-    LegacyBackupCharacterCandidate, LegacyBackupChatTemplateCandidate,
+    CharacterPackage, CompanionScheduledNotePackage, LegacyBackupCharacterCandidate,
+    LegacyBackupChatTemplateCandidate,
     LegacyBackupChatTemplateMessage, LegacyBackupConversionNotice, LegacyImportSkip,
     LegacyLorebookCandidate, PackagedKeywordDetectionMode, PackagedKeywordMatchMode,
 };
@@ -66,7 +62,6 @@ pub struct CharacterFilePlan {
     pub background_image_data: Option<String>,
     pub scene_backgrounds: BTreeMap<SceneId, String>,
     pub scheduled_notes: Vec<CompanionScheduledNotePackage>,
-    pub shared_memory: Option<CompanionSharedMemoryPackage>,
     pub skipped: Vec<LegacyImportSkip>,
     pub notices: Vec<LegacyBackupConversionNotice>,
 }
@@ -382,7 +377,6 @@ pub fn plan_character_file(
         background_image_data: background,
         scene_backgrounds,
         scheduled_notes: character.companion_scheduled_notes.clone(),
-        shared_memory: character.companion_shared_memory.clone(),
         skipped,
         notices,
     })
@@ -498,26 +492,8 @@ pub struct CharacterFileImport {
     pub character: CreateCharacterPlan,
     pub lorebook_bindings: Vec<LorebookBinding>,
     pub scheduled_notes: Vec<CompanionScheduledNote>,
-    pub companion_memory: Option<CharacterFileCompanionMemory>,
     pub skipped: Vec<LegacyImportSkip>,
     pub notices: Vec<LegacyBackupConversionNotice>,
-}
-
-/// A companion's shared memory from its file: the memory pool its chats
-/// share, its grown soul and its relationship with each persona.
-#[derive(Debug, Clone)]
-pub struct CharacterFileCompanionMemory {
-    pub pool: Option<MemorySpaceSnapshot>,
-    pub soul_facts: Option<Vec<SoulFact>>,
-    pub relationships: Vec<CharacterFileRelationship>,
-    pub created_at: TimestampMillis,
-    pub updated_at: TimestampMillis,
-}
-
-#[derive(Debug, Clone)]
-pub struct CharacterFileRelationship {
-    pub persona_id: Option<PersonaId>,
-    pub state: RelationshipState,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
@@ -608,128 +584,14 @@ impl CharacterFilePlan {
                 )),
             }
         }
-        let mut notices = Vec::new();
-        let companion_memory = if character.defaults.interaction_mode == InteractionMode::Companion
-        {
-            self.shared_memory.as_ref().map(|shared| {
-                companion_memory(
-                    shared,
-                    references,
-                    now,
-                    &mut new_id,
-                    &mut skipped,
-                    &mut notices,
-                )
-            })
-        } else {
-            None
-        };
         Ok(CharacterFileImport {
             lorebooks,
             character: plan,
             lorebook_bindings,
             scheduled_notes,
-            companion_memory,
             skipped,
-            notices,
+            notices: Vec::new(),
         })
-    }
-}
-
-fn companion_memory(
-    shared: &CompanionSharedMemoryPackage,
-    references: &CharacterFileReferences,
-    now: i64,
-    new_id: &mut impl FnMut() -> Uuid,
-    skipped: &mut Vec<LegacyImportSkip>,
-    notices: &mut Vec<LegacyBackupConversionNotice>,
-) -> CharacterFileCompanionMemory {
-    let positive_or_now = |value: i64| TimestampMillis::new(if value > 0 { value } else { now });
-    let created_at = positive_or_now(shared.created_at);
-    let updated_at = positive_or_now(shared.updated_at).max(created_at);
-    let mut items: Vec<MemoryItem> = Vec::new();
-    for (index, text) in shared.memories.as_array().into_iter().flatten().enumerate() {
-        let Some(text) = text
-            .as_str()
-            .map(str::trim)
-            .filter(|text| !text.is_empty() && text.len() <= MAX_MEMORY_TEXT_BYTES)
-        else {
-            skipped.push(crate::legacy_value_skip(
-                "companion_shared_memory.memories",
-                &index.to_string(),
-                crate::LegacyImportSkipReason::MalformedLegacyValue,
-            ));
-            continue;
-        };
-        let id = MemoryId::from_uuid(new_id());
-        let short_id = MemoryShortId::allocate(id, |candidate| {
-            items.iter().any(|item| item.short_id == candidate)
-        });
-        let mut item = MemoryItem::written(id, short_id, text.to_owned(), updated_at);
-        item.origin = lettuce_memory::MemoryOrigin::Import;
-        items.push(item);
-    }
-    let pool = (!items.is_empty()).then(|| MemorySpaceSnapshot {
-        id: MemorySpaceId::from_uuid(new_id()),
-        revision: Revision::INITIAL,
-        items,
-    });
-    let soul_facts = shared
-        .soul_growth
-        .as_array()
-        .filter(|facts| !facts.is_empty())
-        .and_then(|_| {
-            crate::legacy::legacy_backup_json_values::legacy_soul_growth(
-                &shared.soul_growth,
-                "character",
-                updated_at,
-                skipped,
-            )
-        });
-    let mut relationships = Vec::new();
-    for (key, value) in shared.relationship_states.as_object().into_iter().flatten() {
-        let persona_id = if key == "__default__" {
-            None
-        } else {
-            match key.parse::<PersonaId>() {
-                Ok(id) if references.persona_ids.contains(&id) => Some(id),
-                _ => {
-                    skipped.push(crate::LegacyImportSkip {
-                        kind: crate::LegacyImportSkipKind::PersonaReference,
-                        source_key: format!("companion_shared_memory.relationship_states:{key}"),
-                        reason: crate::LegacyImportSkipReason::MissingPersona,
-                    });
-                    continue;
-                }
-            }
-        };
-        match crate::legacy::legacy_backup_companion_shared_memory::legacy_relationship_state(value)
-        {
-            Some(state) => relationships.push(CharacterFileRelationship { persona_id, state }),
-            None => skipped.push(crate::legacy_value_skip(
-                "companion_shared_memory.relationship_states",
-                key,
-                crate::LegacyImportSkipReason::MalformedLegacyValue,
-            )),
-        }
-    }
-    if shared
-        .memory_summary
-        .as_deref()
-        .is_some_and(|summary| !summary.trim().is_empty())
-    {
-        notices.push(LegacyBackupConversionNotice {
-            kind: crate::LegacyBackupConversionNoticeKind::Lossy,
-            document: crate::LegacyBackupDocumentKind::CompanionSharedMemory,
-            field: "memory_summary".to_owned(),
-        });
-    }
-    CharacterFileCompanionMemory {
-        pool,
-        soul_facts,
-        relationships,
-        created_at,
-        updated_at,
     }
 }
 
@@ -1063,37 +925,6 @@ mod tests {
         let plan = plan_character_file(&package, &CharacterFileReferences::default(), 50, ids())
             .expect("a non-object note map is dropped");
         assert!(plan.character.provenance.localized_creator_notes.is_empty());
-    }
-
-    #[test]
-    fn every_companion_shared_memory_is_imported_without_a_count_limit() {
-        let mut package = card_package(&json!({
-            "name": "Mira",
-            "description": "Keeper",
-            "first_mes": "Hello"
-        }));
-        package.character.mode = Some("companion".to_owned());
-        package.character.companion = Some(json!({"soul": {"essence": "Warm"}}));
-        package.character.companion_shared_memory = Some(
-            serde_json::from_value(json!({
-                "memories": (0..5_000).map(|index| format!("memory {index}")).collect::<Vec<_>>(),
-                "createdAt": 1,
-                "updatedAt": 2
-            }))
-            .expect("shared memory"),
-        );
-        let references = CharacterFileReferences::default();
-        let plan = plan_character_file(&package, &references, 50, ids()).expect("plan");
-        let import = plan
-            .import(&references, &CharacterFileAssets::default(), 50, ids())
-            .expect("import");
-        let pool = import
-            .companion_memory
-            .and_then(|memory| memory.pool)
-            .expect("memory pool");
-        assert_eq!(pool.items.len(), 5_000);
-        assert_eq!(pool.validate(), Ok(()));
-        assert!(import.skipped.is_empty());
     }
 
     #[test]

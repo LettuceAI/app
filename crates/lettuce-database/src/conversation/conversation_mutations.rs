@@ -364,7 +364,7 @@ fn branch_parent(
     conversation_query::parse_opt(parent)
 }
 
-/// The active branch's last message in a direct companion chat; `None` for any other chat.
+/// The active branch's last message in a companion chat, one-to-one or group; `None` for any other chat.
 fn companion_chat_tail(
     transaction: &Transaction<'_>,
     conversation_id: ConversationId,
@@ -374,9 +374,15 @@ fn companion_chat_tail(
         .query_row(
             "SELECT COALESCE(branch.head_message_id, branch.fork_message_id)
              FROM conversation_branches AS branch
-             JOIN companion_session_states AS session
-               ON session.conversation_id = branch.conversation_id
-             WHERE branch.conversation_id = ?1 AND branch.id = ?2",
+             JOIN conversations AS chat ON chat.id = branch.conversation_id
+             LEFT JOIN conversation_settings AS settings ON settings.conversation_id = chat.id
+             WHERE branch.conversation_id = ?1 AND branch.id = ?2
+               AND (EXISTS (SELECT 1 FROM companion_session_states AS session
+                             WHERE session.conversation_id = chat.id)
+                 OR (chat.kind = 'group' AND COALESCE(settings.companion_mode,
+                       (SELECT companion_mode FROM groups
+                         WHERE id = json_extract(chat.kind_json, '$.value.details.group.source_id')),
+                       0)))",
             params![conversation_id.to_string(), branch_id.to_string()],
             |row| row.get(0),
         )
@@ -385,7 +391,16 @@ fn companion_chat_tail(
     tail.map(conversation_query::parse_opt).transpose()
 }
 
-/// Whether a direct companion chat refuses to change this message: only the branch's
+/// Whether the messages of a chat move companions: a one-to-one companion chat or a group in companion mode.
+pub(crate) fn is_companion_chat_in(
+    transaction: &Transaction<'_>,
+    conversation_id: ConversationId,
+) -> Result<bool, ConversationRepositoryError> {
+    let branch_id = conversation_value(transaction, conversation_id)?.active_branch_id;
+    Ok(companion_chat_tail(transaction, conversation_id, branch_id)?.is_some())
+}
+
+/// Whether a companion chat refuses to change this message: only the branch's
 /// last message may change, and only while no other branch continues from it.
 fn companion_message_locked(
     transaction: &Transaction<'_>,
@@ -2140,7 +2155,7 @@ pub(crate) fn write_settings(
     if create {
         transaction
             .execute(
-                "INSERT INTO conversation_settings (conversation_id, revision, author_note, author_note_provenance, memory_json, memory_provenance, model_override_json, model_provenance, voice_json, voice_provenance, prompt_json, prompt_provenance, lorebooks_json, lorebooks_provenance, persona_json, persona_provenance, scene_json, scene_provenance, speaker_selection, speaker_selection_provenance, created_at, updated_at, companion_clock_json, model_settings_json, background_asset_id, background_hidden, chat_mode, disable_character_lorebooks, roleplay_prompt_json, roleplay_prompt_provenance, members_overridden, muted_overridden, member_models_overridden, disable_character_notes, companion_mode, companion_personal_memories, companion_memory_write_back) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?20, ?21, ?19, ?19, ?22, ?23, ?24, ?25, ?26, ?27, ?28, ?29, ?30, ?31, ?32, ?33, ?34, ?35, ?36)",
+                "INSERT INTO conversation_settings (conversation_id, revision, author_note, author_note_provenance, memory_json, memory_provenance, model_override_json, model_provenance, voice_json, voice_provenance, prompt_json, prompt_provenance, lorebooks_json, lorebooks_provenance, persona_json, persona_provenance, scene_json, scene_provenance, speaker_selection, speaker_selection_provenance, created_at, updated_at, companion_clock_json, model_settings_json, background_asset_id, background_hidden, chat_mode, disable_character_lorebooks, roleplay_prompt_json, roleplay_prompt_provenance, members_overridden, muted_overridden, member_models_overridden, disable_character_notes, companion_mode) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?20, ?21, ?19, ?19, ?22, ?23, ?24, ?25, ?26, ?27, ?28, ?29, ?30, ?31, ?32, ?33, ?34)",
                 params![
                     conversation_id.to_string(),
                     revision,
@@ -2176,8 +2191,6 @@ pub(crate) fn write_settings(
                     settings.member_models_overridden,
                     settings.disable_character_notes,
                     settings.companion_mode,
-                    settings.companion_personal_memories,
-                    settings.companion_memory_write_back,
                 ],
             )
             .map_err(kernel::map_constraint)?;
@@ -2185,7 +2198,7 @@ pub(crate) fn write_settings(
     }
     let changed = transaction
         .execute(
-            "UPDATE conversation_settings SET revision = ?2, author_note = ?3, author_note_provenance = ?4, memory_json = ?5, memory_provenance = ?6, model_override_json = ?7, model_provenance = ?8, voice_json = ?9, voice_provenance = ?10, prompt_json = ?11, prompt_provenance = ?12, lorebooks_json = ?13, lorebooks_provenance = ?14, persona_json = ?15, persona_provenance = ?16, scene_json = ?17, scene_provenance = ?18, updated_at = ?19, speaker_selection = ?21, speaker_selection_provenance = ?22, companion_clock_json = ?23, model_settings_json = ?24, background_asset_id = ?25, background_hidden = ?26, chat_mode = ?27, disable_character_lorebooks = ?28, roleplay_prompt_json = ?29, roleplay_prompt_provenance = ?30, members_overridden = ?31, muted_overridden = ?32, member_models_overridden = ?33, disable_character_notes = ?34, companion_mode = ?35, companion_personal_memories = ?36, companion_memory_write_back = ?37 WHERE conversation_id = ?1 AND revision = ?20",
+            "UPDATE conversation_settings SET revision = ?2, author_note = ?3, author_note_provenance = ?4, memory_json = ?5, memory_provenance = ?6, model_override_json = ?7, model_provenance = ?8, voice_json = ?9, voice_provenance = ?10, prompt_json = ?11, prompt_provenance = ?12, lorebooks_json = ?13, lorebooks_provenance = ?14, persona_json = ?15, persona_provenance = ?16, scene_json = ?17, scene_provenance = ?18, updated_at = ?19, speaker_selection = ?21, speaker_selection_provenance = ?22, companion_clock_json = ?23, model_settings_json = ?24, background_asset_id = ?25, background_hidden = ?26, chat_mode = ?27, disable_character_lorebooks = ?28, roleplay_prompt_json = ?29, roleplay_prompt_provenance = ?30, members_overridden = ?31, muted_overridden = ?32, member_models_overridden = ?33, disable_character_notes = ?34, companion_mode = ?35 WHERE conversation_id = ?1 AND revision = ?20",
             params![
                 conversation_id.to_string(),
                 revision,
@@ -2222,8 +2235,6 @@ pub(crate) fn write_settings(
                 settings.member_models_overridden,
                 settings.disable_character_notes,
                 settings.companion_mode,
-                settings.companion_personal_memories,
-                settings.companion_memory_write_back,
             ],
         )
         .map_err(kernel::map_constraint)?;
@@ -6361,7 +6372,6 @@ impl Database {
                     draft.scene_follow_up.as_ref(),
                     context.now,
                 )?;
-                hook(transaction, turn_id, message_id)?;
                 let mut retired_revision = None;
                 if let Some(prior_candidate_id) = prior_candidate_id {
                     transaction
@@ -6432,6 +6442,8 @@ impl Database {
                         return Err(ConversationRepositoryError::Conflict);
                     }
                 }
+                // After the message shows its new author: a group logs the message under who wrote it.
+                hook(transaction, turn_id, message_id)?;
                 settle_attempt_terminal(
                     transaction,
                     context.conversation_id,
@@ -6585,7 +6597,7 @@ impl Database {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use lettuce_conversations::{
         ArtifactCodec, ArtifactRetention, CharacterLaunchSnapshot, ContinueConversation,
@@ -6610,10 +6622,10 @@ mod tests {
         ModelProfileId, PageLimit, PageRequest, SnapshotArtifactId, UsageEventId,
     };
 
-    struct Fixture {
-        database: std::rc::Rc<Database>,
-        conversation_id: ConversationId,
-        branch_id: ConversationBranchId,
+    pub(crate) struct Fixture {
+        pub(crate) database: std::rc::Rc<Database>,
+        pub(crate) conversation_id: ConversationId,
+        pub(crate) branch_id: ConversationBranchId,
         user_participant: ConversationParticipantId,
         characters: Vec<ConversationParticipantId>,
         revision: Revision,
@@ -6713,7 +6725,7 @@ mod tests {
         direct_fixture_for(database, CharacterId::new())
     }
 
-    fn direct_fixture_for(database: std::rc::Rc<Database>, character_id: CharacterId) -> Fixture {
+    pub(crate) fn direct_fixture_for(database: std::rc::Rc<Database>, character_id: CharacterId) -> Fixture {
         let conversation_id = ConversationId::new();
         let (character_ref, character_draft) =
             artifact(SnapshotSource::Character(character_id), b"character");
@@ -7294,7 +7306,7 @@ mod tests {
 
     /// Stores the model snapshots `model_snapshot` references but never
     /// persists, so the fixture exports like a live conversation.
-    fn store_fixture_model_snapshots(database: &Database) {
+    pub(crate) fn store_fixture_model_snapshots(database: &Database) {
         let graph = lettuce_transfer::ProviderBackupSource::read_provider_backup_graph(database)
             .expect("export graph");
         let mut connection = database.connection().expect("connection");
@@ -10269,8 +10281,6 @@ mod tests {
                             disable_character_lorebooks: Default::default(),
                             disable_character_notes: Default::default(),
                             companion_mode: Default::default(),
-                            companion_personal_memories: Default::default(),
-                            companion_memory_write_back: Default::default(),
                             follow_group_members: false,
                             follow_group_member_models: false,
                         },
@@ -13668,7 +13678,7 @@ mod tests {
 
     /// send → finalize, twice, leaving user/assistant/user/assistant on the
     /// root branch.
-    fn conversation_with_two_exchanges(fixture: &mut Fixture, key: &str) -> Vec<MessageId> {
+    pub(crate) fn conversation_with_two_exchanges(fixture: &mut Fixture, key: &str) -> Vec<MessageId> {
         let mut ids = Vec::new();
         for round in 0..2 {
             let send = fixture
@@ -15919,103 +15929,6 @@ mod tests {
     }
 
     #[test]
-    fn backup_keeps_shared_memory_provenance_after_its_source_conversation_is_purged() {
-        use lettuce_characters::{Character, CharacterRepository};
-        use lettuce_memory::{MemoryItem, MemoryShortId, MemorySpaceSnapshot};
-        use lettuce_types::{MemoryId, MemorySpaceId};
-
-        let character_id = CharacterId::new();
-        let source = direct_fixture_for(std::rc::Rc::new(Database::open_in_memory().expect("database")), character_id);
-        CharacterRepository::create(
-            source.database.as_ref(),
-            lettuce_characters::CreateCharacterPlan {
-                character: Character::new(
-                    character_id,
-                    lettuce_characters::CharacterProfile {
-                        name: "Ada".into(),
-                        nickname: None,
-                        description: None,
-                        definition: None,
-                        design_description: None,
-                        scenario: None,
-                    },
-                    Default::default(),
-                    Default::default(),
-                    Default::default(),
-                    None,
-                    Default::default(),
-                    TimestampMillis::new(10),
-                ).expect("character"),
-                scenes: Vec::new(),
-                variants: Vec::new(),
-                starters: Vec::new(),
-            },
-        ).expect("store character");
-        let destination = direct_fixture_for(source.database.clone(), character_id);
-        let message_id = source.database.append_user_message(
-            &send_command(&source, "pool-source", "da", text("Remember this")),
-            TimestampMillis::new(20),
-        ).expect("source message").value.id;
-        let memory_id = MemoryId::new();
-        let mut item = MemoryItem::written(
-            memory_id,
-            MemoryShortId::derived(memory_id),
-            "A memory that outlives its conversation".into(),
-            TimestampMillis::new(20),
-        );
-        item.origin = lettuce_memory::MemoryOrigin::Model;
-        item.source_message_id = Some(message_id);
-        item.source_role = Some(MessageRole::User);
-        item.observed_at = Some(TimestampMillis::new(20));
-        item.observed_time_precision = Some("turn".into());
-        let snapshot = MemorySpaceSnapshot {
-            id: MemorySpaceId::new(),
-            revision: Revision::INITIAL,
-            items: vec![item],
-        };
-        {
-            let mut connection = source.database.connection().expect("connection");
-            let transaction = connection.transaction().expect("transaction");
-            crate::memory::memory_adapter::insert_pool_space_in(
-                &transaction, source.conversation_id, source.branch_id, character_id, &snapshot,
-            ).expect("pool");
-            crate::memory::memory_adapter::join_companion_pool_in(
-                &transaction, destination.conversation_id, destination.branch_id, character_id,
-            ).expect("join pool");
-            transaction.commit().expect("commit pool");
-        }
-        let before = crate::backup::restore_writer::tests::assert_backup_round_trip(source.database.as_ref());
-        let pool = before.memory.spaces.iter().find(|space| space.snapshot.id == snapshot.id).expect("pool");
-        assert_eq!(pool.snapshot, snapshot);
-        let mut wrong_role = before.clone();
-        wrong_role.memory.spaces.iter_mut().find(|space| space.snapshot.id == snapshot.id).expect("pool").snapshot.items[0].source_role = Some(MessageRole::Assistant);
-        assert!(lettuce_transfer::canonicalize_and_validate(&mut wrong_role).is_err());
-        let mut unbound_source = before.clone();
-        let pool = unbound_source.memory.spaces.iter_mut().find(|space| space.snapshot.id == snapshot.id).expect("pool");
-        pool.conversation_id = destination.conversation_id;
-        pool.shared_conversation_ids.clear();
-        lettuce_transfer::canonicalize_and_validate(&mut unbound_source)
-            .expect("group write-back sources a pool memory in a conversation the pool is not bound to");
-        let mut missing_private_source = before.clone();
-        missing_private_source.memory.pools.clear();
-        let private = missing_private_source.memory.spaces.iter_mut().find(|space| space.snapshot.id == snapshot.id).expect("space");
-        private.conversation_id = destination.conversation_id;
-        private.branch_id = Some(destination.branch_id);
-        private.shared_conversation_ids.clear();
-        private.snapshot.items[0].source_message_id = Some(MessageId::new());
-        assert!(lettuce_transfer::canonicalize_and_validate(&mut missing_private_source).is_err());
-
-        source.database.purge_conversation(source.conversation_id, TimestampMillis::new(30)).expect("purge source");
-        let (after, restored) = crate::backup::restore_writer::tests::backup_round_trip(source.database.as_ref(), |_| {});
-        let pool = after.memory.spaces.iter().find(|space| space.snapshot.id == snapshot.id).expect("surviving pool");
-        assert_eq!(pool.conversation_id, destination.conversation_id);
-        assert_eq!(pool.snapshot, snapshot, "keep the memory, source id, role and observation time");
-        restored.purge_conversation(destination.conversation_id, TimestampMillis::new(40)).expect("purge last conversation");
-        let unbound = crate::backup::restore_writer::tests::assert_backup_round_trip(&restored);
-        assert_eq!(unbound.memory.unbound_pools, vec![snapshot]);
-    }
-
-    #[test]
     fn conversation_lineage_survives_removing_the_source_and_round_trips() {
         let source = direct_fixture();
         let destination = direct_fixture_on(source.database.clone());
@@ -17952,8 +17865,6 @@ mod tests {
                 disable_character_lorebooks: Default::default(),
                 disable_character_notes: Default::default(),
                 companion_mode: Default::default(),
-                companion_personal_memories: Default::default(),
-                companion_memory_write_back: Default::default(),
                 follow_group_members: false,
                 follow_group_member_models: false,
             }
@@ -18284,11 +18195,6 @@ mod tests {
         assert_eq!(effective_time(&fixture, assistant), 5_000);
         let raw = fixture.database.connection().expect("connection");
         raw.execute(
-            "INSERT INTO companion_relationship_states (character_id,persona_key,persona_id,closeness,trust,affection,tension,stability,interaction_count,last_interaction_at,revision,created_at,updated_at) SELECT source_id,'__default__',NULL,0.0,0.0,0.0,0.0,0.5,0,1,1,1,1 FROM conversation_participants WHERE conversation_id = ?1 AND source_kind = 'character'",
-            [fixture.conversation_id.to_string()],
-        )
-        .expect("relationship state");
-        raw.execute(
             "INSERT INTO companion_session_states (conversation_id,character_id,persona_key,persona_id,initial_hash,created_at,updated_at) SELECT conversation_id,source_id,'__default__',NULL,zeroblob(32),1,1 FROM conversation_participants WHERE conversation_id = ?1 AND source_kind = 'character'",
             [fixture.conversation_id.to_string()],
         )
@@ -18516,8 +18422,6 @@ mod tests {
                 disable_character_lorebooks: Default::default(),
                 disable_character_notes: Default::default(),
                 companion_mode: Default::default(),
-                companion_personal_memories: Default::default(),
-                companion_memory_write_back: Default::default(),
                 follow_group_members: false,
                 follow_group_member_models: false,
             }
@@ -18668,8 +18572,6 @@ mod tests {
                     disable_character_lorebooks: Default::default(),
                     disable_character_notes: Default::default(),
                     companion_mode: Default::default(),
-                    companion_personal_memories: Default::default(),
-                    companion_memory_write_back: Default::default(),
                     follow_group_members: false,
                     follow_group_member_models: false,
                 }
@@ -18973,7 +18875,6 @@ mod tests {
                         token("history-restore", "ef"),
                     ),
                     memory: None,
-                    pool: None,
                     memory_projections: &[],
                     runtime: &[],
                     companion: None,
@@ -19589,50 +19490,32 @@ mod tests {
     }
 
     #[test]
-    fn backup_round_trips_a_companion_pool_across_forks_and_its_owner_purge() {
-        use lettuce_memory::MemoryRepository;
-        let character_id = CharacterId::new();
+    fn a_backup_refuses_a_memory_whose_source_is_not_a_message_of_its_chat() {
         let database = std::rc::Rc::new(Database::open_in_memory().expect("database"));
-        store_character(&database, character_id);
-        let mut first = direct_fixture_for(database.clone(), character_id);
-        let second = direct_fixture_for(database.clone(), character_id);
-        let first_messages = user_messages(&mut first, "pool-first", 4, 20);
-        let join = |fixture: &Fixture| {
-            let mut connection = database.connection().expect("connection");
-            let transaction = connection.transaction().expect("transaction");
-            let pool = crate::memory::memory_adapter::join_companion_pool_in(
-                &transaction,
-                fixture.conversation_id,
-                fixture.branch_id,
-                character_id,
-            )
-            .expect("pool");
-            transaction.commit().expect("commit");
-            pool
+        let mut owner = direct_fixture_for(database.clone(), CharacterId::new());
+        let mut other = direct_fixture_for(database.clone(), CharacterId::new());
+        let own = user_messages(&mut owner, "source-own", 1, 20)[0];
+        let foreign = user_messages(&mut other, "source-foreign", 1, 40)[0];
+        with_space(&owner);
+        remember(&owner, owner.branch_id, own, "Remember this");
+        let graph = crate::backup::restore_writer::tests::assert_backup_round_trip(&database);
+        let refused = |source: MessageId, role: MessageRole| {
+            let mut changed = graph.clone();
+            let item = changed
+                .memory
+                .spaces
+                .iter_mut()
+                .find(|space| space.conversation_id == owner.conversation_id)
+                .and_then(|space| space.snapshot.items.first_mut())
+                .expect("memory");
+            item.source_message_id = Some(source);
+            item.source_role = Some(role);
+            lettuce_transfer::canonicalize_and_validate(&mut changed).is_err()
         };
-        let pool = join(&first);
-        assert_eq!(join(&second), pool);
-        let pool_snapshot = || MemoryRepository::get(database.as_ref(), pool).expect("memory").expect("pool");
-        remember_in(&database, &pool_snapshot(), first_messages[0], MessageRole::User, "First chat fact");
-        summarize(&database, pool, first.branch_id, &first_messages[..2], "Pool summary");
-        round_trip_twice(&database);
-
-        let root = first.branch_id;
-        let fork = fork_at(&mut first, root, first_messages[1], "pool-fork", 300);
-        first.branch_id = fork;
-        let fork_messages = user_messages(&mut first, "pool-fork", 2, 310);
-        remember_in(&database, &pool_snapshot(), fork_messages[0], MessageRole::User, "Fork fact");
-        round_trip_twice(&database);
-
-        select(&mut first, root, "pool-select-root", 320);
-        first.branch_id = root;
-        delete_branch_on(&mut first, fork, "pool-delete-fork", 321);
-        round_trip_twice(&database);
-
-        database
-            .purge_conversation(first.conversation_id, TimestampMillis::new(330))
-            .expect("purge summary owner");
-        round_trip_twice(&database);
+        assert!(!refused(own, MessageRole::User));
+        assert!(refused(own, MessageRole::Assistant), "another role");
+        assert!(refused(foreign, MessageRole::User), "a message of another chat");
+        assert!(refused(MessageId::new(), MessageRole::User), "a message that does not exist");
     }
 
     fn round_trip_twice(database: &Database) {
@@ -19781,45 +19664,6 @@ mod tests {
             0
         );
         round_trip_twice(&database);
-    }
-
-    #[test]
-    fn backup_round_trips_pool_memory_written_back_from_a_group_chat() {
-        use lettuce_memory::MemoryRepository;
-        let character_id = CharacterId::new();
-        let companion = direct_fixture_for(
-            std::rc::Rc::new(Database::open_in_memory().expect("database")),
-            character_id,
-        );
-        store_character(&companion.database, character_id);
-        let group = group_fixture_on(companion.database.clone());
-        let group_message = group
-            .database
-            .append_user_message(&send_command(&group, "write-back", "ab", text("We agreed on tea")), TimestampMillis::new(20))
-            .expect("group message")
-            .value
-            .id;
-        let pool_id = {
-            let mut connection = companion.database.connection().expect("connection");
-            let transaction = connection.transaction().expect("transaction");
-            let pool = crate::memory::memory_adapter::join_companion_pool_in(
-                &transaction,
-                companion.conversation_id,
-                companion.branch_id,
-                character_id,
-            )
-            .expect("pool");
-            transaction.commit().expect("commit");
-            pool
-        };
-        let pool = MemoryRepository::get(companion.database.as_ref(), pool_id).expect("memory").expect("pool");
-        remember_in(&companion.database, &pool, group_message, MessageRole::User, "The group agreed on tea");
-        round_trip_twice(&companion.database);
-        companion
-            .database
-            .purge_conversation(group.conversation_id, TimestampMillis::new(30))
-            .expect("purge group chat");
-        round_trip_twice(&companion.database);
     }
 
     fn sync_all(from: &Database, to: &Database, at: i64) {

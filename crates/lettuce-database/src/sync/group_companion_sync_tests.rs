@@ -1,175 +1,19 @@
 use lettuce_companions::{
-    CompanionEmotionDelta, CompanionSignalChanges, EmotionVector, EmotionalState,
-    GroupCompanionCheckpoint, GroupCompanionEffect, GroupCompanionEffectReason,
-    GroupCompanionMessageSource, GroupCompanionRelationshipChange, GroupCompanionTarget,
-    GroupMemberRelationship, RelationshipDelta, RelationshipState,
+    CompanionStateOwner, EffectSource, EmotionClassification, EmotionLabelScore,
+    GroupAudienceChange, GroupCompanionRepository, GroupLogRow, GroupSocialEvent,
+    GroupSocialEventCatalog, PreparedGroupMessage, group_audience_row, group_social_rows,
+    signals_from_classification,
 };
-use lettuce_sync::{
-    ChangeOperation, IncomingChangeRepository, LocalChangeJournal, NewCanonicalChange, SyncEntity,
-};
-use lettuce_types::{
-    CharacterId, ConversationBranchId, ConversationId, MessageId, MessageRevisionId, OperationId,
-    TimestampMillis,
-};
-use rusqlite::params;
+use lettuce_sync::{IncomingChangeRepository, LocalChangeJournal};
+use lettuce_types::{DynamicMemoryRunId, TimestampMillis};
+use rusqlite::Transaction;
 
 use crate::Database;
-
-struct Fixture {
-    conversation_id: ConversationId,
-    branch_id: ConversationBranchId,
-    message_id: MessageId,
-    characters: [CharacterId; 2],
-}
-
-fn seed(database: &Database, fixture: &Fixture) {
-    let message_revision_id = MessageRevisionId::new();
-    let mut connection = database.connection().expect("connection");
-    let tx = connection.transaction().expect("transaction");
-    for (character_id, name) in [
-        (fixture.characters[0], "First"),
-        (fixture.characters[1], "Second"),
-    ] {
-        tx.execute(
-            "INSERT INTO characters (
-               id, status, name, normalized_name, profile_json,
-               provenance_json, defaults_json, interaction_mode,
-               memory_policy, voice_autoplay, presentation_json, revision,
-               created_at, updated_at
-             ) VALUES (?1, 'active', ?2, ?3, '{}', '{}', '{}',
-                       'companion', 'manual', 0, '{}', 1, 1, 1)",
-            params![character_id.to_string(), name, name.to_ascii_lowercase()],
-        )
-        .expect("character");
-    }
-    tx.execute(
-        "INSERT INTO conversations (
-           id, kind, lifecycle, title, active_branch_id, kind_json,
-           revision, created_at, updated_at
-         ) VALUES (?1, 'group', 'active', 'Group', ?2,
-                   '{\"format_version\":1}', 1, 1, 1)",
-        params![
-            fixture.conversation_id.to_string(),
-            fixture.branch_id.to_string()
-        ],
-    )
-    .expect("conversation");
-    tx.execute(
-        "INSERT INTO conversation_branches (
-           conversation_id, id, status, revision, created_at, updated_at
-         ) VALUES (?1, ?2, 'active', 1, 1, 1)",
-        params![
-            fixture.conversation_id.to_string(),
-            fixture.branch_id.to_string()
-        ],
-    )
-    .expect("branch");
-    tx.execute(
-        "INSERT INTO conversation_messages (
-           conversation_id, id, branch_id, author_participant_id, role,
-           timeline_ordinal, logical_time, effective_time, visibility, pinned,
-           scene_edited, active_revision_id, revision, created_at, updated_at
-         ) VALUES (?1, ?2, ?3, NULL, 'system', 1, 10, 10, 'visible', 0, 0, ?4, 1, 10, 10)",
-        params![
-            fixture.conversation_id.to_string(),
-            fixture.message_id.to_string(),
-            fixture.branch_id.to_string(),
-            message_revision_id.to_string()
-        ],
-    )
-    .expect("message");
-    tx.execute(
-        "INSERT INTO conversation_message_revisions (
-           conversation_id, id, message_id, branch_id, sequence, parts_json,
-           authored_at
-         ) VALUES (?1, ?2, ?3, ?4, 1, '{\"format_version\":1}', 10)",
-        params![
-            fixture.conversation_id.to_string(),
-            message_revision_id.to_string(),
-            fixture.message_id.to_string(),
-            fixture.branch_id.to_string()
-        ],
-    )
-    .expect("revision");
-    tx.commit().expect("commit");
-}
-
-fn state() -> EmotionalState {
-    EmotionalState {
-        felt: EmotionVector {
-            warmth: 0.4,
-            ..EmotionVector::default()
-        },
-        expressed: EmotionVector {
-            warmth: 0.3,
-            ..EmotionVector::default()
-        },
-        blocked: EmotionVector::default(),
-        momentum: EmotionVector {
-            warmth: 0.1,
-            ..EmotionVector::default()
-        },
-        active_drivers: vec!["first".into()],
-        confidence: 0.6,
-        updated_at: TimestampMillis::new(10),
-    }
-}
-
-fn relationship(target_character_id: CharacterId) -> GroupMemberRelationship {
-    GroupMemberRelationship {
-        target_character_id,
-        state: RelationshipState {
-            closeness: 0.2,
-            trust: 0.3,
-            affection: 0.1,
-            tension: 0.05,
-            stability: 0.7,
-            interaction_count: 2,
-            last_interaction_at: TimestampMillis::new(10),
-        },
-    }
-}
-
-fn effect(target: CharacterId, signal: &str) -> GroupCompanionEffect {
-    GroupCompanionEffect {
-        reason: GroupCompanionEffectReason::Witnessed,
-        social_event: None,
-        emotion_delta: CompanionEmotionDelta::default(),
-        relationship_change: Some(GroupCompanionRelationshipChange {
-            target: GroupCompanionTarget::Character {
-                character_id: target,
-            },
-            delta: RelationshipDelta::default(),
-        }),
-        signal_changes: CompanionSignalChanges {
-            added: vec![signal.into()],
-            removed: Vec::new(),
-        },
-        by_user: false,
-    }
-}
-
-fn checkpoint(
-    message_id: MessageId,
-    character_id: CharacterId,
-    target: CharacterId,
-    signal: &str,
-) -> GroupCompanionCheckpoint {
-    GroupCompanionCheckpoint {
-        message_id,
-        character_id,
-        source: GroupCompanionMessageSource {
-            revision_id: Some(MessageRevisionId::new()),
-            candidate_id: None,
-        },
-        emotional_state: state(),
-        member_relationships: vec![relationship(target)],
-        effects: vec![effect(target, signal)],
-        created_at: TimestampMillis::new(10),
-    }
-}
+use crate::backup::restore_writer::tests::{SharedGroupState, shared_group_state};
+use crate::conversation::group_companion_log as log;
 
 fn sync_to(from: &Database, to: &Database, at: i64) {
+    from.journal_current_state(TimestampMillis::new(at)).expect("scan");
     let batch = from
         .outbound_changes(
             &to.local_frontier().expect("target frontier"),
@@ -192,122 +36,149 @@ fn sync_to(from: &Database, to: &Database, at: i64) {
     assert_eq!(result.state, lettuce_sync::IncomingBatchState::Committed);
 }
 
-#[test]
-fn group_companion_message_round_trips_checkpoints_effects_and_applications() {
-    use lettuce_companions::GroupCompanionRepository;
+fn write(database: &Database, work: impl FnOnce(&Transaction<'_>)) {
+    let mut connection = database.connection().expect("connection");
+    let tx = connection.transaction().expect("transaction");
+    work(&tx);
+    tx.commit().expect("commit");
+}
 
-    let source = Database::open_in_memory().expect("source");
-    let target = Database::open_in_memory().expect("target");
-    let fixture = Fixture {
-        conversation_id: ConversationId::new(),
-        branch_id: ConversationBranchId::new(),
-        message_id: MessageId::new(),
-        characters: [CharacterId::new(), CharacterId::new()],
+fn say(database: &Database, chat: &SharedGroupState, label: &str) {
+    let prepared = PreparedGroupMessage {
+        conversation_id: chat.conversation_id,
+        persona_id: None,
+        members: vec![chat.character_id],
+        named: Vec::new(),
+        signals: signals_from_classification(&EmotionClassification {
+            labels: vec![EmotionLabelScore { label: label.into(), score: 0.9, threshold: 0.0 }],
+            confidence: 0.9,
+        }),
+        at: TimestampMillis::new(10),
     };
-    seed(&source, &fixture);
-    seed(&target, &fixture);
-    let [first, second] = fixture.characters;
-    let checkpoints = vec![
-        checkpoint(fixture.message_id, first, second, "first"),
-        checkpoint(fixture.message_id, second, first, "second"),
-    ];
-    {
-        let mut connection = source.connection().expect("connection");
-        let tx = connection.transaction().expect("transaction");
-        crate::conversation::group_companion_adapter::record_persona_application_in(
-            &tx,
-            fixture.conversation_id,
-            fixture.message_id,
-            first,
-            "persona-one",
-            TimestampMillis::new(20),
-        )
-        .expect("application");
-        crate::conversation::group_companion_adapter::replace_message_checkpoints_in(
-            &tx,
-            fixture.conversation_id,
-            fixture.message_id,
-            &checkpoints,
-        )
-        .expect("checkpoints");
-        tx.commit().expect("commit");
+    write(database, |tx| {
+        log::write_group_message_in(tx, &prepared, chat.message_id, TimestampMillis::new(20))
+            .expect("turn");
+    });
+}
+
+fn rows(database: &Database, chat: &SharedGroupState) -> Vec<GroupLogRow> {
+    let mut rows =
+        database.group_log_rows(chat.conversation_id, &[chat.message_id]).expect("rows");
+    for row in &mut rows {
+        row.updated_at = row.created_at;
     }
-    let entity_id = format!("{}:{}", fixture.conversation_id, fixture.message_id);
-    let payload = {
-        let connection = source.connection().expect("connection");
-        let message = crate::sync::group_companion_sync_adapter::sync_load_group_companion_message(
-            &connection,
-            &entity_id,
-        )
-        .expect("load")
-        .expect("message");
-        crate::sync::group_companion_sync_adapter::canonical_group_companion_message_payload(
-            &message,
-        )
-        .expect("payload")
-    };
-    source
-        .record_local_change(
-            OperationId::new(),
-            NewCanonicalChange::new(
-                SyncEntity::new(lettuce_sync::GROUP_COMPANION_MESSAGE_SYNC_KIND, entity_id)
-                    .expect("entity"),
-                ChangeOperation::Insert,
-                None,
-                Some(payload),
-            )
-            .expect("change"),
-            TimestampMillis::new(90),
-        )
-        .expect("journal");
+    rows
+}
 
-    sync_to(&source, &target, 100);
+#[test]
+fn every_kind_of_group_row_reaches_the_other_device_and_later_changes_replace_it() {
+    let source = shared_group_state();
+    let target = Database::open_in_memory().expect("target");
+    let now = TimestampMillis::new(30);
+    say(&source.database, &source, "anger");
+    write(&source.database, |tx| {
+        let chat = source.conversation_id;
+        let mut brought = lettuce_companions::initial_runtime_state(
+            &Default::default(),
+            &Default::default(),
+            &Default::default(),
+        );
+        brought.relationship_state.trust = 0.75;
+        let branch: String = tx
+            .query_row("SELECT active_branch_id FROM conversations WHERE id = ?1", [chat.to_string()], |row| row.get(0))
+            .expect("branch");
+        tx.execute(
+            "UPDATE conversation_branches SET head_message_id = ?2 WHERE id = ?1",
+            [&branch, &source.message_id.to_string()],
+        )
+        .expect("branch head");
+        log::carry_into_group_in(
+            tx,
+            chat,
+            branch.parse().expect("branch id"),
+            CompanionStateOwner {
+                conversation_id: chat,
+                character_id: source.character_id,
+                persona_id: None,
+            },
+            brought,
+            now,
+        )
+        .expect("carry");
+        let catalog = GroupSocialEventCatalog::from_json(
+            r#"{"version":1,"kinds":[{"kind":"apology","emotion":{"hurt":-0.1},
+                "relationship":{"closeness":0.0,"trust":0.1,"affection":0.0,"tension":-0.1,"stability":0.0},
+                "witness_emotion":null}]}"#,
+        )
+        .expect("catalog");
+        let stored = log::group_log_rows_in(tx, chat, &[source.message_id]).expect("rows");
+        let found = group_social_rows(
+            &[source.character_id],
+            &[source.message_id],
+            &Default::default(),
+            &[(source.message_id, [source.character_id].into())].into(),
+            &stored,
+            None,
+            &[GroupSocialEvent {
+                kind: "apology".into(),
+                from: None,
+                to: source.character_id,
+                source_message_id: source.message_id,
+            }],
+            &catalog,
+            Some(DynamicMemoryRunId::new()),
+            now,
+        );
+        assert_eq!(found.rows.len(), 1);
+        let mut added = found.rows;
+        added.push(group_audience_row(
+            source.message_id,
+            None,
+            source.character_id,
+            None,
+            GroupAudienceChange::LeftAudience,
+            true,
+            None,
+            now,
+        ));
+        log::add_group_log_rows_in(tx, chat, added, now).expect("events");
+    });
+    let sent = rows(&source.database, &source);
+    for kind in [EffectSource::Turn, EffectSource::Social, EffectSource::Audience, EffectSource::Carry] {
+        assert_eq!(sent.iter().filter(|row| row.source == kind).count(), 1, "{kind:?}");
+    }
 
-    let mut expected = checkpoints.clone();
-    expected.sort_by_key(|value| value.character_id.to_string());
-    assert_eq!(
-        source
-            .checkpoints_for_message(fixture.conversation_id, fixture.message_id)
-            .expect("source checkpoints"),
-        expected
-    );
-    assert_eq!(
-        target
-            .checkpoints_for_message(fixture.conversation_id, fixture.message_id)
-            .expect("target checkpoints"),
-        expected
-    );
-    let applications = |database: &Database| {
-        database
-            .connection()
-            .expect("connection")
-            .prepare(
-                "SELECT character_id, persona_key, applied_at
-                 FROM group_companion_persona_applications
-                 WHERE conversation_id = ?1 AND message_id = ?2
-                 ORDER BY character_id",
-            )
-            .expect("statement")
-            .query_map(
-                params![
-                    fixture.conversation_id.to_string(),
-                    fixture.message_id.to_string()
-                ],
-                |row| {
-                    Ok((
-                        row.get::<_, String>(0)?,
-                        row.get::<_, String>(1)?,
-                        row.get::<_, i64>(2)?,
-                    ))
-                },
-            )
-            .expect("rows")
-            .collect::<Result<Vec<_>, _>>()
-            .expect("applications")
+    sync_to(&source.database, &target, 100);
+
+    let states = |database: &Database| {
+        database.group_member_states_at(source.conversation_id, source.message_id).expect("states")
     };
-    assert_eq!(applications(&source), applications(&target));
-    assert_eq!(
-        applications(&target),
-        vec![(first.to_string(), "persona-one".to_owned(), 20)]
-    );
+    assert_eq!(rows(&target, &source), sent);
+    assert_eq!(states(&target), states(&source.database));
+
+    // The other device books the message again; its rows replace the ones here instead of adding to them.
+    say(&target, &source, "love");
+    let changed = rows(&target, &source);
+    assert_ne!(changed, sent);
+    sync_to(&target, &source.database, 200);
+    assert_eq!(rows(&source.database, &source), changed);
+    assert_eq!(states(&source.database), states(&target));
+}
+
+#[test]
+fn no_device_offers_checkpoints_of_group_chats_any_more() {
+    let source = shared_group_state();
+    say(&source.database, &source, "anger");
+    source.database.journal_current_state(TimestampMillis::new(50)).expect("scan");
+    let kinds: i64 = source
+        .database
+        .connection()
+        .expect("connection")
+        .query_row(
+            "SELECT count(*) FROM sync_changes WHERE entity_kind = 'group_companion_message'",
+            [],
+            |row| row.get(0),
+        )
+        .expect("kinds");
+    assert_eq!(kinds, 0);
 }

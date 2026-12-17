@@ -759,12 +759,6 @@
     "characterAppearanceHint": "Bu karakterle olan tüm sohbetlerin görünümü",
     "companionMode": {
       "title": "Yoldaş modu"
-    },
-    "companionPersonalMemories": {
-      "title": "Doğrudan sohbet anılarını getir"
-    },
-    "companionMemoryWriteBack": {
-      "title": "Doğrudan sohbetlere geri yaz"
     }
   },
   "appearance": {
@@ -1058,6 +1052,7 @@
         "pinned_target": "Anı sabitlenmiş"
       },
       "duplicate": {
+        "description": "“{{proposed}}”, “{{existing}}” anısının kopyası.",
         "matches": "“{{text}}” ile eşleşiyor",
         "missing": "Artık olmayan bir anıyla eşleşiyor",
         "similarity": "(%{{similarity}} benzer, sınır %{{threshold}})",
@@ -1363,6 +1358,7 @@
       "axisToward": "{{axis}} ({{target}})",
       "feels": "{{emotion}} hissediyor",
       "reason": {
+        "spoke": "Bunu yazdı",
         "witnessed": "Buna tanık oldu",
         "addressed": "Kendisine seslenildi",
         "social_event": "Sosyal olay: {{kind}}"

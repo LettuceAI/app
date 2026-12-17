@@ -747,9 +747,9 @@ mod tests {
         assert!(validate_memory(&defaults).is_ok());
 
         let raw_defaults = serde_json::to_value(&defaults).expect("serialize defaults");
-        assert!(raw_defaults.get("chapter_summaries_enabled").is_none());
-        assert!(raw_defaults.get("summary_token_budget").is_none());
-        assert!(raw_defaults.get("summary_chapter_size").is_none());
+        assert_eq!(raw_defaults["chapter_summaries_enabled"], false);
+        assert_eq!(raw_defaults["summary_token_budget"], 1_536);
+        assert_eq!(raw_defaults["summary_chapter_size"], 4);
 
         let dto: lettuce_contracts::SettingsDynamicMemorySettings =
             convert(defaults.clone(), "dynamic_memory").expect("to contract");

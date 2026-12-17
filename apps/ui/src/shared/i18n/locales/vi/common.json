@@ -1,4 +1,5 @@
 {
+  "dateTime": { "hour": "Giờ", "minute": "Phút", "separator": ":", "format24": "(định dạng 24 giờ)" },
   "onnxModelsUnloaded": "Đã giải phóng các mô hình đang rảnh để tiết kiệm bộ nhớ: {{models}}. Chúng sẽ tải lại khi cần.",
   "app": {
     "name": "LettuceAI"

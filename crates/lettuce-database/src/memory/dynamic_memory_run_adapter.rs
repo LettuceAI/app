@@ -2,11 +2,11 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::str::FromStr;
 
 use lettuce_companions::{
-    GroupCompanionEffectReason, GroupCompanionMember, GroupCompanionMemoryRoundWriter,
-    GroupCompanionRoundOutputs, GroupSocialDropReason, GroupSocialEvent, GroupSocialEventCatalog,
+    GroupCompanionMemoryRoundWriter, GroupCompanionRoundOutputs, GroupSocialDropReason,
+    GroupSocialEvent, GroupSocialEventCatalog,
 };
 use lettuce_conversations::{
-    InferenceUsage, MessageRenderSource, MessageRole, MessageVisibility, ProposedToolCall,
+    InferenceUsage, MessageRenderSource, MessageRole, ProposedToolCall,
     effective_persona,
 };
 use lettuce_memory::{
@@ -23,7 +23,7 @@ use lettuce_memory::{
     NewDynamicMemoryInferenceRound, NewDynamicMemoryRunAttempt, Score,
 };
 use lettuce_types::{
-    DynamicMemoryAttemptId, DynamicMemoryRunId, JobId, MemoryId, MemorySpaceId, MessageId,
+    DynamicMemoryAttemptId, DynamicMemoryRunId, JobId, MemoryId, MessageId,
     Revision, TimestampMillis, ToolExecutionId,
 };
 use rusqlite::{Connection, OptionalExtension, Transaction, TransactionBehavior, params};
@@ -1354,12 +1354,13 @@ impl GroupCompanionMemoryRoundWriter for Database {
             .collect::<BTreeMap<_, _>>();
         for (execution_id, correction) in &outputs.audience_corrections {
             let outcome =
-                crate::conversation::group_companion_adapter::apply_audience_correction_in(
+                crate::conversation::group_companion_log::apply_audience_correction_in(
                     &transaction,
                     run.conversation_id,
                     run.branch_id,
                     correction,
                     lettuce_companions::AudienceCorrectionOrigin::Model,
+                    Some(commit.run_id),
                     now,
                 )
                 .map_err(|error| {
@@ -1387,7 +1388,7 @@ impl GroupCompanionMemoryRoundWriter for Database {
             set_result_outcome(&mut commit.results, &result_index, *execution_id, result);
         }
         let branch_audience =
-            crate::conversation::group_companion_adapter::branch_audience_in(
+            crate::conversation::group_companion_log::group_branch_audience_in(
                 &transaction,
                 run.conversation_id,
                 run.branch_id,
@@ -1460,35 +1461,6 @@ impl GroupCompanionMemoryRoundWriter for Database {
                 now,
             );
             append_space_item_in(&transaction, &snapshot, &item)?;
-            let mut pool_copy_id = None;
-            if outputs.write_back.contains(&memory.character_id) {
-                let pool_space = transaction
-                    .query_row(
-                        "SELECT space_id FROM companion_memory_pools WHERE character_id = ?1",
-                        [memory.character_id.to_string()],
-                        |row| row.get::<_, String>(0),
-                    )
-                    .optional()
-                    .map_err(storage)?;
-                if let Some(pool_space) = pool_space {
-                    let pool_space = MemorySpaceId::from_str(&pool_space).map_err(storage)?;
-                    let pool = crate::memory::memory_adapter::get_in(&transaction, pool_space)
-                        .map_err(storage)?
-                        .ok_or(DynamicMemoryRunRepositoryError::NotFound)?;
-                    let pool_item = perspective_memory_item(
-                        &pool.items,
-                        &memory.text,
-                        memory.category,
-                        memory.important,
-                        memory.source_message_id,
-                        source.role,
-                        memory.observed_at,
-                        now,
-                    );
-                    append_space_item_in(&transaction, &pool, &pool_item)?;
-                    pool_copy_id = Some(pool_item.id);
-                }
-            }
             set_result_outcome(
                 &mut commit.results,
                 &result_index,
@@ -1498,37 +1470,11 @@ impl GroupCompanionMemoryRoundWriter for Database {
                     id: item.id,
                     short_id: item.short_id,
                     text: item.text.clone(),
-                    pool_id: pool_copy_id,
+                    pool_id: None,
                 },
             );
         }
         if !outputs.social_events.is_empty() {
-            let path = conversation_query::timeline_items_after(
-                &transaction,
-                run.conversation_id,
-                run.branch_id,
-                -1,
-            )
-            .map_err(|error| storage_because("the run branch timeline could not be read")(error))?
-            .into_iter()
-            .filter(|item| {
-                item.message.visibility == MessageVisibility::Visible
-                    && matches!(
-                        item.message.role,
-                        MessageRole::User | MessageRole::Assistant
-                    )
-            })
-            .map(|item| item.message.id)
-            .collect::<Vec<_>>();
-            let checkpoints =
-                crate::conversation::group_companion_adapter::load_checkpoints_for_path_in(
-                    &transaction,
-                    run.conversation_id,
-                    &path,
-                )
-                .map_err(|error| {
-                    storage_because("group companion checkpoints could not be read")(error)
-                })?;
             let conversation =
                 crate::conversation::conversation_vertical_slice::hydrate_conversation(
                     &transaction,
@@ -1540,104 +1486,44 @@ impl GroupCompanionMemoryRoundWriter for Database {
                 })?;
             let persona_id =
                 effective_persona(&conversation.conversation).map(|persona| persona.source_id);
-            let mut persona_relationships = BTreeMap::new();
-            let mut persona_revisions = BTreeMap::new();
-            for (character_id, _) in &outputs.members {
-                let stored =
-                    crate::conversation::group_companion_adapter::load_persona_relationship_in(
-                        &transaction,
-                        *character_id,
-                        persona_id,
-                    )
-                    .map_err(|error| {
-                        storage_because("a persona relationship could not be read")(error)
-                    })?;
-                match stored {
-                    Some((revision, state)) => {
-                        persona_relationships.insert(*character_id, state);
-                        persona_revisions.insert(*character_id, Some(revision));
-                    }
-                    None => {
-                        persona_revisions.insert(*character_id, None);
-                    }
-                }
-            }
-            let mut already_applied = BTreeSet::new();
-            for checkpoint in &checkpoints {
-                for effect in &checkpoint.effects {
-                    if effect.reason != GroupCompanionEffectReason::SocialEvent {
-                        continue;
-                    }
-                    let (Some(kind), Some(change)) =
-                        (&effect.social_event, &effect.relationship_change)
-                    else {
-                        continue;
-                    };
-                    let from = match change.target {
-                        lettuce_companions::GroupCompanionTarget::Character { character_id } => {
-                            Some(character_id)
-                        }
-                        lettuce_companions::GroupCompanionTarget::Persona { .. } => None,
-                    };
-                    already_applied.insert(GroupSocialEvent {
-                        kind: kind.clone(),
-                        from,
-                        to: checkpoint.character_id,
-                        source_message_id: checkpoint.message_id,
-                    });
-                }
-            }
-            let members = outputs
-                .members
-                .iter()
-                .map(|(character_id, config)| GroupCompanionMember {
-                    character_id: *character_id,
-                    config,
-                })
-                .collect::<Vec<_>>();
+            let rows = crate::conversation::group_companion_log::group_log_rows_in(
+                &transaction,
+                run.conversation_id,
+                &outputs
+                    .social_events
+                    .iter()
+                    .map(|(_, event)| event.source_message_id)
+                    .collect::<BTreeSet<_>>()
+                    .into_iter()
+                    .collect::<Vec<_>>(),
+            )
+            .map_err(|error| storage_because("the group message log could not be read")(error))?;
             let events = outputs
                 .social_events
                 .iter()
                 .map(|(_, event)| event.clone())
                 .collect::<Vec<_>>();
-            let outcome = lettuce_companions::apply_group_social_events(
-                &members,
-                &path,
-                &checkpoints,
+            let outcome = lettuce_companions::group_social_rows(
+                &outputs.members,
+                &branch_audience.path,
+                &branch_audience.authors,
                 audience,
-                &persona_relationships,
-                &already_applied,
+                &rows,
+                persona_id,
                 &events,
                 catalog,
+                Some(commit.run_id),
+                now,
             );
-            for (message_id, checkpoints) in &outcome.checkpoints {
-                crate::conversation::group_companion_adapter::replace_message_checkpoints_in(
-                    &transaction,
-                    run.conversation_id,
-                    *message_id,
-                    checkpoints,
-                )
-                .map_err(|error| {
-                    storage_because("group companion checkpoints could not be written")(error)
-                })?;
-            }
-            let mut last_persona_relationships = BTreeMap::new();
-            for (character_id, state) in &outcome.persona_relationships {
-                last_persona_relationships.insert(*character_id, state.clone());
-            }
-            for (character_id, state) in last_persona_relationships {
-                crate::conversation::group_companion_adapter::write_persona_relationship_in(
-                    &transaction,
-                    character_id,
-                    persona_id,
-                    persona_revisions.get(&character_id).copied().flatten(),
-                    &state,
-                    now,
-                )
-                .map_err(|error| {
-                    storage_because("a persona relationship could not be written")(error)
-                })?;
-            }
+            crate::conversation::group_companion_log::add_group_log_rows_in(
+                &transaction,
+                run.conversation_id,
+                outcome.rows,
+                now,
+            )
+            .map_err(|error| {
+                storage_because("the group message log could not be written")(error)
+            })?;
             let mut execution_ids = BTreeMap::<GroupSocialEvent, Vec<ToolExecutionId>>::new();
             for (execution_id, event) in &outputs.social_events {
                 execution_ids
@@ -1754,11 +1640,12 @@ impl DynamicMemoryRunRepository for Database {
         let connection = self.connection().map_err(storage)?;
         let ids = {
             let mut statement = connection
-                .prepare(
+                .prepare(&format!(
                     "SELECT id FROM dynamic_memory_runs
-                     WHERE conversation_id=?1
+                     WHERE conversation_id=?1 AND space_id NOT IN {}
                      ORDER BY summary_window_start, summary_window_end, created_at, id",
-                )
+                    crate::companion_pool_retirement::PARKED_SPACES
+                ))
                 .map_err(storage)?;
             statement
                 .query_map(params![conversation_id.to_string()], |row| {
@@ -2043,6 +1930,7 @@ impl DynamicMemoryRunRepository for Database {
                              JOIN companion_message_effects effect
                                ON effect.conversation_id = source.conversation_id
                               AND effect.message_id = source.message_id
+                              AND effect.source = 'turn'
                             WHERE source.run_id = ?1";
             transaction
                 .execute(
@@ -2846,7 +2734,7 @@ pub(crate) mod tests {
         conversation_fixture_with_message_count(database, 2)
     }
 
-    fn conversation_fixture_with_message_count(
+    pub(crate) fn conversation_fixture_with_message_count(
         database: &Database,
         count: usize,
     ) -> (
@@ -3056,117 +2944,50 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn copied_conversation_seed_fills_the_own_space_whatever_the_companion_shares() {
-        for shared in [false, true] {
-            let database = Database::open_in_memory().expect("database");
-            let (source, source_space, source_messages) = conversation_fixture(&database);
-            let (target, target_space, target_messages) = conversation_fixture(&database);
-            let source_branch = fixture_branch(&database, source);
-            let target_branch = fixture_branch(&database, target);
-            database
-                .compare_and_apply(lettuce_memory::MemoryChangeSet {
-                    space_id: source_space,
-                    expected_revision: Revision::INITIAL,
-                    items: vec![memory_item(MemoryId::new(), "Source memory", 1)],
-                })
-                .expect("source memory");
-            let character = lettuce_types::CharacterId::new();
-            let pool = lettuce_types::MemorySpaceId::new();
-            let config = lettuce_companions::CompanionSoulConfig {
-                share_memory_across_chats: shared,
-                ..Default::default()
-            };
-            let defaults = lettuce_characters::CharacterDefaults {
-                interaction_mode: lettuce_characters::InteractionMode::Companion,
-                companion_soul: Some(config),
-                ..Default::default()
-            };
-            let ids = source_messages
-                .iter()
-                .zip(&target_messages)
-                .map(|(source, target)| (source.message_id, target.message_id))
-                .collect();
-            let mut connection = database.connection().expect("connection");
-            let transaction = connection.transaction().expect("transaction");
-            transaction.execute("INSERT INTO characters (id,status,name,normalized_name,profile_json,provenance_json,defaults_json,interaction_mode,memory_policy,voice_autoplay,presentation_json,revision,created_at,updated_at) VALUES (?1,'active','Pool','pool','{}','{}',?2,'companion','manual',0,'{}',1,1,1)", params![character.to_string(), crate::encode_versioned(&defaults, 1).expect("defaults")]).expect("character");
-            transaction
-                .execute(
-                    "INSERT INTO memory_spaces (id,revision) VALUES (?1,1)",
-                    [pool.to_string()],
-                )
-                .expect("pool space");
-            transaction
-                .execute(
-                    "INSERT INTO companion_memory_pools (character_id,space_id) VALUES (?1,?2)",
-                    params![character.to_string(), pool.to_string()],
-                )
-                .expect("pool");
-            transaction.execute("INSERT INTO conversation_memory_spaces (conversation_id,branch_id,space_id,pooled) VALUES (?1,?2,?3,1)", params![target.to_string(), target_branch.to_string(), pool.to_string()]).expect("pool binding");
-            crate::memory::memory_branch_adapter::seed_new_conversation_space_in(
-                &transaction,
-                source,
-                source_branch,
-                (target, target_branch),
-                Some(source_messages[1].message_id),
-                &ids,
-            )
-            .expect("copy seed");
-            transaction.commit().expect("commit");
-            drop(connection);
-            assert_eq!(
-                database
-                    .get(target_space)
-                    .expect("target memory")
-                    .expect("own space")
-                    .items
-                    .len(),
-                1
-            );
-            assert!(
-                database
-                    .get(pool)
-                    .expect("pool memory")
-                    .expect("pool space")
-                    .items
-                    .is_empty()
-            );
-            assert_eq!(
-                database
-                    .get(source_space)
-                    .expect("source memory")
-                    .expect("source space")
-                    .items
-                    .len(),
-                1
-            );
+    fn copied_conversation_seed_fills_the_own_space() {
+        let database = Database::open_in_memory().expect("database");
+        let (source, source_space, source_messages) = conversation_fixture(&database);
+        let (target, target_space, target_messages) = conversation_fixture(&database);
+        let source_branch = fixture_branch(&database, source);
+        let target_branch = fixture_branch(&database, target);
+        database
+            .compare_and_apply(lettuce_memory::MemoryChangeSet {
+                space_id: source_space,
+                expected_revision: Revision::INITIAL,
+                items: vec![memory_item(MemoryId::new(), "Source memory", 1)],
+            })
+            .expect("source memory");
+        let ids = source_messages
+            .iter()
+            .zip(&target_messages)
+            .map(|(source, target)| (source.message_id, target.message_id))
+            .collect();
+        let mut connection = database.connection().expect("connection");
+        let transaction = connection.transaction().expect("transaction");
+        crate::memory::memory_branch_adapter::seed_new_conversation_space_in(
+            &transaction,
+            source,
+            source_branch,
+            (target, target_branch),
+            Some(source_messages[1].message_id),
+            &ids,
+        )
+        .expect("copy seed");
+        transaction.commit().expect("commit");
+        drop(connection);
+        for space in [source_space, target_space] {
+            let memory = database.get(space).expect("memory").expect("own space");
+            assert_eq!(memory.items.len(), 1);
         }
     }
 
     #[test]
-    fn branch_memory_purge_leaves_the_companion_pool_untouched() {
+    fn branch_memory_purge_leaves_another_chat_untouched() {
         let database = Database::open_in_memory().expect("database");
         let (conversation, own, _) = conversation_fixture(&database);
+        let (_, other, _) = conversation_fixture(&database);
         let branch = fixture_branch(&database, conversation);
-        let character = CharacterId::new();
-        let defaults = lettuce_characters::CharacterDefaults {
-            companion_soul: Some(lettuce_companions::CompanionSoulConfig::default()),
-            ..Default::default()
-        };
-        let pool = {
-            let mut connection = database.connection().expect("connection");
-            let transaction = connection.transaction().expect("transaction");
-            transaction.execute("INSERT INTO characters (id,status,name,normalized_name,profile_json,provenance_json,defaults_json,interaction_mode,memory_policy,voice_autoplay,presentation_json,revision,created_at,updated_at) VALUES (?1,'active','Pool','pool','{}','{}',?2,'companion','manual',0,'{}',1,1,1)",params![character.to_string(),crate::encode_versioned(&defaults,1).expect("defaults")]).expect("character");
-            let pool = crate::memory::memory_adapter::join_companion_pool_in(
-                &transaction,
-                conversation,
-                branch,
-                character,
-            )
-            .expect("pool");
-            transaction.commit().expect("commit");
-            pool
-        };
-        for space_id in [own, pool] {
+        for space_id in [own, other] {
             database
                 .compare_and_apply(MemoryChangeSet {
                     space_id,
@@ -3175,7 +2996,7 @@ pub(crate) mod tests {
                 })
                 .expect("memory");
         }
-        let before = database.get(pool).expect("pool").expect("pool space");
+        let before = database.get(other).expect("other").expect("other space");
         let mut connection = database.connection().expect("connection");
         let transaction = connection.transaction().expect("transaction");
         crate::purge::purge_branch_memory_in(
@@ -3188,8 +3009,7 @@ pub(crate) mod tests {
         transaction.commit().expect("commit");
         drop(connection);
         assert!(database.get(own).expect("own memory").is_none());
-        assert_eq!(database.get(pool).expect("pool memory"), Some(before));
-        assert_eq!(database.connection().expect("connection").query_row("SELECT count(*) FROM conversation_memory_spaces WHERE conversation_id = ?1 AND pooled = 1",[conversation.to_string()],|row| row.get::<_,i64>(0)).expect("pool binding"),1);
+        assert_eq!(database.get(other).expect("other memory"), Some(before));
     }
 
     #[test]
@@ -3882,61 +3702,6 @@ pub(crate) mod tests {
             database
                 .summary_cursor(child_space, conversation_id, child)
                 .expect("cursor"),
-            2
-        );
-    }
-
-    #[test]
-    fn a_pooled_fork_continues_at_its_parent_cursor() {
-        let database = Database::open_in_memory().expect("database");
-        let (conversation_id, space_id, messages) =
-            conversation_fixture_with_message_count(&database, 4);
-        let root = fixture_branch(&database, conversation_id);
-        let child = ConversationBranchId::new();
-        {
-            let mut connection = database.connection().expect("connection");
-            let transaction = connection.transaction().expect("transaction");
-            let character = lettuce_types::CharacterId::new();
-            transaction.execute("INSERT INTO characters (id,status,name,normalized_name,profile_json,provenance_json,defaults_json,interaction_mode,memory_policy,voice_autoplay,presentation_json,revision,created_at,updated_at) VALUES (?1,'active','Pool','pool','{}','{}','{}','companion','dynamic',0,'{}',1,1,1)", [character.to_string()]).expect("pool character");
-            transaction
-                .execute(
-                    "DELETE FROM conversation_memory_spaces WHERE conversation_id = ?1",
-                    [conversation_id.to_string()],
-                )
-                .expect("replace fixture binding");
-            transaction
-                .execute(
-                    "INSERT INTO companion_memory_pools (character_id,space_id) VALUES (?1,?2)",
-                    params![character.to_string(), space_id.to_string()],
-                )
-                .expect("pool");
-            transaction.execute("INSERT INTO conversation_memory_spaces (conversation_id,branch_id,space_id,pooled) VALUES (?1,?2,?3,1)", params![conversation_id.to_string(),root.to_string(),space_id.to_string()]).expect("pool binding");
-            transaction.commit().expect("pool fixture");
-        }
-        let first = checkpointed_window(
-            &database,
-            conversation_id,
-            space_id,
-            &messages[0..2],
-            "Pool summary",
-            10,
-            0,
-        );
-        finish(&database, &first, true, 12);
-        database.connection().expect("connection").execute(
-            "INSERT INTO conversation_branches (conversation_id,id,parent_branch_id,fork_message_id,status,revision,created_at,updated_at) VALUES (?1,?2,?3,?4,'active',1,20,20)",
-            params![conversation_id.to_string(), child.to_string(), root.to_string(), messages[3].message_id.to_string()],
-        ).expect("child branch");
-        assert_eq!(
-            database
-                .summary_cursor(space_id, conversation_id, root)
-                .expect("root cursor"),
-            2
-        );
-        assert_eq!(
-            database
-                .summary_cursor(space_id, conversation_id, child)
-                .expect("child cursor"),
             2
         );
     }
@@ -5023,29 +4788,6 @@ pub(crate) mod tests {
     fn background_round_memory_and_results_commit_once() {
         let database = Database::open_in_memory().expect("database");
         let (conversation_id, space_id, messages) = conversation_fixture(&database);
-        let root_branch = fixture_branch(&database, conversation_id);
-        let sibling_branch = ConversationBranchId::new();
-        {
-            let mut connection = database.connection().expect("connection");
-            let transaction = connection.transaction().expect("transaction");
-            let character = lettuce_types::CharacterId::new();
-            transaction.execute("INSERT INTO characters (id,status,name,normalized_name,profile_json,provenance_json,defaults_json,interaction_mode,memory_policy,voice_autoplay,presentation_json,revision,created_at,updated_at) VALUES (?1,'active','Pool','pool','{}','{}','{}','companion','dynamic',0,'{}',1,1,1)", [character.to_string()]).expect("pool character");
-            transaction
-                .execute(
-                    "DELETE FROM conversation_memory_spaces WHERE conversation_id = ?1",
-                    [conversation_id.to_string()],
-                )
-                .expect("replace fixture binding");
-            transaction
-                .execute(
-                    "INSERT INTO companion_memory_pools (character_id,space_id) VALUES (?1,?2)",
-                    params![character.to_string(), space_id.to_string()],
-                )
-                .expect("pool");
-            transaction.execute("INSERT INTO conversation_memory_spaces (conversation_id,branch_id,space_id,pooled) VALUES (?1,?2,?3,1)", params![conversation_id.to_string(),root_branch.to_string(),space_id.to_string()]).expect("pool binding");
-            transaction.execute("INSERT INTO conversation_branches (conversation_id,id,parent_branch_id,fork_message_id,status,revision,created_at,updated_at) VALUES (?1,?2,?3,?4,'active',1,18,18)", params![conversation_id.to_string(),sibling_branch.to_string(),root_branch.to_string(),messages[0].message_id.to_string()]).expect("sibling");
-            transaction.commit().expect("pool fixture");
-        }
         let run_id = DynamicMemoryRunId::new();
         let attempt_id = DynamicMemoryAttemptId::new();
         let admitted = database
@@ -5247,187 +4989,6 @@ pub(crate) mod tests {
             Some(messages[0].message_id)
         );
         assert_eq!(visible_counts(&database, conversation_id), (2, 0));
-
-        let other_chat_memory = memory_item(MemoryId::new(), "other chat memory", 20);
-        let pooled = database
-            .compare_and_apply(MemoryChangeSet {
-                space_id,
-                expected_revision: stored.revision,
-                items: vec![stored.items[0].clone(), other_chat_memory.clone()],
-            })
-            .expect("other chat memory");
-        let sibling_run_id = DynamicMemoryRunId::new();
-        let sibling_attempt_id = DynamicMemoryAttemptId::new();
-        let sibling_run = database
-            .admit_dynamic_memory_run_attempt(NewDynamicMemoryRunAttempt {
-                run_id: sibling_run_id,
-                attempt_id: sibling_attempt_id,
-                conversation_id,
-                branch_id: sibling_branch,
-                space_id,
-                starting_memory: pooled.clone(),
-                cycle_start_change: None,
-                source_messages: messages.clone(),
-                profile: profile(),
-                time_awareness_enabled: true,
-                supersession_enabled: true,
-                group_companion_members: Vec::new(),
-                structured_fallback_format: DynamicMemoryStructuredFallbackFormat::Xml,
-                summary_window: lettuce_memory::DynamicMemorySummaryWindow {
-                    message_interval: 2,
-                    start: 0,
-                    end: 2,
-                },
-                tool_request: lettuce_memory::dynamic_memory_tool_request_for_run(
-                    lettuce_memory::DynamicMemoryToolOptions {
-                        group: false,
-                        supersession_enabled: true,
-                        require_source_message_id: true,
-                        group_companion: None,
-                    },
-                    &|key| key.to_owned(),
-                ),
-                job_id: JobId::new(),
-                job_attempt: None,
-                now: TimestampMillis::new(22),
-            })
-            .expect("sibling run");
-        database
-            .transition_dynamic_memory_attempt(
-                sibling_attempt_id,
-                sibling_run.attempt.revision,
-                DynamicMemoryAttemptStatus::Processing,
-                None,
-                TimestampMillis::new(23),
-            )
-            .expect("sibling processing");
-        let sibling_summary = database
-            .commit_dynamic_memory_summary(
-                DynamicMemorySummaryCommit {
-                    run_id: sibling_run_id,
-                    attempt_id: sibling_attempt_id,
-                    expected_memory_revision: pooled.revision,
-                    text: "Sibling summary".into(),
-                    token_count: 2,
-                    request_context: ProviderNeutralContext {
-                        messages: Vec::new(),
-                        attributions: Default::default(),
-                        budget: Default::default(),
-                    },
-                    usage: None,
-                    provider_request_id: None,
-                },
-                TimestampMillis::new(26),
-            )
-            .expect("sibling summary");
-        let sibling_memory_id = MemoryId::new();
-        let sibling_call_id = ToolExecutionId::new();
-        database
-            .admit_dynamic_memory_inference_round(
-                sibling_run_id,
-                sibling_attempt_id,
-                0,
-                0,
-                NewDynamicMemoryInferenceRound {
-                    ordinal: 0,
-                    request_context: ProviderNeutralContext {
-                        messages: Vec::new(),
-                        attributions: Default::default(),
-                        budget: Default::default(),
-                    },
-                    parts: Vec::new(),
-                    provider_replay: None,
-                    usage: None,
-                    finish_reason: DynamicMemoryRoundFinishReason::Stop,
-                    kind: DynamicMemoryRoundKind::Manager,
-                    provider_request_id: None,
-                    calls: vec![NewDynamicMemoryToolCall {
-                        id: sibling_call_id,
-                        definition_version: 1,
-                        call: lettuce_conversations::ProposedToolCall {
-                            provider_call_id: Some("sibling-create".into()),
-                            name: "create_memory".into(),
-                            arguments: json!({"text":"sibling memory","category":"preference"}),
-                            raw_arguments: None,
-                            provider_replay: None,
-                        },
-                    }],
-                    admitted_at: TimestampMillis::new(24),
-                },
-            )
-            .expect("sibling round");
-        let sibling_item = memory_item(sibling_memory_id, "sibling memory", 24);
-        let mut siblings_items = pooled.items.clone();
-        siblings_items.push(sibling_item.clone());
-        let sibling_settled = database
-            .commit_dynamic_memory_background_round(
-                DynamicMemoryBackgroundRoundCommit {
-                    run_id: sibling_run_id,
-                    attempt_id: sibling_attempt_id,
-                    round_ordinal: 0,
-                    space_id,
-                    expected_memory_revision: sibling_summary.resulting_memory_revision,
-                    change: Some(MemoryChangeSet {
-                        space_id,
-                        expected_revision: sibling_summary.resulting_memory_revision,
-                        items: siblings_items,
-                    }),
-                    results: vec![MemoryToolResult {
-                        execution_id: sibling_call_id,
-                        outcome: MemoryToolOutcome::Created {
-                            id: sibling_memory_id,
-                            short_id: sibling_item.short_id,
-                            memories: Vec::new(),
-                        },
-                    }],
-                },
-                TimestampMillis::new(25),
-            )
-            .expect("sibling creates memory");
-        let sibling_attempt = database
-            .load_dynamic_memory_attempt(sibling_attempt_id)
-            .expect("sibling attempt");
-        database
-            .transition_dynamic_memory_attempt(
-                sibling_attempt_id,
-                sibling_attempt.revision,
-                DynamicMemoryAttemptStatus::Succeeded,
-                None,
-                TimestampMillis::new(27),
-            )
-            .expect("sibling succeeded");
-        let undone = database
-            .rewind_dynamic_memory_suffix(DynamicMemorySuffixRewind {
-                operation_id: OperationId::new(),
-                conversation_id,
-                invalid_run_id: Some(run_id),
-                expected_memory_revision: sibling_settled.resulting_memory_revision,
-                invalidated_effect_ids: Vec::new(),
-                at: TimestampMillis::new(28),
-            })
-            .expect("own-space rewind");
-        assert_eq!(undone.memory.items, vec![other_chat_memory, sibling_item]);
-        assert_eq!(undone.summary, Some(sibling_summary.summary));
-        let mut connection = database.connection().expect("connection");
-        let transaction = connection.transaction().expect("transaction");
-        assert_eq!(
-            crate::memory::memory_adapter::run_cursor_in(
-                &transaction,
-                space_id,
-                conversation_id,
-                sibling_branch
-            )
-            .expect("sibling run cursor"),
-            2
-        );
-        transaction.commit().expect("read cursor");
-        drop(connection);
-        assert!(
-            database
-                .load_dynamic_memory_round_settlement(sibling_run_id, sibling_attempt_id, 0)
-                .expect("sibling settlement retained")
-                .is_some()
-        );
     }
 
     #[test]

@@ -1,4 +1,5 @@
 {
+  "dateTime": { "hour": "時", "minute": "分", "separator": ":", "format24": "(24時間表示)" },
   "onnxModelsUnloaded": "アイドル状態のモデルを解放してメモリを空けました：{{models}}。必要になると再び読み込まれます。",
   "app": {
     "name": "LettuceAI"

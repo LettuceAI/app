@@ -1,18 +1,20 @@
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 use lettuce_conversations::{
-    ContinueConversation, ContinueConversationResult, ConversationRepositoryError,
+    ChooseCandidate, ChooseCandidateResult, ConversationRepositoryError, EditMessage,
+    EditMessageResult, FinalizationDraft, GenerationFinalizationResult, OperationToken,
     SendConversation, SendConversationResult,
 };
 use lettuce_types::{
-    CharacterId, ConversationBranchId, ConversationId, MemorySpaceId, MessageCandidateId,
-    MessageId, MessageRevisionId, PersonaId, Revision, TimestampMillis, ToolExecutionId,
+    CharacterId, ConversationBranchId, ConversationId, GenerationAttemptId, GenerationTurnId,
+    MemorySpaceId, MessageCandidateId, MessageId, MessageRevisionId, PersonaId, Revision,
+    TimestampMillis, ToolExecutionId, UsageEventId,
 };
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    CompanionEmotionDelta, CompanionSignalBundle, CompanionSignalChanges, CompanionSoulConfig,
-    EmotionalState, GroupBranchAudience, GroupCompanionMemberState, GroupCompanionStep,
+    CompanionEmotionDelta, CompanionSignalBundle, CompanionSignalChanges,
+    EmotionalState, GroupBranchAudience, GroupCompanionMemberState, GroupLogRow,
     GroupSocialEvent, GroupSocialEventCatalog, RelationshipDelta, RelationshipState,
 };
 
@@ -23,6 +25,39 @@ const MAX_SIGNAL_BYTES: usize = 256;
 pub struct GroupMemberRelationship {
     pub target_character_id: CharacterId,
     pub state: RelationshipState,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct GroupPersonaRelationship {
+    /// `None` is the default persona.
+    pub persona_id: Option<PersonaId>,
+    pub state: RelationshipState,
+}
+
+#[must_use]
+pub fn group_persona_relationship(
+    relationships: &[GroupPersonaRelationship],
+    persona_id: Option<PersonaId>,
+) -> Option<&RelationshipState> {
+    relationships
+        .iter()
+        .find(|relationship| relationship.persona_id == persona_id)
+        .map(|relationship| &relationship.state)
+}
+
+pub fn upsert_group_persona_relationship(
+    relationships: &mut Vec<GroupPersonaRelationship>,
+    persona_id: Option<PersonaId>,
+    state: RelationshipState,
+) {
+    match relationships
+        .iter_mut()
+        .find(|relationship| relationship.persona_id == persona_id)
+    {
+        Some(relationship) => relationship.state = state,
+        None => relationships.push(GroupPersonaRelationship { persona_id, state }),
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -83,6 +118,8 @@ pub struct GroupCompanionCheckpoint {
     pub source: GroupCompanionMessageSource,
     pub emotional_state: EmotionalState,
     pub member_relationships: Vec<GroupMemberRelationship>,
+    /// The member's relationship to every persona it has dealt with in this chat.
+    pub persona_relationships: Vec<GroupPersonaRelationship>,
     pub effects: Vec<GroupCompanionEffect>,
     pub created_at: TimestampMillis,
 }
@@ -95,51 +132,41 @@ pub enum GroupCompanionRepositoryError {
     Failure { reason: String },
 }
 
+/// Reads a companion group chat from its message log.
 pub trait GroupCompanionRepository: Send + Sync {
-    /// `path` lists the active branch's message ids oldest first.
-    fn latest_checkpoints(
+    /// Every member's state at the end of a branch; one without a row on its path stands at its character's baseline.
+    fn group_member_states(
         &self,
         conversation_id: ConversationId,
-        path: &[MessageId],
-    ) -> Result<Vec<GroupCompanionCheckpoint>, GroupCompanionRepositoryError>;
+        branch_id: ConversationBranchId,
+    ) -> Result<BTreeMap<CharacterId, GroupCompanionMemberState>, GroupCompanionRepositoryError>;
 
-    fn checkpoints_for_message(
+    /// The same right after one message.
+    fn group_member_states_at(
         &self,
         conversation_id: ConversationId,
         message_id: MessageId,
-    ) -> Result<Vec<GroupCompanionCheckpoint>, GroupCompanionRepositoryError>;
+    ) -> Result<BTreeMap<CharacterId, GroupCompanionMemberState>, GroupCompanionRepositoryError>;
 
-    /// The message ids among `path` that have checkpoints, with the message source those checkpoints were computed from.
-    fn path_checkpoint_sources(
+    /// The members whose state on the branch was moved by a message or an event.
+    fn group_logged_members(
         &self,
         conversation_id: ConversationId,
-        path: &[MessageId],
-    ) -> Result<Vec<(MessageId, GroupCompanionMessageSource)>, GroupCompanionRepositoryError>;
+        branch_id: ConversationBranchId,
+    ) -> Result<BTreeSet<CharacterId>, GroupCompanionRepositoryError>;
 
-    fn checkpoints_for_path(
+    /// The rows of the given messages, in the order they take effect per member.
+    fn group_log_rows(
         &self,
         conversation_id: ConversationId,
-        path: &[MessageId],
-    ) -> Result<Vec<GroupCompanionCheckpoint>, GroupCompanionRepositoryError>;
+        message_ids: &[MessageId],
+    ) -> Result<Vec<GroupLogRow>, GroupCompanionRepositoryError>;
 
     fn branch_audience(
         &self,
         conversation_id: ConversationId,
         branch_id: ConversationBranchId,
     ) -> Result<GroupBranchAudience, GroupCompanionRepositoryError>;
-
-    fn persona_relationship(
-        &self,
-        character_id: CharacterId,
-        persona_id: Option<PersonaId>,
-    ) -> Result<Option<(Revision, RelationshipState)>, GroupCompanionRepositoryError>;
-
-    fn recorded_persona_applications(
-        &self,
-        conversation_id: ConversationId,
-        path: &[MessageId],
-        persona_id: Option<PersonaId>,
-    ) -> Result<Vec<(MessageId, CharacterId)>, GroupCompanionRepositoryError>;
 
     /// The member's perspective space on this branch, if one was created.
     fn perspective_space(
@@ -156,20 +183,6 @@ pub trait GroupCompanionRepository: Send + Sync {
         branch_id: ConversationBranchId,
         character_id: CharacterId,
     ) -> Result<MemorySpaceId, GroupCompanionRepositoryError>;
-
-    /// The character's direct-chat memory pool, only when it exists and the character shares memory across chats.
-    fn companion_pool_space(
-        &self,
-        character_id: CharacterId,
-    ) -> Result<Option<MemorySpaceId>, GroupCompanionRepositoryError>;
-
-    /// Every (message, member) pair on `path` that has a checkpoint, i.e. who was present for which message.
-    fn message_presence(
-        &self,
-        conversation_id: ConversationId,
-        branch_id: ConversationBranchId,
-        path: &[MessageId],
-    ) -> Result<BTreeMap<MessageId, BTreeSet<CharacterId>>, GroupCompanionRepositoryError>;
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -185,10 +198,8 @@ pub struct GroupPerspectiveMemory {
 
 #[derive(Debug, Clone)]
 pub struct GroupCompanionRoundOutputs {
-    pub members: Vec<(CharacterId, CompanionSoulConfig)>,
+    pub members: Vec<CharacterId>,
     pub perspective_memories: Vec<GroupPerspectiveMemory>,
-    /// Members whose companion pool also receives their perspective memories.
-    pub write_back: Vec<CharacterId>,
     pub social_events: Vec<(ToolExecutionId, GroupSocialEvent)>,
     pub audience_corrections: Vec<(ToolExecutionId, GroupAudienceCorrection)>,
 }
@@ -214,39 +225,56 @@ pub trait GroupCompanionMemoryRoundWriter: Send + Sync {
     >;
 }
 
+/// A classified message of a companion group chat. Who hears it, whom it answers and the states before it are read in the transaction that writes the message.
 #[derive(Debug, Clone, PartialEq)]
-pub struct GroupCompanionUserEvent {
-    pub present: Vec<CharacterId>,
-    pub addressed: Vec<CharacterId>,
+pub struct PreparedGroupMessage {
+    pub conversation_id: ConversationId,
+    /// The persona the chat uses now.
+    pub persona_id: Option<PersonaId>,
+    /// The members taking part in the chat now.
+    pub members: Vec<CharacterId>,
+    /// The members the text names.
+    pub named: Vec<CharacterId>,
     pub signals: CompanionSignalBundle,
     pub at: TimestampMillis,
 }
 
-#[derive(Debug, Clone)]
-pub struct PreparedGroupCompanionTurn {
-    pub conversation_id: ConversationId,
-    pub persona_id: Option<PersonaId>,
-    pub members: Vec<(CharacterId, CompanionSoulConfig)>,
-    pub applied: Vec<(MessageId, GroupCompanionStep)>,
-    pub states: BTreeMap<CharacterId, GroupCompanionMemberState>,
-    pub persona_relationships: BTreeMap<CharacterId, RelationshipState>,
-    pub persona_revisions: BTreeMap<CharacterId, Option<Revision>>,
-    pub user_event: Option<GroupCompanionUserEvent>,
-}
-
+/// Writes a message of a companion group chat together with its log rows.
 pub trait GroupCompanionTurnWriter: Send + Sync {
     fn begin_group_companion_send(
         &self,
         command: &SendConversation,
-        prepared: PreparedGroupCompanionTurn,
+        prepared: &PreparedGroupMessage,
         now: TimestampMillis,
     ) -> Result<SendConversationResult, ConversationRepositoryError>;
-    fn begin_group_companion_continue(
+
+    #[allow(clippy::too_many_arguments)]
+    fn finalize_group_companion_generation(
         &self,
-        command: &ContinueConversation,
-        prepared: PreparedGroupCompanionTurn,
+        turn_id: GenerationTurnId,
+        attempt_id: GenerationAttemptId,
+        expected_conversation_revision: Revision,
+        expected_turn_revision: Revision,
+        operation: &OperationToken,
+        draft: FinalizationDraft,
+        usage_event_id: UsageEventId,
+        prepared: &PreparedGroupMessage,
         now: TimestampMillis,
-    ) -> Result<ContinueConversationResult, ConversationRepositoryError>;
+    ) -> Result<GenerationFinalizationResult, ConversationRepositoryError>;
+
+    fn edit_message_with_group_companion(
+        &self,
+        command: &EditMessage,
+        prepared: &PreparedGroupMessage,
+        now: TimestampMillis,
+    ) -> Result<EditMessageResult, ConversationRepositoryError>;
+
+    fn choose_candidate_with_group_companion(
+        &self,
+        command: &ChooseCandidate,
+        prepared: &PreparedGroupMessage,
+        now: TimestampMillis,
+    ) -> Result<ChooseCandidateResult, ConversationRepositoryError>;
 }
 
 impl GroupCompanionCheckpoint {
@@ -291,17 +319,21 @@ impl GroupCompanionCheckpoint {
         }
         let mut targets = HashSet::new();
         if self.member_relationships.iter().any(|relationship| {
-            let state = &relationship.state;
             relationship.target_character_id == self.character_id
                 || !targets.insert(relationship.target_character_id)
-                || !signed(state.closeness)
-                || !signed(state.trust)
-                || !signed(state.affection)
-                || !unit(state.tension)
-                || !unit(state.stability)
+                || !relationship_in_range(&relationship.state)
         }) {
             return Err(invalid(
                 "a member relationship repeats a target, targets the owner or has an out-of-range value",
+            ));
+        }
+        let mut personas = HashSet::new();
+        if self.persona_relationships.iter().any(|relationship| {
+            !personas.insert(relationship.persona_id)
+                || !relationship_in_range(&relationship.state)
+        }) {
+            return Err(invalid(
+                "a persona relationship repeats a persona or has an out-of-range value",
             ));
         }
         for effect in &self.effects {
@@ -334,6 +366,14 @@ fn invalid(reason: &str) -> GroupCompanionRepositoryError {
     GroupCompanionRepositoryError::Invalid {
         reason: reason.to_owned(),
     }
+}
+
+fn relationship_in_range(state: &RelationshipState) -> bool {
+    signed(state.closeness)
+        && signed(state.trust)
+        && signed(state.affection)
+        && unit(state.tension)
+        && unit(state.stability)
 }
 
 fn signed(value: f64) -> bool {
@@ -407,6 +447,10 @@ mod tests {
                 updated_at: TimestampMillis::new(5),
             },
             member_relationships: vec![relationship(CharacterId::new())],
+            persona_relationships: vec![GroupPersonaRelationship {
+                persona_id: None,
+                state: relationship(CharacterId::new()).state,
+            }],
             effects: vec![
                 effect(GroupCompanionEffectReason::Witnessed),
                 effect(GroupCompanionEffectReason::SocialEvent),
@@ -493,6 +537,31 @@ mod tests {
 
         let mut value = checkpoint();
         value.member_relationships[0].state.trust = 1.2;
+        assert!(matches!(
+            value.validate(),
+            Err(GroupCompanionRepositoryError::Invalid { .. })
+        ));
+    }
+
+    #[test]
+    fn persona_relationships_must_be_unique_and_in_range() {
+        let mut value = checkpoint();
+        let duplicate = value.persona_relationships[0].clone();
+        value.persona_relationships.push(duplicate);
+        assert!(matches!(
+            value.validate(),
+            Err(GroupCompanionRepositoryError::Invalid { .. })
+        ));
+
+        let mut value = checkpoint();
+        value.persona_relationships.push(GroupPersonaRelationship {
+            persona_id: Some(PersonaId::new()),
+            state: value.persona_relationships[0].state.clone(),
+        });
+        assert_eq!(value.validate(), Ok(()));
+
+        let mut value = checkpoint();
+        value.persona_relationships[0].state.tension = -0.1;
         assert!(matches!(
             value.validate(),
             Err(GroupCompanionRepositoryError::Invalid { .. })

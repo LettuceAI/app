@@ -19,6 +19,7 @@ use lettuce_types::{
 
 use super::delete::{DELETE_SETTLE_LIMIT, cancel_memory_work};
 use super::settings::edit_error;
+use crate::companion::companion_turn::CompanionLogWrite;
 use crate::api::ApiContext;
 use crate::api::error::{IntoApiError, api_error, invalid_field, parse_id};
 use crate::api::mapping;
@@ -333,7 +334,16 @@ pub async fn message_edit(
             let emotion = context.emotion();
             let new_text =
                 crate::companion::companion_turn::classification_text(&command.draft.parts);
-            let companion = match crate::companion::companion_turn::recompute_companion_tail(
+            // An edit that leaves the text alone (an attachment removed) keeps its effect whatever fails.
+            let same_text = new_text
+                == crate::companion::companion_turn::classification_text(mapping::shown_parts(&item));
+            let edit_forgetting = |database: &lettuce_database::Database| {
+                lettuce_companions::CompanionEffectForgetter::edit_message_forgetting_effect(
+                    database, &command, context.now(),
+                )
+                .map_err(|error| format!("{error:?}"))
+            };
+            let companion = match crate::companion::companion_turn::prepare_tail_log(
                 database,
                 Some(emotion.as_ref()),
                 conversation_id,
@@ -346,21 +356,38 @@ pub async fn message_edit(
                 Ok(prepared) => prepared,
                 Err(error) => {
                     tracing::warn!(%conversation_id, %message_id, %error, "companion effect skipped on edit");
-                    None
+                    (!same_text).then_some(CompanionLogWrite::Forget)
                 }
             };
-            // If the companion write fails, the edit is committed alone; the failed transaction recorded nothing, so the same token is safe.
+            // If the companion write fails, the edit is committed without it; the failed transaction recorded nothing, so the same token is safe.
             let edited = match companion {
                 Some(prepared) => {
-                    match lettuce_companions::CompanionConversationEditor::edit_message_with_companion(
-                        database,
-                        &command,
-                        prepared,
-                        context.now(),
-                    ) {
+                    let edited = match prepared {
+                        CompanionLogWrite::Direct(prepared) => {
+                            lettuce_companions::CompanionConversationEditor::edit_message_with_companion(
+                                database, &command, prepared, context.now(),
+                            )
+                            .map_err(|error| format!("{error:?}"))
+                        }
+                        CompanionLogWrite::Group(prepared) => {
+                            lettuce_companions::GroupCompanionTurnWriter::edit_message_with_group_companion(
+                                database, &command, &prepared, context.now(),
+                            )
+                            .map_err(|error| format!("{error:?}"))
+                        }
+                        CompanionLogWrite::Forget => Err("the effect of the new text is unknown".to_owned()),
+                    };
+                    let edited = match edited {
+                        Err(error) if !same_text => {
+                            tracing::warn!(%conversation_id, %message_id, %error, "companion edit effect skipped; taking the old one back");
+                            edit_forgetting(database)
+                        }
+                        edited => edited,
+                    };
+                    match edited {
                         Ok(edited) => edited,
                         Err(error) => {
-                            tracing::warn!(%conversation_id, %message_id, ?error, "companion edit effect skipped; applying the plain edit");
+                            tracing::warn!(%conversation_id, %message_id, %error, "companion edit effect skipped; applying the plain edit");
                             ConversationRepository::edit_message(database, &command, context.now())
                                 .map_err(edit_error)?
                         }
@@ -713,13 +740,21 @@ pub async fn message_candidate_select(
             // failure here never blocks the switch.
             let emotion = context.emotion();
             // Only recompute when we can read the chosen candidate's text; a fetch
-            // failure means no reliable text, so switch plainly rather than seed an
-            // effect from empty text.
+            // failure means no reliable text, so switch without an effect rather than
+            // seed one from empty text.
+            let mut same_text = false;
             let companion = match ConversationReader::get_candidate(database, candidate_id) {
                 Ok(candidate) => {
                     let new_text =
                         crate::companion::companion_turn::classification_text(&candidate.parts);
-                    match crate::companion::companion_turn::recompute_companion_tail(
+                    same_text = active_branch(context, conversation_id)
+                        .and_then(|branch_id| on_timeline(context, conversation_id, branch_id, message_id))
+                        .is_ok_and(|shown| {
+                            crate::companion::companion_turn::classification_text(
+                                mapping::shown_parts(&shown.item),
+                            ) == new_text
+                        });
+                    match crate::companion::companion_turn::prepare_tail_log(
                         database,
                         Some(emotion.as_ref()),
                         conversation_id,
@@ -732,26 +767,46 @@ pub async fn message_candidate_select(
                         Ok(prepared) => prepared,
                         Err(error) => {
                             tracing::warn!(%conversation_id, %message_id, %error, "companion effect skipped on candidate switch");
-                            None
+                            (!same_text).then_some(CompanionLogWrite::Forget)
                         }
                     }
                 }
-                Err(_) => None,
+                Err(_) => Some(CompanionLogWrite::Forget),
             };
             // Like the edit path: if the companion recompute loses a race in its own
             // transaction, fall back to the plain switch so the user's choice is never
             // blocked by the emotion write.
             let chosen = match companion {
                 Some(prepared) => {
-                    match lettuce_companions::CompanionConversationEditor::choose_candidate_with_companion(
-                        database,
-                        &command,
-                        prepared,
-                        context.now(),
-                    ) {
+                    let chosen = match prepared {
+                        CompanionLogWrite::Direct(prepared) => {
+                            lettuce_companions::CompanionConversationEditor::choose_candidate_with_companion(
+                                database, &command, prepared, context.now(),
+                            )
+                            .map_err(|error| format!("{error:?}"))
+                        }
+                        CompanionLogWrite::Group(prepared) => {
+                            lettuce_companions::GroupCompanionTurnWriter::choose_candidate_with_group_companion(
+                                database, &command, &prepared, context.now(),
+                            )
+                            .map_err(|error| format!("{error:?}"))
+                        }
+                        CompanionLogWrite::Forget => Err("the effect of the new text is unknown".to_owned()),
+                    };
+                    let chosen = match chosen {
+                        Err(error) if !same_text => {
+                            tracing::warn!(%conversation_id, %message_id, %error, "companion switch effect skipped; taking the old one back");
+                            lettuce_companions::CompanionEffectForgetter::choose_candidate_forgetting_effect(
+                                database, &command, context.now(),
+                            )
+                            .map_err(|error| format!("{error:?}"))
+                        }
+                        chosen => chosen,
+                    };
+                    match chosen {
                         Ok(chosen) => chosen,
                         Err(error) => {
-                            tracing::warn!(%conversation_id, %message_id, ?error, "companion switch effect skipped; applying the plain switch");
+                            tracing::warn!(%conversation_id, %message_id, %error, "companion switch effect skipped; applying the plain switch");
                             ConversationRepository::choose_candidate(database, &command, context.now())
                                 .map_err(IntoApiError::into_api_error)?
                         }

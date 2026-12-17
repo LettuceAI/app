@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Sparkles } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { Accordion, AccordionItem, Button, Field, icon, ListGroup, ListRow, Slider, Textarea } from "@lettuceai/crisp";
+import { Accordion, AccordionItem, Alert, Button, Field, icon, ListGroup, ListRow, Slider, Textarea } from "@lettuceai/crisp";
 import { FailureState } from "@/shared/ui/FailureState";
 import type { CompanionEmotionVector, CompanionRegulationStyle, CompanionRelationshipDefaults, CompanionSoulConfigView, CompanionSoulIdentity } from "@/api/generated/bindings";
 import type { StepProps } from "../components/step-props";
@@ -40,6 +40,7 @@ export function SoulTab({ api, form, update }: StepProps) {
   const { soul } = config;
   const missing = !form.draft.profile.name.trim() ? "generateSoul.addName" : !(form.draft.profile.definition ?? "").trim() ? "generateSoul.addDefinition" : null;
   return <div className="space-y-8">
+    <Alert tone="info" title={t("soul.baseline.title")} description={t("soul.baseline.body")} />
     <ListGroup>
       <ListRow icon={<Sparkles size={icon.lg} />} title={t("generateSoul.title")} description={missing ? t(missing) : t("generateSoul.body")} trailing={<Button size="sm" variant="tonal" disabled={missing !== null} onClick={() => setGenerating(true)}>{t("generateSoul.generate")}</Button>} />
     </ListGroup>

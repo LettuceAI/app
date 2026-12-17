@@ -1,11 +1,10 @@
 use std::collections::{HashMap, HashSet};
 
-use lettuce_characters::{CharacterRepository, GroupRepository};
+use lettuce_characters::CharacterRepository;
 use lettuce_companions::{
-    GroupAudienceCorrection, GroupCompanionMemoryRoundWriter, GroupCompanionRepository,
-    GroupCompanionRoundOutputs, GroupPerspectiveMemory, GroupSocialEvent,
+    GroupAudienceCorrection, GroupCompanionMemoryRoundWriter, GroupCompanionRoundOutputs,
+    GroupPerspectiveMemory, GroupSocialEvent,
 };
-use lettuce_conversations::ConversationReader;
 use lettuce_embeddings::MemoryEmbeddingRepository;
 use lettuce_jobs::{Claim, handle::JobHandle};
 use lettuce_memory::{
@@ -52,10 +51,7 @@ impl<
         + MemoryRepository
         + MemoryEmbeddingRepository
         + CharacterRepository
-        + GroupRepository
-        + GroupCompanionRepository
         + GroupCompanionMemoryRoundWriter
-        + ConversationReader
         + ?Sized,
 > CompanionMemoryRoundExecutor<'_, E, R>
 {
@@ -376,11 +372,7 @@ fn group_companion_outputs<R>(
     results: &mut [MemoryToolResult],
 ) -> Result<GroupCompanionRoundOutputs, CompanionMemoryRoundExecutionError>
 where
-    R: CharacterRepository
-        + GroupRepository
-        + GroupCompanionRepository
-        + ConversationReader
-        + ?Sized,
+    R: CharacterRepository + ?Sized,
 {
     let labels = run
         .group_companion_members
@@ -394,38 +386,11 @@ where
         .collect::<HashMap<_, _>>();
     let mut members = Vec::new();
     for (_, character_id) in &run.group_companion_members {
-        let Some(details) = CharacterRepository::get(repository, *character_id)
+        if CharacterRepository::get(repository, *character_id)
             .map_err(CompanionMemoryRoundExecutionError::Character)?
-        else {
-            continue;
-        };
-        members.push((
-            *character_id,
-            details
-                .character
-                .defaults
-                .companion_soul
-                .clone()
-                .unwrap_or_default(),
-        ));
-    }
-    let aggregate = ConversationReader::get(repository, run.conversation_id)
-        .map_err(CompanionMemoryRoundExecutionError::Conversation)?;
-    let write_back_enabled = crate::generation::live_sources::live_companion_memory_write_back(
-        repository,
-        &aggregate.conversation,
-    )
-    .map_err(CompanionMemoryRoundExecutionError::Character)?;
-    let mut write_back = Vec::new();
-    if write_back_enabled {
-        for (_, character_id) in &run.group_companion_members {
-            if repository
-                .companion_pool_space(*character_id)
-                .map_err(CompanionMemoryRoundExecutionError::GroupCompanion)?
-                .is_some()
-            {
-                write_back.push(*character_id);
-            }
+            .is_some()
+        {
+            members.push(*character_id);
         }
     }
     let mut perspective_memories = Vec::new();
@@ -564,7 +529,6 @@ where
     Ok(GroupCompanionRoundOutputs {
         members,
         perspective_memories,
-        write_back,
         social_events,
         audience_corrections,
     })
@@ -588,10 +552,6 @@ pub enum CompanionMemoryRoundExecutionError {
     Tool(#[from] MemoryToolError),
     #[error("background memory character lookup failed: {0:?}")]
     Character(lettuce_characters::RepositoryError),
-    #[error("background memory conversation lookup failed: {0}")]
-    Conversation(lettuce_conversations::ConversationRepositoryError),
-    #[error("background memory group companion lookup failed: {0:?}")]
-    GroupCompanion(lettuce_companions::GroupCompanionRepositoryError),
 }
 
 #[cfg(test)]

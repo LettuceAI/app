@@ -1,4 +1,5 @@
 {
+  "dateTime": { "hour": "Ora", "minute": "Minuto", "separator": ":", "format24": "(formato 24 ore)" },
   "onnxModelsUnloaded": "Modelli inattivi rilasciati per liberare memoria: {{models}}. Verranno ricaricati quando serviranno.",
   "app": {
     "name": "LettuceAI"

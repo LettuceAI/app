@@ -212,6 +212,10 @@
     "awarenessBody": "Nieuwe chats geven het model de lokale datum en tijd, voorzien berichten daarvan en dateren herinneringen"
   },
   "soul": {
+    "baseline": {
+      "title": "Dit is het vertrekpunt",
+      "body": "Elke chat begint met deze waarden en ontwikkelt zijn eigen ziel. Wat een chat erbij leert, verschijnt hier niet."
+    },
     "identity": "Identiteit",
     "feelings": "Gevoelens",
     "fields": {

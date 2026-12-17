@@ -1,6 +1,6 @@
 use lettuce_types::{
-    CompanionEffectId, ConversationBranchId, ConversationId, GenerationTurnId, MemoryId, MessageId,
-    TimestampMillis,
+    CharacterId, CompanionEffectId, ConversationBranchId, ConversationId, DynamicMemoryRunId,
+    GenerationTurnId, MemoryId, MessageId, TimestampMillis,
 };
 
 use crate::{
@@ -37,16 +37,111 @@ pub enum EffectActor {
     #[default]
     User,
     Companion,
+    /// Another member of a group chat.
+    Member,
 }
 
 impl EffectActor {
-    /// The token stored in `companion_turn_effect_drafts.actor`.
+    /// The token stored in the `actor` column of the log.
     #[must_use]
     pub const fn as_db_str(self) -> &'static str {
         match self {
             Self::User => "user",
             Self::Companion => "companion",
+            Self::Member => "member",
         }
+    }
+
+    #[must_use]
+    pub fn from_db_str(value: &str) -> Option<Self> {
+        [Self::User, Self::Companion, Self::Member]
+            .into_iter()
+            .find(|actor| actor.as_db_str() == value)
+    }
+}
+
+/// What wrote a log row.
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Default, serde::Serialize, serde::Deserialize,
+)]
+#[serde(rename_all = "snake_case")]
+pub enum EffectSource {
+    /// The message itself.
+    #[default]
+    Turn,
+    /// A social event a memory run found in the message.
+    Social,
+    /// A correction of who heard the message; moves no state.
+    Audience,
+    /// A state taken over from older data.
+    Carry,
+}
+
+impl EffectSource {
+    /// The token stored in the `source` column of the log.
+    #[must_use]
+    pub const fn as_db_str(self) -> &'static str {
+        match self {
+            Self::Turn => "turn",
+            Self::Social => "social",
+            Self::Audience => "audience",
+            Self::Carry => "carry",
+        }
+    }
+
+    #[must_use]
+    pub fn from_db_str(value: &str) -> Option<Self> {
+        [Self::Turn, Self::Social, Self::Audience, Self::Carry]
+            .into_iter()
+            .find(|source| source.as_db_str() == value)
+    }
+}
+
+/// What a log row carries beyond the state of a 1:1 chat; every row of a 1:1 chat has the default.
+#[derive(Debug, Clone, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MessageEffectOrigin {
+    /// The member the relationship in the row is about; `None` means the persona.
+    #[serde(default)]
+    pub counterpart_character_id: Option<CharacterId>,
+    #[serde(default)]
+    pub source: EffectSource,
+    /// The place among the rows of the same source; a turn has only one.
+    #[serde(default)]
+    pub ordinal: u32,
+    /// The memory run that wrote the row.
+    #[serde(default)]
+    pub run_id: Option<DynamicMemoryRunId>,
+    /// The stored event document, kept as its exact text.
+    #[serde(default)]
+    pub event_json: Option<String>,
+}
+
+impl MessageEffectOrigin {
+    #[must_use]
+    pub fn is_default(&self) -> bool {
+        *self == Self::default()
+    }
+
+    /// Checks the rules the log table enforces for a row of `character_id`.
+    pub fn validate(
+        &self,
+        character_id: CharacterId,
+    ) -> Result<(), CompanionTurnEffectRepositoryError> {
+        let reason = if self.counterpart_character_id == Some(character_id) {
+            "a log row's counterpart is its own character"
+        } else if self.source == EffectSource::Turn && self.ordinal != 0 {
+            "a message has only one turn row per character"
+        } else if self.event_json.as_deref().is_some_and(|event| {
+            serde_json::from_str::<serde::de::IgnoredAny>(event).is_err()
+        }) {
+            "a log row's event is not valid JSON"
+        } else {
+            return Ok(());
+        };
+        Err(CompanionTurnEffectRepositoryError::Invalid {
+            reason: reason.to_owned(),
+        })
     }
 }
 
@@ -358,7 +453,7 @@ pub trait CompanionTurnEffectRepository: Send + Sync {
 
 }
 
-fn vector_delta(previous: &EmotionVector, current: &EmotionVector) -> EmotionVector {
+pub(crate) fn vector_delta(previous: &EmotionVector, current: &EmotionVector) -> EmotionVector {
     EmotionVector {
         warmth: current.warmth - previous.warmth,
         trust: current.trust - previous.trust,
@@ -528,13 +623,59 @@ mod tests {
         assert_eq!(EffectActor::default(), EffectActor::User);
         assert_eq!(EffectActor::User.as_db_str(), "user");
         assert_eq!(EffectActor::Companion.as_db_str(), "companion");
-        for actor in [EffectActor::User, EffectActor::Companion] {
+        for actor in [EffectActor::User, EffectActor::Companion, EffectActor::Member] {
             let json = serde_json::to_string(&actor).expect("serialize actor");
             assert_eq!(json, format!("\"{}\"", actor.as_db_str()));
+            assert_eq!(EffectActor::from_db_str(actor.as_db_str()), Some(actor));
             assert_eq!(
                 serde_json::from_str::<EffectActor>(&json).expect("deserialize actor"),
                 actor,
             );
+        }
+    }
+
+    #[test]
+    fn a_log_rows_origin_defaults_to_a_turn_and_keeps_the_table_rules() {
+        assert_eq!(
+            serde_json::from_str::<MessageEffectOrigin>("{}").expect("empty origin"),
+            MessageEffectOrigin::default()
+        );
+        for source in [
+            EffectSource::Turn,
+            EffectSource::Social,
+            EffectSource::Audience,
+            EffectSource::Carry,
+        ] {
+            assert_eq!(
+                serde_json::to_string(&source).expect("source"),
+                format!("\"{}\"", source.as_db_str())
+            );
+            assert_eq!(EffectSource::from_db_str(source.as_db_str()), Some(source));
+        }
+        let character = CharacterId::new();
+        let social = MessageEffectOrigin {
+            counterpart_character_id: Some(CharacterId::new()),
+            source: EffectSource::Social,
+            ordinal: 1,
+            run_id: Some(DynamicMemoryRunId::new()),
+            event_json: Some("{\"kind\": \"apology\"}".into()),
+        };
+        assert!(social.validate(character).is_ok());
+        for invalid in [
+            MessageEffectOrigin {
+                counterpart_character_id: Some(character),
+                ..social.clone()
+            },
+            MessageEffectOrigin {
+                source: EffectSource::Turn,
+                ..social.clone()
+            },
+            MessageEffectOrigin {
+                event_json: Some("{".into()),
+                ..social.clone()
+            },
+        ] {
+            assert!(invalid.validate(character).is_err(), "{invalid:?}");
         }
     }
 

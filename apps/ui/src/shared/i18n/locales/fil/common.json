@@ -1,4 +1,5 @@
 {
+  "dateTime": { "hour": "Oras", "minute": "Minuto", "separator": ":", "format24": "(24-oras na format)" },
   "onnxModelsUnloaded": "Pinalaya ang mga idle na modelo para makapagbakante ng memorya: {{models}}. Maglo-load muli ang mga ito kapag kailangan.",
   "app": {
     "name": "LettuceAI"

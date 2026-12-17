@@ -67,6 +67,8 @@ pub struct LegacyBackupCharacterDefaults {
     pub group_roleplay_prompt_source_id: Option<String>,
     pub system_prompt: Option<String>,
     pub companion_soul: Option<lettuce_companions::CompanionSoulConfig>,
+    /// Legacy `memory.sharedAcrossSessions`; the import hands a sharing companion's chats its pool memory.
+    pub companion_shares_memory: bool,
     pub companion_prompt_source_id: Option<String>,
     pub voice: Option<lettuce_characters::VoicePreference>,
     pub voice_autoplay: bool,
@@ -1076,6 +1078,7 @@ pub(crate) fn map_character_row(
         group_roleplay_prompt_source_id,
         system_prompt: normalize(row.system_prompt),
         companion_soul: companion.soul,
+        companion_shares_memory: companion.shares_memory,
         time_awareness: companion.time_awareness,
         companion_prompt_source_id,
         voice: crate::legacy::legacy_backup_json_values::legacy_voice(
@@ -1608,8 +1611,6 @@ fn map_groups(
             time_awareness: false,
             disable_character_notes: false,
             companion_mode: false,
-            companion_personal_memories: true,
-            companion_memory_write_back: true,
             group_roleplay_prompt_id: None,
             presentation: lettuce_characters::ChatAppearanceV1::default(),
             presentation_overrides: None,

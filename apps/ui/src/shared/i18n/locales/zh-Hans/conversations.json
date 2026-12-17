@@ -746,12 +746,6 @@
     "characterAppearanceHint": "与此角色所有聊天的外观",
     "companionMode": {
       "title": "伙伴模式"
-    },
-    "companionPersonalMemories": {
-      "title": "带入私聊记忆"
-    },
-    "companionMemoryWriteBack": {
-      "title": "写回私聊"
     }
   },
   "appearance": {
@@ -1030,6 +1024,7 @@
         "pinned_target": "该记忆已置顶"
       },
       "duplicate": {
+        "description": "“{{proposed}}”与“{{existing}}”重复。",
         "matches": "与“{{text}}”相同",
         "missing": "与一条已不存在的记忆相同",
         "similarity": "(相似度 {{similarity}}%，阈值 {{threshold}}%)",
@@ -1323,6 +1318,7 @@
       "axisToward": "对 {{target}} 的{{axis}}",
       "feels": "感到{{emotion}}",
       "reason": {
+        "spoke": "写下了这条消息",
         "witnessed": "目睹了此事",
         "addressed": "被人搭话",
         "social_event": "社交事件：{{kind}}"

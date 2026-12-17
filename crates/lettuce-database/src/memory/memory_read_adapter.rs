@@ -102,13 +102,6 @@ fn read_memory_scope_in(
             .ok_or(MemoryRepositoryError::NotFound)?,
     };
     let memory = memory_adapter::get_in(tx, space_id)?.ok_or(MemoryRepositoryError::NotFound)?;
-    let pooled = tx
-        .query_row(
-            "SELECT EXISTS(SELECT 1 FROM companion_memory_pools WHERE space_id=?1)",
-            [space_id.to_string()],
-            |row| row.get(0),
-        )
-        .map_err(storage)?;
     let summary = resolved_summary_in(tx, space_id, conversation_id, branch_id)?;
     let message_count = head
         .map(|head| {
@@ -169,7 +162,6 @@ fn read_memory_scope_in(
         conversation_id,
         branch_id,
         memory,
-        pooled,
         summary,
         message_count,
         summary_cursor,

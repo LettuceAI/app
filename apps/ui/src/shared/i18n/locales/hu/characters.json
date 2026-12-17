@@ -212,6 +212,10 @@
     "awarenessBody": "Az új beszélgetések megkapják a modelltől a helyi dátumot és időt, az üzeneteket ezzel bélyegzik meg, és a memóriákat is dátumozzák"
   },
   "soul": {
+    "baseline": {
+      "title": "Ez a kiindulópont",
+      "body": "Minden beszélgetés ezekkel az értékekkel indul, és saját lelket fejleszt. Amit egy beszélgetés megtanul, az itt nem jelenik meg."
+    },
     "identity": "Identitás",
     "feelings": "Érzések",
     "fields": {

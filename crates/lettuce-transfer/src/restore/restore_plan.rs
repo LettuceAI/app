@@ -263,19 +263,33 @@ pub fn decode_provider_backup_restore_plan(
         reader: &mut reader,
         sections: &mut sections,
     };
-    let metadata: ProviderMetadata =
-        take_json(sections, "data/provider-graph.json", "provider-graph.v2")?;
+    let mut legacy_sharing = crate::LegacyCompanionSharing::default();
+    let metadata_bytes = sections.read_document("data/provider-graph.json", "provider-graph.v2")?;
+    let metadata: ProviderMetadata = decode_json(&metadata_bytes)?;
+    legacy_sharing
+        .read_authored(&metadata_bytes)
+        .map_err(invalid_json)?;
+    drop(metadata_bytes);
     let secret_document: SecretDocument = take_json(
         sections,
         "secrets/provider-secrets.json",
         "provider-secrets.v2",
     )?;
     let asr_learning = take_json(sections, "data/asr-learning.json", "asr-learning.v3")?;
-    let conversation_history = take_json(
-        sections,
+    let group_companion: crate::GroupCompanionBackup =
+        take_json(sections, "data/group-companion.json", "group-companion.v1")?;
+    let history_bytes = sections.read_document(
         "data/conversation-history.json",
         "conversation-history.v1",
     )?;
+    let conversation_history = decode_json(&history_bytes)?;
+    if group_companion.version < crate::GROUP_COMPANION_BACKUP_CHAT_OWNED_VERSION {
+        // Only an older backup's group chats still take their members' pool memory along on restore.
+        legacy_sharing
+            .read_history(&history_bytes)
+            .map_err(invalid_json)?;
+    }
+    drop(history_bytes);
     let conversation_runtime = take_json(
         sections,
         "data/conversation-runtime.json",
@@ -318,7 +332,6 @@ pub fn decode_provider_backup_restore_plan(
         "data/companion-effects.json",
         "companion-effects.v1",
     )?;
-    let group_companion = take_json(sections, "data/group-companion.json", "group-companion.v1")?;
     let memory = take_json(sections, "data/memory.json", "memory.v1")?;
     let memory_projections = take_json(
         sections,
@@ -352,6 +365,7 @@ pub fn decode_provider_backup_restore_plan(
         memory,
         memory_projections,
         dynamic_memory,
+        legacy_sharing,
     };
     crate::backup::backup_graph::canonicalize_and_validate(&mut graph)?;
     let (secrets, app_secrets) = decode_secrets(secret_document, &graph)?;
@@ -435,11 +449,19 @@ fn take_json<T: for<'de> Deserialize<'de>>(
     name: &str,
     schema: &str,
 ) -> Result<T, ProviderBackupRestorePlanError> {
-    serde_json::from_slice(&sections.read_document(name, schema)?).map_err(|error| {
-        ProviderBackupRestorePlanError::InvalidInventory {
-            reason: format!("backup section is not valid json for its schema: {error}"),
-        }
-    })
+    decode_json(&sections.read_document(name, schema)?)
+}
+
+fn decode_json<T: for<'de> Deserialize<'de>>(
+    bytes: &[u8],
+) -> Result<T, ProviderBackupRestorePlanError> {
+    serde_json::from_slice(bytes).map_err(invalid_json)
+}
+
+fn invalid_json(error: serde_json::Error) -> ProviderBackupRestorePlanError {
+    ProviderBackupRestorePlanError::InvalidInventory {
+        reason: format!("backup section is not valid json for its schema: {error}"),
+    }
 }
 
 type DecodedSecrets = (Vec<ProviderBackupSecret>, Vec<ProviderBackupSecret>);

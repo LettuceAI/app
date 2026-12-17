@@ -128,6 +128,7 @@ fn actor_rank(actor: EffectActor) -> u8 {
     match actor {
         EffectActor::User => 0,
         EffectActor::Companion => 1,
+        EffectActor::Member => 2,
     }
 }
 

@@ -32,7 +32,7 @@ Facts about how `lettuce-memory` relates to the legacy app (2.2.x). The crate RE
 
 - `delete_memory` never touches a pinned memory (`Skipped` with `PinnedTarget`) and removes only a memory that is already cold; a hot target goes cold (`SoftDeleted` with `WasHot`) whatever the confidence. Legacy hard-deleted any target, pinned or hot, at confidence 0.7 or higher while its cycle budget lasted (`old-code/src-tauri/src/chat_manager/memory/flow.rs:3971-3974`), and its prompt told the model deleted memories were never lost.
 - Keyword overlap alone no longer suppresses creates: it discards word order, numbers and short words. Normalized text equality preserves internal punctuation, including signs, decimals and names such as C++. Embedding-based duplicate checks remain enabled.
-- Memory reads identify the conversation branch. Legacy branches were separate sessions with copied memory (`old-code/src/core/storage/repo.ts:1655-1709`); in-conversation branches keep separate own spaces while companion pools remain shared.
+- Memory reads identify the conversation branch. Legacy branches were separate sessions with copied memory (`old-code/src/core/storage/repo.ts:1655-1709`); in-conversation branches keep separate own spaces.
 
 - Legacy's cycle-start pass also restored pinned-but-cold items to hot. The snapshot invariant already rejects that state, so `restored_pinned` stays zero for stored spaces.
 - Interleaved thinking tags of different kinds are stripped pair by pair instead of by earliest opening tag. This differs from legacy only for malformed output.
@@ -46,7 +46,7 @@ Facts about how `lettuce-memory` relates to the legacy app (2.2.x). The crate RE
 - Callers used to have to invent a memory space id in tests; the repository now resolves the authoritative space by `ConversationId`.
 - The dynamic-memory slice was delivered in stages: tool contract and reducer, SQLite repository and first admitted-round handler (in `lettuce-database` and `lettuce-app`), background runs, summary checkpoints, approvals, round settlement and continuation, delete-after rewind.
 - The previous README said runs store up to 64 inference rounds. The code caps an attempt at `MAX_DYNAMIC_MEMORY_INFERENCE_ROUNDS` (100).
-- The previous README said a delete-after rewind restores the earliest invalid run's starting snapshot. The adapter now undoes the stored tool outcomes of that run and every later one instead, which keeps decay, retrieval access, user edits and other pool conversations' changes.
+- The previous README said a delete-after rewind restores the earliest invalid run's starting snapshot. The adapter now undoes the stored tool outcomes of that run and every later one instead, which keeps decay, retrieval access and user edits.
 
 ## Not wired yet
 
@@ -62,8 +62,8 @@ Reverting a cycle undoes that run's recorded tool outcomes and the summary it pu
 
 A user summary is not part of the cycle cursor. Setting or clearing it keeps the coverage the space had (model runs, a synced cursor, an imported summary), by recording that coverage as the branch's synced cursor in the same transaction; legacy kept the cursor on the session and never reset it from a summary edit (`old-code/src-tauri/src/chat_manager/memory/flow.rs:1667-1708`). When a round settles after the user edited an item during the run, the model's delete, pin or unpin of that item settles as `Skipped` with `UserEdited`, and a create no longer supersedes it; legacy silently overwrote the edit (`old-code/src/ui/pages/chats/ChatMemories.tsx:527-540`).
 
-Undoing a manual edit restores a field only while it still holds the value that edit gave it and no later retained edit claimed that field, so in a shared companion pool a delete-after in one chat leaves another chat's later change in place; legacy never rewound pooled edits at all (`old-code/src-tauri/src/storage_manager/sessions.rs:3958-3993`).
+Undoing a manual edit restores a field only while it still holds the value that edit gave it and no later retained edit claimed that field; legacy never rewound edits in its shared companion memory at all (`old-code/src-tauri/src/storage_manager/sessions.rs:3958-3993`).
 
 The cycle revert dependency check covers indirect item changes (supersession links, cycle-start decay and finish demotion), as well as tool targets. The changed-item journal survives backup and restore.
 
-A pooled delete-after also preserves retained user edits while undoing model tools: a later pin or temperature setter owns its field, and an edited model-created item stays. This extends the same user-data protection to model outcomes rather than only manual undo records.
+A delete-after also preserves retained user edits while undoing model tools: a later pin or temperature setter owns its field, and an edited model-created item stays. This extends the same user-data protection to model outcomes rather than only manual undo records.

@@ -1,5 +1,5 @@
 {
-  "dateTime": { "hour": "Hour", "minute": "Minute", "separator": ":", "format24": "(24h-Format)" },
+  "dateTime": { "hour": "Hour", "minute": "Minute", "separator": ":", "format24": "(24-hour format)" },
   "onnxModelsUnloaded": "Released idle models to free memory: {{models}}. They will load again when needed.",
   "app": {
     "name": "LettuceAI"

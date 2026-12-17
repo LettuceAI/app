@@ -3,9 +3,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use lettuce_companions::{
     CompanionRuntimeState,
     CompanionTurnEffect, CompanionTurnEffectOutcome, CompanionTurnEffectSeed,
-    CompanionTurnEffectStatus, EffectActor, validate_runtime_state,
+    CompanionTurnEffectStatus, EffectActor, MessageEffectOrigin, validate_runtime_state,
 };
-use lettuce_conversations::MessageRole;
+use lettuce_conversations::{ConversationKind, MessageRole};
 use lettuce_memory::{DynamicMemorySuffixRewind, MemorySpaceSnapshot, MemorySummary};
 use lettuce_types::{
     CharacterId, CompanionEffectId, ContentHash, ConversationId, DynamicMemoryRunId, MemorySpaceId,
@@ -13,7 +13,8 @@ use lettuce_types::{
 };
 use serde::{Deserialize, Serialize};
 
-pub const COMPANION_EFFECT_BACKUP_VERSION: u32 = 4;
+/// Version 5 adds the origin of a log row; a row without one is the turn row of a 1:1 chat.
+pub const COMPANION_EFFECT_BACKUP_VERSION: u32 = 5;
 
 /// The first version whose backup carries the message-keyed log rows themselves.
 pub const COMPANION_EFFECT_BACKUP_LOG_VERSION: u32 = 4;
@@ -46,6 +47,8 @@ pub struct BackupCompanionMessageEffect {
     pub persona_id: Option<PersonaId>,
     pub message_id: MessageId,
     pub actor: EffectActor,
+    #[serde(default, skip_serializing_if = "MessageEffectOrigin::is_default")]
+    pub origin: MessageEffectOrigin,
     pub pre_state: CompanionRuntimeState,
     pub draft: CompanionTurnEffectSeed,
     pub calculated_state: CompanionRuntimeState,
@@ -138,7 +141,14 @@ impl CompanionEffectBackup {
             .iter()
             .map(|conversation| conversation.aggregate.conversation.id)
             .collect::<BTreeSet<_>>();
-        self.validate_message_effects(&messages)?;
+        let groups = history
+            .conversations
+            .iter()
+            .map(|conversation| &conversation.aggregate.conversation)
+            .filter(|conversation| matches!(conversation.kind, ConversationKind::Group(_)))
+            .map(|conversation| conversation.id)
+            .collect::<BTreeSet<_>>();
+        self.validate_message_effects(&messages, &groups)?;
         let mut effects = BTreeMap::new();
         for effect in &self.effects {
             let expected_source_messages = effect
@@ -264,6 +274,7 @@ impl CompanionEffectBackup {
     fn validate_message_effects(
         &self,
         messages: &BTreeMap<MessageId, (ConversationId, MessageRole)>,
+        groups: &BTreeSet<ConversationId>,
     ) -> Result<(), CompanionEffectBackupError> {
         let invalid = |reason| Err(CompanionEffectBackupError::InvalidData { reason });
         if self.version < COMPANION_EFFECT_BACKUP_LOG_VERSION {
@@ -278,8 +289,18 @@ impl CompanionEffectBackup {
         }
         let mut keys = BTreeSet::new();
         for row in &self.message_effects {
-            let reason = if !keys.insert((row.character_id, row.persona_id, row.message_id)) {
-                Some("two message effects share a character, persona and message")
+            // A group message has one row per member and kind, whichever persona it names.
+            let persona = row.persona_id.filter(|_| !groups.contains(&row.conversation_id));
+            let reason = if !keys.insert((
+                row.message_id,
+                row.character_id,
+                persona,
+                row.origin.source,
+                row.origin.ordinal,
+            )) {
+                Some("two message effects share a character, persona, message and place")
+            } else if row.origin.validate(row.character_id).is_err() {
+                Some("message effect's origin is invalid")
             } else if messages.get(&row.message_id).map(|value| value.0)
                 != Some(row.conversation_id)
             {

@@ -706,7 +706,36 @@ mod tests {
         restore_legacy_media_and_conversations("companion").await;
     }
 
+    /// The old app kept a companion's relationship per character and persona; the imported chat carries it in its message log.
+    #[tokio::test]
+    async fn companion_legacy_restore_hands_the_chat_its_shared_relationship() {
+        restore_legacy_source("companion", Some(false), None).await;
+    }
+
+    /// A chat with its persona off showed the relationship without a persona, not the one of the persona it names.
+    #[tokio::test]
+    async fn companion_legacy_restore_reads_a_chat_without_persona_under_the_default_relationship() {
+        restore_legacy_source("companion", Some(true), None).await;
+    }
+
+    /// The memory a companion shared across its chats reaches the imported chat itself, unless sharing was off; either way no pool is left.
+    #[tokio::test]
+    async fn companion_legacy_restore_hands_the_chat_its_shared_memory_and_leaves_no_pool() {
+        for shared in [true, false] {
+            restore_legacy_source("companion", None, Some(shared)).await;
+        }
+    }
+
     async fn restore_legacy_media_and_conversations(mode: &str) {
+        restore_legacy_source(mode, None, None).await;
+    }
+
+    /// `shared_relationship` states a stored relationship, and whether the chat has its persona off.
+    async fn restore_legacy_source(
+        mode: &str,
+        shared_relationship: Option<bool>,
+        shared_memory: Option<bool>,
+    ) {
         let root = std::env::temp_dir().join(format!("legacy-restore-{}", OperationId::new()));
         std::fs::create_dir_all(&root).expect("fixture root");
         let authority = FilesystemAuthority::new(&DirectorySnapshot::new(&root).expect("snapshot"))
@@ -808,6 +837,9 @@ mod tests {
                             "id": character,
                             "name": "Mira",
                             "mode": mode,
+                            "companion": shared_memory.map(|shared| {
+                                serde_json::json!({"memory": {"sharedAcrossSessions": shared}}).to_string()
+                            }),
                             "avatar_path": "mira.png",
                             "created_at": 1,
                             "updated_at": 1
@@ -828,7 +860,7 @@ mod tests {
                             "selected_scene_id": null,
                             "author_note": null,
                             "persona_id": persona,
-                            "persona_disabled": false,
+                            "persona_disabled": shared_relationship == Some(true),
                             "voice_autoplay": false,
                             "prompt_template_id": null,
                             "lorebook_ids_override": "[]",
@@ -891,11 +923,25 @@ mod tests {
                     lettuce_transfer::LegacyBackupDocumentKind::CompanionSharedMemory,
                     serde_json::json!([{
                         "character_id": character,
-                        "memories": "[]",
+                        "memories": if shared_memory.is_some() { r#"["Mira keeps the lighthouse"]"# } else { "[]" },
                         "memory_summary_token_count": 0,
                         "memory_tool_events": "[]",
                         "soul_growth": "[]",
-                        "relationship_states": "{}",
+                        "relationship_states": if let Some(persona_off) = shared_relationship {
+                            let relationship = |closeness: f64| serde_json::json!({
+                                "closeness": closeness, "trust": 0.5, "affection": 0.3, "tension": 0.1,
+                                "stability": 0.8, "interactionCount": 7, "lastInteractionAt": 20
+                            });
+                            let (shown, other) = if persona_off {
+                                ("__default__", persona.as_str())
+                            } else {
+                                (persona.as_str(), "__default__")
+                            };
+                            serde_json::json!({ shown: relationship(0.4), other: relationship(-0.4) })
+                                .to_string()
+                        } else {
+                            "{}".to_owned()
+                        },
                         "episodes": [{
                             "session_id": session,
                             "persona_key": persona,
@@ -946,6 +992,65 @@ mod tests {
             assert_eq!(episode.started_at, TimestampMillis::new(1));
             assert_eq!(episode.ended_at, Some(TimestampMillis::new(20)));
             assert_eq!(episode.updated_at, TimestampMillis::new(20));
+        }
+        if shared_relationship.is_some() {
+            assert!(graph.companion_state.relationships.is_empty());
+            let owner = graph.companion_state.sessions[0].owner;
+            let relationship = lettuce_companions::CompanionStateRepository::get(&restored, owner)
+                .expect("read companion state")
+                .expect("companion state")
+                .state
+                .relationship_state;
+            assert_eq!(
+                relationship,
+                lettuce_companions::RelationshipState {
+                    closeness: 0.4,
+                    trust: 0.5,
+                    affection: 0.3,
+                    tension: 0.1,
+                    stability: 0.8,
+                    interaction_count: 7,
+                    last_interaction_at: TimestampMillis::new(20),
+                }
+            );
+        }
+        let connection = rusqlite::Connection::open(&receipt.database_path).expect("raw database");
+        for sql in [
+            "SELECT count(*) FROM conversation_memory_spaces WHERE pooled <> 0",
+            "SELECT count(*) FROM sqlite_master WHERE name LIKE '%companion_memory_pools%' OR name LIKE 'staged_%'",
+            "SELECT count(*) FROM companion_soul_states WHERE scope = ''",
+            "SELECT count(*) FROM companion_soul_facts WHERE scope = ''",
+            "SELECT count(*) FROM characters WHERE defaults_json LIKE '%AcrossChats%'",
+            "SELECT count(*) FROM pragma_foreign_key_check",
+        ] {
+            let left: i64 = connection.query_row(sql, [], |row| row.get(0)).expect(sql);
+            assert_eq!(left, 0, "{sql}");
+        }
+        let declared = |connection: &rusqlite::Connection| -> Vec<(String, String, Option<String>)> {
+            connection
+                .prepare("SELECT type, name, sql FROM sqlite_master ORDER BY type, name")
+                .expect("schema")
+                .query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))
+                .expect("rows")
+                .collect::<Result<_, _>>()
+                .expect("schema")
+        };
+        let fresh = root.join("fresh.sqlite3");
+        drop(Database::open(&fresh).expect("fresh database"));
+        assert_eq!(
+            declared(&connection),
+            declared(&rusqlite::Connection::open(&fresh).expect("raw database"))
+        );
+        drop(connection);
+        if let Some(shared) = shared_memory {
+            let memories = graph
+                .memory
+                .spaces
+                .iter()
+                .flat_map(|space| &space.snapshot.items)
+                .map(|item| item.text.as_str())
+                .collect::<Vec<_>>();
+            assert_eq!(memories, if shared { vec!["Mira keeps the lighthouse"] } else { Vec::new() });
         }
         assert_eq!(graph.authored.media_assets.len(), 5);
         let playground = &graph.playground_history;

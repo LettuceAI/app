@@ -81,7 +81,6 @@ pub(crate) fn import_chat_in(
                     operation,
                 ),
             memory: record.memory.as_ref(),
-            pool: record.pool.as_ref(),
             memory_projections: &record.memory_projections,
             runtime: &[],
             companion: companion.as_ref(),

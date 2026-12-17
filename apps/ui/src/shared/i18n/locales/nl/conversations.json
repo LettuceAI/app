@@ -759,12 +759,6 @@
     "characterAppearanceHint": "Weergave voor alle chats met dit karakter",
     "companionMode": {
       "title": "Metgezelmodus"
-    },
-    "companionPersonalMemories": {
-      "title": "Herinneringen uit privéchats meenemen"
-    },
-    "companionMemoryWriteBack": {
-      "title": "Terugschrijven naar privéchats"
     }
   },
   "appearance": {
@@ -1058,6 +1052,7 @@
         "pinned_target": "De herinnering is vastgezet"
       },
       "duplicate": {
+        "description": "“{{proposed}}” is een duplicaat van “{{existing}}”.",
         "matches": "Komt overeen met “{{text}}”",
         "missing": "Komt overeen met een herinnering die niet meer bestaat",
         "similarity": "({{similarity}}% gelijk, grens {{threshold}}%)",
@@ -1363,6 +1358,7 @@
       "axisToward": "{{axis}} richting {{target}}",
       "feels": "Voelt {{emotion}}",
       "reason": {
+        "spoke": "Schreef dit",
         "witnessed": "Was hierbij aanwezig",
         "addressed": "Werd aangesproken",
         "social_event": "Sociale gebeurtenis: {{kind}}"

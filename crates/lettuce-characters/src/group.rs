@@ -28,7 +28,7 @@ impl GroupMember {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(from = "GroupProfileRecord")]
 pub struct GroupProfile {
     pub id: GroupId,
     pub status: LifecycleStatus,
@@ -38,25 +38,14 @@ pub struct GroupProfile {
     pub memory_policy: MemoryPolicy,
     pub disable_character_lorebooks: bool,
     /// New chats of the group start with the chat clock on.
-    #[serde(default)]
     pub time_awareness: bool,
     /// A group turn leaves out the speaker's own scheduled notes; the
     /// group's notes still apply.
-    #[serde(default)]
     pub disable_character_notes: bool,
     /// Members of the group's chats act as companions.
-    #[serde(default)]
     pub companion_mode: bool,
-    /// The members' own companion memories from their direct chats are
-    /// available in the group's chats.
-    #[serde(default = "default_true")]
-    pub companion_personal_memories: bool,
-    /// Group companion turns write memories back to each member.
-    #[serde(default = "default_true")]
-    pub companion_memory_write_back: bool,
     pub group_roleplay_prompt_id: Option<PromptDocumentId>,
     pub presentation: ChatAppearanceV1,
-    #[serde(default)]
     pub presentation_overrides: Option<std::collections::BTreeSet<String>>,
     pub members: Vec<GroupMember>,
     pub starting_scene_id: Option<SceneId>,
@@ -66,8 +55,63 @@ pub struct GroupProfile {
     pub updated_at: TimestampMillis,
 }
 
-const fn default_true() -> bool {
-    true
+/// The stored shape of [`GroupProfile`]: older documents still carry the two companion memory switches, which are read and dropped.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct GroupProfileRecord {
+    id: GroupId,
+    status: LifecycleStatus,
+    name: String,
+    persona: Selection<lettuce_types::PersonaId>,
+    speaker_selection: SpeakerSelection,
+    memory_policy: MemoryPolicy,
+    disable_character_lorebooks: bool,
+    #[serde(default)]
+    time_awareness: bool,
+    #[serde(default)]
+    disable_character_notes: bool,
+    #[serde(default)]
+    companion_mode: bool,
+    #[serde(default, rename = "companion_personal_memories")]
+    _companion_personal_memories: bool,
+    #[serde(default, rename = "companion_memory_write_back")]
+    _companion_memory_write_back: bool,
+    group_roleplay_prompt_id: Option<PromptDocumentId>,
+    presentation: ChatAppearanceV1,
+    #[serde(default)]
+    presentation_overrides: Option<std::collections::BTreeSet<String>>,
+    members: Vec<GroupMember>,
+    starting_scene_id: Option<SceneId>,
+    background_asset_id: Option<AssetId>,
+    revision: Revision,
+    created_at: TimestampMillis,
+    updated_at: TimestampMillis,
+}
+
+impl From<GroupProfileRecord> for GroupProfile {
+    fn from(record: GroupProfileRecord) -> Self {
+        Self {
+            id: record.id,
+            status: record.status,
+            name: record.name,
+            persona: record.persona,
+            speaker_selection: record.speaker_selection,
+            memory_policy: record.memory_policy,
+            disable_character_lorebooks: record.disable_character_lorebooks,
+            time_awareness: record.time_awareness,
+            disable_character_notes: record.disable_character_notes,
+            companion_mode: record.companion_mode,
+            group_roleplay_prompt_id: record.group_roleplay_prompt_id,
+            presentation: record.presentation,
+            presentation_overrides: record.presentation_overrides,
+            members: record.members,
+            starting_scene_id: record.starting_scene_id,
+            background_asset_id: record.background_asset_id,
+            revision: record.revision,
+            created_at: record.created_at,
+            updated_at: record.updated_at,
+        }
+    }
 }
 
 impl GroupProfile {
@@ -88,8 +132,6 @@ impl GroupProfile {
             time_awareness: false,
             disable_character_notes: false,
             companion_mode: false,
-            companion_personal_memories: true,
-            companion_memory_write_back: true,
             group_roleplay_prompt_id: None,
             presentation: ChatAppearanceV1::default(),
             presentation_overrides: Some(std::collections::BTreeSet::new()),
@@ -195,8 +237,6 @@ mod tests {
             time_awareness: false,
             disable_character_notes: false,
             companion_mode: false,
-            companion_personal_memories: true,
-            companion_memory_write_back: true,
             group_roleplay_prompt_id: None,
             presentation: ChatAppearanceV1::default(),
             presentation_overrides: None,
@@ -207,6 +247,19 @@ mod tests {
             created_at: TimestampMillis::new(0),
             updated_at: TimestampMillis::new(0),
         }
+    }
+
+    #[test]
+    fn stored_companion_memory_switches_are_read_and_dropped() {
+        let value = group(vec![member(0, false), member(1, false)]);
+        let mut stored = serde_json::to_value(&value).expect("serialize");
+        assert!(stored.get("companion_personal_memories").is_none());
+        assert!(stored.get("companion_memory_write_back").is_none());
+        stored["companion_personal_memories"] = false.into();
+        stored["companion_memory_write_back"] = true.into();
+        assert_eq!(serde_json::from_value::<GroupProfile>(stored.clone()).expect("old group"), value);
+        stored["companion_shared_everything"] = true.into();
+        assert!(serde_json::from_value::<GroupProfile>(stored).is_err());
     }
 
     #[test]

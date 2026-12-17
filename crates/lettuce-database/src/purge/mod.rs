@@ -7,7 +7,7 @@ mod media_gc;
 use std::collections::BTreeSet;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use lettuce_types::{CharacterId, ConversationId, GroupId, Revision, TimestampMillis};
+use lettuce_types::{CharacterId, ConversationId, GroupId, PersonaId, Revision, TimestampMillis};
 use rusqlite::{
     Connection, OptionalExtension, Transaction, TransactionBehavior, params, types::Value,
 };
@@ -255,14 +255,12 @@ impl<'c, 'conn> Purge<'c, 'conn> {
     }
 
     /// Deletes one conversation (direct or group), its own memory space and
-    /// everything recorded for it; a companion pool it shares stays, minus
-    /// the rows this conversation produced in it.
+    /// everything recorded for it.
     fn conversation(&mut self, id: &str) -> Result<(), PurgeError> {
         let text = Value::Text(id.to_owned());
         let mut own_spaces = self.strings(
             "SELECT link.space_id FROM conversation_memory_spaces link
-             WHERE link.conversation_id = ?1 AND link.pooled = 0
-               AND NOT EXISTS (SELECT 1 FROM companion_memory_pools pool WHERE pool.space_id = link.space_id)
+             WHERE link.conversation_id = ?1
                AND NOT EXISTS (SELECT 1 FROM conversation_memory_spaces other
                                WHERE other.space_id = link.space_id AND other.conversation_id <> ?1)",
             std::slice::from_ref(&text),
@@ -321,13 +319,6 @@ impl<'c, 'conn> Purge<'c, 'conn> {
         ] {
             self.delete(table, "scope = ?1", one)?;
         }
-        self.delete("group_companion_effects", "conversation_id = ?1", one)?;
-        self.delete("group_companion_checkpoints", "conversation_id = ?1", one)?;
-        self.delete(
-            "group_companion_persona_applications",
-            "conversation_id = ?1",
-            one,
-        )?;
         let feature_jobs = "job_id IN (SELECT id FROM jobs WHERE kind = 'creation_run' AND subject_kind = 'conversation' AND subject_id = ?1) OR job_id IN (SELECT job_id FROM image_generations WHERE source = 'scene' AND json_extract(request_json, '$.value.attribution.conversation_id') = ?1)";
         self.delete("job_operations", feature_jobs, one)?;
         self.delete("job_details", feature_jobs, one)?;
@@ -473,6 +464,13 @@ impl<'c, 'conn> Purge<'c, 'conn> {
             &format!("({in_spaces})"),
             &values,
         )?;
+        // What a deleted run told the members stays in their log; only the run is forgotten.
+        self.connection
+            .execute(
+                &format!("UPDATE companion_message_effects SET run_id = NULL WHERE run_id IN ({RUNS})"),
+                rusqlite::params_from_iter(values.iter()),
+            )
+            .map_err(storage)?;
         for table in [
             "dynamic_memory_runs",
             "memory_retrieval_accesses",
@@ -495,7 +493,6 @@ impl<'c, 'conn> Purge<'c, 'conn> {
         }
         self.delete("conversation_memory_spaces", &by_owner, &values)?;
         self.delete("group_companion_memory_spaces", &by_owner, &values)?;
-        self.delete("companion_memory_pools", &format!("({in_spaces})"), &values)?;
         self.delete(
             "memory_spaces",
             "id IN (SELECT value FROM json_each(?2))",
@@ -504,15 +501,25 @@ impl<'c, 'conn> Purge<'c, 'conn> {
         Ok(())
     }
 
+    /// Deletes a persona with every chat that belongs to it. A chat that moved
+    /// on to another persona stays without its relationship to this one.
     fn persona_entry(&mut self, id: &str) -> Result<(), PurgeError> {
         let values = [Value::Text(id.to_owned())];
         if !self.exists("SELECT EXISTS(SELECT 1 FROM personas WHERE id=?1)", &values)? {
             return Err(PurgeError::NotFound);
         }
+        let conversations = persona_conversations(self.connection, id).map_err(storage)?;
+        for conversation in &conversations {
+            if self.conversation_busy(conversation)? {
+                return Err(PurgeError::Busy);
+            }
+        }
+        for conversation in conversations {
+            self.conversation(&conversation)?;
+        }
+        self.forget_persona_in_other_chats(id)?;
         self.connection.execute("UPDATE persona_defaults SET default_persona_id=NULL,revision=revision+1 WHERE default_persona_id=?1", [id]).map_err(storage)?;
         self.connection.execute("UPDATE groups SET persona_selection_kind='inherit',persona_id=NULL,revision=revision+1 WHERE persona_id=?1", [id]).map_err(storage)?;
-        self.connection.execute("UPDATE conversations SET revision=revision+1 WHERE id IN (SELECT conversation_id FROM conversation_settings WHERE json_extract(persona_json,'$.value.source_id')=?1)", [id]).map_err(storage)?;
-        self.connection.execute("UPDATE conversation_settings SET persona_json=NULL,persona_provenance='launch_inherited',revision=revision+1 WHERE json_extract(persona_json,'$.value.source_id')=?1", [id]).map_err(storage)?;
         self.connection
             .execute(
                 "UPDATE creation_lorebook_entry_runs SET persona_id=NULL WHERE persona_id=?1",
@@ -528,6 +535,62 @@ impl<'c, 'conn> Purge<'c, 'conn> {
             "entity_kind='persona' AND entity_id=?1",
             &values,
         )?;
+        Ok(())
+    }
+
+    fn forget_persona_in_other_chats(&mut self, id: &str) -> Result<(), PurgeError> {
+        let values = [Value::Text(id.to_owned())];
+        self.delete(
+            "companion_message_effects",
+            "persona_id = ?1 AND conversation_id IN (SELECT id FROM conversations WHERE kind = 'direct')",
+            &values,
+        )?;
+        crate::conversation::group_companion_log::forget_persona_in(
+            self.connection,
+            id.parse().map_err(storage)?,
+        )
+        .map_err(storage)?;
+        crate::conversation::settings_references::clear_launch_persona_in(
+            self.connection,
+            id.parse().map_err(storage)?,
+        )
+        .map_err(storage)?;
+        for chat in self.strings(
+            "SELECT conversation_id FROM companion_session_states WHERE persona_id = ?1
+             UNION SELECT conversation_id FROM companion_continuity_episodes WHERE persona_id = ?1
+             ORDER BY 1",
+            &values,
+        )? {
+            let current: Option<String> = self
+                .connection
+                .query_row(
+                    &format!("SELECT {CHAT_PERSONA} {CHAT_PERSONA_FROM} WHERE chat.id = ?1"),
+                    [&chat],
+                    |row| row.get(0),
+                )
+                .map_err(storage)?;
+            let key = current.as_deref().unwrap_or("__default__");
+            self.connection
+                .execute(
+                    "UPDATE companion_session_states SET persona_key = ?2, persona_id = ?3
+                     WHERE conversation_id = ?1 AND persona_id = ?4",
+                    params![chat, key, current, id],
+                )
+                .map_err(storage)?;
+            self.connection
+                .execute(
+                    "UPDATE companion_continuity_episodes
+                     SET persona_key = ?2, persona_id = ?3, previous_conversation_id = NULL,
+                         episode_index = (
+                             SELECT COALESCE(MAX(other.episode_index), 0) + 1
+                               FROM companion_continuity_episodes other
+                              WHERE other.character_id = companion_continuity_episodes.character_id
+                                AND other.persona_key = ?2)
+                     WHERE conversation_id = ?1 AND persona_id = ?4",
+                    params![chat, key, current, id],
+                )
+                .map_err(storage)?;
+        }
         Ok(())
     }
 
@@ -579,20 +642,11 @@ impl<'c, 'conn> Purge<'c, 'conn> {
                 return Err(PurgeError::Busy);
             }
         }
-        if self.exists(
-            "SELECT EXISTS(SELECT 1 FROM dynamic_memory_run_attempts attempt
-                           JOIN dynamic_memory_runs run ON run.id = attempt.run_id
-                           JOIN companion_memory_pools pool ON pool.space_id = run.space_id
-                           WHERE pool.character_id = ?1 AND attempt.status IN ('created', 'processing'))",
-            one,
-        )? {
-            return Err(PurgeError::Busy);
-        }
         self.character(id)
     }
 
     /// Deletes a character with its direct conversations, its companion
-    /// pool and companion state, and its catalog rows (scenes, starters,
+    /// state and group perspectives, and its catalog rows (scenes, starters,
     /// media links, lorebook bindings), and takes it out of every group.
     /// Group conversations it took part in stay readable with it as a past
     /// participant.
@@ -601,36 +655,24 @@ impl<'c, 'conn> Purge<'c, 'conn> {
             self.conversation(&conversation)?;
         }
         self.leave_groups(id)?;
-        self.remove_group_relationship_target(id)?;
         let text = Value::Text(id.to_owned());
         let one = std::slice::from_ref(&text);
-        let mut pools = self.strings(
-            "SELECT space_id FROM companion_memory_pools WHERE character_id = ?1",
-            one,
-        )?;
-        pools.extend(self.strings(
+        let spaces = self.strings(
             "SELECT space_id FROM group_companion_memory_spaces WHERE character_id = ?1",
             one,
-        )?);
-        self.authorize(id)?;
-        for pool in &pools {
-            self.authorize(pool)?;
-        }
-        self.memory(None, &pools)?;
-        self.delete("group_companion_effects", "character_id = ?1", one)?;
-        self.delete("group_companion_checkpoints", "character_id = ?1", one)?;
-        self.delete(
-            "group_companion_persona_applications",
-            "character_id = ?1",
-            one,
         )?;
+        self.authorize(id)?;
+        for space in &spaces {
+            self.authorize(space)?;
+        }
+        self.memory(None, &spaces)?;
+        self.delete("companion_message_effects", "character_id = ?1", one)?;
         let sessions = "conversation_id IN (SELECT conversation_id FROM companion_session_states WHERE character_id = ?1)";
         self.delete_if_exists("companion_emotion_vectors", sessions, one)?;
         self.delete_if_exists("companion_state_signals", sessions, one)?;
         for table in [
             "companion_session_states",
             "companion_continuity_episodes",
-            "companion_relationship_states",
             "companion_soul_apply_receipts",
             "companion_soul_fact_supersedes",
             "companion_soul_fact_sources",
@@ -663,71 +705,6 @@ impl<'c, 'conn> Purge<'c, 'conn> {
                 reason: "character: a storage step failed",
             }
         })?);
-        Ok(())
-    }
-
-    /// Removes a deleted character from the group checkpoints of the members that remain.
-    fn remove_group_relationship_target(&mut self, character: &str) -> Result<(), PurgeError> {
-        let pairs = self
-            .connection
-            .prepare(
-                "SELECT DISTINCT checkpoint.conversation_id, checkpoint.message_id
-                 FROM group_companion_checkpoints checkpoint
-                 WHERE EXISTS (
-                     SELECT 1 FROM json_each(checkpoint.member_relationships_json) relationship
-                     WHERE json_extract(relationship.value, '$.target_character_id') = ?1
-                 )
-                 ORDER BY checkpoint.conversation_id, checkpoint.message_id",
-            )
-            .and_then(|mut statement| {
-                statement
-                    .query_map([character], |row| {
-                        Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
-                    })?
-                    .collect::<rusqlite::Result<Vec<_>>>()
-            })
-            .map_err(storage)?;
-        for (conversation_id, message_id) in pairs {
-            let conversation_id: ConversationId = conversation_id.parse().map_err(storage)?;
-            let message_id: lettuce_types::MessageId = message_id.parse().map_err(storage)?;
-            let mut checkpoints =
-                crate::conversation::group_companion_adapter::load_checkpoints_for_message_in(
-                    self.connection,
-                    conversation_id,
-                    message_id,
-                )
-                .map_err(|error| {
-                    tracing::warn!(?error, "remove group relationship target failed");
-                    PurgeError::Storage {
-                        reason: "remove group relationship target: a storage step failed",
-                    }
-                })?;
-            for checkpoint in &mut checkpoints {
-                checkpoint
-                    .member_relationships
-                    .retain(|relationship| relationship.target_character_id.to_string() != character);
-            }
-            self.delete(
-                "group_companion_effects",
-                "conversation_id = ?1 AND message_id = ?2",
-                &[
-                    Value::Text(conversation_id.to_string()),
-                    Value::Text(message_id.to_string()),
-                ],
-            )?;
-            crate::conversation::group_companion_adapter::replace_message_checkpoints_in(
-                self.connection,
-                conversation_id,
-                message_id,
-                &checkpoints,
-            )
-            .map_err(|error| {
-                tracing::warn!(?error, "remove group relationship target failed");
-                PurgeError::Storage {
-                    reason: "remove group relationship target: a storage step failed",
-                }
-            })?;
-        }
         Ok(())
     }
 
@@ -1026,6 +1003,29 @@ fn character_group_turns(
                AND participant.source_id=?1 AND participant.enabled=1 AND participant.conversation_id=conversation.id)))
          ORDER BY turn.conversation_id"
     )).and_then(|mut statement| statement.query_map([character], |row| row.get(0))?.collect()).map_err(storage)
+}
+
+/// The persona a chat's log runs under: its own setting, else the one it was launched with.
+const CHAT_PERSONA: &str = "CASE COALESCE(settings.persona_provenance, 'launch_inherited')
+      WHEN 'current_override' THEN json_extract(settings.persona_json, '$.value.source_id')
+      WHEN 'disabled' THEN NULL
+      ELSE json_extract(chat.kind_json, CASE chat.kind
+             WHEN 'group' THEN '$.value.details.group.persona.value.source_id'
+             ELSE '$.value.details.persona.value.source_id' END)
+    END";
+const CHAT_PERSONA_FROM: &str = "FROM conversations chat
+    LEFT JOIN conversation_settings settings ON settings.conversation_id = chat.id";
+/// Every chat, one-to-one or group, that still belongs to the persona.
+pub(crate) fn persona_conversations(
+    connection: &Connection,
+    persona: &str,
+) -> rusqlite::Result<Vec<String>> {
+    connection
+        .prepare(&format!(
+            "SELECT chat.id {CHAT_PERSONA_FROM} WHERE {CHAT_PERSONA} = ?1 ORDER BY chat.id"
+        ))?
+        .query_map([persona], |row| row.get(0))?
+        .collect()
 }
 
 fn group_conversations(connection: &Connection, group: &str) -> Result<Vec<String>, PurgeError> {
@@ -1665,10 +1665,43 @@ impl Database {
         key: &str,
         digest: &str,
     ) -> Result<Option<Vec<ConversationId>>, PurgeError> {
+        self.delete_conversations(
+            (crate::LibraryKind::Group, "group_delete"),
+            &id.to_string(),
+            expected,
+            (key, digest),
+            group_conversations,
+        )
+    }
+
+    /// The chats a persona takes with it; `None` when this delete already ran.
+    pub fn persona_delete_conversations(
+        &self,
+        id: PersonaId,
+        expected: Revision,
+        key: &str,
+        digest: &str,
+    ) -> Result<Option<Vec<ConversationId>>, PurgeError> {
+        self.delete_conversations(
+            (crate::LibraryKind::Persona, "persona_delete"),
+            &id.to_string(),
+            expected,
+            (key, digest),
+            |connection, id| persona_conversations(connection, id).map_err(storage),
+        )
+    }
+
+    fn delete_conversations(
+        &self,
+        (kind, command): (crate::LibraryKind, &str),
+        id: &str,
+        expected: Revision,
+        (key, digest): (&str, &str),
+        conversations: impl FnOnce(&Connection, &str) -> Result<Vec<String>, PurgeError>,
+    ) -> Result<Option<Vec<ConversationId>>, PurgeError> {
         let connection = self.connection().map_err(storage)?;
         if let Some(receipt) =
-            crate::api_operation_adapter::lookup_in(&connection, "group_delete", key)
-                .map_err(storage)?
+            crate::api_operation_adapter::lookup_in(&connection, command, key).map_err(storage)?
         {
             return if receipt.request_digest == digest {
                 Ok(None)
@@ -1676,8 +1709,8 @@ impl Database {
                 Err(PurgeError::Conflict)
             };
         }
-        check_delete_revision(&connection, crate::LibraryKind::Group, &id.to_string(), expected)?;
-        group_conversations(&connection, &id.to_string())?
+        check_delete_revision(&connection, kind, id, expected)?;
+        conversations(&connection, id)?
             .into_iter()
             .map(|id| id.parse().map_err(storage))
             .collect::<Result<Vec<_>, _>>()

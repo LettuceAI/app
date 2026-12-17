@@ -186,7 +186,8 @@ async fn automatic_roleplay_drains_coalesced_windows_and_recovers_after_a_failed
     assert!(memory.step().await.expect("drain automatic work"));
     let request = dto::ConversationRequest { conversation_id: chat.clone() };
     let view = crate::api::memory_get(&harness.context, request.clone()).await.expect("memory page");
-    assert_eq!(view.items.len(), 19, "all three queued windows must finish without another send or a manual trigger");
+    // One cycle takes up to two windows and the scripted model saves one fact per cycle.
+    assert_eq!(view.items.len(), 18, "all three queued windows must finish without another send or a manual trigger");
     assert_eq!(view.status.messages_since_last_cycle, 0);
     assert!(!memory.step().await.expect("queue is idle"));
 
@@ -204,7 +205,7 @@ async fn automatic_roleplay_drains_coalesced_windows_and_recovers_after_a_failed
     }
     assert!(memory.step().await.expect("failed automatic cycle must settle"));
     let failed = crate::api::memory_get(&harness.context, request.clone()).await.expect("failed status");
-    assert_eq!(failed.items.len(), 19);
+    assert_eq!(failed.items.len(), 18);
     assert_eq!(failed.status.latest_cycle_status, Some(dto::MemoryCycleStatus::Failed));
     assert_eq!(failed.status.messages_since_last_cycle, 20);
     assert!(!memory.step().await.expect("failed cycle must not spin"));
@@ -215,9 +216,9 @@ async fn automatic_roleplay_drains_coalesced_windows_and_recovers_after_a_failed
     assert!(generation.run_once().await.expect("recovery reply"));
     assert!(memory.step().await.expect("ordinary send retries the failed window"));
     let recovered = crate::api::memory_get(&harness.context, request).await.expect("recovered status");
-    assert_eq!(recovered.items.len(), 20);
+    assert_eq!(recovered.items.len(), 19);
     assert_eq!(recovered.status.latest_cycle_status, Some(dto::MemoryCycleStatus::Complete));
-    assert_eq!(recovered.status.messages_since_last_cycle, 2);
+    assert_eq!(recovered.status.messages_since_last_cycle, 0);
     assert!(!memory.step().await.expect("recovered queue is idle"));
 }
 

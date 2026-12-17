@@ -162,12 +162,13 @@ impl ApiOperationTransaction<'_, '_> {
         ),
         ApiOperationError,
     > {
-        let outcome = crate::conversation::group_companion_adapter::apply_audience_correction_in(
+        let outcome = crate::conversation::group_companion_log::apply_audience_correction_in(
             self.transaction,
             conversation_id,
             branch_id,
             correction,
             lettuce_companions::AudienceCorrectionOrigin::User,
+            None,
             now,
         )
         .map_err(|_| ApiOperationError::Storage {
@@ -183,7 +184,7 @@ impl ApiOperationTransaction<'_, '_> {
                 reason: "the conversation revision could not be advanced",
             })?;
         }
-        let audience = crate::conversation::group_companion_adapter::group_message_audience_in(
+        let audience = crate::conversation::group_companion_log::group_message_audience_in(
             self.transaction,
             conversation_id,
             branch_id,
@@ -257,6 +258,15 @@ impl ApiOperationTransaction<'_, '_> {
         at: TimestampMillis,
     ) -> Result<Option<lettuce_companions::SoulState>, lettuce_companions::SoulRepositoryError>
     {
+        crate::catalog::character_adapter::ensure_companion_soul_in(
+            self.transaction,
+            owner.character_id,
+            owner.conversation_id,
+            at,
+        )
+        .map_err(|error| lettuce_companions::SoulRepositoryError::Failure {
+            reason: error.to_string(),
+        })?;
         let state = crate::companion::soul_adapter::get_in(self.transaction, owner)?;
         if let Some(state) = &state
             && let Some(change) = lettuce_companions::prepare_user_edit(state, edit, at)

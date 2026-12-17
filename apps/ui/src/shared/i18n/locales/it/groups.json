@@ -177,13 +177,7 @@
     "characterModel": "Modello del personaggio",
     "characterModelBody": "Quello indicato nelle sue impostazioni",
     "companionModeOn": "I membri mantengono emozioni e relazioni che cambiano con il procedere della chat",
-    "companionModeOff": "I membri rispondono senza emozioni o relazioni tracciate",
-    "personalMemories": "Porta i ricordi delle chat dirette",
-    "personalMemoriesOn": "Ogni membro ricorda anche le proprie chat con te. Gli altri non li vedono mai.",
-    "personalMemoriesOff": "I membri ricordano solo ciò che è successo in questo gruppo.",
-    "memoryWriteBack": "Riscrivi nelle chat dirette",
-    "memoryWriteBackOn": "Ciò che un membro ricava da questo gruppo viene ricordato anche nelle sue chat con te, se quel personaggio condivide la memoria tra le chat.",
-    "memoryWriteBackOff": "Ciò che succede qui resta in questo gruppo."
+    "companionModeOff": "I membri rispondono senza emozioni o relazioni tracciate"
   },
   "edit": {
     "tabs": {

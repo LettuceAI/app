@@ -23,7 +23,7 @@
     "exported": "人设已导出",
     "exportWarnings_other": "导出完成，有 {{count}} 条警告",
     "deleteTitle": "删除 {{name}}？",
-    "deleteBody": "使用此人设的聊天将不再使用它。",
+    "deleteBody": "确定要删除此人设吗？它的所有聊天、关系以及与它相关的一切也会一并删除，且无法撤销。",
     "deleteConfirm": "删除",
     "deleteCancel": "取消",
     "deleted": "{{name}} 已删除",

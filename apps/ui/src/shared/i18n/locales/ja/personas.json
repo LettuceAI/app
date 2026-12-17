@@ -23,7 +23,7 @@
     "exported": "ペルソナをエクスポートしました",
     "exportWarnings_other": "{{count}}件の警告付きでエクスポートしました",
     "deleteTitle": "{{name}}を削除しますか？",
-    "deleteBody": "このペルソナは使用中のチャットから削除されます。",
+    "deleteBody": "このペルソナを削除してもよろしいですか？このペルソナのチャット、関係性、その他関連するものもすべて削除されます。元に戻せません。",
     "deleteConfirm": "削除",
     "deleteCancel": "キャンセル",
     "deleted": "{{name}}を削除しました",

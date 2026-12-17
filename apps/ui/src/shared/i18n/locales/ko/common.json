@@ -1,4 +1,5 @@
 {
+  "dateTime": { "hour": "시", "minute": "분", "separator": ":", "format24": "(24시간 형식)" },
   "onnxModelsUnloaded": "메모리를 확보하기 위해 유휴 모델을 해제했어요: {{models}}. 필요하면 다시 로드해요.",
   "app": {
     "name": "LettuceAI"

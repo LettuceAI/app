@@ -961,6 +961,37 @@ mod tests {
         assert_eq!(episodes, [Some((1, None)), Some((2, Some(first)))]);
     }
 
+    /// A chat file imported for a companion with memory on gets its own space and nothing shared with the companion's other chats.
+    #[test]
+    fn companion_transcripts_get_their_own_memory_and_no_pool() {
+        let root = std::env::temp_dir().join(format!("chat-import-{}", lettuce_types::OperationId::new()));
+        std::fs::create_dir_all(&root).expect("fixture root");
+        let path = root.join("app.sqlite3");
+        let backend = crate::AppBackend::open(&path, TimestampMillis::new(1)).expect("backend");
+        let character_id = character(&backend, true);
+        let raw = r#"{"name":"You","is_user":true,"mes":"Hello"}"#;
+        for at in [50, 60] {
+            let now = TimestampMillis::new(at);
+            let prepared = backend.chat_files().prepare_direct(
+                lettuce_transfer::parse_chat_jsonl(raw, at).expect("parse transcript"),
+                None,
+                Some(character_id),
+                now,
+            );
+            apply(backend.database(), prepared, now).expect("import");
+        }
+        let connection = rusqlite::Connection::open(&path).expect("raw database");
+        let count = |sql: &str| -> i64 { connection.query_row(sql, [], |row| row.get(0)).expect(sql) };
+        assert_eq!(count("SELECT count(*) FROM conversation_memory_spaces"), 2);
+        assert_eq!(count("SELECT count(DISTINCT space_id) FROM conversation_memory_spaces WHERE pooled = 0"), 2);
+        assert_eq!(count("SELECT count(*) FROM memory_spaces"), 2);
+        assert_eq!(count("SELECT count(*) FROM sqlite_master WHERE name LIKE '%companion_memory_pools%'"), 0);
+        assert_eq!(count("SELECT count(*) FROM companion_soul_states WHERE scope = ''"), 0);
+        drop(connection);
+        drop(backend);
+        std::fs::remove_dir_all(root).expect("remove fixture root");
+    }
+
     #[test]
     fn a_group_import_that_cannot_prepare_leaves_no_empty_group() {
         use lettuce_characters::{GroupRepository, GroupSearch, LibrarySort};

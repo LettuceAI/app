@@ -326,6 +326,7 @@ mod tests {
                 group_roleplay_prompt_source_id: None,
                 system_prompt: Some("Retained in the legacy source".to_owned()),
                 companion_soul: Some(CompanionSoulConfig::default()),
+                companion_shares_memory: true,
                 companion_prompt_source_id: Some(prompt_source.clone()),
                 voice: None,
                 voice_autoplay: true,
@@ -966,16 +967,29 @@ mod tests {
         let companion_shared = lettuce_transfer::LegacyBackupCompanionSharedMemory {
             ordinal: 0,
             character_id: companion_id,
-            memories_json: "[]".to_owned(),
+            memories_json: r#"["Nia keeps the harbour log"]"#.to_owned(),
             memory_embeddings_json: "[]".to_owned(),
-            memory_summary: None,
-            memory_summary_token_count: 0,
-            memory_tool_events_json: "[]".to_owned(),
+            memory_summary: Some("They walked along the pier.".to_owned()),
+            memory_summary_token_count: 6,
+            memory_tool_events_json: serde_json::json!([
+                {"status": "success", "windowMessageIds": [direct_sessions[7].messages[0].source_id]},
+                {"status": "success", "windowMessageIds": [direct_sessions[5].messages[0].source_id]},
+            ])
+            .to_string(),
             memory_status: None,
             memory_error: None,
             memory_progress_step: None,
             soul_growth_json: "[]".to_owned(),
-            soul_facts: None,
+            soul_facts: Some(vec![
+                serde_json::from_value(serde_json::json!({
+                    "id": "grown",
+                    "category": "traits",
+                    "value": "Learned to juggle",
+                    "policy": "current",
+                    "slot": "juggling",
+                }))
+                .expect("soul fact"),
+            ]),
             relationship_states_json: "[]".to_owned(),
             relationship_states: Vec::new(),
             episodes: vec![lettuce_transfer::LegacyBackupCompanionEpisode {
@@ -993,10 +1007,23 @@ mod tests {
             memory_materialization:
                 lettuce_transfer::LegacyBackupCompanionMaterialization::RetainedEvidence,
             soul_materialization:
-                lettuce_transfer::LegacyBackupCompanionMaterialization::RetainedEvidence,
+                lettuce_transfer::LegacyBackupCompanionMaterialization::ExactInitialSnapshot,
             relationship_materialization:
                 lettuce_transfer::LegacyBackupCompanionMaterialization::RetainedEvidence,
         };
+        // The character of the mode-only chat was a companion when that chat began.
+        let former_companion = lettuce_transfer::LegacyBackupCompanionSharedMemory {
+            character_id: second_id,
+            memories_json: r#"["They met as companions"]"#.to_owned(),
+            memory_summary: None,
+            memory_tool_events_json: "[]".to_owned(),
+            soul_facts: None,
+            episodes: Vec::new(),
+            soul_materialization:
+                lettuce_transfer::LegacyBackupCompanionMaterialization::RetainedEvidence,
+            ..companion_shared.clone()
+        };
+        let direct_companions = [companion_shared.clone(), former_companion];
         let conversation_receipt = backend
             .legacy_direct_conversation_importer()
             .execute(
@@ -1004,12 +1031,31 @@ mod tests {
                 &plan,
                 &direct_sessions,
                 &direct_memories,
-                &[companion_shared],
+                &direct_companions,
                 &[],
                 TimestampMillis::new(57),
             )
             .expect("materialize direct conversations");
         assert_eq!(conversation_receipt.record_count, 8);
+        let chat_soul = |conversation_id: lettuce_types::ConversationId| {
+            lettuce_companions::SoulRepository::get(
+                backend.database(),
+                lettuce_companions::SoulOwner {
+                    character_id: character(companion_id),
+                    conversation_id,
+                },
+            )
+            .expect("read chat soul")
+            .expect("an imported chat owns its companion's Soul")
+            .facts
+            .into_iter()
+            .map(|fact| fact.id)
+            .collect::<Vec<_>>()
+        };
+        // The Soul the old app shared across the companion's chats reached every imported 1:1 chat.
+        for id in [companion_first_id, companion_second_id, companion_third_id] {
+            assert_eq!(chat_soul(conv(id)), ["grown"]);
+        }
         let graph =
             lettuce_transfer::ProviderBackupSource::read_provider_backup_graph(backend.database())
                 .expect("backup graph");
@@ -1247,8 +1293,8 @@ mod tests {
             space.snapshot.items[1].volatility,
             lettuce_memory::Score::LEGACY_VOLATILITY
         );
-        // The pool memory of the imported companion is copied into its chats, projection included.
-        assert_eq!(graph.memory_projections.projections.len(), 5);
+        // A chat's own memory stays in that chat alone.
+        assert_eq!(graph.memory_projections.projections.len(), 2);
         let scene_conversation = lettuce_conversations::ConversationReader::get(
             backend.database(),
             conv(scene_session_id),
@@ -1290,55 +1336,61 @@ mod tests {
                 (3, Some(conv(companion_second_id)), None),
             ]
         );
-        let pool = graph
-            .memory
-            .spaces
-            .iter()
-            .find(|space| {
-                graph
-                    .memory
-                    .pools
-                    .iter()
-                    .any(|entry| entry.space_id == space.snapshot.id)
-                    && space
-                        .snapshot
-                        .items
-                        .iter()
-                        .any(|item| item.text == "Nia remembers the lighthouse")
-            })
-            .expect("companion memory pool");
-        let mut bound = pool.shared_conversation_ids.clone();
-        bound.push(pool.conversation_id);
-        bound.sort();
-        let mut expected_bound = vec![
-            conv(companion_first_id),
-            conv(companion_second_id),
-            conv(companion_third_id),
-        ];
-        expected_bound.sort();
-        assert_eq!(bound, expected_bound);
-        for conversation in &expected_bound {
-            assert!(
-                graph.memory.spaces.iter().any(|space| {
-                    space.conversation_id == *conversation
-                        && space.shared_conversation_ids.is_empty()
-                        && space.snapshot.id != pool.snapshot.id
-                }),
-                "each companion conversation keeps its own memory beside the pool"
+        assert!(graph.memory.pools.is_empty() && graph.memory.unbound_pools.is_empty());
+        for (id, texts, summary, read) in [
+            (
+                companion_first_id,
+                vec!["Nia keeps the harbour log"],
+                Some("They walked along the pier."),
+                1,
+            ),
+            (
+                companion_second_id,
+                vec!["Nia remembers the lighthouse", "Nia keeps the harbour log"],
+                None,
+                0,
+            ),
+            (companion_third_id, vec!["Nia keeps the harbour log"], None, 1),
+            (mode_only_session_id, vec!["They met as companions"], None, 0),
+        ] {
+            let own = graph
+                .memory
+                .spaces
+                .iter()
+                .filter(|space| space.conversation_id == conv(id))
+                .collect::<Vec<_>>();
+            assert_eq!(own.len(), 1, "each companion conversation has only its own memory");
+            assert!(own[0].shared_conversation_ids.is_empty());
+            assert_eq!(
+                own[0].snapshot.items.iter().map(|item| item.text.as_str()).collect::<Vec<_>>(),
+                texts
             );
+            assert_eq!(own[0].summary.as_ref().map(|summary| summary.text.as_str()), summary);
+            let cursor = graph
+                .memory
+                .synced_cursors
+                .iter()
+                .find(|cursor| cursor.conversation_id == conv(id))
+                .map_or(0, |cursor| cursor.window_end);
+            assert_eq!(cursor, read, "a chat's messages are not read a second time");
         }
-        assert!(
+        let closeness = |id| {
             lettuce_companions::CompanionStateRepository::get(
                 backend.database(),
                 lettuce_companions::CompanionStateOwner {
-                    conversation_id: conv(companion_first_id),
+                    conversation_id: conv(id),
                     character_id: character(companion_id),
                     persona_id: None,
                 },
             )
             .expect("companion state")
-            .is_some()
-        );
+            .expect("an imported companion chat has a state")
+            .state
+            .relationship_state
+            .closeness
+        };
+        assert_eq!(closeness(companion_first_id), 0.6);
+        assert_ne!(closeness(companion_third_id), 0.6, "a newer chat keeps its own relationship");
 
         let group_session_id = lettuce_types::ConversationId::new();
         let deleted_speaker = CharacterId::new();
@@ -1404,6 +1456,7 @@ mod tests {
             member_source_ids: vec![
                 second_id.to_string(),
                 third_id.to_string(),
+                companion_id.to_string(),
                 deleted_speaker.to_string(),
             ],
             muted_member_source_ids: vec![third_id.to_string()],
@@ -1468,10 +1521,13 @@ mod tests {
                 &plan,
                 std::slice::from_ref(&group_session),
                 &[],
+                std::slice::from_ref(&companion_shared),
                 TimestampMillis::new(58),
             )
             .expect("materialize group conversations");
         assert_eq!(group_conversation_receipt.record_count, 1);
+        // The Soul the old app shared across the companion's chats reached the group chat as the member's own.
+        assert_eq!(chat_soul(conv(group_session_id)), ["grown"]);
         backend
             .legacy_llm_metrics_importer()
             .execute(
@@ -1628,7 +1684,7 @@ mod tests {
             "a group without a persona never falls back to the default"
         );
         let cast = &group_history.aggregate.conversation.participants;
-        assert_eq!(cast.len(), 4);
+        assert_eq!(cast.len(), 5);
         let unknown = cast
             .iter()
             .find(|participant| {
@@ -1706,6 +1762,7 @@ mod tests {
                 &plan,
                 std::slice::from_ref(&group_session),
                 &[],
+                std::slice::from_ref(&companion_shared),
                 TimestampMillis::new(96),
             )
             .expect("replay group conversations");
@@ -1796,6 +1853,7 @@ mod tests {
                 &second_plan,
                 std::slice::from_ref(&group_session),
                 &[],
+                std::slice::from_ref(&companion_shared),
                 TimestampMillis::new(106),
             )
             .expect("group conversations of a second source import into a fresh database");

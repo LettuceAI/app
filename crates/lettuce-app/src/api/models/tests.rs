@@ -26,7 +26,7 @@ use crate::{
     MemoryEmbeddingEngine,
 };
 
-struct FixedEmbedding;
+pub(in crate::api) struct FixedEmbedding;
 
 impl MemoryEmbeddingEngine for FixedEmbedding {
     fn source_revision(&self) -> &str {
@@ -171,7 +171,7 @@ fn dynamic_defaults() -> CharacterDefaults {
     }
 }
 
-fn enable_dynamic_memory(harness: &Harness) {
+pub(in crate::api) fn enable_dynamic_memory(harness: &Harness) {
     let database = harness.context.backend().database();
     let stored = database.load().expect("settings");
     let mut settings = stored.settings;

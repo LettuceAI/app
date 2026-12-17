@@ -983,7 +983,6 @@ async fn every_export_is_complete_and_failed_writes_preserve_the_old_target() {
                     crate::api::character_export(
                         context,
                         dto::CharacterExportRequest {
-                            include_learned: false,
                             id: character.clone(),
                             format: dto::CharacterExportFormat::Uec,
                             target,
@@ -3276,7 +3275,6 @@ async fn uec3_character_commands_round_trip_authored_graph_and_replay() {
     let exported = crate::api::character_export(
         context,
         dto::CharacterExportRequest {
-            include_learned: false,
             id: id.to_string(),
             format: dto::CharacterExportFormat::Uec,
             target: Some(dto::FileTarget {
@@ -3330,7 +3328,6 @@ async fn uec3_character_commands_round_trip_authored_graph_and_replay() {
     let repeated_export = crate::api::character_export(
         context,
         dto::CharacterExportRequest {
-            include_learned: false,
             id: repeated_id,
             format: dto::CharacterExportFormat::Uec,
             target: Some(dto::FileTarget {
@@ -3540,7 +3537,6 @@ async fn uec3_character_commands_round_trip_authored_graph_and_replay() {
     let exported = crate::api::character_export(
         context,
         dto::CharacterExportRequest {
-            include_learned: false,
             id: imported_id,
             format: dto::CharacterExportFormat::Uec,
             target: Some(dto::FileTarget {
@@ -3575,7 +3571,6 @@ async fn uec3_every_dependency_imports_once_and_shared_image_gets_distinct_logic
     let p = preview(&harness.context, source.clone()).await;
     let uec3 = p.uec3.as_ref().expect("UEC 3 details");
     assert_eq!(uec3.dependencies.len(), 2);
-    assert!(!uec3.include_learned);
     assert_eq!(uec3.persona.as_ref().expect("persona draft").media.len(), 2);
     let result = crate::api::import_commit(
         &harness.context,
@@ -3632,10 +3627,9 @@ async fn uec3_every_dependency_imports_once_and_shared_image_gets_distinct_logic
 }
 
 #[tokio::test]
-async fn uec3_companion_authored_state_round_trips_and_learned_state_stays_out_of_the_file() {
+async fn uec3_companion_authored_state_round_trips_and_a_learned_state_in_a_file_is_not_taken() {
     use lettuce_characters::*;
     use lettuce_companions::*;
-    use lettuce_memory::*;
     use lettuce_types::*;
     let (root, harness) = setup();
     let context = &harness.context;
@@ -3691,8 +3685,6 @@ async fn uec3_companion_authored_state_round_trips_and_learned_state_stays_out_o
             .get(crate::generation::built_in_prompts::BuiltInPromptId::Companion),
     );
     config.prompting.style_notes = "Stay curious".into();
-    config.share_memory_across_chats = false;
-    config.share_soul_growth_across_chats = false;
     let authored = SoulFact {
         id: "authored-local".into(),
         category: SoulCategory::Likes,
@@ -3712,76 +3704,7 @@ async fn uec3_companion_authored_state_round_trips_and_learned_state_stays_out_o
         superseded_by: None,
         superseded_at: None,
     };
-    config.authored_facts = vec![authored.clone()];
-    let mut memory = MemoryItem::written(
-        MemoryId::new(),
-        MemoryShortId::new(17).expect("short"),
-        "We sailed".into(),
-        now,
-    );
-    memory.category = Some(MemoryCategory::PlotEvent);
-    memory.origin = MemoryOrigin::Model;
-    memory.source_message_id = Some(MessageId::new());
-    memory.source_role = Some(lettuce_conversations::MessageRole::Assistant);
-    memory.observed_at = Some(TimestampMillis::new(7));
-    memory.observed_time_precision = Some("turn".into());
-    memory.supersedes = vec![MemoryId::new()];
-    memory.superseded_by = Some(MemoryId::new());
-    memory.superseded_at = Some(TimestampMillis::new(12));
-    memory.token_count = Some(42);
-    memory.access_count = 6;
-    memory.is_cold = false;
-    memory.is_pinned = true;
-    memory.importance = Score::from_basis_points(1234).expect("score");
-    memory.persistence_importance = Score::from_basis_points(2345).expect("score");
-    memory.prompt_importance = Score::from_basis_points(3456).expect("score");
-    memory.volatility = Score::from_basis_points(4567).expect("score");
-    let learned = SoulFact {
-        id: "learned-local".into(),
-        category: SoulCategory::Likes,
-        value: "Ships".into(),
-        kind: SoulFactKind::Add,
-        policy: SoulFactPolicy::Historical,
-        slot: "ships".into(),
-        confidence: 0.7,
-        evidence_count: 2,
-        weight: 0.6,
-        valid_from: TimestampMillis::new(4),
-        valid_until: Some(TimestampMillis::new(1001)),
-        locked: true,
-        source_memory_ids: vec![memory.id.to_string(), "deleted-memory-local".into()],
-        created_at: now,
-        supersedes: vec!["deleted-soul-local".into()],
-        superseded_by: Some("consolidation".into()),
-        superseded_at: Some(TimestampMillis::new(12)),
-    };
-    let mut authored_state = authored.clone();
-    authored_state.value = "Earlier tea".into();
-    authored_state.superseded_by = Some(learned.id.clone());
-    authored_state.superseded_at = Some(TimestampMillis::new(11));
-    let mut adjusted = learned.clone();
-    adjusted.id = "adjusted-local".into();
-    adjusted.kind = SoulFactKind::Adjust;
-    adjusted.value = "Adjusted ships".into();
-    let mut consolidated = learned.clone();
-    consolidated.id = "consolidated-local".into();
-    consolidated.kind = SoulFactKind::Consolidated;
-    consolidated.value = "Consolidated ships".into();
-    let mut user_memory = memory.clone();
-    user_memory.id = MemoryId::new();
-    user_memory.short_id = MemoryShortId::new(18).expect("short");
-    user_memory.origin = MemoryOrigin::User;
-    user_memory.source_message_id = None;
-    user_memory.source_role = None;
-    user_memory.observed_time_precision = Some("user".into());
-    let mut undated_memory = user_memory.clone();
-    undated_memory.id = MemoryId::new();
-    undated_memory.short_id = MemoryShortId::new(19).expect("short");
-    undated_memory.origin = MemoryOrigin::Import;
-    undated_memory.observed_at = None;
-    undated_memory.observed_time_precision = None;
-    undated_memory.is_pinned = false;
-    undated_memory.is_cold = true;
+    config.authored_facts = vec![authored];
     let character = Character::new(
         id,
         CharacterProfile {
@@ -3827,31 +3750,19 @@ async fn uec3_companion_authored_state_round_trips_and_learned_state_stays_out_o
             created_at: now,
             updated_at: now,
         }],
-        companion_memory: Some(lettuce_transfer::CharacterFileCompanionMemory {
-            pool: Some(MemorySpaceSnapshot {
-                id: MemorySpaceId::new(),
-                revision: Revision::INITIAL,
-                items: vec![memory, user_memory, undated_memory],
-            }),
-            soul_facts: Some(vec![authored_state, learned, adjusted, consolidated]),
-            relationships: vec![],
-            created_at: now,
-            updated_at: now,
-        }),
         skipped: vec![],
         notices: vec![],
     };
     lettuce_transfer::CharacterFileRepository::import_character_file(database, &import)
         .expect("fixture");
-    let export = |id: String, include_learned: bool, name: &str| dto::CharacterExportRequest {
+    let export = |id: String, name: &str| dto::CharacterExportRequest {
         id,
-        include_learned,
         format: dto::CharacterExportFormat::Uec,
         target: Some(dto::FileTarget {
             uri: root.join(name).display().to_string(),
         }),
     };
-    let plain = crate::api::character_export(context, export(id.to_string(), false, "plain.uec"))
+    let plain = crate::api::character_export(context, export(id.to_string(), "plain.uec"))
         .await
         .expect("authored export");
     let plain: Value =
@@ -3880,19 +3791,27 @@ async fn uec3_companion_authored_state_round_trips_and_learned_state_stays_out_o
         plain["entity"]["companion"]["authoredFacts"][0]["evidenceCount"],
         3
     );
-    let learned = crate::api::character_export(context, export(id.to_string(), true, "learned.uec"))
-        .await
-        .expect("learned export");
-    let value: Value =
-        serde_json::from_slice(&std::fs::read(&learned.uri).expect("file")).expect("JSON");
-    assert!(value["state"].is_null());
-    for learned in ["We sailed", "Earlier tea", "Adjusted ships", "Consolidated ships"] {
-        assert!(!value.to_string().contains(learned), "{learned}");
-    }
-    assert!(!value.to_string().contains("learned-local"));
-    assert!(!value.to_string().contains("deleted-memory-local"));
-    assert!(!value.to_string().contains("deleted-soul-local"));
-    let source = dto::FileSource { uri: learned.uri };
+    let mut value = plain.clone();
+    value["state"] = json!({"companion": {
+        "soul": [{
+            "key": "g1", "category": "likes", "value": "Ships", "kind": "add",
+            "policy": "historical", "slot": "ships", "confidence": 0.7, "evidenceCount": 2,
+            "weight": 0.6, "validFrom": 4, "validUntil": null, "locked": true, "createdAt": 10,
+            "supersedes": [], "supersededBy": null, "supersededAt": null, "sourceMemories": ["m1"]
+        }],
+        "memory": {"items": [{
+            "key": "m1", "text": "We sailed", "category": "plot_event", "origin": "model",
+            "observedAt": 7, "observedPrecision": "turn", "supersedes": [], "supersededBy": null,
+            "supersededAt": null, "pinned": true, "cold": false, "importance": 1234,
+            "persistenceImportance": 2345, "promptImportance": 3456, "volatility": 4567,
+            "createdAt": 10
+        }]}
+    }});
+    let learned_path = root.join("learned.uec");
+    std::fs::write(&learned_path, value.to_string()).expect("write the older file");
+    let source = dto::FileSource {
+        uri: learned_path.display().to_string(),
+    };
     let p = preview(context, source.clone()).await;
     let result = crate::api::import_commit(
         context,
@@ -3903,7 +3822,7 @@ async fn uec3_companion_authored_state_round_trips_and_learned_state_stays_out_o
     let dto::ImportCommitResult::Imported { id, .. } = result else {
         panic!("imported")
     };
-    let again = crate::api::character_export(context, export(id, true, "learned-again.uec"))
+    let again = crate::api::character_export(context, export(id, "learned-again.uec"))
         .await
         .expect("re-export");
     let again: Value =
@@ -3923,7 +3842,7 @@ async fn uec3_companion_authored_state_round_trips_and_learned_state_stays_out_o
     let dto::ImportCommitResult::Imported { id, .. } = result else {
         panic!("imported")
     };
-    let seeded = crate::api::character_export(context, export(id, true, "seeded.uec"))
+    let seeded = crate::api::character_export(context, export(id, "seeded.uec"))
         .await
         .expect("re-export of the normal card");
     let seeded: Value =
@@ -3959,7 +3878,7 @@ async fn uec3_companion_authored_state_round_trips_and_learned_state_stays_out_o
     let dto::ImportCommitResult::Imported { id, .. } = result else {
         panic!("imported")
     };
-    let lifted = crate::api::character_export(context, export(id, false, "lifted.uec"))
+    let lifted = crate::api::character_export(context, export(id, "lifted.uec"))
         .await
         .expect("lifted export");
     let lifted: Value =
@@ -3968,6 +3887,34 @@ async fn uec3_companion_authored_state_round_trips_and_learned_state_stays_out_o
     assert!(lifted["entity"]["companion"].get("timeAwareness").is_none());
     assert_eq!(lifted["entity"]["scheduledNotes"], plain["entity"]["scheduledNotes"]);
     assert!(lifted["entity"]["companion"].get("scheduledNotes").is_none());
+    // Older app versions require both sharing switches: an export states them, an import ignores what they say.
+    for switch in ["shareMemoryAcrossChats", "shareSoulGrowthAcrossChats"] {
+        assert_eq!(plain["entity"]["companion"][switch], true, "{switch}");
+    }
+    let mut unshared = plain.clone();
+    unshared["entity"]["companion"]["shareMemoryAcrossChats"] = json!(false);
+    unshared["entity"]["companion"]["shareSoulGrowthAcrossChats"] = json!(false);
+    let unshared_path = root.join("unshared.uec");
+    std::fs::write(&unshared_path, unshared.to_string()).expect("write the unshared file");
+    let unshared_source = dto::FileSource {
+        uri: unshared_path.display().to_string(),
+    };
+    let p = preview(context, unshared_source.clone()).await;
+    let result = crate::api::import_commit(
+        context,
+        commit_request(unshared_source, p.digest, json!({}), "companion-unshared"),
+    )
+    .await
+    .expect("file with both switches off");
+    let dto::ImportCommitResult::Imported { id, .. } = result else {
+        panic!("imported")
+    };
+    let reshared = crate::api::character_export(context, export(id, "reshared.uec"))
+        .await
+        .expect("export after the unshared import");
+    let reshared: Value =
+        serde_json::from_slice(&std::fs::read(reshared.uri).expect("file")).expect("JSON");
+    assert_eq!(reshared["entity"], plain["entity"]);
     let mut both = plain.clone();
     both["entity"]["scheduledNotes"] = json!([]);
     both["entity"]["companion"]["scheduledNotes"] = plain["entity"]["scheduledNotes"].clone();
@@ -3986,7 +3933,7 @@ async fn uec3_companion_authored_state_round_trips_and_learned_state_stays_out_o
     let dto::ImportCommitResult::Imported { id, .. } = result else {
         panic!("imported")
     };
-    let preferred = crate::api::character_export(context, export(id, false, "preferred.uec"))
+    let preferred = crate::api::character_export(context, export(id, "preferred.uec"))
         .await
         .expect("preferred export");
     let preferred: Value =
@@ -4150,7 +4097,6 @@ async fn uec3_archived_scenes_are_omitted_and_named_references_warn() {
         &harness.context,
         dto::CharacterExportRequest {
             id: id.to_string(),
-            include_learned: false,
             format: dto::CharacterExportFormat::Uec,
             target: Some(dto::FileTarget {
                 uri: root.join("archived.uec").display().to_string(),
@@ -4274,7 +4220,6 @@ async fn uec3_prompt_references_round_trip_as_stored_whatever_their_purpose() {
             context,
             dto::CharacterExportRequest {
                 id: id.to_string(),
-                include_learned: false,
                 format: dto::CharacterExportFormat::Uec,
                 target: Some(dto::FileTarget {
                     uri: root.join(&name).display().to_string(),
@@ -4301,87 +4246,6 @@ async fn uec3_prompt_references_round_trip_as_stored_whatever_their_purpose() {
 }
 
 #[tokio::test]
-async fn uec3_learned_export_of_a_former_companion_writes_no_state() {
-    use lettuce_characters::*;
-    use lettuce_memory::*;
-    use lettuce_types::*;
-    let (root, harness) = setup();
-    let context = &harness.context;
-    let now = TimestampMillis::new(10);
-    let id = CharacterId::new();
-    let character = Character::new(
-        id,
-        CharacterProfile {
-            name: "Former companion".into(),
-            nickname: None,
-            description: None,
-            definition: None,
-            design_description: None,
-            scenario: None,
-        },
-        Default::default(),
-        CharacterDefaults::default(),
-        Default::default(),
-        None,
-        Default::default(),
-        now,
-    )
-    .expect("character");
-    let memory = MemoryItem::written(
-        MemoryId::new(),
-        MemoryShortId::new(1).expect("short"),
-        "Kept memory".into(),
-        now,
-    );
-    let import = lettuce_transfer::CharacterFileImport {
-        lorebooks: vec![],
-        character: CreateCharacterPlan {
-            character,
-            scenes: vec![],
-            variants: vec![],
-            starters: vec![],
-        },
-        lorebook_bindings: vec![],
-        scheduled_notes: vec![],
-        companion_memory: Some(lettuce_transfer::CharacterFileCompanionMemory {
-            pool: Some(MemorySpaceSnapshot {
-                id: MemorySpaceId::new(),
-                revision: Revision::INITIAL,
-                items: vec![memory],
-            }),
-            soul_facts: Some(vec![]),
-            relationships: vec![],
-            created_at: now,
-            updated_at: now,
-        }),
-        skipped: vec![],
-        notices: vec![],
-    };
-    lettuce_transfer::CharacterFileRepository::import_character_file(
-        context.backend().database(),
-        &import,
-    )
-    .expect("fixture");
-    let exported = crate::api::character_export(
-        context,
-        dto::CharacterExportRequest {
-            id: id.to_string(),
-            include_learned: true,
-            format: dto::CharacterExportFormat::Uec,
-            target: Some(dto::FileTarget {
-                uri: root.join("former.uec").display().to_string(),
-            }),
-        },
-    )
-    .await
-    .expect("a roleplay character exports with no learned state");
-    let value: Value =
-        serde_json::from_slice(&std::fs::read(exported.uri).expect("file")).expect("JSON");
-    assert!(value["state"].is_null());
-    std::fs::remove_dir_all(root).expect("cleanup");
-}
-
-#[tokio::test]
 async fn uec3_roleplay_character_notes_are_written_at_character_level_and_round_trip() {
     let (root, harness) = setup();
     let context = &harness.context;
@@ -4404,7 +4268,6 @@ async fn uec3_roleplay_character_notes_are_written_at_character_level_and_round_
     .expect("a roleplay character takes a note");
     let export = |id: String, name: &str| dto::CharacterExportRequest {
         id,
-        include_learned: false,
         format: dto::CharacterExportFormat::Uec,
         target: Some(dto::FileTarget {
             uri: root.join(name).display().to_string(),
@@ -4453,7 +4316,6 @@ async fn uec3_character_preview_names_an_unknown_built_in_once() {
         &harness.context,
         dto::CharacterExportRequest {
             id: harness.character_id.to_string(),
-            include_learned: false,
             format: dto::CharacterExportFormat::Uec,
             target: Some(dto::FileTarget {
                 uri: root.join("base.uec").display().to_string(),

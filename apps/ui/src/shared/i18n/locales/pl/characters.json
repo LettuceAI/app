@@ -222,6 +222,10 @@
     "awarenessBody": "Nowe czaty przekazują modelowi lokalną datę i godzinę, oznaczają wiadomości czasem i datują wspomnienia"
   },
   "soul": {
+    "baseline": {
+      "title": "To jest punkt wyjścia",
+      "body": "Każdy czat zaczyna od tych wartości i rozwija własną duszę. To, czego czat się nauczy, nie pojawia się tutaj."
+    },
     "identity": "Tożsamość",
     "feelings": "Uczucia",
     "fields": {

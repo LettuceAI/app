@@ -73,7 +73,7 @@
     "title": "¿Eliminar {{name}}?",
     "confirm": "Eliminar",
     "character": "Sus chats y memorias se eliminan con él.",
-    "persona": "La persona se quita de los chats que la usan.",
+    "persona": "¿Seguro que quieres eliminar esta persona? También se eliminarán todos sus chats, sus relaciones y todo lo demás que le pertenece. Esto no se puede deshacer.",
     "lorebook": "Los personajes y chats que lo usan pierden acceso a sus entradas.",
     "image": "La imagen se elimina de este dispositivo. Las imágenes que aún estén en uso no se pueden eliminar.",
     "audio": "La grabación se elimina de este dispositivo. Las grabaciones que aún estén en uso no se pueden eliminar."

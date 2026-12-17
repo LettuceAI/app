@@ -41,20 +41,18 @@ pub struct CompanionGrowthRun {
     pub operation_id: OperationRecordId,
     pub created_at: TimestampMillis,
     pub proposal_checkpoint: Option<CompanionGrowthProposalCheckpoint>,
-    /// Set when the run grows the conversation's own Soul.
+    /// The chat whose Soul the run grows; absent only in runs stored before every chat owned its Soul.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub soul_conversation_id: Option<ConversationId>,
 }
 
 impl CompanionGrowthRun {
+    /// The Soul the run acts on: the Soul of its chat. A run stored before every chat owned its Soul names none and resolves to the chat that started it.
     #[must_use]
-    pub const fn soul_owner(&self) -> crate::SoulOwner {
-        match self.soul_conversation_id {
-            Some(conversation_id) => crate::SoulOwner::Conversation {
-                character_id: self.character_id,
-                conversation_id,
-            },
-            None => crate::SoulOwner::Character(self.character_id),
+    pub fn soul_owner(&self) -> crate::SoulOwner {
+        crate::SoulOwner {
+            character_id: self.character_id,
+            conversation_id: self.soul_conversation_id.unwrap_or(self.conversation_id),
         }
     }
 }

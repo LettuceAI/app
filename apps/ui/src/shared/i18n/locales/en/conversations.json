@@ -759,12 +759,6 @@
     "characterAppearanceHint": "Appearance for all chats with this character",
     "companionMode": {
       "title": "Companion mode"
-    },
-    "companionPersonalMemories": {
-      "title": "Bring direct-chat memories"
-    },
-    "companionMemoryWriteBack": {
-      "title": "Write back to direct chats"
     }
   },
   "appearance": {
@@ -1364,6 +1358,7 @@
       "axisToward": "{{axis}} toward {{target}}",
       "feels": "Feels {{emotion}}",
       "reason": {
+        "spoke": "Wrote this",
         "witnessed": "Witnessed this",
         "addressed": "Was addressed",
         "social_event": "Social event: {{kind}}"

@@ -746,12 +746,6 @@
     "characterAppearanceHint": "このキャラクターとのすべてのチャットの外観",
     "companionMode": {
       "title": "コンパニオンモード"
-    },
-    "companionPersonalMemories": {
-      "title": "ダイレクトチャットのメモリを持ち込む"
-    },
-    "companionMemoryWriteBack": {
-      "title": "ダイレクトチャットに書き戻す"
     }
   },
   "appearance": {
@@ -1030,6 +1024,7 @@
         "pinned_target": "この記憶はピン留めされています"
       },
       "duplicate": {
+        "description": "「{{proposed}}」は「{{existing}}」と重複しています。",
         "matches": "「{{text}}」と一致",
         "missing": "すでに存在しない記憶と一致",
         "similarity": "(類似度 {{similarity}}%、しきい値 {{threshold}}%)",
@@ -1323,6 +1318,7 @@
       "axisToward": "{{target}}への{{axis}}",
       "feels": "{{emotion}}を感じている",
       "reason": {
+        "spoke": "これを書いた",
         "witnessed": "これを目撃した",
         "addressed": "話しかけられた",
         "social_event": "社会的イベント: {{kind}}"

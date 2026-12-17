@@ -141,6 +141,9 @@ pub struct ProviderBackupGraph {
     pub memory_projections: crate::MemoryProjectionBackup,
     #[serde(skip)]
     pub dynamic_memory: crate::DynamicMemoryBackup,
+    /// Sharing switches only an older backup states; never written.
+    #[serde(skip)]
+    pub legacy_sharing: crate::LegacyCompanionSharing,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
@@ -2025,11 +2028,7 @@ mod tests {
                 message_effects: Vec::new(),
                 rewinds: Vec::new(),
             },
-            group_companion: crate::GroupCompanionBackup {
-                version: crate::GROUP_COMPANION_BACKUP_VERSION,
-                checkpoints: Vec::new(),
-                persona_applications: Vec::new(),
-            },
+            group_companion: crate::GroupCompanionBackup::empty(),
             memory: crate::MemoryBackup {
                 synced_cursors: Vec::new(),
                 pools: Vec::new(),
@@ -2051,6 +2050,7 @@ mod tests {
                 runs: Vec::new(),
                 cycle_reverts: Vec::new(),
             },
+            legacy_sharing: crate::LegacyCompanionSharing::default(),
         }
     }
 
@@ -2199,6 +2199,144 @@ mod tests {
         );
         assert!(plan.media.is_empty());
         assert!(plan.artifacts.is_empty());
+    }
+
+    /// A backup written before chats owned their companion state loads, and its sharing switches reach the restore.
+    #[test]
+    fn restore_plan_reads_an_older_backups_sharing_switches_and_drops_them_from_the_graph() {
+        use lettuce_characters::{
+            Character, CharacterDefaults, CharacterMedia, CharacterPresentationV1, CharacterProfile,
+            CharacterProvenance, GroupMember, GroupProfile, InteractionMode,
+        };
+
+        let reference = SecretRef::new();
+        let mut source_graph = graph(reference);
+        let companion = |name: &str| CharacterDetails {
+            character: Character::new(
+                CharacterId::new(),
+                CharacterProfile {
+                    name: name.into(),
+                    nickname: None,
+                    description: None,
+                    definition: Some("A companion".into()),
+                    design_description: None,
+                    scenario: None,
+                },
+                CharacterProvenance::default(),
+                CharacterDefaults {
+                    interaction_mode: InteractionMode::Companion,
+                    memory_policy: lettuce_characters::MemoryPolicy::Dynamic,
+                    companion_soul: Some(Default::default()),
+                    ..Default::default()
+                },
+                CharacterPresentationV1::default(),
+                None,
+                CharacterMedia::default(),
+                TimestampMillis::new(1),
+            )
+            .expect("character"),
+            scenes: Vec::new(),
+            variants: Vec::new(),
+            starters: Vec::new(),
+        };
+        source_graph.authored.characters = vec![companion("Ada"), companion("Bea")];
+        let member = |index: usize| GroupMember {
+            character_id: source_graph.authored.characters[index].character.id,
+            ordinal: u32::try_from(index).expect("ordinal"),
+            muted: false,
+            model_profile_override: None,
+        };
+        source_graph.authored.groups = vec![GroupDetails {
+            group: GroupProfile::new(
+                GroupId::new(),
+                "Cast".into(),
+                vec![member(0), member(1)],
+                TimestampMillis::new(1),
+            )
+            .expect("group"),
+            starting_scene: None,
+        }];
+        source_graph.authored.character_lorebooks = source_graph
+            .authored
+            .characters
+            .iter()
+            .map(|details| BackupLorebookBindings {
+                owner_id: details.character.id,
+                bindings: Vec::new(),
+            })
+            .collect();
+        source_graph.authored.group_lorebooks = vec![BackupLorebookBindings {
+            owner_id: source_graph.authored.groups[0].group.id,
+            bindings: Vec::new(),
+        }];
+        canonicalize_and_validate(&mut source_graph).expect("valid graph");
+        let (ada, bea) = (
+            source_graph.authored.characters[0].character.id,
+            source_graph.authored.characters[1].character.id,
+        );
+        let cast = source_graph.authored.groups[0].group.id;
+        let mut sections = provider_backup_sections(
+            source_graph.clone(),
+            vec![ProviderBackupSecret {
+                reference,
+                purpose: SecretPurpose::ProviderApiKey {
+                    owner: source_graph.accounts[0].secret_owner_id,
+                },
+                generation: 7,
+                value: SecretValue::new("old-backup-secret").expect("secret"),
+            }],
+            Vec::new(),
+            Vec::new(),
+        )
+        .expect("sections");
+        // The document as an older app version wrote it.
+        let document = sections
+            .iter_mut()
+            .find(|section| section.name == "data/provider-graph.json")
+            .expect("provider graph section");
+        let mut value: serde_json::Value = serde_json::from_slice(&document.bytes).expect("json");
+        assert!(value["authored"]["groups"][0]["group"].get("companion_personal_memories").is_none());
+        let soul = &mut value["authored"]["characters"][0]["character"]["defaults"]["companion_soul"];
+        assert!(soul.is_object() && soul.get("shareMemoryAcrossChats").is_none());
+        soul["shareMemoryAcrossChats"] = false.into();
+        soul["shareSoulGrowthAcrossChats"] = true.into();
+        value["authored"]["groups"][0]["group"]["companion_personal_memories"] = false.into();
+        value["authored"]["groups"][0]["group"]["companion_memory_write_back"] = true.into();
+        *document.bytes = serde_json::to_vec(&value).expect("old document");
+        let envelope = crate::seal_backup(
+            "restore-test",
+            TimestampMillis::new(10),
+            "backup password",
+            sections,
+        )
+        .expect("sealed backup");
+
+        let plan = crate::decode_provider_backup_restore_plan(
+            std::io::Cursor::new(envelope),
+            "backup password",
+        )
+        .expect("restore plan");
+        assert_eq!(plan.graph.authored, source_graph.authored);
+        let sharing = &plan.graph.legacy_sharing;
+        assert_eq!(
+            sharing.characters,
+            BTreeMap::from([(
+                ada,
+                crate::LegacyCharacterSharing { memory: Some(false), soul_growth: Some(true) }
+            )])
+        );
+        assert!(!sharing.characters.contains_key(&bea));
+        assert_eq!(
+            sharing.groups,
+            BTreeMap::from([(
+                cast,
+                crate::LegacyGroupMemorySwitches {
+                    personal_memories: Some(false),
+                    memory_write_back: Some(true)
+                }
+            )])
+        );
+        assert!(sharing.conversations.is_empty());
     }
 
     #[test]

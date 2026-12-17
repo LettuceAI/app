@@ -380,3 +380,41 @@ async fn character_delete_does_not_cancel_a_different_speaker_selected_after_its
             .expect("worker result")
     );
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn persona_delete_stops_the_stream_of_its_chat_and_replays() {
+    let harness = harness(Reply::UntilCancelled);
+    let database = harness.context.backend().database();
+    let persona = crate::launch::tests::seed_persona(database, "Robin");
+    persona_default_set(
+        &harness.context,
+        dto::PersonaDefaultSetRequest {
+            persona_id: persona.to_string(),
+            expected_revision: 1,
+            client_operation_id: "default".into(),
+        },
+    )
+    .await
+    .expect("default persona");
+    let chat = launch(&harness, "persona-delete-launch").await;
+    send(&harness, &chat, "persona-delete-send", "Wait", Arc::new(RecordingStream::default()))
+        .await
+        .expect("send");
+    let request = dto::PersonaDeleteRequest {
+        persona_id: persona.to_string(),
+        expected_revision: 1,
+        client_operation_id: "persona-delete".into(),
+    };
+    let worker = ConversationGenerationWorker::new(harness.context.clone());
+    let (ran, deleted) = tokio::join!(worker.run_once(), async {
+        harness.provider.entered.notified().await;
+        persona_delete(&harness.context, request.clone()).await
+    });
+    assert!(ran.expect("worker"));
+    deleted.expect("delete settles work");
+    assert!(matches!(
+        ConversationReader::get(database, chat.parse::<ConversationId>().expect("id")),
+        Err(ConversationRepositoryError::NotFound)
+    ));
+    persona_delete(&harness.context, request).await.expect("replay");
+}
