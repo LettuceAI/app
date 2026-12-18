@@ -124,6 +124,7 @@ where
     S: ConversationRepository
         + CharacterRepository
         + lettuce_characters::GroupRepository
+        + lettuce_characters::PersonaRepository
         + lettuce_settings::GlobalSettingsStore
         + CompanionStateRepository
         + CompanionConversationSender
@@ -502,6 +503,7 @@ pub(crate) fn prepare_reply_log<S, E>(
 where
     S: CharacterRepository
         + lettuce_characters::GroupRepository
+        + lettuce_characters::PersonaRepository
         + lettuce_settings::GlobalSettingsStore
         + CompanionStateRepository
         + CompanionTurnEffectRepository
@@ -543,6 +545,7 @@ where
     S: ConversationReader
         + CharacterRepository
         + lettuce_characters::GroupRepository
+        + lettuce_characters::PersonaRepository
         + lettuce_settings::GlobalSettingsStore
         + CompanionStateRepository
         + CompanionTurnEffectRepository,

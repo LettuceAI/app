@@ -1,4 +1,4 @@
-use lettuce_characters::{CharacterRepository, GroupRepository};
+use lettuce_characters::{CharacterRepository, GroupRepository, PersonaRepository};
 use lettuce_companions::{CompanionStateRepository, PreparedGroupMessage};
 use lettuce_conversations::{Conversation, ConversationKind, ParticipantSource};
 use lettuce_jobs::handle::CancellationToken;
@@ -18,7 +18,7 @@ pub(crate) fn prepare_group_message<S, E>(
     cancellation: &CancellationToken,
 ) -> Result<Option<PreparedGroupMessage>, CompanionTurnError>
 where
-    S: CharacterRepository + GroupRepository + CompanionStateRepository + ?Sized,
+    S: CharacterRepository + GroupRepository + PersonaRepository + CompanionStateRepository + ?Sized,
     E: CompanionEmotionEngine + ?Sized,
 {
     let ConversationKind::Group(details) = &conversation.kind else {
@@ -45,6 +45,15 @@ where
             named.push(character_id);
         }
     }
+    let names_persona = live_sources::live_persona(
+        sources,
+        conversation,
+        group.as_ref().map(|group| &group.group),
+    )?
+    .is_some_and(|persona| {
+        mentions_name(text, &persona.title)
+            || persona.nickname.is_some_and(|nickname| mentions_name(text, &nickname))
+    });
     let at = crate::companion::companion_clock::conversation_clock_context(sources, conversation)
         .map_err(|_| CompanionTurnError::CharacterMissing)?
         .effective_now(now);
@@ -54,6 +63,7 @@ where
             .map(|persona| persona.source_id),
         members,
         named,
+        names_persona,
         signals: classification_signals(emotion, text, cancellation, conversation.id)?,
         at,
     }))

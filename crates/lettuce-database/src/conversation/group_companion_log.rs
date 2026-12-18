@@ -810,6 +810,8 @@ pub(crate) fn write_group_message_in(
         prepared.named.clone()
     } else if message.author.is_none() {
         present.clone()
+    } else if prepared.names_persona {
+        Vec::new()
     } else {
         previous_author.into_iter().collect()
     };
@@ -820,6 +822,7 @@ pub(crate) fn write_group_message_in(
         group_reply_counterpart(
             speaker,
             &addressed,
+            prepared.names_persona,
             &present,
             heard.map(|id| tree.messages[id].author),
         )
@@ -1225,6 +1228,7 @@ mod tests {
                 persona_id,
                 members: self.members.clone(),
                 named: addressed.to_vec(),
+                names_persona: false,
                 signals: signals(label),
                 at: TimestampMillis::new(1_000),
             };

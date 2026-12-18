@@ -1193,6 +1193,7 @@ mod tests {
                 persona_id: None,
                 members: vec![first_character, second_character],
                 named: vec![first_character],
+                names_persona: false,
                 signals: lettuce_companions::unavailable_signal_bundle(),
                 at: TimestampMillis::new(1),
             };

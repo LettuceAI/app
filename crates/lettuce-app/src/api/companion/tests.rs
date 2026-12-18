@@ -252,6 +252,7 @@ fn send_heard_by(
         persona_id: None,
         members: vec![present],
         named: vec![present],
+        names_persona: false,
         signals: lettuce_companions::unavailable_signal_bundle(),
         at: now,
     };

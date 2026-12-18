@@ -49,6 +49,7 @@ fn say(database: &Database, chat: &SharedGroupState, label: &str) {
         persona_id: None,
         members: vec![chat.character_id],
         named: Vec::new(),
+        names_persona: false,
         signals: signals_from_classification(&EmotionClassification {
             labels: vec![EmotionLabelScore { label: label.into(), score: 0.9, threshold: 0.0 }],
             confidence: 0.9,

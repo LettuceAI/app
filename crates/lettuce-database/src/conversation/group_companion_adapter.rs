@@ -1895,6 +1895,7 @@ pub(crate) mod tests {
             persona_id: None,
             members: fixture.characters.to_vec(),
             named: vec![fixture.characters[1]],
+            names_persona: false,
             signals: lettuce_companions::unavailable_signal_bundle(),
             at: TimestampMillis::new(2),
         };

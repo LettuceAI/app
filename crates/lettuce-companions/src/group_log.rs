@@ -210,7 +210,7 @@ pub struct GroupLogMessage {
     pub at: TimestampMillis,
 }
 
-/// Whom a member's message is about: the one present member it addresses, else whoever spoke last before it, else the persona.
+/// Whom a member's message is about: the one it names among the persona and the present members, else whoever spoke last before it, else the persona.
 ///
 /// Several names in one message do not say whom it answers, and neither does none; the newest
 /// message of someone else does. `earlier_authors` lists the authors before the message, newest first.
@@ -218,6 +218,7 @@ pub struct GroupLogMessage {
 pub fn group_reply_counterpart(
     speaker: CharacterId,
     addressed: &[CharacterId],
+    names_persona: bool,
     present: &[CharacterId],
     earlier_authors: impl IntoIterator<Item = Option<CharacterId>>,
 ) -> Option<CharacterId> {
@@ -226,8 +227,10 @@ pub fn group_reply_counterpart(
         .copied()
         .filter(|member| *member != speaker && present.contains(member))
         .collect();
-    if named.len() == 1 {
-        return named.first().copied();
+    match (named.len(), names_persona) {
+        (0, true) => return None,
+        (1, false) => return named.first().copied(),
+        _ => {}
     }
     earlier_authors
         .into_iter()
@@ -836,6 +839,7 @@ mod tests {
                     group_reply_counterpart(
                         speaker,
                         addressed,
+                        false,
                         &present,
                         path.iter().rev().map(|id| self.authors.get(id).copied()),
                     )
@@ -971,13 +975,16 @@ mod tests {
         let [a, b, c] = [(); 3].map(|()| CharacterId::new());
         let present = [a, b, c];
         let earlier = [Some(a), Some(c), None];
-        assert_eq!(group_reply_counterpart(a, &[b], &present, earlier), Some(b));
-        assert_eq!(group_reply_counterpart(a, &[b, c], &present, earlier), Some(c));
-        assert_eq!(group_reply_counterpart(a, &[], &present, earlier), Some(c));
-        assert_eq!(group_reply_counterpart(a, &[a], &present, earlier), Some(c));
-        assert_eq!(group_reply_counterpart(a, &[b], &[a, c], earlier), Some(c));
-        assert_eq!(group_reply_counterpart(a, &[], &present, [None, Some(b)]), None);
-        assert_eq!(group_reply_counterpart(a, &[], &present, []), None);
+        assert_eq!(group_reply_counterpart(a, &[b], false, &present, earlier), Some(b));
+        assert_eq!(group_reply_counterpart(a, &[b, c], false, &present, earlier), Some(c));
+        assert_eq!(group_reply_counterpart(a, &[], false, &present, earlier), Some(c));
+        assert_eq!(group_reply_counterpart(a, &[a], false, &present, earlier), Some(c));
+        assert_eq!(group_reply_counterpart(a, &[b], false, &[a, c], earlier), Some(c));
+        assert_eq!(group_reply_counterpart(a, &[], false, &present, [None, Some(b)]), None);
+        assert_eq!(group_reply_counterpart(a, &[], false, &present, []), None);
+        assert_eq!(group_reply_counterpart(a, &[], true, &present, earlier), None);
+        assert_eq!(group_reply_counterpart(a, &[a], true, &present, earlier), None);
+        assert_eq!(group_reply_counterpart(a, &[b], true, &present, earlier), Some(c));
     }
 
     fn two_branches() -> (Chat, [CharacterId; 3], [MessageId; 6]) {

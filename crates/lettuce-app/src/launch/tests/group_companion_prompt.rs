@@ -571,6 +571,7 @@ fn send_heard_only_by(
             persona_id: None,
             members: vec![member],
             named: Vec::new(),
+            names_persona: false,
             signals: lettuce_companions::unavailable_signal_bundle(),
             at: now,
         },

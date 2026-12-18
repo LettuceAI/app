@@ -345,6 +345,7 @@ fn purging_a_member_leaves_the_state_of_the_others_as_it_was() {
             persona_id: None,
             members: members.to_vec(),
             named: named.to_vec(),
+            names_persona: false,
             signals: signals_from_classification(&EmotionClassification {
                 labels: vec![EmotionLabelScore { label: label.into(), score: 0.9, threshold: 0.0 }],
                 confidence: 0.9,

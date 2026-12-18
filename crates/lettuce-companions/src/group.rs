@@ -235,6 +235,8 @@ pub struct PreparedGroupMessage {
     pub members: Vec<CharacterId>,
     /// The members the text names.
     pub named: Vec<CharacterId>,
+    /// Whether the text names the persona.
+    pub names_persona: bool,
     pub signals: CompanionSignalBundle,
     pub at: TimestampMillis,
 }

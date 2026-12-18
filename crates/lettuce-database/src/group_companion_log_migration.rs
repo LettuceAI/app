@@ -550,7 +550,7 @@ fn message_rows(
         // A correction gave a member that was not there a checkpoint of its own; that is no turn.
         if spoke || turn.is_some() || checkpoint.unreadable_effect || changes.is_empty() {
             let counterpart = if spoke {
-                group_reply_counterpart(character, &addressed, &present, walk.authors.iter().copied())
+                group_reply_counterpart(character, &addressed, false, &present, walk.authors.iter().copied())
             } else {
                 author
             };
@@ -730,7 +730,7 @@ fn uncalculated_rows(
                 .or_insert_with(|| initial_group_member_state(config));
             let spoke = message.author == Some(character);
             let counterpart = if spoke {
-                group_reply_counterpart(character, &[], &[], walk.authors.iter().copied())
+                group_reply_counterpart(character, &[], false, &[], walk.authors.iter().copied())
             } else {
                 message.author
             };

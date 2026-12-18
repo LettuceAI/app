@@ -628,6 +628,7 @@ impl<
         + CompanionTurnEffectRepository
         + CharacterRepository
         + GroupRepository
+        + lettuce_characters::PersonaRepository
         + GlobalSettingsStore
         + ?Sized,
     I: InferencePort + ?Sized,

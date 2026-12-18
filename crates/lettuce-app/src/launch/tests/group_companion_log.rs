@@ -640,6 +640,34 @@ fn a_new_persona_starts_its_own_relationship_and_leaves_the_old_one_standing() {
 }
 
 #[test]
+fn a_reply_naming_the_persona_is_about_the_persona_even_after_another_member_spoke() {
+    let chat = Chat::new("group-log-names-persona", true);
+    chat.send("Hello both.", "love", 10);
+    chat.reply(chat.bea, "Nice weather.", "joy", 20);
+    let unnamed = chat.reply(chat.ada, "It is.", "joy", 30).assistant_message.id;
+    assert_eq!(chat.row(unnamed, chat.ada).counterpart, Some(chat.bea));
+    let without_persona = chat.reply(chat.ada, "Tell me, Robin.", "joy", 40).assistant_message.id;
+    assert_eq!(chat.row(without_persona, chat.ada).counterpart, Some(chat.bea));
+    let persona = seed_persona(&chat.database, "Robin");
+    let revision = PersonaRepository::get_default_snapshot(&chat.database)
+        .expect("default")
+        .state
+        .revision;
+    PersonaRepository::set_default(&chat.database, persona, revision, NOW).expect("set default");
+    let named = chat.reply(chat.ada, "Tell me, Robin.", "joy", 50).assistant_message.id;
+    let row = chat.row(named, chat.ada);
+    assert_eq!(row.counterpart, None);
+    assert!(
+        row.calculated_state.relationship_state.closeness
+            > row.pre_state.relationship_state.closeness
+    );
+    assert_eq!(
+        chat.row(named, chat.bea).event.kind,
+        GroupLogEventKind::Message { hearing: GroupHearing::Witnessed }
+    );
+}
+
+#[test]
 fn a_message_naming_only_an_absent_member_addresses_nobody() {
     let chat = Chat::new("group-log-absent", true);
     let user = chat.send("Hello both.", "love", 10);
