@@ -101,7 +101,7 @@ One step is 0.003 on closeness, trust, affection and stability and 0.030 on tens
 
 `advance_relationship` applies the delta:
 
-- **Closeness, trust, affection** (`apply_bipolar_delta`): a negative step weighs more (closeness ×1.3, trust ×1.6, affection ×1.4). Every step shrinks with the room left toward the end of the scale, so the last stretch is slow. A value below its start value recovers a little toward it with every message (closeness 2 %, trust 1.2 %, affection 1.8 % of the gap).
+- **Closeness, trust, affection** (`move_axis`): a negative step weighs more (closeness ×1.3, trust ×1.6, affection ×1.4). Every step shrinks with the room left toward the end of the scale, so the last stretch is slow. A value below its start value recovers a little toward it with every message that does not lower that axis (closeness 0.5 %, trust 0.3 %, affection 0.45 % of the gap), so lasting conflict has no floor and a break does not heal by small talk alone. `apply_bipolar_delta` is the rule of older versions and only replays their stored turns.
 - **Tension**: a message that does not raise it lets it fade by 0.005 toward its start value, never below. Then the delta is added.
 - **Stability**: the delta is added.
 

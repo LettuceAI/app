@@ -2,7 +2,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     EmotionLabelScore, RelationshipAxis, RelationshipDefaults, RelationshipDelta,
-    RelationshipState, apply_bipolar_delta,
+    RelationshipState, move_axis,
 };
 
 pub const FEELING_BUCKET_COUNT: usize = 6;
@@ -378,19 +378,19 @@ pub fn advance_relationship(
     delta: &RelationshipDelta,
 ) -> RelationshipState {
     let mut next = relationship.clone();
-    next.closeness = apply_bipolar_delta(
+    next.closeness = move_axis(
         RelationshipAxis::Closeness,
         relationship.closeness,
         delta.closeness,
         defaults.closeness,
     );
-    next.trust = apply_bipolar_delta(
+    next.trust = move_axis(
         RelationshipAxis::Trust,
         relationship.trust,
         delta.trust,
         defaults.trust,
     );
-    next.affection = apply_bipolar_delta(
+    next.affection = move_axis(
         RelationshipAxis::Affection,
         relationship.affection,
         delta.affection,

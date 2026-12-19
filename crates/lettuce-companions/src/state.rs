@@ -723,7 +723,27 @@ const CLOSENESS_DYN: AxisDynamics = AxisDynamics {
     neg_mult: 1.3,
     recovery_rate: 0.02,
 };
+// Steps are small now, so a message recovers a quarter of what older versions did.
+const RECOVERY_SHARE: f64 = 0.25;
 
+/// One message on an axis: a step that does not lower it also lets a value below its start recover a little.
+#[must_use]
+pub fn move_axis(axis: RelationshipAxis, current: f64, raw_delta: f64, start: f64) -> f64 {
+    let cfg = match axis {
+        RelationshipAxis::Closeness => CLOSENESS_DYN,
+        RelationshipAxis::Trust => TRUST_DYN,
+        RelationshipAxis::Affection => AFFECTION_DYN,
+    };
+    if raw_delta < 0.0 {
+        return clamp_signed(current + raw_delta * cfg.neg_mult * (1.0 + current).max(0.0));
+    }
+    let moved = current + raw_delta * (1.0 - current).max(0.0);
+    let gap = moved - start;
+    let recovered = if gap < 0.0 { moved - cfg.recovery_rate * RECOVERY_SHARE * gap } else { moved };
+    clamp_signed(recovered)
+}
+
+/// The axis rule of older versions, kept for replaying their stored turns.
 #[must_use]
 pub fn apply_bipolar_delta(
     axis: RelationshipAxis,
@@ -1102,7 +1122,7 @@ mod tests {
         // Harm weighs more than gain and raises the tension.
         let angry = turn(&start, MessageAuthor::User, &["anger"]);
         let lost = 0.003 * 0.7 * 1.6 * 1.1;
-        close(angry.relationship_state.trust, 0.1 - lost + 0.012 * lost);
+        close(angry.relationship_state.trust, 0.1 - lost);
         close(angry.relationship_state.tension, 0.06 * 0.7);
     }
 
@@ -1135,6 +1155,28 @@ mod tests {
         let below = apply_bipolar_delta(RelationshipAxis::Closeness, -0.2, 0.0, 0.1);
         close(below, -0.2 + 0.02 * 0.3);
         assert_eq!(apply_bipolar_delta(RelationshipAxis::Affection, 1.0, 0.5, 0.0), 1.0);
+    }
+
+    #[test]
+    fn an_axis_below_its_start_recovers_only_on_a_message_that_does_not_lower_it() {
+        close(move_axis(RelationshipAxis::Closeness, -0.2, 0.0, 0.1), -0.2 + 0.005 * 0.3);
+        close(move_axis(RelationshipAxis::Trust, -0.2, 0.0, 0.1), -0.2 + 0.003 * 0.3);
+        close(move_axis(RelationshipAxis::Affection, -0.2, 0.0, 0.1), -0.2 + 0.0045 * 0.3);
+        close(move_axis(RelationshipAxis::Closeness, -0.2, -0.003, 0.1), -0.2 - 0.003 * 1.3 * 0.8);
+        close(move_axis(RelationshipAxis::Closeness, 0.5, 0.0, 0.1), 0.5);
+        close(move_axis(RelationshipAxis::Trust, 0.5, 0.2, 0.0), 0.6);
+        assert_eq!(move_axis(RelationshipAxis::Affection, 1.0, 0.5, 0.0), 1.0);
+    }
+
+    #[test]
+    fn lasting_anger_wears_the_relationship_down_without_a_floor() {
+        let defaults = RelationshipDefaults::default();
+        let mut state = initial_runtime_state(&defaults);
+        for _ in 0..400 {
+            state = turn(&state, MessageAuthor::Companion, &["anger"]);
+        }
+        let relationship = &state.relationship_state;
+        assert!(relationship.closeness < -0.6 && relationship.trust < -0.6 && relationship.affection < -0.6);
     }
 
     #[test]
