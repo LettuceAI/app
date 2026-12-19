@@ -1,6 +1,6 @@
 {
   "fill": {
-    "solid": "srgb:0.96078,0.96863,0.94902,1.00000"
+    "solid": "srgb:0.98431,0.91765,0.75686,1.00000"
   },
   "fill-specializations": [
     {
@@ -16,37 +16,103 @@
     {
       "layers": [
         {
-          "name": "Veins",
-          "image-name": "veins.svg",
+          "name": "Eyes",
+          "image-name": "eyes.svg",
           "glass": false,
           "fill-specializations": [
             {
               "appearance": "tinted",
               "value": {
-                "solid": "extended-gray:0.30000,1.00000"
+                "solid": "extended-gray:1.00000,1.00000"
               }
             }
           ],
           "position": {
-            "scale": 0.78,
-            "translation-in-points": [0, 0]
+            "scale": 0.9,
+            "translation-in-points": [
+              0,
+              0
+            ]
           }
         },
         {
-          "name": "Leaf",
-          "image-name": "leaf.svg",
+          "name": "Brim",
+          "image-name": "brim.svg",
           "glass": false,
           "fill-specializations": [
             {
               "appearance": "tinted",
               "value": {
-                "solid": "extended-gray:0.85000,1.00000"
+                "solid": "extended-gray:0.88000,1.00000"
               }
             }
           ],
           "position": {
-            "scale": 0.78,
-            "translation-in-points": [0, 0]
+            "scale": 0.9,
+            "translation-in-points": [
+              0,
+              0
+            ]
+          }
+        },
+        {
+          "name": "Face",
+          "image-name": "face.svg",
+          "glass": false,
+          "fill-specializations": [
+            {
+              "appearance": "tinted",
+              "value": {
+                "solid": "extended-gray:0.12000,1.00000"
+              }
+            }
+          ],
+          "position": {
+            "scale": 0.9,
+            "translation-in-points": [
+              0,
+              0
+            ]
+          }
+        },
+        {
+          "name": "Inner Hood",
+          "image-name": "inner-hood.svg",
+          "glass": false,
+          "fill-specializations": [
+            {
+              "appearance": "tinted",
+              "value": {
+                "solid": "extended-gray:0.42000,1.00000"
+              }
+            }
+          ],
+          "position": {
+            "scale": 0.9,
+            "translation-in-points": [
+              0,
+              0
+            ]
+          }
+        },
+        {
+          "name": "Hood",
+          "image-name": "hood.svg",
+          "glass": false,
+          "fill-specializations": [
+            {
+              "appearance": "tinted",
+              "value": {
+                "solid": "extended-gray:0.66000,1.00000"
+              }
+            }
+          ],
+          "position": {
+            "scale": 0.9,
+            "translation-in-points": [
+              0,
+              0
+            ]
           }
         }
       ],

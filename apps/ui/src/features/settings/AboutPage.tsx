@@ -28,7 +28,7 @@ import { appStatusQuery } from "@/api/app-status-query";
 import { queryKeys } from "@/api/query-keys";
 import { openExternalUrl } from "@/api/external-links";
 import { FailureState } from "@/shared/ui/FailureState";
-import { lettuceLogo } from "@/shared/assets";
+import { isDevBuild, lettuceIcon } from "@/shared/assets";
 import { projectLinks } from "@/shared/links";
 import { useSettingsApi, useSettingsLayout } from "./data";
 import { useSettingsNavigation } from "./use-settings-navigation";
@@ -89,7 +89,7 @@ export function AboutPage() {
     ? [
         [t("about.version"), status.data.version],
         [t("about.build"), t(`about.variant.${status.data.build_variant}`)],
-        [t("about.channel"), import.meta.env.DEV ? t("about.dev") : t("about.release")],
+        [t("about.channel"), isDevBuild ? t("about.dev") : t("about.release")],
         [t("about.platform"), common(`platform.${status.data.platform}`)],
       ]
     : [];
@@ -133,9 +133,7 @@ export function AboutPage() {
         ) : (
           <>
             <header className="flex flex-col items-center gap-5 pb-10 text-center @[34rem]:flex-row @[34rem]:gap-7 @[34rem]:text-left">
-              <div className="flex h-24 w-24 shrink-0 items-center justify-center rounded-[1.75rem] border border-line bg-surface-1 shadow-raised">
-                <img src={lettuceLogo} alt="" className="h-14 w-14" />
-              </div>
+              <img src={lettuceIcon} alt="" className="h-24 w-24 shrink-0 rounded-[18%] shadow-raised" />
               <div className="min-w-0 flex-1">
                 <h2 className="text-4xl font-semibold tracking-[-0.035em] text-fg">
                   {common("app.name")}

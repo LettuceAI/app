@@ -128,6 +128,10 @@ val applicationIdOverride = providers
 android {
     compileSdk = 37
     namespace = "com.lettuceai.app"
+    sourceSets.getByName("debug").res.srcDir("src/dev/res")
+    if (applicationIdOverride == "dev.lettuceai.app") {
+        sourceSets.getByName("release").res.srcDir("src/dev/res")
+    }
     defaultConfig {
         manifestPlaceholders["usesCleartextTraffic"] = "false"
         applicationId = applicationIdOverride
