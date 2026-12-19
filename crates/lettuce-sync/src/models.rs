@@ -44,7 +44,7 @@ pub fn model_profile_sync_entity(id: ModelProfileId) -> Result<SyncEntity, SyncC
 
 pub const CHARACTER_SYNC_KIND: &str = "character";
 pub const CHARACTER_SYNC_SCHEMA: &str = "character.snapshot";
-pub const CHARACTER_SYNC_VERSION: u32 = 7;
+pub const CHARACTER_SYNC_VERSION: u32 = 8;
 
 /// The complete character aggregate: root, scenes, variants and starters.
 pub fn canonical_character_payload(
@@ -128,11 +128,11 @@ pub const CONVERSATION_SNAPSHOT_SYNC_VERSION: u32 = 3;
 
 pub const CONVERSATION_SYNC_KIND: &str = "conversation";
 pub const CONVERSATION_SYNC_SCHEMA: &str = "conversation.root";
-pub const CONVERSATION_SYNC_VERSION: u32 = 13;
+pub const CONVERSATION_SYNC_VERSION: u32 = 14;
 
 pub const CONVERSATION_MESSAGE_SYNC_KIND: &str = "conversation_message";
 pub const CONVERSATION_MESSAGE_SYNC_SCHEMA: &str = "conversation.message";
-pub const CONVERSATION_MESSAGE_SYNC_VERSION: u32 = 8;
+pub const CONVERSATION_MESSAGE_SYNC_VERSION: u32 = 9;
 
 pub const CONVERSATION_BRANCH_SYNC_KIND: &str = "conversation_branch";
 pub const CONVERSATION_BRANCH_SYNC_SCHEMA: &str = "conversation.branch";

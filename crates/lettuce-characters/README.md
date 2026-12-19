@@ -25,7 +25,7 @@ A group is a reusable profile of at least two members with at least one active: 
 
 ### Companion characters
 
-A companion character may own an authored Soul configuration in its versioned defaults document; roleplay characters reject one. The character aggregate owns the twelve authored identity fields, the baseline affect, regulation style and relationship defaults the `lettuce-companions` state math starts from, the companion prompt-template reference and style notes. It rejects non-finite or out-of-range math inputs and oversized style notes. Fact normalization, live Soul invariants and the emotion and relationship transitions belong to `lettuce-companions`; runtime state, memory, prompting, classifiers and launch coordination are outside this crate.
+A companion character may own an authored Soul configuration in its versioned defaults document; roleplay characters reject one. The character aggregate owns the twelve authored identity fields, the regulation style (four choices) and the relationship defaults the `lettuce-companions` state math starts from, the companion prompt-template reference and style notes. It rejects non-finite or out-of-range math inputs and oversized style notes. Fact normalization, live Soul invariants and the emotion and relationship transitions belong to `lettuce-companions`; runtime state, memory, prompting, classifiers and launch coordination are outside this crate.
 
 ## References
 

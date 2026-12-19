@@ -281,3 +281,5 @@ Pending media is returned in stable asset-id pages. The coordinator visits every
 A conflict with a deleted current candidate can be acknowledged through Current, which journals a fresh delete and closes the record. Other cannot recreate an entity the delete purged. A resolve transaction checks both the observed change identity and the materialized snapshot before changing the entity, journal and inbox together.
 
 Lorebook snapshots use schema version 2: every entry carries its secondary keywords and their logic (`and_any`, `not_all`, `not_any` or `and_all`). The schema fingerprint changes with this version, so the journal restarts like after any schema change.
+
+Character snapshots use schema version 8, conversation roots version 14 and conversation messages version 9: a companion's authored Soul carries four regulation choices instead of sliders and no baseline affect, a conversation's settings carry the pause of relationship and emotions, and a message's companion log rows carry six feelings instead of ten emotions. The schema fingerprint changes with them.

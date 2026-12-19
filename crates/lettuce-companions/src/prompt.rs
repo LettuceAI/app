@@ -284,14 +284,16 @@ pub fn effective_soul_value(
     parts.join(" ")
 }
 
-/// Every feeling that is at least slight and not fading, strongest first.
+/// Every feeling that is at least slight, strongest first; a fading one only while it is still clear.
 fn feeling_readings(levels: &FeelingLevels, fading: &[FeelingBucket]) -> Vec<FeelingReading> {
     let mut readings: Vec<(f64, FeelingReading)> = FeelingBucket::ALL
         .into_iter()
-        .filter(|bucket| !fading.contains(bucket))
         .filter_map(|bucket| {
             let level = levels.level(bucket);
             FeelingStrength::of(level).map(|strength| (level, FeelingReading { bucket, strength }))
+        })
+        .filter(|(_, reading)| {
+            reading.strength != FeelingStrength::Slight || !fading.contains(&reading.bucket)
         })
         .collect();
     readings.sort_by(|a, b| b.0.total_cmp(&a.0));
@@ -473,6 +475,37 @@ mod tests {
         assert_eq!(state.fading_feelings, vec![FeelingBucket::Anger, FeelingBucket::Fear]);
         assert_eq!(state.conflict_behavior, ConflictBehavior::Diplomatic);
         assert_eq!(state.openness, Openness::Vocal);
+    }
+
+    #[test]
+    fn a_fading_feeling_keeps_its_strength_while_it_is_still_clear() {
+        let mut runtime = state();
+        runtime.emotional_state.levels =
+            FeelingLevels { anger: 60.0, sadness: 30.0, fear: 29.0, ..FeelingLevels::default() };
+        runtime.emotional_state.fading =
+            vec![FeelingBucket::Sadness, FeelingBucket::Anger, FeelingBucket::Fear];
+        let soul = CompanionSoulIdentity::default();
+        let soul_state = soul_state(Vec::new());
+        let state = prompt_state(&CompanionPromptStateInput {
+            soul: &soul,
+            soul_state: &soul_state,
+            runtime_state: &runtime,
+            style_notes: "",
+            continuity_episode: 0,
+            effective_at: TimestampMillis::new(20),
+        });
+        assert_eq!(
+            state.feelings,
+            vec![
+                reading(FeelingBucket::Anger, FeelingStrength::Strong),
+                reading(FeelingBucket::Sadness, FeelingStrength::Clear),
+            ]
+        );
+        assert!(state.fainter_feelings.is_empty());
+        assert_eq!(
+            state.fading_feelings,
+            vec![FeelingBucket::Sadness, FeelingBucket::Anger, FeelingBucket::Fear]
+        );
     }
 
     #[test]

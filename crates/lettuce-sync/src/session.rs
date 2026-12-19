@@ -528,8 +528,8 @@ mod tests {
     fn current_schema_fingerprint_is_stable_and_complete() {
         assert_eq!(
             crate::CONVERSATION_MESSAGE_SYNC_VERSION,
-            8,
-            "the log rows of a message are the only state of a group chat that travels"
+            9,
+            "the log rows of a message carry six feelings instead of ten emotions"
         );
         assert_eq!(crate::PROMPT_SYNC_VERSION, 3);
         assert_eq!(
@@ -539,13 +539,13 @@ mod tests {
         );
         assert_eq!(
             crate::CHARACTER_SYNC_VERSION,
-            7,
-            "a companion soul no longer carries sharing switches"
+            8,
+            "a companion soul carries four regulation choices and no baseline affect"
         );
         assert_eq!(
             crate::CONVERSATION_SYNC_VERSION,
-            13,
-            "a conversation is no longer bound to a companion's memory pool"
+            14,
+            "a conversation's settings carry the pause of relationship and emotions"
         );
         assert_eq!(
             crate::GROUP_SYNC_VERSION,
@@ -564,7 +564,7 @@ mod tests {
         );
         assert_eq!(
             current_sync_schema_fingerprint().as_str(),
-            "125132c7e129cd7dea911b1274b407b016931da39e4236bb366cc607a48bbd66"
+            "887c588c6ec5101c94a93f2c8aeff529e4a726b044d8123c8adcac5725adfa12"
         );
     }
 
