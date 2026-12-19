@@ -181,6 +181,9 @@ pub struct CurrentConversationSettings {
     /// the group.
     #[serde(default)]
     pub companion_mode: Option<bool>,
+    /// Messages change neither the companion's feelings nor its relationship while this is on.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub companion_pause: bool,
     /// The participants' enabled flags are the conversation's own instead of
     /// the group's member list.
     #[serde(default)]
@@ -230,6 +233,8 @@ struct CurrentConversationSettingsRecord {
     disable_character_notes: Option<bool>,
     #[serde(default)]
     companion_mode: Option<bool>,
+    #[serde(default)]
+    companion_pause: bool,
     #[serde(default, rename = "companion_personal_memories")]
     _companion_personal_memories: Option<bool>,
     #[serde(default, rename = "companion_memory_write_back")]
@@ -270,6 +275,7 @@ impl From<CurrentConversationSettingsRecord> for CurrentConversationSettings {
             disable_character_lorebooks: record.disable_character_lorebooks,
             disable_character_notes: record.disable_character_notes,
             companion_mode: record.companion_mode,
+            companion_pause: record.companion_pause,
             members_overridden: record.members_overridden,
             muted_overridden: record.muted_overridden,
             member_models_overridden: record.member_models_overridden,
@@ -307,6 +313,7 @@ impl CurrentConversationSettings {
             disable_character_lorebooks: None,
             disable_character_notes: None,
             companion_mode: None,
+            companion_pause: false,
             members_overridden: false,
             muted_overridden: false,
             member_models_overridden: false,

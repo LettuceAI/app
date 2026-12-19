@@ -772,6 +772,10 @@
     "characterAppearanceHint": "Aparência para todas as conversas com este personagem",
     "companionMode": {
       "title": "Modo Companion"
+    },
+    "companionPause": {
+      "title": "Pausar relação e emoções",
+      "body": "Para momentos em que as coisas não são o que parecem, como uma discussão encenada. Durante a pausa, as mensagens não alteram os sentimentos nem a relação."
     }
   },
   "appearance": {
@@ -1184,7 +1188,7 @@
     "missingBody": "Instale o modelo de emoção para que cada resposta possa mudar como ele se sente.",
     "install": "Instalar",
     "nothingNow": "Nada no momento",
-    "drivers": "Fatores ativos",
+    "drivers": "Detetado na última mensagem",
     "timeline": "Linha do tempo recente",
     "events_one": "{{count}} evento",
     "events_many": "{{count}} eventos",
@@ -1229,35 +1233,16 @@
         "high": "Estável"
       }
     },
-    "groups": {
-      "felt": {
-        "title": "Sente",
-        "hint": "O que ele sente por dentro"
-      },
-      "expressed": {
-        "title": "Mostra",
-        "hint": "O que transparece nas respostas"
-      },
-      "blocked": {
-        "title": "Segura",
-        "hint": "O que a personalidade dele guarda"
-      },
-      "momentum": {
-        "title": "Acumulando",
-        "hint": "Para onde os últimos turnos estão indo"
-      }
-    },
-    "emotions": {
+    "feelingsTitle": "Sentimentos",
+    "feelingsHint": "Com que intensidade ele sente cada um neste momento",
+    "fading": "a desvanecer",
+    "feelings": {
+      "joy": "Alegria",
       "warmth": "Calor",
-      "trust": "Confiança",
-      "calm": "Calma",
-      "vulnerability": "Vulnerabilidade",
-      "longing": "Saudade",
-      "hurt": "Mágoa",
-      "tension": "Tensão",
-      "irritation": "Irritação",
-      "affection_intensity": "Afeto",
-      "reassurance_need": "Precisa de segurança"
+      "affection": "Afeto",
+      "sadness": "Tristeza",
+      "anger": "Raiva",
+      "fear": "Medo"
     },
     "memories": {
       "total_one": "{{count}} memória",

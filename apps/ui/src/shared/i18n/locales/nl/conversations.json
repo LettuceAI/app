@@ -759,6 +759,10 @@
     "characterAppearanceHint": "Weergave voor alle chats met dit karakter",
     "companionMode": {
       "title": "Metgezelmodus"
+    },
+    "companionPause": {
+      "title": "Relatie en emoties pauzeren",
+      "body": "Voor momenten waarop dingen niet zijn wat ze lijken, zoals een gespeelde ruzie. Tijdens de pauze veranderen berichten de gevoelens en de relatie niet."
     }
   },
   "appearance": {
@@ -1153,7 +1157,7 @@
     "missingBody": "Installeer het emotiemodel zodat elk antwoord kan beïnvloeden hoe ze zich voelen.",
     "install": "Installeren",
     "nothingNow": "Nu niets",
-    "drivers": "Actieve drijfveren",
+    "drivers": "Herkend in het laatste bericht",
     "timeline": "Recente tijdlijn",
     "events_one": "{{count}} gebeurtenis",
     "events_other": "{{count}} gebeurtenissen",
@@ -1195,35 +1199,16 @@
         "high": "Stabiel"
       }
     },
-    "groups": {
-      "felt": {
-        "title": "Voelt",
-        "hint": "Wat ze van binnen voelen"
-      },
-      "expressed": {
-        "title": "Toont",
-        "hint": "Wat er in hun antwoorden doorkomt"
-      },
-      "blocked": {
-        "title": "Houdt tegen",
-        "hint": "Wat hun persoonlijkheid binnenhoudt"
-      },
-      "momentum": {
-        "title": "Bouwt op",
-        "hint": "Waar de laatste paar beurten naartoe gaan"
-      }
-    },
-    "emotions": {
+    "feelingsTitle": "Gevoelens",
+    "feelingsHint": "Hoe sterk ze elk gevoel nu ervaren",
+    "fading": "ebt weg",
+    "feelings": {
+      "joy": "Vreugde",
       "warmth": "Warmte",
-      "trust": "Vertrouwen",
-      "calm": "Kalmte",
-      "vulnerability": "Kwetsbaarheid",
-      "longing": "Verlangen",
-      "hurt": "Pijn",
-      "tension": "Spanning",
-      "irritation": "Irritatie",
-      "affection_intensity": "Genegenheid",
-      "reassurance_need": "Heeft geruststelling nodig"
+      "affection": "Genegenheid",
+      "sadness": "Verdriet",
+      "anger": "Woede",
+      "fear": "Angst"
     },
     "memories": {
       "total_one": "{{count}} herinnering",

@@ -4,8 +4,7 @@ import { useTranslation } from "react-i18next";
 import { Button, EmptyState, icon, relativeTime, StatTile, Text } from "@lettuceai/crisp";
 import type { ApiClient } from "@/api/client";
 import type { CompanionSoulView, CompanionStateView, MemoryItemView, ThymosStatus } from "@/api/generated/bindings";
-import { BondTiles, Drivers, EmotionGroup, SectionHead } from "./presentation";
-import { emotionGroups } from "./values";
+import { BondTiles, Drivers, Feelings, SectionHead } from "./presentation";
 import { EmotionInstallNotice } from "./EmotionInstallNotice";
 
 export function RelationshipTab({ api, state, soul, emotion, items, name, phone, firstMessageAt, onOpen, timelineFallback }: {
@@ -24,7 +23,7 @@ export function RelationshipTab({ api, state, soul, emotion, items, name, phone,
     </section>
     <section>
       <SectionHead title={t("companion.engine")} right={emotion.type === "installed" ? t("companion.updated", { when: relativeTime(state.emotions_updated_at, undefined, i18n.language).toLowerCase() }) : undefined} />
-      {emotion.type !== "installed" ? <EmotionInstallNotice api={api} /> : <><div className="grid gap-2 @2xl:grid-cols-2 @6xl:grid-cols-4">{emotionGroups.map((group) => <EmotionGroup key={group} group={group} values={state[group]} />)}</div><Drivers values={state.active_drivers} /></>}
+      {emotion.type !== "installed" ? <EmotionInstallNotice api={api} /> : <><Feelings values={state.feelings} fading={state.fading} /><Drivers values={state.active_signals} /></>}
     </section>
     {(items !== null || timelineFallback) && <section>
       <SectionHead title={t("companion.timeline")} right={items === null ? undefined : t("companion.events", { count: moments.length })} />

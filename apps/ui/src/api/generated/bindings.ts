@@ -1466,20 +1466,30 @@ export type CivitaiVersion = {
 	files: CivitaiFile[],
 };
 
+export type CompanionConflictBehavior = "stand_ground" | "standard" | "diplomatic";
+
 export type CompanionEffectStatus = "processing" | "ready" | "failed" | "invalidated";
 
-export type CompanionEmotionVector = {
+/**  How fast a companion's feelings fade. */
+export type CompanionEmotionRegulation = "fast" | "medium" | "slow";
+
+/**  How strongly a message moves a companion's feelings. */
+export type CompanionEmotionality = "even" | "standard" | "spirited";
+
+/**  One of the six feelings a companion carries. */
+export type CompanionFeeling = "joy" | "warmth" | "affection" | "sadness" | "anger" | "fear";
+
+/**  How full each feeling is, from 0 (at rest) to 100. */
+export type CompanionFeelings = {
+	joy: number | null,
 	warmth: number | null,
-	trust: number | null,
-	calm: number | null,
-	vulnerability: number | null,
-	longing: number | null,
-	hurt: number | null,
-	tension: number | null,
-	irritation: number | null,
-	affection_intensity: number | null,
-	reassurance_need: number | null,
+	affection: number | null,
+	sadness: number | null,
+	anger: number | null,
+	fear: number | null,
 };
+
+export type CompanionOpenness = "standard" | "vocal";
 
 export type CompanionPrompting = {
 	prompt_template_id: string | null,
@@ -1487,15 +1497,10 @@ export type CompanionPrompting = {
 };
 
 export type CompanionRegulationStyle = {
-	suppression: number | null,
-	volatility: number | null,
-	recovery_speed: number | null,
-	conflict_avoidance: number | null,
-	reassurance_seeking: number | null,
-	protest_behavior: number | null,
-	emotional_transparency: number | null,
-	attachment_activation: number | null,
-	pride: number | null,
+	emotion_regulation: CompanionEmotionRegulation,
+	emotionality: CompanionEmotionality,
+	conflict_behavior: CompanionConflictBehavior,
+	openness: CompanionOpenness,
 };
 
 export type CompanionRelationshipDefaults = {
@@ -1572,7 +1577,6 @@ export type CompanionSoulIdentity = {
 	fears: string,
 	habits: string,
 	boundaries: string,
-	baseline_affect: CompanionEmotionVector,
 	regulation_style: CompanionRegulationStyle,
 };
 
@@ -1607,22 +1611,17 @@ export type CompanionStateGetRequest = {
 };
 
 /**
- *  A companion chat's current state: the relationship with the persona the
- *  chat uses now, the felt, expressed, blocked and momentum emotions, and the
- *  signals in effect.
+ *  A companion chat's current state: the relationship with the persona the chat uses now, the companion's
+ *  feelings, those that faded with its last message and the emotion labels that message fired.
  */
 export type CompanionStateView = {
 	conversation_id: string,
 	character_id: string,
 	persona_id: string | null,
 	relationship: CompanionRelationshipView,
-	felt: CompanionEmotionVector,
-	expressed: CompanionEmotionVector,
-	blocked: CompanionEmotionVector,
-	momentum: CompanionEmotionVector,
-	active_drivers: string[],
+	feelings: CompanionFeelings,
+	fading: CompanionFeeling[],
 	active_signals: string[],
-	confidence: number | null,
 	emotions_updated_at: number,
 	updated_at: number,
 };
@@ -2018,6 +2017,7 @@ export type ConversationSettingsPatch_Deserialize = {
 	disable_character_lorebooks: FlagChange | null,
 	disable_character_notes: FlagChange | null,
 	companion_mode: FlagChange | null,
+	companion_pause: boolean | null,
 	/**  Replaces the chat's own layer; an empty layer clears it. */
 	model_settings?: SettingsModelSettingsLayer | null,
 	/**  The members and their muted flags follow the group again. */
@@ -2043,6 +2043,7 @@ export type ConversationSettingsPatch_Serialize = {
 	disable_character_lorebooks: FlagChange | null,
 	disable_character_notes: FlagChange | null,
 	companion_mode: FlagChange | null,
+	companion_pause: boolean | null,
 	/**  Replaces the chat's own layer; an empty layer clears it. */
 	model_settings: SettingsModelSettingsLayer | null,
 	/**  The members and their muted flags follow the group again. */
@@ -2108,6 +2109,8 @@ export type ConversationSettingsView_Deserialize = {
 	disable_character_lorebooks: SettingFlag | null,
 	disable_character_notes: SettingFlag | null,
 	companion_mode: SettingFlag | null,
+	/**  Messages change neither feelings nor relationship while this is on. */
+	companion_pause: boolean,
 	speaker_selection: SettingSpeakerSelection | null,
 	members: GroupMembersSettings | null,
 	/**
@@ -2151,6 +2154,8 @@ export type ConversationSettingsView_Serialize = {
 	disable_character_lorebooks: SettingFlag | null,
 	disable_character_notes: SettingFlag | null,
 	companion_mode: SettingFlag | null,
+	/**  Messages change neither feelings nor relationship while this is on. */
+	companion_pause: boolean,
 	speaker_selection: SettingSpeakerSelection | null,
 	members: GroupMembersSettings | null,
 	/**
@@ -2791,19 +2796,6 @@ export type EmbeddingModelView = {
 	active: boolean,
 };
 
-export type EmotionChange = {
-	warmth: number | null,
-	trust: number | null,
-	calm: number | null,
-	vulnerability: number | null,
-	longing: number | null,
-	hurt: number | null,
-	tension: number | null,
-	irritation: number | null,
-	affection_intensity: number | null,
-	reassurance_need: number | null,
-};
-
 export type EntityExportRequest = {
 	id: string,
 	target: FileTarget | null,
@@ -2813,6 +2805,15 @@ export type EntityExportResult = {
 	uri: string,
 	suggested_name: string,
 	warnings: FileWarning[],
+};
+
+export type FeelingChange = {
+	joy: number | null,
+	warmth: number | null,
+	affection: number | null,
+	sadness: number | null,
+	anger: number | null,
+	fear: number | null,
 };
 
 export type FileInspection = {
@@ -2934,7 +2935,7 @@ export type GroupCompanionEffectView = {
 	social_event: string | null,
 	target: GroupCompanionEffectTarget | null,
 	relationship: RelationshipChange | null,
-	felt: EmotionChange,
+	feelings: FeelingChange,
 };
 
 export type GroupCompanionMemberEffectView = {
@@ -2956,8 +2957,7 @@ export type GroupCompanionMemberView = {
 	has_checkpoint: boolean,
 	following: boolean,
 	relationship: CompanionRelationshipView,
-	expressed: CompanionEmotionVector,
-	felt: CompanionEmotionVector,
+	feelings: CompanionFeelings,
 	member_relationships: GroupMemberRelationshipView[],
 };
 
@@ -7053,17 +7053,14 @@ export type MessageChanged_Serialize = {
 };
 
 /**
- *  What a reply changed about a companion: how the relationship and the
- *  felt, expressed and blocked emotions moved, the signals that came or
- *  went and, once the memory cycle settled, the memories it wrote.
+ *  What a message changed about a companion: how the relationship and the feelings moved, the emotion
+ *  labels that came or went and, once the memory cycle settled, the memories it wrote.
  */
 export type MessageCompanionEffect = {
 	status: CompanionEffectStatus,
 	summary: string | null,
 	relationship: RelationshipChange,
-	felt: EmotionChange,
-	expressed: EmotionChange,
-	blocked: EmotionChange,
+	feelings: FeelingChange,
 	signals_added: string[],
 	signals_removed: string[],
 	memories_added: string[],

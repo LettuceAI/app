@@ -759,6 +759,10 @@
     "characterAppearanceHint": "A karakter minden beszélgetésének megjelenése",
     "companionMode": {
       "title": "Társ mód"
+    },
+    "companionPause": {
+      "title": "Kapcsolat és érzelmek szüneteltetése",
+      "body": "Olyan pillanatokra, amikor a dolgok nem azok, aminek látszanak, például egy megjátszott veszekedés. A szünet alatt az üzenetek sem az érzéseket, sem a kapcsolatot nem változtatják."
     }
   },
   "appearance": {
@@ -1153,7 +1157,7 @@
     "missingBody": "Telepítsd az érzelemmodellt, hogy minden válasz befolyásolhassa, hogyan éreznek.",
     "install": "Telepítés",
     "nothingNow": "Most nincs semmi",
-    "drivers": "Aktív hajtóerők",
+    "drivers": "Az utolsó üzenetben felismerve",
     "timeline": "Legutóbbi idővonal",
     "events_one": "{{count}} esemény",
     "events_other": "{{count}} esemény",
@@ -1195,35 +1199,16 @@
         "high": "Stabil"
       }
     },
-    "groups": {
-      "felt": {
-        "title": "Érez",
-        "hint": "Amit belül érez"
-      },
-      "expressed": {
-        "title": "Mutat",
-        "hint": "Ami a válaszaiban átjön"
-      },
-      "blocked": {
-        "title": "Visszatart",
-        "hint": "Amit a személyisége bent tart"
-      },
-      "momentum": {
-        "title": "Erősödik",
-        "hint": "Amerre az utolsó néhány kör tart"
-      }
-    },
-    "emotions": {
+    "feelingsTitle": "Érzések",
+    "feelingsHint": "Milyen erősen érzi most az egyes érzéseket",
+    "fading": "halványul",
+    "feelings": {
+      "joy": "Öröm",
       "warmth": "Melegség",
-      "trust": "Bizalom",
-      "calm": "Nyugalom",
-      "vulnerability": "Sebezhetőség",
-      "longing": "Vágyakozás",
-      "hurt": "Sértettség",
-      "tension": "Feszültség",
-      "irritation": "Irritáció",
-      "affection_intensity": "Szeretet",
-      "reassurance_need": "Megerősítés igénye"
+      "affection": "Szeretet",
+      "sadness": "Szomorúság",
+      "anger": "Harag",
+      "fear": "Félelem"
     },
     "memories": {
       "total_one": "{{count}} memória",

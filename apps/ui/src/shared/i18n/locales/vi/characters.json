@@ -263,34 +263,48 @@
         "placeholder": "Những giới hạn họ giữ, và cách họ giữ chúng"
       }
     },
-    "affectTitle": "Cảm xúc nền",
-    "affectBody": "Họ cảm thấy thế nào mặc định, trước khi có chuyện gì xảy ra",
     "regulationTitle": "Cách điều chỉnh cảm xúc",
     "regulationBody": "Cách họ xử lý và thể hiện cảm xúc",
     "relationshipTitle": "Mối quan hệ bắt đầu từ đâu",
     "relationshipBody": "Cuộc trò chuyện mới bắt đầu ở đây; mối quan hệ tiến triển từ đó",
-    "affect": {
-      "warmth": "Ấm áp",
-      "trust": "Tin tưởng",
-      "calm": "Bình tĩnh",
-      "vulnerability": "Dễ tổn thương",
-      "longing": "Khao khát",
-      "hurt": "Tổn thương",
-      "tension": "Căng thẳng",
-      "irritation": "Bực bội",
-      "affection_intensity": "Trìu mến",
-      "reassurance_need": "Nhu cầu được trấn an"
-    },
     "regulation": {
-      "suppression": "Kìm nén",
-      "volatility": "Dễ dao động",
-      "recovery_speed": "Tốc độ hồi phục",
-      "conflict_avoidance": "Né tránh xung đột",
-      "reassurance_seeking": "Tìm kiếm trấn an",
-      "protest_behavior": "Hành vi phản kháng",
-      "emotional_transparency": "Minh bạch cảm xúc",
-      "attachment_activation": "Kích hoạt gắn kết",
-      "pride": "Tự trọng"
+      "emotion_regulation": {
+        "label": "Điều tiết cảm xúc",
+        "hint": "Một cảm xúc kéo dài bao lâu"
+      },
+      "emotionality": {
+        "label": "Mức độ xúc cảm",
+        "hint": "Một khoảnh khắc tác động đến họ mạnh thế nào"
+      },
+      "conflict_behavior": {
+        "label": "Hành vi khi xung đột",
+        "hint": "Họ làm gì khi có xung đột"
+      },
+      "openness": {
+        "label": "Sự cởi mở",
+        "hint": "Họ có nói ra cảm xúc của mình hay không"
+      }
+    },
+    "regulationOptions": {
+      "emotion_regulation": {
+        "fast": "Nhanh",
+        "medium": "Trung bình",
+        "slow": "Chậm"
+      },
+      "emotionality": {
+        "even": "Điềm tĩnh",
+        "standard": "Tiêu chuẩn",
+        "spirited": "Sôi nổi"
+      },
+      "conflict_behavior": {
+        "stand_ground": "Giữ vững lập trường",
+        "standard": "Tiêu chuẩn",
+        "diplomatic": "Mềm mỏng"
+      },
+      "openness": {
+        "standard": "Tiêu chuẩn",
+        "vocal": "Hay nói ra"
+      }
     },
     "relationship": {
       "closeness": "Gần gũi",

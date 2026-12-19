@@ -222,6 +222,13 @@ export function SettingsRoot({ ctx, name, avatar, onOpenMemories, onBranches, on
             }
           />
         )}
+        {(settings.companion || settings.companion_mode?.value === true) && (
+          <ListRow
+            title={t("settings.companionPause.title")}
+            description={t("settings.companionPause.body")}
+            trailing={<Switch checked={settings.companion_pause} disabled={ctx.busy} aria-label={t("settings.companionPause.title")} onChange={(on) => void ctx.save({ companion_pause: on })} />}
+          />
+        )}
       </ListGroup>
 
       <ListGroup label={t("settings.sections.lorebooks")}>

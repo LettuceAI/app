@@ -772,6 +772,10 @@
     "characterAppearanceHint": "Apariencia de todos los chats con este personaje",
     "companionMode": {
       "title": "Modo compañero"
+    },
+    "companionPause": {
+      "title": "Pausar relación y emociones",
+      "body": "Para momentos en que las cosas no son lo que parecen, como una discusión fingida. Mientras está en pausa, los mensajes no cambian ni los sentimientos ni la relación."
     }
   },
   "appearance": {
@@ -1184,7 +1188,7 @@
     "missingBody": "Instala el modelo de emociones para que cada respuesta pueda cambiar cómo se siente.",
     "install": "Instalar",
     "nothingNow": "Nada ahora mismo",
-    "drivers": "Impulsos activos",
+    "drivers": "Detectado en el último mensaje",
     "timeline": "Cronología reciente",
     "events_one": "{{count}} evento",
     "events_many": "{{count}} eventos",
@@ -1229,35 +1233,16 @@
         "high": "Estable"
       }
     },
-    "groups": {
-      "felt": {
-        "title": "Siente",
-        "hint": "Lo que siente por dentro"
-      },
-      "expressed": {
-        "title": "Muestra",
-        "hint": "Lo que se refleja en sus respuestas"
-      },
-      "blocked": {
-        "title": "Contiene",
-        "hint": "Lo que su personalidad se guarda"
-      },
-      "momentum": {
-        "title": "Acumulando",
-        "hint": "Hacia dónde van los últimos turnos"
-      }
-    },
-    "emotions": {
+    "feelingsTitle": "Sentimientos",
+    "feelingsHint": "Con qué intensidad siente cada uno ahora mismo",
+    "fading": "se desvanece",
+    "feelings": {
+      "joy": "Alegría",
       "warmth": "Calidez",
-      "trust": "Confianza",
-      "calm": "Calma",
-      "vulnerability": "Vulnerabilidad",
-      "longing": "Anhelo",
-      "hurt": "Herida",
-      "tension": "Tensión",
-      "irritation": "Irritación",
-      "affection_intensity": "Afecto",
-      "reassurance_need": "Necesita consuelo"
+      "affection": "Afecto",
+      "sadness": "Tristeza",
+      "anger": "Enfado",
+      "fear": "Miedo"
     },
     "memories": {
       "total_one": "{{count}} memoria",

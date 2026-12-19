@@ -1177,6 +1177,9 @@ pub struct CurrentConversationSettingsPatch {
     pub disable_character_notes: PatchValue<bool>,
     #[serde(default)]
     pub companion_mode: PatchValue<bool>,
+    /// Set only; a pause has no source to return to.
+    #[serde(default)]
+    pub companion_pause: PatchValue<bool>,
     /// Group conversations only: the members and their muted flags follow
     /// the group again.
     #[serde(default)]
@@ -1216,6 +1219,11 @@ impl CurrentConversationSettingsPatch {
         if matches!(self.companion_mode, PatchValue::Clear) {
             return Err(ValidationError::InvalidReference {
                 field: "conversation_settings.companion_mode",
+            });
+        }
+        if matches!(self.companion_pause, PatchValue::Clear | PatchValue::UseLaunchDefault) {
+            return Err(ValidationError::InvalidReference {
+                field: "conversation_settings.companion_pause",
             });
         }
         if let PatchValue::Set(note) = &self.author_note {
@@ -1421,6 +1429,10 @@ impl CurrentConversationSettingsPatch {
                 PatchValue::Keep => base.companion_mode,
                 PatchValue::Set(enabled) => Some(enabled),
                 PatchValue::Clear | PatchValue::UseLaunchDefault => None,
+            },
+            companion_pause: match self.companion_pause {
+                PatchValue::Set(paused) => paused,
+                _ => base.companion_pause,
             },
             members_overridden: base.members_overridden && !self.follow_group_members,
             muted_overridden: base.muted_overridden && !self.follow_group_members,
@@ -1691,6 +1703,41 @@ mod tests {
         .apply(Some(&owned), Some(owned.revision))
         .expect("reset");
         assert_eq!(reset.companion_mode, None);
+    }
+
+    #[test]
+    fn the_companion_pause_is_set_and_kept_and_only_a_paused_chat_stores_it() {
+        let paused = CurrentConversationSettingsPatch {
+            companion_pause: PatchValue::Set(true),
+            ..CurrentConversationSettingsPatch::default()
+        }
+        .apply(None, None)
+        .expect("pause");
+        assert!(paused.companion_pause);
+        assert_eq!(serde_json::to_value(&paused).expect("serialize")["companion_pause"], true);
+        let kept = CurrentConversationSettingsPatch {
+            author_note: PatchValue::Set("note".into()),
+            ..CurrentConversationSettingsPatch::default()
+        }
+        .apply(Some(&paused), Some(paused.revision))
+        .expect("other change");
+        assert!(kept.companion_pause);
+        let resumed = CurrentConversationSettingsPatch {
+            companion_pause: PatchValue::Set(false),
+            ..CurrentConversationSettingsPatch::default()
+        }
+        .apply(Some(&kept), Some(kept.revision))
+        .expect("resume");
+        assert!(!resumed.companion_pause);
+        assert!(serde_json::to_value(&resumed).expect("serialize").get("companion_pause").is_none());
+        assert!(
+            CurrentConversationSettingsPatch {
+                companion_pause: PatchValue::Clear,
+                ..CurrentConversationSettingsPatch::default()
+            }
+            .validate()
+            .is_err()
+        );
     }
 
     #[test]

@@ -211,6 +211,7 @@ pub(crate) fn settings_view(
                 disable_character_lorebooks: None,
                 disable_character_notes: None,
                 companion_mode: None,
+                companion_pause: own.is_some_and(|settings| settings.companion_pause),
                 speaker_selection: None,
                 members: None,
                 model_settings,
@@ -333,6 +334,7 @@ pub(crate) fn settings_view(
                         profile,
                     ),
                 }),
+                companion_pause: own.is_some_and(|settings| settings.companion_pause),
                 speaker_selection: Some(dto::SettingSpeakerSelection {
                     method: speaker_method(live.speaker_selection),
                     source: own_or_group(
@@ -885,6 +887,7 @@ fn settings_change(
             dto::FlagChange::Set { value } => Change::Set(value),
             dto::FlagChange::Reset => Change::Reset,
         }),
+        companion_pause: patch.companion_pause,
         model_settings: patch
             .model_settings
             .map(|layer| {

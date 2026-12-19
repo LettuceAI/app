@@ -27,6 +27,8 @@ pub(crate) mod companion_soul_writer_execution;
 pub(crate) mod companion_soul_writer_job;
 pub(crate) mod companion_turn;
 pub(crate) mod group_companion_turn;
+// Parked with the booking of social events.
+#[cfg(any())]
 pub(crate) mod social_event_catalog;
 pub(crate) mod soul_growth_edit;
 

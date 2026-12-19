@@ -2223,11 +2223,7 @@ pub(crate) mod tests {
 
         let source = shared_group_state();
         let persona = PersonaId::new();
-        let mut state = lettuce_companions::initial_runtime_state(
-            &Default::default(),
-            &Default::default(),
-            &Default::default(),
-        );
+        let mut state = lettuce_companions::initial_runtime_state(&Default::default());
         state.relationship_state.trust = 0.625;
         let row = |actor, origin| lettuce_transfer::BackupCompanionMessageEffect {
             conversation_id: source.conversation_id,
@@ -2327,11 +2323,7 @@ pub(crate) mod tests {
         use lettuce_types::{PersonaId, TimestampMillis};
 
         let source = shared_group_state();
-        let state = lettuce_companions::initial_runtime_state(
-            &Default::default(),
-            &Default::default(),
-            &Default::default(),
-        );
+        let state = lettuce_companions::initial_runtime_state(&Default::default());
         // A row exactly as version 4 wrote it.
         let row: lettuce_transfer::BackupCompanionMessageEffect = serde_json::from_value(
             serde_json::json!({

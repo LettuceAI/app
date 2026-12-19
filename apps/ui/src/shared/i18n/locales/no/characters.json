@@ -268,34 +268,48 @@
         "placeholder": "Grenser de holder, og hvordan de holder dem"
       }
     },
-    "affectTitle": "Grunnfølelse",
-    "affectBody": "Hvordan de føler seg som standard, før noe skjer",
     "regulationTitle": "Reguleringsstil",
     "regulationBody": "Hvordan de håndterer og viser det de føler",
     "relationshipTitle": "Hvor et forhold starter",
     "relationshipBody": "Nye samtaler starter her; forholdet beveger seg derfra",
-    "affect": {
-      "warmth": "Varme",
-      "trust": "Tillit",
-      "calm": "Ro",
-      "vulnerability": "Sårbarhet",
-      "longing": "Lengsel",
-      "hurt": "Sårhet",
-      "tension": "Spenning",
-      "irritation": "Irritasjon",
-      "affection_intensity": "Hengivenhet",
-      "reassurance_need": "Behov for bekreftelse"
-    },
     "regulation": {
-      "suppression": "Fortrengning",
-      "volatility": "Ustabilitet",
-      "recovery_speed": "Gjenopprettingshastighet",
-      "conflict_avoidance": "Konfliktunngåelse",
-      "reassurance_seeking": "Søking etter bekreftelse",
-      "protest_behavior": "Protestatferd",
-      "emotional_transparency": "Følelsesmessig åpenhet",
-      "attachment_activation": "Tilknytningsaktivering",
-      "pride": "Stolthet"
+      "emotion_regulation": {
+        "label": "Følelsesregulering",
+        "hint": "Hvor lenge en følelse varer"
+      },
+      "emotionality": {
+        "label": "Emosjonalitet",
+        "hint": "Hvor sterkt et øyeblikk berører dem"
+      },
+      "conflict_behavior": {
+        "label": "Konfliktatferd",
+        "hint": "Hva de gjør når en konflikt oppstår"
+      },
+      "openness": {
+        "label": "Åpenhet",
+        "hint": "Om de sier hvordan de har det"
+      }
+    },
+    "regulationOptions": {
+      "emotion_regulation": {
+        "fast": "Rask",
+        "medium": "Middels",
+        "slow": "Langsom"
+      },
+      "emotionality": {
+        "even": "Rolig",
+        "standard": "Standard",
+        "spirited": "Livlig"
+      },
+      "conflict_behavior": {
+        "stand_ground": "Står på sitt",
+        "standard": "Standard",
+        "diplomatic": "Diplomatisk"
+      },
+      "openness": {
+        "standard": "Standard",
+        "vocal": "Åpenhjertig"
+      }
     },
     "relationship": {
       "closeness": "Nærhet",

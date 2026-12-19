@@ -4,7 +4,7 @@ use lettuce_conversations::{Conversation, ConversationKind, ParticipantSource};
 use lettuce_jobs::handle::CancellationToken;
 use lettuce_types::TimestampMillis;
 
-use super::companion_turn::{CompanionTurnError, classification_signals};
+use super::companion_turn::{CompanionTurnError, classification_fired, companion_paused};
 use crate::CompanionEmotionEngine;
 use crate::generation::live_sources;
 
@@ -57,6 +57,7 @@ where
     let at = crate::companion::companion_clock::conversation_clock_context(sources, conversation)
         .map_err(|_| CompanionTurnError::CharacterMissing)?
         .effective_now(now);
+    let paused = companion_paused(conversation);
     Ok(Some(PreparedGroupMessage {
         conversation_id: conversation.id,
         persona_id: lettuce_conversations::effective_persona(conversation)
@@ -64,7 +65,12 @@ where
         members,
         named,
         names_persona,
-        signals: classification_signals(emotion, text, cancellation, conversation.id)?,
+        fired: if paused {
+            Vec::new()
+        } else {
+            classification_fired(emotion, text, cancellation, conversation.id)?
+        },
+        paused,
         at,
     }))
 }

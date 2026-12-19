@@ -268,34 +268,48 @@
         "placeholder": "Lijnen die ze bewaken, en hoe ze dat doen"
       }
     },
-    "affectTitle": "Basisgevoel",
-    "affectBody": "Hoe ze zich standaard voelen, voordat er iets gebeurt",
     "regulationTitle": "Regulatiestijl",
     "regulationBody": "Hoe ze omgaan met en uiten wat ze voelen",
     "relationshipTitle": "Waar een relatie begint",
     "relationshipBody": "Nieuwe chats beginnen hier; de relatie beweegt vanaf dat punt",
-    "affect": {
-      "warmth": "Warmte",
-      "trust": "Vertrouwen",
-      "calm": "Kalmte",
-      "vulnerability": "Kwetsbaarheid",
-      "longing": "Verlangen",
-      "hurt": "Pijn",
-      "tension": "Spanning",
-      "irritation": "Irritatie",
-      "affection_intensity": "Genegenheid",
-      "reassurance_need": "Behoefte aan geruststelling"
-    },
     "regulation": {
-      "suppression": "Onderdrukking",
-      "volatility": "Wisselvalligheid",
-      "recovery_speed": "Herstelsnelheid",
-      "conflict_avoidance": "Conflictvermijding",
-      "reassurance_seeking": "Geruststelling zoeken",
-      "protest_behavior": "Protestgedrag",
-      "emotional_transparency": "Emotionele transparantie",
-      "attachment_activation": "Hechtingsactivering",
-      "pride": "Trots"
+      "emotion_regulation": {
+        "label": "Emotieregulatie",
+        "hint": "Hoe lang een gevoel blijft hangen"
+      },
+      "emotionality": {
+        "label": "Emotionaliteit",
+        "hint": "Hoe sterk een moment hen raakt"
+      },
+      "conflict_behavior": {
+        "label": "Conflictgedrag",
+        "hint": "Wat ze doen als er een conflict ontstaat"
+      },
+      "openness": {
+        "label": "Openheid",
+        "hint": "Of ze zeggen hoe ze zich voelen"
+      }
+    },
+    "regulationOptions": {
+      "emotion_regulation": {
+        "fast": "Snel",
+        "medium": "Gemiddeld",
+        "slow": "Langzaam"
+      },
+      "emotionality": {
+        "even": "Gelijkmatig",
+        "standard": "Standaard",
+        "spirited": "Vurig"
+      },
+      "conflict_behavior": {
+        "stand_ground": "Houdt voet bij stuk",
+        "standard": "Standaard",
+        "diplomatic": "Diplomatiek"
+      },
+      "openness": {
+        "standard": "Standaard",
+        "vocal": "Uitgesproken"
+      }
     },
     "relationship": {
       "closeness": "Nabijheid",

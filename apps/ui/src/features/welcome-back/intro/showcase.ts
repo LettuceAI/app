@@ -1,7 +1,7 @@
 import type {
   AssetRef,
   CharacterSummary,
-  CompanionEmotionVector,
+  CompanionFeelings,
   CompanionRelationshipDefaults,
   CompanionRelationshipView,
   ConversationSettingsView,
@@ -251,19 +251,7 @@ const memory = (
   ...patch,
 });
 
-const emotions = (values: Partial<CompanionEmotionVector>): CompanionEmotionVector => ({
-  warmth: null,
-  trust: null,
-  calm: null,
-  vulnerability: null,
-  longing: null,
-  hurt: null,
-  tension: null,
-  irritation: null,
-  affection_intensity: null,
-  reassurance_need: null,
-  ...values,
-});
+const feelings: CompanionFeelings = { joy: 46, warmth: 72, affection: 38, sadness: 12, anger: 0, fear: 0 };
 
 const entry = (
   id: string,
@@ -361,6 +349,7 @@ export function createShowcase(now: number) {
     disable_character_lorebooks: null,
     disable_character_notes: null,
     companion_mode: null,
+    companion_pause: false,
     speaker_selection: null,
     members: null,
     model_settings: null,
@@ -445,8 +434,7 @@ export function createShowcase(now: number) {
       }),
       relationship,
       relationshipDefaults,
-      felt: emotions({ warmth: 0.72, longing: 0.41, vulnerability: 0.33, calm: 0.3, affection_intensity: 0.26 }),
-      expressed: emotions({ warmth: 0.58, calm: 0.44, affection_intensity: 0.3, vulnerability: 0.12 }),
+      feelings,
     },
     lorebook: [
       entry("e1", 0, "The northern gate", ["northern gate", "the gate", "counterweight"], "The northern gate is the only land entrance to Welan's keep. Built to keep something in, not out; the mechanism is older than the castle around it. Rell maintains it and trusts no one else near the counterweight.", {}, now),

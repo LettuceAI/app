@@ -278,34 +278,48 @@
         "placeholder": "Какие линии они держат и как"
       }
     },
-    "affectTitle": "Базовый фон",
-    "affectBody": "Что они чувствуют по умолчанию, до каких-либо событий",
     "regulationTitle": "Стиль регуляции",
     "regulationBody": "Как они справляются со своими чувствами и показывают их",
     "relationshipTitle": "С чего начинаются отношения",
     "relationshipBody": "Новые чаты начинаются здесь; дальше отношения развиваются",
-    "affect": {
-      "warmth": "Теплота",
-      "trust": "Доверие",
-      "calm": "Спокойствие",
-      "vulnerability": "Уязвимость",
-      "longing": "Тоска",
-      "hurt": "Обида",
-      "tension": "Напряжение",
-      "irritation": "Раздражение",
-      "affection_intensity": "Привязанность",
-      "reassurance_need": "Потребность в поддержке"
-    },
     "regulation": {
-      "suppression": "Подавление",
-      "volatility": "Нестабильность",
-      "recovery_speed": "Скорость восстановления",
-      "conflict_avoidance": "Избегание конфликтов",
-      "reassurance_seeking": "Поиск поддержки",
-      "protest_behavior": "Протестное поведение",
-      "emotional_transparency": "Эмоциональная открытость",
-      "attachment_activation": "Активация привязанности",
-      "pride": "Гордость"
+      "emotion_regulation": {
+        "label": "Регуляция эмоций",
+        "hint": "Как долго держится чувство"
+      },
+      "emotionality": {
+        "label": "Эмоциональность",
+        "hint": "Насколько сильно их задевает момент"
+      },
+      "conflict_behavior": {
+        "label": "Поведение в конфликте",
+        "hint": "Что они делают, когда возникает конфликт"
+      },
+      "openness": {
+        "label": "Открытость",
+        "hint": "Говорят ли они о своих чувствах"
+      }
+    },
+    "regulationOptions": {
+      "emotion_regulation": {
+        "fast": "Быстрая",
+        "medium": "Средняя",
+        "slow": "Медленная"
+      },
+      "emotionality": {
+        "even": "Ровная",
+        "standard": "Стандартная",
+        "spirited": "Пылкая"
+      },
+      "conflict_behavior": {
+        "stand_ground": "Стоит на своём",
+        "standard": "Стандартная",
+        "diplomatic": "Дипломатичное"
+      },
+      "openness": {
+        "standard": "Стандартная",
+        "vocal": "Откровенная"
+      }
     },
     "relationship": {
       "closeness": "Близость",

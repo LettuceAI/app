@@ -263,34 +263,48 @@
         "placeholder": "เส้นที่ยึดไว้ และวิธีที่ยึดเส้นนั้น"
       }
     },
-    "affectTitle": "อารมณ์พื้นฐาน",
-    "affectBody": "ความรู้สึกโดยค่าเริ่มต้นก่อนมีสิ่งใดเกิดขึ้น",
     "regulationTitle": "สไตล์การกำกับอารมณ์",
     "regulationBody": "วิธีจัดการและแสดงออกถึงสิ่งที่รู้สึก",
     "relationshipTitle": "จุดเริ่มต้นของความสัมพันธ์",
     "relationshipBody": "แชทใหม่เริ่มต้นที่นี่ ความสัมพันธ์จะเคลื่อนไปจากจุดนี้",
-    "affect": {
-      "warmth": "ความอบอุ่น",
-      "trust": "ความไว้วางใจ",
-      "calm": "ความสงบ",
-      "vulnerability": "ความเปราะบาง",
-      "longing": "ความโหยหา",
-      "hurt": "ความเจ็บปวด",
-      "tension": "ความตึงเครียด",
-      "irritation": "ความหงุดหงิด",
-      "affection_intensity": "ความรักใคร่",
-      "reassurance_need": "ความต้องการการปลอบโยน"
-    },
     "regulation": {
-      "suppression": "การกดเก็บอารมณ์",
-      "volatility": "ความแปรปรวน",
-      "recovery_speed": "ความเร็วในการฟื้นตัว",
-      "conflict_avoidance": "การหลีกเลี่ยงความขัดแย้ง",
-      "reassurance_seeking": "การแสวงหาการปลอบโยน",
-      "protest_behavior": "พฤติกรรมประท้วง",
-      "emotional_transparency": "ความโปร่งใสทางอารมณ์",
-      "attachment_activation": "การกระตุ้นความผูกพัน",
-      "pride": "ความภาคภูมิใจ"
+      "emotion_regulation": {
+        "label": "การควบคุมอารมณ์",
+        "hint": "ความรู้สึกคงอยู่นานแค่ไหน"
+      },
+      "emotionality": {
+        "label": "ความอ่อนไหวทางอารมณ์",
+        "hint": "ช่วงเวลาหนึ่งกระทบใจมากแค่ไหน"
+      },
+      "conflict_behavior": {
+        "label": "พฤติกรรมเมื่อขัดแย้ง",
+        "hint": "ทำอย่างไรเมื่อเกิดความขัดแย้ง"
+      },
+      "openness": {
+        "label": "ความเปิดเผย",
+        "hint": "บอกความรู้สึกออกมาหรือไม่"
+      }
+    },
+    "regulationOptions": {
+      "emotion_regulation": {
+        "fast": "เร็ว",
+        "medium": "ปานกลาง",
+        "slow": "ช้า"
+      },
+      "emotionality": {
+        "even": "สงบนิ่ง",
+        "standard": "มาตรฐาน",
+        "spirited": "เร่าร้อน"
+      },
+      "conflict_behavior": {
+        "stand_ground": "ยืนหยัดในจุดยืน",
+        "standard": "มาตรฐาน",
+        "diplomatic": "ประนีประนอม"
+      },
+      "openness": {
+        "standard": "มาตรฐาน",
+        "vocal": "พูดออกมา"
+      }
     },
     "relationship": {
       "closeness": "ความสนิทสนม",

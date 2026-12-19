@@ -278,16 +278,6 @@ impl CharacterDefaults {
             for value in config.soul.values() {
                 validate_text("character.companion_soul.identity", value)?;
             }
-            if !config.soul.baseline_affect.is_unit() {
-                return Err(ValidationError::InvalidValue {
-                    field: "character.companion_soul.baseline_affect",
-                });
-            }
-            if !config.soul.regulation_style.is_unit() {
-                return Err(ValidationError::InvalidValue {
-                    field: "character.companion_soul.regulation_style",
-                });
-            }
             if !config.relationship_defaults.is_valid() {
                 return Err(ValidationError::InvalidValue {
                     field: "character.companion_soul.relationship_defaults",
@@ -724,37 +714,13 @@ mod tests {
 
     #[test]
     fn companion_soul_config_rejects_invalid_runtime_math_inputs() {
+        // Feelings and regulation hold only choices now; the starting relationship is the one numeric input left.
         let mut defaults = CharacterDefaults {
             interaction_mode: InteractionMode::Companion,
             companion_soul: Some(CompanionSoulConfig::default()),
             ..CharacterDefaults::default()
         };
-        defaults
-            .companion_soul
-            .as_mut()
-            .expect("companion config")
-            .soul
-            .baseline_affect
-            .warmth = f64::NAN;
-        assert!(matches!(
-            defaults.validate(),
-            Err(ValidationError::InvalidValue {
-                field: "character.companion_soul.baseline_affect"
-            })
-        ));
-
         let config = defaults.companion_soul.as_mut().expect("companion config");
-        config.soul.baseline_affect.warmth = 0.5;
-        config.soul.regulation_style.volatility = 1.1;
-        assert!(matches!(
-            defaults.validate(),
-            Err(ValidationError::InvalidValue {
-                field: "character.companion_soul.regulation_style"
-            })
-        ));
-
-        let config = defaults.companion_soul.as_mut().expect("companion config");
-        config.soul.regulation_style.volatility = 0.25;
         config.relationship_defaults.trust = -1.1;
         assert!(matches!(
             defaults.validate(),

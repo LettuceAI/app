@@ -268,34 +268,48 @@
         "placeholder": "Korudukları çizgiler ve bunları nasıl korudukları"
       }
     },
-    "affectTitle": "Temel duygu durumu",
-    "affectBody": "Bir şey olmadan önce, varsayılan olarak nasıl hissettikleri",
     "regulationTitle": "Düzenleme tarzı",
     "regulationBody": "Duygularını nasıl ele aldıkları ve gösterdikleri",
     "relationshipTitle": "İlişkinin başladığı yer",
     "relationshipBody": "Yeni sohbetler buradan başlar; ilişki oradan ilerler",
-    "affect": {
-      "warmth": "Sıcaklık",
-      "trust": "Güven",
-      "calm": "Sakinlik",
-      "vulnerability": "Kırılganlık",
-      "longing": "Özlem",
-      "hurt": "İncinme",
-      "tension": "Gerilim",
-      "irritation": "Sinirlilik",
-      "affection_intensity": "Şefkat",
-      "reassurance_need": "Güvence ihtiyacı"
-    },
     "regulation": {
-      "suppression": "Bastırma",
-      "volatility": "Değişkenlik",
-      "recovery_speed": "Toparlanma hızı",
-      "conflict_avoidance": "Çatışmadan kaçınma",
-      "reassurance_seeking": "Güvence arama",
-      "protest_behavior": "Protesto davranışı",
-      "emotional_transparency": "Duygusal şeffaflık",
-      "attachment_activation": "Bağlanma etkinleşmesi",
-      "pride": "Gurur"
+      "emotion_regulation": {
+        "label": "Duygu düzenleme",
+        "hint": "Bir duygunun ne kadar sürdüğü"
+      },
+      "emotionality": {
+        "label": "Duygusallık",
+        "hint": "Bir anın onları ne kadar güçlü etkilediği"
+      },
+      "conflict_behavior": {
+        "label": "Çatışma davranışı",
+        "hint": "Bir çatışma çıktığında ne yaptıkları"
+      },
+      "openness": {
+        "label": "Açıklık",
+        "hint": "Nasıl hissettiklerini söyleyip söylemedikleri"
+      }
+    },
+    "regulationOptions": {
+      "emotion_regulation": {
+        "fast": "Hızlı",
+        "medium": "Orta",
+        "slow": "Yavaş"
+      },
+      "emotionality": {
+        "even": "Dengeli",
+        "standard": "Standart",
+        "spirited": "Ateşli"
+      },
+      "conflict_behavior": {
+        "stand_ground": "Geri adım atmaz",
+        "standard": "Standart",
+        "diplomatic": "Diplomatik"
+      },
+      "openness": {
+        "standard": "Standart",
+        "vocal": "Dile getirir"
+      }
     },
     "relationship": {
       "closeness": "Yakınlık",

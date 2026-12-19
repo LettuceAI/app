@@ -263,34 +263,48 @@
         "placeholder": "지키는 선과 지키는 방식"
       }
     },
-    "affectTitle": "기본 정서",
-    "affectBody": "무슨 일이 일어나기 전, 기본적으로 느끼는 감정",
     "regulationTitle": "조절 방식",
     "regulationBody": "감정을 다루고 드러내는 방식",
     "relationshipTitle": "관계의 시작점",
     "relationshipBody": "새 채팅은 여기서 시작하고, 관계는 여기서부터 움직여요",
-    "affect": {
-      "warmth": "온기",
-      "trust": "신뢰",
-      "calm": "차분함",
-      "vulnerability": "취약함",
-      "longing": "그리움",
-      "hurt": "상처",
-      "tension": "긴장",
-      "irritation": "짜증",
-      "affection_intensity": "애정",
-      "reassurance_need": "안심 욕구"
-    },
     "regulation": {
-      "suppression": "억제",
-      "volatility": "변동성",
-      "recovery_speed": "회복 속도",
-      "conflict_avoidance": "갈등 회피",
-      "reassurance_seeking": "안심 추구",
-      "protest_behavior": "항의 행동",
-      "emotional_transparency": "감정 투명성",
-      "attachment_activation": "애착 활성화",
-      "pride": "자부심"
+      "emotion_regulation": {
+        "label": "감정 조절",
+        "hint": "감정이 얼마나 오래 남는지"
+      },
+      "emotionality": {
+        "label": "감정 반응",
+        "hint": "한 순간이 얼마나 크게 마음을 움직이는지"
+      },
+      "conflict_behavior": {
+        "label": "갈등 시 행동",
+        "hint": "갈등이 생겼을 때 하는 행동"
+      },
+      "openness": {
+        "label": "표현 정도",
+        "hint": "자기 감정을 말로 표현하는지"
+      }
+    },
+    "regulationOptions": {
+      "emotion_regulation": {
+        "fast": "빠름",
+        "medium": "보통",
+        "slow": "느림"
+      },
+      "emotionality": {
+        "even": "차분함",
+        "standard": "표준",
+        "spirited": "격정적"
+      },
+      "conflict_behavior": {
+        "stand_ground": "물러서지 않음",
+        "standard": "표준",
+        "diplomatic": "타협적"
+      },
+      "openness": {
+        "standard": "표준",
+        "vocal": "잘 표현함"
+      }
     },
     "relationship": {
       "closeness": "친밀도",

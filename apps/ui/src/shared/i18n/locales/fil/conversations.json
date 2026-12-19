@@ -759,6 +759,10 @@
     "characterAppearanceHint": "Appearance para sa lahat ng chat sa karakter na ito",
     "companionMode": {
       "title": "Companion mode"
+    },
+    "companionPause": {
+      "title": "I-pause ang relasyon at emosyon",
+      "body": "Para sa mga sandaling hindi ganoon ang totoo gaya ng nakikita, tulad ng kunwaring pagtatalo. Habang naka-pause, hindi binabago ng mga mensahe ang damdamin o ang relasyon."
     }
   },
   "appearance": {
@@ -1153,7 +1157,7 @@
     "missingBody": "I-install ang emotion model para magalaw ng bawat tugon ang nararamdaman nila.",
     "install": "I-install",
     "nothingNow": "Wala ngayon",
-    "drivers": "Mga aktibong driver",
+    "drivers": "Nabasa sa huling mensahe",
     "timeline": "Kamakailang timeline",
     "events_one": "{{count}} event",
     "events_other": "{{count}} event",
@@ -1195,35 +1199,16 @@
         "high": "Matatag"
       }
     },
-    "groups": {
-      "felt": {
-        "title": "Nararamdaman",
-        "hint": "Ang nararamdaman nila sa loob"
-      },
-      "expressed": {
-        "title": "Ipinapakita",
-        "hint": "Ang lumalabas sa mga tugon nila"
-      },
-      "blocked": {
-        "title": "Pinipigilan",
-        "hint": "Ang itinatago ng personalidad nila"
-      },
-      "momentum": {
-        "title": "Umuusbong",
-        "hint": "Saan papunta ang huling ilang turn"
-      }
-    },
-    "emotions": {
+    "feelingsTitle": "Mga Damdamin",
+    "feelingsHint": "Gaano kalakas nila nararamdaman ang bawat isa ngayon",
+    "fading": "humuhupa",
+    "feelings": {
+      "joy": "Tuwa",
       "warmth": "Init ng loob",
-      "trust": "Tiwala",
-      "calm": "Kalmado",
-      "vulnerability": "Kahinaan",
-      "longing": "Pagnanasa",
-      "hurt": "Sakit ng loob",
-      "tension": "Tensyon",
-      "irritation": "Inis",
-      "affection_intensity": "Pagmamahal",
-      "reassurance_need": "Kailangan ng katiyakan"
+      "affection": "Pagmamahal",
+      "sadness": "Lungkot",
+      "anger": "Galit",
+      "fear": "Takot"
     },
     "memories": {
       "total_one": "{{count}} memory",

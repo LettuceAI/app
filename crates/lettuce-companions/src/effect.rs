@@ -4,8 +4,8 @@ use lettuce_types::{
 };
 
 use crate::{
-    CompanionRuntimeState, CompanionStateOwner, CompanionTurnTransition, EmotionVector,
-    RelationshipDelta,
+    CompanionRuntimeState, CompanionStateOwner, CompanionTurnTransition, FEELING_BUCKET_COUNT,
+    FEELING_LEVEL_MAX, FeelingLevels, RelationshipDelta,
 };
 
 const MAX_SUMMARY_BYTES: usize = lettuce_types::limits::MAX_TEXT_BYTES;
@@ -13,12 +13,66 @@ const MAX_SIGNAL_BYTES: usize = 256;
 const MAX_SIGNAL_CHANGES: usize = 64;
 const MAX_MEMORY_CHANGES: usize = 512;
 
-#[derive(Debug, Clone, PartialEq, Default, serde::Serialize, serde::Deserialize)]
-#[serde(deny_unknown_fields)]
+/// By how much a message moved each bucket.
+#[derive(Debug, Clone, Copy, PartialEq, Default, serde::Serialize, serde::Deserialize)]
+#[serde(from = "CompanionEmotionDeltaRecord")]
 pub struct CompanionEmotionDelta {
-    pub felt: EmotionVector,
-    pub expressed: EmotionVector,
-    pub blocked: EmotionVector,
+    pub joy: f64,
+    pub warmth: f64,
+    pub affection: f64,
+    pub sadness: f64,
+    pub anger: f64,
+    pub fear: f64,
+}
+
+impl CompanionEmotionDelta {
+    #[must_use]
+    pub fn between(before: &FeelingLevels, after: &FeelingLevels) -> Self {
+        Self {
+            joy: after.joy - before.joy,
+            warmth: after.warmth - before.warmth,
+            affection: after.affection - before.affection,
+            sadness: after.sadness - before.sadness,
+            anger: after.anger - before.anger,
+            fear: after.fear - before.fear,
+        }
+    }
+
+    #[must_use]
+    pub const fn to_array(&self) -> [f64; FEELING_BUCKET_COUNT] {
+        [self.joy, self.warmth, self.affection, self.sadness, self.anger, self.fear]
+    }
+}
+
+/// The stored shape of [`CompanionEmotionDelta`]: the three ten-emotion deltas of older versions are read and dropped.
+#[derive(Default, serde::Deserialize)]
+#[serde(default, deny_unknown_fields)]
+struct CompanionEmotionDeltaRecord {
+    joy: f64,
+    warmth: f64,
+    affection: f64,
+    sadness: f64,
+    anger: f64,
+    fear: f64,
+    #[serde(rename = "felt")]
+    _felt: serde::de::IgnoredAny,
+    #[serde(rename = "expressed")]
+    _expressed: serde::de::IgnoredAny,
+    #[serde(rename = "blocked")]
+    _blocked: serde::de::IgnoredAny,
+}
+
+impl From<CompanionEmotionDeltaRecord> for CompanionEmotionDelta {
+    fn from(record: CompanionEmotionDeltaRecord) -> Self {
+        Self {
+            joy: record.joy,
+            warmth: record.warmth,
+            affection: record.affection,
+            sadness: record.sadness,
+            anger: record.anger,
+            fear: record.fear,
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
@@ -183,20 +237,10 @@ impl CompanionTurnEffectSeed {
                 stability: transition.current.relationship_state.stability
                     - transition.effect_baseline.relationship_state.stability,
             },
-            emotion_delta: CompanionEmotionDelta {
-                felt: vector_delta(
-                    &transition.effect_baseline.emotional_state.felt,
-                    &transition.current.emotional_state.felt,
-                ),
-                expressed: vector_delta(
-                    &transition.effect_baseline.emotional_state.expressed,
-                    &transition.current.emotional_state.expressed,
-                ),
-                blocked: vector_delta(
-                    &transition.effect_baseline.emotional_state.blocked,
-                    &transition.current.emotional_state.blocked,
-                ),
-            },
+            emotion_delta: CompanionEmotionDelta::between(
+                &transition.effect_baseline.emotional_state.levels,
+                &transition.current.emotional_state.levels,
+            ),
             signal_changes: CompanionSignalChanges {
                 added: transition
                     .current
@@ -231,14 +275,9 @@ impl CompanionTurnEffectSeed {
         if relationship_values
             .into_iter()
             .any(|value| !value.is_finite() || !(-2.0..=2.0).contains(&value))
-            || [
-                &self.emotion_delta.felt,
-                &self.emotion_delta.expressed,
-                &self.emotion_delta.blocked,
-            ]
-            .into_iter()
-            .flat_map(emotion_values)
-            .any(|value| !value.is_finite() || !(-1.0..=1.0).contains(&value))
+            || self.emotion_delta.to_array().into_iter().any(|value| {
+                !value.is_finite() || !(-FEELING_LEVEL_MAX..=FEELING_LEVEL_MAX).contains(&value)
+            })
             || self.signal_changes.added.len() + self.signal_changes.removed.len()
                 > MAX_SIGNAL_CHANGES
             || self
@@ -453,122 +492,54 @@ pub trait CompanionTurnEffectRepository: Send + Sync {
 
 }
 
-pub(crate) fn vector_delta(previous: &EmotionVector, current: &EmotionVector) -> EmotionVector {
-    EmotionVector {
-        warmth: current.warmth - previous.warmth,
-        trust: current.trust - previous.trust,
-        calm: current.calm - previous.calm,
-        vulnerability: current.vulnerability - previous.vulnerability,
-        longing: current.longing - previous.longing,
-        hurt: current.hurt - previous.hurt,
-        tension: current.tension - previous.tension,
-        irritation: current.irritation - previous.irritation,
-        affection_intensity: current.affection_intensity - previous.affection_intensity,
-        reassurance_need: current.reassurance_need - previous.reassurance_need,
-    }
-}
-
-fn emotion_values(value: &EmotionVector) -> [f64; 10] {
-    [
-        value.warmth,
-        value.trust,
-        value.calm,
-        value.vulnerability,
-        value.longing,
-        value.hurt,
-        value.tension,
-        value.irritation,
-        value.affection_intensity,
-        value.reassurance_need,
-    ]
-}
-
 #[cfg(test)]
 mod tests {
     use lettuce_types::TimestampMillis;
 
     use super::*;
     use crate::{
-        CompanionTurnInput, RegulationStyle, RelationshipDefaults, apply_turn,
+        CompanionTurnInput, MessageAuthor, RegulationStyle, RelationshipDefaults, apply_turn,
         initial_runtime_state,
     };
 
-    #[test]
-    fn effect_seed_copies_legacy_baseline_deltas_and_signal_order() {
-        let mut previous = initial_runtime_state(
-            &EmotionVector {
-                warmth: 0.4,
-                calm: 0.5,
-                ..EmotionVector::default()
-            },
-            &RegulationStyle::default(),
-            &RelationshipDefaults::default(),
-        );
-        previous.active_signals = vec!["repair_needed".into(), "old".into()];
-        let transition = apply_turn(
-            &previous,
-            &EmotionVector::default(),
+    fn turn(previous: &CompanionRuntimeState, fired: &[&str]) -> CompanionTurnTransition {
+        apply_turn(
+            previous,
             &RegulationStyle::default(),
             &RelationshipDefaults::default(),
             &CompanionTurnInput {
-                signals: vec!["repair_needed".into(), "warmth".into()],
-                emotion_delta: EmotionVector {
-                    warmth: 0.2,
-                    hurt: 0.1,
-                    ..EmotionVector::default()
-                },
-                relationship_delta: RelationshipDelta {
-                    closeness: 0.1,
-                    tension: 0.2,
-                    ..RelationshipDelta::default()
-                },
-                confidence: 0.8,
+                fired: fired.iter().map(|label| (*label).to_owned()).collect(),
+                author: MessageAuthor::Companion,
                 now: TimestampMillis::new(60_000),
             },
-        );
+        )
+    }
+
+    #[test]
+    fn effect_seed_holds_what_the_message_moved_and_the_signal_changes() {
+        let mut previous = initial_runtime_state(&RelationshipDefaults::default());
+        previous.emotional_state.levels.warmth = 40.0;
+        previous.active_signals = vec!["joy".into(), "old".into()];
+        let transition = turn(&previous, &["joy", "gratitude"]);
         let seed = CompanionTurnEffectSeed::from_transition(&transition);
 
-        assert_eq!(seed.signal_changes.added, ["warmth"]);
+        assert_eq!(seed.signal_changes.added, ["gratitude"]);
         assert_eq!(seed.signal_changes.removed, ["old"]);
         assert_eq!(
             seed.relationship_delta.closeness,
             transition.current.relationship_state.closeness
-                - transition.effect_baseline.relationship_state.closeness
+                - transition.previous.relationship_state.closeness
         );
-        assert_eq!(
-            seed.emotion_delta.felt.warmth,
-            transition.current.emotional_state.felt.warmth
-                - transition.effect_baseline.emotional_state.felt.warmth
-        );
-        seed.validate().expect("valid copied seed");
+        assert_eq!(seed.emotion_delta.joy, 40.0);
+        assert_eq!(seed.emotion_delta.warmth, 30.0);
+        assert_eq!(seed.emotion_delta.fear, 0.0);
+        seed.validate().expect("valid seed");
     }
 
     #[test]
     fn effect_seed_captures_user_actor_and_pre_turn_checkpoint() {
-        let previous = initial_runtime_state(
-            &EmotionVector::default(),
-            &RegulationStyle::default(),
-            &RelationshipDefaults::default(),
-        );
-        let transition = apply_turn(
-            &previous,
-            &EmotionVector::default(),
-            &RegulationStyle::default(),
-            &RelationshipDefaults::default(),
-            &CompanionTurnInput {
-                signals: vec!["emotion:love".into()],
-                emotion_delta: EmotionVector {
-                    warmth: 0.2,
-                    ..EmotionVector::default()
-                },
-                relationship_delta: RelationshipDelta {
-                    affection: 0.1,
-                    ..RelationshipDelta::default()
-                },
-                confidence: 0.8,
-                now: TimestampMillis::new(60_000),
-            },
-        );
+        let previous = initial_runtime_state(&RelationshipDefaults::default());
+        let transition = turn(&previous, &["love"]);
         let seed = CompanionTurnEffectSeed::from_transition(&transition);
 
         assert_eq!(seed.actor, EffectActor::User);
@@ -586,36 +557,29 @@ mod tests {
 
     #[test]
     fn seed_validate_rejects_an_out_of_range_pre_state_checkpoint() {
-        let previous = initial_runtime_state(
-            &EmotionVector::default(),
-            &RegulationStyle::default(),
-            &RelationshipDefaults::default(),
-        );
-        let transition = apply_turn(
-            &previous,
-            &EmotionVector::default(),
-            &RegulationStyle::default(),
-            &RelationshipDefaults::default(),
-            &CompanionTurnInput {
-                signals: vec![],
-                emotion_delta: EmotionVector::default(),
-                relationship_delta: RelationshipDelta::default(),
-                confidence: 0.5,
-                now: TimestampMillis::new(1_000),
-            },
-        );
+        let previous = initial_runtime_state(&RelationshipDefaults::default());
+        let transition = turn(&previous, &[]);
         let mut seed = CompanionTurnEffectSeed::from_transition(&transition);
         seed.validate()
             .expect("a checkpoint from a real transition is valid");
 
-        // felt must stay in the unit range; a corrupt checkpoint must be rejected.
-        seed.pre_state
-            .as_mut()
-            .expect("checkpoint")
-            .emotional_state
-            .felt
-            .warmth = 1.5;
+        // A level must stay between 0 and 100; a corrupt checkpoint must be rejected.
+        seed.pre_state.as_mut().expect("checkpoint").emotional_state.levels.warmth = 150.0;
         assert!(seed.validate().is_err());
+    }
+
+    #[test]
+    fn a_seed_of_an_older_version_loads_and_its_ten_emotion_deltas_are_dropped() {
+        let vector = r#"{"warmth":0.1,"trust":0,"calm":0,"vulnerability":0,"longing":0,"hurt":0,"tension":0,"irritation":0,"affectionIntensity":0,"reassuranceNeed":0}"#;
+        let stored = format!(
+            r#"{{"relationship_delta":{{"closeness":0.1,"trust":0,"affection":0,"tension":0,"stability":0}},"emotion_delta":{{"felt":{vector},"expressed":{vector},"blocked":{vector}}},"signal_changes":{{"added":["warmth"],"removed":[]}}}}"#
+        );
+        let seed: CompanionTurnEffectSeed = serde_json::from_str(&stored).expect("older seed");
+        assert_eq!(seed.emotion_delta, CompanionEmotionDelta::default());
+        assert_eq!(seed.relationship_delta.closeness, 0.1);
+        let again: CompanionTurnEffectSeed =
+            serde_json::from_str(&serde_json::to_string(&seed).expect("json")).expect("round trip");
+        assert_eq!(again, seed);
     }
 
     #[test]
@@ -687,9 +651,9 @@ mod tests {
                 "closeness": 0.0, "trust": 0.0, "affection": 0.0, "tension": 0.0, "stability": 0.0
             },
             "emotion_delta": {
-                "felt": EmotionVector::default(),
-                "expressed": EmotionVector::default(),
-                "blocked": EmotionVector::default()
+                "felt": { "warmth": 0.0 },
+                "expressed": { "warmth": 0.0 },
+                "blocked": { "warmth": 0.0 }
             },
             "signal_changes": { "added": [], "removed": [] }
         });

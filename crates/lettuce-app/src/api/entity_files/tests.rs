@@ -3649,28 +3649,11 @@ async fn uec3_companion_authored_state_round_trips_and_a_learned_state_in_a_file
     config.soul.fears = "Storm".into();
     config.soul.habits = "Walk".into();
     config.soul.boundaries = "Respect".into();
-    config.soul.baseline_affect = EmotionVector {
-        warmth: 0.1,
-        trust: 0.2,
-        calm: 0.3,
-        vulnerability: 0.4,
-        longing: 0.5,
-        hurt: 0.6,
-        tension: 0.7,
-        irritation: 0.8,
-        affection_intensity: 0.9,
-        reassurance_need: 1.0,
-    };
     config.soul.regulation_style = RegulationStyle {
-        suppression: 0.1,
-        volatility: 0.2,
-        recovery_speed: 0.3,
-        conflict_avoidance: 0.4,
-        reassurance_seeking: 0.5,
-        protest_behavior: 0.6,
-        emotional_transparency: 0.7,
-        attachment_activation: 0.8,
-        pride: 0.9,
+        emotion_regulation: EmotionRegulation::Slow,
+        emotionality: Emotionality::Spirited,
+        conflict_behavior: ConflictBehavior::Diplomatic,
+        openness: Openness::Vocal,
     };
     config.relationship_defaults = RelationshipDefaults {
         closeness: 0.2,

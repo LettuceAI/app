@@ -1,8 +1,33 @@
+use lettuce_types::{CharacterId, MessageId};
+
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct GroupSocialEvent {
+    pub kind: String,
+    /// `None` when the actor is the user's persona.
+    pub from: Option<CharacterId>,
+    pub to: CharacterId,
+    pub source_message_id: MessageId,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GroupSocialDropReason {
+    UnknownKind,
+    UnknownMember,
+    SelfTarget,
+    NotOnPath,
+    TargetNotPresent,
+    AlreadyApplied,
+}
+
+// Parked: social events are not booked for now; roleplay and memories carry what happens between members.
+#[cfg(any())]
+mod parked {
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 use lettuce_types::{CharacterId, MessageId};
 use serde::{Deserialize, Serialize};
 
+use super::*;
 use crate::{EmotionVector, RelationshipDelta};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -61,25 +86,6 @@ impl GroupSocialEventCatalog {
     pub fn kind(&self, kind: &str) -> Option<&GroupSocialEventKind> {
         self.kinds.get(kind)
     }
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub struct GroupSocialEvent {
-    pub kind: String,
-    /// `None` when the actor is the user's persona.
-    pub from: Option<CharacterId>,
-    pub to: CharacterId,
-    pub source_message_id: MessageId,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum GroupSocialDropReason {
-    UnknownKind,
-    UnknownMember,
-    SelfTarget,
-    NotOnPath,
-    TargetNotPresent,
-    AlreadyApplied,
 }
 
 /// The events that count, in the order they take effect, and why the others do not.
@@ -342,4 +348,5 @@ mod tests {
             })
         ));
     }
+}
 }

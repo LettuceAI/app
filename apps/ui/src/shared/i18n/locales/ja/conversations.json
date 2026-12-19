@@ -746,6 +746,10 @@
     "characterAppearanceHint": "このキャラクターとのすべてのチャットの外観",
     "companionMode": {
       "title": "コンパニオンモード"
+    },
+    "companionPause": {
+      "title": "関係と感情を一時停止",
+      "body": "見かけどおりではない場面のためのものです。たとえば演技としての口論など。一時停止中は、メッセージで感情も関係も変化しません。"
     }
   },
   "appearance": {
@@ -1122,7 +1126,7 @@
     "missingBody": "感情モデルをインストールすると、返信ごとに感情が動きます。",
     "install": "インストール",
     "nothingNow": "今は何もありません",
-    "drivers": "有効な要因",
+    "drivers": "最後のメッセージから読み取ったもの",
     "timeline": "最近のタイムライン",
     "events_other": "{{count}}件のイベント",
     "currentState": "現在の状態",
@@ -1161,35 +1165,16 @@
         "high": "安定"
       }
     },
-    "groups": {
-      "felt": {
-        "title": "感じている",
-        "hint": "内面で感じていること"
-      },
-      "expressed": {
-        "title": "表に出る",
-        "hint": "返信に現れること"
-      },
-      "blocked": {
-        "title": "抑えている",
-        "hint": "性格が内に留めていること"
-      },
-      "momentum": {
-        "title": "高まっている",
-        "hint": "直近の数ターンが向かう先"
-      }
-    },
-    "emotions": {
+    "feelingsTitle": "感情",
+    "feelingsHint": "今それぞれをどれほど強く感じているか",
+    "fading": "薄れている",
+    "feelings": {
+      "joy": "喜び",
       "warmth": "温かさ",
-      "trust": "信頼",
-      "calm": "落ち着き",
-      "vulnerability": "脆さ",
-      "longing": "恋しさ",
-      "hurt": "傷つき",
-      "tension": "緊張",
-      "irritation": "いらだち",
-      "affection_intensity": "愛情",
-      "reassurance_need": "安心を求めている"
+      "affection": "愛情",
+      "sadness": "悲しみ",
+      "anger": "怒り",
+      "fear": "恐れ"
     },
     "memories": {
       "total_other": "{{count}}件のメモリ",

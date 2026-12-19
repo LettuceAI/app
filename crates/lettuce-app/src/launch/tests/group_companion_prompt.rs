@@ -132,7 +132,7 @@ fn finalize_group_reply(
 }
 
 #[tokio::test]
-async fn group_companion_prompt_renders_the_speakers_state_and_member_stances() {
+async fn group_companion_prompt_renders_the_speakers_state_without_member_stances() {
     let (backend, conversation, first, second) =
         companion_prompt_group("group-companion-prompt-live", true);
     let database = backend.database();
@@ -207,7 +207,8 @@ async fn group_companion_prompt_renders_the_speakers_state_and_member_stances() 
         ),
     );
     assert!(text.contains("Current Ada <-> "));
-    assert!(text.contains("Current Ada <-> Bea relationship stance:"));
+    // Parked: the prompt names no stance between members for now.
+    assert!(!text.contains("Current Ada <-> Bea relationship stance:"));
     assert!(!text.contains("Current Bea <-> "));
 }
 
@@ -244,7 +245,8 @@ async fn group_companion_prompt_without_log_rows_renders_the_initial_state() {
         ),
     );
     assert!(text.contains("tracked 0 user interaction"));
-    assert!(text.contains("has no particular history with anyone else here yet"));
+    // Parked: the prompt names no stance between members for now.
+    assert!(!text.contains("has no particular history with anyone else here yet"));
 }
 
 #[tokio::test]
@@ -572,7 +574,8 @@ fn send_heard_only_by(
             members: vec![member],
             named: Vec::new(),
             names_persona: false,
-            signals: lettuce_companions::unavailable_signal_bundle(),
+            fired: Vec::new(),
+            paused: false,
             at: now,
         },
         now,

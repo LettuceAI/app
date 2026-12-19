@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { createBrowserHistory, createMemoryHistory, type RouterHistory } from "@tanstack/react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { CharacterDraft_Serialize, CompanionEmotionVector, CompanionSoulView, CompanionStateView, ConversationSettingsView, ConversationView, GroupCompanionMemberEffectView, GroupCompanionMemberView, GroupMessageAudienceMemberView, JobView_Serialize, MemoryCycleView, MemoryItemView, MemoryView, MessageCompanionEffect, SoulFactView, ThymosStatus, TimelineMessage } from "@/api/generated/bindings";
+import type { CharacterDraft_Serialize, CompanionFeelings, CompanionSoulView, CompanionStateView, ConversationSettingsView, ConversationView, GroupCompanionMemberEffectView, GroupCompanionMemberView, GroupMessageAudienceMemberView, JobView_Serialize, MemoryCycleView, MemoryItemView, MemoryView, MessageCompanionEffect, SoulFactView, ThymosStatus, TimelineMessage } from "@/api/generated/bindings";
 import { createMockTransport, mockAppStatus, type MockCallHandlers, type MockStreamHandlers } from "@/api/mock-transport";
 import { App } from "@/app/bootstrap/App";
 import { createAppRuntime } from "@/app/bootstrap/runtime";
@@ -14,26 +14,26 @@ afterEach(() => { cleanup(); histories.splice(0).forEach((history) => history.de
 
 const NOW = 1_700_000_000_000;
 const ok = <T,>(data: T) => ({ status: "ok" as const, data });
-const vector = (patch: Partial<CompanionEmotionVector> = {}): CompanionEmotionVector => ({ warmth: null, trust: null, calm: null, vulnerability: null, longing: null, hurt: null, tension: null, irritation: null, affection_intensity: null, reassurance_need: null, ...patch });
+const feelings = (patch: Partial<CompanionFeelings> = {}): CompanionFeelings => ({ joy: 0, warmth: 0, affection: 0, sadness: 0, anger: 0, fear: 0, ...patch });
 const message = (id = "a1", role: TimelineMessage["role"] = "assistant", text = "A reply."): TimelineMessage => ({ id, role, author_participant_id: role === "user" ? "pu" : "pc", parts: [{ type: "text", text }], reasoning: null, created_at: NOW, effective_time: NOW, candidate_index: null, candidate_count: 1, pinned: false, scene_image: null });
 const conversation = (): ConversationView => ({ id: "c1", origin_conversation_id: null, origin_message_id: null, kind: "direct", title: "Harbour", branch: { branch_id: "b1", head_message_id: "a1" }, participants: [{ id: "pc", role: "character", name: "Mira", character_id: "ch1", avatar: null }, { id: "pu", role: "user", name: "You", character_id: null, avatar: null }], messages: { items: [message("u1", "user", "Hello."), message()], next_cursor: null }, pending_turn_id: null, can_send: true, revision: 4, settings_revision: 2, archived: false, source: { type: "direct", character_id: "ch1" }, missing_models: [], memory_blocked: null });
-const settings = (): ConversationSettingsView => ({ conversation_id: "c1", kind: "direct", title: "Harbour", revision: 4, settings_revision: 2, author_note: null, persona: { id: null, source: "app_default" }, prompt: { id: null, source: "app_default" }, lorebooks: { ids: [], source: "app_default" }, model: { id: "m1", source: "character" }, background: { asset: null, hidden: false, source: "character" }, scene: { id: null, source: "app_default" }, memory: { mode: "dynamic", source: "character" }, disable_character_lorebooks: null, disable_character_notes: null, companion_mode: null, speaker_selection: null, members: null, model_settings: null, companion: true, time: { enabled: true, mode: "live", anchor_at: null, set_at: null, effective_at: NOW } });
-const state = (): CompanionStateView => ({ conversation_id: "c1", character_id: "ch1", persona_id: null, relationship: { closeness: 0.46, trust: -0.38, affection: 0.52, tension: 0.22, stability: 0.71, interaction_count: 1284, last_interaction_at: NOW }, felt: vector({ warmth: 0.72, longing: 0.41 }), expressed: vector({ warmth: 0.58 }), blocked: vector({ hurt: 0.18 }), momentum: vector({ trust: 0.24 }), active_drivers: ["caring"], active_signals: [], confidence: null, emotions_updated_at: NOW, updated_at: NOW });
+const settings = (): ConversationSettingsView => ({ conversation_id: "c1", kind: "direct", title: "Harbour", revision: 4, settings_revision: 2, author_note: null, persona: { id: null, source: "app_default" }, prompt: { id: null, source: "app_default" }, lorebooks: { ids: [], source: "app_default" }, model: { id: "m1", source: "character" }, background: { asset: null, hidden: false, source: "character" }, scene: { id: null, source: "app_default" }, memory: { mode: "dynamic", source: "character" }, disable_character_lorebooks: null, disable_character_notes: null, companion_mode: null, companion_pause: false, speaker_selection: null, members: null, model_settings: null, companion: true, time: { enabled: true, mode: "live", anchor_at: null, set_at: null, effective_at: NOW } });
+const state = (): CompanionStateView => ({ conversation_id: "c1", character_id: "ch1", persona_id: null, relationship: { closeness: 0.46, trust: -0.38, affection: 0.52, tension: 0.22, stability: 0.71, interaction_count: 1284, last_interaction_at: NOW }, feelings: feelings({ warmth: 72, joy: 41, sadness: 18 }), fading: ["sadness"], active_signals: ["caring"], emotions_updated_at: NOW, updated_at: NOW });
 const fact = (id = "f1", patch: Partial<SoulFactView> = {}): SoulFactView => ({ id, category: "likes", value: "Enjoys morning runs.", kind: "add", policy: "adaptive", slot: "running", confidence: 0.82, evidence_count: 1, weight: 0.7, valid_from: NOW, valid_until: null, locked: false, created_at: NOW, source_memory_ids: ["m1"], supersedes: [], superseded_by: null, superseded_at: null, ...patch });
 const soul = (): CompanionSoulView => {
-  const config = structuredClone(companionDraft).defaults.companion_soul;
+  const config = (structuredClone(companionDraft) as unknown as CharacterDraft_Serialize).defaults.companion_soul!;
   return { character_id: "ch1", conversation_id: "c1", config: { ...config, soul: { ...config.soul, essence: "Patient and curious." }, authored_facts: [], relationship_defaults: { closeness: 0.1, trust: 0.1, affection: 0.05, tension: 0 } }, growth: { revision: 8, active_count: 1, superseded_count: 0, facts: [fact()] } };
 };
 const item = (id = "m1", patch: Partial<MemoryItemView> = {}): MemoryItemView => ({ id, short_id: id, text: "We went running by the lake.", category: "milestone", origin: "model", pinned: false, temperature: "hot", observed_at: NOW, observed_time_precision: null, token_count: 12, cycle_label: "1-20", ...patch });
 const memory = (): MemoryView => ({ items: [item()], allowed_categories: ["profile", "relationship", "milestone", "boundary", "preference", "routine", "episodic", "emotional_snapshot"], summary: null, summary_parts: null, status: { run_mode: "auto", interval: 20, messages_since_last_cycle: 11, messages_until_next_cycle: 9, total_conversation_messages: 11, pending_approval_count: null, skipped: false, latest_cycle_status: null, latest_job_id: null, failure: null, paused_reason: null }, revision: 4 });
-const effect = (patch: Partial<MessageCompanionEffect> = {}): MessageCompanionEffect => ({ status: "ready", summary: null, relationship: { closeness: 0.04, trust: 0.03, affection: null, tension: -0.05, stability: null }, felt: vector({ warmth: 0.12, hurt: -0.08 }), expressed: vector(), blocked: vector(), signals_added: ["relief"], signals_removed: ["distress"], memories_added: ["A reassuring moment."], memories_updated: [], memories_superseded: [], ...patch });
+const effect = (patch: Partial<MessageCompanionEffect> = {}): MessageCompanionEffect => ({ status: "ready", summary: null, relationship: { closeness: 0.04, trust: 0.03, affection: null, tension: -0.05, stability: null }, feelings: feelings({ warmth: 12, sadness: -8 }), signals_added: ["relief"], signals_removed: ["distress"], memories_added: ["A reassuring moment."], memories_updated: [], memories_superseded: [], ...patch });
 
 interface World { state: CompanionStateView | null; soul: CompanionSoulView; memory: MemoryView; effect: MessageCompanionEffect | null; settings: ConversationSettingsView; emotion: ThymosStatus; cycles: MemoryCycleView[] }
 interface Setup { path?: string; companion?: boolean; world?: Partial<World>; calls?: MockCallHandlers; streams?: MockStreamHandlers; name?: string; language?: "en" | "cimode"; browser?: boolean }
 
 async function open(setup: Setup = {}) {
   const world: World = { state: state(), soul: soul(), memory: memory(), effect: effect(), settings: settings(), emotion: { type: "installed", source_revision: "test" }, cycles: [], ...setup.world };
-  const draft = structuredClone(companionDraft) as CharacterDraft_Serialize;
+  const draft = structuredClone(companionDraft) as unknown as CharacterDraft_Serialize;
   draft.profile.name = setup.name ?? "Mira";
   draft.profile.definition = "Patient and curious.";
   draft.defaults.interaction_mode = setup.companion === false ? "roleplay" : "companion";
@@ -155,10 +155,11 @@ describe("companion chat", () => {
     expect(closeness.getAttribute("aria-valuemin")).toBe("-1");
     expect(closeness.getAttribute("aria-description")).toBe("Character default: 0.1");
     expect(screen.getByRole("meter", { name: "Stability" }).getAttribute("aria-description")).toBeNull();
-    expect(screen.getByText("+36")).toBeTruthy();
-    expect(screen.getByText("-48")).toBeTruthy();
+    expect(screen.getByText("+360")).toBeTruthy();
+    expect(screen.getByText("-480")).toBeTruthy();
     expect(screen.getByText("1,284")).toBeTruthy();
-    expect(screen.getAllByRole("meter", { name: "Warmth" })[0]?.getAttribute("aria-valuemax")).toBe("1");
+    expect(screen.getAllByRole("meter", { name: "Warmth" })[0]?.getAttribute("aria-valuemax")).toBe("100");
+    expect(screen.getByText("fading")).toBeTruthy();
     expect(screen.getByText("Caring")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: /We went running/ }));
     expect(await screen.findByRole("dialog", { name: "Memory" })).toBeTruthy();
@@ -263,8 +264,8 @@ describe("companion chat", () => {
     expect(within(sheet).getByRole("status", { name: "Looking at what changed" })).toBeTruthy();
     app.world.effect = effect();
     await act(async () => app.transport.emitAppEvent({ type: "message_effect_settled", conversation_id: "c1", message_id: "a1" }));
-    expect(await within(sheet).findByText("+4")).toBeTruthy();
-    expect(within(sheet).getByText("-5").className).toContain("text-accent");
+    expect(await within(sheet).findByText("+40")).toBeTruthy();
+    expect(within(sheet).getByText("-50").className).toContain("text-accent");
     expect(within(sheet).getByText("What they feel")).toBeTruthy();
     expect(within(sheet).getByText("Relief")).toBeTruthy();
     expect(within(sheet).getByText("A reassuring moment.")).toBeTruthy();
@@ -420,7 +421,7 @@ describe("companion chat", () => {
   });
 });
 
-const groupMember = (id: string, name: string, patch: Partial<GroupCompanionMemberView> = {}): GroupCompanionMemberView => ({ character_id: id, participant_id: `p${id}`, display_name: name, has_checkpoint: true, following: true, relationship: { closeness: 0.3, trust: 0.2, affection: 0.1, tension: 0.05, stability: 0.6, interaction_count: 12, last_interaction_at: NOW }, expressed: vector({ warmth: 0.5 }), felt: vector({ calm: 0.4 }), member_relationships: [], ...patch });
+const groupMember = (id: string, name: string, patch: Partial<GroupCompanionMemberView> = {}): GroupCompanionMemberView => ({ character_id: id, participant_id: `p${id}`, display_name: name, has_checkpoint: true, following: true, relationship: { closeness: 0.3, trust: 0.2, affection: 0.1, tension: 0.05, stability: 0.6, interaction_count: 12, last_interaction_at: NOW }, feelings: feelings({ warmth: 50, joy: 40 }), member_relationships: [], ...patch });
 const groupMembers = (): GroupCompanionMemberView[] => [
   groupMember("ca", "Ada", { member_relationships: [{ target_character_id: "cb", closeness: 0.8, trust: 0.4, affection: 0.2, tension: 0.1 }] }),
   groupMember("cb", "Bea", { has_checkpoint: false, relationship: { closeness: 0.7, trust: 0.2, affection: 0.1, tension: 0.05, stability: 0.6, interaction_count: 0, last_interaction_at: 0 } }),
@@ -428,8 +429,8 @@ const groupMembers = (): GroupCompanionMemberView[] => [
 const groupView = (): ConversationView => ({ ...conversation(), kind: "group", title: "Lighthouse crew", participants: [{ id: "pa", role: "character", name: "Ada", character_id: "ca", avatar: null }, { id: "pb", role: "character", name: "Bea", character_id: "cb", avatar: null }, { id: "pu", role: "user", name: "You", character_id: null, avatar: null }], source: { type: "group", group_id: "g1" } });
 const groupSettings = (on: boolean): ConversationSettingsView => ({ ...settings(), kind: "group", companion: false, companion_mode: { value: on, source: "group" }, members: { members_source: "group", muted_source: "group", models_source: "group", participants: [] } });
 const groupEffects = (): GroupCompanionMemberEffectView[] => [{ character_id: "ca", display_name: "Ada", effects: [
-  { reason: "addressed", social_event: null, target: { kind: "persona" }, relationship: { closeness: 0.04, trust: null, affection: null, tension: -0.05, stability: null }, felt: vector({ warmth: 0.12 }) },
-  { reason: "social_event", social_event: "broken_promise", target: { kind: "character", character_id: "cb" }, relationship: { closeness: 0.02, trust: null, affection: null, tension: null, stability: null }, felt: vector() },
+  { reason: "addressed", social_event: null, target: { kind: "persona" }, relationship: { closeness: 0.04, trust: null, affection: null, tension: -0.05, stability: null }, feelings: feelings({ warmth: 12 }) },
+  { reason: "social_event", social_event: "broken_promise", target: { kind: "character", character_id: "cb" }, relationship: { closeness: 0.02, trust: null, affection: null, tension: null, stability: null }, feelings: feelings() },
 ] }];
 const groupCalls = (on = true, souls: string[] = []): MockCallHandlers => ({
   conversationOpen: () => ok(groupView()),
@@ -441,21 +442,11 @@ const groupCalls = (on = true, souls: string[] = []): MockCallHandlers => ({
 });
 
 describe("group companion chat", () => {
-  it("shows a member's bond, its stances both ways, a stance sheet and the Soul of the chosen member", async () => {
+  it("shows a member's bond and the Soul of the chosen member, without the stances between members", async () => {
     const souls: string[] = [];
     await open({ path: "/chat/c1/companion", calls: groupCalls(true, souls) });
     expect((await screen.findByRole("meter", { name: "Closeness" })).getAttribute("aria-valuenow")).toBe("0.3");
-    expect(screen.getByText("With the others")).toBeTruthy();
-    expect(screen.getByText("How Ada sees the others")).toBeTruthy();
-    expect(screen.getByText("How the others see Ada")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: /Bea.*Intimate/ }));
-    const sheet = await screen.findByRole("dialog", { name: "Ada toward Bea" });
-    expect(within(sheet).getByText("+80")).toBeTruthy();
-    expect(within(sheet).getByText("+40")).toBeTruthy();
-    expect(within(sheet).getByText("Tension")).toBeTruthy();
-    fireEvent.click(within(sheet).getByRole("button", { name: "Close" }));
-    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Ada toward Bea" })).toBeNull());
-    expect(screen.getAllByText("None yet").length).toBeGreaterThan(0);
+    expect(screen.queryByText("With the others")).toBeNull();
     fireEvent.click(screen.getByRole("radio", { name: /Bea/ }));
     await waitFor(() => expect(screen.getByRole("meter", { name: "Closeness" }).getAttribute("aria-valuenow")).toBe("0.7"));
     expect(screen.getByText("Bea has not been through a turn yet. These are the starting values.")).toBeTruthy();
@@ -505,7 +496,7 @@ describe("group companion chat", () => {
   });
 
   it("hides the group effect row when a message changed nothing anyone can see", async () => {
-    const quiet = (): GroupCompanionMemberEffectView[] => [{ character_id: "ca", display_name: "Ada", effects: [{ reason: "witnessed", social_event: null, target: null, relationship: null, felt: vector() }] }];
+    const quiet = (): GroupCompanionMemberEffectView[] => [{ character_id: "ca", display_name: "Ada", effects: [{ reason: "witnessed", social_event: null, target: null, relationship: null, feelings: feelings() }] }];
     let served = 0;
     await open({ path: "/chat/c1", calls: { ...groupCalls(), groupCompanionMessageEffects: () => { served += 1; return ok(quiet()); } } });
     fireEvent.contextMenu(await screen.findByText("A reply."));
@@ -530,7 +521,7 @@ describe("group companion chat", () => {
   });
 
   it("names the author's own share and reads the group state again once a run settles", async () => {
-    const own: GroupCompanionMemberEffectView[] = [{ character_id: "ca", display_name: "Ada", effects: [{ reason: "spoke", social_event: null, target: { kind: "persona" }, relationship: null, felt: vector({ warmth: 0.12 }) }] }];
+    const own: GroupCompanionMemberEffectView[] = [{ character_id: "ca", display_name: "Ada", effects: [{ reason: "spoke", social_event: null, target: { kind: "persona" }, relationship: null, feelings: feelings({ warmth: 12 }) }] }];
     let served = 0;
     const app = await open({ path: "/chat/c1", calls: { ...groupCalls(), groupCompanionMessageEffects: () => { served += 1; return ok(own); } } });
     fireEvent.contextMenu(await screen.findByText("A reply."));

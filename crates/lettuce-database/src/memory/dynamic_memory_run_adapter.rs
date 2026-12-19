@@ -1,14 +1,15 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
+#[cfg(any())]
+use std::collections::BTreeSet;
 use std::str::FromStr;
 
-use lettuce_companions::{
-    GroupCompanionMemoryRoundWriter, GroupCompanionRoundOutputs, GroupSocialDropReason,
-    GroupSocialEvent, GroupSocialEventCatalog,
-};
-use lettuce_conversations::{
-    InferenceUsage, MessageRenderSource, MessageRole, ProposedToolCall,
-    effective_persona,
-};
+use lettuce_companions::{GroupCompanionMemoryRoundWriter, GroupCompanionRoundOutputs};
+// Parked with the booking of social events below.
+#[cfg(any())]
+use lettuce_companions::{GroupSocialDropReason, GroupSocialEvent, GroupSocialEventCatalog};
+#[cfg(any())]
+use lettuce_conversations::effective_persona;
+use lettuce_conversations::{InferenceUsage, MessageRenderSource, MessageRole, ProposedToolCall};
 use lettuce_memory::{
     DynamicMemoryAttempt, DynamicMemoryAttemptFailureCode, DynamicMemoryAttemptRecovery,
     DynamicMemoryAttemptStatus, DynamicMemoryBackgroundRoundCommit,
@@ -1299,6 +1300,8 @@ fn append_space_item_in(
     Ok(next)
 }
 
+// Parked with the booking of social events.
+#[cfg(any())]
 fn social_drop_skip_reason(reason: GroupSocialDropReason) -> MemoryToolSkipReason {
     match reason {
         GroupSocialDropReason::AlreadyApplied => MemoryToolSkipReason::AlreadyApplied,
@@ -1326,7 +1329,6 @@ impl GroupCompanionMemoryRoundWriter for Database {
         &self,
         mut commit: DynamicMemoryBackgroundRoundCommit,
         outputs: GroupCompanionRoundOutputs,
-        catalog: &GroupSocialEventCatalog,
         now: TimestampMillis,
     ) -> Result<DynamicMemoryBackgroundRoundSettlement, DynamicMemoryRunRepositoryError> {
         let mut connection = self.connection().map_err(storage)?;
@@ -1474,92 +1476,96 @@ impl GroupCompanionMemoryRoundWriter for Database {
                 },
             );
         }
-        if !outputs.social_events.is_empty() {
-            let conversation =
-                crate::conversation::conversation_vertical_slice::hydrate_conversation(
+        // Parked: social events are not booked for now; roleplay and memories carry what happens between members.
+        #[cfg(any())]
+        {
+            if !outputs.social_events.is_empty() {
+                let conversation =
+                    crate::conversation::conversation_vertical_slice::hydrate_conversation(
+                        &transaction,
+                        run.conversation_id,
+                        || {},
+                    )
+                    .map_err(|error| {
+                        storage_because("the run conversation could not be read")(error)
+                    })?;
+                let persona_id =
+                    effective_persona(&conversation.conversation).map(|persona| persona.source_id);
+                let rows = crate::conversation::group_companion_log::group_log_rows_in(
                     &transaction,
                     run.conversation_id,
-                    || {},
+                    &outputs
+                        .social_events
+                        .iter()
+                        .map(|(_, event)| event.source_message_id)
+                        .collect::<BTreeSet<_>>()
+                        .into_iter()
+                        .collect::<Vec<_>>(),
                 )
-                .map_err(|error| {
-                    storage_because("the run conversation could not be read")(error)
-                })?;
-            let persona_id =
-                effective_persona(&conversation.conversation).map(|persona| persona.source_id);
-            let rows = crate::conversation::group_companion_log::group_log_rows_in(
-                &transaction,
-                run.conversation_id,
-                &outputs
+                .map_err(|error| storage_because("the group message log could not be read")(error))?;
+                let events = outputs
                     .social_events
                     .iter()
-                    .map(|(_, event)| event.source_message_id)
-                    .collect::<BTreeSet<_>>()
-                    .into_iter()
-                    .collect::<Vec<_>>(),
-            )
-            .map_err(|error| storage_because("the group message log could not be read")(error))?;
-            let events = outputs
-                .social_events
-                .iter()
-                .map(|(_, event)| event.clone())
-                .collect::<Vec<_>>();
-            let outcome = lettuce_companions::group_social_rows(
-                &outputs.members,
-                &branch_audience.path,
-                &branch_audience.authors,
-                audience,
-                &rows,
-                persona_id,
-                &events,
-                catalog,
-                Some(commit.run_id),
-                now,
-            );
-            crate::conversation::group_companion_log::add_group_log_rows_in(
-                &transaction,
-                run.conversation_id,
-                outcome.rows,
-                now,
-            )
-            .map_err(|error| {
-                storage_because("the group message log could not be written")(error)
-            })?;
-            let mut execution_ids = BTreeMap::<GroupSocialEvent, Vec<ToolExecutionId>>::new();
-            for (execution_id, event) in &outputs.social_events {
-                execution_ids
-                    .entry(event.clone())
-                    .or_default()
-                    .push(*execution_id);
-            }
-            let mut dropped_ids = BTreeSet::new();
-            for (event, reason) in &outcome.dropped {
-                let Some(ids) = execution_ids.get_mut(event) else {
-                    continue;
-                };
-                let Some(execution_id) = ids.pop() else {
-                    continue;
-                };
-                dropped_ids.insert(execution_id);
-                set_result_outcome(
-                    &mut commit.results,
-                    &result_index,
-                    execution_id,
-                    MemoryToolOutcome::Skipped {
-                        reason: social_drop_skip_reason(*reason),
-                    },
+                    .map(|(_, event)| event.clone())
+                    .collect::<Vec<_>>();
+                let outcome = lettuce_companions::group_social_rows(
+                    &outputs.members,
+                    &branch_audience.path,
+                    &branch_audience.authors,
+                    audience,
+                    &rows,
+                    persona_id,
+                    &events,
+                    catalog,
+                    Some(commit.run_id),
+                    now,
                 );
-            }
-            for ids in execution_ids.values() {
-                for execution_id in ids {
-                    if dropped_ids.contains(execution_id) {
+                crate::conversation::group_companion_log::add_group_log_rows_in(
+                    &transaction,
+                    run.conversation_id,
+                    outcome.rows,
+                    now,
+                )
+                .map_err(|error| {
+                    storage_because("the group message log could not be written")(error)
+                })?;
+                let mut execution_ids = BTreeMap::<GroupSocialEvent, Vec<ToolExecutionId>>::new();
+                for (execution_id, event) in &outputs.social_events {
+                    execution_ids
+                        .entry(event.clone())
+                        .or_default()
+                        .push(*execution_id);
+                }
+                let mut dropped_ids = BTreeSet::new();
+                for (event, reason) in &outcome.dropped {
+                    let Some(ids) = execution_ids.get_mut(event) else {
                         continue;
-                    }
+                    };
+                    let Some(execution_id) = ids.pop() else {
+                        continue;
+                    };
+                    dropped_ids.insert(execution_id);
                     set_result_outcome(
                         &mut commit.results,
                         &result_index,
-                        *execution_id,
-                        MemoryToolOutcome::SocialEventRecorded,
+                        execution_id,
+                        MemoryToolOutcome::Skipped {
+                            reason: social_drop_skip_reason(*reason),
+                        },
                     );
+                }
+                for ids in execution_ids.values() {
+                    for execution_id in ids {
+                        if dropped_ids.contains(execution_id) {
+                            continue;
+                        }
+                        set_result_outcome(
+                            &mut commit.results,
+                            &result_index,
+                            *execution_id,
+                            MemoryToolOutcome::SocialEventRecorded,
+                        );
+                    }
                 }
             }
         }

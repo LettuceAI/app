@@ -759,6 +759,10 @@
     "characterAppearanceHint": "Darstellung für alle Chats mit diesem Charakter",
     "companionMode": {
       "title": "Companion-Modus"
+    },
+    "companionPause": {
+      "title": "Beziehung und Emotionen pausieren",
+      "body": "Für Momente, in denen Dinge nicht das sind, was sie scheinen, etwa ein gespielter Streit. Solange die Pause an ist, verändern Nachrichten weder Gefühle noch Beziehung."
     }
   },
   "appearance": {
@@ -1153,7 +1157,7 @@
     "missingBody": "Installiere das Emotionsmodell, damit jede Antwort beeinflussen kann, wie sie sich fühlen.",
     "install": "Installieren",
     "nothingNow": "Gerade nichts",
-    "drivers": "Aktive Einflüsse",
+    "drivers": "In der letzten Nachricht erkannt",
     "timeline": "Letzte Zeitleiste",
     "events_one": "{{count}} Ereignis",
     "events_other": "{{count}} Ereignisse",
@@ -1195,35 +1199,16 @@
         "high": "Stabil"
       }
     },
-    "groups": {
-      "felt": {
-        "title": "Fühlt",
-        "hint": "Was sie innerlich fühlen"
-      },
-      "expressed": {
-        "title": "Zeigt",
-        "hint": "Was in ihren Antworten durchkommt"
-      },
-      "blocked": {
-        "title": "Hält zurück",
-        "hint": "Was ihre Persönlichkeit für sich behält"
-      },
-      "momentum": {
-        "title": "Baut sich auf",
-        "hint": "Wohin die letzten Züge führen"
-      }
-    },
-    "emotions": {
+    "feelingsTitle": "Gefühle",
+    "feelingsHint": "Wie stark sie jedes Gefühl gerade empfinden",
+    "fading": "klingt ab",
+    "feelings": {
+      "joy": "Freude",
       "warmth": "Wärme",
-      "trust": "Vertrauen",
-      "calm": "Ruhe",
-      "vulnerability": "Verletzlichkeit",
-      "longing": "Sehnsucht",
-      "hurt": "Verletzung",
-      "tension": "Spannung",
-      "irritation": "Gereiztheit",
-      "affection_intensity": "Zuneigung",
-      "reassurance_need": "Braucht Rückversicherung"
+      "affection": "Zuneigung",
+      "sadness": "Traurigkeit",
+      "anger": "Ärger",
+      "fear": "Angst"
     },
     "memories": {
       "total_one": "{{count}} Erinnerung",

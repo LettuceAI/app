@@ -17,17 +17,19 @@ import { StatusCard } from "../memory/StatusCard";
 import { SummaryCard, SummarySheet } from "../memory/SummaryParts";
 import { useMemoryWrite } from "../memory/use-memory-write";
 import { restoreCycleAction, type RestorePlan } from "../memory/cycle-restore";
-import { BondTiles, EmotionGroup, SectionHead } from "./presentation";
+import { BondTiles, Feelings, SectionHead } from "./presentation";
 import { companionSoulQuery, emotionStatusQuery, groupCompanionStateQuery } from "./queries";
 import { EmotionInstallNotice } from "./EmotionInstallNotice";
 import { SoulTab } from "./SoulTab";
-import { closenessBand, signed, stanceAxes } from "./values";
+import { closenessBand, points, signed, stanceAxes } from "./values";
 import { useOverlayBack } from "@/shared/hooks/useOverlayBack";
 
 export type GroupCompanionTab = "relationship" | "memories" | "soul" | "activity";
 
 type Target = { kind: "add" } | { kind: "edit"; item: MemoryItemView };
 const SHARED = "shared";
+// Parked: stances between members are not calculated at the moment, so they are not shown.
+const MEMBER_STANCES: boolean = false;
 
 interface Stance {
   from: GroupCompanionMemberView;
@@ -148,9 +150,9 @@ export function GroupCompanionScreen({ api, conversationId, view, tab, onTab, on
       </section>
       <section>
         <SectionHead title={t("companion.engine")} />
-        {emotion.isPending ? <Skeleton className="h-28 w-full" /> : emotion.isError && emotion.data === undefined ? <FailureState error={emotion.error} onRetry={() => void emotion.refetch()} size="sm" /> : emotion.data?.type !== "installed" ? <EmotionInstallNotice api={api} /> : <div className="grid gap-2 @2xl:grid-cols-2"><EmotionGroup group="expressed" values={member.expressed} /><EmotionGroup group="felt" values={member.felt} /></div>}
+        {emotion.isPending ? <Skeleton className="h-28 w-full" /> : emotion.isError && emotion.data === undefined ? <FailureState error={emotion.error} onRetry={() => void emotion.refetch()} size="sm" /> : emotion.data?.type !== "installed" ? <EmotionInstallNotice api={api} /> : <Feelings values={member.feelings} fading={[]} />}
       </section>
-      {others.length > 0 && <section className="space-y-4">
+      {MEMBER_STANCES && others.length > 0 && <section className="space-y-4">
         <SectionHead title={t("companion.group.withOthers")} />
         <div className="grid gap-4 @3xl:grid-cols-2">
           <ListGroup label={t("companion.group.towardOthers", { name: member.display_name })}>{others.map((target) => stanceRow(target, member, target))}</ListGroup>
@@ -200,7 +202,7 @@ export function GroupCompanionScreen({ api, conversationId, view, tab, onTab, on
     <Sheet open={stance !== null} onClose={() => setStance(null)} placement="auto" size="sm" title={shownStance ? t("companion.group.stanceTitle", { from: shownStance.from.display_name, to: shownStance.to.display_name }) : undefined} description={shownStance ? band(shownStance.value) : undefined}>
       {shownStance && <ListGroup>{stanceAxes.map((axis) => {
         const value = shownStance.value[axis] ?? 0;
-        return <ListRow key={axis} title={t(`companion.axes.${axis}.label`)} className="py-2.5" trailing={<Text as="span" variant="body" className="tabular-nums text-fg">{axis === "tension" ? new Intl.NumberFormat(i18n.language).format(Math.round(value * 100)) : signed(value, i18n.language)}</Text>} />;
+        return <ListRow key={axis} title={t(`companion.axes.${axis}.label`)} className="py-2.5" trailing={<Text as="span" variant="body" className="tabular-nums text-fg">{axis === "tension" ? new Intl.NumberFormat(i18n.language).format(points(value)) : signed(value, i18n.language)}</Text>} />;
       })}</ListGroup>}
     </Sheet>
   </CrispStringsProvider>;

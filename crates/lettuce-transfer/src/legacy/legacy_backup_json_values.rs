@@ -251,13 +251,24 @@ pub(crate) fn legacy_companion(
             false
         }
     };
-    if let Some(soul) = object.remove("soul") {
+    if let Some(mut soul) = object.remove("soul") {
+        // The baseline emotions are gone and the old sliders translate by the companion's own rule, so neither is merged or reported.
+        let style = soul.as_object_mut().and_then(|soul| {
+            soul.remove("baselineAffect");
+            soul.remove("regulationStyle")
+        });
         config.soul = merged_section::<CompanionSoulIdentity>(
             soul,
             &format!("{FIELD}.soul"),
             character_key,
             skipped,
         );
+        if let Some(style) = style {
+            match serde_json::from_value(style) {
+                Ok(style) => config.soul.regulation_style = style,
+                Err(_) => skipped.push(malformed(&format!("{FIELD}.soul.regulationStyle"), character_key)),
+            }
+        }
     }
     if let Some(defaults) = object.remove("relationshipDefaults") {
         config.relationship_defaults = merged_section::<RelationshipDefaults>(
@@ -1007,7 +1018,12 @@ mod tests {
         let mut skipped = Vec::new();
         let companion = legacy_companion(
             Some(json!({
-                "soul": {"essence": "Kind", "baselineAffect": {"warmth": 0.9}, "mood": "calm"},
+                "soul": {
+                    "essence": "Kind",
+                    "baselineAffect": {"warmth": 0.9},
+                    "regulationStyle": {"recoverySpeed": 0.9, "pride": 0.8},
+                    "mood": "calm"
+                },
                 "authoredFacts": [
                     {"category": "likes", "value": "tea"},
                     {"category": "hobbies", "value": "chess"}
@@ -1025,8 +1041,13 @@ mod tests {
 
         let soul = companion.soul.expect("companion soul");
         assert_eq!(soul.soul.essence, "Kind");
-        assert_eq!(soul.soul.baseline_affect.warmth, 0.9);
-        assert_eq!(soul.soul.baseline_affect.trust, 0.35);
+        assert_eq!(
+            soul.soul.regulation_style,
+            lettuce_companions::RegulationStyle {
+                emotion_regulation: lettuce_companions::EmotionRegulation::Fast,
+                ..lettuce_companions::RegulationStyle::default()
+            }
+        );
         assert_eq!(soul.authored_facts.len(), 1);
         assert_eq!(soul.authored_facts[0].policy, SoulFactPolicy::Current);
         assert_eq!(soul.authored_facts[0].slot, "likes");

@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use crate::{EmotionChange, RelationshipChange};
+use crate::{FeelingChange, RelationshipChange};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
@@ -77,35 +77,77 @@ pub struct SoulGrowthView {
     pub facts: Vec<SoulFactView>,
 }
 
+/// One of the six feelings a companion carries.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[serde(rename_all = "snake_case")]
+pub enum CompanionFeeling {
+    Joy,
+    Warmth,
+    Affection,
+    Sadness,
+    Anger,
+    Fear,
+}
+
+/// How full each feeling is, from 0 (at rest) to 100.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(deny_unknown_fields)]
-pub struct CompanionEmotionVector {
+pub struct CompanionFeelings {
+    pub joy: f64,
     pub warmth: f64,
-    pub trust: f64,
-    pub calm: f64,
-    pub vulnerability: f64,
-    pub longing: f64,
-    pub hurt: f64,
-    pub tension: f64,
-    pub irritation: f64,
-    pub affection_intensity: f64,
-    pub reassurance_need: f64,
+    pub affection: f64,
+    pub sadness: f64,
+    pub anger: f64,
+    pub fear: f64,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+/// How fast a companion's feelings fade.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[serde(rename_all = "snake_case")]
+pub enum CompanionEmotionRegulation {
+    Fast,
+    Medium,
+    Slow,
+}
+
+/// How strongly a message moves a companion's feelings.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[serde(rename_all = "snake_case")]
+pub enum CompanionEmotionality {
+    Even,
+    Standard,
+    Spirited,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[serde(rename_all = "snake_case")]
+pub enum CompanionConflictBehavior {
+    StandGround,
+    Standard,
+    Diplomatic,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[serde(rename_all = "snake_case")]
+pub enum CompanionOpenness {
+    Standard,
+    Vocal,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(deny_unknown_fields)]
 pub struct CompanionRegulationStyle {
-    pub suppression: f64,
-    pub volatility: f64,
-    pub recovery_speed: f64,
-    pub conflict_avoidance: f64,
-    pub reassurance_seeking: f64,
-    pub protest_behavior: f64,
-    pub emotional_transparency: f64,
-    pub attachment_activation: f64,
-    pub pride: f64,
+    pub emotion_regulation: CompanionEmotionRegulation,
+    pub emotionality: CompanionEmotionality,
+    pub conflict_behavior: CompanionConflictBehavior,
+    pub openness: CompanionOpenness,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -124,7 +166,6 @@ pub struct CompanionSoulIdentity {
     pub fears: String,
     pub habits: String,
     pub boundaries: String,
-    pub baseline_affect: CompanionEmotionVector,
     pub regulation_style: CompanionRegulationStyle,
 }
 
@@ -209,9 +250,8 @@ pub struct CompanionRelationshipView {
     pub last_interaction_at: i64,
 }
 
-/// A companion chat's current state: the relationship with the persona the
-/// chat uses now, the felt, expressed, blocked and momentum emotions, and the
-/// signals in effect.
+/// A companion chat's current state: the relationship with the persona the chat uses now, the companion's
+/// feelings, those that faded with its last message and the emotion labels that message fired.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(deny_unknown_fields)]
@@ -220,13 +260,9 @@ pub struct CompanionStateView {
     pub character_id: String,
     pub persona_id: Option<String>,
     pub relationship: CompanionRelationshipView,
-    pub felt: CompanionEmotionVector,
-    pub expressed: CompanionEmotionVector,
-    pub blocked: CompanionEmotionVector,
-    pub momentum: CompanionEmotionVector,
-    pub active_drivers: Vec<String>,
+    pub feelings: CompanionFeelings,
+    pub fading: Vec<CompanionFeeling>,
     pub active_signals: Vec<String>,
-    pub confidence: f64,
     #[cfg_attr(feature = "specta", specta(type = specta_typescript::Number))]
     pub emotions_updated_at: i64,
     #[cfg_attr(feature = "specta", specta(type = specta_typescript::Number))]
@@ -313,8 +349,7 @@ pub struct GroupCompanionMemberView {
     pub has_checkpoint: bool,
     pub following: bool,
     pub relationship: CompanionRelationshipView,
-    pub expressed: CompanionEmotionVector,
-    pub felt: CompanionEmotionVector,
+    pub feelings: CompanionFeelings,
     pub member_relationships: Vec<GroupMemberRelationshipView>,
 }
 
@@ -401,7 +436,7 @@ pub struct GroupCompanionEffectView {
     pub social_event: Option<String>,
     pub target: Option<GroupCompanionEffectTarget>,
     pub relationship: Option<RelationshipChange>,
-    pub felt: EmotionChange,
+    pub feelings: FeelingChange,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

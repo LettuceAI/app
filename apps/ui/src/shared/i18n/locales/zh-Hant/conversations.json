@@ -746,6 +746,10 @@
     "characterAppearanceHint": "與此角色所有對話的外觀",
     "companionMode": {
       "title": "夥伴模式"
+    },
+    "companionPause": {
+      "title": "暫停關係與情感",
+      "body": "適用於事情並非表面那樣的時刻，例如一場演出來的爭吵。暫停期間，訊息不會改變情感和關係。"
     }
   },
   "appearance": {
@@ -1122,7 +1126,7 @@
     "missingBody": "安裝情緒模型，讓每則回覆能影響他們的感受。",
     "install": "安裝",
     "nothingNow": "目前沒有內容",
-    "drivers": "主要驅動因素",
+    "drivers": "從上一則訊息中讀出",
     "timeline": "最近時間軸",
     "events_other": "{{count}} 個事件",
     "currentState": "目前狀態",
@@ -1161,35 +1165,16 @@
         "high": "穩定"
       }
     },
-    "groups": {
-      "felt": {
-        "title": "感受",
-        "hint": "他們內心的感受"
-      },
-      "expressed": {
-        "title": "表現",
-        "hint": "在回覆中流露的部分"
-      },
-      "blocked": {
-        "title": "壓抑",
-        "hint": "被個性壓下的部分"
-      },
-      "momentum": {
-        "title": "累積",
-        "hint": "最近幾輪的發展方向"
-      }
-    },
-    "emotions": {
+    "feelingsTitle": "情感",
+    "feelingsHint": "角色此刻對每種情感的感受強度",
+    "fading": "正在消退",
+    "feelings": {
+      "joy": "喜悅",
       "warmth": "溫暖",
-      "trust": "信任",
-      "calm": "平靜",
-      "vulnerability": "脆弱",
-      "longing": "渴望",
-      "hurt": "受傷",
-      "tension": "緊張",
-      "irritation": "煩躁",
-      "affection_intensity": "好感",
-      "reassurance_need": "需要安心"
+      "affection": "好感",
+      "sadness": "悲傷",
+      "anger": "憤怒",
+      "fear": "恐懼"
     },
     "memories": {
       "total_other": "{{count}} 則記憶",

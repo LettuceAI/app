@@ -772,6 +772,10 @@
     "characterAppearanceHint": "Aspetto per tutte le chat con questo personaggio",
     "companionMode": {
       "title": "Modalità Companion"
+    },
+    "companionPause": {
+      "title": "Metti in pausa relazione ed emozioni",
+      "body": "Per i momenti in cui le cose non sono ciò che sembrano, come un litigio recitato. Durante la pausa i messaggi non cambiano né le emozioni né la relazione."
     }
   },
   "appearance": {
@@ -1184,7 +1188,7 @@
     "missingBody": "Installa il modello delle emozioni perché ogni risposta possa influire su ciò che prova.",
     "install": "Installa",
     "nothingNow": "Niente al momento",
-    "drivers": "Fattori attivi",
+    "drivers": "Rilevato nell'ultimo messaggio",
     "timeline": "Cronologia recente",
     "events_one": "{{count}} evento",
     "events_many": "{{count}} eventi",
@@ -1229,35 +1233,16 @@
         "high": "Stabile"
       }
     },
-    "groups": {
-      "felt": {
-        "title": "Prova",
-        "hint": "Ciò che sente dentro"
-      },
-      "expressed": {
-        "title": "Mostra",
-        "hint": "Ciò che traspare dalle sue risposte"
-      },
-      "blocked": {
-        "title": "Trattiene",
-        "hint": "Ciò che la sua personalità tiene per sé"
-      },
-      "momentum": {
-        "title": "In crescita",
-        "hint": "Dove stanno andando gli ultimi turni"
-      }
-    },
-    "emotions": {
+    "feelingsTitle": "Emozioni",
+    "feelingsHint": "Con quale intensità prova ciascuna in questo momento",
+    "fading": "sta svanendo",
+    "feelings": {
+      "joy": "Gioia",
       "warmth": "Calore",
-      "trust": "Fiducia",
-      "calm": "Calma",
-      "vulnerability": "Vulnerabilità",
-      "longing": "Desiderio",
-      "hurt": "Dolore",
-      "tension": "Tensione",
-      "irritation": "Irritazione",
-      "affection_intensity": "Affetto",
-      "reassurance_need": "Bisogno di rassicurazione"
+      "affection": "Affetto",
+      "sadness": "Tristezza",
+      "anger": "Rabbia",
+      "fear": "Paura"
     },
     "memories": {
       "total_one": "{{count}} ricordo",

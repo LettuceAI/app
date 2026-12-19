@@ -268,34 +268,48 @@
         "placeholder": "वे किन रेखाओं पर अड़े रहते हैं, और कैसे"
       }
     },
-    "affectTitle": "आधारभूत भावना",
-    "affectBody": "कुछ होने से पहले वे डिफ़ॉल्ट रूप से कैसा महसूस करते हैं",
     "regulationTitle": "भाव संभालने की शैली",
     "regulationBody": "वे अपनी भावनाएँ कैसे संभालते और दिखाते हैं",
     "relationshipTitle": "रिश्ता कहाँ से शुरू होता है",
     "relationshipBody": "नई चैट्स यहीं से शुरू होती हैं; रिश्ता वहाँ से आगे बढ़ता है",
-    "affect": {
-      "warmth": "गर्मजोशी",
-      "trust": "भरोसा",
-      "calm": "शांति",
-      "vulnerability": "कमज़ोरी",
-      "longing": "ललक",
-      "hurt": "चोट",
-      "tension": "तनाव",
-      "irritation": "चिढ़",
-      "affection_intensity": "स्नेह",
-      "reassurance_need": "दिलासे की ज़रूरत"
-    },
     "regulation": {
-      "suppression": "दबाना",
-      "volatility": "उतार-चढ़ाव",
-      "recovery_speed": "संभलने की गति",
-      "conflict_avoidance": "टकराव से बचाव",
-      "reassurance_seeking": "दिलासा ढूँढना",
-      "protest_behavior": "विरोध का व्यवहार",
-      "emotional_transparency": "भावनात्मक पारदर्शिता",
-      "attachment_activation": "लगाव का सक्रिय होना",
-      "pride": "गर्व"
+      "emotion_regulation": {
+        "label": "भावना नियंत्रण",
+        "hint": "कोई भावना कितनी देर टिकती है"
+      },
+      "emotionality": {
+        "label": "भावुकता",
+        "hint": "कोई पल उन्हें कितना प्रभावित करता है"
+      },
+      "conflict_behavior": {
+        "label": "विवाद में व्यवहार",
+        "hint": "विवाद होने पर वे क्या करते हैं"
+      },
+      "openness": {
+        "label": "खुलापन",
+        "hint": "क्या वे बताते हैं कि कैसा महसूस करते हैं"
+      }
+    },
+    "regulationOptions": {
+      "emotion_regulation": {
+        "fast": "तेज़",
+        "medium": "मध्यम",
+        "slow": "धीमा"
+      },
+      "emotionality": {
+        "even": "शांत",
+        "standard": "सामान्य",
+        "spirited": "जोशीला"
+      },
+      "conflict_behavior": {
+        "stand_ground": "अपनी बात पर अडिग",
+        "standard": "सामान्य",
+        "diplomatic": "कूटनीतिक"
+      },
+      "openness": {
+        "standard": "सामान्य",
+        "vocal": "मुखर"
+      }
     },
     "relationship": {
       "closeness": "नज़दीकी",

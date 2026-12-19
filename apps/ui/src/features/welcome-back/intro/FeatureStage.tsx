@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 import { cn, ListGroup } from "@lettuceai/crisp";
 import type { ApiClient } from "@/api/client";
 import type { CreatorKind } from "@/api/generated/bindings";
-import { BondTile, EmotionGroup, MemoryRow } from "@/features/conversations";
+import { BondTile, Feelings, MemoryRow } from "@/features/conversations";
 import { DraftDiff, ReplySteps, Turn } from "@/features/creator";
 import { GroupCard, MemberCard, MemoryGroup, type GroupForm } from "@/features/groups";
 import { EntryRow } from "@/features/library";
@@ -127,10 +127,7 @@ function FeaturePieces({ id, api, showcase, phone }: PieceProps & { id: FeatureI
           <Rise>
             <div>
               <Label name={t("intro.models.thymos")} role={t("intro.models.thymosRole")} />
-              <div className="grid grid-cols-2 gap-2">
-                <EmotionGroup group="felt" values={companion.felt} limit={phone ? 3 : 4} />
-                <EmotionGroup group="expressed" values={companion.expressed} limit={phone ? 3 : 4} />
-              </div>
+              <Feelings values={companion.feelings} fading={[]} limit={phone ? 3 : 4} />
             </div>
           </Rise>
           <Rise>

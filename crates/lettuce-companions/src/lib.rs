@@ -4,6 +4,7 @@
 
 mod consolidation;
 mod effect;
+mod feelings;
 mod group;
 mod group_audience;
 mod group_log;
@@ -19,6 +20,7 @@ mod state;
 
 pub use consolidation::*;
 pub use effect::*;
+pub use feelings::*;
 pub use group::*;
 pub use group_audience::*;
 pub use group_log::*;

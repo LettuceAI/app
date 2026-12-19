@@ -151,8 +151,13 @@ pub fn dynamic_memory_tool_request_for_run(
         version: TOOL_VERSION,
     }];
     if companion.is_some() {
-        let mut actor_labels = companion_members.to_vec();
-        actor_labels.push("user".to_string());
+        // Parked: the model is not offered social events for now; calls of older runs still parse.
+        #[cfg(any())]
+        let actor_labels = {
+            let mut labels = companion_members.to_vec();
+            labels.push("user".to_string());
+            labels
+        };
         definitions.push(ToolDefinition {
             name: "create_perspective_memory".to_string(),
             description: Some(text("memory_perspective_tool")),
@@ -180,6 +185,7 @@ pub fn dynamic_memory_tool_request_for_run(
             }),
             version: TOOL_VERSION,
         });
+        #[cfg(any())]
         definitions.push(ToolDefinition {
             name: "record_social_event".to_string(),
             description: Some(text("memory_social_event_tool")),
@@ -1739,7 +1745,7 @@ mod tests {
     };
     use crate::{
         MemoryCategory, MemoryItem, MemoryPolicy, MemoryShortId, MemorySpaceSnapshot,
-        SOCIAL_EVENT_KINDS, Score,
+        Score,
     };
 
     fn tool_request(
@@ -2000,7 +2006,7 @@ mod tests {
     }
 
     #[test]
-    fn companion_group_contract_adds_perspective_and_social_tools() {
+    fn companion_group_contract_adds_perspective_and_audience_tools() {
         let request = dynamic_memory_tool_request_for_run(
             DynamicMemoryToolOptions {
                 group: true,
@@ -2021,7 +2027,6 @@ mod tests {
             [
                 "create_memory",
                 "create_perspective_memory",
-                "record_social_event",
                 "correct_audience",
                 "delete_memory",
                 "pin_memory",
@@ -2052,22 +2057,12 @@ mod tests {
         for field in ["member", "text", "category", "source_message_id"] {
             assert!(perspective_required.iter().any(|value| value == field));
         }
-        let social = request
-            .definitions
-            .iter()
-            .find(|definition| definition.name == "record_social_event")
-            .expect("social tool");
-        assert_eq!(
-            social.parameters["properties"]["kind"]["enum"],
-            json!(SOCIAL_EVENT_KINDS)
-        );
-        assert_eq!(
-            social.parameters["properties"]["from"]["enum"],
-            json!(["m1", "m2", "user"])
-        );
-        assert_eq!(
-            social.parameters["properties"]["to"]["enum"],
-            json!(["m1", "m2"])
+        // Parked: the model is not offered social events for now.
+        assert!(
+            !request
+                .definitions
+                .iter()
+                .any(|definition| definition.name == "record_social_event")
         );
         let audience = request
             .definitions

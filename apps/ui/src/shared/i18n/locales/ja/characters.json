@@ -263,34 +263,48 @@
         "placeholder": "守る線と、その守り方"
       }
     },
-    "affectTitle": "ベースの感情",
-    "affectBody": "何かが起きる前の、既定の感情",
     "regulationTitle": "調整スタイル",
     "regulationBody": "感情をどう扱い、どう表すか",
     "relationshipTitle": "関係の始まり",
     "relationshipBody": "新しいチャットはここから始まり、関係はそこから動きます",
-    "affect": {
-      "warmth": "温かさ",
-      "trust": "信頼",
-      "calm": "落ち着き",
-      "vulnerability": "脆さ",
-      "longing": "恋しさ",
-      "hurt": "傷つき",
-      "tension": "緊張",
-      "irritation": "いらだち",
-      "affection_intensity": "愛情",
-      "reassurance_need": "安心への欲求"
-    },
     "regulation": {
-      "suppression": "抑圧",
-      "volatility": "変動性",
-      "recovery_speed": "回復速度",
-      "conflict_avoidance": "衝突の回避",
-      "reassurance_seeking": "安心の追求",
-      "protest_behavior": "抗議行動",
-      "emotional_transparency": "感情の透明さ",
-      "attachment_activation": "愛着の活性化",
-      "pride": "プライド"
+      "emotion_regulation": {
+        "label": "感情の調整",
+        "hint": "感情がどれくらい続くか"
+      },
+      "emotionality": {
+        "label": "感情の強さ",
+        "hint": "一つの出来事がどれほど心を動かすか"
+      },
+      "conflict_behavior": {
+        "label": "対立時の振る舞い",
+        "hint": "対立が起きたときにどうするか"
+      },
+      "openness": {
+        "label": "率直さ",
+        "hint": "気持ちを口に出すかどうか"
+      }
+    },
+    "regulationOptions": {
+      "emotion_regulation": {
+        "fast": "速い",
+        "medium": "普通",
+        "slow": "遅い"
+      },
+      "emotionality": {
+        "even": "穏やか",
+        "standard": "標準",
+        "spirited": "激しい"
+      },
+      "conflict_behavior": {
+        "stand_ground": "譲らない",
+        "standard": "標準",
+        "diplomatic": "協調的"
+      },
+      "openness": {
+        "standard": "標準",
+        "vocal": "口に出す"
+      }
     },
     "relationship": {
       "closeness": "親密さ",

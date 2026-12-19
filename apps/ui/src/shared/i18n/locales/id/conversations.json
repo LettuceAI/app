@@ -746,6 +746,10 @@
     "characterAppearanceHint": "Tampilan untuk semua obrolan dengan karakter ini",
     "companionMode": {
       "title": "Mode Companion"
+    },
+    "companionPause": {
+      "title": "Jeda hubungan dan emosi",
+      "body": "Untuk saat-saat ketika keadaan tidak seperti yang terlihat, misalnya pertengkaran pura-pura. Selama dijeda, pesan tidak mengubah perasaan maupun hubungan."
     }
   },
   "appearance": {
@@ -1122,7 +1126,7 @@
     "missingBody": "Pasang model emosi agar setiap balasan dapat mengubah perasaan mereka.",
     "install": "Pasang",
     "nothingNow": "Tidak ada saat ini",
-    "drivers": "Pendorong aktif",
+    "drivers": "Terbaca di pesan terakhir",
     "timeline": "Linimasa terbaru",
     "events_other": "{{count}} peristiwa",
     "currentState": "Keadaan saat ini",
@@ -1161,35 +1165,16 @@
         "high": "Stabil"
       }
     },
-    "groups": {
-      "felt": {
-        "title": "Merasa",
-        "hint": "Apa yang mereka rasakan di dalam"
-      },
-      "expressed": {
-        "title": "Menunjukkan",
-        "hint": "Apa yang terlihat dalam balasan mereka"
-      },
-      "blocked": {
-        "title": "Menahan",
-        "hint": "Apa yang ditahan kepribadian mereka"
-      },
-      "momentum": {
-        "title": "Meningkat",
-        "hint": "Ke mana beberapa giliran terakhir menuju"
-      }
-    },
-    "emotions": {
+    "feelingsTitle": "Perasaan",
+    "feelingsHint": "Seberapa kuat mereka merasakan masing-masing saat ini",
+    "fading": "memudar",
+    "feelings": {
+      "joy": "Sukacita",
       "warmth": "Kehangatan",
-      "trust": "Kepercayaan",
-      "calm": "Ketenangan",
-      "vulnerability": "Kerentanan",
-      "longing": "Kerinduan",
-      "hurt": "Luka",
-      "tension": "Ketegangan",
-      "irritation": "Kejengkelan",
-      "affection_intensity": "Kasih sayang",
-      "reassurance_need": "Butuh peneguhan"
+      "affection": "Kasih sayang",
+      "sadness": "Kesedihan",
+      "anger": "Kemarahan",
+      "fear": "Ketakutan"
     },
     "memories": {
       "total_other": "{{count}} memori",

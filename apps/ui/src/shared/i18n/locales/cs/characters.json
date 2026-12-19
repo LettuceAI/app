@@ -278,34 +278,48 @@
         "placeholder": "Hranice, které drží, a jak je drží"
       }
     },
-    "affectTitle": "Výchozí naladění",
-    "affectBody": "Jak se cítí ve výchozím stavu, než se něco stane",
     "regulationTitle": "Styl regulace",
     "regulationBody": "Jak zvládají a ukazují, co cítí",
     "relationshipTitle": "Kde vztah začíná",
     "relationshipBody": "Nové chaty začínají tady; vztah se odtud vyvíjí",
-    "affect": {
-      "warmth": "Vřelost",
-      "trust": "Důvěra",
-      "calm": "Klid",
-      "vulnerability": "Zranitelnost",
-      "longing": "Touha",
-      "hurt": "Bolest",
-      "tension": "Napětí",
-      "irritation": "Podráždění",
-      "affection_intensity": "Náklonnost",
-      "reassurance_need": "Potřeba ujištění"
-    },
     "regulation": {
-      "suppression": "Potlačování",
-      "volatility": "Nestálost",
-      "recovery_speed": "Rychlost zotavení",
-      "conflict_avoidance": "Vyhýbání se konfliktu",
-      "reassurance_seeking": "Hledání ujištění",
-      "protest_behavior": "Protestní chování",
-      "emotional_transparency": "Emoční průhlednost",
-      "attachment_activation": "Aktivace připoutání",
-      "pride": "Hrdost"
+      "emotion_regulation": {
+        "label": "Regulace emocí",
+        "hint": "Jak dlouho pocit přetrvává"
+      },
+      "emotionality": {
+        "label": "Emocionalita",
+        "hint": "Jak silně s nimi okamžik pohne"
+      },
+      "conflict_behavior": {
+        "label": "Chování v konfliktu",
+        "hint": "Co dělají, když dojde ke konfliktu"
+      },
+      "openness": {
+        "label": "Otevřenost",
+        "hint": "Zda říkají, jak se cítí"
+      }
+    },
+    "regulationOptions": {
+      "emotion_regulation": {
+        "fast": "Rychlá",
+        "medium": "Střední",
+        "slow": "Pomalá"
+      },
+      "emotionality": {
+        "even": "Vyrovnaná",
+        "standard": "Standardní",
+        "spirited": "Temperamentní"
+      },
+      "conflict_behavior": {
+        "stand_ground": "Stojí si za svým",
+        "standard": "Standardní",
+        "diplomatic": "Diplomatické"
+      },
+      "openness": {
+        "standard": "Standardní",
+        "vocal": "Sdílná"
+      }
     },
     "relationship": {
       "closeness": "Blízkost",

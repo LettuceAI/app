@@ -268,34 +268,48 @@
         "placeholder": "Mga linyang pinapanatili nila, at paano nila ito pinapanatili"
       }
     },
-    "affectTitle": "Baseline na damdamin",
-    "affectBody": "Ang nararamdaman nila bilang default, bago may mangyari",
     "regulationTitle": "Estilo ng regulasyon",
     "regulationBody": "Paano nila hinahawakan at ipinapakita ang nararamdaman",
     "relationshipTitle": "Saan nagsisimula ang relasyon",
     "relationshipBody": "Dito nagsisimula ang mga bagong chat; mula doon gumagalaw ang relasyon",
-    "affect": {
-      "warmth": "Init ng loob",
-      "trust": "Tiwala",
-      "calm": "Kalmado",
-      "vulnerability": "Kahinaan",
-      "longing": "Pagnanasa",
-      "hurt": "Sakit ng loob",
-      "tension": "Tensyon",
-      "irritation": "Inis",
-      "affection_intensity": "Pagmamahal",
-      "reassurance_need": "Pangangailangan ng katiyakan"
-    },
     "regulation": {
-      "suppression": "Pagsugpo",
-      "volatility": "Pagbabagu-bago",
-      "recovery_speed": "Bilis ng pag-recover",
-      "conflict_avoidance": "Pag-iwas sa alitan",
-      "reassurance_seeking": "Paghahanap ng katiyakan",
-      "protest_behavior": "Pag-uugaling protesta",
-      "emotional_transparency": "Kaliwanagan ng damdamin",
-      "attachment_activation": "Pag-activate ng attachment",
-      "pride": "Pagmamalaki"
+      "emotion_regulation": {
+        "label": "Regulasyon ng emosyon",
+        "hint": "Gaano katagal nananatili ang isang damdamin"
+      },
+      "emotionality": {
+        "label": "Pagiging emosyonal",
+        "hint": "Gaano kalakas silang naaapektuhan ng isang sandali"
+      },
+      "conflict_behavior": {
+        "label": "Kilos sa alitan",
+        "hint": "Ang ginagawa nila kapag may alitan"
+      },
+      "openness": {
+        "label": "Pagiging bukas",
+        "hint": "Kung sinasabi nila ang nararamdaman nila"
+      }
+    },
+    "regulationOptions": {
+      "emotion_regulation": {
+        "fast": "Mabilis",
+        "medium": "Katamtaman",
+        "slow": "Mabagal"
+      },
+      "emotionality": {
+        "even": "Panatag",
+        "standard": "Karaniwan",
+        "spirited": "Masigla"
+      },
+      "conflict_behavior": {
+        "stand_ground": "Naninindigan",
+        "standard": "Karaniwan",
+        "diplomatic": "Diplomatiko"
+      },
+      "openness": {
+        "standard": "Karaniwan",
+        "vocal": "Masalita"
+      }
     },
     "relationship": {
       "closeness": "Lapit",

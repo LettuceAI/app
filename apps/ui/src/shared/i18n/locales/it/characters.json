@@ -273,34 +273,48 @@
         "placeholder": "I limiti che mantiene, e come li mantiene"
       }
     },
-    "affectTitle": "Stato affettivo di base",
-    "affectBody": "Come si sente di default, prima che succeda qualcosa",
     "regulationTitle": "Stile di regolazione",
     "regulationBody": "Come gestisce e mostra ciò che prova",
     "relationshipTitle": "Da dove parte una relazione",
     "relationshipBody": "Le nuove chat iniziano qui; la relazione si evolve da lì",
-    "affect": {
-      "warmth": "Calore",
-      "trust": "Fiducia",
-      "calm": "Calma",
-      "vulnerability": "Vulnerabilità",
-      "longing": "Desiderio",
-      "hurt": "Dolore",
-      "tension": "Tensione",
-      "irritation": "Irritazione",
-      "affection_intensity": "Affetto",
-      "reassurance_need": "Bisogno di rassicurazione"
-    },
     "regulation": {
-      "suppression": "Soppressione",
-      "volatility": "Volatilità",
-      "recovery_speed": "Velocità di recupero",
-      "conflict_avoidance": "Evitamento del conflitto",
-      "reassurance_seeking": "Ricerca di rassicurazione",
-      "protest_behavior": "Comportamento di protesta",
-      "emotional_transparency": "Trasparenza emotiva",
-      "attachment_activation": "Attivazione dell'attaccamento",
-      "pride": "Orgoglio"
+      "emotion_regulation": {
+        "label": "Regolazione emotiva",
+        "hint": "Quanto a lungo dura un'emozione"
+      },
+      "emotionality": {
+        "label": "Emotività",
+        "hint": "Con quale forza lo colpisce un momento"
+      },
+      "conflict_behavior": {
+        "label": "Comportamento nei conflitti",
+        "hint": "Cosa fa quando nasce un conflitto"
+      },
+      "openness": {
+        "label": "Apertura",
+        "hint": "Se dice come si sente"
+      }
+    },
+    "regulationOptions": {
+      "emotion_regulation": {
+        "fast": "Rapida",
+        "medium": "Media",
+        "slow": "Lenta"
+      },
+      "emotionality": {
+        "even": "Pacata",
+        "standard": "Standard",
+        "spirited": "Vivace"
+      },
+      "conflict_behavior": {
+        "stand_ground": "Non cede",
+        "standard": "Standard",
+        "diplomatic": "Diplomatico"
+      },
+      "openness": {
+        "standard": "Standard",
+        "vocal": "Espansiva"
+      }
     },
     "relationship": {
       "closeness": "Vicinanza",

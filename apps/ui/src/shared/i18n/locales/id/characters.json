@@ -263,34 +263,48 @@
         "placeholder": "Garis yang mereka pegang, dan bagaimana mereka memegangnya"
       }
     },
-    "affectTitle": "Afek dasar",
-    "affectBody": "Bagaimana perasaan mereka secara default, sebelum apa pun terjadi",
     "regulationTitle": "Gaya regulasi",
     "regulationBody": "Bagaimana mereka menangani dan menunjukkan perasaannya",
     "relationshipTitle": "Dari mana hubungan dimulai",
     "relationshipBody": "Obrolan baru dimulai di sini; hubungan bergerak dari sana",
-    "affect": {
-      "warmth": "Kehangatan",
-      "trust": "Kepercayaan",
-      "calm": "Ketenangan",
-      "vulnerability": "Kerentanan",
-      "longing": "Kerinduan",
-      "hurt": "Luka",
-      "tension": "Ketegangan",
-      "irritation": "Kejengkelan",
-      "affection_intensity": "Kasih sayang",
-      "reassurance_need": "Kebutuhan akan peneguhan"
-    },
     "regulation": {
-      "suppression": "Penekanan",
-      "volatility": "Ketidakstabilan",
-      "recovery_speed": "Kecepatan pemulihan",
-      "conflict_avoidance": "Penghindaran konflik",
-      "reassurance_seeking": "Pencarian peneguhan",
-      "protest_behavior": "Perilaku protes",
-      "emotional_transparency": "Transparansi emosi",
-      "attachment_activation": "Aktivasi keterikatan",
-      "pride": "Kebanggaan"
+      "emotion_regulation": {
+        "label": "Regulasi emosi",
+        "hint": "Berapa lama sebuah perasaan bertahan"
+      },
+      "emotionality": {
+        "label": "Emosionalitas",
+        "hint": "Seberapa kuat sebuah momen memengaruhi mereka"
+      },
+      "conflict_behavior": {
+        "label": "Perilaku saat konflik",
+        "hint": "Apa yang mereka lakukan saat konflik muncul"
+      },
+      "openness": {
+        "label": "Keterbukaan",
+        "hint": "Apakah mereka mengatakan apa yang dirasakan"
+      }
+    },
+    "regulationOptions": {
+      "emotion_regulation": {
+        "fast": "Cepat",
+        "medium": "Sedang",
+        "slow": "Lambat"
+      },
+      "emotionality": {
+        "even": "Tenang",
+        "standard": "Standar",
+        "spirited": "Bersemangat"
+      },
+      "conflict_behavior": {
+        "stand_ground": "Teguh pendirian",
+        "standard": "Standar",
+        "diplomatic": "Diplomatis"
+      },
+      "openness": {
+        "standard": "Standar",
+        "vocal": "Ekspresif"
+      }
     },
     "relationship": {
       "closeness": "Kedekatan",

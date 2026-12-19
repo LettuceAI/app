@@ -253,7 +253,8 @@ fn send_heard_by(
         members: vec![present],
         named: vec![present],
         names_persona: false,
-        signals: lettuce_companions::unavailable_signal_bundle(),
+        fired: Vec::new(),
+        paused: false,
         at: now,
     };
     let sent = database

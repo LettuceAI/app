@@ -268,34 +268,48 @@
         "placeholder": "Γραμμές που κρατούν και πώς τις κρατούν"
       }
     },
-    "affectTitle": "Βασικό συναίσθημα",
-    "affectBody": "Πώς νιώθουν από προεπιλογή, πριν συμβεί οτιδήποτε",
     "regulationTitle": "Στυλ ρύθμισης",
     "regulationBody": "Πώς διαχειρίζονται και δείχνουν ό,τι νιώθουν",
     "relationshipTitle": "Από πού ξεκινά μια σχέση",
     "relationshipBody": "Οι νέες συνομιλίες ξεκινούν εδώ· η σχέση εξελίσσεται από εκεί",
-    "affect": {
-      "warmth": "Ζεστασιά",
-      "trust": "Εμπιστοσύνη",
-      "calm": "Ηρεμία",
-      "vulnerability": "Ευαλωτότητα",
-      "longing": "Λαχτάρα",
-      "hurt": "Πληγή",
-      "tension": "Ένταση",
-      "irritation": "Ερεθισμός",
-      "affection_intensity": "Στοργή",
-      "reassurance_need": "Ανάγκη καθησυχασμού"
-    },
     "regulation": {
-      "suppression": "Καταπίεση",
-      "volatility": "Μεταβλητότητα",
-      "recovery_speed": "Ταχύτητα ανάκαμψης",
-      "conflict_avoidance": "Αποφυγή σύγκρουσης",
-      "reassurance_seeking": "Αναζήτηση καθησυχασμού",
-      "protest_behavior": "Συμπεριφορά διαμαρτυρίας",
-      "emotional_transparency": "Συναισθηματική διαφάνεια",
-      "attachment_activation": "Ενεργοποίηση προσκόλλησης",
-      "pride": "Περηφάνια"
+      "emotion_regulation": {
+        "label": "Ρύθμιση συναισθημάτων",
+        "hint": "Πόσο διαρκεί ένα συναίσθημα"
+      },
+      "emotionality": {
+        "label": "Συναισθηματικότητα",
+        "hint": "Πόσο έντονα τους αγγίζει μια στιγμή"
+      },
+      "conflict_behavior": {
+        "label": "Συμπεριφορά σε σύγκρουση",
+        "hint": "Τι κάνουν όταν προκύπτει σύγκρουση"
+      },
+      "openness": {
+        "label": "Εκφραστικότητα",
+        "hint": "Αν λένε πώς νιώθουν"
+      }
+    },
+    "regulationOptions": {
+      "emotion_regulation": {
+        "fast": "Γρήγορη",
+        "medium": "Μέτρια",
+        "slow": "Αργή"
+      },
+      "emotionality": {
+        "even": "Ήρεμη",
+        "standard": "Τυπική",
+        "spirited": "Έντονη"
+      },
+      "conflict_behavior": {
+        "stand_ground": "Δεν υποχωρεί",
+        "standard": "Τυπική",
+        "diplomatic": "Διπλωματική"
+      },
+      "openness": {
+        "standard": "Τυπική",
+        "vocal": "Εκδηλωτική"
+      }
     },
     "relationship": {
       "closeness": "Εγγύτητα",

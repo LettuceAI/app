@@ -13,12 +13,11 @@ use crate::companion::group_companion_turn::prepare_group_message;
 
 fn feeling(label: &str) -> ScenarioEmotionEngine {
     ScenarioEmotionEngine::new(Ok(Some(EmotionClassification {
-        labels: vec![EmotionLabelScore {
+        windows: vec![vec![EmotionLabelScore {
             label: label.into(),
             score: 1.0,
             threshold: 0.0,
-        }],
-        confidence: 1.0,
+        }]],
     })))
 }
 
@@ -303,7 +302,7 @@ impl Chat {
 }
 
 #[test]
-fn every_message_moves_every_member_once_and_the_speaker_too() {
+fn every_message_books_every_member_once_and_moves_only_the_feelings_of_its_speaker() {
     let chat = Chat::new("group-log-once", true);
     let user = chat.send("Hello Ada.", "love", 10);
     let first = chat.reply(chat.ada, "Bea, look at this.", "anger", 20);
@@ -324,9 +323,11 @@ fn every_message_moves_every_member_once_and_the_speaker_too() {
             rows[2].calculated_state.emotional_state
         );
         for row in &rows {
-            assert_ne!(
-                row.pre_state.emotional_state.felt,
-                row.calculated_state.emotional_state.felt
+            let spoke =
+                row.event.kind == GroupLogEventKind::Message { hearing: GroupHearing::Spoke };
+            assert_eq!(
+                row.pre_state.emotional_state.levels != row.calculated_state.emotional_state.levels,
+                spoke
             );
         }
     }
@@ -361,9 +362,10 @@ fn a_swipe_and_a_candidate_switch_replace_the_reply_from_the_same_state() {
     let swiped = members.map(|member| chat.row(message_id, member));
     for (old, new) in before.iter().zip(&swiped) {
         assert_eq!(new.pre_state, old.pre_state);
-        assert_ne!(
-            new.calculated_state.emotional_state.felt,
-            old.calculated_state.emotional_state.felt
+        // Only the speaker's own feelings follow the new text.
+        assert_eq!(
+            new.calculated_state.emotional_state.levels != old.calculated_state.emotional_state.levels,
+            new.character_id == chat.ada
         );
         assert_eq!(
             new.calculated_state.relationship_state.interaction_count,
@@ -405,8 +407,8 @@ fn a_swipe_and_a_candidate_switch_replace_the_reply_from_the_same_state() {
         let back = chat.row(message_id, member);
         assert_eq!(back.pre_state, old.pre_state);
         assert_eq!(
-            back.calculated_state.emotional_state.felt,
-            old.calculated_state.emotional_state.felt
+            back.calculated_state.emotional_state.levels,
+            old.calculated_state.emotional_state.levels
         );
     }
 }
@@ -492,9 +494,10 @@ fn only_the_last_message_of_a_companion_group_can_be_edited_or_deleted() {
     for old in &stood {
         let new = chat.row(reply, old.character_id);
         assert_eq!(new.pre_state, old.pre_state);
-        assert_ne!(
-            new.calculated_state.emotional_state.felt,
-            old.calculated_state.emotional_state.felt
+        // Only the speaker's own feelings follow the new text.
+        assert_eq!(
+            new.calculated_state.emotional_state.levels != old.calculated_state.emotional_state.levels,
+            new.character_id == chat.ada
         );
         assert_eq!(new.event.kind, old.event.kind);
     }

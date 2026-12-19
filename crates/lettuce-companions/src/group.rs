@@ -13,9 +13,9 @@ use lettuce_types::{
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    CompanionEmotionDelta, CompanionSignalBundle, CompanionSignalChanges,
+    CompanionEmotionDelta, CompanionSignalChanges,
     EmotionalState, GroupBranchAudience, GroupCompanionMemberState, GroupLogRow,
-    GroupSocialEvent, GroupSocialEventCatalog, RelationshipDelta, RelationshipState,
+    RelationshipDelta, RelationshipState,
 };
 
 const MAX_SIGNAL_BYTES: usize = 256;
@@ -200,7 +200,7 @@ pub struct GroupPerspectiveMemory {
 pub struct GroupCompanionRoundOutputs {
     pub members: Vec<CharacterId>,
     pub perspective_memories: Vec<GroupPerspectiveMemory>,
-    pub social_events: Vec<(ToolExecutionId, GroupSocialEvent)>,
+    // Parked: `pub social_events: Vec<(ToolExecutionId, GroupSocialEvent)>`, see `group_social.rs`.
     pub audience_corrections: Vec<(ToolExecutionId, GroupAudienceCorrection)>,
 }
 
@@ -217,7 +217,6 @@ pub trait GroupCompanionMemoryRoundWriter: Send + Sync {
         &self,
         commit: lettuce_memory::DynamicMemoryBackgroundRoundCommit,
         outputs: GroupCompanionRoundOutputs,
-        catalog: &GroupSocialEventCatalog,
         now: TimestampMillis,
     ) -> Result<
         lettuce_memory::DynamicMemoryBackgroundRoundSettlement,
@@ -237,7 +236,10 @@ pub struct PreparedGroupMessage {
     pub named: Vec<CharacterId>,
     /// Whether the text names the persona.
     pub names_persona: bool,
-    pub signals: CompanionSignalBundle,
+    /// The labels the message fires.
+    pub fired: Vec<String>,
+    /// The chat is paused: the message moves nothing.
+    pub paused: bool,
     pub at: TimestampMillis,
 }
 
@@ -281,40 +283,13 @@ pub trait GroupCompanionTurnWriter: Send + Sync {
 
 impl GroupCompanionCheckpoint {
     pub fn validate(&self) -> Result<(), GroupCompanionRepositoryError> {
-        let emotional = &self.emotional_state;
-        let momentum = &emotional.momentum;
-        if !emotional.felt.is_unit()
-            || !emotional.expressed.is_unit()
-            || !emotional.blocked.is_unit()
-            || [
-                momentum.warmth,
-                momentum.trust,
-                momentum.calm,
-                momentum.vulnerability,
-                momentum.longing,
-                momentum.hurt,
-                momentum.tension,
-                momentum.irritation,
-                momentum.affection_intensity,
-                momentum.reassurance_need,
-            ]
-            .into_iter()
-            .any(|value| !value.is_finite() || !(-1.0..=1.0).contains(&value))
-            || !emotional.confidence.is_finite()
-            || !(0.0..=1.0).contains(&emotional.confidence)
-        {
+        if !self.emotional_state.levels.is_valid() {
             return Err(invalid("the emotional state has an out-of-range value"));
         }
-        if emotional
-            .active_drivers
+        if self
+            .effects
             .iter()
-            .chain(self.effects.iter().flat_map(|effect| {
-                effect
-                    .signal_changes
-                    .added
-                    .iter()
-                    .chain(&effect.signal_changes.removed)
-            }))
+            .flat_map(|effect| effect.signal_changes.added.iter().chain(&effect.signal_changes.removed))
             .any(|signal| signal.trim().is_empty() || signal.len() > MAX_SIGNAL_BYTES)
         {
             return Err(invalid("a signal is blank or longer than the limit"));
@@ -389,7 +364,7 @@ fn unit(value: f64) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{EmotionVector, RelationshipDelta, RelationshipState};
+    use crate::{FeelingLevels, RelationshipDelta, RelationshipState};
 
     fn relationship(target_character_id: CharacterId) -> GroupMemberRelationship {
         GroupMemberRelationship {
@@ -434,18 +409,8 @@ mod tests {
                 candidate_id: None,
             },
             emotional_state: EmotionalState {
-                felt: EmotionVector {
-                    warmth: 0.5,
-                    ..EmotionVector::default()
-                },
-                expressed: EmotionVector::default(),
-                blocked: EmotionVector::default(),
-                momentum: EmotionVector {
-                    hurt: -0.5,
-                    ..EmotionVector::default()
-                },
-                active_drivers: vec!["emotion:warmth".into()],
-                confidence: 0.7,
+                levels: FeelingLevels { warmth: 50.0, ..FeelingLevels::default() },
+                fading: Vec::new(),
                 updated_at: TimestampMillis::new(5),
             },
             member_relationships: vec![relationship(CharacterId::new())],
@@ -481,32 +446,20 @@ mod tests {
 
     #[test]
     fn emotional_state_must_be_in_range() {
-        let mut value = checkpoint();
-        value.emotional_state.felt.hurt = -0.1;
-        assert!(matches!(
-            value.validate(),
-            Err(GroupCompanionRepositoryError::Invalid { .. })
-        ));
-
-        let mut value = checkpoint();
-        value.emotional_state.momentum.hurt = 1.1;
-        assert!(matches!(
-            value.validate(),
-            Err(GroupCompanionRepositoryError::Invalid { .. })
-        ));
-
-        let mut value = checkpoint();
-        value.emotional_state.confidence = f64::NAN;
-        assert!(matches!(
-            value.validate(),
-            Err(GroupCompanionRepositoryError::Invalid { .. })
-        ));
+        for level in [-0.1, 100.1, f64::NAN] {
+            let mut value = checkpoint();
+            value.emotional_state.levels.sadness = level;
+            assert!(matches!(
+                value.validate(),
+                Err(GroupCompanionRepositoryError::Invalid { .. })
+            ));
+        }
     }
 
     #[test]
     fn signals_must_be_non_blank_and_bounded() {
         let mut value = checkpoint();
-        value.emotional_state.active_drivers = vec!["  ".into()];
+        value.effects[0].signal_changes.removed = vec!["  ".into()];
         assert!(matches!(
             value.validate(),
             Err(GroupCompanionRepositoryError::Invalid { .. })

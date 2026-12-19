@@ -18,7 +18,7 @@ import { StatusCard } from "../memory/StatusCard";
 import { SummaryCard, SummarySheet } from "../memory/SummaryParts";
 import { useMemoryWrite } from "../memory/use-memory-write";
 import { restoreCycleAction, type RestorePlan } from "../memory/cycle-restore";
-import { BondTiles, Drivers, EmotionGroup, SectionHead } from "./presentation";
+import { BondTiles, Drivers, Feelings, SectionHead } from "./presentation";
 import { companionSoulQuery, companionStateQuery, emotionStatusQuery } from "./queries";
 import { RelationshipTab } from "./RelationshipTab";
 import { SoulTab } from "./SoulTab";
@@ -163,7 +163,7 @@ function CompanionScreen({ conversationId }: { conversationId: string }) {
   if (memory.data && (tab === "memories" || tab === "activity")) side = <div className="space-y-4">
     {dynamic && <StatusCard api={api} conversationId={conversationId} status={memory.data.status} />}
     {tab === "memories" && <>
-      {state.isPending || soul.isPending ? <Skeleton className="h-28 w-full" /> : state.isError && state.data === undefined ? <FailureState error={state.error} onRetry={() => void state.refetch()} size="sm" /> : soul.isError && soul.data === undefined ? <FailureState error={soul.error} onRetry={() => void soul.refetch()} size="sm" /> : state.data && soul.data ? <section><SectionHead title={t("companion.currentState")} right={t("companion.updated", { when: relativeTime(state.data.updated_at, undefined, i18n.language).toLowerCase() })} /><div className="grid grid-cols-2 gap-2"><BondTiles state={state.data} defaults={soul.data.config.relationship_defaults} compact /></div>{emotion.data?.type === "installed" && <><div className="mt-2"><EmotionGroup group="felt" values={state.data.felt} limit={3} /></div><Drivers values={state.data.active_drivers} /></>}</section> : null}
+      {state.isPending || soul.isPending ? <Skeleton className="h-28 w-full" /> : state.isError && state.data === undefined ? <FailureState error={state.error} onRetry={() => void state.refetch()} size="sm" /> : soul.isError && soul.data === undefined ? <FailureState error={soul.error} onRetry={() => void soul.refetch()} size="sm" /> : state.data && soul.data ? <section><SectionHead title={t("companion.currentState")} right={t("companion.updated", { when: relativeTime(state.data.updated_at, undefined, i18n.language).toLowerCase() })} /><div className="grid grid-cols-2 gap-2"><BondTiles state={state.data} defaults={soul.data.config.relationship_defaults} compact /></div>{emotion.data?.type === "installed" && <><div className="mt-2"><Feelings values={state.data.feelings} fading={state.data.fading} limit={3} /></div><Drivers values={state.data.active_signals} /></>}</section> : null}
       <SummaryCard companion summary={memory.data.summary} parts={memory.data.summary_parts} onOpen={openSummary} />
     </>}
   </div>;

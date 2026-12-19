@@ -1,19 +1,22 @@
 use std::cmp::Ordering;
 
-use lettuce_companions::{
-    CompanionMemoryChanges, CompanionMessageSheet, EmotionVector,
-};
+use lettuce_companions::{CompanionMemoryChanges, CompanionMessageSheet, FeelingBucket};
 
 pub(crate) fn summarize_turn_effect(
     effect: &CompanionMessageSheet,
     memory_changes: &CompanionMemoryChanges,
 ) -> Option<String> {
     let mut parts = Vec::new();
-    if let Some((key, value)) = largest_relationship_delta(effect) {
-        parts.push(format!("{} {}", humanize_key(key), format_delta(value)));
+    // A change that rounds to no point is left out.
+    if let Some((key, value)) = largest_relationship_delta(effect)
+        && (value * 1000.0).round() != 0.0
+    {
+        parts.push(format!("{} {}", humanize_key(key), format_points(value * 1000.0)));
     }
-    if let Some((key, value)) = largest_emotion_delta(effect) {
-        parts.push(format!("{} {}", humanize_key(&key), format_delta(value)));
+    if let Some((key, value)) = largest_emotion_delta(effect)
+        && value.round() != 0.0
+    {
+        parts.push(format!("{} {}", humanize_key(&key), format_points(value)));
     }
     let added_signals = effect.signal_changes.added.len();
     if added_signals > 0 {
@@ -56,33 +59,13 @@ fn largest_relationship_delta(effect: &CompanionMessageSheet) -> Option<(&'stati
 }
 
 fn largest_emotion_delta(effect: &CompanionMessageSheet) -> Option<(String, f64)> {
-    [
-        ("blocked", &effect.emotion_delta.blocked),
-        ("expressed", &effect.emotion_delta.expressed),
-        ("felt", &effect.emotion_delta.felt),
-    ]
-    .into_iter()
-    .flat_map(|(group, vector)| {
-        emotion_values(vector).map(move |(key, value)| (format!("{group}.{key}"), value))
-    })
-    .max_by(compare_absolute_delta)
-}
-
-/// The emotion dimensions under their camelCase keys, alphabetically.
-fn emotion_values(value: &EmotionVector) -> std::array::IntoIter<(&'static str, f64), 10> {
-    [
-        ("affectionIntensity", value.affection_intensity),
-        ("calm", value.calm),
-        ("hurt", value.hurt),
-        ("irritation", value.irritation),
-        ("longing", value.longing),
-        ("reassuranceNeed", value.reassurance_need),
-        ("tension", value.tension),
-        ("trust", value.trust),
-        ("vulnerability", value.vulnerability),
-        ("warmth", value.warmth),
-    ]
-    .into_iter()
+    let mut deltas = FeelingBucket::ALL
+        .into_iter()
+        .zip(effect.emotion_delta.to_array())
+        .map(|(bucket, value)| (bucket.key().to_owned(), value))
+        .collect::<Vec<_>>();
+    deltas.sort_by(|left, right| left.0.cmp(&right.0));
+    deltas.into_iter().max_by(compare_absolute_delta)
 }
 
 fn compare_absolute_delta<T>((_, left): &(T, f64), (_, right): &(T, f64)) -> Ordering {
@@ -91,14 +74,11 @@ fn compare_absolute_delta<T>((_, left): &(T, f64), (_, right): &(T, f64)) -> Ord
         .unwrap_or(Ordering::Equal)
 }
 
-fn format_delta(value: f64) -> String {
+/// A change in points: of a thousand for the relationship, of a hundred for a feeling.
+fn format_points(value: f64) -> String {
     #[allow(clippy::cast_possible_truncation)]
-    let percent = (value * 100.0).round() as i64;
-    if percent >= 0 {
-        format!("+{percent}%")
-    } else {
-        format!("{percent}%")
-    }
+    let points = value.round() as i64;
+    if points >= 0 { format!("+{points}") } else { format!("{points}") }
 }
 
 fn humanize_key(key: &str) -> String {

@@ -268,34 +268,48 @@
         "placeholder": "Határok, amelyeket tart, és ahogy tartja őket"
       }
     },
-    "affectTitle": "Alapérzelmi állapot",
-    "affectBody": "Hogyan érzi magát alapból, mielőtt bármi történik",
     "regulationTitle": "Szabályozási stílus",
     "regulationBody": "Hogyan kezeli és mutatja meg, amit érez",
     "relationshipTitle": "Hol kezdődik egy kapcsolat",
     "relationshipBody": "Az új beszélgetések innen indulnak; a kapcsolat onnan mozdul tovább",
-    "affect": {
-      "warmth": "Melegség",
-      "trust": "Bizalom",
-      "calm": "Nyugalom",
-      "vulnerability": "Sebezhetőség",
-      "longing": "Vágyakozás",
-      "hurt": "Sértettség",
-      "tension": "Feszültség",
-      "irritation": "Irritáció",
-      "affection_intensity": "Szeretet",
-      "reassurance_need": "Megerősítés iránti igény"
-    },
     "regulation": {
-      "suppression": "Elnyomás",
-      "volatility": "Ingadozás",
-      "recovery_speed": "Felépülés sebessége",
-      "conflict_avoidance": "Konfliktuskerülés",
-      "reassurance_seeking": "Megerősítés keresése",
-      "protest_behavior": "Tiltakozó viselkedés",
-      "emotional_transparency": "Érzelmi átláthatóság",
-      "attachment_activation": "Kötődés aktiválódása",
-      "pride": "Büszkeség"
+      "emotion_regulation": {
+        "label": "Érzelemszabályozás",
+        "hint": "Meddig marad meg egy érzés"
+      },
+      "emotionality": {
+        "label": "Érzelmesség",
+        "hint": "Milyen erősen hat rá egy pillanat"
+      },
+      "conflict_behavior": {
+        "label": "Viselkedés konfliktusban",
+        "hint": "Mit tesz, ha konfliktus alakul ki"
+      },
+      "openness": {
+        "label": "Nyíltság",
+        "hint": "Kimondja-e, hogyan érez"
+      }
+    },
+    "regulationOptions": {
+      "emotion_regulation": {
+        "fast": "Gyors",
+        "medium": "Közepes",
+        "slow": "Lassú"
+      },
+      "emotionality": {
+        "even": "Kiegyensúlyozott",
+        "standard": "Normál",
+        "spirited": "Heves"
+      },
+      "conflict_behavior": {
+        "stand_ground": "Kitart az álláspontja mellett",
+        "standard": "Normál",
+        "diplomatic": "Diplomatikus"
+      },
+      "openness": {
+        "standard": "Normál",
+        "vocal": "Közlékeny"
+      }
     },
     "relationship": {
       "closeness": "Közelség",

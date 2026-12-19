@@ -1199,6 +1199,8 @@ pub struct ConversationSettingsView {
     pub disable_character_lorebooks: Option<SettingFlag>,
     pub disable_character_notes: Option<SettingFlag>,
     pub companion_mode: Option<SettingFlag>,
+    /// Messages change neither feelings nor relationship while this is on.
+    pub companion_pause: bool,
     pub speaker_selection: Option<SettingSpeakerSelection>,
     pub members: Option<GroupMembersSettings>,
     /// The sampler and runtime settings a one-to-one chat overrides; empty
@@ -1328,6 +1330,7 @@ pub struct ConversationSettingsPatch {
     pub disable_character_lorebooks: Option<FlagChange>,
     pub disable_character_notes: Option<FlagChange>,
     pub companion_mode: Option<FlagChange>,
+    pub companion_pause: Option<bool>,
     /// Replaces the chat's own layer; an empty layer clears it.
     #[serde(default)]
     pub model_settings: Option<crate::SettingsModelSettingsLayer>,

@@ -1235,8 +1235,8 @@ mod tests {
         assert_eq!(messages.len(), 4);
         if stored {
             use lettuce_companions::{
-                CompanionStateOwner, CompanionStateRepository, EmotionVector, RegulationStyle,
-                RelationshipDefaults, initial_runtime_state,
+                CompanionStateOwner, CompanionStateRepository, RelationshipDefaults,
+                initial_runtime_state,
             };
             if let Some(pool) = pool {
                 execute(
@@ -1248,7 +1248,7 @@ mod tests {
             CompanionStateRepository::create(
                 database.as_ref(),
                 CompanionStateOwner { conversation_id: fixture.conversation_id, character_id: character, persona_id: None },
-                initial_runtime_state(&EmotionVector::default(), &RegulationStyle::default(), &RelationshipDefaults::default()),
+                initial_runtime_state(&RelationshipDefaults::default()),
                 TimestampMillis::new(10),
             )
             .expect("companion session");

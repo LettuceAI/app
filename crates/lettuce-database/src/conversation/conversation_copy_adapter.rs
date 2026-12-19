@@ -1194,7 +1194,8 @@ mod tests {
                 members: vec![first_character, second_character],
                 named: vec![first_character],
                 names_persona: false,
-                signals: lettuce_companions::unavailable_signal_bundle(),
+                fired: Vec::new(),
+                paused: false,
                 at: TimestampMillis::new(1),
             };
             super::super::group_companion_log::write_group_message_in(

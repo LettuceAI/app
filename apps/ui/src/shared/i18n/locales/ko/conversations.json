@@ -746,6 +746,10 @@
     "characterAppearanceHint": "이 캐릭터와의 모든 채팅 외관",
     "companionMode": {
       "title": "동반자 모드"
+    },
+    "companionPause": {
+      "title": "관계와 감정 일시 중지",
+      "body": "연출된 말다툼처럼 보이는 것과 실제가 다른 순간을 위한 기능입니다. 일시 중지 중에는 메시지가 감정도 관계도 바꾸지 않습니다."
     }
   },
   "appearance": {
@@ -1122,7 +1126,7 @@
     "missingBody": "각 답장이 감정을 움직이도록 감정 모델을 설치하세요.",
     "install": "설치",
     "nothingNow": "지금은 아무것도 없어요",
-    "drivers": "활성 동인",
+    "drivers": "마지막 메시지에서 읽어낸 것",
     "timeline": "최근 타임라인",
     "events_other": "이벤트 {{count}}개",
     "currentState": "현재 상태",
@@ -1161,35 +1165,16 @@
         "high": "안정적"
       }
     },
-    "groups": {
-      "felt": {
-        "title": "느끼는 것",
-        "hint": "내면에서 느끼는 감정"
-      },
-      "expressed": {
-        "title": "보여 주는 것",
-        "hint": "답장에 드러나는 감정"
-      },
-      "blocked": {
-        "title": "억누르는 것",
-        "hint": "성격이 감추는 감정"
-      },
-      "momentum": {
-        "title": "쌓이는 것",
-        "hint": "최근 몇 턴이 향하는 방향"
-      }
-    },
-    "emotions": {
+    "feelingsTitle": "감정",
+    "feelingsHint": "지금 각 감정을 얼마나 강하게 느끼는지",
+    "fading": "가라앉는 중",
+    "feelings": {
+      "joy": "기쁨",
       "warmth": "온기",
-      "trust": "신뢰",
-      "calm": "차분함",
-      "vulnerability": "취약함",
-      "longing": "그리움",
-      "hurt": "상처",
-      "tension": "긴장",
-      "irritation": "짜증",
-      "affection_intensity": "애정",
-      "reassurance_need": "안심 필요"
+      "affection": "애정",
+      "sadness": "슬픔",
+      "anger": "분노",
+      "fear": "두려움"
     },
     "memories": {
       "total_other": "기억 {{count}}개",

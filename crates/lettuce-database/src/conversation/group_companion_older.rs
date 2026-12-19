@@ -4,15 +4,14 @@ use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::str::FromStr;
 
 use lettuce_companions::{
-    AudienceCorrectionOrigin, CompanionEmotionDelta, CompanionRuntimeState, CompanionSignalBundle,
-    CompanionSignalChanges, CompanionSoulConfig, CompanionTurnEffectSeed, CompanionTurnInput,
-    EmotionVector, EmotionalState, GroupAudienceChange, GroupAudienceCorrection,
+    AudienceCorrectionOrigin, CompanionEmotionDelta,
+    CompanionSignalChanges, EmotionalState, GroupAudienceChange, GroupAudienceCorrection,
     GroupCompanionCheckpoint, GroupCompanionEffect, GroupCompanionEffectReason,
     GroupCompanionMember, GroupCompanionMessageSource, GroupCompanionRelationshipChange,
     GroupCompanionRepositoryError as Error, GroupCompanionTarget, GroupHearingMark,
-    GroupMemberRelationship, GroupPersonaRelationship, GroupSocialDropReason, GroupSocialEvent, GroupSocialEventCatalog,
-    GroupSocialEventKind, RelationshipAxis, RelationshipDelta, RelationshipState,
-    apply_bipolar_delta, apply_late_event, group_log_audience, group_persona_relationship,
+    GroupMemberRelationship, GroupPersonaRelationship, GroupSocialDropReason, GroupSocialEvent,
+    RelationshipAxis, RelationshipDefaults, RelationshipDelta, RelationshipState,
+    apply_bipolar_delta, group_log_audience, group_persona_relationship,
     initial_group_relationship, upsert_group_persona_relationship,
 };
 use lettuce_memory::AudienceScope;
@@ -176,7 +175,8 @@ pub(crate) struct GroupCompanionEvent {
     pub(crate) present: Vec<CharacterId>,
     /// The present members the event was directed at.
     pub(crate) addressed: Vec<CharacterId>,
-    pub(crate) signals: CompanionSignalBundle,
+    /// What the older classifier rules made of the message for the relationship.
+    pub(crate) relationship_delta: RelationshipDelta,
     pub(crate) at: TimestampMillis,
 }
 
@@ -199,7 +199,7 @@ pub(crate) fn apply_group_social_events(
     persona_id: Option<PersonaId>,
     already_applied: &BTreeSet<GroupSocialEvent>,
     events: &[GroupSocialEvent],
-    catalog: &GroupSocialEventCatalog,
+    catalog: &OlderSocialCatalog,
 ) -> GroupSocialOutcome {
     let member_by_id: BTreeMap<CharacterId, GroupCompanionMember<'_>> = members
         .iter()
@@ -280,33 +280,21 @@ pub(crate) fn apply_group_social_events(
             (GroupCompanionTarget::Persona { persona_id }, source_delta)
         };
 
-        let target_seed =
-            latest_checkpoint_index(&working, &path_position, event.to).map(|index| {
-                apply_social_emotion(
-                    &mut working[index],
-                    target_config,
-                    &kind.emotion,
-                    &event.kind,
-                )
-            });
-        if let (Some(seed), Some(index)) = (
-            target_seed,
-            checkpoint_index(&working, event.source_message_id, event.to),
-        ) {
+        if let Some(index) = checkpoint_index(&working, event.source_message_id, event.to) {
             working[index].effects.push(GroupCompanionEffect {
                 reason: GroupCompanionEffectReason::SocialEvent,
                 social_event: Some(event.kind.clone()),
-                emotion_delta: seed.emotion_delta,
+                emotion_delta: CompanionEmotionDelta::default(),
                 relationship_change: Some(GroupCompanionRelationshipChange {
                     target,
                     delta: relationship_delta,
                 }),
-                signal_changes: seed.signal_changes,
+                signal_changes: CompanionSignalChanges::default(),
                 by_user: false,
             });
         }
 
-        if let Some(witness_emotion) = &kind.witness_emotion {
+        if kind.witness {
             for member in members {
                 let witness = member.character_id;
                 if witness == event.to || event.from == Some(witness) {
@@ -318,23 +306,13 @@ pub(crate) fn apply_group_social_events(
                 {
                     continue;
                 }
-                let Some(latest) = latest_checkpoint_index(&working, &path_position, witness)
-                else {
-                    continue;
-                };
-                let seed = apply_social_emotion(
-                    &mut working[latest],
-                    member.config,
-                    witness_emotion,
-                    &event.kind,
-                );
                 if let Some(index) = checkpoint_index(&working, event.source_message_id, witness) {
                     working[index].effects.push(GroupCompanionEffect {
                         reason: GroupCompanionEffectReason::SocialEvent,
                         social_event: Some(event.kind.clone()),
-                        emotion_delta: seed.emotion_delta,
+                        emotion_delta: CompanionEmotionDelta::default(),
                         relationship_change: None,
-                        signal_changes: seed.signal_changes,
+                        signal_changes: CompanionSignalChanges::default(),
                         by_user: false,
                     });
                 }
@@ -376,24 +354,6 @@ fn checkpoint_index(
     checkpoints.iter().position(|checkpoint| {
         checkpoint.message_id == message_id && checkpoint.character_id == character_id
     })
-}
-
-fn latest_checkpoint_index(
-    checkpoints: &[GroupCompanionCheckpoint],
-    path_position: &BTreeMap<MessageId, usize>,
-    character_id: CharacterId,
-) -> Option<usize> {
-    checkpoints
-        .iter()
-        .enumerate()
-        .filter(|(_, checkpoint)| checkpoint.character_id == character_id)
-        .filter_map(|(index, checkpoint)| {
-            path_position
-                .get(&checkpoint.message_id)
-                .map(|position| (index, *position))
-        })
-        .max_by_key(|(_, position)| *position)
-        .map(|(index, _)| index)
 }
 
 fn member_relationship_toward(
@@ -467,35 +427,59 @@ fn relationship_delta_between(
     }
 }
 
-fn apply_social_emotion(
-    checkpoint: &mut GroupCompanionCheckpoint,
-    config: &CompanionSoulConfig,
-    delta: &EmotionVector,
-    kind: &str,
-) -> CompanionTurnEffectSeed {
-    let now = checkpoint.created_at;
-    let runtime = CompanionRuntimeState {
-        emotional_state: checkpoint.emotional_state.clone(),
-        relationship_state: initial_group_relationship(config),
-        active_signals: checkpoint.emotional_state.active_drivers.clone(),
-        updated_at: now,
-    };
-    let transition = apply_late_event(
-        &runtime,
-        &config.soul.regulation_style,
-        &config.relationship_defaults,
-        &CompanionTurnInput {
-            signals: vec![format!("social:{kind}")],
-            emotion_delta: delta.clone(),
-            relationship_delta: RelationshipDelta::default(),
-            confidence: checkpoint.emotional_state.confidence,
-            now,
-        },
-    );
-    checkpoint.emotional_state = transition.current.emotional_state.clone();
-    CompanionTurnEffectSeed::from_transition(&transition)
+/// The social kinds an older version knew, reduced to what it did to the relationship.
+pub(crate) struct OlderSocialCatalog(pub(crate) Vec<OlderSocialKind>);
+
+pub(crate) struct OlderSocialKind {
+    pub(crate) kind: String,
+    pub(crate) relationship: RelationshipDelta,
+    /// Whether members that only watched got an effect of their own.
+    pub(crate) witness: bool,
 }
 
+impl OlderSocialCatalog {
+    fn kind(&self, kind: &str) -> Option<&OlderSocialKind> {
+        self.0.iter().find(|known| known.kind == kind)
+    }
+}
+
+/// What an older classifier rule made of a label for the relationship.
+pub(crate) fn older_relationship_delta(label: &str) -> RelationshipDelta {
+    let (closeness, trust, affection, tension, stability) = match label {
+        "joy" | "caring" | "love" => (0.04, 0.03, 0.05, -0.02, 0.01),
+        "anger" | "disgust" => (-0.03, -0.04, -0.02, 0.08, -0.03),
+        "sadness" => (-0.01, 0.0, -0.01, 0.02, -0.01),
+        _ => (0.0, 0.0, 0.0, 0.0, 0.0),
+    };
+    RelationshipDelta { closeness, trust, affection, tension, stability }
+}
+
+/// The relationship after a message as an older version calculated it, and the delta it stored for it.
+pub(crate) fn older_relationship_turn(
+    before: &RelationshipState,
+    defaults: &RelationshipDefaults,
+    input: &RelationshipDelta,
+    now: TimestampMillis,
+) -> (RelationshipState, RelationshipDelta) {
+    let moved = |axis, value, delta, start| apply_bipolar_delta(axis, value, delta, start);
+    let pulled = RelationshipState {
+        closeness: moved(RelationshipAxis::Closeness, before.closeness, 0.0, defaults.closeness),
+        trust: moved(RelationshipAxis::Trust, before.trust, 0.0, defaults.trust),
+        affection: moved(RelationshipAxis::Affection, before.affection, 0.0, defaults.affection),
+        ..before.clone()
+    };
+    let after = RelationshipState {
+        closeness: moved(RelationshipAxis::Closeness, before.closeness, input.closeness, defaults.closeness),
+        trust: moved(RelationshipAxis::Trust, before.trust, input.trust, defaults.trust),
+        affection: moved(RelationshipAxis::Affection, before.affection, input.affection, defaults.affection),
+        tension: (before.tension + input.tension).clamp(0.0, 1.0),
+        stability: (before.stability + input.stability).clamp(0.0, 1.0),
+        interaction_count: before.interaction_count + 1,
+        last_interaction_at: now,
+    };
+    let delta = relationship_delta_between(&pulled, &after);
+    (after, delta)
+}
 
 /// The events that count, in the order they take effect, and why the others do not.
 fn accept_social_events<'a>(
@@ -504,9 +488,9 @@ fn accept_social_events<'a>(
     audience: &BTreeMap<MessageId, BTreeSet<CharacterId>>,
     already_applied: &BTreeSet<GroupSocialEvent>,
     events: &'a [GroupSocialEvent],
-    catalog: &'a GroupSocialEventCatalog,
+    catalog: &'a OlderSocialCatalog,
 ) -> (
-    Vec<(usize, usize, &'a GroupSocialEvent, &'a GroupSocialEventKind)>,
+    Vec<(usize, usize, &'a GroupSocialEvent, &'a OlderSocialKind)>,
     Vec<(GroupSocialEvent, GroupSocialDropReason)>,
 ) {
     let path_position: BTreeMap<MessageId, usize> = path
@@ -735,15 +719,7 @@ fn is_audience_effect(reason: GroupCompanionEffectReason) -> bool {
 }
 
 fn default_emotional_state() -> EmotionalState {
-    EmotionalState {
-        felt: EmotionVector::default(),
-        expressed: EmotionVector::default(),
-        blocked: EmotionVector::default(),
-        momentum: EmotionVector::default(),
-        active_drivers: Vec::new(),
-        confidence: 0.5,
-        updated_at: TimestampMillis::UNIX_EPOCH,
-    }
+    EmotionalState::resting(TimestampMillis::UNIX_EPOCH)
 }
 
 pub(crate) fn apply_audience_correction_in(

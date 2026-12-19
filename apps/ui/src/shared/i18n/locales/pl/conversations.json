@@ -785,6 +785,10 @@
     "characterAppearanceHint": "Wygląd wszystkich czatów z tą postacią",
     "companionMode": {
       "title": "Tryb towarzysza"
+    },
+    "companionPause": {
+      "title": "Wstrzymaj relację i emocje",
+      "body": "Na chwile, gdy rzeczy nie są tym, czym się wydają, na przykład udawana kłótnia. Podczas wstrzymania wiadomości nie zmieniają ani uczuć, ani relacji."
     }
   },
   "appearance": {
@@ -1215,7 +1219,7 @@
     "missingBody": "Zainstaluj model emocji, aby każda odpowiedź mogła zmieniać to, co czują.",
     "install": "Zainstaluj",
     "nothingNow": "Nic teraz",
-    "drivers": "Aktywne czynniki",
+    "drivers": "Rozpoznane w ostatniej wiadomości",
     "timeline": "Ostatnia oś czasu",
     "events_one": "{{count}} wydarzenie",
     "events_few": "{{count}} wydarzenia",
@@ -1263,35 +1267,16 @@
         "high": "Stabilna"
       }
     },
-    "groups": {
-      "felt": {
-        "title": "Czuje",
-        "hint": "Co czuje w środku"
-      },
-      "expressed": {
-        "title": "Pokazuje",
-        "hint": "Co przebija w jej odpowiedziach"
-      },
-      "blocked": {
-        "title": "Powstrzymuje",
-        "hint": "Co zatrzymuje jej osobowość"
-      },
-      "momentum": {
-        "title": "Narasta",
-        "hint": "Dokąd zmierzają ostatnie tury"
-      }
-    },
-    "emotions": {
+    "feelingsTitle": "Uczucia",
+    "feelingsHint": "Jak mocno odczuwa teraz każde z nich",
+    "fading": "słabnie",
+    "feelings": {
+      "joy": "Radość",
       "warmth": "Ciepło",
-      "trust": "Zaufanie",
-      "calm": "Spokój",
-      "vulnerability": "Wrażliwość",
-      "longing": "Tęsknota",
-      "hurt": "Zranienie",
-      "tension": "Napięcie",
-      "irritation": "Irytacja",
-      "affection_intensity": "Czułość",
-      "reassurance_need": "Potrzebuje otuchy"
+      "affection": "Czułość",
+      "sadness": "Smutek",
+      "anger": "Złość",
+      "fear": "Strach"
     },
     "memories": {
       "total_one": "{{count}} wspomnienie",

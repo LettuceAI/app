@@ -227,7 +227,7 @@ fn migration_30_makes_stored_groups_roleplay_only() {
         let old: Vec<_> = MIGRATIONS
             .iter()
             .copied()
-            .filter(|migration| migration.id <= 32)
+            .filter(|migration| migration.id <= 32 || migration.id == 75)
             .collect();
         apply_migrations(&mut connection, &old).expect("old schema");
         let transaction = connection

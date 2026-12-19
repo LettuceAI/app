@@ -33,7 +33,7 @@ const settings: ConversationSettingsView = {
   persona: { id: null, source: "app_default" }, prompt: { id: null, source: "app_default" },
   lorebooks: { ids: [], source: "app_default" }, model: { id: "m1", source: "character" }, background: { asset: null, hidden: false, source: "character" },
   scene: { id: null, source: "app_default" }, memory: { mode: "manual", source: "app_default" },
-  disable_character_lorebooks: null, disable_character_notes: null, companion_mode: null, speaker_selection: null, members: null, model_settings: { chat_parameters: {}, llama_cpp: {}, stable_diffusion: {} } as never, time: { enabled: false, mode: "live", anchor_at: null, set_at: null, effective_at: 1_700_000_000_000 }, companion: false,
+  disable_character_lorebooks: null, disable_character_notes: null, companion_mode: null, companion_pause: false, speaker_selection: null, members: null, model_settings: { chat_parameters: {}, llama_cpp: {}, stable_diffusion: {} } as never, time: { enabled: false, mode: "live", anchor_at: null, set_at: null, effective_at: 1_700_000_000_000 }, companion: false,
 };
 
 interface Setup {
@@ -282,7 +282,19 @@ describe("chat settings panel", () => {
     const direct = await open({ path: "/chat/c1?panel=settings", calls: panelCalls });
     await screen.findByRole("heading", { name: "Time" });
     expect(screen.queryByRole("switch", { name: "Companion mode" })).toBeNull();
+    expect(screen.queryByRole("switch", { name: "Pause relationship and emotions" })).toBeNull();
     expect(direct).toBeTruthy();
+  });
+
+  it("offers the pause of relationship and emotions in a companion chat and saves it", async () => {
+    const update = vi.fn<NonNullable<MockCallHandlers["conversationSettingsUpdate"]>>(() => ({ status: "ok", data: { ...settings, companion: true, companion_pause: true } }));
+    await open({ path: "/chat/c1?panel=settings", calls: { ...panelCalls, conversationSettingsGet: () => ({ status: "ok", data: { ...settings, companion: true } }), conversationSettingsUpdate: update } });
+    const pause = await screen.findByRole("switch", { name: "Pause relationship and emotions" });
+    expect(pause.getAttribute("aria-checked")).toBe("false");
+    expect(screen.getByText(/While paused, messages change neither feelings nor the relationship\./)).toBeTruthy();
+    fireEvent.click(pause);
+    await waitFor(() => expect(update).toHaveBeenCalledTimes(1));
+    expect(update.mock.calls[0]![0].patch).toMatchObject({ companion_pause: true });
   });
 
   it("shows no direct-chat memory switches in a companion group chat and sends a patch without them", async () => {

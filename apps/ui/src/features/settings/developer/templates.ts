@@ -464,6 +464,7 @@ const noChange: ConversationSettingsPatch_Deserialize = {
   disable_character_lorebooks: null,
   disable_character_notes: null,
   companion_mode: null,
+  companion_pause: false,
 };
 
 async function changeChat(api: ApiClient, conversationId: string, view: ConversationSettingsView_Serialize, change: Partial<ConversationSettingsPatch_Deserialize>) {

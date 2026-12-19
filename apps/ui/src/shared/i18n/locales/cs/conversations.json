@@ -785,6 +785,10 @@
     "characterAppearanceHint": "Vzhled pro všechny chaty s touto postavou",
     "companionMode": {
       "title": "Režim společníka"
+    },
+    "companionPause": {
+      "title": "Pozastavit vztah a emoce",
+      "body": "Pro chvíle, kdy věci nejsou tím, čím se zdají, například hraná hádka. Během pozastavení zprávy nemění pocity ani vztah."
     }
   },
   "appearance": {
@@ -1215,7 +1219,7 @@
     "missingBody": "Nainstaluj model emocí, ať každá odpověď může měnit, jak se cítí.",
     "install": "Nainstalovat",
     "nothingNow": "Teď nic",
-    "drivers": "Aktivní hybatelé",
+    "drivers": "Rozpoznáno v poslední zprávě",
     "timeline": "Nedávná časová osa",
     "events_one": "{{count}} událost",
     "events_few": "{{count}} události",
@@ -1263,35 +1267,16 @@
         "high": "Stabilní"
       }
     },
-    "groups": {
-      "felt": {
-        "title": "Cítí",
-        "hint": "Co cítí uvnitř"
-      },
-      "expressed": {
-        "title": "Ukazuje",
-        "hint": "Co prosakuje do jejích odpovědí"
-      },
-      "blocked": {
-        "title": "Zadržuje",
-        "hint": "Co její povaha nechává v sobě"
-      },
-      "momentum": {
-        "title": "Nabírá",
-        "hint": "Kam směřují poslední tahy"
-      }
-    },
-    "emotions": {
+    "feelingsTitle": "Pocity",
+    "feelingsHint": "Jak silně právě cítí každý z nich",
+    "fading": "odeznívá",
+    "feelings": {
+      "joy": "Radost",
       "warmth": "Vřelost",
-      "trust": "Důvěra",
-      "calm": "Klid",
-      "vulnerability": "Zranitelnost",
-      "longing": "Touha",
-      "hurt": "Bolest",
-      "tension": "Napětí",
-      "irritation": "Podráždění",
-      "affection_intensity": "Náklonnost",
-      "reassurance_need": "Potřeba ujištění"
+      "affection": "Náklonnost",
+      "sadness": "Smutek",
+      "anger": "Hněv",
+      "fear": "Strach"
     },
     "memories": {
       "total_one": "{{count}} paměť",

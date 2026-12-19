@@ -263,34 +263,48 @@
         "placeholder": "他们坚守的底线，以及如何坚守"
       }
     },
-    "affectTitle": "基准情绪",
-    "affectBody": "在发生任何事情之前，他们默认的感受",
     "regulationTitle": "调节方式",
     "regulationBody": "他们如何处理和表达感受",
     "relationshipTitle": "关系的起点",
     "relationshipBody": "新聊天从这里开始，关系会由此发展",
-    "affect": {
-      "warmth": "温暖",
-      "trust": "信任",
-      "calm": "平静",
-      "vulnerability": "脆弱",
-      "longing": "渴望",
-      "hurt": "受伤",
-      "tension": "紧张",
-      "irritation": "烦躁",
-      "affection_intensity": "爱意",
-      "reassurance_need": "安心需求"
-    },
     "regulation": {
-      "suppression": "压抑",
-      "volatility": "波动",
-      "recovery_speed": "恢复速度",
-      "conflict_avoidance": "回避冲突",
-      "reassurance_seeking": "寻求安心",
-      "protest_behavior": "抗议行为",
-      "emotional_transparency": "情绪透明度",
-      "attachment_activation": "依恋激活",
-      "pride": "自尊"
+      "emotion_regulation": {
+        "label": "情绪调节",
+        "hint": "一种情绪会持续多久"
+      },
+      "emotionality": {
+        "label": "情绪强度",
+        "hint": "某个时刻对他们的触动有多强"
+      },
+      "conflict_behavior": {
+        "label": "冲突行为",
+        "hint": "发生冲突时他们会怎么做"
+      },
+      "openness": {
+        "label": "坦率程度",
+        "hint": "他们是否会说出自己的感受"
+      }
+    },
+    "regulationOptions": {
+      "emotion_regulation": {
+        "fast": "快",
+        "medium": "中等",
+        "slow": "慢"
+      },
+      "emotionality": {
+        "even": "平和",
+        "standard": "标准",
+        "spirited": "热烈"
+      },
+      "conflict_behavior": {
+        "stand_ground": "坚持立场",
+        "standard": "标准",
+        "diplomatic": "圆融"
+      },
+      "openness": {
+        "standard": "标准",
+        "vocal": "直言"
+      }
     },
     "relationship": {
       "closeness": "亲近",

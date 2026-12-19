@@ -1,4 +1,4 @@
-import type { CompanionEmotionVector, CompanionRegulationStyle, CompanionRelationshipDefaults, CompanionSoulConfigView, CompanionSoulDraft, CompanionSoulIdentity } from "@/api/generated/bindings";
+import type { CompanionRegulationStyle, CompanionRelationshipDefaults, CompanionSoulConfigView, CompanionSoulDraft, CompanionSoulIdentity } from "@/api/generated/bindings";
 import { hasSceneContent, sceneText, type SceneDraft } from "./form";
 
 export type SoulTextKey = { [K in keyof CompanionSoulIdentity]: CompanionSoulIdentity[K] extends string ? K : never }[keyof CompanionSoulIdentity];
@@ -7,7 +7,21 @@ export const soulTextKeys: readonly SoulTextKey[] = ["essence", "traits", "backs
 
 const noticeableChange = 0.02;
 
-export type FeelingGroup = "affect" | "regulation" | "relationship";
+export const regulationKeys = ["emotion_regulation", "emotionality", "conflict_behavior", "openness"] as const satisfies readonly (keyof CompanionRegulationStyle)[];
+export type RegulationKey = (typeof regulationKeys)[number];
+
+export const regulationOptions: { [K in RegulationKey]: readonly CompanionRegulationStyle[K][] } = {
+  emotion_regulation: ["fast", "medium", "slow"],
+  emotionality: ["even", "standard", "spirited"],
+  conflict_behavior: ["stand_ground", "standard", "diplomatic"],
+  openness: ["standard", "vocal"],
+};
+
+export const relationshipKeys = ["closeness", "trust", "affection", "tension"] as const satisfies readonly (keyof CompanionRelationshipDefaults)[];
+export type RelationshipKey = (typeof relationshipKeys)[number];
+
+/** Relationship values are stored from -1 to 1 and shown in points of a thousand. */
+export const relationshipPoints = 1000;
 
 export interface TextChange {
   key: SoulTextKey;
@@ -15,16 +29,13 @@ export interface TextChange {
   proposed: string;
 }
 
-export interface FeelingChange {
-  group: FeelingGroup;
-  key: string;
-  now: number;
-  proposed: number;
-}
+export type SettingChange =
+  | { group: "regulation"; key: RegulationKey; now: string; proposed: string }
+  | { group: "relationship"; key: RelationshipKey; now: number; proposed: number };
 
 export interface SoulChanges {
   texts: TextChange[];
-  feelings: FeelingChange[];
+  settings: SettingChange[];
   facts: number;
   factsChanged: boolean;
 }
@@ -46,11 +57,15 @@ export function openingContext(scenes: SceneDraft[]): string | null {
   return text || null;
 }
 
-function vectorChanges(group: FeelingGroup, now: object, proposed: object): FeelingChange[] {
-  const current = now as Record<string, number | null>;
-  return Object.entries(proposed as Record<string, number | null>).flatMap(([key, value]) => {
-    const before = current[key] ?? 0;
-    return value !== null && Math.abs(value - before) >= noticeableChange ? [{ group, key, now: before, proposed: value }] : [];
+function regulationChanges(now: CompanionRegulationStyle, proposed: CompanionRegulationStyle): SettingChange[] {
+  return regulationKeys.flatMap((key): SettingChange[] => now[key] === proposed[key] ? [] : [{ group: "regulation", key, now: now[key], proposed: proposed[key] }]);
+}
+
+function relationshipChanges(now: CompanionRelationshipDefaults, proposed: CompanionRelationshipDefaults): SettingChange[] {
+  return relationshipKeys.flatMap((key): SettingChange[] => {
+    const before = now[key] ?? 0;
+    const value = proposed[key];
+    return value !== null && Math.abs(value - before) >= noticeableChange ? [{ group: "relationship", key, now: before, proposed: value }] : [];
   });
 }
 
@@ -60,36 +75,32 @@ export function soulChanges(config: CompanionSoulConfigView, proposal: Companion
     const proposed = proposal.soul[key];
     return now.trim() !== proposed.trim() ? [{ key, now, proposed }] : [];
   });
-  const feelings = [
-    ...vectorChanges("affect", config.soul.baseline_affect, proposal.soul.baseline_affect),
-    ...vectorChanges("regulation", config.soul.regulation_style, proposal.soul.regulation_style),
-    ...vectorChanges("relationship", config.relationship_defaults, proposal.relationship_defaults),
+  const settings = [
+    ...regulationChanges(config.soul.regulation_style, proposal.soul.regulation_style),
+    ...relationshipChanges(config.relationship_defaults, proposal.relationship_defaults),
   ];
-  return { texts, feelings, facts: proposal.authored_facts.length, factsChanged: JSON.stringify(proposal.authored_facts) !== JSON.stringify(config.authored_facts) };
+  return { texts, settings, facts: proposal.authored_facts.length, factsChanged: JSON.stringify(proposal.authored_facts) !== JSON.stringify(config.authored_facts) };
 }
 
 export interface SoulSelection {
   texts: Partial<Record<SoulTextKey, string>>;
-  feelings: boolean;
+  settings: boolean;
   facts: boolean;
 }
 
-function mergedVector<T extends CompanionEmotionVector | CompanionRegulationStyle | CompanionRelationshipDefaults>(now: T, proposed: T): T {
-  const merged: Record<string, number | null> = { ...now };
-  for (const [key, value] of Object.entries(proposed)) if (value !== null) merged[key] = value;
-  return merged as T;
+function mergedDefaults(now: CompanionRelationshipDefaults, proposed: CompanionRelationshipDefaults): CompanionRelationshipDefaults {
+  const merged = { ...now };
+  for (const key of relationshipKeys) if (proposed[key] !== null) merged[key] = proposed[key];
+  return merged;
 }
 
 export function applySoulSelection(config: CompanionSoulConfigView, proposal: CompanionSoulDraft, selection: SoulSelection): CompanionSoulConfigView {
   const soul = { ...config.soul, ...selection.texts };
-  if (selection.feelings) {
-    soul.baseline_affect = mergedVector(config.soul.baseline_affect, proposal.soul.baseline_affect);
-    soul.regulation_style = mergedVector(config.soul.regulation_style, proposal.soul.regulation_style);
-  }
+  if (selection.settings) soul.regulation_style = proposal.soul.regulation_style;
   return {
     ...config,
     soul,
-    relationship_defaults: selection.feelings ? mergedVector(config.relationship_defaults, proposal.relationship_defaults) : config.relationship_defaults,
+    relationship_defaults: selection.settings ? mergedDefaults(config.relationship_defaults, proposal.relationship_defaults) : config.relationship_defaults,
     authored_facts: selection.facts ? proposal.authored_facts : config.authored_facts,
   };
 }

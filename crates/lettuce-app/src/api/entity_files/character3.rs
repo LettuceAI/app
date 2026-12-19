@@ -941,7 +941,6 @@ fn prepare_companion(
             fears: identity.fears.clone(),
             habits: identity.habits.clone(),
             boundaries: identity.boundaries.clone(),
-            baseline_affect: source.baseline_affect.clone().into(),
             regulation_style: source.regulation_style.clone().into(),
         },
         authored_facts: source
@@ -1047,7 +1046,7 @@ fn export_companion(
             habits: identity.habits.clone(),
             boundaries: identity.boundaries.clone(),
         },
-        baseline_affect: (&identity.baseline_affect).into(),
+        baseline_affect: wire::EmotionVector::default(),
         regulation_style: (&identity.regulation_style).into(),
         relationship_defaults: (&source.relationship_defaults).into(),
         authored_facts: source

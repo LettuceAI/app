@@ -4,7 +4,7 @@
 
 use std::collections::HashMap;
 
-use lettuce_companions::{CompanionTurnEffectRepository, EmotionVector};
+use lettuce_companions::CompanionTurnEffectRepository;
 use lettuce_contracts::{self as dto, ApiError, ApiErrorCode};
 use lettuce_conversations::{
     ContextSectionKind, ConversationOverviewReader, ConversationReader, GenerationOperation,
@@ -391,21 +391,6 @@ pub async fn conversation_participation_stats(
         .await
 }
 
-fn emotion_change(vector: &EmotionVector) -> dto::EmotionChange {
-    dto::EmotionChange {
-        warmth: vector.warmth,
-        trust: vector.trust,
-        calm: vector.calm,
-        vulnerability: vector.vulnerability,
-        longing: vector.longing,
-        hurt: vector.hurt,
-        tension: vector.tension,
-        irritation: vector.irritation,
-        affection_intensity: vector.affection_intensity,
-        reassurance_need: vector.reassurance_need,
-    }
-}
-
 /// Status and memory changes come from the memory system, not from the log row.
 fn effect_view(
     context: &ApiContext,
@@ -509,9 +494,7 @@ fn effect_view(
             tension: sheet.relationship_delta.tension,
             stability: sheet.relationship_delta.stability,
         },
-        felt: emotion_change(&sheet.emotion_delta.felt),
-        expressed: emotion_change(&sheet.emotion_delta.expressed),
-        blocked: emotion_change(&sheet.emotion_delta.blocked),
+        feelings: crate::api::companion::feeling_change(&sheet.emotion_delta),
         signals_added: sheet.signal_changes.added.clone(),
         signals_removed: sheet.signal_changes.removed.clone(),
         memories_added: ids(&changes.added),

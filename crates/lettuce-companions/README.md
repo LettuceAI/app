@@ -8,7 +8,7 @@ The crate is pure. It never reads chat storage, renders prompt text or calls a m
 
 `soul.rs` holds the Soul model.
 
-- `CompanionSoulConfig` is what the author writes on a companion character (stored in `lettuce-characters`' defaults document): twelve identity text categories, typed authored facts, baseline affect, regulation style, relationship defaults, and prompting (a companion prompt-template reference and style notes). Serialized field names are camel case. Documents stored by older versions also carry `shareMemoryAcrossChats` and `shareSoulGrowthAcrossChats`; reading accepts and drops them, and nothing writes them again.
+- `CompanionSoulConfig` is what the author writes on a companion character (stored in `lettuce-characters`' defaults document): twelve identity text categories, typed authored facts, regulation style (four settings), relationship defaults, and prompting (a companion prompt-template reference and style notes). Serialized field names are camel case. Documents stored by older versions also carry `shareMemoryAcrossChats` and `shareSoulGrowthAcrossChats`; reading accepts and drops them, and nothing writes them again.
 - `SoulState` is the durable state: the facts and a revision. A `SoulFact` has a `SoulCategory`, a semantic slot, text, confidence, weight, source ids, evidence count, validity times, a kind (authored, core, growth) and a locked flag. `SoulMutability` per category and `SoulFactPolicy` decide what growth and consolidation may touch.
 - `initial_soul_state` turns authored facts into durable ones (`normalize_authored_fact`): a UUID for a blank id, confidence and weight clamped, a blank slot defaulted to its category, evidence count from the source ids, zero creation and valid-from times filled, historical facts locked.
 - `SoulOwner` names a Soul: a character and the conversation that owns its Soul. Every chat has its own; a group chat holds one per companion member. There is no character-level Soul: the authored settings (`CompanionSoulConfig`) are the baseline a new chat forms its Soul from.
@@ -45,7 +45,7 @@ When a Soul has twelve active changeable facts (`consolidation_ready`, `CONSOLID
 
 ### Soul writer
 
-The Soul writer drafts a companion's authored configuration from a description. `soul_writer_tool_request` is a six-tool required contract (`set_identity`, `set_authored_facts`, `set_baseline_affect`, `set_regulation_style`, `set_relationship_defaults`, `done`). `normalize_soul_writer_draft` completes a partial current JSON value with zero defaults and clamps known fields. `reduce_soul_writer_calls` applies calls in provider order until the first `done`: identity updates are non-blank partial overwrites, affect and regulation values clamp to [0, 1], closeness, trust and affection to [-1, 1], tension to [0, 1], and authored facts need confidence 0.7 and get a generated id, timestamps, a default or clamped weight and forced historical locking.
+The Soul writer drafts a companion's authored configuration from a description. `soul_writer_tool_request` is a five-tool required contract (`set_identity`, `set_authored_facts`, `set_regulation_style`, `set_relationship_defaults`, `done`). `normalize_soul_writer_draft` completes a partial current JSON value with zero defaults and clamps known fields. `reduce_soul_writer_calls` applies calls in provider order until the first `done`: identity updates are non-blank partial overwrites, the four regulation settings take only their listed choices, closeness, trust and affection to [-1, 1], tension to [0, 1], and authored facts need confidence 0.7 and get a generated id, timestamps, a default or clamped weight and forced historical locking.
 
 `soul_writer_prompt_values` builds the input values with blank-input fillers (`SoulWriterPromptText`, e.g. "Not provided."), the pretty current-Soul JSON and the final authoring instruction. `parse_soul_writer_fallback_calls` reads the structured fallback: JSON objects or arrays under several aliases, or `soul_ops`/`operations` XML roots, filtered to the six operations in call order, with numeric XML fields coerced and JSON-encoded authored facts passed to the same reducer.
 
@@ -57,13 +57,12 @@ Growth and consolidation checkpoints keep optional normalized inference usage, a
 
 ## Emotional and relationship state
 
-`state.rs` holds the live state and its math.
+`feelings.rs` holds the rules and `state.rs` the live state and the turn that applies them. The full description of the rules, tables and numbers is in [docs/emotion-engine.md](docs/emotion-engine.md).
 
-- `EmotionalState` (felt, expressed and blocked `EmotionVector`s plus active signals) belongs to one conversation. The single session-state row is per conversation, not per branch, so selecting or forking a branch restores it to that branch tail's state (see the branch-tail restore note below).
-- `RelationshipState` (closeness, trust, affection, tension, stability) is held per chat for the companion character plus the selected persona, or an explicit default-persona scope. It is independent of the memory-sharing toggle.
-- `apply_turn` applies a turn's signals: baseline affect, regulation style (`regulate_expressed`), settling per message (`settle_for_message`), volatility scaling, momentum interpolation, stability recovery, and separate bipolar damage and recovery constants for closeness, trust and affection (`apply_bipolar_delta`).
-
-- Feelings settle per message, not over real time: a break in the chat changes nothing. For each emotion, a message that drives it further from its resting value (`baseline_affect`) leaves it unsettled, so a quarrel may build up; any other message takes it closer to that value, by half after about six messages at the default `recovery_speed` (about four at 1, fourteen at 0). Within 0.05 of the resting value it lands on it exactly. The tension of the relationship settles the same way toward the authored default and never rises toward it. Something recognised afterwards (a social event) is no message and settles nothing (`apply_late_event`). Only `replay_stored_turn`, which rebuilds turns older versions stored, still uses their time-based decay.
+- `EmotionalState` (the fill levels of the six feelings joy, warmth, affection, sadness, anger and fear, plus the ones the last own message lowered) belongs to one conversation and moves only through the companion's own messages.
+- `RelationshipState` (closeness, trust, affection, tension, stability) is held per chat for the companion character plus the selected persona, or an explicit default-persona scope. Messages of both sides move it.
+- `apply_turn` applies one message: the labels it fires become steps per feeling, the companion's own message moves its feelings, and the feelings that drive the message move the relationship.
+- Everything advances per message, not over real time: a break in the chat changes nothing. Only `replay_stored_turn`, which rebuilds turns older versions stored, still uses their time-based decay.
 
 `CompanionStateRepository` registers a 1:1 chat (companion, persona, start hash); the state itself lives in the message log described below. It also stores the continuity episode (`CompanionContinuityEpisode`) that the prompt reads, rather than deriving it from message history.
 
@@ -79,19 +78,19 @@ Three prepared writes let storage commit companion state together with the conve
 - `PreparedCompanionSend` / `CompanionConversationSender`: a state replacement is validated against the same conversation as the user message, and the message, generation turn and attempt, both state scopes, the operation and the outbox commit together. An exact replay does not apply the transition again.
 - `PreparedCompanionContinue` / `CompanionConversationContinuer`: the same for continuations.
 
-### Signals
+### Classifier output
 
-`signals_from_classification` (`signals.rs`) turns emotion classifier output into a `CompanionSignalBundle`. Each `EmotionLabelScore` carries the classifier's calibrated threshold for its label (Thymos's per-class thresholds from its `labels.json`), and a label counts when `score >= threshold`. Only the first eight scored labels are considered; all 28 labels map to signals, grouped signal names are deduplicated while their numeric effects still add up, and the emotion, relationship, confidence and clamping values are fixed. `unavailable_signal_bundle` is the fallback when no model is installed.
+`EmotionClassification` (`signals.rs`) is what the emotion classifier read in a message: one list of `EmotionLabelScore`s per text window. Each score carries the classifier's calibrated threshold for its label (Thymos's per-class thresholds from its `labels.json`), and a label fires when `score >= threshold`. Without an installed model nothing fires and a message moves nothing.
 
 ## Prompt state
 
 `prompt_state` (`prompt.rs`) decides what the companion prompt says, as typed facts with no model-facing text. From typed state and an explicit clock it produces:
 
 - relationship bands: seven steps each for closeness, trust and affection (neutral floor -0.15 for closeness and trust, -0.25 for affection) and five for tension, each with its raw value for the stance line;
-- the top expressed and blocked emotion dimensions above 0.08;
+- the feelings that are at least slight, strongest first: up to three as what the companion feels most, the rest as fainter, and the ones its last message lowered as fading;
 - the continuity episode;
 - all twelve authored Soul categories in `SOUL_PROMPT_ORDER`, with effective durable facts ordered by clamped weight times confidence;
-- style notes, active signals, and the regulation and reassurance cues.
+- style notes, and the conflict behaviour and openness settings.
 
 The application renders each fact from the `prompt_app_companion_runtime` catalog document and inserts it through the context assembler.
 
@@ -105,14 +104,14 @@ A `CompanionScheduledNote` (`scheduled_note.rs`) belongs to a character and acti
 
 A companion always runs dynamic memory: `InteractionMode::memory_policy` turns any stored choice into dynamic, a companion chat ignores a different chat or launch setting, and with the global dynamic memory switch off a direct companion chat starts no turn (the API answers `Unsupported` with the `MemoryGate::Disabled` detail, and the chat screen locks the composer and links to the memory settings).
 
-A direct companion chat keeps one row per message in `companion_message_effects`: the state before the message (`pre_state_json`), what the message changed (`draft_json`: relationship delta, felt, expressed and blocked changes, ordered signal changes) and the state after it (`calculated_state_json`), plus the `actor` (`user` or `companion`; `member` is another member of a group). Each value is copied from a single `apply_turn` transition; the log never recomputes. Group chats in companion mode use the same log; `MessageEffectOrigin` (`effect.rs`) holds what their rows carry beyond a 1:1 row: the counterpart, what wrote the row, its ordinal, the memory run and the event.
+A direct companion chat keeps one row per message in `companion_message_effects`: the state before the message (`pre_state_json`), what the message changed (`draft_json`: relationship delta, the change of each feeling, ordered signal changes) and the state after it (`calculated_state_json`), plus the `actor` (`user` or `companion`; `member` is another member of a group). Each value is copied from a single `apply_turn` transition; the log never recomputes. Group chats in companion mode use the same log; `MessageEffectOrigin` (`effect.rs`) holds what their rows carry beyond a 1:1 row: the counterpart, what wrote the row, its ordinal, the memory run and the event.
 
 - The user's message is logged at send, the companion's reply at finalize (`prepare_companion_reply` in `lettuce-app`, written in the same transaction as the reply through `CompanionConversationFinalizer::finalize_companion_generation`). A failed generation writes nothing. A cancelled reply that is kept for its partial text is classified and logged like any reply when that text is longer than 50 characters; a shorter one stays without a row and reads the state of the message before it.
-- The current state of a chat is the row of its branch tail, found by walking back from the tail to the nearest visible message with a row. A chat without a row is at the baseline of its companion (baseline affect, regulation style and relationship defaults of the authored settings); every new chat starts there, whatever other chats of the companion hold.
+- The current state of a chat is the row of its branch tail, found by walking back from the tail to the nearest visible message with a row. A chat without a row is at the baseline of its companion (feelings at rest and the relationship defaults of the authored settings); every new chat starts there, whatever other chats of the companion hold.
 - Only the last message of a direct companion chat may be edited or deleted, so undoing a message is reading the row before it. Copying a chat into the same companion copies the rows of the copied messages.
 - A text stored without a known effect takes the row of the text it replaces with it: when the classification or the companion write of an edit, a regenerated reply or a chosen variant fails, the text is still saved and the chat stands where it stood before that message (`CompanionEffectForgetter`). An edit that leaves the text as it was keeps the row.
 - A regenerated reply is prompted with the state before the old reply.
-- In a group a message moves every member that is present, the speaker included: its mood and its relationship to whoever it answers. A memory run adds what it learned later (a social event, who really heard a message) as rows of the message it happened in, and undoing the run takes them back.
+- In a group a message moves every member that is present, the speaker included: its own message moves its feelings, and a message moves its relationship to the persona it answers or is addressed by. A memory run adds what it learned later (who really heard a message) as rows of the message it happened in, and undoing the run takes them back.
 - Copying a group chat to one of its members starts that chat at the member's state at the last copied message (its relationship to the user, not to the other members); a character that was no member starts at its baseline. Copying a direct chat to a group brings the companion's last state along as one `carry` row. The copies share nothing with the original.
 - Every logged message has its own effect sheet, the user's message as well as the companion's reply. `CompanionMessageSheet` (`effect.rs`) is its read view: the deltas of that one row. `CompanionTurnEffectSeed` is the delta as stored in a row. The per-turn view `CompanionTurnEffect` and the settlement types (`CompanionTurnEffectOutcome`, `CompanionEffectSourceWindow`, `CompanionMemoryChanges`) remain only to read backups before version 4 and legacy imports.
 

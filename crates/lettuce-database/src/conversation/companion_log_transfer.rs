@@ -273,10 +273,8 @@ fn chain_conversation_in(
         return Ok(false);
     };
     let config = details.character.defaults.companion_soul.unwrap_or_default();
-    let baseline = config.soul.baseline_affect.clone();
-    let regulation = config.soul.regulation_style.clone();
     let defaults = config.relationship_defaults.clone();
-    let state_0 = lettuce_companions::initial_runtime_state(&baseline, &regulation, &defaults);
+    let state_0 = lettuce_companions::initial_runtime_state(&defaults);
 
     let messages: Vec<TreeMessage> = tx
         .prepare(
@@ -347,8 +345,6 @@ fn chain_conversation_in(
             let pre = draft.pre_state.clone().unwrap_or(state);
             state = lettuce_companions::replay_stored_turn(
                 &pre,
-                &baseline,
-                &regulation,
                 &defaults,
                 &draft.seed,
                 draft.created_at,

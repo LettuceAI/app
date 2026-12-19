@@ -759,6 +759,10 @@
     "characterAppearanceHint": "Utseende for alle samtaler med denne karakteren",
     "companionMode": {
       "title": "Kompanjongmodus"
+    },
+    "companionPause": {
+      "title": "Sett forhold og følelser på pause",
+      "body": "For øyeblikk der ting ikke er som de ser ut, for eksempel en spilt krangel. Under pausen endrer meldinger verken følelsene eller forholdet."
     }
   },
   "appearance": {
@@ -1153,7 +1157,7 @@
     "missingBody": "Installer følelsemodellen slik at hvert svar kan påvirke hvordan de føler seg.",
     "install": "Installer",
     "nothingNow": "Ingenting akkurat nå",
-    "drivers": "Aktive drivkrefter",
+    "drivers": "Oppfattet i den siste meldingen",
     "timeline": "Nylig tidslinje",
     "events_one": "{{count}} hendelse",
     "events_other": "{{count}} hendelser",
@@ -1195,35 +1199,16 @@
         "high": "Stabil"
       }
     },
-    "groups": {
-      "felt": {
-        "title": "Føler",
-        "hint": "Det de føler inni seg"
-      },
-      "expressed": {
-        "title": "Viser",
-        "hint": "Det som kommer frem i svarene deres"
-      },
-      "blocked": {
-        "title": "Holder tilbake",
-        "hint": "Det personligheten holder inne"
-      },
-      "momentum": {
-        "title": "Bygger seg opp",
-        "hint": "Hvor de siste turene er på vei"
-      }
-    },
-    "emotions": {
+    "feelingsTitle": "Følelser",
+    "feelingsHint": "Hvor sterkt de føler hver av dem akkurat nå",
+    "fading": "avtar",
+    "feelings": {
+      "joy": "Glede",
       "warmth": "Varme",
-      "trust": "Tillit",
-      "calm": "Ro",
-      "vulnerability": "Sårbarhet",
-      "longing": "Lengsel",
-      "hurt": "Sårhet",
-      "tension": "Spenning",
-      "irritation": "Irritasjon",
-      "affection_intensity": "Hengivenhet",
-      "reassurance_need": "Trenger bekreftelse"
+      "affection": "Hengivenhet",
+      "sadness": "Tristhet",
+      "anger": "Sinne",
+      "fear": "Frykt"
     },
     "memories": {
       "total_one": "{{count}} minne",

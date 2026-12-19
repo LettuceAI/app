@@ -175,11 +175,7 @@ fn read_sharing(transaction: &Transaction<'_>, character: &str) -> Result<Sharin
     Ok(Sharing {
         soul: stored.soul,
         memory: stored.memory,
-        baseline: Some(initial_runtime_state(
-            &config.soul.baseline_affect,
-            &config.soul.regulation_style,
-            &config.relationship_defaults,
-        )),
+        baseline: Some(initial_runtime_state(&config.relationship_defaults)),
     })
 }
 

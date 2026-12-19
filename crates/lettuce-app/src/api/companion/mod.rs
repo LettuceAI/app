@@ -166,61 +166,89 @@ fn fact_view(fact: &SoulFact) -> dto::SoulFactView {
     }
 }
 
-fn emotion_view(value: &lettuce_companions::EmotionVector) -> dto::CompanionEmotionVector {
-    dto::CompanionEmotionVector {
+fn feelings_view(value: &lettuce_companions::FeelingLevels) -> dto::CompanionFeelings {
+    dto::CompanionFeelings {
+        joy: value.joy,
         warmth: value.warmth,
-        trust: value.trust,
-        calm: value.calm,
-        vulnerability: value.vulnerability,
-        longing: value.longing,
-        hurt: value.hurt,
-        tension: value.tension,
-        irritation: value.irritation,
-        affection_intensity: value.affection_intensity,
-        reassurance_need: value.reassurance_need,
+        affection: value.affection,
+        sadness: value.sadness,
+        anger: value.anger,
+        fear: value.fear,
     }
 }
 
-fn emotion_from(value: &dto::CompanionEmotionVector) -> lettuce_companions::EmotionVector {
-    lettuce_companions::EmotionVector {
-        warmth: value.warmth,
-        trust: value.trust,
-        calm: value.calm,
-        vulnerability: value.vulnerability,
-        longing: value.longing,
-        hurt: value.hurt,
-        tension: value.tension,
-        irritation: value.irritation,
-        affection_intensity: value.affection_intensity,
-        reassurance_need: value.reassurance_need,
+const fn feeling_view(value: lettuce_companions::FeelingBucket) -> dto::CompanionFeeling {
+    use lettuce_companions::FeelingBucket as Bucket;
+    match value {
+        Bucket::Joy => dto::CompanionFeeling::Joy,
+        Bucket::Warmth => dto::CompanionFeeling::Warmth,
+        Bucket::Affection => dto::CompanionFeeling::Affection,
+        Bucket::Sadness => dto::CompanionFeeling::Sadness,
+        Bucket::Anger => dto::CompanionFeeling::Anger,
+        Bucket::Fear => dto::CompanionFeeling::Fear,
     }
 }
 
-fn regulation_view(value: &lettuce_companions::RegulationStyle) -> dto::CompanionRegulationStyle {
+pub(crate) const fn feeling_change(
+    value: &lettuce_companions::CompanionEmotionDelta,
+) -> dto::FeelingChange {
+    dto::FeelingChange {
+        joy: value.joy,
+        warmth: value.warmth,
+        affection: value.affection,
+        sadness: value.sadness,
+        anger: value.anger,
+        fear: value.fear,
+    }
+}
+
+const fn regulation_view(value: &lettuce_companions::RegulationStyle) -> dto::CompanionRegulationStyle {
+    use lettuce_companions::{ConflictBehavior, EmotionRegulation, Emotionality, Openness};
     dto::CompanionRegulationStyle {
-        suppression: value.suppression,
-        volatility: value.volatility,
-        recovery_speed: value.recovery_speed,
-        conflict_avoidance: value.conflict_avoidance,
-        reassurance_seeking: value.reassurance_seeking,
-        protest_behavior: value.protest_behavior,
-        emotional_transparency: value.emotional_transparency,
-        attachment_activation: value.attachment_activation,
-        pride: value.pride,
+        emotion_regulation: match value.emotion_regulation {
+            EmotionRegulation::Fast => dto::CompanionEmotionRegulation::Fast,
+            EmotionRegulation::Medium => dto::CompanionEmotionRegulation::Medium,
+            EmotionRegulation::Slow => dto::CompanionEmotionRegulation::Slow,
+        },
+        emotionality: match value.emotionality {
+            Emotionality::Even => dto::CompanionEmotionality::Even,
+            Emotionality::Standard => dto::CompanionEmotionality::Standard,
+            Emotionality::Spirited => dto::CompanionEmotionality::Spirited,
+        },
+        conflict_behavior: match value.conflict_behavior {
+            ConflictBehavior::StandGround => dto::CompanionConflictBehavior::StandGround,
+            ConflictBehavior::Standard => dto::CompanionConflictBehavior::Standard,
+            ConflictBehavior::Diplomatic => dto::CompanionConflictBehavior::Diplomatic,
+        },
+        openness: match value.openness {
+            Openness::Standard => dto::CompanionOpenness::Standard,
+            Openness::Vocal => dto::CompanionOpenness::Vocal,
+        },
     }
 }
 
-fn regulation_from(value: &dto::CompanionRegulationStyle) -> lettuce_companions::RegulationStyle {
+const fn regulation_from(value: &dto::CompanionRegulationStyle) -> lettuce_companions::RegulationStyle {
+    use lettuce_companions::{ConflictBehavior, EmotionRegulation, Emotionality, Openness};
     lettuce_companions::RegulationStyle {
-        suppression: value.suppression,
-        volatility: value.volatility,
-        recovery_speed: value.recovery_speed,
-        conflict_avoidance: value.conflict_avoidance,
-        reassurance_seeking: value.reassurance_seeking,
-        protest_behavior: value.protest_behavior,
-        emotional_transparency: value.emotional_transparency,
-        attachment_activation: value.attachment_activation,
-        pride: value.pride,
+        emotion_regulation: match value.emotion_regulation {
+            dto::CompanionEmotionRegulation::Fast => EmotionRegulation::Fast,
+            dto::CompanionEmotionRegulation::Medium => EmotionRegulation::Medium,
+            dto::CompanionEmotionRegulation::Slow => EmotionRegulation::Slow,
+        },
+        emotionality: match value.emotionality {
+            dto::CompanionEmotionality::Even => Emotionality::Even,
+            dto::CompanionEmotionality::Standard => Emotionality::Standard,
+            dto::CompanionEmotionality::Spirited => Emotionality::Spirited,
+        },
+        conflict_behavior: match value.conflict_behavior {
+            dto::CompanionConflictBehavior::StandGround => ConflictBehavior::StandGround,
+            dto::CompanionConflictBehavior::Standard => ConflictBehavior::Standard,
+            dto::CompanionConflictBehavior::Diplomatic => ConflictBehavior::Diplomatic,
+        },
+        openness: match value.openness {
+            dto::CompanionOpenness::Standard => Openness::Standard,
+            dto::CompanionOpenness::Vocal => Openness::Vocal,
+        },
     }
 }
 
@@ -238,7 +266,6 @@ fn identity_view(value: &lettuce_companions::CompanionSoulIdentity) -> dto::Comp
         fears: value.fears.clone(),
         habits: value.habits.clone(),
         boundaries: value.boundaries.clone(),
-        baseline_affect: emotion_view(&value.baseline_affect),
         regulation_style: regulation_view(&value.regulation_style),
     }
 }
@@ -257,7 +284,6 @@ fn identity_from(value: &dto::CompanionSoulIdentity) -> lettuce_companions::Comp
         fears: value.fears.clone(),
         habits: value.habits.clone(),
         boundaries: value.boundaries.clone(),
-        baseline_affect: emotion_from(&value.baseline_affect),
         regulation_style: regulation_from(&value.regulation_style),
     }
 }
@@ -412,13 +438,9 @@ fn state_view(snapshot: &CompanionStateSnapshot) -> dto::CompanionStateView {
         character_id: snapshot.owner.character_id.to_string(),
         persona_id: snapshot.owner.persona_id.map(|id| id.to_string()),
         relationship: relationship_view(relationship),
-        felt: emotion_view(&emotions.felt),
-        expressed: emotion_view(&emotions.expressed),
-        blocked: emotion_view(&emotions.blocked),
-        momentum: emotion_view(&emotions.momentum),
-        active_drivers: emotions.active_drivers.clone(),
+        feelings: feelings_view(&emotions.levels),
+        fading: emotions.fading.iter().copied().map(feeling_view).collect(),
         active_signals: state.active_signals.clone(),
-        confidence: emotions.confidence,
         emotions_updated_at: emotions.updated_at.get(),
         updated_at: state.updated_at.get(),
     }
@@ -556,8 +578,7 @@ pub async fn group_companion_state_get(
                     has_checkpoint: logged.contains(&character_id),
                     following: !away.contains(&character_id),
                     relationship: relationship_view(&relationship),
-                    expressed: emotion_view(&emotions.expressed),
-                    felt: emotion_view(&emotions.felt),
+                    feelings: feelings_view(&emotions.levels),
                     member_relationships: member_relationships
                         .iter()
                         .map(|stance| dto::GroupMemberRelationshipView {
@@ -573,21 +594,6 @@ pub async fn group_companion_state_get(
             Ok(Some(dto::GroupCompanionStateView { members }))
         })
         .await
-}
-
-fn emotion_change(value: &lettuce_companions::EmotionVector) -> dto::EmotionChange {
-    dto::EmotionChange {
-        warmth: value.warmth,
-        trust: value.trust,
-        calm: value.calm,
-        vulnerability: value.vulnerability,
-        longing: value.longing,
-        hurt: value.hurt,
-        tension: value.tension,
-        irritation: value.irritation,
-        affection_intensity: value.affection_intensity,
-        reassurance_need: value.reassurance_need,
-    }
 }
 
 /// One log row as the effect sheet shows it; a hearing correction or a carried-over state is no effect.
@@ -623,7 +629,7 @@ fn group_effect_view(row: &GroupLogRow) -> Option<dto::GroupCompanionEffectView>
             tension: delta.tension,
             stability: delta.stability,
         }),
-        felt: emotion_change(&row.draft.emotion_delta.felt),
+        feelings: feeling_change(&row.draft.emotion_delta),
     })
 }
 

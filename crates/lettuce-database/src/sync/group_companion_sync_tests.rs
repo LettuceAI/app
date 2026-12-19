@@ -1,11 +1,9 @@
 use lettuce_companions::{
-    CompanionStateOwner, EffectSource, EmotionClassification, EmotionLabelScore,
-    GroupAudienceChange, GroupCompanionRepository, GroupLogRow, GroupSocialEvent,
-    GroupSocialEventCatalog, PreparedGroupMessage, group_audience_row, group_social_rows,
-    signals_from_classification,
+    CompanionStateOwner, EffectSource, GroupAudienceChange, GroupCompanionRepository, GroupLogRow,
+    PreparedGroupMessage, group_audience_row,
 };
 use lettuce_sync::{IncomingChangeRepository, LocalChangeJournal};
-use lettuce_types::{DynamicMemoryRunId, TimestampMillis};
+use lettuce_types::TimestampMillis;
 use rusqlite::Transaction;
 
 use crate::Database;
@@ -50,10 +48,8 @@ fn say(database: &Database, chat: &SharedGroupState, label: &str) {
         members: vec![chat.character_id],
         named: Vec::new(),
         names_persona: false,
-        signals: signals_from_classification(&EmotionClassification {
-            labels: vec![EmotionLabelScore { label: label.into(), score: 0.9, threshold: 0.0 }],
-            confidence: 0.9,
-        }),
+        fired: vec![label.to_owned()],
+        paused: false,
         at: TimestampMillis::new(10),
     };
     write(database, |tx| {
@@ -79,11 +75,7 @@ fn every_kind_of_group_row_reaches_the_other_device_and_later_changes_replace_it
     say(&source.database, &source, "anger");
     write(&source.database, |tx| {
         let chat = source.conversation_id;
-        let mut brought = lettuce_companions::initial_runtime_state(
-            &Default::default(),
-            &Default::default(),
-            &Default::default(),
-        );
+        let mut brought = lettuce_companions::initial_runtime_state(&Default::default());
         brought.relationship_state.trust = 0.75;
         let branch: String = tx
             .query_row("SELECT active_branch_id FROM conversations WHERE id = ?1", [chat.to_string()], |row| row.get(0))
@@ -106,33 +98,8 @@ fn every_kind_of_group_row_reaches_the_other_device_and_later_changes_replace_it
             now,
         )
         .expect("carry");
-        let catalog = GroupSocialEventCatalog::from_json(
-            r#"{"version":1,"kinds":[{"kind":"apology","emotion":{"hurt":-0.1},
-                "relationship":{"closeness":0.0,"trust":0.1,"affection":0.0,"tension":-0.1,"stability":0.0},
-                "witness_emotion":null}]}"#,
-        )
-        .expect("catalog");
-        let stored = log::group_log_rows_in(tx, chat, &[source.message_id]).expect("rows");
-        let found = group_social_rows(
-            &[source.character_id],
-            &[source.message_id],
-            &Default::default(),
-            &[(source.message_id, [source.character_id].into())].into(),
-            &stored,
-            None,
-            &[GroupSocialEvent {
-                kind: "apology".into(),
-                from: None,
-                to: source.character_id,
-                source_message_id: source.message_id,
-            }],
-            &catalog,
-            Some(DynamicMemoryRunId::new()),
-            now,
-        );
-        assert_eq!(found.rows.len(), 1);
-        let mut added = found.rows;
-        added.push(group_audience_row(
+        // Parked: social events are not booked for now, so no social row is among them.
+        let added = vec![group_audience_row(
             source.message_id,
             None,
             source.character_id,
@@ -141,11 +108,11 @@ fn every_kind_of_group_row_reaches_the_other_device_and_later_changes_replace_it
             true,
             None,
             now,
-        ));
+        )];
         log::add_group_log_rows_in(tx, chat, added, now).expect("events");
     });
     let sent = rows(&source.database, &source);
-    for kind in [EffectSource::Turn, EffectSource::Social, EffectSource::Audience, EffectSource::Carry] {
+    for kind in [EffectSource::Turn, EffectSource::Audience, EffectSource::Carry] {
         assert_eq!(sent.iter().filter(|row| row.source == kind).count(), 1, "{kind:?}");
     }
 

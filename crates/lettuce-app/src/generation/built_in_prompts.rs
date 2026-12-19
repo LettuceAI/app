@@ -827,6 +827,8 @@ fn is_registered_legacy_variable(value: &str) -> bool {
             | "tension_score"
             | "emotion_list"
             | "emotion_label"
+            | "emotion_strength"
+            | "emotion_drivers"
             | "emotion_percent"
             | "continuity_episode"
             | "soul_value"

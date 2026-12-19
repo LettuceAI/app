@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 
 use lettuce_companions::{
-    CompanionRuntimeState, CompanionStateOwner, EmotionVector, EmotionalState, RelationshipState,
+    CompanionRuntimeState, CompanionStateOwner, EmotionalState, RelationshipState,
 };
 use lettuce_conversations::{
     BranchStatus, Conversation, ConversationAggregate, ConversationBranch, ConversationKind,
@@ -980,41 +980,16 @@ fn legacy_companion_clock(json: &str) -> Option<lettuce_conversations::Conversat
     })
 }
 
-/// Legacy stored a companion session's runtime state as camelCase JSON; values
-/// are clamped into the rewrite's ranges and an unreadable state keeps the
-/// launch initial state.
+/// Legacy stored a companion session's runtime state as camelCase JSON: the relationship is clamped into
+/// the current ranges, the ten legacy emotions are not carried over (the feelings rest), and an
+/// unreadable state keeps the launch initial state.
 fn legacy_companion_state(
     json: &str,
     initial: &CompanionRuntimeState,
 ) -> Option<CompanionRuntimeState> {
-    #[derive(serde::Deserialize, Default)]
-    #[serde(rename_all = "camelCase", default)]
-    struct Vector {
-        warmth: f64,
-        trust: f64,
-        calm: f64,
-        vulnerability: f64,
-        longing: f64,
-        hurt: f64,
-        tension: f64,
-        irritation: f64,
-        affection_intensity: f64,
-        reassurance_need: f64,
-    }
     #[derive(serde::Deserialize)]
     #[serde(rename_all = "camelCase")]
     struct Emotional {
-        #[serde(default)]
-        felt: Vector,
-        #[serde(default)]
-        expressed: Vector,
-        #[serde(default)]
-        blocked: Vector,
-        #[serde(default)]
-        momentum: Vector,
-        #[serde(default)]
-        active_drivers: Vec<String>,
-        confidence: f64,
         #[serde(default, deserialize_with = "lettuce_transfer::deserialize_legacy_timestamp")]
         updated_at: i64,
     }
@@ -1036,23 +1011,9 @@ fn legacy_companion_state(
     struct State {
         emotional_state: Emotional,
         relationship_state: Relationship,
-        #[serde(default)]
-        active_signals: Vec<String>,
         #[serde(default, deserialize_with = "lettuce_transfer::deserialize_legacy_timestamp")]
         updated_at: i64,
     }
-    let vector = |value: &Vector| EmotionVector {
-        warmth: value.warmth,
-        trust: value.trust,
-        calm: value.calm,
-        vulnerability: value.vulnerability,
-        longing: value.longing,
-        hurt: value.hurt,
-        tension: value.tension,
-        irritation: value.irritation,
-        affection_intensity: value.affection_intensity,
-        reassurance_need: value.reassurance_need,
-    };
     let finite = |value: f64, low: f64, high: f64, fallback: f64| {
         if value.is_finite() {
             value.clamp(low, high)
@@ -1063,22 +1024,8 @@ fn legacy_companion_state(
     let legacy = serde_json::from_str::<State>(json).ok()?;
     let updated_at = legacy.updated_at;
     let emotional_updated_at = legacy.emotional_state.updated_at.min(updated_at);
-    let text = |values: Vec<String>| {
-        values
-            .into_iter()
-            .filter(|value| !value.trim().is_empty())
-            .collect::<Vec<_>>()
-    };
     Some(CompanionRuntimeState {
-        emotional_state: EmotionalState {
-            felt: vector(&legacy.emotional_state.felt).clamp(),
-            expressed: vector(&legacy.emotional_state.expressed).clamp(),
-            blocked: vector(&legacy.emotional_state.blocked).clamp(),
-            momentum: vector(&legacy.emotional_state.momentum).clamp_signed(),
-            active_drivers: text(legacy.emotional_state.active_drivers),
-            confidence: finite(legacy.emotional_state.confidence, 0.0, 1.0, 0.5),
-            updated_at: TimestampMillis::new(emotional_updated_at),
-        },
+        emotional_state: EmotionalState::resting(TimestampMillis::new(emotional_updated_at)),
         relationship_state: RelationshipState {
             closeness: finite(
                 legacy.relationship_state.closeness,
@@ -1113,7 +1060,7 @@ fn legacy_companion_state(
             interaction_count: legacy.relationship_state.interaction_count,
             last_interaction_at: TimestampMillis::new(legacy.relationship_state.last_interaction_at),
         },
-        active_signals: text(legacy.active_signals),
+        active_signals: Vec::new(),
         updated_at: TimestampMillis::new(updated_at),
     })
 }
@@ -1293,6 +1240,7 @@ pub(crate) fn session_settings<S: DirectLaunchSources>(
             disable_character_lorebooks: input.disable_character_lorebooks,
             disable_character_notes: None,
             companion_mode: None,
+            companion_pause: false,
             members_overridden: input.participant_overrides.members,
             muted_overridden: input.participant_overrides.muted,
             member_models_overridden: input.participant_overrides.member_models,
@@ -2554,7 +2502,7 @@ mod tests {
 
     #[test]
     fn signed_companion_runtime_dates_preserve_state_instead_of_falling_back() {
-        let initial = lettuce_companions::initial_runtime_state(&Default::default(), &Default::default(), &Default::default());
+        let initial = lettuce_companions::initial_runtime_state(&Default::default());
         for date in [i64::MIN, -315_619_200_000, -1, 0, i64::MAX] {
             for encoded in [serde_json::json!(date), serde_json::json!(u64::from_le_bytes(date.to_le_bytes()))] {
                 let raw = serde_json::json!({
@@ -2566,10 +2514,10 @@ mod tests {
                 assert_eq!(state.updated_at.get(), date);
                 assert_eq!(state.emotional_state.updated_at.get(), date);
                 assert_eq!(state.relationship_state.last_interaction_at.get(), date);
-                assert_eq!(state.emotional_state.felt.warmth, 0.7);
+                assert_eq!(state.emotional_state.levels, lettuce_companions::FeelingLevels::default());
                 assert_eq!(state.relationship_state.closeness, -0.4);
                 assert_eq!(state.relationship_state.interaction_count, 7);
-                assert_eq!(state.active_signals, ["greeting"]);
+                assert!(state.active_signals.is_empty());
                 lettuce_companions::validate_runtime_state(&state).expect("valid imported state");
             }
         }

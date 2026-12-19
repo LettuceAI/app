@@ -12,7 +12,7 @@ export { useMissingSouls, useMissingSoulWarning } from "./companion/missing-soul
 export { createActionsPreset, createWidgetNode, type DefaultLabel, type WidgetNode, type WidgetSlots, type WidgetType } from "./widgets/nodes";
 export { MessageRow } from "./components/MessageRow";
 export { MemoryRow } from "./memory/MemoryItems";
-export { BondTile, EmotionGroup } from "./companion/presentation";
+export { BondTile, Feelings } from "./companion/presentation";
 export { WidgetContext, type WidgetActions } from "./widgets/context";
 export { DiceWidget, TimeWidget } from "./widgets/InputWidgets";
 export { MemoryWidget } from "./widgets/InfoWidgets";

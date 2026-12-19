@@ -1,8 +1,8 @@
 use lettuce_types::TimestampMillis;
 
 use crate::{
-    CompanionRuntimeState, CompanionSoulIdentity, EmotionVector, RelationshipAxis, SoulCategory,
-    SoulState,
+    CompanionRuntimeState, CompanionSoulIdentity, ConflictBehavior, FeelingBucket, FeelingLevels,
+    FeelingStrength, Openness, RelationshipAxis, SoulCategory, SoulState,
 };
 
 #[derive(Debug)]
@@ -119,35 +119,9 @@ impl TensionReading {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum EmotionDimension {
-    Warmth,
-    Trust,
-    Calm,
-    Vulnerability,
-    Longing,
-    Hurt,
-    Tension,
-    Irritation,
-    Affection,
-    ReassuranceNeed,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct EmotionReading {
-    pub dimension: EmotionDimension,
-    pub value: f64,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum RegulationCue {
-    Suppressed,
-    Transparent,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ReassuranceCue {
-    Open,
-    Avoidant,
+pub struct FeelingReading {
+    pub bucket: FeelingBucket,
+    pub strength: FeelingStrength,
 }
 
 /// One durable Soul fact as the growth and consolidation prompts list it.
@@ -184,6 +158,8 @@ impl SoulFactLine {
     }
 }
 
+const MAX_FEELING_DRIVERS: usize = 3;
+
 /// Soul lines in the order the prompt lists them.
 pub const SOUL_PROMPT_ORDER: [SoulCategory; 12] = [
     SoulCategory::Essence,
@@ -209,20 +185,26 @@ pub struct CompanionPromptState {
     pub trust: RelationshipReading,
     pub affection: RelationshipReading,
     pub tension: TensionReading,
-    pub expressed: Vec<EmotionReading>,
+    /// The strongest feelings, at most three, strongest first.
+    pub feelings: Vec<FeelingReading>,
+    /// The other feelings that are at least slight.
+    pub fainter_feelings: Vec<FeelingReading>,
+    /// What the last own message lowered; these are named without a strength.
+    pub fading_feelings: Vec<FeelingBucket>,
     pub continuity_episode: Option<u32>,
     pub soul: Vec<(SoulCategory, String)>,
     pub style_notes: Option<String>,
-    pub blocked: Vec<EmotionReading>,
-    pub active_signals: Vec<String>,
-    pub regulation: Option<RegulationCue>,
-    pub reassurance: Option<ReassuranceCue>,
+    pub conflict_behavior: ConflictBehavior,
+    pub openness: Openness,
 }
 
 #[must_use]
 pub fn prompt_state(input: &CompanionPromptStateInput<'_>) -> CompanionPromptState {
     let state = input.runtime_state;
     let regulation = &input.soul.regulation_style;
+    let fading_feelings = state.emotional_state.fading.clone();
+    let mut readings = feeling_readings(&state.emotional_state.levels, &fading_feelings);
+    let fainter_feelings = readings.split_off(readings.len().min(MAX_FEELING_DRIVERS));
     let rel = &state.relationship_state;
     CompanionPromptState {
         interaction_count: rel.interaction_count,
@@ -230,7 +212,9 @@ pub fn prompt_state(input: &CompanionPromptStateInput<'_>) -> CompanionPromptSta
         trust: RelationshipReading::of(RelationshipAxis::Trust, rel.trust),
         affection: RelationshipReading::of(RelationshipAxis::Affection, rel.affection),
         tension: TensionReading::of(rel.tension),
-        expressed: top_dimensions(&state.emotional_state.expressed, 3),
+        feelings: readings,
+        fainter_feelings,
+        fading_feelings,
         continuity_episode: (input.continuity_episode > 0).then_some(input.continuity_episode),
         soul: SOUL_PROMPT_ORDER
             .into_iter()
@@ -248,22 +232,8 @@ pub fn prompt_state(input: &CompanionPromptStateInput<'_>) -> CompanionPromptSta
         style_notes: Some(input.style_notes.trim())
             .filter(|value| !value.is_empty())
             .map(str::to_owned),
-        blocked: top_dimensions(&state.emotional_state.blocked, 2),
-        active_signals: state.active_signals.clone(),
-        regulation: if regulation.suppression >= 0.6 {
-            Some(RegulationCue::Suppressed)
-        } else if regulation.emotional_transparency >= 0.65 {
-            Some(RegulationCue::Transparent)
-        } else {
-            None
-        },
-        reassurance: if regulation.reassurance_seeking >= 0.6 && regulation.pride < 0.45 {
-            Some(ReassuranceCue::Open)
-        } else if regulation.pride >= 0.55 {
-            Some(ReassuranceCue::Avoidant)
-        } else {
-            None
-        },
+        conflict_behavior: regulation.conflict_behavior,
+        openness: regulation.openness,
     }
 }
 
@@ -314,26 +284,18 @@ pub fn effective_soul_value(
     parts.join(" ")
 }
 
-fn top_dimensions(vector: &EmotionVector, count: usize) -> Vec<EmotionReading> {
-    let mut items = vec![
-        (EmotionDimension::Warmth, vector.warmth),
-        (EmotionDimension::Trust, vector.trust),
-        (EmotionDimension::Calm, vector.calm),
-        (EmotionDimension::Vulnerability, vector.vulnerability),
-        (EmotionDimension::Longing, vector.longing),
-        (EmotionDimension::Hurt, vector.hurt),
-        (EmotionDimension::Tension, vector.tension),
-        (EmotionDimension::Irritation, vector.irritation),
-        (EmotionDimension::Affection, vector.affection_intensity),
-        (EmotionDimension::ReassuranceNeed, vector.reassurance_need),
-    ];
-    items.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal));
-    items
+/// Every feeling that is at least slight and not fading, strongest first.
+fn feeling_readings(levels: &FeelingLevels, fading: &[FeelingBucket]) -> Vec<FeelingReading> {
+    let mut readings: Vec<(f64, FeelingReading)> = FeelingBucket::ALL
         .into_iter()
-        .filter(|(_, value)| *value >= 0.08)
-        .take(count)
-        .map(|(dimension, value)| EmotionReading { dimension, value })
-        .collect()
+        .filter(|bucket| !fading.contains(bucket))
+        .filter_map(|bucket| {
+            let level = levels.level(bucket);
+            FeelingStrength::of(level).map(|strength| (level, FeelingReading { bucket, strength }))
+        })
+        .collect();
+    readings.sort_by(|a, b| b.0.total_cmp(&a.0));
+    readings.into_iter().map(|(_, reading)| reading).collect()
 }
 
 #[cfg(test)]
@@ -347,12 +309,7 @@ mod tests {
     };
 
     fn state() -> CompanionRuntimeState {
-        let soul = CompanionSoulIdentity::default();
-        initial_runtime_state(
-            &soul.baseline_affect,
-            &soul.regulation_style,
-            &RelationshipDefaults::default(),
-        )
+        initial_runtime_state(&RelationshipDefaults::default())
     }
 
     fn soul_state(facts: Vec<SoulFact>) -> SoulState {
@@ -384,15 +341,15 @@ mod tests {
         }
     }
 
-    fn reading(dimension: EmotionDimension, value: f64) -> EmotionReading {
-        EmotionReading { dimension, value }
+    fn reading(bucket: FeelingBucket, strength: FeelingStrength) -> FeelingReading {
+        FeelingReading { bucket, strength }
     }
 
     #[test]
-    fn default_state_matches_the_legacy_defaults() {
+    fn a_fresh_state_names_no_feeling_and_no_hint() {
         let soul = CompanionSoulIdentity::default();
         let soul_state = soul_state(Vec::new());
-        let mut state = prompt_state(&CompanionPromptStateInput {
+        let state = prompt_state(&CompanionPromptStateInput {
             soul: &soul,
             soul_state: &soul_state,
             runtime_state: &state(),
@@ -401,17 +358,6 @@ mod tests {
             effective_at: TimestampMillis::new(20),
         });
         assert_eq!(
-            std::mem::take(&mut state.expressed)
-                .into_iter()
-                .map(|reading| (reading.dimension, format!("{:.0}", reading.value * 100.0)))
-                .collect::<Vec<_>>(),
-            vec![
-                (EmotionDimension::Calm, "50".to_owned()),
-                (EmotionDimension::Warmth, "34".to_owned()),
-                (EmotionDimension::Trust, "30".to_owned()),
-            ]
-        );
-        assert_eq!(
             state,
             CompanionPromptState {
                 interaction_count: 0,
@@ -419,14 +365,14 @@ mod tests {
                 trust: RelationshipReading::of(RelationshipAxis::Trust, 0.1),
                 affection: RelationshipReading::of(RelationshipAxis::Affection, 0.05),
                 tension: TensionReading::of(0.0),
-                expressed: Vec::new(),
+                feelings: Vec::new(),
+                fainter_feelings: Vec::new(),
+                fading_feelings: Vec::new(),
                 continuity_episode: None,
                 soul: Vec::new(),
                 style_notes: None,
-                blocked: Vec::new(),
-                active_signals: Vec::new(),
-                regulation: None,
-                reassurance: None,
+                conflict_behavior: ConflictBehavior::Standard,
+                openness: Openness::Standard,
             }
         );
     }
@@ -471,12 +417,11 @@ mod tests {
     }
 
     #[test]
-    fn blocked_signals_and_regulation_copy_legacy_thresholds() {
+    fn feelings_are_named_by_level_and_fading_ones_without_a_strength() {
         let soul = CompanionSoulIdentity {
             regulation_style: RegulationStyle {
-                suppression: 0.6,
-                reassurance_seeking: 0.6,
-                pride: 0.44,
+                conflict_behavior: ConflictBehavior::Diplomatic,
+                openness: Openness::Vocal,
                 ..RegulationStyle::default()
             },
             ..CompanionSoulIdentity::default()
@@ -486,8 +431,15 @@ mod tests {
         runtime.relationship_state.trust = -0.5;
         runtime.relationship_state.affection = 0.51;
         runtime.relationship_state.interaction_count = 1;
-        runtime.emotional_state.blocked.hurt = 0.08;
-        runtime.active_signals = vec!["emotion:conflict".into()];
+        runtime.emotional_state.levels = FeelingLevels {
+            joy: 35.0,
+            warmth: 64.0,
+            affection: 18.0,
+            sadness: 12.0,
+            anger: 22.0,
+            fear: 9.9,
+        };
+        runtime.emotional_state.fading = vec![FeelingBucket::Anger, FeelingBucket::Fear];
         let soul_state = soul_state(Vec::new());
         let state = prompt_state(&CompanionPromptStateInput {
             soul: &soul,
@@ -506,31 +458,21 @@ mod tests {
         );
         assert_eq!(state.trust.band, RelationshipBand::Low);
         assert_eq!(state.affection.band, RelationshipBand::Higher);
-        assert_eq!(state.blocked, vec![reading(EmotionDimension::Hurt, 0.08)]);
-        assert_eq!(state.active_signals, vec!["emotion:conflict".to_owned()]);
-        assert_eq!(state.regulation, Some(RegulationCue::Suppressed));
-        assert_eq!(state.reassurance, Some(ReassuranceCue::Open));
-
-        let soul = CompanionSoulIdentity {
-            regulation_style: RegulationStyle {
-                suppression: 0.59,
-                emotional_transparency: 0.65,
-                reassurance_seeking: 0.59,
-                pride: 0.55,
-                ..RegulationStyle::default()
-            },
-            ..CompanionSoulIdentity::default()
-        };
-        let state = prompt_state(&CompanionPromptStateInput {
-            soul: &soul,
-            soul_state: &soul_state,
-            runtime_state: &runtime,
-            style_notes: "",
-            continuity_episode: 0,
-            effective_at: TimestampMillis::new(20),
-        });
-        assert_eq!(state.regulation, Some(RegulationCue::Transparent));
-        assert_eq!(state.reassurance, Some(ReassuranceCue::Avoidant));
+        assert_eq!(
+            state.feelings,
+            vec![
+                reading(FeelingBucket::Warmth, FeelingStrength::Strong),
+                reading(FeelingBucket::Joy, FeelingStrength::Clear),
+                reading(FeelingBucket::Affection, FeelingStrength::Slight),
+            ]
+        );
+        assert_eq!(
+            state.fainter_feelings,
+            vec![reading(FeelingBucket::Sadness, FeelingStrength::Slight)]
+        );
+        assert_eq!(state.fading_feelings, vec![FeelingBucket::Anger, FeelingBucket::Fear]);
+        assert_eq!(state.conflict_behavior, ConflictBehavior::Diplomatic);
+        assert_eq!(state.openness, Openness::Vocal);
     }
 
     #[test]
@@ -593,19 +535,11 @@ mod tests {
     }
 
     #[test]
-    fn top_dimensions_keep_the_legacy_floor_and_order() {
-        let vector = EmotionVector {
-            warmth: 0.079,
-            trust: 0.08,
-            calm: 0.081,
-            ..EmotionVector::default()
-        };
+    fn a_feeling_below_slight_is_not_named() {
+        let levels = FeelingLevels { joy: 9.9, warmth: 10.0, ..FeelingLevels::default() };
         assert_eq!(
-            top_dimensions(&vector, 3),
-            vec![
-                reading(EmotionDimension::Calm, 0.081),
-                reading(EmotionDimension::Trust, 0.08),
-            ]
+            feeling_readings(&levels, &[]),
+            vec![reading(FeelingBucket::Warmth, FeelingStrength::Slight)]
         );
     }
 }

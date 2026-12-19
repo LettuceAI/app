@@ -66,6 +66,7 @@ pub struct ConversationSettingsChange {
     pub disable_character_lorebooks: Option<Change<bool>>,
     pub disable_character_notes: Option<Change<bool>>,
     pub companion_mode: Option<Change<bool>>,
+    pub companion_pause: Option<bool>,
     /// Replaces the conversation's own model settings; an empty layer
     /// clears them.
     pub model_settings: Option<lettuce_models::ModelSettingsLayer>,
@@ -331,6 +332,9 @@ impl Builder<'_> {
         }
         if let Some(change) = &change.companion_mode {
             patch.companion_mode = value_patch(change);
+        }
+        if let Some(paused) = change.companion_pause {
+            patch.companion_pause = PatchValue::Set(paused);
         }
         if let Some(layer) = &change.model_settings {
             patch.model_settings = PatchValue::Set(layer.clone());

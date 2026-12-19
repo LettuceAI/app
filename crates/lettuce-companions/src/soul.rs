@@ -5,7 +5,7 @@ use lettuce_types::{
 };
 use serde::{Deserialize, Serialize};
 
-use crate::state::{EmotionVector, RegulationStyle, RelationshipDefaults};
+use crate::state::{RegulationStyle, RelationshipDefaults};
 
 pub const CONSOLIDATION_THRESHOLD: usize = 12;
 pub const MAX_SUPERSEDED_HISTORY: usize = 40;
@@ -162,8 +162,8 @@ const fn epoch() -> TimestampMillis {
     TimestampMillis::UNIX_EPOCH
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(default, rename_all = "camelCase", deny_unknown_fields)]
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", from = "CompanionSoulIdentityRecord")]
 pub struct CompanionSoulIdentity {
     pub essence: String,
     pub traits: String,
@@ -177,38 +177,46 @@ pub struct CompanionSoulIdentity {
     pub fears: String,
     pub habits: String,
     pub boundaries: String,
-    pub baseline_affect: EmotionVector,
     pub regulation_style: RegulationStyle,
 }
 
-impl Default for CompanionSoulIdentity {
-    fn default() -> Self {
+/// The stored shape of [`CompanionSoulIdentity`]: older documents still carry the ten baseline emotions, which are read and dropped.
+#[derive(Default, Deserialize)]
+#[serde(default, rename_all = "camelCase", deny_unknown_fields)]
+struct CompanionSoulIdentityRecord {
+    essence: String,
+    traits: String,
+    backstory: String,
+    appearance: String,
+    goals: String,
+    likes: String,
+    voice: String,
+    relational_style: String,
+    vulnerabilities: String,
+    fears: String,
+    habits: String,
+    boundaries: String,
+    regulation_style: RegulationStyle,
+    #[serde(rename = "baselineAffect")]
+    _baseline_affect: serde::de::IgnoredAny,
+}
+
+impl From<CompanionSoulIdentityRecord> for CompanionSoulIdentity {
+    fn from(record: CompanionSoulIdentityRecord) -> Self {
         Self {
-            essence: String::new(),
-            traits: String::new(),
-            backstory: String::new(),
-            appearance: String::new(),
-            goals: String::new(),
-            likes: String::new(),
-            voice: String::new(),
-            relational_style: String::new(),
-            vulnerabilities: String::new(),
-            fears: String::new(),
-            habits: String::new(),
-            boundaries: String::new(),
-            baseline_affect: EmotionVector {
-                warmth: 0.45,
-                trust: 0.35,
-                calm: 0.65,
-                vulnerability: 0.2,
-                longing: 0.15,
-                hurt: 0.05,
-                tension: 0.1,
-                irritation: 0.05,
-                affection_intensity: 0.25,
-                reassurance_need: 0.15,
-            },
-            regulation_style: RegulationStyle::default(),
+            essence: record.essence,
+            traits: record.traits,
+            backstory: record.backstory,
+            appearance: record.appearance,
+            goals: record.goals,
+            likes: record.likes,
+            voice: record.voice,
+            relational_style: record.relational_style,
+            vulnerabilities: record.vulnerabilities,
+            fears: record.fears,
+            habits: record.habits,
+            boundaries: record.boundaries,
+            regulation_style: record.regulation_style,
         }
     }
 }
@@ -848,6 +856,34 @@ pub fn apply_change_set(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_soul_of_an_older_version_loads_without_its_baseline_emotions_and_with_translated_sliders() {
+        let stored = r#"{
+            "soul": {
+                "essence": "Quiet",
+                "baselineAffect": {"warmth":0.9,"trust":0.3,"calm":0.6,"vulnerability":0.2,"longing":0.1,"hurt":0.0,"tension":0.1,"irritation":0.0,"affectionIntensity":0.2,"reassuranceNeed":0.1},
+                "regulationStyle": {"suppression":0.8,"volatility":0.6,"recoverySpeed":0.2,"conflictAvoidance":0.9,"reassuranceSeeking":0.4,"protestBehavior":0.2,"emotionalTransparency":0.7,"attachmentActivation":0.45,"pride":0.3}
+            },
+            "relationshipDefaults": {"closeness":0.4,"trust":0.3,"affection":0.2,"tension":0.1}
+        }"#;
+        let config: CompanionSoulConfig = serde_json::from_str(stored).expect("older soul");
+        assert_eq!(config.soul.essence, "Quiet");
+        assert_eq!(
+            config.soul.regulation_style,
+            RegulationStyle {
+                emotion_regulation: crate::EmotionRegulation::Slow,
+                emotionality: crate::Emotionality::Spirited,
+                conflict_behavior: crate::ConflictBehavior::Diplomatic,
+                openness: crate::Openness::Vocal,
+            }
+        );
+        assert_eq!(config.relationship_defaults.closeness, 0.4);
+        let json = serde_json::to_value(&config).expect("json");
+        assert_eq!(json["soul"].get("baselineAffect"), None);
+        assert_eq!(serde_json::from_value::<CompanionSoulConfig>(json).expect("round trip"), config);
+        assert!(serde_json::from_str::<CompanionSoulIdentity>(r#"{"mood":"x"}"#).is_err());
+    }
 
     fn proposed(id: &str, category: SoulCategory, policy: SoulFactPolicy) -> ProposedSoulFact {
         ProposedSoulFact {

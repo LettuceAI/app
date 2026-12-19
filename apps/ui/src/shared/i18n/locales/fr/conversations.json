@@ -772,6 +772,10 @@
     "characterAppearanceHint": "Apparence de toutes les discussions avec ce personnage",
     "companionMode": {
       "title": "Mode compagnon"
+    },
+    "companionPause": {
+      "title": "Mettre en pause la relation et les émotions",
+      "body": "Pour les moments où les choses ne sont pas ce qu'elles semblent, comme une dispute jouée. Pendant la pause, les messages ne modifient ni les émotions ni la relation."
     }
   },
   "appearance": {
@@ -1184,7 +1188,7 @@
     "missingBody": "Installez le modèle d'émotion pour que chaque réponse puisse faire évoluer ce qu'il ressent.",
     "install": "Installer",
     "nothingNow": "Rien pour l'instant",
-    "drivers": "Facteurs actifs",
+    "drivers": "Détecté dans le dernier message",
     "timeline": "Chronologie récente",
     "events_one": "{{count}} événement",
     "events_many": "{{count}} événements",
@@ -1229,35 +1233,16 @@
         "high": "Stable"
       }
     },
-    "groups": {
-      "felt": {
-        "title": "Ressent",
-        "hint": "Ce qu'il ressent intérieurement"
-      },
-      "expressed": {
-        "title": "Montre",
-        "hint": "Ce qui transparaît dans ses réponses"
-      },
-      "blocked": {
-        "title": "Retient",
-        "hint": "Ce que sa personnalité garde pour lui"
-      },
-      "momentum": {
-        "title": "S'accumule",
-        "hint": "Vers quoi tendent les derniers tours"
-      }
-    },
-    "emotions": {
+    "feelingsTitle": "Émotions",
+    "feelingsHint": "L'intensité de chaque émotion en ce moment",
+    "fading": "s'estompe",
+    "feelings": {
+      "joy": "Joie",
       "warmth": "Chaleur",
-      "trust": "Confiance",
-      "calm": "Calme",
-      "vulnerability": "Vulnérabilité",
-      "longing": "Désir",
-      "hurt": "Blessure",
-      "tension": "Tension",
-      "irritation": "Irritation",
-      "affection_intensity": "Affection",
-      "reassurance_need": "Besoin de réassurance"
+      "affection": "Affection",
+      "sadness": "Tristesse",
+      "anger": "Colère",
+      "fear": "Peur"
     },
     "memories": {
       "total_one": "{{count}} souvenir",

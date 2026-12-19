@@ -1201,7 +1201,6 @@ fn companion_character_launch_seeds_normalized_runtime_state() {
     let character_id = seed_character(&database, Vec::new(), Vec::new(), Vec::new(), |defaults| {
         defaults.interaction_mode = InteractionMode::Companion;
         let mut config = lettuce_companions::CompanionSoulConfig::default();
-        config.soul.baseline_affect.warmth = 0.8;
         config.relationship_defaults.trust = 0.6;
         defaults.companion_soul = Some(config);
     });
@@ -1228,11 +1227,11 @@ fn companion_character_launch_seeds_normalized_runtime_state() {
     .expect("load state")
     .expect("companion state");
     assert_eq!(state.state.relationship_state.trust, 0.6);
-    assert_eq!(state.state.emotional_state.felt.warmth, 0.8);
+    assert_eq!(state.state.emotional_state.levels, lettuce_companions::FeelingLevels::default());
 
     let mut evolved = state.state.clone();
     evolved.relationship_state.trust = 0.9;
-    evolved.emotional_state.felt.warmth = 0.1;
+    evolved.emotional_state.levels.warmth = 40.0;
     send_with_companion_state(&database, state.owner, evolved, "evolve-a", TimestampMillis::new(NOW.get() + 1));
 
     let mut next_request = request(character_id, "companion-next");
@@ -1251,7 +1250,7 @@ fn companion_character_launch_seeds_normalized_runtime_state() {
     .expect("load next state")
     .expect("next companion state");
     assert_eq!(next_state.state.relationship_state.trust, 0.6);
-    assert_eq!(next_state.state.emotional_state.felt.warmth, 0.8);
+    assert_eq!(next_state.state.emotional_state.levels, lettuce_companions::FeelingLevels::default());
 }
 
 #[test]
@@ -1276,20 +1275,11 @@ fn companion_send_commits_user_turn_and_state_once() {
     let config = lettuce_companions::CompanionSoulConfig::default();
     let transition = apply_turn(
         &state.state,
-        &config.soul.baseline_affect,
         &config.soul.regulation_style,
         &config.relationship_defaults,
         &CompanionTurnInput {
-            signals: vec!["emotion:love".into()],
-            emotion_delta: lettuce_companions::EmotionVector {
-                warmth: 0.1,
-                ..Default::default()
-            },
-            relationship_delta: lettuce_companions::RelationshipDelta {
-                affection: 0.05,
-                ..Default::default()
-            },
-            confidence: 0.8,
+            fired: vec!["love".into()],
+            author: lettuce_companions::MessageAuthor::User,
             now: TimestampMillis::new(NOW.get() + 10),
         },
     );
@@ -1351,7 +1341,7 @@ fn companion_send_commits_user_turn_and_state_once() {
     let stored = CompanionStateRepository::get(&database, owner)
         .expect("reload state")
         .expect("stored state");
-    assert_eq!(stored.state.active_signals, ["emotion:love"]);
+    assert_eq!(stored.state.active_signals, ["love"]);
     assert_eq!(stored.state.relationship_state.interaction_count, 1);
 }
 
@@ -1592,10 +1582,7 @@ async fn companion_effect_appears_once_with_the_finalized_assistant_message() {
     assert_eq!(soul_writer.run.primary_profile, profile);
     assert_eq!(soul_writer.run.fallback_profile, Some(profile.clone()));
     assert_eq!(soul_writer.run.starting_draft["soul"]["traits"], "Careful");
-    assert_eq!(
-        soul_writer.run.starting_draft["soul"]["baselineAffect"]["warmth"],
-        1.0
-    );
+    assert!(soul_writer.run.starting_draft["soul"].get("baselineAffect").is_none());
     assert!(soul_writer.run.rounds.is_empty());
     let soul_writer_replay =
         crate::CompanionSoulWriterAdmissionCoordinator::new(&database, &database)
@@ -3690,6 +3677,95 @@ impl CompanionEmotionEngine for ScenarioEmotionEngine {
     }
 }
 
+#[test]
+fn a_paused_companion_chat_keeps_its_state_and_classifies_nothing() {
+    let database = database_with_builtins();
+    let model_id = seed_model(&database, ProviderProtocol::Ollama, "companion-pause");
+    set_application_default_model(&database, model_id);
+    let character_id = seed_character(&database, Vec::new(), Vec::new(), Vec::new(), |defaults| {
+        defaults.interaction_mode = InteractionMode::Companion;
+        defaults.memory_policy = MemoryPolicy::Dynamic;
+        defaults.companion_soul = Some(lettuce_companions::CompanionSoulConfig::default());
+    });
+    let launched = ConversationLaunchPlanner::new(&database)
+        .launch_direct(&request(character_id, "companion-pause-launch"), NOW)
+        .expect("launch companion");
+    let conversation_id = launched.value.conversation.id;
+    let pause = |paused: bool, operation_key: &str| {
+        database
+            .update_settings(
+                lettuce_conversations::PreparedConversationSettingsUpdate::new(
+                    lettuce_conversations::UpdateConversationSettings {
+                        conversation_id,
+                        expected_settings_revision: current_settings_revision(
+                            &database,
+                            conversation_id,
+                        ),
+                        operation: OperationToken {
+                            key: key(operation_key),
+                            request_digest: ContentHash::parse("ab".repeat(32)).expect("digest"),
+                        },
+                        patch: lettuce_conversations::CurrentConversationSettingsPatch {
+                            companion_pause: lettuce_conversations::PatchValue::Set(paused),
+                            ..lettuce_conversations::CurrentConversationSettingsPatch::default()
+                        },
+                    },
+                    Vec::new(),
+                )
+                .expect("prepare"),
+                TimestampMillis::new(NOW.get() + 1),
+            )
+            .expect("pause");
+        ConversationReader::get(&database, conversation_id).expect("conversation").conversation
+    };
+    let conversation = pause(true, "companion-pause-on");
+    let owner = crate::companion::companion_clock::companion_state_owner(&conversation)
+        .expect("companion owner");
+    let angry = ScenarioEmotionEngine::new(Ok(Some(EmotionClassification {
+        windows: vec![vec![EmotionLabelScore { label: "anger".into(), score: 1.0, threshold: 0.0 }]],
+    })));
+    CompanionTurnCoordinator::new(&database, Some(&angry))
+        .begin_send(
+            &direct_send_command(&conversation, "companion-pause-send", "I hate you."),
+            TimestampMillis::new(NOW.get() + 2),
+            &CancellationToken::new(),
+        )
+        .expect("send while paused");
+    let started = lettuce_companions::initial_runtime_state(
+        &lettuce_companions::CompanionSoulConfig::default().relationship_defaults,
+    );
+    let after_send = CompanionStateRepository::get(&database, owner)
+        .expect("state")
+        .expect("companion state")
+        .state;
+    assert_eq!(after_send.relationship_state, started.relationship_state);
+    assert_eq!(after_send.emotional_state.levels, started.emotional_state.levels);
+    let reply = |conversation: &lettuce_conversations::Conversation| {
+        crate::companion::companion_turn::prepare_companion_reply(
+            &database,
+            Some(&angry),
+            conversation,
+            conversation_id,
+            None,
+            "Then leave.",
+            &CancellationToken::new(),
+            TimestampMillis::new(NOW.get() + 3),
+        )
+        .expect("reply")
+        .expect("companion chat")
+        .into_parts()
+        .1
+        .state
+    };
+    let conversation = ConversationReader::get(&database, conversation_id).expect("conversation").conversation;
+    assert_eq!(reply(&conversation), after_send);
+    assert_eq!(angry.calls(), 0);
+    let conversation = pause(false, "companion-pause-off");
+    let resumed = reply(&conversation);
+    assert!(resumed.emotional_state.levels.anger > 0.0);
+    assert_eq!(angry.calls(), 1);
+}
+
 #[tokio::test]
 async fn a_finalized_companion_reply_commits_its_own_effect_and_advances_the_state() {
     use lettuce_companions::CompanionConversationFinalizer;
@@ -3707,12 +3783,11 @@ async fn a_finalized_companion_reply_commits_its_own_effect_and_advances_the_sta
     // The user sends a warm message: the user effect is drafted and the state
     // advances once, the pre-companion checkpoint.
     let user_emotion = ScenarioEmotionEngine::new(Ok(Some(EmotionClassification {
-        labels: vec![EmotionLabelScore {
+        windows: vec![vec![EmotionLabelScore {
             label: "love".into(),
             score: 1.0,
             threshold: 0.0,
-        }],
-        confidence: 1.0,
+        }]],
     })));
     let sent = CompanionTurnCoordinator::new(&database, Some(&user_emotion))
         .begin_send(
@@ -3776,16 +3851,17 @@ async fn a_finalized_companion_reply_commits_its_own_effect_and_advances_the_sta
         .expect("state")
         .expect("companion state");
     let reply_emotion = ScenarioEmotionEngine::new(Ok(Some(EmotionClassification {
-        labels: vec![EmotionLabelScore {
+        windows: vec![vec![EmotionLabelScore {
             label: "love".into(),
             score: 1.0,
             threshold: 0.0,
-        }],
-        confidence: 1.0,
+        }]],
     })));
     let transition = crate::companion::companion_turn::companion_turn_transition(
         Some(&reply_emotion),
+        false,
         "I missed you too.",
+        lettuce_companions::MessageAuthor::Companion,
         &CancellationToken::new(),
         conversation.id,
         &post_user.state,
@@ -3868,12 +3944,11 @@ async fn editing_the_companion_tail_recomputes_its_effect_from_the_pre_state() {
         .expect("launch companion");
     let love = || {
         ScenarioEmotionEngine::new(Ok(Some(EmotionClassification {
-            labels: vec![EmotionLabelScore {
+            windows: vec![vec![EmotionLabelScore {
                 label: "love".into(),
                 score: 1.0,
                 threshold: 0.0,
-            }],
-            confidence: 1.0,
+            }]],
         })))
     };
     let sent = CompanionTurnCoordinator::new(&database, Some(&love()))
@@ -3933,7 +4008,9 @@ async fn editing_the_companion_tail_recomputes_its_effect_from_the_pre_state() {
         .expect("companion state");
     let reply_transition = crate::companion::companion_turn::companion_turn_transition(
         Some(&love()),
+        false,
         "I missed you too.",
+        lettuce_companions::MessageAuthor::Companion,
         &CancellationToken::new(),
         conversation.id,
         &post_user.state,
@@ -3996,12 +4073,11 @@ async fn editing_the_companion_tail_recomputes_its_effect_from_the_pre_state() {
         .expect("conversation")
         .conversation;
     let anger = ScenarioEmotionEngine::new(Ok(Some(EmotionClassification {
-        labels: vec![EmotionLabelScore {
+        windows: vec![vec![EmotionLabelScore {
             label: "anger".into(),
             score: 1.0,
             threshold: 0.0,
-        }],
-        confidence: 1.0,
+        }]],
     })));
     let new_text = "Leave me alone.";
     let command = lettuce_conversations::EditMessage {
@@ -4039,14 +4115,15 @@ async fn editing_the_companion_tail_recomputes_its_effect_from_the_pre_state() {
     // Recomputed from S1 with the angry text — not stacked on the love reply.
     let expected = crate::companion::companion_turn::companion_turn_transition(
         Some(&ScenarioEmotionEngine::new(Ok(Some(EmotionClassification {
-            labels: vec![EmotionLabelScore {
+            windows: vec![vec![EmotionLabelScore {
                 label: "anger".into(),
                 score: 1.0,
                 threshold: 0.0,
-            }],
-            confidence: 1.0,
+            }]],
         })))),
+        false,
         new_text,
+        lettuce_companions::MessageAuthor::Companion,
         &CancellationToken::new(),
         conversation.id,
         &pre_state,
@@ -4086,12 +4163,11 @@ async fn regenerating_a_companion_reply_recomputes_from_the_pre_state_not_the_li
         .expect("launch companion");
     let love = || {
         ScenarioEmotionEngine::new(Ok(Some(EmotionClassification {
-            labels: vec![EmotionLabelScore {
+            windows: vec![vec![EmotionLabelScore {
                 label: "love".into(),
                 score: 1.0,
                 threshold: 0.0,
-            }],
-            confidence: 1.0,
+            }]],
         })))
     };
     let sent = CompanionTurnCoordinator::new(&database, Some(&love()))
@@ -4151,7 +4227,9 @@ async fn regenerating_a_companion_reply_recomputes_from_the_pre_state_not_the_li
         .expect("companion state");
     let reply_transition = crate::companion::companion_turn::companion_turn_transition(
         Some(&love()),
+        false,
         "I missed you too.",
+        lettuce_companions::MessageAuthor::Companion,
         &CancellationToken::new(),
         conversation.id,
         &post_user.state,
@@ -4203,12 +4281,11 @@ async fn regenerating_a_companion_reply_recomputes_from_the_pre_state_not_the_li
     // A swipe/regenerate of the same message: prepare the companion reply with the
     // existing message id and an angry text. It must base on the pre-state S1.
     let anger = ScenarioEmotionEngine::new(Ok(Some(EmotionClassification {
-        labels: vec![EmotionLabelScore {
+        windows: vec![vec![EmotionLabelScore {
             label: "anger".into(),
             score: 1.0,
             threshold: 0.0,
-        }],
-        confidence: 1.0,
+        }]],
     })));
     let prepared = crate::companion::companion_turn::prepare_companion_reply(
         &database,
@@ -4225,14 +4302,15 @@ async fn regenerating_a_companion_reply_recomputes_from_the_pre_state_not_the_li
     let (_owner, replacement, _seed) = prepared.into_parts();
     let expected = crate::companion::companion_turn::companion_turn_transition(
         Some(&ScenarioEmotionEngine::new(Ok(Some(EmotionClassification {
-            labels: vec![EmotionLabelScore {
+            windows: vec![vec![EmotionLabelScore {
                 label: "anger".into(),
                 score: 1.0,
                 threshold: 0.0,
-            }],
-            confidence: 1.0,
+            }]],
         })))),
+        false,
         "Leave me alone.",
+        lettuce_companions::MessageAuthor::Companion,
         &CancellationToken::new(),
         conversation.id,
         &post_user.state,
@@ -4272,12 +4350,11 @@ async fn switching_a_companion_candidate_recomputes_its_effect_from_the_pre_stat
         .expect("launch companion");
     let love = || {
         ScenarioEmotionEngine::new(Ok(Some(EmotionClassification {
-            labels: vec![EmotionLabelScore {
+            windows: vec![vec![EmotionLabelScore {
                 label: "love".into(),
                 score: 1.0,
                 threshold: 0.0,
-            }],
-            confidence: 1.0,
+            }]],
         })))
     };
     let sent = CompanionTurnCoordinator::new(&database, Some(&love()))
@@ -4337,7 +4414,9 @@ async fn switching_a_companion_candidate_recomputes_its_effect_from_the_pre_stat
         .expect("companion state");
     let reply_transition = crate::companion::companion_turn::companion_turn_transition(
         Some(&love()),
+        false,
         "I missed you too.",
+        lettuce_companions::MessageAuthor::Companion,
         &CancellationToken::new(),
         conversation.id,
         &post_user.state,
@@ -4390,12 +4469,11 @@ async fn switching_a_companion_candidate_recomputes_its_effect_from_the_pre_stat
     // Switch the candidate (here back to the finalized one) with an angry recompute;
     // the effect must come from the pre-state S1, not the live post-reply state.
     let anger = ScenarioEmotionEngine::new(Ok(Some(EmotionClassification {
-        labels: vec![EmotionLabelScore {
+        windows: vec![vec![EmotionLabelScore {
             label: "anger".into(),
             score: 1.0,
             threshold: 0.0,
-        }],
-        confidence: 1.0,
+        }]],
     })));
     let new_text = "Leave me alone.";
     let command = lettuce_conversations::ChooseCandidate {
@@ -4425,14 +4503,15 @@ async fn switching_a_companion_candidate_recomputes_its_effect_from_the_pre_stat
         .expect("companion state");
     let expected = crate::companion::companion_turn::companion_turn_transition(
         Some(&ScenarioEmotionEngine::new(Ok(Some(EmotionClassification {
-            labels: vec![EmotionLabelScore {
+            windows: vec![vec![EmotionLabelScore {
                 label: "anger".into(),
                 score: 1.0,
                 threshold: 0.0,
-            }],
-            confidence: 1.0,
+            }]],
         })))),
+        false,
         new_text,
+        lettuce_companions::MessageAuthor::Companion,
         &CancellationToken::new(),
         conversation.id,
         &post_user.state,
@@ -4468,12 +4547,11 @@ async fn deleting_the_companion_tail_reverts_to_its_pre_state() {
         .expect("launch companion");
     let love = || {
         ScenarioEmotionEngine::new(Ok(Some(EmotionClassification {
-            labels: vec![EmotionLabelScore {
+            windows: vec![vec![EmotionLabelScore {
                 label: "love".into(),
                 score: 1.0,
                 threshold: 0.0,
-            }],
-            confidence: 1.0,
+            }]],
         })))
     };
     let sent = CompanionTurnCoordinator::new(&database, Some(&love()))
@@ -4537,7 +4615,9 @@ async fn deleting_the_companion_tail_reverts_to_its_pre_state() {
         .expect("companion state");
     let reply_transition = crate::companion::companion_turn::companion_turn_transition(
         Some(&love()),
+        false,
         "I missed you too.",
+        lettuce_companions::MessageAuthor::Companion,
         &CancellationToken::new(),
         conversation.id,
         &post_user.state,
@@ -4695,12 +4775,11 @@ async fn editing_a_companion_tail_without_a_checkpoint_tracks_from_the_current_s
         .launch_direct(&request(character_id, "companion-nocp-launch"), NOW)
         .expect("launch companion");
     let love = ScenarioEmotionEngine::new(Ok(Some(EmotionClassification {
-        labels: vec![EmotionLabelScore {
+        windows: vec![vec![EmotionLabelScore {
             label: "love".into(),
             score: 1.0,
             threshold: 0.0,
-        }],
-        confidence: 1.0,
+        }]],
     })));
     let sent = CompanionTurnCoordinator::new(&database, Some(&love))
         .begin_send(
@@ -4793,12 +4872,11 @@ async fn editing_a_companion_tail_without_a_checkpoint_tracks_from_the_current_s
         .expect("conversation")
         .conversation;
     let anger = ScenarioEmotionEngine::new(Ok(Some(EmotionClassification {
-        labels: vec![EmotionLabelScore {
+        windows: vec![vec![EmotionLabelScore {
             label: "anger".into(),
             score: 1.0,
             threshold: 0.0,
-        }],
-        confidence: 1.0,
+        }]],
     })));
     let new_text = "Leave me alone.";
     let command = lettuce_conversations::EditMessage {
@@ -4835,14 +4913,15 @@ async fn editing_a_companion_tail_without_a_checkpoint_tracks_from_the_current_s
         .expect("companion state");
     let expected = crate::companion::companion_turn::companion_turn_transition(
         Some(&ScenarioEmotionEngine::new(Ok(Some(EmotionClassification {
-            labels: vec![EmotionLabelScore {
+            windows: vec![vec![EmotionLabelScore {
                 label: "anger".into(),
                 score: 1.0,
                 threshold: 0.0,
-            }],
-            confidence: 1.0,
+            }]],
         })))),
+        false,
         new_text,
+        lettuce_companions::MessageAuthor::Companion,
         &CancellationToken::new(),
         conversation.id,
         &current.state,
@@ -4885,12 +4964,11 @@ async fn rewinding_past_the_companion_reply_reverts_the_state_to_the_anchor() {
         .expect("launch companion");
     let love = || {
         ScenarioEmotionEngine::new(Ok(Some(EmotionClassification {
-            labels: vec![EmotionLabelScore {
+            windows: vec![vec![EmotionLabelScore {
                 label: "love".into(),
                 score: 1.0,
                 threshold: 0.0,
-            }],
-            confidence: 1.0,
+            }]],
         })))
     };
     let sent = CompanionTurnCoordinator::new(&database, Some(&love()))
@@ -4954,7 +5032,9 @@ async fn rewinding_past_the_companion_reply_reverts_the_state_to_the_anchor() {
         .expect("companion state");
     let reply_transition = crate::companion::companion_turn::companion_turn_transition(
         Some(&love()),
+        false,
         "I missed you too.",
+        lettuce_companions::MessageAuthor::Companion,
         &CancellationToken::new(),
         conversation.id,
         &post_user.state,
@@ -5046,12 +5126,11 @@ async fn selecting_and_forking_branches_restores_the_companion_state_to_each_bra
         .expect("launch companion");
     let love = || {
         ScenarioEmotionEngine::new(Ok(Some(EmotionClassification {
-            labels: vec![EmotionLabelScore {
+            windows: vec![vec![EmotionLabelScore {
                 label: "love".into(),
                 score: 1.0,
                 threshold: 0.0,
-            }],
-            confidence: 1.0,
+            }]],
         })))
     };
     let sent = CompanionTurnCoordinator::new(&database, Some(&love()))
@@ -5115,7 +5194,9 @@ async fn selecting_and_forking_branches_restores_the_companion_state_to_each_bra
         .expect("companion state");
     let reply_transition = crate::companion::companion_turn::companion_turn_transition(
         Some(&love()),
+        false,
         "I missed you too.",
+        lettuce_companions::MessageAuthor::Companion,
         &CancellationToken::new(),
         conversation.id,
         &post_user.state,
@@ -5342,12 +5423,11 @@ fn companion_turn_coordinator_classifies_once_and_replays_without_state_drift() 
         "I love spending time with you.",
     );
     let engine = ScenarioEmotionEngine::new(Ok(Some(EmotionClassification {
-        labels: vec![EmotionLabelScore {
+        windows: vec![vec![EmotionLabelScore {
             label: "love".into(),
             score: 1.0,
             threshold: 0.438_098_16,
-        }],
-        confidence: 1.0,
+        }]],
     })));
     let coordinator = CompanionTurnCoordinator::new(&database, Some(&engine));
     let first = coordinator
@@ -5390,7 +5470,7 @@ fn companion_turn_coordinator_classifies_once_and_replays_without_state_drift() 
     )
     .expect("state")
     .expect("companion state");
-    assert_eq!(state.state.active_signals, ["emotion:love"]);
+    assert_eq!(state.state.active_signals, ["love"]);
     assert_eq!(state.state.relationship_state.interaction_count, 1);
 }
 
@@ -5418,12 +5498,11 @@ async fn companion_cancellation_keeps_the_state_and_a_tail_edit_recomputes_it() 
 
     // Send a warm message; no finalize, so the user message stays the tail.
     let love = ScenarioEmotionEngine::new(Ok(Some(EmotionClassification {
-        labels: vec![EmotionLabelScore {
+        windows: vec![vec![EmotionLabelScore {
             label: "love".into(),
             score: 1.0,
             threshold: 0.0,
-        }],
-        confidence: 1.0,
+        }]],
     })));
     let sent = CompanionTurnCoordinator::new(&database, Some(&love))
         .begin_send(
@@ -5439,7 +5518,7 @@ async fn companion_cancellation_keeps_the_state_and_a_tail_edit_recomputes_it() 
     let sent_state = CompanionStateRepository::get(&database, owner)
         .expect("state")
         .expect("companion state");
-    assert_eq!(sent_state.state.active_signals, ["emotion:love"]);
+    assert_eq!(sent_state.state.active_signals, ["love"]);
     assert_eq!(sent_state.state.relationship_state.interaction_count, 1);
 
     // Fully abort the turn (no committed reply): the log is left untouched.
@@ -5491,12 +5570,11 @@ async fn companion_cancellation_keeps_the_state_and_a_tail_edit_recomputes_it() 
 
     // Editing the still-tail user message recomputes its row from its pre-state.
     let anger = ScenarioEmotionEngine::new(Ok(Some(EmotionClassification {
-        labels: vec![EmotionLabelScore {
+        windows: vec![vec![EmotionLabelScore {
             label: "anger".into(),
             score: 1.0,
             threshold: 0.0,
-        }],
-        confidence: 1.0,
+        }]],
     })));
     let prepared = crate::companion::companion_turn::recompute_companion_tail(
         &database,
@@ -5701,7 +5779,7 @@ fn companion_turn_coordinator_uses_neutral_fallback_and_bypasses_roleplay() {
     )
     .expect("state")
     .expect("companion state");
-    assert_eq!(state.state.emotional_state.confidence, 0.2);
+    assert_eq!(state.state.emotional_state.levels, lettuce_companions::FeelingLevels::default());
     assert!(state.state.active_signals.is_empty());
 
     let cancelled_id = seed_character(&database, Vec::new(), Vec::new(), Vec::new(), |defaults| {
@@ -16682,8 +16760,8 @@ fn companion_state_soul_and_notes_sync_with_the_conversation() {
         .expect("present");
     let mut evolved = state.state.clone();
     evolved.relationship_state.trust = 0.9;
-    evolved.emotional_state.felt.warmth = 0.2;
-    evolved.active_signals = vec!["emotion:love".into()];
+    evolved.emotional_state.levels.warmth = 20.0;
+    evolved.active_signals = vec!["love".into()];
     send_with_companion_state(&a, owner, evolved.clone(), "evolve-b", TimestampMillis::new(NOW.get() + 1));
     let note = CompanionScheduledNoteRepository::upsert_scheduled_note(
         &a,
@@ -17579,12 +17657,11 @@ fn live_companion_mode_resolves_override_then_group_then_false() {
 
 fn group_companion_engine() -> ScenarioEmotionEngine {
     ScenarioEmotionEngine::new(Ok(Some(EmotionClassification {
-        labels: vec![EmotionLabelScore {
+        windows: vec![vec![EmotionLabelScore {
             label: "love".into(),
             score: 1.0,
             threshold: 0.0,
-        }],
-        confidence: 1.0,
+        }]],
     })))
 }
 

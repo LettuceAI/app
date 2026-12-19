@@ -286,8 +286,10 @@ pub(crate) mod tests {
         GroupAudienceChange, GroupLogEventKind,
         GroupCompanionMemoryRoundWriter,
         GroupCompanionRoundOutputs,
-        GroupPerspectiveMemory, GroupSocialEvent, GroupSocialEventCatalog,
+        GroupPerspectiveMemory,
     };
+    #[cfg(any())]
+    use lettuce_companions::{GroupSocialEvent, GroupSocialEventCatalog};
     use lettuce_conversations::{
         AppendMessage, ArtifactCodec, ArtifactRetention, CharacterLaunchSnapshot,
         ConversationCreator, ConversationKind, ConversationParticipantDraft,
@@ -517,6 +519,8 @@ pub(crate) mod tests {
         }
     }
 
+    // Parked: social events are not booked for now.
+    #[cfg(any())]
     fn social_catalog() -> GroupSocialEventCatalog {
         GroupSocialEventCatalog::from_json(
             r#"{"version":1,"kinds":[{"kind":"support","emotion":{"warmth":0.1,"trust":0.0,"calm":0.0,"vulnerability":0.0,"longing":0.0,"hurt":0.0,"tension":0.0,"irritation":0.0,"affectionIntensity":0.0,"reassuranceNeed":0.0},"relationship":{"closeness":0.1,"trust":0.0,"affection":0.0,"tension":0.0,"stability":0.0},"witness_emotion":null}]}"#,
@@ -724,7 +728,6 @@ pub(crate) mod tests {
                 source_message_id: message_id,
                 observed_at: TimestampMillis::new(10),
             }],
-            social_events: Vec::new(),
             audience_corrections: Vec::new(),
         };
         let settlement = fixture
@@ -732,7 +735,6 @@ pub(crate) mod tests {
             .commit_group_companion_memory_round(
                 commit,
                 outputs,
-                &social_catalog(),
                 TimestampMillis::new(11),
             )
             .expect("commit round");
@@ -771,7 +773,7 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn companion_audience_correction_drops_later_perspective_and_social_events() {
+    fn companion_audience_correction_drops_later_perspective_memories() {
         let fixture = hydrated_group_fixture();
         let [first, second] = fixture.characters;
         let aggregate = lettuce_conversations::ConversationReader::get(
@@ -906,8 +908,7 @@ pub(crate) mod tests {
 
         let correction_call = ToolExecutionId::new();
         let perspective_call = ToolExecutionId::new();
-        let social_call = ToolExecutionId::new();
-        admit_social_round(
+        admit_round(
             &fixture.database,
             run_id,
             attempt_id,
@@ -934,25 +935,9 @@ pub(crate) mod tests {
                         "source_message_id": later_message_id.to_string()
                     }),
                 ),
-                round_call(
-                    social_call,
-                    "record_social_event",
-                    json!({
-                        "kind": "support",
-                        "from": "m1",
-                        "to": "m2",
-                        "source_message_id": later_message_id.to_string()
-                    }),
-                ),
             ],
             TimestampMillis::new(10),
         );
-        let event = GroupSocialEvent {
-            kind: "support".into(),
-            from: Some(first),
-            to: second,
-            source_message_id: later_message_id,
-        };
         let settlement = fixture
             .database
             .commit_group_companion_memory_round(
@@ -972,10 +957,6 @@ pub(crate) mod tests {
                             execution_id: perspective_call,
                             outcome: MemoryToolOutcome::Done { summary: None },
                         },
-                        MemoryToolResult {
-                            execution_id: social_call,
-                            outcome: MemoryToolOutcome::Done { summary: None },
-                        },
                     ],
                 },
                 GroupCompanionRoundOutputs {
@@ -992,7 +973,6 @@ pub(crate) mod tests {
                         source_message_id: later_message_id,
                         observed_at: TimestampMillis::new(3),
                     }],
-                    social_events: vec![(social_call, event)],
                     audience_corrections: vec![(
                         correction_call,
                         lettuce_companions::GroupAudienceCorrection {
@@ -1003,7 +983,6 @@ pub(crate) mod tests {
                         },
                     )],
                 },
-                &social_catalog(),
                 TimestampMillis::new(11),
             )
             .expect("commit audience round");
@@ -1023,12 +1002,6 @@ pub(crate) mod tests {
             }
         );
         assert_eq!(
-            settlement.results[2].outcome,
-            MemoryToolOutcome::Skipped {
-                reason: MemoryToolSkipReason::MalformedArguments
-            }
-        );
-        assert_eq!(
             corrections(&later_rows(&fixture, fixture.message_id, second)),
             [(GroupAudienceChange::LeftAudience, false)]
         );
@@ -1040,12 +1013,12 @@ pub(crate) mod tests {
         assert!(perspective.is_none());
 
         let replay_call = ToolExecutionId::new();
-        admit_social_round(
+        admit_round(
             &fixture.database,
             run_id,
             attempt_id,
             1,
-            3,
+            2,
             vec![round_call(
                 replay_call,
                 "correct_audience",
@@ -1079,7 +1052,6 @@ pub(crate) mod tests {
                         second,
                     ],
                     perspective_memories: Vec::new(),
-                    social_events: Vec::new(),
                     audience_corrections: vec![(
                         replay_call,
                         lettuce_companions::GroupAudienceCorrection {
@@ -1090,7 +1062,6 @@ pub(crate) mod tests {
                         },
                     )],
                 },
-                &social_catalog(),
                 TimestampMillis::new(12),
             )
             .expect("replay audience correction");
@@ -1124,12 +1095,12 @@ pub(crate) mod tests {
             transaction.commit().expect("commit");
         }
         let blocked_call = ToolExecutionId::new();
-        admit_social_round(
+        admit_round(
             &fixture.database,
             run_id,
             attempt_id,
             2,
-            4,
+            3,
             vec![round_call(
                 blocked_call,
                 "correct_audience",
@@ -1163,7 +1134,6 @@ pub(crate) mod tests {
                         second,
                     ],
                     perspective_memories: Vec::new(),
-                    social_events: Vec::new(),
                     audience_corrections: vec![(
                         blocked_call,
                         lettuce_companions::GroupAudienceCorrection {
@@ -1174,7 +1144,6 @@ pub(crate) mod tests {
                         },
                     )],
                 },
-                &social_catalog(),
                 TimestampMillis::new(14),
             )
             .expect("commit blocked audience correction");
@@ -1255,7 +1224,7 @@ pub(crate) mod tests {
         perspective: MemorySpaceId,
     }
 
-    fn companion_memory_round_with_social_event(fixture: &HydratedFixture) -> CompanionMemoryRound {
+    fn companion_memory_round_of_group(fixture: &HydratedFixture) -> CompanionMemoryRound {
         let [first, second] = fixture.characters;
         let message_id = fixture.message_id;
         log_message(fixture, message_id);
@@ -1344,7 +1313,6 @@ pub(crate) mod tests {
 
         let shared_call = ToolExecutionId::new();
         let perspective_call = ToolExecutionId::new();
-        let social_call = ToolExecutionId::new();
         fixture
             .database
             .admit_dynamic_memory_inference_round(
@@ -1376,23 +1344,12 @@ pub(crate) mod tests {
                             "create_perspective_memory",
                             json!({"member":"m1","text":"Ada thinks Bea was covering for Cole.","category":"relationship","source_message_id":message_id.to_string()}),
                         ),
-                        round_call(
-                            social_call,
-                            "record_social_event",
-                            json!({"kind":"support","from":"m1","to":"m2","source_message_id":message_id.to_string()}),
-                        ),
                     ],
                     admitted_at: TimestampMillis::new(10),
                 },
             )
             .expect("round");
         let item = shared_item("The group agreed on tea", message_id);
-        let event = GroupSocialEvent {
-            kind: "support".into(),
-            from: Some(first),
-            to: second,
-            source_message_id: message_id,
-        };
         let commit = DynamicMemoryBackgroundRoundCommit {
             run_id,
             attempt_id,
@@ -1417,10 +1374,6 @@ pub(crate) mod tests {
                     execution_id: perspective_call,
                     outcome: MemoryToolOutcome::Done { summary: None },
                 },
-                MemoryToolResult {
-                    execution_id: social_call,
-                    outcome: MemoryToolOutcome::Done { summary: None },
-                },
             ],
         };
         let outputs = GroupCompanionRoundOutputs {
@@ -1437,7 +1390,6 @@ pub(crate) mod tests {
                 source_message_id: message_id,
                 observed_at: TimestampMillis::new(10),
             }],
-            social_events: vec![(social_call, event)],
             audience_corrections: Vec::new(),
         };
         fixture
@@ -1445,7 +1397,6 @@ pub(crate) mod tests {
             .commit_group_companion_memory_round(
                 commit,
                 outputs,
-                &social_catalog(),
                 TimestampMillis::new(11),
             )
             .expect("commit round");
@@ -1546,9 +1497,8 @@ pub(crate) mod tests {
     #[test]
     fn reverting_a_companion_round_removes_its_perspective_items() {
         let fixture = hydrated_group_fixture();
-        let round = companion_memory_round_with_social_event(&fixture);
+        let round = companion_memory_round_of_group(&fixture);
         let target = fixture.characters[1];
-        assert_eq!(later_rows(&fixture, round.message_id, target).len(), 1);
         let settled: i64 = fixture
             .database
             .connection()
@@ -1586,7 +1536,7 @@ pub(crate) mod tests {
     #[test]
     fn reverting_a_companion_round_keeps_a_manually_edited_perspective_item() {
         let fixture = hydrated_group_fixture();
-        let round = companion_memory_round_with_social_event(&fixture);
+        let round = companion_memory_round_of_group(&fixture);
         let perspective = fixture
             .database
             .get(round.perspective)
@@ -1896,7 +1846,8 @@ pub(crate) mod tests {
             members: fixture.characters.to_vec(),
             named: vec![fixture.characters[1]],
             names_persona: false,
-            signals: lettuce_companions::unavailable_signal_bundle(),
+            fired: Vec::new(),
+            paused: false,
             at: TimestampMillis::new(2),
         };
         log::write_group_message_in(&tx, &prepared, message_id, TimestampMillis::new(2))
@@ -1928,7 +1879,7 @@ pub(crate) mod tests {
             .collect()
     }
 
-    fn admit_social_round(
+    fn admit_round(
         database: &Database,
         run_id: DynamicMemoryRunId,
         attempt_id: DynamicMemoryAttemptId,
@@ -1963,6 +1914,8 @@ pub(crate) mod tests {
             .expect("round");
     }
 
+    // Parked: social events are not booked for now.
+    #[cfg(any())]
     #[test]
     fn companion_social_round_changes_only_the_target_and_replays_as_recorded() {
         let fixture = hydrated_group_fixture();
@@ -2058,7 +2011,7 @@ pub(crate) mod tests {
             source_message_id: fixture.message_id,
         };
         let first_call = ToolExecutionId::new();
-        admit_social_round(
+        admit_round(
             &fixture.database,
             run_id,
             attempt_id,
@@ -2114,7 +2067,7 @@ pub(crate) mod tests {
         assert!(later_rows(&fixture, fixture.message_id, first).is_empty());
 
         let replay_call = ToolExecutionId::new();
-        admit_social_round(
+        admit_round(
             &fixture.database,
             run_id,
             attempt_id,
@@ -2162,7 +2115,7 @@ pub(crate) mod tests {
 
         let unknown_call = ToolExecutionId::new();
         let valid_call = ToolExecutionId::new();
-        admit_social_round(
+        admit_round(
             &fixture.database,
             run_id,
             attempt_id,

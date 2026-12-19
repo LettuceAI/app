@@ -36,8 +36,7 @@ impl CompanionEmotionEngine for Feeling {
             return Err(CompanionEmotionGenerationError::Unavailable);
         };
         Ok(Some(EmotionClassification {
-            labels: vec![EmotionLabelScore { label: label.into(), score: 1.0, threshold: 0.0 }],
-            confidence: 1.0,
+            windows: vec![vec![EmotionLabelScore { label: label.into(), score: 1.0, threshold: 0.0 }]],
         }))
     }
 }
@@ -342,7 +341,7 @@ async fn the_last_message_of_a_fresh_fork_is_calculated_again_when_it_changes() 
         played.feeling.set(Some("love"));
         played.edit("How lovely.", "fork-edit").await;
         assert_eq!(played.before(played.reply).as_ref(), Some(&before), "group {group}");
-        assert_ne!(played.state().emotional_state.felt, angry.emotional_state.felt, "group {group}");
+        assert_ne!(played.state().emotional_state.levels, angry.emotional_state.levels, "group {group}");
         assert_ne!(played.state(), before);
     }
 }

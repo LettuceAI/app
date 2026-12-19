@@ -3,8 +3,11 @@ use std::collections::{HashMap, HashSet};
 use lettuce_characters::CharacterRepository;
 use lettuce_companions::{
     GroupAudienceCorrection, GroupCompanionMemoryRoundWriter, GroupCompanionRoundOutputs,
-    GroupPerspectiveMemory, GroupSocialEvent,
+    GroupPerspectiveMemory,
 };
+// Parked with the booking of social events below.
+#[cfg(any())]
+use lettuce_companions::GroupSocialEvent;
 use lettuce_embeddings::MemoryEmbeddingRepository;
 use lettuce_jobs::{Claim, handle::JobHandle};
 use lettuce_memory::{
@@ -230,7 +233,6 @@ impl<
                     results,
                 },
                 outputs,
-                crate::companion::social_event_catalog::social_event_catalog(),
                 now,
             )?
         };
@@ -394,6 +396,7 @@ where
         }
     }
     let mut perspective_memories = Vec::new();
+    #[cfg(any())]
     let mut social_events = Vec::new();
     let mut audience_corrections = Vec::new();
     for call in calls {
@@ -452,6 +455,8 @@ where
                     observed_at: sources[&source_message_id],
                 });
             }
+            // Parked: social events are not booked for now, so a call keeps the reducer's "unsupported tool" result.
+            #[cfg(any())]
             MemoryToolArguments::RecordSocialEvent {
                 kind,
                 from,
@@ -529,7 +534,6 @@ where
     Ok(GroupCompanionRoundOutputs {
         members,
         perspective_memories,
-        social_events,
         audience_corrections,
     })
 }

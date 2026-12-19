@@ -2,9 +2,9 @@ import type { ReactNode } from "react";
 import { TrendingDown, TrendingUp } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Badge, cn, icon, Panel, Scale, Text, Tooltip } from "@lettuceai/crisp";
-import type { CompanionEmotionVector, CompanionRelationshipDefaults, CompanionRelationshipView } from "@/api/generated/bindings";
+import type { CompanionFeeling, CompanionFeelings, CompanionRelationshipDefaults, CompanionRelationshipView } from "@/api/generated/bindings";
 
-import { axes, type Axis, emotionGroups, numericEntries, signed, referenceFor, dataLabel } from "./values";
+import { axes, type Axis, feelingIds, points, signed, referenceFor, dataLabel } from "./values";
 
 export function SectionHead({ title, right }: { title: string; right?: ReactNode }) {
   return <div className="mb-2 flex items-baseline gap-2 px-1"><Text variant="label">{title}</Text>{right && <Text as="span" variant="caption" className="ml-auto text-xs text-fg-3">{right}</Text>}</div>;
@@ -13,7 +13,7 @@ export function SectionHead({ title, right }: { title: string; right?: ReactNode
 export function BondTile({ axis, value, reference, compact = false, narrow = false }: { axis: Axis; value: number; reference: number | null; compact?: boolean; narrow?: boolean }) {
   const { t, i18n } = useTranslation("conversations");
   const bipolar = axis === "closeness" || axis === "trust" || axis === "affection";
-  const delta = reference === null ? null : Math.round((value - reference) * 100);
+  const delta = reference === null ? null : points(value - reference);
   const good = delta !== null && (axis === "tension" ? delta < 0 : delta > 0);
   return (
     <Panel className="gap-0">
@@ -25,7 +25,7 @@ export function BondTile({ axis, value, reference, compact = false, narrow = fal
           </Text>
         </Tooltip>}
       </div>
-      <Text variant="title" className={cn("mt-0.5 font-semibold tabular-nums text-fg", compact ? "text-lg" : "text-xl")}>{bipolar ? signed(value, i18n.language) : new Intl.NumberFormat(i18n.language).format(Math.round(value * 100))}</Text>
+      <Text variant="title" className={cn("mt-0.5 font-semibold tabular-nums text-fg", compact ? "text-lg" : "text-xl")}>{bipolar ? signed(value, i18n.language) : new Intl.NumberFormat(i18n.language).format(points(value))}</Text>
       <Scale value={value} min={bipolar ? -1 : 0} max={1} {...(reference === null ? {} : { reference, referenceLabel: t("companion.defaultMark") })} tone={axis === "tension" ? "warning" : "accent"} negativeTone="danger" size="sm" label={t(`companion.axes.${axis}.label`)} className="mt-2" />
       {!compact && <div className="mt-1 flex justify-between gap-1"><Text as="span" variant="caption" className="text-2xs text-fg-4">{t(`companion.axes.${axis}.low`)}</Text>{bipolar && !narrow && <Text as="span" variant="caption" className="text-2xs text-fg-4">{t(`companion.axes.${axis}.mid`)}</Text>}<Text as="span" variant="caption" className="text-2xs text-fg-4">{t(`companion.axes.${axis}.high`)}</Text></div>}
     </Panel>
@@ -39,15 +39,17 @@ export function BondTiles({ state, defaults, compact = false, narrow = false }: 
   });
 }
 
-export function EmotionGroup({ group, values, limit = 5 }: { group: (typeof emotionGroups)[number]; values: CompanionEmotionVector; limit?: number }) {
+/** The six feelings as scales from 0 to 100; `limit` keeps the fullest ones, and a feeling the last own message lowered is marked. */
+export function Feelings({ values, fading, limit }: { values: CompanionFeelings; fading: readonly CompanionFeeling[]; limit?: number }) {
   const { t, i18n } = useTranslation("conversations");
-  const entries = numericEntries(values).sort((a, b) => b[1] - a[1]).slice(0, limit);
+  const all = feelingIds.map((feeling) => [feeling, values[feeling] ?? 0] as const);
+  const entries = limit === undefined ? all : all.filter(([, value]) => Math.round(value) > 0).toSorted((a, b) => b[1] - a[1]).slice(0, limit);
   return <Panel className="gap-0 p-3.5">
-    <Text variant="body" className="text-sm font-medium text-fg">{t(`companion.groups.${group}.title`)}</Text>
-    <Text variant="caption" className="text-xs text-fg-3">{t(`companion.groups.${group}.hint`)}</Text>
-    {entries.length > 0 ? <div className="mt-3 space-y-2">{entries.map(([emotion, value]) => <div key={emotion}>
-      <div className="flex justify-between gap-2"><Text as="span" variant="secondary" className="text-sm text-fg-2">{t(`companion.emotions.${emotion}`)}</Text><Text as="span" variant="caption" className="text-sm tabular-nums text-fg-3">{new Intl.NumberFormat(i18n.language).format(Math.round(value * 100))}</Text></div>
-      <Scale value={value} min={0} max={1} tone={group === "expressed" ? "warning" : group === "blocked" ? "danger" : "accent"} size="sm" label={t(`companion.emotions.${emotion}`)} className="mt-1" />
+    <Text variant="body" className="text-sm font-medium text-fg">{t("companion.feelingsTitle")}</Text>
+    <Text variant="caption" className="text-xs text-fg-3">{t("companion.feelingsHint")}</Text>
+    {entries.length > 0 ? <div className="mt-3 grid gap-x-6 gap-y-2 @2xl:grid-cols-2">{entries.map(([feeling, value]) => <div key={feeling}>
+      <div className="flex items-center justify-between gap-2"><Text as="span" variant="secondary" className="text-sm text-fg-2">{t(`companion.feelings.${feeling}`)}{fading.includes(feeling) && <Badge className="ml-2">{t("companion.fading")}</Badge>}</Text><Text as="span" variant="caption" className="text-sm tabular-nums text-fg-3">{new Intl.NumberFormat(i18n.language).format(Math.round(value))}</Text></div>
+      <Scale value={value} min={0} max={100} tone={feeling === "sadness" || feeling === "anger" || feeling === "fear" ? "warning" : "accent"} size="sm" label={t(`companion.feelings.${feeling}`)} className="mt-1" />
     </div>)}</div> : <Text variant="hint" className="mt-3 text-sm italic text-fg-4">{t("companion.nothingNow")}</Text>}
   </Panel>;
 }

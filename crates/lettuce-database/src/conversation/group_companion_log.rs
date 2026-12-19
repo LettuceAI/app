@@ -835,7 +835,8 @@ pub(crate) fn write_group_message_in(
             present,
             addressed,
             replying_to,
-            signals: prepared.signals.clone(),
+            fired: prepared.fired.clone(),
+            paused: prepared.paused,
             at: prepared.at,
         },
         now,
@@ -1067,6 +1068,8 @@ pub(crate) fn copy_group_log_in(
     Ok(())
 }
 
+// Parked with the booking of social events; tests still add audience rows with it.
+#[cfg(test)]
 /// Adds social or audience rows at messages that are already booked and calculates what follows them again.
 pub(crate) fn add_group_log_rows_in(
     tx: &Transaction<'_>,
@@ -1191,11 +1194,9 @@ fn rewrite_member_in(
 
 #[cfg(test)]
 mod tests {
-    use lettuce_companions::{
-        CompanionSignalBundle, EmotionClassification, EmotionLabelScore, GroupCompanionRepository,
-        GroupHearing, GroupSocialEvent, GroupSocialEventCatalog, group_social_rows,
-        log_group_message, signals_from_classification,
-    };
+    use lettuce_companions::{GroupCompanionRepository, GroupHearing, log_group_message};
+    #[cfg(any())]
+    use lettuce_companions::{GroupSocialEvent, GroupSocialEventCatalog, group_social_rows};
 
     use super::*;
     use crate::Database;
@@ -1229,7 +1230,8 @@ mod tests {
                 members: self.members.clone(),
                 named: addressed.to_vec(),
                 names_persona: false,
-                signals: signals(label),
+                fired: fired(label),
+                paused: false,
                 at: TimestampMillis::new(1_000),
             };
             self.write(|tx| {
@@ -1264,11 +1266,8 @@ mod tests {
         }
     }
 
-    fn signals(label: &str) -> CompanionSignalBundle {
-        signals_from_classification(&EmotionClassification {
-            labels: vec![EmotionLabelScore { label: label.into(), score: 0.9, threshold: 0.0 }],
-            confidence: 0.9,
-        })
+    fn fired(label: &str) -> Vec<String> {
+        vec![label.to_owned()]
     }
 
     #[test]
@@ -1314,7 +1313,8 @@ mod tests {
                     present: vec![ada, bea],
                     addressed,
                     replying_to: None,
-                    signals: signals(label),
+                    fired: fired(label),
+                    paused: false,
                     at: TimestampMillis::new(1_000),
                 },
                 TimestampMillis::new(2_000),
@@ -1333,6 +1333,8 @@ mod tests {
         assert_eq!(states[&fresh.members[0]], initial_group_member_state(&config));
     }
 
+    // Parked: social events are not booked for now.
+    #[cfg(any())]
     #[test]
     fn events_stay_when_their_message_is_replaced_and_leave_nothing_behind_when_taken_back() {
         let database = Database::open_in_memory().expect("database");

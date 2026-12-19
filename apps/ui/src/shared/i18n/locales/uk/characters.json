@@ -278,34 +278,48 @@
         "placeholder": "Які межі вони тримають і як саме"
       }
     },
-    "affectTitle": "Базовий емоційний стан",
-    "affectBody": "Що вони відчувають типово, до будь-яких подій",
     "regulationTitle": "Стиль регуляції",
     "regulationBody": "Як вони справляються з почуттями та показують їх",
     "relationshipTitle": "З чого починаються стосунки",
     "relationshipBody": "Нові чати стартують звідси, а далі стосунки розвиваються",
-    "affect": {
-      "warmth": "Тепло",
-      "trust": "Довіра",
-      "calm": "Спокій",
-      "vulnerability": "Уразливість",
-      "longing": "Туга",
-      "hurt": "Образа",
-      "tension": "Напруга",
-      "irritation": "Роздратування",
-      "affection_intensity": "Прихильність",
-      "reassurance_need": "Потреба в заспокоєнні"
-    },
     "regulation": {
-      "suppression": "Придушення",
-      "volatility": "Мінливість",
-      "recovery_speed": "Швидкість відновлення",
-      "conflict_avoidance": "Уникнення конфліктів",
-      "reassurance_seeking": "Пошук заспокоєння",
-      "protest_behavior": "Протестна поведінка",
-      "emotional_transparency": "Емоційна прозорість",
-      "attachment_activation": "Активація прив'язаності",
-      "pride": "Гордість"
+      "emotion_regulation": {
+        "label": "Регуляція емоцій",
+        "hint": "Як довго тримається почуття"
+      },
+      "emotionality": {
+        "label": "Емоційність",
+        "hint": "Наскільки сильно їх зачіпає момент"
+      },
+      "conflict_behavior": {
+        "label": "Поведінка в конфлікті",
+        "hint": "Що вони роблять, коли виникає конфлікт"
+      },
+      "openness": {
+        "label": "Відкритість",
+        "hint": "Чи кажуть вони, що відчувають"
+      }
+    },
+    "regulationOptions": {
+      "emotion_regulation": {
+        "fast": "Швидка",
+        "medium": "Середня",
+        "slow": "Повільна"
+      },
+      "emotionality": {
+        "even": "Рівна",
+        "standard": "Стандартна",
+        "spirited": "Палка"
+      },
+      "conflict_behavior": {
+        "stand_ground": "Стоїть на своєму",
+        "standard": "Стандартна",
+        "diplomatic": "Дипломатична"
+      },
+      "openness": {
+        "standard": "Стандартна",
+        "vocal": "Відверта"
+      }
     },
     "relationship": {
       "closeness": "Близькість",

@@ -263,34 +263,48 @@
         "placeholder": "角色堅守的底線，以及堅守的方式"
       }
     },
-    "affectTitle": "基礎情緒",
-    "affectBody": "在事情發生之前，角色預設的感受",
     "regulationTitle": "調節風格",
     "regulationBody": "角色如何處理和表達自己的感受",
     "relationshipTitle": "關係的起點",
     "relationshipBody": "新對話從這裡開始，關係會從此處發展",
-    "affect": {
-      "warmth": "溫暖",
-      "trust": "信任",
-      "calm": "平靜",
-      "vulnerability": "脆弱",
-      "longing": "渴望",
-      "hurt": "受傷",
-      "tension": "緊張",
-      "irritation": "煩躁",
-      "affection_intensity": "好感",
-      "reassurance_need": "安心需求"
-    },
     "regulation": {
-      "suppression": "壓抑",
-      "volatility": "情緒起伏",
-      "recovery_speed": "恢復速度",
-      "conflict_avoidance": "迴避衝突",
-      "reassurance_seeking": "尋求安心",
-      "protest_behavior": "抗議行為",
-      "emotional_transparency": "情緒坦露",
-      "attachment_activation": "依附啟動",
-      "pride": "自尊"
+      "emotion_regulation": {
+        "label": "情感調節",
+        "hint": "一種情感會持續多久"
+      },
+      "emotionality": {
+        "label": "情感強度",
+        "hint": "某個時刻對角色的觸動有多強"
+      },
+      "conflict_behavior": {
+        "label": "衝突行為",
+        "hint": "發生衝突時角色會怎麼做"
+      },
+      "openness": {
+        "label": "坦率程度",
+        "hint": "角色是否會說出自己的感受"
+      }
+    },
+    "regulationOptions": {
+      "emotion_regulation": {
+        "fast": "快",
+        "medium": "中等",
+        "slow": "慢"
+      },
+      "emotionality": {
+        "even": "平和",
+        "standard": "標準",
+        "spirited": "熱烈"
+      },
+      "conflict_behavior": {
+        "stand_ground": "堅持立場",
+        "standard": "標準",
+        "diplomatic": "圓融"
+      },
+      "openness": {
+        "standard": "標準",
+        "vocal": "直言"
+      }
     },
     "relationship": {
       "closeness": "親近度",

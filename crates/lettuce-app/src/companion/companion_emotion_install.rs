@@ -826,9 +826,8 @@ mod tests {
             )
             .expect("classify")
             .expect("nonblank");
-        assert_eq!(classification.labels.len(), 28);
-        assert_eq!(classification.labels[0].label, "love");
-        let bundle = lettuce_companions::signals_from_classification(&classification);
-        assert!(bundle.signals.iter().any(|signal| signal == "emotion:love"));
+        assert_eq!(classification.windows.len(), 1);
+        assert_eq!(classification.windows[0].len(), 28);
+        assert!(classification.fired().iter().any(|label| label == "love"));
     }
 }

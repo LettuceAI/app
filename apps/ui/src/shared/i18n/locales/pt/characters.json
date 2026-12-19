@@ -273,34 +273,48 @@
         "placeholder": "Linhas que ele mantém, e como as mantém"
       }
     },
-    "affectTitle": "Afeto de base",
-    "affectBody": "Como ele se sente por padrão, antes de qualquer coisa acontecer",
     "regulationTitle": "Estilo de regulação",
     "regulationBody": "Como ele lida e mostra o que sente",
     "relationshipTitle": "Onde um relacionamento começa",
     "relationshipBody": "Novas conversas começam aqui; o relacionamento avança a partir daí",
-    "affect": {
-      "warmth": "Calor",
-      "trust": "Confiança",
-      "calm": "Calma",
-      "vulnerability": "Vulnerabilidade",
-      "longing": "Saudade",
-      "hurt": "Mágoa",
-      "tension": "Tensão",
-      "irritation": "Irritação",
-      "affection_intensity": "Afeto",
-      "reassurance_need": "Necessidade de segurança"
-    },
     "regulation": {
-      "suppression": "Supressão",
-      "volatility": "Volatilidade",
-      "recovery_speed": "Velocidade de recuperação",
-      "conflict_avoidance": "Evitação de conflito",
-      "reassurance_seeking": "Busca por segurança",
-      "protest_behavior": "Comportamento de protesto",
-      "emotional_transparency": "Transparência emocional",
-      "attachment_activation": "Ativação do apego",
-      "pride": "Orgulho"
+      "emotion_regulation": {
+        "label": "Regulação emocional",
+        "hint": "Quanto tempo um sentimento perdura"
+      },
+      "emotionality": {
+        "label": "Emotividade",
+        "hint": "Com que força um momento o afeta"
+      },
+      "conflict_behavior": {
+        "label": "Comportamento em conflitos",
+        "hint": "O que ele faz quando surge um conflito"
+      },
+      "openness": {
+        "label": "Abertura",
+        "hint": "Se ele diz como se sente"
+      }
+    },
+    "regulationOptions": {
+      "emotion_regulation": {
+        "fast": "Rápida",
+        "medium": "Média",
+        "slow": "Lenta"
+      },
+      "emotionality": {
+        "even": "Serena",
+        "standard": "Padrão",
+        "spirited": "Intensa"
+      },
+      "conflict_behavior": {
+        "stand_ground": "Mantém a posição",
+        "standard": "Padrão",
+        "diplomatic": "Diplomático"
+      },
+      "openness": {
+        "standard": "Padrão",
+        "vocal": "Expressiva"
+      }
     },
     "relationship": {
       "closeness": "Proximidade",

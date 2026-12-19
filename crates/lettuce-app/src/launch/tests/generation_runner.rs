@@ -1957,12 +1957,11 @@ async fn a_companion_group_reply_is_logged_for_every_member_or_kept_without_a_ro
         (
             "group-effect-logged",
             Ok(Some(EmotionClassification {
-                labels: vec![EmotionLabelScore {
+                windows: vec![vec![EmotionLabelScore {
                     label: "love".into(),
                     score: 1.0,
                     threshold: 0.0,
-                }],
-                confidence: 1.0,
+                }]],
             })),
             2,
         ),

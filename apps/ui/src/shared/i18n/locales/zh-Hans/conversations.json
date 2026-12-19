@@ -746,6 +746,10 @@
     "characterAppearanceHint": "与此角色所有聊天的外观",
     "companionMode": {
       "title": "伙伴模式"
+    },
+    "companionPause": {
+      "title": "暂停关系与情绪",
+      "body": "用于事情并非表面那样的时刻，例如一场演出来的争吵。暂停期间，消息不会改变情绪和关系。"
     }
   },
   "appearance": {
@@ -1122,7 +1126,7 @@
     "missingBody": "安装情绪模型，让每条回复都能影响他们的感受。",
     "install": "安装",
     "nothingNow": "目前没有内容",
-    "drivers": "活跃因素",
+    "drivers": "从上一条消息中读出",
     "timeline": "最近时间线",
     "events_other": "{{count}} 个事件",
     "currentState": "当前状态",
@@ -1161,35 +1165,16 @@
         "high": "稳定"
       }
     },
-    "groups": {
-      "felt": {
-        "title": "感受",
-        "hint": "他们内心的感受"
-      },
-      "expressed": {
-        "title": "表现",
-        "hint": "回复中流露出的情绪"
-      },
-      "blocked": {
-        "title": "隐藏",
-        "hint": "被性格压住的部分"
-      },
-      "momentum": {
-        "title": "正在累积",
-        "hint": "最近几轮正走向哪里"
-      }
-    },
-    "emotions": {
+    "feelingsTitle": "情绪",
+    "feelingsHint": "他们此刻对每种情绪的感受强度",
+    "fading": "正在消退",
+    "feelings": {
+      "joy": "喜悦",
       "warmth": "温暖",
-      "trust": "信任",
-      "calm": "平静",
-      "vulnerability": "脆弱",
-      "longing": "渴望",
-      "hurt": "受伤",
-      "tension": "紧张",
-      "irritation": "烦躁",
-      "affection_intensity": "爱意",
-      "reassurance_need": "需要安心"
+      "affection": "爱意",
+      "sadness": "悲伤",
+      "anger": "愤怒",
+      "fear": "恐惧"
     },
     "memories": {
       "total_other": "{{count}} 条记忆",

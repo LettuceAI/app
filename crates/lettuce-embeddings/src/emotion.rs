@@ -190,12 +190,17 @@ impl OnnxEmotionClassifier {
         }
         let spans = window_spans(ids.len(), self.window - 2, self.stride);
         let batch = WindowBatch::new(&ids, &spans, self.special);
-        let mut pooled = vec![f32::NEG_INFINITY; self.labels.len()];
+        let mut windows = Vec::with_capacity(spans.len());
         for run in batch.runs() {
             let probabilities = self.run(&run, cancellation)?;
-            max_pool(&mut pooled, &probabilities, run.rows)?;
+            window_scores(&mut windows, &self.labels, &self.thresholds, &probabilities, run.rows)?;
         }
-        classification_from_probabilities(&self.labels, &self.thresholds, &pooled).map(Some)
+        if windows.is_empty() {
+            return Err(EmotionClassifierError::InvalidOutput {
+                reason: "model returned no probabilities".to_owned(),
+            });
+        }
+        Ok(Some(EmotionClassification { windows }))
     }
 
     fn run(
@@ -352,14 +357,21 @@ impl WindowBatch {
     }
 }
 
-/// Folds one run's `[rows, labels]` probabilities into the per-label
-/// maximum. The model output is already sigmoided.
-fn max_pool(
-    pooled: &mut [f32],
+/// Appends one run's `[rows, labels]` probabilities as one list of scores per window, each
+/// with its calibrated threshold. The model output is already sigmoided.
+fn window_scores(
+    windows: &mut Vec<Vec<EmotionLabelScore>>,
+    labels: &[String],
+    thresholds: &[f32],
     probabilities: &[f32],
     rows: usize,
 ) -> Result<(), EmotionClassifierError> {
-    if probabilities.len() != rows * pooled.len() {
+    if labels.is_empty() || thresholds.len() != labels.len() {
+        return Err(EmotionClassifierError::InvalidOutput {
+            reason: "threshold count differs from the label count".to_owned(),
+        });
+    }
+    if probabilities.len() != rows * labels.len() {
         return Err(EmotionClassifierError::InvalidOutput {
             reason: "probability count differs from rows times labels".to_owned(),
         });
@@ -372,69 +384,21 @@ fn max_pool(
             reason: "a probability is not finite or outside zero through one".to_owned(),
         });
     }
-    for row in probabilities.chunks_exact(pooled.len()) {
-        for (best, value) in pooled.iter_mut().zip(row) {
-            *best = best.max(*value);
-        }
+    for row in probabilities.chunks_exact(labels.len()) {
+        windows.push(
+            labels
+                .iter()
+                .zip(thresholds)
+                .zip(row)
+                .map(|((label, threshold), score)| EmotionLabelScore {
+                    label: label.clone(),
+                    score: *score,
+                    threshold: *threshold,
+                })
+                .collect(),
+        );
     }
     Ok(())
-}
-
-/// Scores sorted by descending probability, each with its calibrated
-/// threshold; confidence is the best of the top three scores.
-fn classification_from_probabilities(
-    labels: &[String],
-    thresholds: &[f32],
-    probabilities: &[f32],
-) -> Result<EmotionClassification, EmotionClassifierError> {
-    if probabilities.is_empty() {
-        return Err(EmotionClassifierError::InvalidOutput {
-            reason: "model returned no probabilities".to_owned(),
-        });
-    }
-    if probabilities.len() != labels.len() {
-        return Err(EmotionClassifierError::InvalidOutput {
-            reason: "probability count differs from the label count".to_owned(),
-        });
-    }
-    if thresholds.len() != labels.len() {
-        return Err(EmotionClassifierError::InvalidOutput {
-            reason: "threshold count differs from the label count".to_owned(),
-        });
-    }
-    if probabilities
-        .iter()
-        .any(|value| !value.is_finite() || !(0.0..=1.0).contains(value))
-    {
-        return Err(EmotionClassifierError::InvalidOutput {
-            reason: "a probability is not finite or outside zero through one".to_owned(),
-        });
-    }
-    let mut scored = labels
-        .iter()
-        .zip(thresholds)
-        .zip(probabilities)
-        .map(|((label, threshold), score)| EmotionLabelScore {
-            label: label.clone(),
-            score: *score,
-            threshold: *threshold,
-        })
-        .collect::<Vec<_>>();
-    scored.sort_by(|a, b| {
-        b.score
-            .partial_cmp(&a.score)
-            .unwrap_or(std::cmp::Ordering::Equal)
-    });
-    let confidence = scored
-        .iter()
-        .take(3)
-        .map(|item| f64::from(item.score))
-        .fold(0.0, f64::max)
-        .clamp(0.0, 1.0);
-    Ok(EmotionClassification {
-        labels: scored,
-        confidence,
-    })
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -580,65 +544,41 @@ mod tests {
     }
 
     #[test]
-    fn windows_pool_by_the_per_label_maximum() {
-        let mut pooled = vec![f32::NEG_INFINITY; 3];
-        max_pool(&mut pooled, &[0.1, 0.9, 0.2, 0.7, 0.3, 0.2], 2).expect("first run");
-        max_pool(&mut pooled, &[0.05, 0.1, 0.6], 1).expect("second run");
-        assert_eq!(pooled, [0.7, 0.9, 0.6]);
-        assert!(matches!(
-            max_pool(&mut pooled, &[0.1, 0.2], 1),
-            Err(EmotionClassifierError::InvalidOutput { .. })
-        ));
-        assert!(matches!(
-            max_pool(&mut pooled, &[0.1, f32::NAN, 0.2], 1),
-            Err(EmotionClassifierError::InvalidOutput { .. })
-        ));
-        assert!(matches!(
-            max_pool(&mut pooled, &[0.1, 1.5, 0.2], 1),
-            Err(EmotionClassifierError::InvalidOutput { .. })
-        ));
-    }
-
-    #[test]
-    fn probabilities_are_used_as_is_with_their_thresholds_and_top_three_confidence() {
-        let labels = vec!["love".into(), "anger".into(), "neutral".into()];
-        let classification =
-            classification_from_probabilities(&labels, &[0.438, 0.176, 0.249], &[0.2, 0.9, 0.0])
-                .expect("classification");
+    fn every_window_keeps_its_own_scores_with_their_thresholds() {
+        let labels: Vec<String> = vec!["love".into(), "anger".into(), "neutral".into()];
+        let thresholds = [0.438, 0.176, 0.249];
+        let mut windows = Vec::new();
+        window_scores(&mut windows, &labels, &thresholds, &[0.1, 0.9, 0.2, 0.7, 0.3, 0.2], 2)
+            .expect("first run");
+        window_scores(&mut windows, &labels, &thresholds, &[0.05, 0.1, 0.6], 1).expect("second run");
+        assert_eq!(windows.len(), 3);
         assert_eq!(
-            classification.labels,
+            windows[0],
             [
-                EmotionLabelScore {
-                    label: "anger".into(),
-                    score: 0.9,
-                    threshold: 0.176,
-                },
-                EmotionLabelScore {
-                    label: "love".into(),
-                    score: 0.2,
-                    threshold: 0.438,
-                },
-                EmotionLabelScore {
-                    label: "neutral".into(),
-                    score: 0.0,
-                    threshold: 0.249,
-                },
+                EmotionLabelScore { label: "love".into(), score: 0.1, threshold: 0.438 },
+                EmotionLabelScore { label: "anger".into(), score: 0.9, threshold: 0.176 },
+                EmotionLabelScore { label: "neutral".into(), score: 0.2, threshold: 0.249 },
             ]
         );
-        assert_eq!(classification.confidence, f64::from(0.9_f32));
+        // Anger reaches its threshold in two of the three windows, so it fires in a long message too.
+        assert_eq!(EmotionClassification { windows }.fired(), ["anger", "love", "neutral"]);
     }
 
     #[test]
     fn invalid_probabilities_fail_closed() {
-        let labels = vec!["love".into()];
-        for probabilities in [&[][..], &[f32::NAN], &[-0.1], &[1.1], &[0.5, 0.5]] {
+        let labels: Vec<String> = vec!["love".into()];
+        for probabilities in [&[f32::NAN][..], &[-0.1], &[1.1], &[0.5, 0.5]] {
             assert!(matches!(
-                classification_from_probabilities(&labels, &[0.4], probabilities),
+                window_scores(&mut Vec::new(), &labels, &[0.4], probabilities, 1),
                 Err(EmotionClassifierError::InvalidOutput { .. })
             ));
         }
         assert!(matches!(
-            classification_from_probabilities(&labels, &[], &[0.5]),
+            window_scores(&mut Vec::new(), &labels, &[], &[0.5], 1),
+            Err(EmotionClassifierError::InvalidOutput { .. })
+        ));
+        assert!(matches!(
+            window_scores(&mut Vec::new(), &[], &[], &[], 0),
             Err(EmotionClassifierError::InvalidOutput { .. })
         ));
     }
@@ -665,23 +605,25 @@ mod tests {
         let mut classifier =
             OnnxEmotionClassifier::load(verified, &OnnxRuntimeLink::Dynamic(runtime))
                 .expect("classifier");
+        // The upstream reference pools each label over the windows by its maximum.
         let score = |classification: &EmotionClassification, label: &str| {
             classification
-                .labels
+                .windows
                 .iter()
-                .find(|item| item.label == label)
+                .flatten()
+                .filter(|item| item.label == label)
                 .map(|item| item.score)
-                .expect("label")
+                .fold(f32::NEG_INFINITY, f32::max)
         };
         let short = classifier
             .classify("I love spending time with you.", &CancellationToken::new())
             .expect("inference")
             .expect("nonblank");
-        assert_eq!(short.labels.len(), 28);
-        assert_eq!(short.labels[0].label, "love");
+        assert_eq!(short.windows.len(), 1);
+        assert_eq!(short.windows[0].len(), 28);
+        assert_eq!(short.fired(), ["love"]);
         assert!((score(&short, "love") - 0.90752).abs() < 1e-4);
         assert!((score(&short, "joy") - 0.0674).abs() < 1e-4);
-        assert!((short.confidence - 0.90752).abs() < 1e-4);
 
         let long = format!(
             "{}But then you called this morning and explained everything, and honestly I feel \
@@ -694,7 +636,7 @@ mod tests {
             .classify(&long, &CancellationToken::new())
             .expect("inference")
             .expect("nonblank");
-        assert_eq!(long.labels[0].label, "gratitude");
+        assert!(long.windows.len() > 2);
         for (label, expected) in [
             ("gratitude", 0.95087),
             ("anger", 0.66684),

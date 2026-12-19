@@ -1,18 +1,16 @@
 //! The message log of a group chat: one row per message and member, each with the state before and after.
 
-use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use lettuce_types::{CharacterId, DynamicMemoryRunId, MessageId, PersonaId, TimestampMillis};
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    CompanionRuntimeState, CompanionSignalBundle, CompanionSoulConfig, CompanionTurnEffectSeed,
-    CompanionTurnInput, EffectActor, EffectSource, EmotionVector, EmotionalState,
-    GroupCompanionEffectReason, GroupCompanionMember, GroupCompanionMemberState,
-    GroupMemberRelationship, GroupSocialDropReason, GroupSocialEvent, GroupSocialEventCatalog,
-    RelationshipDelta, RelationshipState, accept_social_events, apply_late_event, apply_turn,
-    initial_group_member_state, initial_group_relationship, replay_stored_turn,
-    upsert_group_persona_relationship, vector_delta,
+    CompanionRuntimeState, CompanionSoulConfig, CompanionTurnEffectSeed, CompanionTurnInput,
+    EffectActor, EffectSource, GroupCompanionEffectReason, GroupCompanionMember,
+    GroupCompanionMemberState, GroupMemberRelationship, MessageAuthor, RelationshipDelta,
+    RelationshipState, apply_turn, initial_group_member_state, initial_group_relationship,
+    replay_stored_turn, upsert_group_persona_relationship,
 };
 
 pub const GROUP_LOG_EVENT_VERSION: u32 = 1;
@@ -86,12 +84,36 @@ pub enum GroupLogEventKind {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct GroupLogInput {
-    pub signals: Vec<String>,
-    pub emotion_delta: EmotionVector,
-    pub relationship_delta: RelationshipDelta,
-    /// `None` keeps the confidence that stood.
-    pub confidence: Option<f64>,
+    /// The labels the message fires.
+    pub fired: Vec<String>,
+    /// The chat was paused: the message moves nothing.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub paused: bool,
     pub at: TimestampMillis,
+}
+
+/// Reads a stored input; one of an older version held fixed deltas today's rules cannot calculate from, so its row keeps what it recorded.
+fn current_input<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Option<GroupLogInput>, D::Error> {
+    #[derive(Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct Record {
+        fired: Option<Vec<String>>,
+        #[serde(default)]
+        paused: bool,
+        at: TimestampMillis,
+        #[serde(default, rename = "signals")]
+        _signals: serde::de::IgnoredAny,
+        #[serde(default, rename = "emotion_delta")]
+        _emotion_delta: serde::de::IgnoredAny,
+        #[serde(default, rename = "relationship_delta")]
+        _relationship_delta: serde::de::IgnoredAny,
+        #[serde(default, rename = "confidence")]
+        _confidence: serde::de::IgnoredAny,
+    }
+    let record: Option<Record> = Option::deserialize(deserializer)?;
+    Ok(record.and_then(|record| Some(GroupLogInput { fired: record.fired?, paused: record.paused, at: record.at })))
 }
 
 /// The states a migrated row was stored with, kept while a changed history moves it off them.
@@ -111,7 +133,7 @@ pub struct GroupLogEvent {
     /// Whether the row sets the relationship to its counterpart; otherwise it only shows the one that stood.
     pub relationship: bool,
     /// Missing on migrated rows.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "current_input")]
     pub input: Option<GroupLogInput>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub recorded: Option<Box<GroupLogRecord>>,
@@ -166,9 +188,6 @@ impl GroupLogRow {
             state.relationship_state = baseline.clone();
         }
         self.draft.relationship_delta = RelationshipDelta::default();
-        if let Some(input) = &mut self.event.input {
-            input.relationship_delta = RelationshipDelta::default();
-        }
         self.event.relationship = false;
     }
 
@@ -206,7 +225,10 @@ pub struct GroupLogMessage {
     pub addressed: Vec<CharacterId>,
     /// Whom a member's message answers, see [`group_reply_counterpart`]; unused for the persona's own messages.
     pub replying_to: Option<CharacterId>,
-    pub signals: CompanionSignalBundle,
+    /// The labels the message fires.
+    pub fired: Vec<String>,
+    /// The chat is paused: the message moves nothing.
+    pub paused: bool,
     pub at: TimestampMillis,
 }
 
@@ -258,22 +280,21 @@ pub fn group_message_rows(message: &GroupLogMessage, now: TimestampMillis) -> Ve
             } else {
                 GroupHearing::Witnessed
             };
-            let mut event = GroupLogEvent::new(
-                GroupLogEventKind::Message { hearing },
-                hearing != GroupHearing::Witnessed,
-            );
+            let counterpart = if spoke { message.replying_to } else { message.author };
+            // Parked: member-to-member relationships are carried by roleplay and memories; was `hearing != GroupHearing::Witnessed`.
+            let relationship = hearing != GroupHearing::Witnessed && counterpart.is_none();
+            let mut event =
+                GroupLogEvent::new(GroupLogEventKind::Message { hearing }, relationship);
             event.input = Some(GroupLogInput {
-                signals: message.signals.signals.clone(),
-                emotion_delta: message.signals.emotion_delta.clone(),
-                relationship_delta: message.signals.relationship_delta.clone(),
-                confidence: Some(message.signals.confidence),
+                fired: message.fired.clone(),
+                paused: message.paused,
                 at: message.at,
             });
             unsettled_row(
                 message.message_id,
                 character_id,
                 message.persona_id,
-                if spoke { message.replying_to } else { message.author },
+                counterpart,
                 actor_of(message.author, character_id),
                 event,
                 EffectSource::Turn,
@@ -350,6 +371,11 @@ fn unsettled_row(
         updated_at: now,
     }
 }
+
+// Parked: social events are not booked for now; roleplay and memories carry what happens between members.
+#[cfg(any())]
+mod parked_social {
+use super::*;
 
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct GroupSocialRows {
@@ -450,6 +476,7 @@ pub fn group_social_rows(
     }
     outcome
 }
+}
 
 /// The member's state as one row shows it: its emotions and its relationship to the counterpart.
 #[must_use]
@@ -473,7 +500,7 @@ pub fn group_member_runtime_state(
     CompanionRuntimeState {
         emotional_state: state.emotional_state.clone(),
         relationship_state,
-        active_signals: state.emotional_state.active_drivers.clone(),
+        active_signals: Vec::new(),
         updated_at: state.emotional_state.updated_at,
     }
 }
@@ -630,29 +657,22 @@ fn calculate(
     row: &GroupLogRow,
     input: &GroupLogInput,
 ) -> (CompanionRuntimeState, CompanionTurnEffectSeed) {
-    let turn_input = CompanionTurnInput {
-        signals: input.signals.clone(),
-        emotion_delta: input.emotion_delta.clone(),
-        relationship_delta: if row.event.relationship {
-            input.relationship_delta.clone()
-        } else {
-            RelationshipDelta::default()
-        },
-        confidence: input.confidence.unwrap_or(pre.emotional_state.confidence),
-        now: input.at,
+    let author = match row.actor {
+        EffectActor::Companion => MessageAuthor::Companion,
+        EffectActor::User => MessageAuthor::User,
+        // Another member's message moves neither this member's feelings nor, while parked, a relationship.
+        EffectActor::Member => {
+            let draft = CompanionTurnEffectSeed { actor: row.actor, ..CompanionTurnEffectSeed::default() };
+            return (pre.clone(), draft);
+        }
     };
-    let regulation = &config.soul.regulation_style;
-    let defaults = &config.relationship_defaults;
-    let mut transition = if row.source == EffectSource::Social {
-        let mut late = apply_late_event(pre, regulation, defaults, &turn_input);
-        // The message itself was already counted as the interaction.
-        let relationship = &mut late.current.relationship_state;
-        relationship.interaction_count = pre.relationship_state.interaction_count;
-        relationship.last_interaction_at = pre.relationship_state.last_interaction_at;
-        late
-    } else {
-        apply_turn(pre, &config.soul.baseline_affect, regulation, defaults, &turn_input)
-    };
+    if input.paused {
+        let draft = CompanionTurnEffectSeed { actor: row.actor, ..CompanionTurnEffectSeed::default() };
+        return (pre.clone(), draft);
+    }
+    let turn_input = CompanionTurnInput { fired: input.fired.clone(), author, now: input.at };
+    let mut transition =
+        apply_turn(pre, &config.soul.regulation_style, &config.relationship_defaults, &turn_input);
     if !row.event.relationship {
         transition.current.relationship_state = pre.relationship_state.clone();
         transition.effect_baseline.relationship_state = pre.relationship_state.clone();
@@ -683,32 +703,17 @@ fn moved_record(
     );
     let (from, to) = if heard_turn {
         let by_old_rule = |start: &CompanionRuntimeState| {
-            replay_stored_turn(
-                start,
-                &config.soul.baseline_affect,
-                &config.soul.regulation_style,
-                &config.relationship_defaults,
-                &row.draft,
-                stood.updated_at,
-            )
+            replay_stored_turn(start, &config.relationship_defaults, &row.draft, stood.updated_at)
         };
         (by_old_rule(was), by_old_rule(pre))
     } else {
         (was.clone(), pre.clone())
     };
-    let emotional_state = if was.emotional_state == stood.emotional_state {
+    // The rule of an older version moved no bucket, so what the row left of the feelings stands.
+    let emotional_state = if was.emotional_state.levels == stood.emotional_state.levels {
         pre.emotional_state.clone()
     } else {
-        let moved = |stood: &EmotionVector, from: &EmotionVector, to: &EmotionVector| {
-            stood.add(&vector_delta(from, to))
-        };
-        let (stood, from, to) = (&stood.emotional_state, &from.emotional_state, &to.emotional_state);
-        EmotionalState {
-            felt: moved(&stood.felt, &from.felt, &to.felt),
-            expressed: moved(&stood.expressed, &from.expressed, &to.expressed),
-            blocked: moved(&stood.blocked, &from.blocked, &to.blocked),
-            ..stood.clone()
-        }
+        stood.emotional_state.clone()
     };
     let relationship_state =
         if !row.event.relationship || was.relationship_state == stood.relationship_state {
@@ -730,7 +735,7 @@ fn moved_record(
             }
         };
     CompanionRuntimeState {
-        active_signals: emotional_state.active_drivers.clone(),
+        active_signals: stood.active_signals.clone(),
         updated_at: emotional_state.updated_at,
         emotional_state,
         relationship_state,
@@ -741,19 +746,18 @@ fn moved_record(
 mod tests {
     use super::*;
     use crate::{
-        EmotionClassification, EmotionLabelScore, GroupHearingMark, RelationshipDefaults, group_log_audience,
-        initial_runtime_state, signals_from_classification, validate_runtime_state,
+        GroupHearingMark, RelationshipDefaults, group_log_audience, initial_runtime_state,
+        validate_runtime_state,
     };
 
     const NOW: TimestampMillis = TimestampMillis::new(9_000_000);
 
-    fn bundle(label: &str) -> CompanionSignalBundle {
-        signals_from_classification(&EmotionClassification {
-            labels: vec![EmotionLabelScore { label: label.into(), score: 0.9, threshold: 0.0 }],
-            confidence: 0.9,
-        })
+    fn fired(label: &str) -> Vec<String> {
+        vec![label.to_owned()]
     }
 
+    // Parked: social events are not booked for now; roleplay and memories carry what happens between members.
+    #[cfg(any())]
     fn catalog() -> GroupSocialEventCatalog {
         GroupSocialEventCatalog::from_json(
             r#"{"version":1,"kinds":[
@@ -773,19 +777,21 @@ mod tests {
         nodes: Vec<GroupLogNode>,
         authors: BTreeMap<MessageId, CharacterId>,
         rows: Vec<GroupLogRow>,
+        paused: bool,
     }
 
     impl Chat {
         fn new(members: &[CharacterId]) -> Self {
-            let mut config = CompanionSoulConfig::default();
-            config.soul.baseline_affect.calm = 0.4;
-            config.relationship_defaults =
-                RelationshipDefaults { closeness: 0.3, trust: 0.4, affection: 0.2, tension: 0.1 };
+            let config = CompanionSoulConfig {
+                relationship_defaults: RelationshipDefaults { closeness: 0.3, trust: 0.4, affection: 0.2, tension: 0.1 },
+                ..CompanionSoulConfig::default()
+            };
             Self {
                 configs: members.iter().map(|member| (*member, config.clone())).collect(),
                 nodes: Vec::new(),
                 authors: BTreeMap::new(),
                 rows: Vec::new(),
+                paused: false,
             }
         }
 
@@ -845,7 +851,8 @@ mod tests {
                     )
                 }),
                 present,
-                signals: bundle(label),
+                fired: fired(label),
+                paused: self.paused,
                 at: TimestampMillis::new(1_000 * (1 + i64::try_from(self.nodes.len()).expect("len"))),
             }
         }
@@ -913,6 +920,8 @@ mod tests {
             rows
         }
 
+        // Parked: social events are not booked for now; roleplay and memories carry what happens between members.
+        #[cfg(any())]
         fn social(&mut self, end: MessageId, events: &[GroupSocialEvent], chat_persona: Option<PersonaId>) -> GroupSocialRows {
             let path = self.path(end);
             let (audience, _) = group_log_audience(&path, &self.authors, self.rows.iter().filter_map(GroupHearingMark::of_row));
@@ -929,8 +938,33 @@ mod tests {
         }
     }
 
+    // Parked: social events are not booked for now; roleplay and memories carry what happens between members.
+    #[cfg(any())]
     fn event(kind: &str, from: Option<CharacterId>, to: CharacterId, source_message_id: MessageId) -> GroupSocialEvent {
         GroupSocialEvent { kind: kind.into(), from, to, source_message_id }
+    }
+
+    #[test]
+    fn a_paused_chat_logs_its_messages_and_moves_nothing_also_when_calculated_again() {
+        let [a, b] = [(); 2].map(|()| CharacterId::new());
+        let mut chat = Chat::new(&[a, b]);
+        let first = chat.say(None, Some(a), None, &[], "joy");
+        let before = [a, b].map(|member| chat.state(Some(first), member));
+        chat.paused = true;
+        let quarrel = chat.say(Some(first), None, None, &[a], "anger");
+        let answer = chat.say(Some(quarrel), Some(a), None, &[], "anger");
+        chat.paused = false;
+        let check = |chat: &Chat| {
+            for (member, before) in [a, b].into_iter().zip(&before) {
+                assert_eq!(&chat.state(Some(answer), member), before);
+            }
+            assert_eq!(chat.rows.iter().filter(|row| row.message_id == answer).count(), 2);
+        };
+        check(&chat);
+        chat.settle_from(quarrel);
+        check(&chat);
+        let after = chat.say(Some(answer), Some(a), None, &[], "anger");
+        assert!(chat.state(Some(after), a) != before[0]);
     }
 
     #[test]
@@ -951,18 +985,25 @@ mod tests {
         for (row, before) in [own, heard, seen].into_iter().zip(&before) {
             assert_eq!(row.ordinal, 0);
             assert_eq!(row.pre_state.emotional_state, before.emotional_state);
-            assert!(
-                row.calculated_state.emotional_state.felt.irritation
-                    > before.emotional_state.felt.irritation
-            );
             validate_runtime_state(&row.calculated_state).expect("valid state");
         }
-        assert!(own.draft.relationship_delta.trust < 0.0);
-        assert!(heard.draft.relationship_delta.trust < 0.0);
-        assert_eq!(seen.draft.relationship_delta, RelationshipDelta::default());
-        assert_eq!(seen.pre_state.relationship_state, seen.calculated_state.relationship_state);
-        assert!(chat.state(Some(second), c).member_relationships.is_empty());
-        assert_eq!(chat.state(Some(second), a).member_relationships[0].target_character_id, b);
+        // Feelings belong to the one who speaks; a message of someone else moves none.
+        assert!(own.calculated_state.emotional_state.levels.anger > 0.0);
+        for row in [heard, seen] {
+            assert_eq!(row.calculated_state, row.pre_state);
+        }
+        // Between members no relationship is booked while that is parked.
+        for row in [own, heard, seen] {
+            assert_eq!(row.draft.relationship_delta, RelationshipDelta::default());
+            assert!(!row.event.relationship);
+        }
+        for member in [a, b, c] {
+            assert!(chat.state(Some(second), member).member_relationships.is_empty());
+        }
+        // The persona's message moved every addressed member's relationship to it and no feeling.
+        let greeted = chat.rows.iter().find(|row| row.message_id == first && row.character_id == a).expect("row");
+        assert!(greeted.draft.relationship_delta.closeness > 0.0);
+        assert_eq!(greeted.calculated_state.emotional_state.levels, greeted.pre_state.emotional_state.levels);
         for row in &chat.rows {
             let json = serde_json::to_string(&row.event).expect("json");
             assert_eq!(GroupLogEvent::from_json(&json).expect("event"), row.event);
@@ -1010,6 +1051,8 @@ mod tests {
         }
     }
 
+    // Parked: social events are not booked for now; roleplay and memories carry what happens between members.
+    #[cfg(any())]
     #[test]
     fn an_event_acts_from_its_message_on_and_leaves_nothing_behind_when_removed() {
         let (mut chat, [a, b, c], [m1, m2, _, m4, _, s4]) = two_branches();
@@ -1047,9 +1090,8 @@ mod tests {
     }
 
     #[test]
-    fn the_message_replaced_again_and_again_never_stacks_and_keeps_its_events() {
+    fn the_message_replaced_again_and_again_never_stacks() {
         let (mut chat, [a, b, _], [_, _, m3, m4, ..]) = two_branches();
-        chat.social(m4, &[event("apology", None, a, m3)], None);
         let start = chat.sorted();
         let original = chat.rows.iter().find(|row| row.message_id == m3).expect("row").clone();
         for label in ["anger", "grief", "love"] {
@@ -1116,8 +1158,8 @@ mod tests {
         for row in &mut chat.rows {
             row.event.input = None;
             // An outcome the stored delta does not explain.
-            let felt = &mut row.calculated_state.emotional_state.felt;
-            felt.longing = (felt.longing + 0.07).min(1.0);
+            let levels = &mut row.calculated_state.emotional_state.levels;
+            levels.fear = (levels.fear + 7.0).min(100.0);
         }
         let mut states: HashMap<(Option<MessageId>, CharacterId), GroupCompanionMemberState> = HashMap::new();
         for row in chat.sorted() {
@@ -1137,18 +1179,30 @@ mod tests {
         chat.settle_from(m1);
         assert_eq!(chat.sorted(), start);
 
-        let calm = chat.state(Some(m4), a);
-        chat.social(m4, &[event("apology", Some(b), a, m2), event("betrayal", None, a, m1)], None);
+        // A changed start moves a migrated row by what its stored delta still makes out, and back.
+        let kept = chat.rows.clone();
+        let first = chat.rows.iter_mut()
+            .find(|row| row.message_id == m1 && row.character_id == a)
+            .expect("row");
+        first.calculated_state.relationship_state.trust -= 0.2;
+        chat.settle_from(m2);
         let moved = chat.state(Some(m4), a);
-        assert!(moved.emotional_state.felt.hurt > calm.emotional_state.felt.hurt);
-        assert!(moved.persona_relationships[0].state.trust < calm.persona_relationships[0].state.trust);
         assert!(chat.rows.iter().any(|row| row.event.recorded.is_some()));
         for row in &chat.rows {
             validate_runtime_state(&row.calculated_state).expect("a state within its bounds");
         }
-        chat.rows.retain(|row| row.source != EffectSource::Social);
-        chat.settle_from(m1);
+        chat.rows.iter_mut()
+            .find(|row| row.message_id == m1 && row.character_id == a)
+            .expect("row")
+            .calculated_state = kept.iter()
+            .find(|row| row.message_id == m1 && row.character_id == a)
+            .expect("row")
+            .calculated_state
+            .clone();
+        chat.settle_from(m2);
+        assert_ne!(moved, chat.state(Some(m4), a));
         assert_eq!(chat.sorted(), start);
+        let _ = b;
     }
 
     #[test]
@@ -1166,79 +1220,52 @@ mod tests {
         assert!(chat.rows.contains(&deleted));
     }
 
-    /// A quarrel among three members runs a member's mood exactly as high as an equally long 1:1 quarrel, and settles fully afterwards.
+    /// In a quarrel among three members a member's feelings move exactly as in a 1:1 chat with the same own messages, and rest again afterwards.
     #[test]
-    fn a_quarrel_heats_a_group_like_a_direct_chat_and_settles_again() {
+    fn a_quarrel_heats_a_member_like_a_direct_chat_and_settles_again() {
         let members = [(); 3].map(|()| CharacterId::new());
         let a = members[0];
         let mut chat = Chat::new(&members);
         let config = chat.config(a).clone();
-        let mut direct = initial_runtime_state(
-            &config.soul.baseline_affect,
-            &config.soul.regulation_style,
-            &config.relationship_defaults,
-        );
-        let resting = direct.emotional_state.felt.clone();
+        let mut direct = initial_runtime_state(&config.relationship_defaults);
         let mut end = None;
         let mut turn = |chat: &mut Chat, end: &mut Option<MessageId>, index: usize, label: &str| {
             let previous = members[(index + 2) % 3];
             let addressed = if index == 0 { vec![] } else { vec![previous] };
             *end = Some(chat.say(*end, Some(members[index % 3]), None, &addressed, label));
-            let signals = bundle(label);
-            direct = apply_turn(
-                &direct,
-                &config.soul.baseline_affect,
-                &config.soul.regulation_style,
-                &config.relationship_defaults,
-                &CompanionTurnInput {
-                    signals: signals.signals,
-                    emotion_delta: signals.emotion_delta,
-                    relationship_delta: signals.relationship_delta,
-                    confidence: signals.confidence,
-                    now: TimestampMillis::new(1_000),
-                },
-            )
-            .current;
+            if index.is_multiple_of(3) {
+                direct = apply_turn(
+                    &direct,
+                    &config.soul.regulation_style,
+                    &config.relationship_defaults,
+                    &CompanionTurnInput {
+                        fired: fired(label),
+                        author: MessageAuthor::Companion,
+                        now: TimestampMillis::new(1_000),
+                    },
+                )
+                .current;
+            }
             let group = chat.state(*end, a);
-            let felt = &group.emotional_state.felt;
-            assert_eq!(felt, &direct.emotional_state.felt);
-            let toward = |target| {
-                group.member_relationships.iter()
-                    .find(|relationship| relationship.target_character_id == target)
-                    .map(|relationship| relationship.state.clone())
-            };
-            println!(
-                "{:>3} {label:<8} irritation {:.3} tension {:.3} hurt {:.3} warmth {:.3} | 1:1 trust {:.3} tension {:.3} | a-b {} | a-c {}",
-                index + 1, felt.irritation, felt.tension, felt.hurt, felt.warmth,
-                direct.relationship_state.trust, direct.relationship_state.tension,
-                toward(members[1]).map_or("-".into(), |state| format!("{:.3}/{:.3}", state.trust, state.tension)),
-                toward(members[2]).map_or("-".into(), |state| format!("{:.3}/{:.3}", state.trust, state.tension)),
-            );
+            assert_eq!(group.emotional_state.levels, direct.emotional_state.levels);
+            assert!(group.member_relationships.is_empty());
             group
         };
         let mut heated = initial_group_member_state(&config);
         for index in 0..24 {
             let next = turn(&mut chat, &mut end, index, "anger");
-            assert!(next.emotional_state.felt.irritation >= heated.emotional_state.felt.irritation);
+            assert!(next.emotional_state.levels.anger >= heated.emotional_state.levels.anger);
             heated = next;
         }
-        assert!(heated.emotional_state.felt.irritation > 0.9);
+        assert_eq!(heated.emotional_state.levels.anger, 100.0);
         let mut index = 24;
-        for _ in 0..6 {
-            turn(&mut chat, &mut end, index, "remorse");
-            index += 1;
-        }
         loop {
             let state = turn(&mut chat, &mut end, index, "neutral");
             index += 1;
-            let calm = state.member_relationships.iter().all(|relationship| {
-                relationship.state.tension <= config.relationship_defaults.tension
-            });
-            if state.emotional_state.felt == resting && calm {
+            if state.emotional_state.levels == crate::FeelingLevels::default() {
                 break;
             }
             assert!(index < 400, "the quarrel never settles");
         }
-        println!("settled after {} messages of peace", index - 24);
     }
 }

@@ -479,6 +479,13 @@ const MIGRATION_74: Migration = Migration {
     },
 };
 
+const MIGRATION_75: Migration = Migration {
+    id: 75,
+    step: MigrationStep::Sql(include_str!(
+        "../migrations/0075_conversation_companion_pause.sql"
+    )),
+};
+
 const MIGRATIONS: &[Migration] = &[
     MIGRATION_1,
     MIGRATION_2,
@@ -554,6 +561,7 @@ const MIGRATIONS: &[Migration] = &[
     MIGRATION_72,
     MIGRATION_73,
     MIGRATION_74,
+    MIGRATION_75,
 ];
 
 const PROVIDER_CONFIG_FORMAT_VERSION: u32 = 1;
@@ -721,6 +729,10 @@ impl Database {
         // Tests of 0065 to 0071 fill these databases with today's code, which knows only the log table of 0072.
         if (65..72).contains(&id) {
             migrations.push(MIGRATION_72);
+        }
+        // Today's code writes the pause column of 0075 with every chat.
+        if id < 75 {
+            migrations.push(MIGRATION_75);
         }
         Self::open_in_memory_with(&migrations)
     }

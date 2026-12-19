@@ -20,7 +20,7 @@ use std::str::FromStr;
 use lettuce_companions::{
     CompanionEffectSourceWindow, CompanionEmotionDelta, CompanionMemoryChanges,
     CompanionRuntimeState, CompanionSignalChanges, CompanionStateOwner, CompanionTurnEffectSeed,
-    EffectActor, EmotionVector, EmotionalState, RelationshipDelta, RelationshipState,
+    EffectActor, EmotionalState, RelationshipDelta, RelationshipState,
     initial_runtime_state, replay_stored_turn,
 };
 use lettuce_types::{CharacterId, ConversationId, MemoryId, MessageId, PersonaId, TimestampMillis};
@@ -148,10 +148,8 @@ fn backfill_conversation(
                 )
             })?;
     let config = details.character.defaults.companion_soul.unwrap_or_default();
-    let baseline = config.soul.baseline_affect.clone();
-    let regulation = config.soul.regulation_style.clone();
     let defaults = config.relationship_defaults.clone();
-    let state_0 = initial_runtime_state(&baseline, &regulation, &defaults);
+    let state_0 = initial_runtime_state(&defaults);
 
     let messages: Vec<BackfillMessage> = {
         let mut statement = transaction
@@ -221,14 +219,7 @@ fn backfill_conversation(
         if let Some(drafts) = drafts_by_message.get(&messages[index].id) {
             for draft in drafts {
                 let pre = state.clone();
-                state = replay_stored_turn(
-                    &pre,
-                    &baseline,
-                    &regulation,
-                    &defaults,
-                    &draft.seed,
-                    draft.created_at,
-                );
+                state = replay_stored_turn(&pre, &defaults, &draft.seed, draft.created_at);
                 let status = if messages[index].tombstoned {
                     "tombstoned"
                 } else {
@@ -332,23 +323,8 @@ fn load_drafts(
                 tension,
                 stability,
             },
-            emotion_delta: CompanionEmotionDelta {
-                felt: load_delta_vector(transaction, conversation, &turn_id, actor.as_db_str(), "felt")?,
-                expressed: load_delta_vector(
-                    transaction,
-                    conversation,
-                    &turn_id,
-                    actor.as_db_str(),
-                    "expressed",
-                )?,
-                blocked: load_delta_vector(
-                    transaction,
-                    conversation,
-                    &turn_id,
-                    actor.as_db_str(),
-                    "blocked",
-                )?,
-            },
+            // The ten-emotion deltas of an older version are not carried over.
+            emotion_delta: CompanionEmotionDelta::default(),
             signal_changes: CompanionSignalChanges {
                 added: load_signal_changes(
                     transaction,
@@ -391,42 +367,6 @@ fn load_drafts(
         }
     }
     Ok(map)
-}
-
-/// One emotion-delta vector of a stored draft, defaulting to the zero vector when
-/// the child row is absent (an old draft without that kind recorded).
-fn load_delta_vector(
-    transaction: &Transaction<'_>,
-    conversation: ConversationId,
-    turn_id: &str,
-    actor: &str,
-    kind: &str,
-) -> Result<EmotionVector, DatabaseError> {
-    transaction
-        .query_row(
-            "SELECT warmth, trust, calm, vulnerability, longing, hurt, tension,
-                    irritation, affection_intensity, reassurance_need
-             FROM companion_turn_effect_emotion_deltas
-             WHERE conversation_id = ?1 AND turn_id = ?2 AND actor = ?3 AND kind = ?4",
-            params![conversation.to_string(), turn_id, actor, kind],
-            |row| {
-                Ok(EmotionVector {
-                    warmth: row.get(0)?,
-                    trust: row.get(1)?,
-                    calm: row.get(2)?,
-                    vulnerability: row.get(3)?,
-                    longing: row.get(4)?,
-                    hurt: row.get(5)?,
-                    tension: row.get(6)?,
-                    irritation: row.get(7)?,
-                    affection_intensity: row.get(8)?,
-                    reassurance_need: row.get(9)?,
-                })
-            },
-        )
-        .optional()
-        .map_err(data_error)
-        .map(Option::unwrap_or_default)
 }
 
 /// The added or removed signals of a stored draft, in order.
@@ -653,73 +593,14 @@ fn read_live_state(
     // A chat whose cache rows are missing falls back to the soul baseline for that part.
     let relationship = read_owner_relationship(transaction, owner, stored_persona)?
         .unwrap_or_else(|| baseline.relationship_state.clone());
-    let vector = |kind: &str, fallback: &EmotionVector| {
-        read_vector(transaction, owner.conversation_id, kind)
-            .map(|stored| stored.unwrap_or_else(|| fallback.clone()))
-    };
-    let base = &baseline.emotional_state;
+    let _ = confidence;
     Ok(Some(CompanionRuntimeState {
-        emotional_state: EmotionalState {
-            felt: vector("felt", &base.felt)?,
-            expressed: vector("expressed", &base.expressed)?,
-            blocked: vector("blocked", &base.blocked)?,
-            momentum: vector("momentum", &base.momentum)?,
-            active_drivers: read_signals(transaction, owner.conversation_id, "driver")?,
-            confidence,
-            updated_at: TimestampMillis::new(emotional_at),
-        },
+        // The ten emotions an older version cached are not carried over; the feelings rest.
+        emotional_state: EmotionalState::resting(TimestampMillis::new(emotional_at)),
         relationship_state: relationship,
-        active_signals: read_signals(transaction, owner.conversation_id, "active")?,
+        active_signals: Vec::new(),
         updated_at: TimestampMillis::new(state_at),
     }))
-}
-
-fn read_vector(
-    transaction: &Transaction<'_>,
-    conversation_id: ConversationId,
-    kind: &str,
-) -> Result<Option<EmotionVector>, DatabaseError> {
-    transaction
-        .query_row(
-            "SELECT warmth, trust, calm, vulnerability, longing, hurt, tension,
-                    irritation, affection_intensity, reassurance_need
-             FROM companion_emotion_vectors WHERE conversation_id = ?1 AND kind = ?2",
-            params![conversation_id.to_string(), kind],
-            |row| {
-                Ok(EmotionVector {
-                    warmth: row.get(0)?,
-                    trust: row.get(1)?,
-                    calm: row.get(2)?,
-                    vulnerability: row.get(3)?,
-                    longing: row.get(4)?,
-                    hurt: row.get(5)?,
-                    tension: row.get(6)?,
-                    irritation: row.get(7)?,
-                    affection_intensity: row.get(8)?,
-                    reassurance_need: row.get(9)?,
-                })
-            },
-        )
-        .optional()
-        .map_err(data_error)
-}
-
-fn read_signals(
-    transaction: &Transaction<'_>,
-    conversation_id: ConversationId,
-    scope: &str,
-) -> Result<Vec<String>, DatabaseError> {
-    let mut statement = transaction
-        .prepare(
-            "SELECT value FROM companion_state_signals
-             WHERE conversation_id = ?1 AND scope = ?2 ORDER BY ordinal",
-        )
-        .map_err(data_error)?;
-    statement
-        .query_map(params![conversation_id.to_string(), scope], |row| row.get(0))
-        .map_err(data_error)?
-        .collect::<Result<Vec<_>, _>>()
-        .map_err(data_error)
 }
 
 fn read_owner_relationship(

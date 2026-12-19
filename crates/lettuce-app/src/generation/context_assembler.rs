@@ -9,11 +9,16 @@ use std::collections::{HashMap, HashSet};
 
 use async_trait::async_trait;
 use lettuce_characters::{CharacterRepository, GroupRepository, PersonaRepository};
+// Parked with the member stance block of the prompt.
+#[cfg(any())]
+use lettuce_companions::group_member_stances;
+#[cfg(any())]
+use lettuce_conversations::ParticipantSource;
 use lettuce_companions::{
     CompanionPromptStateInput, CompanionScheduledNoteError, CompanionScheduledNoteRepository,
     CompanionStateRepository, CompanionTurnEffectRepository, GroupCompanionRepository,
     GroupScheduledNoteError, GroupScheduledNoteRepository, SoulOwner, SoulRepository,
-    active_group_scheduled_notes, active_scheduled_notes, group_member_stances,
+    active_group_scheduled_notes, active_scheduled_notes,
     group_member_runtime_state, initial_group_member_state, prompt_state,
 };
 use lettuce_context::{
@@ -31,7 +36,7 @@ use lettuce_conversations::{
     ContextBudgetReport, ContextRequest, ContextSection, ContextSectionKind, ConversationAggregate,
     ConversationKind, ConversationReader, ConversationSnapshotMaterializer,
     EffectiveConversationSettings, GenerationOperation, LorebookAttribution, MemoryPromptLine,
-    MessagePart, MessageRenderSource, MessageRole, ParticipantSource, PromptAttribution,
+    MessagePart, MessageRenderSource, MessageRole, PromptAttribution,
     ProviderContextPart, ProviderNeutralContext, ProviderNeutralMessage, SettingProvenance,
     SnapshotDocumentBody, SnapshotDocumentKind, SnapshotSelection, TimelineItem,
 };
@@ -1472,11 +1477,7 @@ where
                 .map_err(|_| ContextAssemblyError::ConversationUnavailable)?
                 .map_or_else(
                     || {
-                        lettuce_companions::initial_runtime_state(
-                            &config.soul.baseline_affect,
-                            &config.soul.regulation_style,
-                            &config.relationship_defaults,
-                        )
+                        lettuce_companions::initial_runtime_state(&config.relationship_defaults)
                     },
                     |snapshot| snapshot.state,
                 ),
@@ -1603,31 +1604,37 @@ where
             &facts,
         )
         .map_err(runtime_text_error)?;
-        let stances = group_member_stances(&state)
-            .into_iter()
-            .filter_map(|stance| {
-                aggregate
-                    .conversation
-                    .participants
-                    .iter()
-                    .find(|participant| {
-                        participant.enabled
-                            && participant.source
-                                == ParticipantSource::Character(stance.target_character_id)
-                    })
-                    .map(|participant| (participant.display_name.clone(), stance))
-            })
-            .collect::<Vec<_>>();
-        let member_relationships =
-            crate::companion::companion_prompt_text::render_companion_member_relationships(
-                &text,
-                &character.character.profile.name,
-                &stances,
-            )
-            .map_err(runtime_text_error)?;
+        // Parked: roleplay and memories carry what stands between members, so the prompt names no stance for now.
+        #[cfg(any())]
+        let member_relationships = {
+            let stances = group_member_stances(&state)
+                .into_iter()
+                .filter_map(|stance| {
+                    aggregate
+                        .conversation
+                        .participants
+                        .iter()
+                        .find(|participant| {
+                            participant.enabled
+                                && participant.source
+                                    == ParticipantSource::Character(stance.target_character_id)
+                        })
+                        .map(|participant| (participant.display_name.clone(), stance))
+                })
+                .collect::<Vec<_>>();
+            let member_relationships =
+                crate::companion::companion_prompt_text::render_companion_member_relationships(
+                    &text,
+                    &character.character.profile.name,
+                    &stances,
+                )
+                .map_err(runtime_text_error)?;
+            Some(member_relationships)
+        };
+        let member_relationships = None;
         Ok(Some(CompanionPromptTexts {
             state: state_text,
-            member_relationships: Some(member_relationships),
+            member_relationships,
         }))
     }
 

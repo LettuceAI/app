@@ -12,11 +12,9 @@ use lettuce_companions::{
     CompanionStateRepository, CompanionStateRepositoryError, CompanionStateSnapshot,
     CompanionTurnEffect, CompanionTurnEffectRepository,
     CompanionTurnEffectRepositoryError, CompanionTurnEffectSeed, CompanionTurnEffectStatus,
-    EmotionVector, PreparedCompanionContinue, PreparedCompanionLaunch,
+    PreparedCompanionContinue, PreparedCompanionLaunch,
     PreparedCompanionSend, validate_runtime_state,
 };
-#[cfg(test)]
-use lettuce_companions::EmotionalState;
 use lettuce_types::{
     CharacterId, CompanionEffectId, ConversationId, GenerationAttemptId, GenerationTurnId,
     MessageId, Revision, TimestampMillis, UsageEventId,
@@ -68,29 +66,17 @@ fn parse_companion_id<T: FromStr>(value: String) -> Result<T, Error> {
     })
 }
 
-fn vector_values(vector: &EmotionVector) -> [f64; 10] {
-    [
-        vector.warmth,
-        vector.trust,
-        vector.calm,
-        vector.vulnerability,
-        vector.longing,
-        vector.hurt,
-        vector.tension,
-        vector.irritation,
-        vector.affection_intensity,
-        vector.reassurance_need,
-    ]
-}
+/// The ten emotions of an older version, as tests seed its tables with them.
+#[cfg(test)]
+pub(crate) type LegacyEmotionVector = [f64; 10];
 
 #[cfg(test)]
 fn insert_vector(
     tx: &Transaction<'_>,
     conversation_id: ConversationId,
     kind: &str,
-    vector: &EmotionVector,
+    values: &LegacyEmotionVector,
 ) -> Result<(), Error> {
-    let values = vector_values(vector);
     tx.execute(
         "INSERT INTO companion_emotion_vectors (
            conversation_id, kind, warmth, trust, calm, vulnerability, longing,
@@ -119,7 +105,7 @@ fn insert_vector(
 pub(crate) fn replace_vectors(
     tx: &Transaction<'_>,
     conversation_id: ConversationId,
-    emotional: &EmotionalState,
+    felt: &LegacyEmotionVector,
 ) -> Result<(), Error> {
     tx.execute(
         "DELETE FROM companion_emotion_vectors WHERE conversation_id = ?1",
@@ -127,10 +113,10 @@ pub(crate) fn replace_vectors(
     )
     .map_err(failure)?;
     for (kind, vector) in [
-        ("felt", &emotional.felt),
-        ("expressed", &emotional.expressed),
-        ("blocked", &emotional.blocked),
-        ("momentum", &emotional.momentum),
+        ("felt", felt),
+        ("expressed", felt),
+        ("blocked", &[0.0; 10]),
+        ("momentum", &[0.0; 10]),
     ] {
         insert_vector(tx, conversation_id, kind, vector)?;
     }
@@ -141,7 +127,6 @@ pub(crate) fn replace_vectors(
 pub(crate) fn replace_signals(
     tx: &Transaction<'_>,
     conversation_id: ConversationId,
-    emotional: &EmotionalState,
     active_signals: &[String],
 ) -> Result<(), Error> {
     tx.execute(
@@ -149,10 +134,7 @@ pub(crate) fn replace_signals(
         [conversation_id.to_string()],
     )
     .map_err(failure)?;
-    for (scope, values) in [
-        ("driver", emotional.active_drivers.as_slice()),
-        ("active", active_signals),
-    ] {
+    for (scope, values) in [("driver", active_signals), ("active", active_signals)] {
         for (ordinal, value) in values.iter().enumerate() {
             tx.execute(
                 "INSERT INTO companion_state_signals (conversation_id, scope, ordinal, value)
@@ -299,11 +281,7 @@ pub(crate) fn soul_baseline_runtime_state_in(
         .map_err(failure)?
         .ok_or(Error::NotFound)?;
     let config = details.character.defaults.companion_soul.unwrap_or_default();
-    Ok(lettuce_companions::initial_runtime_state(
-        &config.soul.baseline_affect,
-        &config.soul.regulation_style,
-        &config.relationship_defaults,
-    ))
+    Ok(lettuce_companions::initial_runtime_state(&config.relationship_defaults))
 }
 
 /// The current emotion for a companion conversation from the single source of
@@ -328,26 +306,17 @@ fn put_hash_part(hasher: &mut Hasher, value: &[u8]) {
 
 fn state_hash(state: &CompanionRuntimeState) -> [u8; 32] {
     let mut hasher = Hasher::new();
-    for vector in [
-        &state.emotional_state.felt,
-        &state.emotional_state.expressed,
-        &state.emotional_state.blocked,
-        &state.emotional_state.momentum,
-    ] {
-        for value in vector_values(vector) {
-            hasher.update(&value.to_bits().to_le_bytes());
-        }
+    for value in state.emotional_state.levels.to_array() {
+        hasher.update(&value.to_bits().to_le_bytes());
     }
-    for values in [
-        state.emotional_state.active_drivers.as_slice(),
-        state.active_signals.as_slice(),
-    ] {
-        hasher.update(&(values.len() as u64).to_le_bytes());
-        for value in values {
-            put_hash_part(&mut hasher, value.as_bytes());
-        }
+    hasher.update(&(state.emotional_state.fading.len() as u64).to_le_bytes());
+    for bucket in &state.emotional_state.fading {
+        put_hash_part(&mut hasher, bucket.key().as_bytes());
     }
-    hasher.update(&state.emotional_state.confidence.to_bits().to_le_bytes());
+    hasher.update(&(state.active_signals.len() as u64).to_le_bytes());
+    for value in &state.active_signals {
+        put_hash_part(&mut hasher, value.as_bytes());
+    }
     hasher.update(&state.emotional_state.updated_at.get().to_le_bytes());
     let relationship = &state.relationship_state;
     for value in [
@@ -992,9 +961,8 @@ fn insert_effect_vector(
     turn_id: GenerationTurnId,
     actor: &str,
     kind: &str,
-    vector: &EmotionVector,
+    values: &LegacyEmotionVector,
 ) -> Result<(), CompanionTurnEffectRepositoryError> {
-    let values = vector_values(vector);
     tx.execute(
         "INSERT INTO companion_turn_effect_emotion_deltas (
            conversation_id, turn_id, actor, kind, warmth, trust, calm, vulnerability, longing,
@@ -1108,12 +1076,8 @@ pub(crate) fn insert_effect_draft_in(
     )
     .map_err(effect_failure)?;
     let actor = seed.actor.as_db_str();
-    for (kind, vector) in [
-        ("felt", &seed.emotion_delta.felt),
-        ("expressed", &seed.emotion_delta.expressed),
-        ("blocked", &seed.emotion_delta.blocked),
-    ] {
-        insert_effect_vector(tx, conversation_id, turn_id, actor, kind, vector)?;
+    for kind in ["felt", "expressed", "blocked"] {
+        insert_effect_vector(tx, conversation_id, turn_id, actor, kind, &[0.0; 10])?;
     }
     for (change_kind, values) in [
         ("added", &seed.signal_changes.added),
@@ -1698,7 +1662,7 @@ impl CompanionTurnEffectRepository for Database {
 mod tests {
     use lettuce_companions::{
         CompanionStateOwner, CompanionStateRepository,
-        CompanionStateRepositoryError, EmotionVector, RegulationStyle, RelationshipDefaults,
+        CompanionStateRepositoryError, RelationshipDefaults,
         initial_runtime_state,
     };
     use lettuce_types::{
@@ -1817,18 +1781,19 @@ mod tests {
     }
 
     fn initial(
-        emotional_calm: f64,
+        relationship_closeness: f64,
         relationship_trust: f64,
     ) -> lettuce_companions::CompanionRuntimeState {
-        let baseline = EmotionVector {
-            calm: emotional_calm,
-            ..EmotionVector::default()
-        };
-        let relationship = RelationshipDefaults {
+        initial_runtime_state(&RelationshipDefaults {
+            closeness: relationship_closeness,
             trust: relationship_trust,
             ..RelationshipDefaults::default()
-        };
-        initial_runtime_state(&baseline, &RegulationStyle::default(), &relationship)
+        })
+    }
+
+    /// The feelings every chat of an older version starts from after its upgrade.
+    fn resting() -> lettuce_companions::FeelingLevels {
+        lettuce_companions::FeelingLevels::default()
     }
 
     /// Writes the per-conversation emotion vector/signal cache the pre-upgrade
@@ -1843,14 +1808,10 @@ mod tests {
         let tx = connection
             .transaction_with_behavior(TransactionBehavior::Immediate)
             .expect("cache tx");
-        super::replace_vectors(&tx, conversation_id, &state.emotional_state).expect("seed vectors");
-        super::replace_signals(
-            &tx,
-            conversation_id,
-            &state.emotional_state,
-            &state.active_signals,
-        )
-        .expect("seed signals");
+        let mut felt = [0.0; 10];
+        felt[0] = 0.8;
+        super::replace_vectors(&tx, conversation_id, &felt).expect("seed vectors");
+        super::replace_signals(&tx, conversation_id, &state.active_signals).expect("seed signals");
         tx.commit().expect("commit cache");
     }
 
@@ -2313,7 +2274,7 @@ mod tests {
         );
         let mut after = start.clone();
         after.relationship_state.trust = 0.6;
-        after.emotional_state.felt.warmth = 0.9;
+        after.emotional_state.levels.warmth = 90.0;
         let seed = CompanionTurnEffectSeed {
             relationship_delta: RelationshipDelta {
                 closeness: 0.0,
@@ -2342,10 +2303,10 @@ mod tests {
         };
 
         let read_b = database.get(as_b).expect("read as B").expect("state").state;
-        assert_eq!(read_b.emotional_state.felt, baseline.emotional_state.felt);
+        assert_eq!(read_b.emotional_state.levels, baseline.emotional_state.levels);
         assert_ne!(read_b.relationship_state.trust, 0.6);
         let read_a = database.get(as_a).expect("read as A").expect("state").state;
-        assert_eq!(read_a.emotional_state.felt.warmth, 0.9);
+        assert_eq!(read_a.emotional_state.levels.warmth, 90.0);
         assert_eq!(read_a.relationship_state.trust, 0.6);
     }
 
@@ -2992,8 +2953,8 @@ mod tests {
             .expect("tail row");
         let tail: lettuce_companions::CompanionRuntimeState =
             serde_json::from_str(&calculated).expect("tail state");
-        assert_eq!(tail.emotional_state.felt, baseline.emotional_state.felt);
-        assert_eq!(tail.emotional_state.momentum, baseline.emotional_state.momentum);
+        assert_eq!(tail.emotional_state.levels, baseline.emotional_state.levels);
+        assert!(tail.emotional_state.fading.is_empty());
     }
 
     #[test]
@@ -3003,7 +2964,6 @@ mod tests {
         let conversation_id = ConversationId::new();
         insert_conversation(&database, conversation_id, character_id);
         let mut live = initial(0.2, 0.1);
-        live.emotional_state.felt.warmth = 0.8;
         live.relationship_state.trust = 0.7;
         {
             let connection = database.connection().expect("connection");
@@ -3059,7 +3019,7 @@ mod tests {
             .expect("read")
             .expect("state")
             .state;
-        assert_eq!(state.emotional_state.felt.warmth, 0.8);
+        assert_eq!(state.emotional_state.levels, resting());
         assert_eq!(state.relationship_state.trust, 0.7);
     }
 
@@ -3217,7 +3177,6 @@ mod tests {
         let conversation_id = ConversationId::new();
         insert_conversation(&database, conversation_id, character_id);
         let mut live = initial(0.2, 0.1);
-        live.emotional_state.felt.warmth = 0.8;
         live.relationship_state.trust = 0.7;
         live.relationship_state.interaction_count = 4;
         {
@@ -3277,7 +3236,7 @@ mod tests {
             .expect("state")
             .state;
         assert_eq!(state.relationship_state, live.relationship_state);
-        assert_eq!(state.emotional_state.felt.warmth, 0.8);
+        assert_eq!(state.emotional_state.levels, resting());
     }
 
     /// From a schema with the log but before chat-owned state: 0065 pins the shared relationship, then 0070 drops it.
@@ -3412,7 +3371,7 @@ mod tests {
                     params![
                         conversation_id.to_string(),
                         character_id.to_string(),
-                        seeded.emotional_state.confidence,
+                        1.0_f64,
                         seeded.emotional_state.updated_at.get(),
                         seeded.updated_at.get()
                     ],

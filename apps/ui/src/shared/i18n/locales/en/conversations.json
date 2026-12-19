@@ -759,6 +759,10 @@
     "characterAppearanceHint": "Appearance for all chats with this character",
     "companionMode": {
       "title": "Companion mode"
+    },
+    "companionPause": {
+      "title": "Pause relationship and emotions",
+      "body": "For moments when things are not what they seem, such as a staged argument. While paused, messages change neither feelings nor the relationship."
     }
   },
   "appearance": {
@@ -1153,7 +1157,7 @@
     "missingBody": "Install the emotion model so each reply can move how they feel.",
     "install": "Install",
     "nothingNow": "Nothing right now",
-    "drivers": "Active drivers",
+    "drivers": "Read in the last message",
     "timeline": "Recent timeline",
     "events_one": "{{count}} event",
     "events_other": "{{count}} events",
@@ -1195,35 +1199,16 @@
         "high": "Stable"
       }
     },
-    "groups": {
-      "felt": {
-        "title": "Feels",
-        "hint": "What they feel inside"
-      },
-      "expressed": {
-        "title": "Shows",
-        "hint": "What comes through in their replies"
-      },
-      "blocked": {
-        "title": "Holds back",
-        "hint": "What their personality keeps in"
-      },
-      "momentum": {
-        "title": "Building up",
-        "hint": "Where the last few turns are heading"
-      }
-    },
-    "emotions": {
+    "feelingsTitle": "Feelings",
+    "feelingsHint": "How strongly they feel each one right now",
+    "fading": "fading",
+    "feelings": {
+      "joy": "Joy",
       "warmth": "Warmth",
-      "trust": "Trust",
-      "calm": "Calm",
-      "vulnerability": "Vulnerability",
-      "longing": "Longing",
-      "hurt": "Hurt",
-      "tension": "Tension",
-      "irritation": "Irritation",
-      "affection_intensity": "Affection",
-      "reassurance_need": "Needs reassurance"
+      "affection": "Affection",
+      "sadness": "Sadness",
+      "anger": "Anger",
+      "fear": "Fear"
     },
     "memories": {
       "total_one": "{{count}} memory",

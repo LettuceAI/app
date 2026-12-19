@@ -12,15 +12,13 @@ use serde_json::{Map, Value, json};
 
 pub const SET_IDENTITY_TOOL_NAME: &str = "set_identity";
 pub const SET_AUTHORED_FACTS_TOOL_NAME: &str = "set_authored_facts";
-pub const SET_BASELINE_AFFECT_TOOL_NAME: &str = "set_baseline_affect";
 pub const SET_REGULATION_STYLE_TOOL_NAME: &str = "set_regulation_style";
 pub const SET_RELATIONSHIP_DEFAULTS_TOOL_NAME: &str = "set_relationship_defaults";
 pub const SOUL_WRITER_DONE_TOOL_NAME: &str = "done";
 pub const SOUL_WRITER_FINAL_INSTRUCTION_KEY: &str = "soul_writer_instruction";
-pub const SOUL_WRITER_TOOL_TEXT_KEYS: [&str; 6] = [
+pub const SOUL_WRITER_TOOL_TEXT_KEYS: [&str; 5] = [
     "soul_writer_set_identity_tool",
     "soul_writer_set_authored_facts_tool",
-    "soul_writer_set_baseline_affect_tool",
     "soul_writer_set_regulation_style_tool",
     "soul_writer_set_relationship_defaults_tool",
     "soul_writer_done_tool",
@@ -41,29 +39,12 @@ const TEXT_FIELDS: &[&str] = &[
     "boundaries",
 ];
 
-const BASELINE_AFFECT_FIELDS: &[&str] = &[
-    "warmth",
-    "trust",
-    "calm",
-    "vulnerability",
-    "longing",
-    "hurt",
-    "tension",
-    "irritation",
-    "affectionIntensity",
-    "reassuranceNeed",
-];
-
-const REGULATION_STYLE_FIELDS: &[&str] = &[
-    "suppression",
-    "volatility",
-    "recoverySpeed",
-    "conflictAvoidance",
-    "reassuranceSeeking",
-    "protestBehavior",
-    "emotionalTransparency",
-    "attachmentActivation",
-    "pride",
+/// The four regulation settings, each with its choices and the one a new draft starts with.
+const REGULATION_STYLE_CHOICES: &[(&str, &[&str], &str)] = &[
+    ("emotionRegulation", &["fast", "medium", "slow"], "medium"),
+    ("emotionality", &["even", "standard", "spirited"], "standard"),
+    ("conflictBehavior", &["stand_ground", "standard", "diplomatic"], "standard"),
+    ("openness", &["standard", "vocal"], "standard"),
 ];
 
 const RELATIONSHIP_DEFAULTS_FIELDS: &[&str] = &["closeness", "trust", "affection", "tension"];
@@ -71,7 +52,6 @@ const RELATIONSHIP_BIPOLAR_FIELDS: &[&str] = &["closeness", "trust", "affection"
 const SOUL_OPERATION_NAMES: &[&str] = &[
     SET_IDENTITY_TOOL_NAME,
     SET_AUTHORED_FACTS_TOOL_NAME,
-    SET_BASELINE_AFFECT_TOOL_NAME,
     SET_REGULATION_STYLE_TOOL_NAME,
     SET_RELATIONSHIP_DEFAULTS_TOOL_NAME,
     SOUL_WRITER_DONE_TOOL_NAME,
@@ -636,12 +616,7 @@ fn append_text_field(arguments: &mut Map<String, Value>, key: &str, fragment: &s
 }
 
 fn coerce_numeric_strings(arguments: &mut Map<String, Value>) {
-    let numeric_fields = BASELINE_AFFECT_FIELDS
-        .iter()
-        .copied()
-        .chain(REGULATION_STYLE_FIELDS.iter().copied())
-        .chain(RELATIONSHIP_DEFAULTS_FIELDS.iter().copied())
-        .collect::<HashSet<_>>();
+    let numeric_fields = RELATIONSHIP_DEFAULTS_FIELDS.iter().copied().collect::<HashSet<_>>();
     for (key, value) in arguments.iter_mut() {
         if !numeric_fields.contains(key.as_str()) {
             if let Value::String(text) = value {
@@ -728,26 +703,20 @@ pub fn soul_writer_tool_request(text: &dyn Fn(&str) -> String) -> ToolRequest {
                 version: 1,
             },
             ToolDefinition {
-                name: SET_BASELINE_AFFECT_TOOL_NAME.to_owned(),
-                description: Some(text(SOUL_WRITER_TOOL_TEXT_KEYS[2])),
-                parameters: numeric_parameters(BASELINE_AFFECT_FIELDS),
-                version: 1,
-            },
-            ToolDefinition {
                 name: SET_REGULATION_STYLE_TOOL_NAME.to_owned(),
-                description: Some(text(SOUL_WRITER_TOOL_TEXT_KEYS[3])),
-                parameters: numeric_parameters(REGULATION_STYLE_FIELDS),
+                description: Some(text(SOUL_WRITER_TOOL_TEXT_KEYS[2])),
+                parameters: choice_parameters(REGULATION_STYLE_CHOICES),
                 version: 1,
             },
             ToolDefinition {
                 name: SET_RELATIONSHIP_DEFAULTS_TOOL_NAME.to_owned(),
-                description: Some(text(SOUL_WRITER_TOOL_TEXT_KEYS[4])),
+                description: Some(text(SOUL_WRITER_TOOL_TEXT_KEYS[3])),
                 parameters: numeric_parameters(RELATIONSHIP_DEFAULTS_FIELDS),
                 version: 1,
             },
             ToolDefinition {
                 name: SOUL_WRITER_DONE_TOOL_NAME.to_owned(),
-                description: Some(text(SOUL_WRITER_TOOL_TEXT_KEYS[5])),
+                description: Some(text(SOUL_WRITER_TOOL_TEXT_KEYS[4])),
                 parameters: json!({
                     "type": "object",
                     "properties": { "notes": { "type": "string" } }
@@ -757,6 +726,14 @@ pub fn soul_writer_tool_request(text: &dyn Fn(&str) -> String) -> ToolRequest {
         ],
         choice: ToolChoice::Required,
     }
+}
+
+fn choice_parameters(choices: &[(&str, &[&str], &str)]) -> Value {
+    let properties = choices
+        .iter()
+        .map(|(field, options, _)| ((*field).to_owned(), json!({ "type": "string", "enum": options })))
+        .collect::<Map<_, _>>();
+    json!({ "type": "object", "properties": properties })
 }
 
 fn numeric_parameters(fields: &[&str]) -> Value {
@@ -787,20 +764,11 @@ pub fn normalize_soul_writer_draft(current: Option<&Value>) -> Value {
                 soul_out.insert((*key).to_owned(), Value::String(value.clone()));
             }
         }
-        copy_numeric_section(
-            soul_in,
-            soul_out,
-            "baselineAffect",
-            BASELINE_AFFECT_FIELDS,
-            &[],
-        );
-        copy_numeric_section(
-            soul_in,
-            soul_out,
-            "regulationStyle",
-            REGULATION_STYLE_FIELDS,
-            &[],
-        );
+        if let Some(style_in) = soul_in.get("regulationStyle")
+            && let Some(style_out) = soul_out.get_mut("regulationStyle")
+        {
+            apply_choices(style_out, style_in);
+        }
     }
     if let Some(relationship_in) = current
         .get("relationshipDefaults")
@@ -853,11 +821,12 @@ fn default_soul_value() -> Value {
         .iter()
         .map(|field| ((*field).to_owned(), Value::String(String::new())))
         .collect::<Map<_, _>>();
-    let baseline = zero_numeric_values(BASELINE_AFFECT_FIELDS);
-    let regulation = zero_numeric_values(REGULATION_STYLE_FIELDS);
+    let regulation = REGULATION_STYLE_CHOICES
+        .iter()
+        .map(|(field, _, start)| ((*field).to_owned(), json!(start)))
+        .collect::<Map<_, _>>();
     let relationship = zero_numeric_values(RELATIONSHIP_DEFAULTS_FIELDS);
     let mut soul = text;
-    soul.insert("baselineAffect".to_owned(), Value::Object(baseline));
     soul.insert("regulationStyle".to_owned(), Value::Object(regulation));
     json!({
         "soul": soul,
@@ -871,22 +840,6 @@ fn zero_numeric_values(fields: &[&str]) -> Map<String, Value> {
         .iter()
         .map(|field| ((*field).to_owned(), json!(0.0)))
         .collect()
-}
-
-fn copy_numeric_section(
-    source: &Map<String, Value>,
-    target: &mut Map<String, Value>,
-    section: &str,
-    fields: &[&str],
-    signed_fields: &[&str],
-) {
-    let Some(source) = source.get(section).and_then(Value::as_object) else {
-        return;
-    };
-    let Some(target) = target.get_mut(section).and_then(Value::as_object_mut) else {
-        return;
-    };
-    copy_numeric_values(source, target, fields, signed_fields);
 }
 
 fn copy_numeric_values(
@@ -923,24 +876,11 @@ fn apply_call(draft: &mut Value, call: &ProposedToolCall, now: TimestampMillis) 
             let applied = apply_authored_facts(draft, &call.arguments, now);
             (false, json!({ "ok": true, "applied": applied }))
         }
-        SET_BASELINE_AFFECT_TOOL_NAME => {
-            let applied = apply_numeric_section(
-                draft,
-                &["soul", "baselineAffect"],
-                BASELINE_AFFECT_FIELDS,
-                &[],
-                &call.arguments,
-            );
-            (false, json!({ "ok": true, "applied": applied }))
-        }
         SET_REGULATION_STYLE_TOOL_NAME => {
-            let applied = apply_numeric_section(
-                draft,
-                &["soul", "regulationStyle"],
-                REGULATION_STYLE_FIELDS,
-                &[],
-                &call.arguments,
-            );
+            let applied = draft
+                .pointer_mut("/soul/regulationStyle")
+                .map(|style| apply_choices(style, &call.arguments))
+                .unwrap_or_default();
             (false, json!({ "ok": true, "applied": applied }))
         }
         SET_RELATIONSHIP_DEFAULTS_TOOL_NAME => {
@@ -1072,6 +1012,23 @@ fn parse_authored_fact(fact: &Value, now: TimestampMillis) -> Option<AuthoredFac
     })
 }
 
+/// Takes over every setting whose value is one of its choices.
+fn apply_choices(style: &mut Value, arguments: &Value) -> Vec<String> {
+    let mut applied = Vec::new();
+    let (Some(target), Some(arguments)) = (style.as_object_mut(), arguments.as_object()) else {
+        return applied;
+    };
+    for (field, options, _) in REGULATION_STYLE_CHOICES {
+        if let Some(choice) = arguments.get(*field).and_then(Value::as_str)
+            && let Some(option) = options.iter().find(|option| option.eq_ignore_ascii_case(choice.trim()))
+        {
+            target.insert((*field).to_owned(), json!(option));
+            applied.push((*field).to_owned());
+        }
+    }
+    applied
+}
+
 fn apply_numeric_section(
     draft: &mut Value,
     path: &[&str],
@@ -1154,7 +1111,6 @@ mod tests {
             [
                 "set_identity",
                 "set_authored_facts",
-                "set_baseline_affect",
                 "set_regulation_style",
                 "set_relationship_defaults",
                 "done"
@@ -1170,7 +1126,7 @@ mod tests {
             "soul": {
                 "essence": "Quiet",
                 "baselineAffect": { "warmth": 2.0 },
-                "regulationStyle": { "pride": -0.5 }
+                "regulationStyle": { "pride": -0.5, "openness": "vocal", "emotionality": "wild" }
             },
             "relationshipDefaults": { "closeness": -2.0, "tension": 2.0 },
             "authoredFacts": [existing_fact.clone()]
@@ -1178,9 +1134,17 @@ mod tests {
         let draft = normalize_soul_writer_draft(Some(&current));
         assert_eq!(draft["soul"]["essence"], "Quiet");
         assert_eq!(draft["soul"]["traits"], "");
-        assert_eq!(draft["soul"]["baselineAffect"]["warmth"], 1.0);
-        assert_eq!(draft["soul"]["baselineAffect"]["trust"], 0.0);
-        assert_eq!(draft["soul"]["regulationStyle"]["pride"], 0.0);
+        // What an older draft carried of baseline emotions and sliders is not taken over.
+        assert_eq!(draft["soul"].get("baselineAffect"), None);
+        assert_eq!(
+            draft["soul"]["regulationStyle"],
+            json!({
+                "emotionRegulation": "medium",
+                "emotionality": "standard",
+                "conflictBehavior": "standard",
+                "openness": "vocal"
+            })
+        );
         assert_eq!(draft["relationshipDefaults"]["closeness"], -1.0);
         assert_eq!(draft["relationshipDefaults"]["tension"], 1.0);
         assert_eq!(draft["authoredFacts"], json!([existing_fact]));
@@ -1205,17 +1169,14 @@ mod tests {
     }
 
     #[test]
-    fn numeric_sections_use_the_legacy_bounds() {
+    fn regulation_takes_its_choices_and_numeric_sections_keep_their_bounds() {
         let reduction = reduce_soul_writer_calls(
             None,
             &[
-                call(
-                    "set_baseline_affect",
-                    json!({ "warmth": 2.0, "hurt": -1.0 }),
-                ),
+                call("set_baseline_affect", json!({ "warmth": 2.0 })),
                 call(
                     "set_regulation_style",
-                    json!({ "recoverySpeed": 1.5, "pride": -0.5 }),
+                    json!({ "emotionRegulation": " Slow ", "conflictBehavior": "stand_ground", "openness": "loud", "pride": 0.5 }),
                 ),
                 call(
                     "set_relationship_defaults",
@@ -1224,13 +1185,20 @@ mod tests {
             ],
             TimestampMillis::new(7),
         );
-        assert_eq!(reduction.draft["soul"]["baselineAffect"]["warmth"], 1.0);
-        assert_eq!(reduction.draft["soul"]["baselineAffect"]["hurt"], 0.0);
+        assert_eq!(reduction.results[0]["error"], "unknown_tool");
+        assert_eq!(reduction.results[1]["applied"], json!(["emotionRegulation", "conflictBehavior"]));
         assert_eq!(
-            reduction.draft["soul"]["regulationStyle"]["recoverySpeed"],
-            1.0
+            reduction.draft["soul"]["regulationStyle"],
+            json!({
+                "emotionRegulation": "slow",
+                "emotionality": "standard",
+                "conflictBehavior": "stand_ground",
+                "openness": "standard"
+            })
         );
-        assert_eq!(reduction.draft["soul"]["regulationStyle"]["pride"], 0.0);
+        let config: crate::CompanionSoulConfig =
+            serde_json::from_value(reduction.draft.clone()).expect("the draft is a soul config");
+        assert_eq!(config.soul.regulation_style.emotion_regulation, crate::EmotionRegulation::Slow);
         assert_eq!(reduction.draft["relationshipDefaults"]["closeness"], -1.0);
         assert_eq!(reduction.draft["relationshipDefaults"]["trust"], 1.0);
         assert_eq!(reduction.draft["relationshipDefaults"]["tension"], 0.0);
@@ -1322,7 +1290,7 @@ mod tests {
             {"ops":[
                 {"tool":"ignored","value":1},
                 {"op":"set_identity","traits":"Careful"},
-                {"name":"set_baseline_affect","arguments":{"warmth":0.8}},
+                {"name":"set_regulation_style","arguments":{"openness":"vocal"}},
                 {"name":"done","arguments":{}}
             ]}
             ```"#,
@@ -1334,11 +1302,11 @@ mod tests {
                 .iter()
                 .map(|call| call.name.as_str())
                 .collect::<Vec<_>>(),
-            ["set_identity", "set_baseline_affect", "done"]
+            ["set_identity", "set_regulation_style", "done"]
         );
         assert_eq!(calls[0].provider_call_id.as_deref(), Some("json_op_2"));
         assert_eq!(calls[0].arguments, json!({ "traits": "Careful" }));
-        assert_eq!(calls[1].arguments, json!({ "warmth": 0.8 }));
+        assert_eq!(calls[1].arguments, json!({ "openness": "vocal" }));
     }
 
     #[test]

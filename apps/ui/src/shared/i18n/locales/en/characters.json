@@ -268,34 +268,48 @@
         "placeholder": "Lines they hold, and how they hold them"
       }
     },
-    "affectTitle": "Baseline affect",
-    "affectBody": "How they feel by default, before anything happens",
     "regulationTitle": "Regulation style",
     "regulationBody": "How they handle and show what they feel",
     "relationshipTitle": "Where a relationship starts",
     "relationshipBody": "New chats start here; the relationship moves from there",
-    "affect": {
-      "warmth": "Warmth",
-      "trust": "Trust",
-      "calm": "Calm",
-      "vulnerability": "Vulnerability",
-      "longing": "Longing",
-      "hurt": "Hurt",
-      "tension": "Tension",
-      "irritation": "Irritation",
-      "affection_intensity": "Affection",
-      "reassurance_need": "Reassurance need"
-    },
     "regulation": {
-      "suppression": "Suppression",
-      "volatility": "Volatility",
-      "recovery_speed": "Recovery speed",
-      "conflict_avoidance": "Conflict avoidance",
-      "reassurance_seeking": "Reassurance seeking",
-      "protest_behavior": "Protest behaviour",
-      "emotional_transparency": "Emotional transparency",
-      "attachment_activation": "Attachment activation",
-      "pride": "Pride"
+      "emotion_regulation": {
+        "label": "Emotion regulation",
+        "hint": "How long a feeling lingers"
+      },
+      "emotionality": {
+        "label": "Emotionality",
+        "hint": "How strongly a moment moves them"
+      },
+      "conflict_behavior": {
+        "label": "Conflict behaviour",
+        "hint": "What they do when a conflict comes up"
+      },
+      "openness": {
+        "label": "Openness",
+        "hint": "Whether they say how they feel"
+      }
+    },
+    "regulationOptions": {
+      "emotion_regulation": {
+        "fast": "Fast",
+        "medium": "Medium",
+        "slow": "Slow"
+      },
+      "emotionality": {
+        "even": "Even",
+        "standard": "Standard",
+        "spirited": "Spirited"
+      },
+      "conflict_behavior": {
+        "stand_ground": "Stands their ground",
+        "standard": "Standard",
+        "diplomatic": "Diplomatic"
+      },
+      "openness": {
+        "standard": "Standard",
+        "vocal": "Vocal"
+      }
     },
     "relationship": {
       "closeness": "Closeness",

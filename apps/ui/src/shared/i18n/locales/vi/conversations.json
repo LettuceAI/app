@@ -746,6 +746,10 @@
     "characterAppearanceHint": "Giao diện cho mọi cuộc trò chuyện với nhân vật này",
     "companionMode": {
       "title": "Chế độ bạn đồng hành"
+    },
+    "companionPause": {
+      "title": "Tạm dừng mối quan hệ và cảm xúc",
+      "body": "Dành cho những lúc mọi thứ không như vẻ ngoài, chẳng hạn một cuộc cãi vã đóng kịch. Khi đang tạm dừng, tin nhắn không làm thay đổi cảm xúc lẫn mối quan hệ."
     }
   },
   "appearance": {
@@ -1122,7 +1126,7 @@
     "missingBody": "Cài mô hình cảm xúc để mỗi câu trả lời có thể thay đổi cảm xúc của họ.",
     "install": "Cài đặt",
     "nothingNow": "Hiện không có gì",
-    "drivers": "Yếu tố tác động",
+    "drivers": "Nhận ra trong tin nhắn gần nhất",
     "timeline": "Dòng thời gian gần đây",
     "events_other": "{{count}} sự kiện",
     "currentState": "Trạng thái hiện tại",
@@ -1161,35 +1165,16 @@
         "high": "Ổn định"
       }
     },
-    "groups": {
-      "felt": {
-        "title": "Cảm thấy",
-        "hint": "Điều họ cảm nhận bên trong"
-      },
-      "expressed": {
-        "title": "Thể hiện",
-        "hint": "Điều lộ ra trong câu trả lời"
-      },
-      "blocked": {
-        "title": "Kìm lại",
-        "hint": "Điều tính cách của họ giữ trong lòng"
-      },
-      "momentum": {
-        "title": "Đang dồn lại",
-        "hint": "Hướng của vài lượt gần đây"
-      }
-    },
-    "emotions": {
+    "feelingsTitle": "Cảm xúc",
+    "feelingsHint": "Hiện họ cảm nhận từng cảm xúc mạnh đến mức nào",
+    "fading": "đang lắng xuống",
+    "feelings": {
+      "joy": "Niềm vui",
       "warmth": "Ấm áp",
-      "trust": "Tin tưởng",
-      "calm": "Bình tĩnh",
-      "vulnerability": "Dễ tổn thương",
-      "longing": "Khao khát",
-      "hurt": "Tổn thương",
-      "tension": "Căng thẳng",
-      "irritation": "Bực bội",
-      "affection_intensity": "Trìu mến",
-      "reassurance_need": "Cần được trấn an"
+      "affection": "Trìu mến",
+      "sadness": "Nỗi buồn",
+      "anger": "Giận dữ",
+      "fear": "Sợ hãi"
     },
     "memories": {
       "total_other": "{{count}} ký ức",

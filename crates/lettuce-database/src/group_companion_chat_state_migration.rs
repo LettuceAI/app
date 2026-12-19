@@ -264,11 +264,7 @@ fn read_member(transaction: &Transaction<'_>, character: &str) -> Member {
         .and_then(|defaults| defaults.companion_soul)
         .unwrap_or_default();
     Member {
-        baseline: initial_runtime_state(
-            &config.soul.baseline_affect,
-            &config.soul.regulation_style,
-            &config.relationship_defaults,
-        )
+        baseline: initial_runtime_state(&config.relationship_defaults)
         .relationship_state,
         shares_memory: companion && stored.memory,
         shares_soul: stored.soul,
@@ -495,17 +491,11 @@ fn apply_effect(
     } else {
         // A turn decays the relationship over the time since the member's last event, adds the stored delta and counts the interaction.
         let config = &member.config;
-        let mut previous = initial_runtime_state(
-            &config.soul.baseline_affect,
-            &config.soul.regulation_style,
-            &config.relationship_defaults,
-        );
+        let mut previous = initial_runtime_state(&config.relationship_defaults);
         previous.relationship_state = before;
         previous.updated_at = state.updated_at.unwrap_or(TimestampMillis::UNIX_EPOCH);
         let replayed: CompanionRuntimeState = replay_stored_turn(
             &previous,
-            &config.soul.baseline_affect,
-            &config.soul.regulation_style,
             &config.relationship_defaults,
             &CompanionTurnEffectSeed {
                 relationship_delta: delta.clone(),
@@ -666,14 +656,13 @@ pub(crate) mod tests {
     use std::collections::BTreeMap;
 
     use lettuce_companions::{
-        CompanionEmotionDelta, CompanionSignalChanges, CompanionTurnInput, EmotionClassification,
-        EmotionLabelScore, EmotionVector,
+        CompanionEmotionDelta, CompanionSignalChanges,
         GroupCompanionCheckpoint, GroupCompanionEffect,
         GroupCompanionEffectReason, GroupCompanionMember,
         GroupCompanionMemberState, GroupCompanionMessageSource, GroupCompanionRelationshipChange,
-        GroupMemberRelationship, RelationshipDefaults, apply_late_event,
+        GroupMemberRelationship, RelationshipDefaults,
         group_member_runtime_state, group_persona_relationship, initial_group_member_state,
-        initial_group_relationship, signals_from_classification,
+        initial_group_relationship,
     };
     use lettuce_types::{
         ConversationBranchId, ConversationParticipantId, GroupId, MemoryId, MemorySpaceId,
@@ -685,7 +674,8 @@ pub(crate) mod tests {
     use crate::Database;
     use crate::group_companion_checkpoints::replace_message_checkpoints_in;
     use crate::conversation::group_companion_older::{
-        GroupCompanionAuthor, GroupCompanionEvent, OlderGroupReads,
+        GroupCompanionAuthor, GroupCompanionEvent, OlderGroupReads, older_relationship_delta,
+        older_relationship_turn,
     };
 
     pub(crate) fn companion(database: &Database, name: &str, config: CompanionSoulConfig) -> CharacterId {
@@ -956,8 +946,17 @@ pub(crate) mod tests {
                 .expect("transaction");
             replace_message_checkpoints_in(&tx, self.conversation, message, checkpoints)
                 .expect("checkpoints");
+            // The feelings in the shape an older version stored: ten emotions, drivers and a confidence.
             tx.execute(
-                "UPDATE group_companion_checkpoints SET persona_relationships_json = '[]'
+                "UPDATE group_companion_checkpoints SET persona_relationships_json = '[]',
+                        emotional_state_json = json_object(
+                          'felt', json('{\"warmth\":0.8,\"hurt\":0.3}'),
+                          'expressed', json('{\"warmth\":0.6}'),
+                          'blocked', json('{\"hurt\":0.2}'),
+                          'momentum', json('{}'),
+                          'active_drivers', json('[\"anger\"]'),
+                          'confidence', 0.9,
+                          'updated_at', json_extract(emotional_state_json, '$.updated_at'))
                   WHERE conversation_id = ?1 AND message_id = ?2",
                 params![self.conversation.to_string(), message.to_string()],
             )
@@ -1006,25 +1005,18 @@ pub(crate) mod tests {
                     }
                 };
                 let before = group_member_runtime_state(state, counterpart, persona, config);
-                let transition = apply_late_event(
-                    &decayed_by_time(&before, config, event.at),
-                    &config.soul.regulation_style,
+                let input = if addressed {
+                    event.relationship_delta.clone()
+                } else {
+                    RelationshipDelta::default()
+                };
+                let (relationship, delta) = older_relationship_turn(
+                    &decayed_by_time(&before, event.at).relationship_state,
                     &config.relationship_defaults,
-                    &CompanionTurnInput {
-                        signals: event.signals.signals.clone(),
-                        emotion_delta: event.signals.emotion_delta.clone(),
-                        relationship_delta: if addressed {
-                            event.signals.relationship_delta.clone()
-                        } else {
-                            RelationshipDelta::default()
-                        },
-                        confidence: event.signals.confidence,
-                        now: event.at,
-                    },
+                    &input,
+                    event.at,
                 );
-                let seed = CompanionTurnEffectSeed::from_transition(&transition);
-                state.emotional_state = transition.current.emotional_state;
-                let relationship = transition.current.relationship_state;
+                state.emotional_state.updated_at = event.at;
                 match counterpart {
                     _ if !addressed => {}
                     None => lettuce_companions::upsert_group_persona_relationship(
@@ -1046,12 +1038,10 @@ pub(crate) mod tests {
                         GroupCompanionEffectReason::Witnessed
                     },
                     social_event: None,
-                    emotion_delta: seed.emotion_delta,
-                    relationship_change: addressed.then_some(GroupCompanionRelationshipChange {
-                        target,
-                        delta: seed.relationship_delta,
-                    }),
-                    signal_changes: seed.signal_changes,
+                    emotion_delta: CompanionEmotionDelta::default(),
+                    relationship_change: addressed
+                        .then_some(GroupCompanionRelationshipChange { target, delta }),
+                    signal_changes: CompanionSignalChanges::default(),
                     by_user: false,
                 });
             }
@@ -1069,30 +1059,13 @@ pub(crate) mod tests {
         checkpoints
     }
 
-    fn decayed_by_time(
-        state: &CompanionRuntimeState,
-        config: &CompanionSoulConfig,
-        now: TimestampMillis,
-    ) -> CompanionRuntimeState {
+    fn decayed_by_time(state: &CompanionRuntimeState, now: TimestampMillis) -> CompanionRuntimeState {
         let minutes = if state.updated_at == TimestampMillis::UNIX_EPOCH || now <= state.updated_at {
             0.0
         } else {
             (now.get() - state.updated_at.get()) as f64 / 60_000.0
         };
-        let speed = 0.35 + config.soul.regulation_style.recovery_speed * 0.85;
-        let factor = (-(minutes / 45.0) * speed).exp();
         let mut next = state.clone();
-        next.emotional_state.felt = {
-            let read = |vector: &EmotionVector| serde_json::to_value(vector).expect("vector");
-            let (mut felt, resting) =
-                (read(&state.emotional_state.felt), read(&config.soul.baseline_affect));
-            for (name, value) in felt.as_object_mut().expect("object") {
-                let resting = resting[name].as_f64().expect("number");
-                let held = value.as_f64().expect("number");
-                *value = (resting + (held - resting) * factor).clamp(0.0, 1.0).into();
-            }
-            serde_json::from_value(felt).expect("vector")
-        };
         let relationship = &mut next.relationship_state;
         relationship.tension = (relationship.tension * (-minutes / 90.0).exp()).clamp(0.0, 1.0);
         relationship.stability = (relationship.stability
@@ -1135,14 +1108,7 @@ pub(crate) mod tests {
                     author,
                     present: self.members.iter().map(|(id, _)| *id).collect(),
                     addressed: addressed.to_vec(),
-                    signals: signals_from_classification(&EmotionClassification {
-                        labels: vec![EmotionLabelScore {
-                            label: label.into(),
-                            score: 1.0,
-                            threshold: 0.0,
-                        }],
-                        confidence: 1.0,
-                    }),
+                    relationship_delta: older_relationship_delta(label),
                     at: TimestampMillis::new(at),
                 },
             );

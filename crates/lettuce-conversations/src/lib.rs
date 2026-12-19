@@ -1069,6 +1069,7 @@ mod tests {
             disable_character_lorebooks: Default::default(),
             disable_character_notes: Default::default(),
             companion_mode: Default::default(),
+            companion_pause: Default::default(),
             follow_group_members: false,
             follow_group_member_models: false,
         };
@@ -2542,6 +2543,7 @@ mod tests {
             disable_character_lorebooks: Default::default(),
             disable_character_notes: Default::default(),
             companion_mode: Default::default(),
+            companion_pause: Default::default(),
             follow_group_members: false,
             follow_group_member_models: false,
         };
@@ -2602,6 +2604,7 @@ mod tests {
             disable_character_lorebooks: None,
             disable_character_notes: None,
             companion_mode: None,
+            companion_pause: false,
             members_overridden: false,
             muted_overridden: false,
             member_models_overridden: false,
@@ -2652,6 +2655,7 @@ mod tests {
             disable_character_lorebooks: Default::default(),
             disable_character_notes: Default::default(),
             companion_mode: Default::default(),
+            companion_pause: Default::default(),
             follow_group_members: false,
             follow_group_member_models: false,
         };
@@ -2684,6 +2688,7 @@ mod tests {
             disable_character_lorebooks: Default::default(),
             disable_character_notes: Default::default(),
             companion_mode: Default::default(),
+            companion_pause: Default::default(),
             follow_group_members: false,
             follow_group_member_models: false,
         };
@@ -2728,6 +2733,7 @@ mod tests {
             disable_character_lorebooks: Default::default(),
             disable_character_notes: Default::default(),
             companion_mode: Default::default(),
+            companion_pause: Default::default(),
             follow_group_members: false,
             follow_group_member_models: false,
         };
@@ -2868,6 +2874,7 @@ mod tests {
             disable_character_lorebooks: Default::default(),
             disable_character_notes: Default::default(),
             companion_mode: Default::default(),
+            companion_pause: Default::default(),
             follow_group_members: false,
             follow_group_member_models: false,
         };
@@ -2975,6 +2982,7 @@ mod tests {
             disable_character_lorebooks: None,
             disable_character_notes: None,
             companion_mode: None,
+            companion_pause: false,
             members_overridden: false,
             muted_overridden: false,
             member_models_overridden: false,

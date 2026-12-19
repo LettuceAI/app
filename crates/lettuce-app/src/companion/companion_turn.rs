@@ -2,12 +2,13 @@ use lettuce_characters::{CharacterRepository, RepositoryError as CharacterReposi
 use lettuce_companions::{
     CompanionContinueRepositoryError, CompanionConversationContinuer, CompanionConversationSender,
     CompanionEditRepositoryError, CompanionFinalizeRepositoryError, CompanionSendRepositoryError,
-    CompanionSignalBundle, CompanionStateReplacement, CompanionStateRepository,
+    CompanionStateReplacement, CompanionStateRepository,
     CompanionStateRepositoryError, CompanionTurnEffectRepository,
     CompanionTurnEffectRepositoryError, CompanionTurnEffectSeed,
-    CompanionTurnInput, EffectActor, GroupCompanionTurnWriter, PreparedCompanionContinue,
+    CompanionTurnInput, EffectActor, GroupCompanionTurnWriter, MessageAuthor,
+    PreparedCompanionContinue,
     PreparedCompanionEdit, PreparedCompanionReply, PreparedCompanionSend, PreparedGroupMessage,
-    apply_turn, signals_from_classification, unavailable_signal_bundle,
+    apply_turn,
 };
 use lettuce_conversations::{
     ContinueConversation, ContinueConversationResult, ConversationReader, ConversationRepository, ConversationRepositoryError, MessagePart,
@@ -198,7 +199,9 @@ where
         let effective_now = clock.effective_now(now);
         let transition = companion_turn_transition(
             self.emotion,
+            companion_paused(&aggregate.conversation),
             &text,
+            MessageAuthor::User,
             cancellation,
             command.conversation_id,
             &snapshot.state,
@@ -250,11 +253,7 @@ where
     CompanionStateRepository::create(
         sources,
         owner,
-        lettuce_companions::initial_runtime_state(
-            &config.soul.baseline_affect,
-            &config.soul.regulation_style,
-            &config.relationship_defaults,
-        ),
+        lettuce_companions::initial_runtime_state(&config.relationship_defaults),
         now,
     )
     .map(Some)
@@ -272,12 +271,13 @@ pub(crate) fn classification_text(parts: &[MessagePart]) -> String {
         .join("\n")
 }
 
-pub(crate) fn classification_signals<E>(
+/// The labels a message fires; none when the classifier is off or may be missing.
+pub(crate) fn classification_fired<E>(
     emotion: Option<&E>,
     text: &str,
     cancellation: &CancellationToken,
     conversation_id: ConversationId,
-) -> Result<CompanionSignalBundle, CompanionTurnError>
+) -> Result<Vec<String>, CompanionTurnError>
 where
     E: CompanionEmotionEngine + ?Sized,
 {
@@ -285,8 +285,8 @@ where
         return Err(CompanionTurnError::EmotionRequired);
     };
     match engine.classify_emotion(text, cancellation) {
-        Ok(Some(classification)) => Ok(signals_from_classification(&classification)),
-        Ok(None) => Ok(unavailable_signal_bundle()),
+        Ok(Some(classification)) => Ok(classification.fired()),
+        Ok(None) => Ok(Vec::new()),
         Err(CompanionEmotionGenerationError::Unavailable) if engine.requires_model() => {
             Err(CompanionTurnError::EmotionUnavailable)
         }
@@ -295,19 +295,24 @@ where
                 conversation_id = %conversation_id,
                 "companion emotion classifier unavailable; using neutral update"
             );
-            Ok(unavailable_signal_bundle())
+            Ok(Vec::new())
         }
         Err(CompanionEmotionGenerationError::Cancelled) => Err(CompanionTurnError::Cancelled),
     }
 }
 
-/// Classifies one participant's message and applies it to the companion state,
-/// returning the resulting transition. Shared by the user turn (at send) and the
-/// companion's own reply (at finalize) so both go through the exact same
-/// classifier, signal mapping and `apply_turn` maths.
+/// Whether the chat's "pause relationship and emotions" switch is on.
+pub(crate) fn companion_paused(conversation: &lettuce_conversations::Conversation) -> bool {
+    conversation.current_settings.as_ref().is_some_and(|settings| settings.companion_pause)
+}
+
+/// Classifies one message and applies it to the companion state: the user's at send, the companion's own at finalize. A paused chat keeps its state and is not classified.
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn companion_turn_transition<E>(
     emotion: Option<&E>,
+    paused: bool,
     text: &str,
+    author: MessageAuthor,
     cancellation: &CancellationToken,
     conversation_id: ConversationId,
     state: &lettuce_companions::CompanionRuntimeState,
@@ -317,19 +322,19 @@ pub(crate) fn companion_turn_transition<E>(
 where
     E: CompanionEmotionEngine + ?Sized,
 {
-    let bundle = classification_signals(emotion, text, cancellation, conversation_id)?;
+    if paused {
+        return Ok(lettuce_companions::CompanionTurnTransition {
+            previous: state.clone(),
+            effect_baseline: state.clone(),
+            current: state.clone(),
+        });
+    }
+    let fired = classification_fired(emotion, text, cancellation, conversation_id)?;
     Ok(apply_turn(
         state,
-        &config.soul.baseline_affect,
         &config.soul.regulation_style,
         &config.relationship_defaults,
-        &CompanionTurnInput {
-            signals: bundle.signals,
-            emotion_delta: bundle.emotion_delta,
-            relationship_delta: bundle.relationship_delta,
-            confidence: bundle.confidence,
-            now: effective_now,
-        },
+        &CompanionTurnInput { fired, author, now: effective_now },
     ))
 }
 
@@ -386,7 +391,9 @@ where
     let effective_now = clock.effective_now(now);
     let transition = companion_turn_transition(
         emotion,
+        companion_paused(conversation),
         reply_text,
+        MessageAuthor::Companion,
         cancellation,
         conversation_id,
         &base_state,
@@ -464,7 +471,12 @@ where
     let effective_now = clock.effective_now(now);
     let transition = companion_turn_transition(
         emotion,
+        companion_paused(conversation),
         new_text,
+        match actor {
+            EffectActor::Companion => MessageAuthor::Companion,
+            _ => MessageAuthor::User,
+        },
         cancellation,
         conversation_id,
         &base_state,

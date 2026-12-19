@@ -273,34 +273,48 @@
         "placeholder": "Líneas que mantiene y cómo las mantiene"
       }
     },
-    "affectTitle": "Estado afectivo base",
-    "affectBody": "Cómo se siente por defecto, antes de que ocurra nada",
     "regulationTitle": "Estilo de regulación",
     "regulationBody": "Cómo gestiona y muestra lo que siente",
     "relationshipTitle": "Dónde empieza una relación",
     "relationshipBody": "Los chats nuevos empiezan aquí; la relación avanza desde ahí",
-    "affect": {
-      "warmth": "Calidez",
-      "trust": "Confianza",
-      "calm": "Calma",
-      "vulnerability": "Vulnerabilidad",
-      "longing": "Anhelo",
-      "hurt": "Herida",
-      "tension": "Tensión",
-      "irritation": "Irritación",
-      "affection_intensity": "Afecto",
-      "reassurance_need": "Necesidad de consuelo"
-    },
     "regulation": {
-      "suppression": "Supresión",
-      "volatility": "Volatilidad",
-      "recovery_speed": "Velocidad de recuperación",
-      "conflict_avoidance": "Evitación del conflicto",
-      "reassurance_seeking": "Búsqueda de consuelo",
-      "protest_behavior": "Conducta de protesta",
-      "emotional_transparency": "Transparencia emocional",
-      "attachment_activation": "Activación del apego",
-      "pride": "Orgullo"
+      "emotion_regulation": {
+        "label": "Regulación emocional",
+        "hint": "Cuánto perdura un sentimiento"
+      },
+      "emotionality": {
+        "label": "Emotividad",
+        "hint": "Con qué fuerza le afecta un momento"
+      },
+      "conflict_behavior": {
+        "label": "Comportamiento ante conflictos",
+        "hint": "Qué hace cuando surge un conflicto"
+      },
+      "openness": {
+        "label": "Franqueza",
+        "hint": "Si dice cómo se siente"
+      }
+    },
+    "regulationOptions": {
+      "emotion_regulation": {
+        "fast": "Rápida",
+        "medium": "Media",
+        "slow": "Lenta"
+      },
+      "emotionality": {
+        "even": "Serena",
+        "standard": "Estándar",
+        "spirited": "Temperamental"
+      },
+      "conflict_behavior": {
+        "stand_ground": "Se mantiene firme",
+        "standard": "Estándar",
+        "diplomatic": "Diplomático"
+      },
+      "openness": {
+        "standard": "Estándar",
+        "vocal": "Expresiva"
+      }
     },
     "relationship": {
       "closeness": "Cercanía",

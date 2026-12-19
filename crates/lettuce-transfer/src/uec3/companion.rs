@@ -1,7 +1,8 @@
 use serde::{Deserialize, Serialize};
 
+/// The ten baseline emotions older app versions require in a file; exports write their old defaults, imports ignore them.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(default, rename_all = "camelCase")]
 pub struct EmotionVector {
     pub warmth: f64,
     pub trust: f64,
@@ -15,43 +16,35 @@ pub struct EmotionVector {
     pub reassurance_need: f64,
 }
 
-impl From<&lettuce_companions::EmotionVector> for EmotionVector {
-    fn from(value: &lettuce_companions::EmotionVector) -> Self {
+impl Default for EmotionVector {
+    fn default() -> Self {
         Self {
-            warmth: value.warmth,
-            trust: value.trust,
-            calm: value.calm,
-            vulnerability: value.vulnerability,
-            longing: value.longing,
-            hurt: value.hurt,
-            tension: value.tension,
-            irritation: value.irritation,
-            affection_intensity: value.affection_intensity,
-            reassurance_need: value.reassurance_need,
+            warmth: 0.45,
+            trust: 0.35,
+            calm: 0.65,
+            vulnerability: 0.2,
+            longing: 0.15,
+            hurt: 0.05,
+            tension: 0.1,
+            irritation: 0.05,
+            affection_intensity: 0.25,
+            reassurance_need: 0.15,
         }
     }
 }
 
-impl From<EmotionVector> for lettuce_companions::EmotionVector {
-    fn from(value: EmotionVector) -> Self {
-        Self {
-            warmth: value.warmth,
-            trust: value.trust,
-            calm: value.calm,
-            vulnerability: value.vulnerability,
-            longing: value.longing,
-            hurt: value.hurt,
-            tension: value.tension,
-            irritation: value.irritation,
-            affection_intensity: value.affection_intensity,
-            reassurance_need: value.reassurance_need,
-        }
-    }
-}
-
+/// The four settings, and beside them the nine sliders older app versions require: exports write sliders that translate back to the settings, imports read the sliders only from a file without settings.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(default, rename_all = "camelCase")]
 pub struct RegulationStyle {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub emotion_regulation: Option<lettuce_companions::EmotionRegulation>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub emotionality: Option<lettuce_companions::Emotionality>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub conflict_behavior: Option<lettuce_companions::ConflictBehavior>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub openness: Option<lettuce_companions::Openness>,
     pub suppression: f64,
     pub volatility: f64,
     pub recovery_speed: f64,
@@ -63,34 +56,57 @@ pub struct RegulationStyle {
     pub pride: f64,
 }
 
+impl Default for RegulationStyle {
+    fn default() -> Self {
+        Self {
+            emotion_regulation: None,
+            emotionality: None,
+            conflict_behavior: None,
+            openness: None,
+            suppression: 0.35,
+            volatility: 0.25,
+            recovery_speed: 0.55,
+            conflict_avoidance: 0.45,
+            reassurance_seeking: 0.4,
+            protest_behavior: 0.2,
+            emotional_transparency: 0.55,
+            attachment_activation: 0.45,
+            pride: 0.3,
+        }
+    }
+}
+
 impl From<&lettuce_companions::RegulationStyle> for RegulationStyle {
     fn from(value: &lettuce_companions::RegulationStyle) -> Self {
+        let [recovery_speed, volatility, conflict_avoidance, emotional_transparency] =
+            value.to_sliders();
         Self {
-            suppression: value.suppression,
-            volatility: value.volatility,
-            recovery_speed: value.recovery_speed,
-            conflict_avoidance: value.conflict_avoidance,
-            reassurance_seeking: value.reassurance_seeking,
-            protest_behavior: value.protest_behavior,
-            emotional_transparency: value.emotional_transparency,
-            attachment_activation: value.attachment_activation,
-            pride: value.pride,
+            emotion_regulation: Some(value.emotion_regulation),
+            emotionality: Some(value.emotionality),
+            conflict_behavior: Some(value.conflict_behavior),
+            openness: Some(value.openness),
+            volatility,
+            recovery_speed,
+            conflict_avoidance,
+            emotional_transparency,
+            ..Self::default()
         }
     }
 }
 
 impl From<RegulationStyle> for lettuce_companions::RegulationStyle {
     fn from(value: RegulationStyle) -> Self {
+        let sliders = Self::from_sliders(
+            value.recovery_speed,
+            value.volatility,
+            value.conflict_avoidance,
+            value.emotional_transparency,
+        );
         Self {
-            suppression: value.suppression,
-            volatility: value.volatility,
-            recovery_speed: value.recovery_speed,
-            conflict_avoidance: value.conflict_avoidance,
-            reassurance_seeking: value.reassurance_seeking,
-            protest_behavior: value.protest_behavior,
-            emotional_transparency: value.emotional_transparency,
-            attachment_activation: value.attachment_activation,
-            pride: value.pride,
+            emotion_regulation: value.emotion_regulation.unwrap_or(sliders.emotion_regulation),
+            emotionality: value.emotionality.unwrap_or(sliders.emotionality),
+            conflict_behavior: value.conflict_behavior.unwrap_or(sliders.conflict_behavior),
+            openness: value.openness.unwrap_or(sliders.openness),
         }
     }
 }
@@ -147,7 +163,9 @@ pub struct SoulIdentity {
 #[serde(rename_all = "camelCase")]
 pub struct Companion {
     pub soul: SoulIdentity,
+    #[serde(default)]
     pub baseline_affect: EmotionVector,
+    #[serde(default)]
     pub regulation_style: RegulationStyle,
     pub relationship_defaults: RelationshipDefaults,
     pub authored_facts: Vec<AuthoredFact>,

@@ -759,6 +759,10 @@
     "characterAppearanceHint": "Bu karakterle olan tüm sohbetlerin görünümü",
     "companionMode": {
       "title": "Yoldaş modu"
+    },
+    "companionPause": {
+      "title": "İlişkiyi ve duyguları duraklat",
+      "body": "Şeylerin göründüğü gibi olmadığı anlar için, örneğin rol gereği bir tartışma. Duraklatma sürerken mesajlar ne duyguları ne de ilişkiyi değiştirir."
     }
   },
   "appearance": {
@@ -1153,7 +1157,7 @@
     "missingBody": "Her yanıtın hislerini hareket ettirebilmesi için duygu modelini yükleyin.",
     "install": "Yükle",
     "nothingNow": "Şu anda bir şey yok",
-    "drivers": "Etkin etkenler",
+    "drivers": "Son mesajda algılanan",
     "timeline": "Son zaman çizelgesi",
     "events_one": "{{count}} olay",
     "events_other": "{{count}} olay",
@@ -1195,35 +1199,16 @@
         "high": "Dengeli"
       }
     },
-    "groups": {
-      "felt": {
-        "title": "Hissettiği",
-        "hint": "İçinde hissettikleri"
-      },
-      "expressed": {
-        "title": "Gösterdiği",
-        "hint": "Yanıtlarında dışa vuran"
-      },
-      "blocked": {
-        "title": "Tuttuğu",
-        "hint": "Kişiliğinin içinde tuttuğu"
-      },
-      "momentum": {
-        "title": "Biriken",
-        "hint": "Son birkaç turun gittiği yön"
-      }
-    },
-    "emotions": {
+    "feelingsTitle": "Duygular",
+    "feelingsHint": "Şu anda her birini ne kadar güçlü hissettikleri",
+    "fading": "azalıyor",
+    "feelings": {
+      "joy": "Sevinç",
       "warmth": "Sıcaklık",
-      "trust": "Güven",
-      "calm": "Sakinlik",
-      "vulnerability": "Kırılganlık",
-      "longing": "Özlem",
-      "hurt": "İncinme",
-      "tension": "Gerilim",
-      "irritation": "Sinirlilik",
-      "affection_intensity": "Şefkat",
-      "reassurance_need": "Güvence ihtiyacı"
+      "affection": "Şefkat",
+      "sadness": "Üzüntü",
+      "anger": "Öfke",
+      "fear": "Korku"
     },
     "memories": {
       "total_one": "{{count}} anı",

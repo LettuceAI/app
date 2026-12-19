@@ -559,11 +559,7 @@ where
                     character_id: request.character_id,
                     persona_id: companion_persona_id,
                 },
-                initial_runtime_state(
-                    &config.soul.baseline_affect,
-                    &config.soul.regulation_style,
-                    &config.relationship_defaults,
-                ),
+                initial_runtime_state(&config.relationship_defaults),
                 time_awareness,
             )
         });

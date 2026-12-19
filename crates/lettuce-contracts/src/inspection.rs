@@ -264,22 +264,17 @@ pub struct RelationshipChange {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(deny_unknown_fields)]
-pub struct EmotionChange {
+pub struct FeelingChange {
+    pub joy: f64,
     pub warmth: f64,
-    pub trust: f64,
-    pub calm: f64,
-    pub vulnerability: f64,
-    pub longing: f64,
-    pub hurt: f64,
-    pub tension: f64,
-    pub irritation: f64,
-    pub affection_intensity: f64,
-    pub reassurance_need: f64,
+    pub affection: f64,
+    pub sadness: f64,
+    pub anger: f64,
+    pub fear: f64,
 }
 
-/// What a reply changed about a companion: how the relationship and the
-/// felt, expressed and blocked emotions moved, the signals that came or
-/// went and, once the memory cycle settled, the memories it wrote.
+/// What a message changed about a companion: how the relationship and the feelings moved, the emotion
+/// labels that came or went and, once the memory cycle settled, the memories it wrote.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(deny_unknown_fields)]
@@ -287,9 +282,7 @@ pub struct MessageCompanionEffect {
     pub status: CompanionEffectStatus,
     pub summary: Option<String>,
     pub relationship: RelationshipChange,
-    pub felt: EmotionChange,
-    pub expressed: EmotionChange,
-    pub blocked: EmotionChange,
+    pub feelings: FeelingChange,
     pub signals_added: Vec<String>,
     pub signals_removed: Vec<String>,
     pub memories_added: Vec<String>,

@@ -273,34 +273,48 @@
         "placeholder": "Les lignes qu'il tient, et comment il les tient"
       }
     },
-    "affectTitle": "Affect de base",
-    "affectBody": "Ce qu'il ressent par défaut, avant que quoi que ce soit arrive",
     "regulationTitle": "Style de régulation",
     "regulationBody": "Comment il gère et exprime ce qu'il ressent",
     "relationshipTitle": "Point de départ de la relation",
     "relationshipBody": "Les nouvelles discussions commencent ici ; la relation évolue ensuite",
-    "affect": {
-      "warmth": "Chaleur",
-      "trust": "Confiance",
-      "calm": "Calme",
-      "vulnerability": "Vulnérabilité",
-      "longing": "Désir",
-      "hurt": "Blessure",
-      "tension": "Tension",
-      "irritation": "Irritation",
-      "affection_intensity": "Affection",
-      "reassurance_need": "Besoin de réassurance"
-    },
     "regulation": {
-      "suppression": "Refoulement",
-      "volatility": "Volatilité",
-      "recovery_speed": "Vitesse de récupération",
-      "conflict_avoidance": "Évitement des conflits",
-      "reassurance_seeking": "Recherche de réassurance",
-      "protest_behavior": "Comportement de protestation",
-      "emotional_transparency": "Transparence émotionnelle",
-      "attachment_activation": "Activation de l'attachement",
-      "pride": "Fierté"
+      "emotion_regulation": {
+        "label": "Régulation émotionnelle",
+        "hint": "Combien de temps une émotion persiste"
+      },
+      "emotionality": {
+        "label": "Émotivité",
+        "hint": "À quel point un moment le touche"
+      },
+      "conflict_behavior": {
+        "label": "Comportement en cas de conflit",
+        "hint": "Ce qu'il fait quand un conflit survient"
+      },
+      "openness": {
+        "label": "Ouverture",
+        "hint": "S'il dit ce qu'il ressent"
+      }
+    },
+    "regulationOptions": {
+      "emotion_regulation": {
+        "fast": "Rapide",
+        "medium": "Moyenne",
+        "slow": "Lente"
+      },
+      "emotionality": {
+        "even": "Posée",
+        "standard": "Standard",
+        "spirited": "Vive"
+      },
+      "conflict_behavior": {
+        "stand_ground": "Tient tête",
+        "standard": "Standard",
+        "diplomatic": "Diplomate"
+      },
+      "openness": {
+        "standard": "Standard",
+        "vocal": "Expansive"
+      }
     },
     "relationship": {
       "closeness": "Proximité",

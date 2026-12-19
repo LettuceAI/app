@@ -1,10 +1,13 @@
 use std::cell::Cell;
 
 use lettuce_companions::{
-    CompanionPromptState, ConsolidationPromptFacts, EmotionDimension, EmotionReading,
-    GroupMemberStance, GrowthPromptFacts, ReassuranceCue, RegulationCue, RelationshipBand,
-    SoulCategory, SoulFactLine, TensionBand, policy_name, scheduled_note_lines,
+    CompanionPromptState, ConflictBehavior, ConsolidationPromptFacts, FeelingBucket,
+    FeelingReading, FeelingStrength, GrowthPromptFacts, Openness, RelationshipBand, SoulCategory,
+    SoulFactLine, TensionBand, policy_name, scheduled_note_lines,
 };
+// Parked with the member stance block below.
+#[cfg(any())]
+use lettuce_companions::GroupMemberStance;
 use lettuce_context::{PromptRenderValues, PromptVariable as Variable};
 
 use crate::generation::runtime_text::{RuntimeText, RuntimeTextError};
@@ -75,17 +78,24 @@ pub(crate) fn render_companion_state(
             (Variable::TensionScore, percent(state.tension.value)),
         ],
     )?;
-    line(
-        "companion_expressed_tone",
-        vec![(
-            Variable::EmotionList,
-            if state.expressed.is_empty() {
-                text.render_with("companion_expressed_tone_quiet", [])?
-            } else {
-                emotion_list(text, &state.expressed)?
-            },
-        )],
-    )?;
+    if !state.feelings.is_empty() {
+        line(
+            "companion_feelings_drivers",
+            vec![(Variable::EmotionDrivers, feeling_list(text, &state.feelings)?)],
+        )?;
+    }
+    if !state.fainter_feelings.is_empty() {
+        line(
+            "companion_feelings_also",
+            vec![(Variable::EmotionList, feeling_list(text, &state.fainter_feelings)?)],
+        )?;
+    }
+    if !state.fading_feelings.is_empty() {
+        line(
+            "companion_feelings_fading",
+            vec![(Variable::EmotionList, feeling_names(text, &state.fading_feelings)?)],
+        )?;
+    }
     if let Some(episode) = state.continuity_episode {
         line(
             "companion_continuity",
@@ -104,27 +114,13 @@ pub(crate) fn render_companion_state(
             vec![(Variable::SoulValue, notes.clone())],
         )?;
     }
-    if !state.blocked.is_empty() {
-        line(
-            "companion_blocked_tone",
-            vec![(Variable::EmotionList, emotion_list(text, &state.blocked)?)],
-        )?;
+    match state.conflict_behavior {
+        ConflictBehavior::StandGround => line("companion_conflict_stand_ground", Vec::new())?,
+        ConflictBehavior::Diplomatic => line("companion_conflict_diplomatic", Vec::new())?,
+        ConflictBehavior::Standard => {}
     }
-    if !state.active_signals.is_empty() {
-        line(
-            "companion_active_signals",
-            vec![(Variable::ActiveSignals, state.active_signals.join(", "))],
-        )?;
-    }
-    match state.regulation {
-        Some(RegulationCue::Suppressed) => line("companion_regulation_suppressed", Vec::new())?,
-        Some(RegulationCue::Transparent) => line("companion_regulation_transparent", Vec::new())?,
-        None => {}
-    }
-    match state.reassurance {
-        Some(ReassuranceCue::Open) => line("companion_reassurance_open", Vec::new())?,
-        Some(ReassuranceCue::Avoidant) => line("companion_reassurance_avoidant", Vec::new())?,
-        None => {}
+    if state.openness == Openness::Vocal {
+        line("companion_openness_vocal", Vec::new())?;
     }
     Ok(lines.join("\n"))
 }
@@ -132,6 +128,8 @@ pub(crate) fn render_companion_state(
 /// The live member stance block, one catalog line per other member the
 /// speaker has a relationship with; no stance renders the catalog's quiet
 /// line.
+// Parked: roleplay and memories carry what stands between members, so the prompt names no stance for now.
+#[cfg(any())]
 pub(crate) fn render_companion_member_relationships(
     text: &RuntimeText,
     character_name: &str,
@@ -385,24 +383,32 @@ fn percent(value: f64) -> String {
     format!("{:.0}", value * 100.0)
 }
 
-fn emotion_list(
-    text: &RuntimeText,
-    readings: &[EmotionReading],
-) -> Result<String, RuntimeTextError> {
+fn feeling_list(text: &RuntimeText, readings: &[FeelingReading]) -> Result<String, RuntimeTextError> {
     Ok(readings
         .iter()
         .map(|reading| {
             text.render_with(
-                "companion_emotion_item",
+                "companion_feeling_item",
                 [
                     (
-                        Variable::EmotionLabel,
-                        text.render_with(emotion_key(reading.dimension), [])?,
+                        Variable::EmotionStrength,
+                        text.render_with(strength_key(reading.strength), [])?,
                     ),
-                    (Variable::EmotionPercent, percent(reading.value)),
+                    (Variable::EmotionLabel, text.render_with(feeling_key(reading.bucket), [])?),
                 ],
             )
         })
+        .collect::<Result<Vec<_>, _>>()?
+        .into_iter()
+        .filter(|item| !item.is_empty())
+        .collect::<Vec<_>>()
+        .join(", "))
+}
+
+fn feeling_names(text: &RuntimeText, buckets: &[FeelingBucket]) -> Result<String, RuntimeTextError> {
+    Ok(buckets
+        .iter()
+        .map(|bucket| text.render_with(feeling_key(*bucket), []))
         .collect::<Result<Vec<_>, _>>()?
         .into_iter()
         .filter(|item| !item.is_empty())
@@ -433,18 +439,22 @@ const fn tension_key(band: TensionBand) -> &'static str {
     }
 }
 
-const fn emotion_key(dimension: EmotionDimension) -> &'static str {
-    match dimension {
-        EmotionDimension::Warmth => "companion_emotion_warmth",
-        EmotionDimension::Trust => "companion_emotion_trust",
-        EmotionDimension::Calm => "companion_emotion_calm",
-        EmotionDimension::Vulnerability => "companion_emotion_vulnerability",
-        EmotionDimension::Longing => "companion_emotion_longing",
-        EmotionDimension::Hurt => "companion_emotion_hurt",
-        EmotionDimension::Tension => "companion_emotion_tension",
-        EmotionDimension::Irritation => "companion_emotion_irritation",
-        EmotionDimension::Affection => "companion_emotion_affection",
-        EmotionDimension::ReassuranceNeed => "companion_emotion_reassurance_need",
+const fn feeling_key(bucket: FeelingBucket) -> &'static str {
+    match bucket {
+        FeelingBucket::Joy => "companion_feeling_joy",
+        FeelingBucket::Warmth => "companion_feeling_warmth",
+        FeelingBucket::Affection => "companion_feeling_affection",
+        FeelingBucket::Sadness => "companion_feeling_sadness",
+        FeelingBucket::Anger => "companion_feeling_anger",
+        FeelingBucket::Fear => "companion_feeling_fear",
+    }
+}
+
+const fn strength_key(strength: FeelingStrength) -> &'static str {
+    match strength {
+        FeelingStrength::Slight => "companion_feeling_strength_slight",
+        FeelingStrength::Clear => "companion_feeling_strength_clear",
+        FeelingStrength::Strong => "companion_feeling_strength_strong",
     }
 }
 
@@ -468,16 +478,15 @@ const fn soul_key(category: SoulCategory) -> &'static str {
 #[cfg(test)]
 mod tests {
     use lettuce_companions::{
-        CompanionPromptState, CompanionScheduledNote, ConsolidationPromptFacts, EmotionDimension,
-        EmotionReading, GroupMemberStance, GrowthPromptFacts, ReassuranceCue, RegulationCue,
+        CompanionPromptState, CompanionScheduledNote, ConflictBehavior, ConsolidationPromptFacts,
+        FeelingBucket, FeelingReading, FeelingStrength, GrowthPromptFacts, Openness,
         RelationshipAxis, RelationshipBand, RelationshipReading, ScheduledNoteRecurrence,
         SoulCategory, SoulFactLine, SoulFactPolicy, TensionBand, TensionReading,
     };
     use lettuce_types::{CharacterId, TimestampMillis};
 
     use super::{
-        emotion_key, render_companion_member_relationships, render_companion_state,
-        render_consolidation_values, render_growth_values, render_scheduled_notes, soul_key,
+        feeling_key, render_companion_state, render_consolidation_values, render_growth_values, render_scheduled_notes, soul_key,
     };
     use crate::BuiltInPromptId;
     use crate::generation::runtime_text::RuntimeText;
@@ -489,28 +498,19 @@ mod tests {
             trust: RelationshipReading::of(RelationshipAxis::Trust, 0.1),
             affection: RelationshipReading::of(RelationshipAxis::Affection, 0.05),
             tension: TensionReading::of(0.0),
-            expressed: vec![
-                EmotionReading {
-                    dimension: EmotionDimension::Calm,
-                    value: 0.5,
-                },
-                EmotionReading {
-                    dimension: EmotionDimension::Warmth,
-                    value: 0.34,
-                },
-                EmotionReading {
-                    dimension: EmotionDimension::Trust,
-                    value: 0.3,
-                },
-            ],
+            feelings: Vec::new(),
+            fainter_feelings: Vec::new(),
+            fading_feelings: Vec::new(),
             continuity_episode: None,
             soul: Vec::new(),
             style_notes: None,
-            blocked: Vec::new(),
-            active_signals: Vec::new(),
-            regulation: None,
-            reassurance: None,
+            conflict_behavior: ConflictBehavior::Standard,
+            openness: Openness::Standard,
         }
+    }
+
+    const fn reading(bucket: FeelingBucket, strength: FeelingStrength) -> FeelingReading {
+        FeelingReading { bucket, strength }
     }
 
     #[test]
@@ -518,7 +518,7 @@ mod tests {
         let text = RuntimeText::from_seed(BuiltInPromptId::CompanionRuntime);
         assert_eq!(
             render_companion_state(&text, "Mira", Some("  "), &quiet_state()).expect("render"),
-            "The following relationship and emotional state describes Mira's live relationship with the current conversation partner, the person currently speaking in this chat.\nDo not apply these metrics to third-party people mentioned in character definitions, persona descriptions, lore, or memories unless that relationship is explicitly stated.\nCloseness, trust, and affection are bidirectional: they can run negative, meaning the character actively dislikes, distrusts, or wants distance from the partner, not merely feels neutral.\nTreat these metrics as supporting signals, not as permission to contradict the chat history, memories, or established relationship events. Preserve established emotional breakthroughs as settled continuity; never reset or rediscover them merely because a metric band is lower.\nRelationship duration context: this session state has tracked 0 user interactions.\nCurrent Mira <-> the current conversation partner relationship stance: closeness: neutral - neither seeks nor avoids them (10 on a scale from -100 to 100), trust: neutral - no strong lean either way (10 on a scale from -100 to 100), affection: neutral - no strong feeling either way (5 on a scale from -100 to 100); tension: calm - at ease, no friction between them (0 on a scale from 0 to 100).\nExpressed tone right now: calm (50%), warmth (34%), trust (30%)."
+            "The following relationship and emotional state describes Mira's live relationship with the current conversation partner, the person currently speaking in this chat.\nDo not apply these metrics to third-party people mentioned in character definitions, persona descriptions, lore, or memories unless that relationship is explicitly stated.\nCloseness, trust, and affection are bidirectional: they can run negative, meaning the character actively dislikes, distrusts, or wants distance from the partner, not merely feels neutral.\nTreat these metrics as supporting signals, not as permission to contradict the chat history, memories, or established relationship events. Preserve established emotional breakthroughs as settled continuity; never reset or rediscover them merely because a metric band is lower.\nRelationship duration context: this session state has tracked 0 user interactions.\nCurrent Mira <-> the current conversation partner relationship stance: closeness: neutral - neither seeks nor avoids them (10 on a scale from -100 to 100), trust: neutral - no strong lean either way (10 on a scale from -100 to 100), affection: neutral - no strong feeling either way (5 on a scale from -100 to 100); tension: calm - at ease, no friction between them (0 on a scale from 0 to 100)."
         );
     }
 
@@ -531,20 +531,21 @@ mod tests {
             trust: RelationshipReading::of(RelationshipAxis::Trust, -0.5),
             affection: RelationshipReading::of(RelationshipAxis::Affection, 0.51),
             tension: TensionReading::of(0.456),
-            expressed: Vec::new(),
+            feelings: vec![
+                reading(FeelingBucket::Warmth, FeelingStrength::Strong),
+                reading(FeelingBucket::Joy, FeelingStrength::Clear),
+                reading(FeelingBucket::Affection, FeelingStrength::Slight),
+            ],
+            fainter_feelings: vec![reading(FeelingBucket::Sadness, FeelingStrength::Slight)],
+            fading_feelings: vec![FeelingBucket::Anger],
             continuity_episode: Some(2),
             soul: vec![
                 (SoulCategory::Essence, "Curious".into()),
                 (SoulCategory::Likes, "Tea Harbors".into()),
             ],
             style_notes: Some("restrained".into()),
-            blocked: vec![EmotionReading {
-                dimension: EmotionDimension::Hurt,
-                value: 0.08,
-            }],
-            active_signals: vec!["emotion:conflict".into(), "time:gap".into()],
-            regulation: Some(RegulationCue::Suppressed),
-            reassurance: Some(ReassuranceCue::Open),
+            conflict_behavior: ConflictBehavior::Diplomatic,
+            openness: Openness::Vocal,
         };
         let rendered =
             render_companion_state(&text, "Mira", Some(" Ari "), &state).expect("render");
@@ -554,23 +555,22 @@ mod tests {
             vec![
                 "Relationship duration context: this session state has tracked 1 user interaction.",
                 "Current Mira <-> Ari relationship stance: closeness: avoidant - actively keeps them at arm's length (-51 on a scale from -100 to 100), trust: wary - on guard, expects to be let down (-50 on a scale from -100 to 100), affection: affectionate - cares for them, feels real warmth (51 on a scale from -100 to 100); tension: tense - noticeable strain, guarded exchanges (46 on a scale from 0 to 100).",
-                "Expressed tone right now: steady and low-intensity.",
+                "What Mira feels most right now: strong warmth, clear joy, slight affection.",
+                "Also present, more faintly: slight sadness.",
+                "Fading since Mira's last message: anger.",
                 "Continuity: this chat is episode 2 of one continuous relationship. Treat earlier shared memories and settled milestones as prior episodes, not as events that need to be rediscovered.",
                 "Soul essence: Curious.",
                 "Likes and favorites: Tea Harbors.",
                 "Companion style notes: restrained.",
-                "More strongly felt than shown: hurt (8%).",
-                "Recent drivers in Mira's interaction with Ari: emotion:conflict, time:gap.",
-                "Regulation: tends to hide direct hurt and avoids blunt emotional disclosure.",
-                "When unsettled, may seek reassurance more openly.",
+                "Mira tries to avoid conflict and looks for common ground.",
+                "Mira tends to say out loud how they feel.",
             ]
         );
         let state = CompanionPromptState {
             closeness: RelationshipReading::of(RelationshipAxis::Closeness, 0.9),
             trust: RelationshipReading::of(RelationshipAxis::Trust, 0.3),
             affection: RelationshipReading::of(RelationshipAxis::Affection, -0.3),
-            regulation: Some(RegulationCue::Transparent),
-            reassurance: Some(ReassuranceCue::Avoidant),
+            conflict_behavior: ConflictBehavior::StandGround,
             ..quiet_state()
         };
         let rendered = render_companion_state(&text, "Mira", Some("Ari"), &state).expect("render");
@@ -580,7 +580,7 @@ mod tests {
             )
         );
         assert!(rendered.ends_with(
-            "Regulation: relatively emotionally direct when trust is present.\nWhen unsettled, may avoid asking directly for reassurance."
+            "(0 on a scale from 0 to 100).\nMira holds their position and does not back down from a conflict."
         ));
     }
 
@@ -632,6 +632,8 @@ mod tests {
         );
     }
 
+    // Parked with the member stance block.
+    #[cfg(any())]
     #[test]
     fn group_companion_prompt_member_stance_renders_one_line_or_the_quiet_text() {
         let text = RuntimeText::from_seed(BuiltInPromptId::CompanionRuntime);
@@ -673,17 +675,15 @@ mod tests {
             "companion_stance",
             "companion_member_stance",
             "companion_member_stance_none",
-            "companion_expressed_tone",
-            "companion_expressed_tone_quiet",
-            "companion_emotion_item",
+            "companion_feelings_drivers",
+            "companion_feelings_also",
+            "companion_feelings_fading",
+            "companion_feeling_item",
             "companion_continuity",
             "companion_style_notes",
-            "companion_blocked_tone",
-            "companion_active_signals",
-            "companion_regulation_suppressed",
-            "companion_regulation_transparent",
-            "companion_reassurance_open",
-            "companion_reassurance_avoidant",
+            "companion_conflict_stand_ground",
+            "companion_conflict_diplomatic",
+            "companion_openness_vocal",
         ]
         .map(str::to_owned)
         .to_vec();
@@ -713,20 +713,10 @@ mod tests {
         keys.extend(
             lettuce_companions::SOUL_PROMPT_ORDER.map(|category| soul_key(category).to_owned()),
         );
+        keys.extend(FeelingBucket::ALL.map(|bucket| feeling_key(bucket).to_owned()));
         keys.extend(
-            [
-                EmotionDimension::Warmth,
-                EmotionDimension::Trust,
-                EmotionDimension::Calm,
-                EmotionDimension::Vulnerability,
-                EmotionDimension::Longing,
-                EmotionDimension::Hurt,
-                EmotionDimension::Tension,
-                EmotionDimension::Irritation,
-                EmotionDimension::Affection,
-                EmotionDimension::ReassuranceNeed,
-            ]
-            .map(|dimension| emotion_key(dimension).to_owned()),
+            [FeelingStrength::Slight, FeelingStrength::Clear, FeelingStrength::Strong]
+                .map(|strength| super::strength_key(strength).to_owned()),
         );
         keys.extend(
             lettuce_companions::GROWTH_PROMPT_CATEGORIES

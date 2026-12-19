@@ -328,11 +328,8 @@ fn purging_a_member_leaves_the_state_of_the_others_as_it_was() {
     use crate::conversation::group_companion_log as log;
     use crate::group_companion_chat_state_migration::tests::{Chat, companion, warm_config};
     use lettuce_companions::{
-        EffectSource, EmotionClassification, EmotionLabelScore, GroupCompanionRepository,
-        GroupSocialEvent, GroupSocialEventCatalog, PreparedGroupMessage, group_social_rows,
-        signals_from_classification,
+        GroupCompanionRepository, PreparedGroupMessage,
     };
-    use lettuce_types::DynamicMemoryRunId;
 
     let database = Database::open_in_memory().expect("database");
     let members = ["Ada", "Bea", "Cas"].map(|name| companion(&database, name, warm_config()));
@@ -346,10 +343,8 @@ fn purging_a_member_leaves_the_state_of_the_others_as_it_was() {
             members: members.to_vec(),
             named: named.to_vec(),
             names_persona: false,
-            signals: signals_from_classification(&EmotionClassification {
-                labels: vec![EmotionLabelScore { label: label.into(), score: 0.9, threshold: 0.0 }],
-                confidence: 0.9,
-            }),
+            fired: vec![label.to_owned()],
+            paused: false,
             at: TimestampMillis::new(1_000),
         };
         let mut connection = database.connection().expect("connection");
@@ -363,33 +358,6 @@ fn purging_a_member_leaves_the_state_of_the_others_as_it_was() {
     let m3 = say(Some(m2), Some(bea), &[deleted], "love");
     let m4 = say(Some(m3), None, &[bea, cas], "joy");
     let messages = [m1, m2, m3, m4];
-    let run = DynamicMemoryRunId::new();
-    {
-        let mut connection = database.connection().expect("connection");
-        let tx = connection.transaction().expect("transaction");
-        let catalog = GroupSocialEventCatalog::from_json(
-            r#"{"version":1,"kinds":[{"kind":"apology","emotion":{"hurt":-0.1},
-                "relationship":{"closeness":0.0,"trust":0.1,"affection":0.0,"tension":-0.1,"stability":0.0},
-                "witness_emotion":null}]}"#,
-        )
-        .expect("catalog");
-        let found = group_social_rows(
-            &members,
-            &[m2],
-            &[(m2, deleted)].into(),
-            &[(m2, members.into())].into(),
-            &log::group_log_rows_in(&tx, chat.conversation, &[m2]).expect("rows"),
-            None,
-            &[GroupSocialEvent { kind: "apology".into(), from: Some(deleted), to: bea, source_message_id: m2 }],
-            &catalog,
-            Some(run),
-            TimestampMillis::new(3_000),
-        );
-        assert_eq!(found.rows.len(), 1);
-        log::add_group_log_rows_in(&tx, chat.conversation, found.rows, TimestampMillis::new(3_000))
-            .expect("event");
-        tx.commit().expect("commit");
-    }
     let before = messages
         .map(|message| database.group_member_states_at(chat.conversation, message).expect("states"));
     let rows = || {
@@ -398,8 +366,8 @@ fn purging_a_member_leaves_the_state_of_the_others_as_it_was() {
         rows
     };
     let kept = rows();
-    assert!(kept.iter().any(|row| row.source == EffectSource::Social && row.counterpart == Some(deleted)));
-    assert!(before[3][&bea].member_relationships.iter().any(|stance| stance.target_character_id == deleted));
+    // Parked: no social event and no relationship between members is calculated; what the others heard of the deleted member stays.
+    assert!(kept.iter().any(|row| row.counterpart == Some(deleted)));
 
     database.purge_character(deleted, TimestampMillis::new(5_000)).expect("purge character");
 

@@ -39,28 +39,11 @@
         "fears": "",
         "habits": "",
         "boundaries": "",
-        "baseline_affect": {
-          "warmth": 0.45,
-          "trust": 0.35,
-          "calm": 0.65,
-          "vulnerability": 0.2,
-          "longing": 0.15,
-          "hurt": 0.05,
-          "tension": 0.1,
-          "irritation": 0.05,
-          "affection_intensity": 0.25,
-          "reassurance_need": 0.15
-        },
         "regulation_style": {
-          "suppression": 0.35,
-          "volatility": 0.25,
-          "recovery_speed": 0.55,
-          "conflict_avoidance": 0.45,
-          "reassurance_seeking": 0.4,
-          "protest_behavior": 0.2,
-          "emotional_transparency": 0.55,
-          "attachment_activation": 0.45,
-          "pride": 0.3
+          "emotion_regulation": "medium",
+          "emotionality": "standard",
+          "conflict_behavior": "standard",
+          "openness": "standard"
         }
       },
       "authored_facts": [],

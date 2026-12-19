@@ -4,11 +4,11 @@ import { useTranslation } from "react-i18next";
 import { Alert, Button, Checkbox, Field, ListGroup, ListRow, Sheet, Switch, Text, Textarea, useCompactLayout } from "@lettuceai/crisp";
 import { isApiFailure } from "@/api/client";
 import type { ApiClient } from "@/api/client";
-import type { CompanionEmotionVector, CompanionRegulationStyle, CompanionRelationshipDefaults, CompanionSoulConfigView, CompanionSoulDraft } from "@/api/generated/bindings";
+import type { CompanionSoulConfigView, CompanionSoulDraft } from "@/api/generated/bindings";
 import { watchJob } from "@/entities/job";
 import { useModelName } from "../components/use-model-name";
 import { soulWriterModelQuery } from "../data/queries";
-import { applySoulSelection, openingContext, soulChanges, soulDraftOf, type FeelingChange, type SoulTextKey } from "../data/soul";
+import { applySoulSelection, openingContext, relationshipPoints, soulChanges, soulDraftOf, type SettingChange, type SoulTextKey } from "../data/soul";
 import type { CharacterForm } from "../data/form";
 
 type Step = "ask" | "running" | "review";
@@ -26,18 +26,15 @@ function Review({ config, proposal, direction, onDirection, onRegenerate, onDisc
   const changes = soulChanges(config, proposal);
   const [values, setValues] = useState<Partial<Record<SoulTextKey, string>>>(() => Object.fromEntries(changes.texts.map((change) => [change.key, change.proposed])));
   const [used, setUsed] = useState<Partial<Record<SoulTextKey, boolean>>>(() => Object.fromEntries(changes.texts.map((change) => [change.key, true])));
-  const [feelings, setFeelings] = useState(true);
-  const total = changes.texts.length + changes.feelings.length;
+  const [settings, setSettings] = useState(true);
+  const total = changes.texts.length + changes.settings.length;
   const nothing = total === 0 && !changes.factsChanged;
-  const feelingLabel = (change: FeelingChange) => {
-    if (change.group === "affect") return t(`soul.affect.${change.key as keyof CompanionEmotionVector}`);
-    if (change.group === "regulation") return t(`soul.regulation.${change.key as keyof CompanionRegulationStyle}`);
-    return t(`soul.relationship.${change.key as keyof CompanionRelationshipDefaults}`);
-  };
-  const percent = new Intl.NumberFormat(i18n.language, { style: "percent", maximumFractionDigits: 0 });
+  const points = new Intl.NumberFormat(i18n.language, { maximumFractionDigits: 0 });
+  const settingLabel = (change: SettingChange) => change.group === "regulation" ? t(`soul.regulation.${change.key}.label`) : t(`soul.relationship.${change.key}`);
+  const settingValue = (change: SettingChange, value: string | number) => change.group === "regulation" ? t(`soul.regulationOptions.${change.key}.${value}` as never) : points.format(Math.round(Number(value) * relationshipPoints));
   const apply = () => {
     const texts = Object.fromEntries(changes.texts.filter((change) => used[change.key]).map((change) => [change.key, values[change.key] ?? change.proposed]));
-    onApply(applySoulSelection(config, proposal, { texts, feelings: feelings && changes.feelings.length > 0, facts: changes.factsChanged && (Object.keys(texts).length > 0 || changes.texts.length === 0) }));
+    onApply(applySoulSelection(config, proposal, { texts, settings: settings && changes.settings.length > 0, facts: changes.factsChanged && (Object.keys(texts).length > 0 || changes.texts.length === 0) }));
   };
   return <div className="space-y-5 pb-1">
     <Text variant="secondary">{nothing ? t("generateSoul.noDifferences") : t("generateSoul.changes", { count: total })}</Text>
@@ -55,9 +52,9 @@ function Review({ config, proposal, direction, onDirection, onRegenerate, onDisc
       <Textarea rows={3} autoGrow maxRows={10} value={values[change.key] ?? ""} aria-label={t(`soul.fields.${change.key}.label`)} disabled={!used[change.key]} onChange={(event) => { const value = event.target.value; setValues((current) => ({ ...current, [change.key]: value })); }} />
       <p className="truncate text-xs text-fg-3">{t("generateSoul.now", { value: change.now.trim() || t("generateSoul.empty") })}</p>
     </div>)}
-    {changes.feelings.length > 0 && <ListGroup label={t("generateSoul.feelings")}>
-      {changes.feelings.map((change) => <ListRow key={`${change.group}.${change.key}`} title={feelingLabel(change)} trailing={<span className="text-sm tabular-nums text-fg-2">{t("generateSoul.shift", { from: percent.format(change.now), to: percent.format(change.proposed) })}</span>} />)}
-      <ListRow title={t("generateSoul.useFeelings")} trailing={<Switch checked={feelings} onChange={setFeelings} aria-label={t("generateSoul.useFeelings")} />} />
+    {changes.settings.length > 0 && <ListGroup label={t("generateSoul.feelings")}>
+      {changes.settings.map((change) => <ListRow key={`${change.group}.${change.key}`} title={settingLabel(change)} trailing={<span className="text-sm tabular-nums text-fg-2">{t("generateSoul.shift", { from: settingValue(change, change.now), to: settingValue(change, change.proposed) })}</span>} />)}
+      <ListRow title={t("generateSoul.useFeelings")} trailing={<Switch checked={settings} onChange={setSettings} aria-label={t("generateSoul.useFeelings")} />} />
     </ListGroup>}
     {changes.factsChanged && <Text variant="secondary">{changes.facts > 0 ? t("generateSoul.facts", { count: changes.facts }) : t("generateSoul.factsCleared")}</Text>}
     <div className="flex gap-2">

@@ -392,8 +392,6 @@ describe("character edit page", () => {
     draft.defaults.voice_autoplay = true;
     draft.defaults.model_profile_id = "m1";
     const soul = draft.defaults.companion_soul!;
-    soul.soul.baseline_affect.trust = null;
-    soul.soul.regulation_style.pride = null;
     soul.relationship_defaults.tension = null;
     draft.media = [
       { asset_id: "av", slot: "avatar_original", ordinal: 0 },
@@ -419,10 +417,10 @@ describe("character edit page", () => {
     const save = vi.fn((request: CharacterSaveRequest_Deserialize) => ok(saved(request)));
     await renderEdit(roleplay(), { characterSave: save });
     fireEvent.click(tab("Soul"));
-    fireEvent.click(await screen.findByRole("button", { name: /Baseline affect/ }));
-    const warmth = await screen.findByRole("slider", { name: "Warmth" });
+    fireEvent.click(await screen.findByRole("button", { name: /Where a relationship starts/ }));
+    const warmth = await screen.findByRole("slider", { name: "Closeness" });
     expect(saveButton()).toBeNull();
-    fireEvent.change(warmth, { target: { value: "0.5" } });
+    fireEvent.change(warmth, { target: { value: "500" } });
     fireEvent.click(await screen.findByRole("button", { name: "Save" }));
     await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
     const defaults = save.mock.calls[0]![0].draft.defaults;
@@ -434,14 +432,16 @@ describe("character edit page", () => {
     const save = vi.fn((request: CharacterSaveRequest_Deserialize) => ok(saved(request)));
     await renderEdit(companion(), { characterSave: save });
     fireEvent.click(tab("Soul"));
-    fireEvent.click(await screen.findByRole("button", { name: /Baseline affect/ }));
-    const warmth = await screen.findByRole("slider", { name: "Warmth" });
-    fireEvent.change(warmth, { target: { value: "70" } });
+    fireEvent.click(await screen.findByRole("button", { name: /Where a relationship starts/ }));
+    fireEvent.change(await screen.findByRole("slider", { name: "Closeness" }), { target: { value: "700" } });
+    fireEvent.click(await screen.findByRole("button", { name: /Regulation style/ }));
+    fireEvent.change(await screen.findByRole("combobox", { name: "Emotionality" }), { target: { value: "spirited" } });
     expect(screen.queryByRole("switch", { name: /Share/ })).toBeNull();
     fireEvent.click(await screen.findByRole("button", { name: "Save" }));
     await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
     const soul = save.mock.calls[0]![0].draft.defaults.companion_soul!;
-    expect(soul.soul.baseline_affect.warmth).toBe(0.7);
+    expect(soul.relationship_defaults.closeness).toBe(0.7);
+    expect(soul.soul.regulation_style.emotionality).toBe("spirited");
   });
 
   it("tells on the Soul tab that it holds the starting point and not what a chat learns", async () => {
@@ -538,9 +538,9 @@ function soulCompanion() {
 function proposalOf(view: CharacterView_Serialize): CompanionSoulDraft {
   const config = view.draft.defaults.companion_soul!;
   return {
-    soul: { ...config.soul, essence: "Calm king", traits: "Patient", baseline_affect: { ...config.soul.baseline_affect, warmth: 0.8 } },
+    soul: { ...config.soul, essence: "Calm king", traits: "Patient", regulation_style: { ...config.soul.regulation_style, emotionality: "spirited" } },
     authored_facts: [],
-    relationship_defaults: config.relationship_defaults,
+    relationship_defaults: { ...config.relationship_defaults, closeness: 0.8 },
   };
 }
 
@@ -615,7 +615,8 @@ describe("soul generation", () => {
     const soul = save.mock.calls[0]![0].draft.defaults.companion_soul!;
     expect(soul.soul.essence).toBe("Calm king");
     expect(soul.soul.traits).toBe("");
-    expect(soul.soul.baseline_affect.warmth).toBe(0.8);
+    expect(soul.soul.regulation_style.emotionality).toBe("spirited");
+    expect(soul.relationship_defaults.closeness).toBe(0.8);
   });
 
   it("leaves the draft untouched on discard", async () => {

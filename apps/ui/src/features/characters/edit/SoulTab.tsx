@@ -2,28 +2,17 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Sparkles } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { Accordion, AccordionItem, Alert, Button, Field, icon, ListGroup, ListRow, Slider, Textarea } from "@lettuceai/crisp";
+import { Accordion, AccordionItem, Alert, Button, Field, icon, ListGroup, ListRow, Select, Slider, Textarea } from "@lettuceai/crisp";
 import { FailureState } from "@/shared/ui/FailureState";
-import type { CompanionEmotionVector, CompanionRegulationStyle, CompanionRelationshipDefaults, CompanionSoulConfigView, CompanionSoulIdentity } from "@/api/generated/bindings";
+import type { CompanionSoulConfigView, CompanionSoulIdentity } from "@/api/generated/bindings";
 import type { StepProps } from "../components/step-props";
 import { draftDefaultQuery } from "../data/queries";
+import { regulationKeys, regulationOptions, relationshipKeys, relationshipPoints } from "../data/soul";
 import { GenerateSoulSheet } from "./GenerateSoulSheet";
 
 type TextField = { [K in keyof CompanionSoulIdentity]: CompanionSoulIdentity[K] extends string ? K : never }[keyof CompanionSoulIdentity];
 
 const textFields: readonly TextField[] = ["essence", "traits", "backstory", "appearance", "goals", "likes", "voice", "relational_style", "vulnerabilities", "fears", "habits", "boundaries"];
-
-const affect: readonly (keyof CompanionEmotionVector)[] = ["warmth", "trust", "calm", "vulnerability", "longing", "hurt", "tension", "irritation", "affection_intensity", "reassurance_need"];
-const regulation: readonly (keyof CompanionRegulationStyle)[] = ["suppression", "volatility", "recovery_speed", "conflict_avoidance", "reassurance_seeking", "protest_behavior", "emotional_transparency", "attachment_activation", "pride"];
-const relationship: readonly (keyof CompanionRelationshipDefaults)[] = ["closeness", "trust", "affection", "tension"];
-
-function Sliders<K extends string>({ label, keys, values, onChange }: { label: (key: K) => string; keys: readonly K[]; values: Record<K, number | null>; onChange: (key: K, value: number) => void }) {
-  return <div className="grid gap-x-8 gap-y-4 @3xl:grid-cols-2">
-    {keys.map((key) => <Field key={key} label={label(key)}>
-      <Slider min={0} max={100} step={1} value={Math.round((values[key] ?? 0) * 100)} showValue onChange={(value) => onChange(key, Math.round(value) / 100)} />
-    </Field>)}
-  </div>;
-}
 
 export function SoulTab({ api, form, update }: StepProps) {
   const { t } = useTranslation("characters");
@@ -56,14 +45,19 @@ export function SoulTab({ api, form, update }: StepProps) {
     <section className="space-y-4">
       <h2 className="text-base font-semibold text-fg">{t("soul.feelings")}</h2>
       <Accordion multiple>
-        <AccordionItem value="affect" title={t("soul.affectTitle")} description={t("soul.affectBody")}>
-          <Sliders label={(key) => t(`soul.affect.${key}`)} keys={affect} values={soul.baseline_affect} onChange={(key, value) => change((current) => ({ ...current, soul: { ...current.soul, baseline_affect: { ...current.soul.baseline_affect, [key]: value } } }))} />
-        </AccordionItem>
         <AccordionItem value="regulation" title={t("soul.regulationTitle")} description={t("soul.regulationBody")}>
-          <Sliders label={(key) => t(`soul.regulation.${key}`)} keys={regulation} values={soul.regulation_style} onChange={(key, value) => change((current) => ({ ...current, soul: { ...current.soul, regulation_style: { ...current.soul.regulation_style, [key]: value } } }))} />
+          <div className="grid gap-x-8 gap-y-4 @3xl:grid-cols-2">
+            {regulationKeys.map((key) => <Field key={key} label={t(`soul.regulation.${key}.label`)} hint={t(`soul.regulation.${key}.hint`)}>
+              <Select value={soul.regulation_style[key]} options={regulationOptions[key].map((value) => ({ value, label: t(`soul.regulationOptions.${key}.${value}` as never) }))} onChange={(event) => { const value = event.target.value; change((current) => ({ ...current, soul: { ...current.soul, regulation_style: { ...current.soul.regulation_style, [key]: value } } })); }} />
+            </Field>)}
+          </div>
         </AccordionItem>
         <AccordionItem value="relationship" title={t("soul.relationshipTitle")} description={t("soul.relationshipBody")}>
-          <Sliders label={(key) => t(`soul.relationship.${key}`)} keys={relationship} values={config.relationship_defaults} onChange={(key, value) => change((current) => ({ ...current, relationship_defaults: { ...current.relationship_defaults, [key]: value } }))} />
+          <div className="grid gap-x-8 gap-y-4 @3xl:grid-cols-2">
+            {relationshipKeys.map((key) => <Field key={key} label={t(`soul.relationship.${key}`)}>
+              <Slider min={key === "tension" ? 0 : -relationshipPoints} max={relationshipPoints} step={1} value={Math.round((config.relationship_defaults[key] ?? 0) * relationshipPoints)} showValue onChange={(value) => change((current) => ({ ...current, relationship_defaults: { ...current.relationship_defaults, [key]: Math.round(value) / relationshipPoints } }))} />
+            </Field>)}
+          </div>
         </AccordionItem>
       </Accordion>
     </section>

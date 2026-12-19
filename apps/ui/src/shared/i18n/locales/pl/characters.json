@@ -278,34 +278,48 @@
         "placeholder": "Granice, których przestrzegają, i jak je utrzymują"
       }
     },
-    "affectTitle": "Bazowy afekt",
-    "affectBody": "Jak czują się domyślnie, zanim cokolwiek się stanie",
     "regulationTitle": "Styl regulacji",
     "regulationBody": "Jak radzą sobie z tym, co czują, i jak to pokazują",
     "relationshipTitle": "Od czego zaczyna się relacja",
     "relationshipBody": "Nowe czaty zaczynają się tutaj; relacja rozwija się dalej",
-    "affect": {
-      "warmth": "Ciepło",
-      "trust": "Zaufanie",
-      "calm": "Spokój",
-      "vulnerability": "Wrażliwość",
-      "longing": "Tęsknota",
-      "hurt": "Zranienie",
-      "tension": "Napięcie",
-      "irritation": "Irytacja",
-      "affection_intensity": "Czułość",
-      "reassurance_need": "Potrzeba otuchy"
-    },
     "regulation": {
-      "suppression": "Tłumienie",
-      "volatility": "Zmienność",
-      "recovery_speed": "Szybkość regeneracji",
-      "conflict_avoidance": "Unikanie konfliktu",
-      "reassurance_seeking": "Szukanie otuchy",
-      "protest_behavior": "Zachowania protestacyjne",
-      "emotional_transparency": "Przejrzystość emocjonalna",
-      "attachment_activation": "Aktywacja przywiązania",
-      "pride": "Duma"
+      "emotion_regulation": {
+        "label": "Regulacja emocji",
+        "hint": "Jak długo utrzymuje się uczucie"
+      },
+      "emotionality": {
+        "label": "Emocjonalność",
+        "hint": "Jak mocno porusza ich dana chwila"
+      },
+      "conflict_behavior": {
+        "label": "Zachowanie w konflikcie",
+        "hint": "Co robią, gdy pojawia się konflikt"
+      },
+      "openness": {
+        "label": "Otwartość",
+        "hint": "Czy mówią, co czują"
+      }
+    },
+    "regulationOptions": {
+      "emotion_regulation": {
+        "fast": "Szybka",
+        "medium": "Średnia",
+        "slow": "Wolna"
+      },
+      "emotionality": {
+        "even": "Zrównoważona",
+        "standard": "Standardowa",
+        "spirited": "Żywiołowa"
+      },
+      "conflict_behavior": {
+        "stand_ground": "Obstaje przy swoim",
+        "standard": "Standardowa",
+        "diplomatic": "Dyplomatyczne"
+      },
+      "openness": {
+        "standard": "Standardowa",
+        "vocal": "Wylewna"
+      }
     },
     "relationship": {
       "closeness": "Bliskość",
