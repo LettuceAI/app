@@ -10,7 +10,7 @@ Facts about how `lettuce-characters` relates to the legacy app (2.2.x). The crat
 
 - The crate preserves legacy's selected authored surface: creator provenance, localized notes, sources, tags, defaults, voice and image recommendation values, crop, gradient and card presentation, the sparse chat appearance vocabulary and recursive widget tree, group speaker, memory and persona choices, multiple ordered scenes, per-scene and per-variant directions, selected variants, inline assets and starter message ordering.
 - `CharacterProfile` keeps legacy's authored `scenario`. Legacy never rendered it; the rewrite preserves the data without changing prompt output. Legacy's per-character `rules` are not kept: nothing ever read them, and `{{rules}}` and `{{ai_rules}}` render as empty text.
-- The companion relationship defaults are legacy's. The regulation style is four choices instead of legacy's sliders, and there is no baseline affect (see `lettuce-companions/docs/emotion-engine.md`).
+- The companion relationship defaults are legacy's. The regulation style is four choices instead of legacy's sliders, and there is no baseline affect (see the README of `lettuce-companions`).
 
 Library records follow live values for new turns while recorded history remains fixed, matching the group profile resolution in `old-code/src-tauri/src/storage_manager/group_sessions.rs:510-615`.
 
