@@ -1054,6 +1054,23 @@ mod tests {
     }
 
     #[test]
+    fn a_message_under_a_chat_clock_set_back_leaves_a_valid_state() {
+        let start = initial_runtime_state(&RelationshipDefaults::default());
+        let own = turn(&start, MessageAuthor::Companion, &["joy"]);
+        for author in [MessageAuthor::User, MessageAuthor::Companion] {
+            let earlier = apply_turn(
+                &own,
+                &RegulationStyle::default(),
+                &RelationshipDefaults::default(),
+                &input(author, &["love"], -2_520_000_000_000),
+            )
+            .current;
+            assert_eq!(earlier.updated_at, TimestampMillis::new(-2_520_000_000_000));
+            validate_runtime_state(&earlier).expect("valid state");
+        }
+    }
+
+    #[test]
     fn a_message_that_lowers_a_bucket_marks_it_as_fading() {
         let mut state = initial_runtime_state(&RelationshipDefaults::default());
         state.emotional_state.levels = FeelingLevels { sadness: 40.0, fear: 8.0, ..FeelingLevels::default() };

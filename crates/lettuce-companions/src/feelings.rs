@@ -435,6 +435,46 @@ mod tests {
     }
 
     #[test]
+    fn every_label_moves_the_buckets_by_the_agreed_steps() {
+        // Order: joy, warmth, affection, sadness, anger, fear.
+        let table: [(&str, [f64; 6]); 22] = [
+            ("joy", [3.0, 1.0, 1.0, -2.0, -3.0, -2.0]),
+            ("excitement", [2.0, 1.0, 0.0, -2.0, -2.0, -1.0]),
+            ("pride", [2.0, 0.0, 0.0, -2.0, -1.0, -3.0]),
+            ("amusement", [1.0, 1.0, 0.0, -1.0, -1.0, -1.0]),
+            ("optimism", [1.0, 1.0, 1.0, -1.0, -1.0, -1.0]),
+            ("relief", [0.0, 0.0, 0.0, -2.0, -1.0, -3.0]),
+            ("realization", [0.0, 0.0, 0.0, -1.0, -1.0, -1.0]),
+            ("gratitude", [1.0, 2.0, 0.5, 0.0, 0.0, 0.0]),
+            ("caring", [1.0, 2.0, 0.5, -1.0, -1.0, -1.0]),
+            ("admiration", [0.0, 1.0, 1.0, 0.0, 0.0, 0.0]),
+            ("love", [0.0, 1.0, 2.0, 0.0, 0.0, -1.0]),
+            ("desire", [0.0, 1.0, 1.0, 0.0, 0.0, -2.0]),
+            ("sadness", [-3.0, -2.0, -1.0, 3.0, 1.0, 1.0]),
+            ("grief", [-2.0, -1.0, 0.0, 2.0, 1.0, 0.0]),
+            ("disappointment", [-2.0, -2.0, -1.0, 1.0, 1.0, 1.0]),
+            ("remorse", [0.0, 0.0, 0.0, 1.0, 0.0, 2.0]),
+            ("anger", [-3.0, -2.0, -1.0, 1.0, 3.0, -1.0]),
+            ("disgust", [-2.0, -1.0, -1.0, 0.0, 1.0, 1.0]),
+            ("fear", [-2.0, -1.0, -1.0, 1.0, 1.0, 3.0]),
+            ("nervousness", [0.0, 0.0, 0.0, 0.0, 0.0, 2.0]),
+            ("embarrassment", [0.0, 0.0, 0.0, 0.0, 0.0, 2.0]),
+            ("confusion", [0.0, 0.0, 0.0, 1.0, 0.0, 1.0]),
+        ];
+        for (label, steps) in table {
+            assert_eq!(label_steps(label), Some(steps), "{label}");
+        }
+        let all = [
+            "admiration", "amusement", "anger", "annoyance", "approval", "caring", "confusion",
+            "curiosity", "desire", "disappointment", "disapproval", "disgust", "embarrassment",
+            "excitement", "fear", "gratitude", "grief", "joy", "love", "nervousness", "optimism",
+            "pride", "realization", "relief", "remorse", "sadness", "surprise", "neutral",
+        ];
+        let moving: Vec<_> = all.into_iter().filter(|label| label_steps(label).is_some()).collect();
+        assert_eq!(moving.len(), table.len());
+    }
+
+    #[test]
     fn excluded_and_unknown_labels_move_nothing() {
         for label in ["annoyance", "disapproval", "surprise", "neutral", "curiosity", "approval", "x"] {
             assert_eq!(label_steps(label), None, "{label}");
