@@ -681,6 +681,7 @@ async fn settled_companion_effect(retry: bool) {
     .expect("effect")
     .expect("a processing effect");
     assert_eq!(processing.status, dto::CompanionEffectStatus::Processing);
+    assert!(processing.messages_until_memory_cycle.is_some());
 
     let mut feed = crate::api::conversations::feed::ConversationFeed::start(&harness.context)
         .await

@@ -1556,6 +1556,7 @@ impl CompanionTurnEffectRepository for Database {
         };
         let seed: CompanionTurnEffectSeed = serde_json::from_str(&draft).map_err(effect_corrupt)?;
         Ok(Some(lettuce_companions::CompanionMessageSheet {
+            fired: seed.fired_labels(),
             relationship_delta: seed.relationship_delta,
             emotion_delta: seed.emotion_delta,
             signal_changes: seed.signal_changes,

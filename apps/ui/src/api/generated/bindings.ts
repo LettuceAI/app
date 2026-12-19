@@ -1489,6 +1489,12 @@ export type CompanionFeelings = {
 	fear: number | null,
 };
 
+/**  One emotion label a message fired and the steps it gives each feeling. */
+export type CompanionFiredLabel = {
+	label: string,
+	steps: FeelingChange,
+};
+
 export type CompanionOpenness = "standard" | "vocal";
 
 export type CompanionPrompting = {
@@ -7054,18 +7060,22 @@ export type MessageChanged_Serialize = {
 
 /**
  *  What a message changed about a companion: how the relationship and the feelings moved, the emotion
- *  labels that came or went and, once the memory cycle settled, the memories it wrote.
+ *  labels it fired and, once the memory cycle settled, the memories it wrote. Everything but the
+ *  memories is there while the status is still processing.
  */
 export type MessageCompanionEffect = {
 	status: CompanionEffectStatus,
 	summary: string | null,
 	relationship: RelationshipChange,
 	feelings: FeelingChange,
+	labels: CompanionFiredLabel[],
 	signals_added: string[],
 	signals_removed: string[],
 	memories_added: string[],
 	memories_updated: string[],
 	memories_superseded: string[],
+	/**  While processing: the messages still missing before the next memory cycle starts by itself. */
+	messages_until_memory_cycle: number | null,
 };
 
 export type MessageCompanionEffectRequest = {

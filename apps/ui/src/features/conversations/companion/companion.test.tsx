@@ -26,7 +26,7 @@ const soul = (): CompanionSoulView => {
 };
 const item = (id = "m1", patch: Partial<MemoryItemView> = {}): MemoryItemView => ({ id, short_id: id, text: "We went running by the lake.", category: "milestone", origin: "model", pinned: false, temperature: "hot", observed_at: NOW, observed_time_precision: null, token_count: 12, cycle_label: "1-20", ...patch });
 const memory = (): MemoryView => ({ items: [item()], allowed_categories: ["profile", "relationship", "milestone", "boundary", "preference", "routine", "episodic", "emotional_snapshot"], summary: null, summary_parts: null, status: { run_mode: "auto", interval: 20, messages_since_last_cycle: 11, messages_until_next_cycle: 9, total_conversation_messages: 11, pending_approval_count: null, skipped: false, latest_cycle_status: null, latest_job_id: null, failure: null, paused_reason: null }, revision: 4 });
-const effect = (patch: Partial<MessageCompanionEffect> = {}): MessageCompanionEffect => ({ status: "ready", summary: null, relationship: { closeness: 0.04, trust: 0.03, affection: null, tension: -0.05, stability: null }, feelings: feelings({ warmth: 12, sadness: -8 }), signals_added: ["relief"], signals_removed: ["distress"], memories_added: ["A reassuring moment."], memories_updated: [], memories_superseded: [], ...patch });
+const effect = (patch: Partial<MessageCompanionEffect> = {}): MessageCompanionEffect => ({ status: "ready", summary: null, relationship: { closeness: 0.04, trust: 0.03, affection: null, tension: -0.05, stability: null }, feelings: feelings({ warmth: 12, sadness: -8 }), labels: [{ label: "gratitude", steps: feelings({ joy: 1, warmth: 2, affection: 0.5 }) }], signals_added: ["relief"], signals_removed: ["distress"], memories_added: ["A reassuring moment."], memories_updated: [], memories_superseded: [], messages_until_memory_cycle: null, ...patch });
 
 interface World { state: CompanionStateView | null; soul: CompanionSoulView; memory: MemoryView; effect: MessageCompanionEffect | null; settings: ConversationSettingsView; emotion: ThymosStatus; cycles: MemoryCycleView[] }
 interface Setup { path?: string; companion?: boolean; world?: Partial<World>; calls?: MockCallHandlers; streams?: MockStreamHandlers; name?: string; language?: "en" | "cimode"; browser?: boolean }
@@ -257,17 +257,19 @@ describe("companion chat", () => {
   });
 
   it("shows a processing effect, then refreshes the effect and state from the settled event", async () => {
-    const app = await open({ path: "/chat/c1", world: { effect: effect({ status: "processing" }) } });
+    const app = await open({ path: "/chat/c1", world: { effect: effect({ status: "processing", messages_until_memory_cycle: 7 }) } });
     fireEvent.contextMenu(await screen.findByText("A reply."));
     fireEvent.click(await screen.findByRole("button", { name: /What this reply changed/ }));
     const sheet = await screen.findByRole("dialog", { name: "What this reply changed" });
-    expect(within(sheet).getByRole("status", { name: "Looking at what changed" })).toBeTruthy();
+    expect(within(sheet).getByRole("status").textContent).toBe("What they remember from this follows with the next memory update, in 7 messages.");
+    expect(within(sheet).getByText("Gratitude")).toBeTruthy();
+    expect(within(sheet).getByText("Joy +1 · Warmth +2 · Affection +0.5")).toBeTruthy();
     app.world.effect = effect();
     await act(async () => app.transport.emitAppEvent({ type: "message_effect_settled", conversation_id: "c1", message_id: "a1" }));
     expect(await within(sheet).findByText("+40")).toBeTruthy();
     expect(within(sheet).getByText("-50").className).toContain("text-accent");
     expect(within(sheet).getByText("What they feel")).toBeTruthy();
-    expect(within(sheet).getByText("Relief")).toBeTruthy();
+    expect(within(sheet).queryByRole("status")).toBeNull();
     expect(within(sheet).getByText("A reassuring moment.")).toBeTruthy();
     expect(app.called("messageCompanionEffect").length).toBeGreaterThanOrEqual(2);
     await act(async () => app.runtime.router.navigate({ to: "/chat/$conversationId/companion", params: { conversationId: "c1" } }));

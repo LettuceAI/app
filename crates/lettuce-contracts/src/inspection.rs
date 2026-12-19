@@ -273,8 +273,18 @@ pub struct FeelingChange {
     pub fear: f64,
 }
 
+/// One emotion label a message fired and the steps it gives each feeling.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[serde(deny_unknown_fields)]
+pub struct CompanionFiredLabel {
+    pub label: String,
+    pub steps: FeelingChange,
+}
+
 /// What a message changed about a companion: how the relationship and the feelings moved, the emotion
-/// labels that came or went and, once the memory cycle settled, the memories it wrote.
+/// labels it fired and, once the memory cycle settled, the memories it wrote. Everything but the
+/// memories is there while the status is still processing.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(deny_unknown_fields)]
@@ -283,9 +293,13 @@ pub struct MessageCompanionEffect {
     pub summary: Option<String>,
     pub relationship: RelationshipChange,
     pub feelings: FeelingChange,
+    pub labels: Vec<CompanionFiredLabel>,
     pub signals_added: Vec<String>,
     pub signals_removed: Vec<String>,
     pub memories_added: Vec<String>,
     pub memories_updated: Vec<String>,
     pub memories_superseded: Vec<String>,
+    /// While processing: the messages still missing before the next memory cycle starts by itself.
+    #[cfg_attr(feature = "specta", specta(type = Option<specta_typescript::Number>))]
+    pub messages_until_memory_cycle: Option<u64>,
 }

@@ -222,6 +222,15 @@ pub struct CompanionTurnEffectSeed {
 }
 
 impl CompanionTurnEffectSeed {
+    /// The labels this message fired; none while the chat was paused, where the state stays as it was.
+    #[must_use]
+    pub fn fired_labels(&self) -> Vec<String> {
+        match (&self.pre_state, &self.post_state) {
+            (Some(before), Some(after)) if before != after => after.active_signals.clone(),
+            _ => Vec::new(),
+        }
+    }
+
     #[must_use]
     pub fn from_transition(transition: &CompanionTurnTransition) -> Self {
         Self {
@@ -428,6 +437,8 @@ pub struct CompanionMessageSheet {
     pub relationship_delta: RelationshipDelta,
     pub emotion_delta: CompanionEmotionDelta,
     pub signal_changes: CompanionSignalChanges,
+    /// The labels this message fired that move a feeling.
+    pub fired: Vec<String>,
     /// The message was deleted.
     pub invalidated: bool,
 }
@@ -513,6 +524,21 @@ mod tests {
                 now: TimestampMillis::new(60_000),
             },
         )
+    }
+
+    #[test]
+    fn a_seed_names_the_labels_its_message_fired_and_none_under_a_pause() {
+        let start = initial_runtime_state(&RelationshipDefaults::default());
+        let first = turn(&start, &["gratitude", "annoyance"]);
+        assert_eq!(CompanionTurnEffectSeed::from_transition(&first).fired_labels(), ["gratitude"]);
+        let again = turn(&first.current, &["gratitude"]);
+        assert_eq!(CompanionTurnEffectSeed::from_transition(&again).fired_labels(), ["gratitude"]);
+        let paused = CompanionTurnTransition {
+            previous: first.current.clone(),
+            effect_baseline: first.current.clone(),
+            current: first.current.clone(),
+        };
+        assert!(CompanionTurnEffectSeed::from_transition(&paused).fired_labels().is_empty());
     }
 
     #[test]

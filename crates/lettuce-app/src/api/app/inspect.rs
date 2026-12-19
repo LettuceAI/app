@@ -406,6 +406,7 @@ fn effect_view(
         api_error(ApiErrorCode::Internal, "the companion effect could not be read")
     }
     let mut changes = CompanionMemoryChanges::default();
+    let mut messages_until_memory_cycle = None;
     let status = if sheet.invalidated {
         dto::CompanionEffectStatus::Invalidated
     } else {
@@ -475,6 +476,18 @@ fn effect_view(
             )
             .map_err(unreadable)?;
             if memory_on {
+                let dynamic = &settings.dynamic_memory;
+                if dynamic.run_mode != lettuce_settings::MemoryRunMode::Manual {
+                    use lettuce_memory::MemoryReadRepository;
+                    messages_until_memory_cycle = database
+                        .read_memory_scope(conversation_id, aggregate.conversation.revision)
+                        .ok()
+                        .map(|scope| {
+                            u64::from(dynamic.summary_message_interval.max(1)).saturating_sub(
+                                scope.message_count.saturating_sub(scope.summary_cursor),
+                            )
+                        });
+                }
                 dto::CompanionEffectStatus::Processing
             } else {
                 dto::CompanionEffectStatus::Ready
@@ -495,11 +508,24 @@ fn effect_view(
             stability: sheet.relationship_delta.stability,
         },
         feelings: crate::api::companion::feeling_change(&sheet.emotion_delta),
+        labels: sheet
+            .fired
+            .iter()
+            .filter_map(|label| {
+                let [joy, warmth, affection, sadness, anger, fear] =
+                    lettuce_companions::label_steps(label)?;
+                Some(dto::CompanionFiredLabel {
+                    label: label.clone(),
+                    steps: dto::FeelingChange { joy, warmth, affection, sadness, anger, fear },
+                })
+            })
+            .collect(),
         signals_added: sheet.signal_changes.added.clone(),
         signals_removed: sheet.signal_changes.removed.clone(),
         memories_added: ids(&changes.added),
         memories_updated: ids(&changes.updated),
         memories_superseded: ids(&changes.superseded),
+        messages_until_memory_cycle,
     })
 }
 
