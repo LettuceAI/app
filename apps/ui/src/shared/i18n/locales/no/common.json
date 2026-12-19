@@ -183,5 +183,23 @@
       "onDevice": "På enheten",
       "providerOff": "Leverandøren er slått av"
     }
+  },
+  "eidosUpgrade": {
+    "title": "Oppgrader til Eidos 2",
+    "subtitle": "Raskere, halvparten så stor og mye bedre til å hente riktige minner uten falske treff.",
+    "titleDone": "Eidos 2 er klar",
+    "subtitleDone": "Minnene dine indekseres automatisk på nytt i bakgrunnen ved neste svar.",
+    "chooseModel": "Velg en minnemodell",
+    "v6Name": "Lettuce Eidos 2",
+    "v6Size": "126 MB",
+    "v6Detail": "126 MB · opptil 4 096 tokens · rask på alle enheter",
+    "proName": "Lettuce Eidos 2 Pro",
+    "proSize": "727 MB",
+    "proDetail": "727 MB · togrens dedup · opptil 8 192 tokens · høyest nøyaktighet",
+    "upgrade": "Oppgrader til {{model}}",
+    "changeModel": "Velg en annen modell",
+    "dismiss": "Fortsett med v5",
+    "doneAction": "Ferdig",
+    "footnote": "Lagrede minner forblir urørt. Du kan når som helst bytte tilbake til eller fjerne v5 i Innstillinger → Minne."
   }
 }

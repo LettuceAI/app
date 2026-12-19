@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ApiClient } from "@/api/client";
 import type { ConversationPage, JobView, RequiredModel } from "@/api/generated/bindings";
+import { defaultEmbeddingFamily, isEidosFamily } from "@/entities/embedding";
 import { downloadPhaseOf, terminalJobStates, watchJob, type DownloadPhase } from "@/entities/job";
 
 const modelOrder: readonly RequiredModel[] = ["embedding", "emotion"];
@@ -30,7 +31,7 @@ async function missingAcrossChats(api: ApiClient): Promise<Set<RequiredModel>> {
  */
 export async function modelsNeededAfterMove(api: ApiClient): Promise<RequiredModel[]> {
   const [missing, settings, embeddings] = await Promise.all([missingAcrossChats(api), api.call("settingsGet"), api.call("embeddingStatus")]);
-  const eidos = embeddings.some((model) => model.family === "lettuce_eidos_v5");
+  const eidos = embeddings.some((model) => isEidosFamily(model.family));
   const needed = new Set<RequiredModel>();
   if (!eidos && (settings.global.dynamic_memory.enabled || missing.has("embedding") || missing.has("emotion"))) needed.add("embedding");
   if (missing.has("emotion")) needed.add("emotion");
@@ -44,7 +45,7 @@ export interface ModelInstall {
 }
 
 function begin(api: ApiClient, model: RequiredModel) {
-  return model === "embedding" ? api.call("embeddingInstall", { family: "lettuce_eidos_v5" }) : api.call("companionEmotionInstall");
+  return model === "embedding" ? api.call("embeddingInstall", { family: defaultEmbeddingFamily }) : api.call("companionEmotionInstall");
 }
 
 /** Installs the given models one after another, the way their download jobs report. */

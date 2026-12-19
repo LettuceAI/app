@@ -1067,13 +1067,73 @@ fn migration_39_gives_existing_lorebook_entries_no_secondary_condition() {
     );
 }
 
+#[test]
+fn migration_51_preserves_existing_embeddings_and_allows_384_and_1024_dimensions() {
+    let mut connection = Connection::open_in_memory().expect("in-memory connection");
+    apply_migrations(&mut connection, &MIGRATIONS[..50]).expect("v50 schema");
+    let space_id = lettuce_types::MemorySpaceId::new().to_string();
+    let memory_id = lettuce_types::MemoryId::new().to_string();
+    connection
+        .execute(
+            "INSERT INTO memory_spaces(id, revision) VALUES (?1, 1)",
+            [&space_id],
+        )
+        .expect("space");
+    let v5_blob = vec![0u8; 768 * 4];
+    connection
+        .execute(
+            "INSERT INTO memory_embedding_projections(space_id, memory_id, source_revision, dimensions, source_text, status, vector, updated_at)
+             VALUES (?1, ?2, 'v5', 768, 'existing memory', 'ready', ?3, 1)",
+            params![&space_id, &memory_id, &v5_blob],
+        )
+        .expect("v5 row");
+    // Before migration 51, 1024d is rejected by the CHECK constraint.
+    let pro_blob = vec![0u8; 1024 * 4];
+    assert!(
+        connection
+            .execute(
+                "INSERT INTO memory_embedding_projections(space_id, memory_id, source_revision, dimensions, source_text, status, vector, updated_at)
+                 VALUES (?1, ?2, 'v6-pro', 1024, 'existing memory', 'ready', ?3, 2)",
+                params![&space_id, &memory_id, &pro_blob],
+            )
+            .is_err()
+    );
+
+    apply_migrations(&mut connection, MIGRATIONS).expect("upgrade to v51");
+
+    let count: i64 = connection
+        .query_row(
+            "SELECT COUNT(*) FROM memory_embedding_projections WHERE space_id = ?1 AND source_revision = 'v5' AND dimensions = 768",
+            [&space_id],
+            |row| row.get(0),
+        )
+        .expect("v5 preserved");
+    assert_eq!(count, 1);
+
+    let d384_blob = vec![0u8; 384 * 4];
+    connection
+        .execute(
+            "INSERT INTO memory_embedding_projections(space_id, memory_id, source_revision, dimensions, source_text, status, vector, updated_at)
+             VALUES (?1, ?2, 'v6', 384, 'existing memory', 'ready', ?3, 2)",
+            params![&space_id, &memory_id, &d384_blob],
+        )
+        .expect("384d row");
+    connection
+        .execute(
+            "INSERT INTO memory_embedding_projections(space_id, memory_id, source_revision, dimensions, source_text, status, vector, updated_at)
+             VALUES (?1, ?2, 'v6-pro', 1024, 'existing memory', 'ready', ?3, 3)",
+            params![&space_id, &memory_id, &pro_blob],
+        )
+        .expect("1024d row");
+}
+
 /// The schema that still has the checkpoint tables of group chats.
 fn before_migration_76() -> &'static [Migration] {
     &MIGRATIONS[..MIGRATIONS.iter().take_while(|migration| migration.id < 76).count()]
 }
 
 #[test]
-fn migration_67_gives_existing_group_checkpoints_no_persona_relationships() {
+fn migration_69_gives_existing_group_checkpoints_no_persona_relationships() {
     let mut connection = Connection::open_in_memory().expect("database");
     configure(&connection, false).expect("configure");
     let before: Vec<_> = MIGRATIONS
@@ -1112,11 +1172,11 @@ fn migration_67_gives_existing_group_checkpoints_no_persona_relationships() {
             .is_err()
     );
     let upgraded = recorded_migrations(&connection);
-    assert_eq!(upgraded.iter().filter(|entry| entry.0 == 67).count(), 1);
+    assert_eq!(upgraded.iter().filter(|entry| entry.0 == 69).count(), 1);
 }
 
 #[test]
-fn migration_68_recomputes_the_persona_relationships_of_existing_group_checkpoints() {
+fn migration_70_recomputes_the_persona_relationships_of_existing_group_checkpoints() {
     let mut connection = Connection::open_in_memory().expect("database");
     configure(&connection, false).expect("configure");
     let before: Vec<_> = MIGRATIONS
@@ -1154,5 +1214,5 @@ fn migration_68_recomputes_the_persona_relationships_of_existing_group_checkpoin
     assert_eq!(persona, None);
     assert!((trust - 0.35).abs() < 1e-9);
     let upgraded = recorded_migrations(&connection);
-    assert_eq!(upgraded.iter().filter(|entry| entry.0 == 68).count(), 1);
+    assert_eq!(upgraded.iter().filter(|entry| entry.0 == 70).count(), 1);
 }

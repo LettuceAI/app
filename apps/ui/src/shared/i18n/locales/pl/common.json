@@ -185,5 +185,23 @@
       "onDevice": "Na urządzeniu",
       "providerOff": "Dostawca jest wyłączony"
     }
+  },
+  "eidosUpgrade": {
+    "title": "Zaktualizuj do Eidos 2",
+    "subtitle": "Szybszy, o połowę mniejszy i znacznie trafniej wyszukujący właściwe wspomnienia bez fałszywych dopasowań.",
+    "titleDone": "Eidos 2 jest gotowy",
+    "subtitleDone": "Twoje wspomnienia zostaną automatycznie ponownie zindeksowane w tle przy następnej odpowiedzi.",
+    "chooseModel": "Wybierz model pamięci",
+    "v6Name": "Lettuce Eidos 2",
+    "v6Size": "126 MB",
+    "v6Detail": "126 MB · do 4 096 tokenów · szybki na każdym urządzeniu",
+    "proName": "Lettuce Eidos 2 Pro",
+    "proSize": "727 MB",
+    "proDetail": "727 MB · dwugałęziowa deduplikacja · do 8 192 tokenów · najwyższa dokładność",
+    "upgrade": "Zaktualizuj do {{model}}",
+    "changeModel": "Wybierz inny model",
+    "dismiss": "Zostań przy v5",
+    "doneAction": "Gotowe",
+    "footnote": "Zapisane wspomnienia pozostają nienaruszone. W każdej chwili możesz wrócić do v5 lub go usunąć w Ustawienia → Pamięć."
   }
 }

@@ -24,7 +24,10 @@ pub struct PreparedMemoryCreate {
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum PreparedMemoryProjection {
-    Ready(MemoryEmbeddingProjection),
+    Ready {
+        retrieval: MemoryEmbeddingProjection,
+        dedup: Option<MemoryEmbeddingProjection>,
+    },
     RepairNeeded(MemoryEmbeddingRepair),
 }
 
@@ -62,19 +65,27 @@ pub(crate) fn persist_created_projections<R: MemoryEmbeddingRepository + ?Sized>
             continue;
         };
         let result = match projection {
-            PreparedMemoryProjection::Ready(projection) => repository
-                .put_ready(projection.clone())
-                .map(|_| ())
-                .or_else(|_| {
-                    repository.mark_repair_needed(MemoryEmbeddingRepair {
-                        space_id: projection.space_id,
-                        memory_id: projection.memory_id,
-                        source_text: projection.source_text.clone(),
-                        source_revision: projection.vector.source_revision.clone(),
-                        dimensions: projection.dimensions,
-                        updated_at: projection.updated_at,
-                    })
-                }),
+            PreparedMemoryProjection::Ready { retrieval, dedup } => {
+                let primary = repository
+                    .put_ready(retrieval.clone())
+                    .map(|_| ())
+                    .or_else(|_| {
+                        repository.mark_repair_needed(MemoryEmbeddingRepair {
+                            space_id: retrieval.space_id,
+                            memory_id: retrieval.memory_id,
+                            source_text: retrieval.source_text.clone(),
+                            source_revision: retrieval.vector.source_revision.clone(),
+                            dimensions: retrieval.dimensions,
+                            updated_at: retrieval.updated_at,
+                        })
+                    });
+                if let Some(dedup) = dedup
+                    && let Err(error) = repository.put_ready(dedup.clone())
+                {
+                    tracing::warn!(%error, memory_id = %dedup.memory_id, "dedup projection write failed");
+                }
+                primary
+            }
             PreparedMemoryProjection::RepairNeeded(repair) => {
                 repository.mark_repair_needed(repair.clone())
             }
@@ -173,9 +184,27 @@ impl<'a, E: MemoryEmbeddingEngine + ?Sized, R: MemoryEmbeddingRepository + ?Size
         let calls = calls.collect::<Vec<_>>();
         let cancellation = handle.cancellation_token();
         let source_revision = self.engine.source_revision();
+        let dedup_space = self.engine.dedup_space();
+        let (dedup_revision, dedup_dimensions) =
+            dedup_space.unwrap_or((source_revision, self.engine.dimensions()));
+        let effective_duplicate_threshold = duplicate_threshold.map(|threshold| {
+            if threshold.basis_points() == lettuce_settings::DEFAULT_DUPLICATE_THRESHOLD_BASIS_POINTS
+                && let Some(model_threshold) = self.engine.dedup_threshold()
+                && let Ok(score) = lettuce_memory::Score::from_ratio(f64::from(model_threshold))
+            {
+                score
+            } else {
+                threshold
+            }
+        });
+        let dedup_calibration = if dedup_space.is_some() {
+            lettuce_embeddings::SimilarityCalibration::RawCosine
+        } else {
+            self.engine.calibration()
+        };
         let mut existing = self
             .repository
-            .list_ready(space_id, source_revision, self.engine.dimensions())?
+            .list_ready(space_id, dedup_revision, dedup_dimensions)?
             .into_iter()
             .map(|projection| (projection.memory_id, projection.vector))
             .collect::<Vec<_>>();
@@ -218,36 +247,49 @@ impl<'a, E: MemoryEmbeddingEngine + ?Sized, R: MemoryEmbeddingRepository + ?Size
             if cancellation.is_cancelled() {
                 return Err(DynamicMemoryPreparationError::Cancelled);
             }
-            let generated = self.engine.embed_memory(
-                &EmbeddingRequest {
-                    text: text.clone(),
-                    dimensions: self.engine.dimensions(),
-                },
+            let generated = self.engine.embed_document(
+                &EmbeddingRequest::document(text.clone(), self.engine.dimensions()),
                 &cancellation,
             );
             let (semantic_duplicates, projection) = match generated {
-                Ok(vector) => {
-                    let evidence = duplicate_threshold.map_or_else(Vec::new, |threshold| {
-                        EmbeddingService::semantic_duplicate_matches(
-                            &vector,
-                            &existing,
-                            threshold,
-                            &self.engine.calibration(),
-                        )
-                    });
+                Ok(doc) => {
+                    let compare_vector = doc.dedup.as_ref().unwrap_or(&doc.retrieval);
+                    let evidence =
+                        effective_duplicate_threshold.map_or_else(Vec::new, |threshold| {
+                            EmbeddingService::semantic_duplicate_matches(
+                                compare_vector,
+                                &existing,
+                                threshold,
+                                &dedup_calibration,
+                            )
+                        });
                     if evidence.is_empty() {
-                        existing.push((seed.id, vector.clone()));
+                        existing.push((seed.id, compare_vector.clone()));
                     }
-                    (
-                        evidence,
-                        PreparedMemoryProjection::Ready(MemoryEmbeddingProjection {
+                    let dedup_projection = doc.dedup.and_then(|dedup_vector| {
+                        let (_, dedup_dims) = dedup_space?;
+                        Some(MemoryEmbeddingProjection {
                             space_id,
                             memory_id: seed.id,
-                            source_text: text,
-                            vector,
-                            dimensions: self.engine.dimensions(),
+                            source_text: text.clone(),
+                            vector: dedup_vector,
+                            dimensions: dedup_dims,
                             updated_at: seed.created_at,
-                        }),
+                        })
+                    });
+                    (
+                        evidence,
+                        PreparedMemoryProjection::Ready {
+                            retrieval: MemoryEmbeddingProjection {
+                                space_id,
+                                memory_id: seed.id,
+                                source_text: text,
+                                vector: doc.retrieval,
+                                dimensions: self.engine.dimensions(),
+                                updated_at: seed.created_at,
+                            },
+                            dedup: dedup_projection,
+                        },
                     )
                 }
                 Err(EmbeddingGenerationError::Cancelled) => {
@@ -520,7 +562,7 @@ mod tests {
         assert!(prepared[0].preparation.semantic_duplicates.is_empty());
         assert!(matches!(
             &prepared[0].projection,
-            Some(PreparedMemoryProjection::Ready(projection))
+            Some(PreparedMemoryProjection::Ready { retrieval: projection, .. })
                 if projection.memory_id == prepared[0].preparation.id
                     && projection.source_text == "Mira prefers tea"
         ));
@@ -701,7 +743,7 @@ mod tests {
         assert!(
             prepared.iter().all(|create| matches!(
                 create.projection,
-                Some(PreparedMemoryProjection::Ready(_))
+                Some(PreparedMemoryProjection::Ready { .. })
             ))
         );
     }
@@ -720,6 +762,123 @@ mod tests {
                 true
             ),
             Err(DynamicMemoryPreparationError::Cancelled)
+        ));
+    }
+
+    struct DualBranchFakeEngine;
+
+    impl MemoryEmbeddingEngine for DualBranchFakeEngine {
+        fn source_revision(&self) -> &str {
+            "v6-pro"
+        }
+
+        fn dimensions(&self) -> EmbeddingDimensions {
+            EmbeddingDimensions::D1024
+        }
+
+        fn dedup_space(&self) -> Option<(&str, EmbeddingDimensions)> {
+            Some(("v6-pro:dedup", EmbeddingDimensions::D256))
+        }
+
+        fn dedup_threshold(&self) -> Option<f32> {
+            Some(0.9729)
+        }
+
+        fn count_tokens(&self, _text: &str) -> Result<u32, EmbeddingGenerationError> {
+            Ok(4)
+        }
+
+        fn embed_memory(
+            &self,
+            request: &EmbeddingRequest,
+            _cancellation: &CancellationToken,
+        ) -> Result<EmbeddingVector, EmbeddingGenerationError> {
+            let mut values = vec![0.0; request.dimensions.get()];
+            values[0] = 1.0;
+            Ok(EmbeddingVector {
+                source_revision: "v6-pro".to_owned(),
+                values,
+            })
+        }
+
+        fn embed_document(
+            &self,
+            request: &EmbeddingRequest,
+            cancellation: &CancellationToken,
+        ) -> Result<lettuce_embeddings::DocumentEmbedding, EmbeddingGenerationError> {
+            let retrieval = self.embed_memory(request, cancellation)?;
+            let mut dedup = vec![0.0; 256];
+            if request.text.contains("different") {
+                dedup[0] = 0.95;
+                dedup[1] = (1.0f32 - 0.95 * 0.95).sqrt();
+            } else {
+                dedup[0] = 1.0;
+            }
+            Ok(lettuce_embeddings::DocumentEmbedding {
+                retrieval,
+                dedup: Some(EmbeddingVector {
+                    source_revision: "v6-pro:dedup".to_owned(),
+                    values: dedup,
+                }),
+            })
+        }
+    }
+
+    #[test]
+    fn dual_branch_engine_compares_dedup_vectors_and_applies_model_default_threshold() {
+        let backend = AppBackend::open_in_memory(TimestampMillis::new(1)).expect("backend");
+        let space_id = space(&backend, Vec::new());
+        let first = create_call("Elara hid the sword in the well");
+        let mut near_non_dup = create_call("Elara hid a different sword in the well");
+        near_non_dup.run_id = first.run_id;
+        near_non_dup.attempt_id = first.attempt_id;
+        near_non_dup.ordinal = 1;
+        let mut exact_dup = create_call("Elara concealed the sword in the well");
+        exact_dup.run_id = first.run_id;
+        exact_dup.attempt_id = first.attempt_id;
+        exact_dup.ordinal = 2;
+        let seeds = [&first, &near_non_dup, &exact_dup].map(|call| MemoryCreateSeed {
+            execution_id: call.id,
+            id: MemoryId::new(),
+            token_count: Some(4),
+            created_at: TimestampMillis::new(4),
+        });
+        let (claim, handle) = admitted_embedding_job();
+        let default_threshold = Score::from_basis_points(
+            lettuce_settings::DEFAULT_DUPLICATE_THRESHOLD_BASIS_POINTS,
+        )
+        .expect("score");
+        let prepared = DynamicMemoryCreatePreparer::new(&DualBranchFakeEngine, backend.database())
+            .prepare_background_calls(
+                space_id,
+                &[first, near_non_dup, exact_dup],
+                &seeds,
+                Some(default_threshold),
+                &claim,
+                &handle,
+            )
+            .expect("prepare");
+        // 0.95 < 0.9729 (Pro model threshold) even though 0.95 > 0.93 (legacy default).
+        assert!(prepared[0].preparation.semantic_duplicates.is_empty());
+        assert!(prepared[1].preparation.semantic_duplicates.is_empty());
+        // 1.0 > 0.9729 -> duplicate of first!
+        assert_eq!(prepared[2].preparation.semantic_duplicates.len(), 1);
+        assert_eq!(
+            prepared[2].preparation.semantic_duplicates[0].source_revision,
+            "v6-pro:dedup"
+        );
+        assert_eq!(
+            prepared[2].preparation.semantic_duplicates[0].dimensions,
+            256
+        );
+        assert!(matches!(
+            &prepared[0].projection,
+            Some(PreparedMemoryProjection::Ready {
+                retrieval,
+                dedup: Some(dedup),
+            }) if retrieval.vector.source_revision == "v6-pro"
+                && dedup.vector.source_revision == "v6-pro:dedup"
+                && dedup.dimensions == EmbeddingDimensions::D256
         ));
     }
 }

@@ -34,4 +34,5 @@ export const decimalToBasisPoints = (decimal: number) => Math.round(decimal * 10
 
 export const customThresholdBasisPoints = 3500;
 export const capacities = [1024, 2048, 4096] as const;
+export const proCapacities = [1024, 2048, 4096, 8192] as const;
 export const defaultCapacity = 4096;

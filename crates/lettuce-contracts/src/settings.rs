@@ -228,6 +228,8 @@ pub struct SettingsDynamicMemorySettings {
     pub chapter_summaries_enabled: bool,
     pub summary_token_budget: u32,
     pub summary_chapter_size: u32,
+    pub summary_recall_enabled: bool,
+    pub summary_recall_token_budget: u32,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -762,6 +764,8 @@ pub enum SettingsEmbeddingVersion {
     V3,
     V4,
     V5,
+    V6,
+    V6Pro,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

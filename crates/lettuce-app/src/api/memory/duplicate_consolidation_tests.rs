@@ -200,7 +200,7 @@ mod duplicate_consolidation_flow_tests {
             ("Where does Mara volunteer?", 11, 4), ("When does Jules play chess?", 12, 5), ("Where does Inez live?", 13, 6),
         ];
         let cancellation = CancellationToken::new();
-        let embed = |text: &str| engine.embed_memory(&EmbeddingRequest { text: text.into(), dimensions: EmbeddingDimensions::D768 }, &cancellation).expect("embedding");
+        let embed = |text: &str| engine.embed_memory(&EmbeddingRequest::document(text, EmbeddingDimensions::D768), &cancellation).expect("embedding");
         let before_vectors = before.iter().map(|text| embed(text)).collect::<Vec<_>>();
         let after_vectors = after.iter().map(|text| embed(text)).collect::<Vec<_>>();
         let mut scores = [[0usize; 2]; 2];

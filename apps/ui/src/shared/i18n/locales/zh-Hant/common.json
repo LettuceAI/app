@@ -182,5 +182,23 @@
       "onDevice": "裝置上",
       "providerOff": "供應商已關閉"
     }
+  },
+  "eidosUpgrade": {
+    "title": "升級至 Eidos 2",
+    "subtitle": "更快、體積減半，召回正確記憶時更精準，大幅減少誤匹配。",
+    "titleDone": "Eidos 2 已就緒",
+    "subtitleDone": "你的記憶將在下次回覆時自動於背景重新建立索引。",
+    "chooseModel": "選擇記憶模型",
+    "v6Name": "Lettuce Eidos 2",
+    "v6Size": "126 MB",
+    "v6Detail": "126 MB · 最高 4,096 tokens · 各裝置皆流暢",
+    "proName": "Lettuce Eidos 2 Pro",
+    "proSize": "727 MB",
+    "proDetail": "727 MB · 雙分支去重 · 最高 8,192 tokens · 最高準確度",
+    "upgrade": "升級至 {{model}}",
+    "changeModel": "選擇其他模型",
+    "dismiss": "繼續使用 v5",
+    "doneAction": "完成",
+    "footnote": "已儲存的記憶不會遺失。你隨時可在 設定 → 記憶 中切回或移除 v5。"
   }
 }

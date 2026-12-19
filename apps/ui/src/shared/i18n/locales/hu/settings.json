@@ -1532,6 +1532,11 @@
       "summaryBudgetBody": "Ennyi tokent használhat a beszélgetés összefoglalója, mielőtt a régebbi ciklusok fejezetekbe kerülnek.",
       "chapterSize": "Ciklusok fejezetenként",
       "chapterSizeBody": "Hány összefoglaló kerül összevonásra egy fejezetbe.",
+      "summaryRecall": "Korábbi események felidézése",
+      "summaryRecallBody": "Minden válasz megkapja a legutóbbi üzenetekhez legjobban illő korábbi fejezetrészek részletes változatát is. A beágyazási modellt használja, és legfeljebb a felidézési kerettel növeli minden prompt méretét.",
+      "summaryRecallRequiresV6": "Az aktiváláshoz Eidos 2 vagy Eidos 2 Pro szükséges. Az archívum-felidézéshez válts beágyazási modellt fent.",
+      "summaryRecallBudget": "Felidézési keret",
+      "summaryRecallBudgetBody": "Ennyi tokent használhatnak a felidézett korábbi események minden promptban.",
       "loops": "Rekurzív memóriaciklusok",
       "loopsBody": "Visszaküldi az eszközeredményeket, amíg a modell nem hívja a done-t. Gyengébb modelleknek segít, több tokenbe kerül.",
       "loopCap": "Rekurzív ciklus kemény korlátja",
@@ -1547,7 +1552,9 @@
       "duplicateCheck": "Azonos jelentésű emlékek kihagyása",
       "duplicateCheckBody": "Az embedding modellel kihagyja azt az új emléket, amely ugyanazt mondja, mint egy meglévő. A pontos másolatok mindig kimaradnak.",
       "fallback": "Strukturált visszaesés",
-      "fallbackBody": "Csak akkor használjuk, ha a modell nem tud eszközöket hívni"
+      "fallbackBody": "Csak akkor használjuk, ha a modell nem tud eszközöket hívni",
+      "duplicateDefault": "Az aktív beágyazási modell kalibrált duplikáció-küszöbét használja",
+      "duplicateValue": "Egyéni duplikáció-küszöb"
     },
     "summarization": {
       "group": "Összegzés · minden beszélgetés használja",
@@ -1568,7 +1575,7 @@
     },
     "embedding": {
       "group": "Embeddingmodell · minden beszélgetés használja",
-      "name": "Lettuce Eidos",
+      "name": "Lettuce Eidos 2",
       "installed": "Telepítve",
       "missing": "Nincs telepítve",
       "body": "Megkeresi a válaszhoz illő memóriákat · {{capacity}} token kapacitás",
@@ -1582,7 +1589,18 @@
       "removeBody": "A dinamikus memóriához szükség van erre a modellre, ezért eltávolítása kikapcsolja a dinamikus memóriát. A karakterek manuális memóriát használnak, amíg újra le nem töltöd.",
       "removeConfirm": "Eltávolítás",
       "capacity": "Tokenkapacitás",
-      "capacityBody": "Mennyit olvas a modell egyszerre egy memóriából és a beszélgetésből. A magasabb hosszabb memóriákat enged, több memóriát és időt használ."
+      "capacityBody": "Mennyit olvas a modell egyszerre egy memóriából és a beszélgetésből. A magasabb hosszabb memóriákat enged, több memóriát és időt használ.",
+      "olderGroup": "Régebbi modellek",
+      "namePro": "Lettuce Eidos 2 Pro",
+      "nameV5": "Lettuce Eidos (v5)",
+      "nameV4": "Lettuce Embedding (v4)",
+      "active": "Aktív",
+      "use": "Használat",
+      "bodyV6": "126 MB · legfeljebb 4 096 token · gyors minden eszközön",
+      "bodyPro": "727 MB · legfeljebb 8 192 token · legpontosabb",
+      "bodyLegacy": "Előző verzió",
+      "bodyRetired": "Már nem támogatott. Távolítsd el tárhely felszabadításához.",
+      "removeOtherBody": "Eltávolítja ezt a modellt a lemezről. A másik telepített memóriamodelled aktív marad."
     }
   },
   "backup": {

@@ -182,5 +182,23 @@
       "onDevice": "デバイス上",
       "providerOff": "プロバイダーがオフです"
     }
+  },
+  "eidosUpgrade": {
+    "title": "Eidos 2 にアップグレード",
+    "subtitle": "より高速で半分のサイズになり、誤検出を抑えながら必要な記憶をより正確に引き出せます。",
+    "titleDone": "Eidos 2 の準備ができました",
+    "subtitleDone": "次の返信時に、記憶はバックグラウンドで自動的に再インデックスされます。",
+    "chooseModel": "メモリモデルを選択",
+    "v6Name": "Lettuce Eidos 2",
+    "v6Size": "126 MB",
+    "v6Detail": "126 MB · 最大 4,096 トークン · すべての端末で高速",
+    "proName": "Lettuce Eidos 2 Pro",
+    "proSize": "727 MB",
+    "proDetail": "727 MB · デュアルブランチ重複検出 · 最大 8,192 トークン · 最高精度",
+    "upgrade": "{{model}} にアップグレード",
+    "changeModel": "別のモデルを選ぶ",
+    "dismiss": "v5 のまま使う",
+    "doneAction": "完了",
+    "footnote": "保存済みの記憶はそのまま維持されます。設定 → メモリからいつでも v5 に戻したり削除したりできます。"
   }
 }

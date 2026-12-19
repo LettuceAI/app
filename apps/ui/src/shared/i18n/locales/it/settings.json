@@ -1544,6 +1544,11 @@
       "summaryBudgetBody": "Token che il riassunto della conversazione può usare prima che i cicli più vecchi vengano racchiusi in capitoli.",
       "chapterSize": "Cicli per capitolo",
       "chapterSizeBody": "Quanti riassunti vengono uniti in un singolo capitolo.",
+      "summaryRecall": "Richiama eventi precedenti",
+      "summaryRecallBody": "Ogni risposta riceve anche le versioni dettagliate delle parti di capitoli precedenti che meglio corrispondono agli ultimi messaggi. Usa il modello di embedding e aggiunge fino al budget di richiamo a ogni prompt.",
+      "summaryRecallRequiresV6": "Richiede Eidos 2 o Eidos 2 Pro per essere attivato. Cambia il modello di embedding qui sopra per usare il richiamo dall'archivio.",
+      "summaryRecallBudget": "Budget di richiamo",
+      "summaryRecallBudgetBody": "Token che gli eventi precedenti richiamati possono usare in ogni prompt.",
       "loops": "Cicli di memoria ricorsivi",
       "loopsBody": "Rimanda indietro i risultati degli strumenti finché il modello chiama done. Aiuta i modelli più deboli, consuma più token.",
       "loopCap": "Limite massimo dei cicli ricorsivi",
@@ -1559,7 +1564,9 @@
       "duplicateCheck": "Salta i ricordi con lo stesso significato",
       "duplicateCheckBody": "Usa il modello di embedding per saltare un nuovo ricordo che dice ciò che ne dice già uno esistente. Le copie esatte vengono sempre saltate.",
       "fallback": "Ripiego strutturato",
-      "fallbackBody": "Usato solo quando il modello non può chiamare strumenti"
+      "fallbackBody": "Usato solo quando il modello non può chiamare strumenti",
+      "duplicateDefault": "Usa la soglia di duplicazione calibrata del modello di embedding attivo",
+      "duplicateValue": "Soglia di duplicazione personalizzata"
     },
     "summarization": {
       "group": "Riepilogo · condiviso da tutte le chat",
@@ -1580,7 +1587,7 @@
     },
     "embedding": {
       "group": "Modello di embedding · condiviso da tutte le chat",
-      "name": "Lettuce Eidos",
+      "name": "Lettuce Eidos 2",
       "installed": "Installato",
       "missing": "Non installato",
       "body": "Trova i ricordi adatti a una risposta · capacità di {{capacity}} token",
@@ -1594,7 +1601,18 @@
       "removeBody": "La memoria dinamica richiede questo modello, quindi rimuoverlo disattiva la memoria dinamica. I personaggi useranno la memoria manuale finché non lo scarichi di nuovo.",
       "removeConfirm": "Rimuovi",
       "capacity": "Capacità in token",
-      "capacityBody": "Quanto di un ricordo e della chat il modello legge in una volta. Più alto contiene ricordi più lunghi, ma usa più memoria e tempo."
+      "capacityBody": "Quanto di un ricordo e della chat il modello legge in una volta. Più alto contiene ricordi più lunghi, ma usa più memoria e tempo.",
+      "olderGroup": "Modelli precedenti",
+      "namePro": "Lettuce Eidos 2 Pro",
+      "nameV5": "Lettuce Eidos (v5)",
+      "nameV4": "Lettuce Embedding (v4)",
+      "active": "Attivo",
+      "use": "Usa",
+      "bodyV6": "126 MB · fino a 4.096 token · veloce su ogni dispositivo",
+      "bodyPro": "727 MB · fino a 8.192 token · più preciso",
+      "bodyLegacy": "Versione precedente",
+      "bodyRetired": "Non più supportato. Rimuovilo per liberare spazio.",
+      "removeOtherBody": "Rimuove questo modello dal disco. L'altro modello di memoria installato resta attivo."
     }
   },
   "backup": {

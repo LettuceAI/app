@@ -472,6 +472,7 @@ pub enum MemoryStructuredFallbackFormat {
 
 /// The minimum raw-cosine similarity when none is set.
 pub const DEFAULT_MIN_SIMILARITY_BASIS_POINTS: u16 = 3_500;
+pub const DEFAULT_DUPLICATE_THRESHOLD_BASIS_POINTS: u16 = 9_300;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
@@ -505,6 +506,8 @@ pub struct DynamicMemorySettings {
     pub chapter_summaries_enabled: bool,
     pub summary_token_budget: u32,
     pub summary_chapter_size: u32,
+    pub summary_recall_enabled: bool,
+    pub summary_recall_token_budget: u32,
 }
 
 impl Default for DynamicMemorySettings {
@@ -532,6 +535,8 @@ impl Default for DynamicMemorySettings {
             chapter_summaries_enabled: false,
             summary_token_budget: 1_536,
             summary_chapter_size: 4,
+            summary_recall_enabled: false,
+            summary_recall_token_budget: 512,
         }
     }
 }

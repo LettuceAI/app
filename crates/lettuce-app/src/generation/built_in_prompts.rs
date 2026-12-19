@@ -586,6 +586,7 @@ fn is_legacy_variable_allowed_for(purpose: PromptPurpose, value: &str) -> bool {
             matches!(
                 value,
                 "companion_state"
+                    | "recalled_summaries"
                     | "scheduled_notes"
                     | "lora_keywords[character]"
                     | "lora_keywords[persona]"
@@ -601,6 +602,7 @@ fn is_legacy_variable_allowed_for(purpose: PromptPurpose, value: &str) -> bool {
                     | "companion_member_relationships"
                     | "companion_perspective_memories"
                     | "companion_private_memories"
+                    | "recalled_summaries"
                     | "scheduled_notes"
             )
         }
@@ -731,6 +733,7 @@ fn is_registered_legacy_variable(value: &str) -> bool {
             | "companion_member_relationships"
             | "companion_perspective_memories"
             | "companion_private_memories"
+            | "recalled_summaries"
             | "companion_member_name"
             | "scheduled_notes"
             | "group_characters"

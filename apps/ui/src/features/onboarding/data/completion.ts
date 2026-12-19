@@ -1,6 +1,7 @@
 import type { QueryClient } from "@tanstack/react-query";
 import { appStatusQuery } from "@/api/app-status-query";
 import type { ApiClient } from "@/api/client";
+import { isEidosFamily } from "@/entities/embedding";
 import { queryKeys } from "@/api/query-keys";
 
 export interface Services {
@@ -60,5 +61,5 @@ export async function enableAutomaticMemory({ api }: Services, memoryModelId: st
 
 export async function hasEidosInstalled({ api }: Services): Promise<boolean> {
   const models = await api.call("embeddingStatus");
-  return models.some((model) => model.family === "lettuce_eidos_v5");
+  return models.some((model) => isEidosFamily(model.family));
 }

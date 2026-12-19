@@ -2771,7 +2771,7 @@ export type EmbeddingComparison = {
 	source_revision: string,
 };
 
-export type EmbeddingFamily = "lettuce_emb_v4" | "lettuce_eidos_v5";
+export type EmbeddingFamily = "lettuce_emb_v4" | "lettuce_eidos_v5" | "lettuce_eidos_v6" | "lettuce_eidos_v6_pro";
 
 export type EmbeddingInstallRequest = EmbeddingInstallRequest_Serialize | EmbeddingInstallRequest_Deserialize;
 
@@ -9194,13 +9194,15 @@ export type SettingsDynamicMemorySettings = {
 	chapter_summaries_enabled: boolean,
 	summary_token_budget: number,
 	summary_chapter_size: number,
+	summary_recall_enabled: boolean,
+	summary_recall_token_budget: number,
 };
 
 export type SettingsEmbeddingSettings = {
 	dimensions: number | null,
 };
 
-export type SettingsEmbeddingVersion = "v3" | "v4" | "v5";
+export type SettingsEmbeddingVersion = "v3" | "v4" | "v5" | "v6" | "v6_pro";
 
 export type SettingsFailureReason = "invalid_data" | "stale_revision" | "model_profile_missing" | "storage" | "developer_mode_required";
 

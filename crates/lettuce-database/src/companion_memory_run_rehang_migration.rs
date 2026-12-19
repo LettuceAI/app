@@ -65,7 +65,7 @@ fn unexpected(what: &str) -> DatabaseError {
 pub(crate) fn run(transaction: &Transaction<'_>) -> Result<(), DatabaseError> {
     // Messages deleted after migration 0067 were deleted while the pool runs were out of sight.
     let deleted_since = transaction
-        .query_row("SELECT applied_at FROM schema_migrations WHERE id = 65", [], |row| row.get(0))
+        .query_row("SELECT applied_at FROM schema_migrations WHERE id = 67", [], |row| row.get(0))
         .optional()
         .ok()
         .flatten();

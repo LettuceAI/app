@@ -3161,7 +3161,7 @@ mod tests {
         let applied: bool = database
             .connection()
             .expect("connection")
-            .query_row("SELECT EXISTS(SELECT 1 FROM schema_migrations WHERE id = 70)", [], |row| {
+            .query_row("SELECT EXISTS(SELECT 1 FROM schema_migrations WHERE id = 72)", [], |row| {
                 row.get(0)
             })
             .expect("ledger");
@@ -3320,7 +3320,7 @@ mod tests {
         let connection = database.connection().expect("connection");
         let (recorded, legacy): (bool, bool) = connection
             .query_row(
-                "SELECT EXISTS(SELECT 1 FROM schema_migrations WHERE id = 59),
+                "SELECT EXISTS(SELECT 1 FROM schema_migrations WHERE id = 61),
                         EXISTS(SELECT 1 FROM sqlite_master WHERE name = 'companion_emotion_vectors')",
                 [],
                 |row| Ok((row.get(0)?, row.get(1)?)),

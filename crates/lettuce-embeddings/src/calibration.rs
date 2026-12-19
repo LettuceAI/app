@@ -20,6 +20,12 @@ const MAX_CALIBRATION_BYTES: usize = 64 * 1024;
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum SimilarityCalibration {
     RawCosine,
+    /// Raw cosine similarity with model-published default and fallback
+    /// retrieval thresholds (Eidos 2 / Eidos 2 Pro).
+    ThresholdedRawCosine {
+        default_threshold: f32,
+        fallback_threshold: f32,
+    },
     Linear(LinearSimilarityCalibration),
 }
 
@@ -53,13 +59,14 @@ struct CalibrationMap {
     b: f64,
 }
 
-const fn slot(dimensions: EmbeddingDimensions) -> usize {
+const fn slot(dimensions: EmbeddingDimensions) -> Option<usize> {
     match dimensions {
-        EmbeddingDimensions::D64 => 0,
-        EmbeddingDimensions::D128 => 1,
-        EmbeddingDimensions::D256 => 2,
-        EmbeddingDimensions::D512 => 3,
-        EmbeddingDimensions::D768 => 4,
+        EmbeddingDimensions::D64 => Some(0),
+        EmbeddingDimensions::D128 => Some(1),
+        EmbeddingDimensions::D256 => Some(2),
+        EmbeddingDimensions::D512 => Some(3),
+        EmbeddingDimensions::D768 => Some(4),
+        EmbeddingDimensions::D384 | EmbeddingDimensions::D1024 => None,
     }
 }
 
@@ -95,7 +102,9 @@ impl SimilarityCalibration {
                 .ok_or(SimilarityCalibrationError::MissingDimension(
                     dimensions.get(),
                 ))?;
-            maps[slot(dimensions)] = map;
+            if let Some(index) = slot(dimensions) {
+                maps[index] = map;
+            }
         }
         let default_threshold = finite_f32(file.default_threshold).ok_or(
             SimilarityCalibrationError::InvalidThresholds {
@@ -128,20 +137,27 @@ impl SimilarityCalibration {
     #[must_use]
     pub fn score(&self, cosine: f32, dimensions: EmbeddingDimensions) -> f32 {
         match self {
-            Self::RawCosine => cosine,
-            Self::Linear(linear) => {
-                let (a, b) = linear.maps[slot(dimensions)];
-                (a * cosine + b).clamp(0.0, 1.0)
-            }
+            Self::RawCosine | Self::ThresholdedRawCosine { .. } => cosine,
+            Self::Linear(linear) => match slot(dimensions) {
+                Some(index) => {
+                    let (a, b) = linear.maps[index];
+                    (a * cosine + b).clamp(0.0, 1.0)
+                }
+                None => cosine,
+            },
         }
     }
 
     /// The published default and fallback thresholds on the shown scale;
-    /// `None` for raw cosine, whose thresholds come from settings.
+    /// `None` for plain raw cosine, whose thresholds come from settings.
     #[must_use]
     pub const fn published_thresholds(&self) -> Option<(f32, f32)> {
         match self {
             Self::RawCosine => None,
+            Self::ThresholdedRawCosine {
+                default_threshold,
+                fallback_threshold,
+            } => Some((*default_threshold, *fallback_threshold)),
             Self::Linear(linear) => Some((linear.default_threshold, linear.fallback_threshold)),
         }
     }

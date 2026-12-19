@@ -132,6 +132,24 @@
       "timed_out": "The download took too long. Try again to continue."
     }
   },
+  "eidosUpgrade": {
+    "title": "Upgrade to Eidos 2",
+    "subtitle": "The new memory model is half the size of v5 and makes about 7× fewer false matches when recalling memories.",
+    "titleDone": "Eidos 2 is ready",
+    "subtitleDone": "Your memories will automatically re-index in the background on your next reply.",
+    "chooseModel": "Choose a memory model",
+    "v6Name": "Lettuce Eidos 2",
+    "v6Size": "126 MB",
+    "v6Detail": "Up to 4,096 tokens. Fast on every device.",
+    "proName": "Lettuce Eidos 2 Pro",
+    "proSize": "727 MB",
+    "proDetail": "Up to 8,192 tokens. Most accurate, needs more memory.",
+    "upgrade": "Upgrade to {{model}}",
+    "changeModel": "Choose another model",
+    "dismiss": "Keep using v5",
+    "doneAction": "Done",
+    "footnote": "Your memories are kept and re-indexed automatically. You can switch back in Settings → Memory."
+  },
   "emotionDownload": {
     "title": "Download the emotion model",
     "titleDone": "Feelings are ready",

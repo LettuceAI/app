@@ -180,8 +180,13 @@ fn prepare_replacements<E: MemoryEmbeddingEngine + ?Sized>(engine: &E, run: &Dyn
         item.source_role = evidence.map(|evidence| evidence.role).or(base.source_role);
         item.observed_at = evidence.map(|evidence| evidence.observed_at).or(base.observed_at);
         item.observed_time_precision = item.observed_at.map(|_| "turn".to_owned());
-        match engine.embed_memory(&EmbeddingRequest { text: text.clone(), dimensions: engine.dimensions() }, &handle.cancellation_token()) {
-            Ok(vector) => projections.push(MemoryEmbeddingProjection { space_id: run.space_id, memory_id: id, source_text: text, vector, dimensions: engine.dimensions(), updated_at: now }),
+        match engine.embed_document(&EmbeddingRequest::document(text.clone(), engine.dimensions()), &handle.cancellation_token()) {
+            Ok(doc) => {
+                projections.push(MemoryEmbeddingProjection { space_id: run.space_id, memory_id: id, source_text: text.clone(), vector: doc.retrieval, dimensions: engine.dimensions(), updated_at: now });
+                if let (Some(dedup_vector), Some((_, dedup_dims))) = (doc.dedup, engine.dedup_space()) {
+                    projections.push(MemoryEmbeddingProjection { space_id: run.space_id, memory_id: id, source_text: text, vector: dedup_vector, dimensions: dedup_dims, updated_at: now });
+                }
+            }
             Err(EmbeddingGenerationError::Cancelled) => return Err("cancelled"),
             Err(_) if engine.requires_model() => return Err("embedding_unavailable"),
             Err(_) => {},

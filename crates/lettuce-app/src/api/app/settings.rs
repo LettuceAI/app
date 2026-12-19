@@ -66,6 +66,10 @@ fn view(
                 lettuce_settings::EmbeddingModelVersion::V3 => dto::SettingsEmbeddingVersion::V3,
                 lettuce_settings::EmbeddingModelVersion::V4 => dto::SettingsEmbeddingVersion::V4,
                 lettuce_settings::EmbeddingModelVersion::V5 => dto::SettingsEmbeddingVersion::V5,
+                lettuce_settings::EmbeddingModelVersion::V6 => dto::SettingsEmbeddingVersion::V6,
+                lettuce_settings::EmbeddingModelVersion::V6Pro => {
+                    dto::SettingsEmbeddingVersion::V6Pro
+                }
             }),
             embedding_max_tokens: device.embedding.max_tokens,
             embedding_keep_model_loaded: device.embedding.keep_model_loaded,
@@ -135,6 +139,7 @@ fn validate_memory(value: &lettuce_settings::DynamicMemorySettings) -> Result<()
         || value.summary_message_interval == 0
         || value.summary_token_budget == 0
         || value.summary_chapter_size < 2
+        || value.summary_recall_token_budget == 0
         || value.retrieval_limit == 0
         || value.max_entries == 0
         || value.hot_memory_token_budget == 0
@@ -291,10 +296,9 @@ fn apply(
             "image_generation"
         }
         dto::SettingsPatch::Embedding { value } => {
-            if value
-                .dimensions
-                .is_some_and(|dimensions| ![64, 128, 256, 512, 768].contains(&dimensions))
-            {
+            if value.dimensions.is_some_and(|dimensions| {
+                ![64, 128, 256, 384, 512, 768, 1024].contains(&dimensions)
+            }) {
                 return Err(invalid_field(
                     "embedding.dimensions",
                     "embedding dimension is unsupported",
@@ -309,7 +313,7 @@ fn apply(
             max_tokens,
             keep_model_loaded,
         } => {
-            if max_tokens.is_some_and(|tokens| !(512..=4096).contains(&tokens)) {
+            if max_tokens.is_some_and(|tokens| !(512..=8192).contains(&tokens)) {
                 return Err(invalid_field(
                     "device_embedding.max_tokens",
                     "token window is outside its valid range",
@@ -744,12 +748,16 @@ mod tests {
         assert!(!defaults.chapter_summaries_enabled);
         assert_eq!(defaults.summary_token_budget, 1_536);
         assert_eq!(defaults.summary_chapter_size, 4);
+        assert!(!defaults.summary_recall_enabled);
+        assert_eq!(defaults.summary_recall_token_budget, 512);
         assert!(validate_memory(&defaults).is_ok());
 
         let raw_defaults = serde_json::to_value(&defaults).expect("serialize defaults");
         assert_eq!(raw_defaults["chapter_summaries_enabled"], false);
         assert_eq!(raw_defaults["summary_token_budget"], 1_536);
         assert_eq!(raw_defaults["summary_chapter_size"], 4);
+        assert_eq!(raw_defaults["summary_recall_enabled"], false);
+        assert_eq!(raw_defaults["summary_recall_token_budget"], 512);
 
         let dto: lettuce_contracts::SettingsDynamicMemorySettings =
             convert(defaults.clone(), "dynamic_memory").expect("to contract");
@@ -757,6 +765,8 @@ mod tests {
         assert_eq!(raw_dto["chapter_summaries_enabled"], false);
         assert_eq!(raw_dto["summary_token_budget"], 1_536);
         assert_eq!(raw_dto["summary_chapter_size"], 4);
+        assert_eq!(raw_dto["summary_recall_enabled"], false);
+        assert_eq!(raw_dto["summary_recall_token_budget"], 512);
         let back: lettuce_settings::DynamicMemorySettings =
             convert(dto, "dynamic_memory").expect("from contract");
         assert_eq!(back, defaults);
@@ -764,6 +774,10 @@ mod tests {
         let mut zero_budget = defaults.clone();
         zero_budget.summary_token_budget = 0;
         assert!(validate_memory(&zero_budget).is_err());
+
+        let mut zero_recall_budget = defaults.clone();
+        zero_recall_budget.summary_recall_token_budget = 0;
+        assert!(validate_memory(&zero_recall_budget).is_err());
 
         let mut small_chapter = defaults;
         small_chapter.summary_chapter_size = 1;

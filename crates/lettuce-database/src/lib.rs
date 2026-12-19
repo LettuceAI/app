@@ -326,6 +326,16 @@ const MIGRATION_50: Migration = Migration {
     step: MigrationStep::Sql(include_str!("../migrations/0050_decouple_effect_invalidations.sql")),
 };
 
+const MIGRATION_51: Migration = Migration {
+    id: 51,
+    step: MigrationStep::Sql(include_str!("../migrations/0051_embedding_dimensions_v6.sql")),
+};
+
+const MIGRATION_52: Migration = Migration {
+    id: 52,
+    step: MigrationStep::Sql(include_str!("../migrations/0052_memory_summary_unit_embeddings.sql")),
+};
+
 const MIGRATION_53: Migration = Migration {
     id: 53,
     step: MigrationStep::Sql(include_str!("../migrations/0053_companion_effect_actor_prestate.sql")),
@@ -537,6 +547,8 @@ const MIGRATIONS: &[Migration] = &[
     MIGRATION_48,
     MIGRATION_49,
     MIGRATION_50,
+    MIGRATION_51,
+    MIGRATION_52,
     MIGRATION_53,
     MIGRATION_54,
     MIGRATION_55,
@@ -6805,6 +6817,7 @@ mod tests {
                 "memory_spaces",
                 "memory_summaries",
                 "memory_summary_source_messages",
+                "memory_summary_unit_embeddings",
                 "memory_summary_unit_inputs",
                 "memory_summary_units",
                 "memory_synced_cursors",

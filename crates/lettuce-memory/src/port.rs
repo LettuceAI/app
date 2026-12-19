@@ -239,6 +239,22 @@ pub trait MemorySummaryUnitRepository: Send + Sync {
         unit_id: MemorySummaryUnitId,
     ) -> Result<Vec<MemorySummaryUnit>, MemoryRepositoryError>;
 
+    /// Removes summary units created by `run_id` when that run has not yet
+    /// committed a summary checkpoint (for example, when retrying a failed run
+    /// after the published summary was edited externally).
+    fn delete_uncheckpointed_summary_units(
+        &self,
+        run_id: DynamicMemoryRunId,
+    ) -> Result<(), MemoryRepositoryError>;
+
+    /// Visible units reachable from an active chapter through fold edges only,
+    /// excluding fold chapters themselves, ordered by `window_start`,
+    /// `window_end`, `id`.
+    fn recallable_summary_units(
+        &self,
+        scope: MemorySummaryUnitScope,
+    ) -> Result<Vec<MemorySummaryUnit>, MemoryRepositoryError>;
+
     fn summary_unit_input_count(
         &self,
         unit_id: MemorySummaryUnitId,

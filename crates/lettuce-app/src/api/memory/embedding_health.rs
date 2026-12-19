@@ -75,7 +75,7 @@ pub(crate) fn report(
         serde_json::from_str(include_str!("../../../resources/embedding-health/v1.json"))
             .map_err(|_| "invalid embedding health probes")?;
     let dimensions = engine.dimensions();
-    let embed = |text: &str| -> Result<EmbeddingVector, String> {
+    let embed = |text: &str, purpose: lettuce_embeddings::EmbeddingPurpose| -> Result<EmbeddingVector, String> {
         if cancel.is_cancelled() {
             return Err("embedding health check cancelled".into());
         }
@@ -84,6 +84,7 @@ pub(crate) fn report(
                 &EmbeddingRequest {
                     text: text.to_owned(),
                     dimensions,
+                    purpose,
                 },
                 cancel,
             )
@@ -96,26 +97,28 @@ pub(crate) fn report(
         }
         Ok(vector)
     };
+    let embed_doc = |text: &str| embed(text, lettuce_embeddings::EmbeddingPurpose::Document);
+    let embed_query = |text: &str| embed(text, lettuce_embeddings::EmbeddingPurpose::Query);
     let cosine = |left: &EmbeddingVector, right: &EmbeddingVector| {
         left.cosine_similarity(right)
             .filter(|value| value.is_finite())
             .ok_or_else(|| "embedding health returned an invalid cosine".to_owned())
     };
     let identity = cosine(
-        &embed(&probes.identity_probe)?,
-        &embed(&probes.identity_probe)?,
+        &embed_doc(&probes.identity_probe)?,
+        &embed_doc(&probes.identity_probe)?,
     )?;
     let docs = probes
         .corpus
         .iter()
-        .map(|entry| embed(&entry.text))
+        .map(|entry| embed_doc(&entry.text))
         .collect::<Result<Vec<_>, _>>()?;
     if probes.cases.is_empty() {
         return Err("empty embedding health cases".into());
     }
     let mut cases = Vec::with_capacity(probes.cases.len());
     for case in &probes.cases {
-        let query = embed(&case.query)?;
+        let query = embed_query(&case.query)?;
         let mut scored = docs
             .iter()
             .enumerate()
@@ -142,7 +145,7 @@ pub(crate) fn report(
         }
         let mut total = 0.0;
         for pair in pairs {
-            let score = cosine(&embed(&pair.a)?, &embed(&pair.b)?)?;
+            let score = cosine(&embed_doc(&pair.a)?, &embed_doc(&pair.b)?)?;
             tracing::debug!(pair = %pair.name, score, "embedding health separation");
             total += score;
         }

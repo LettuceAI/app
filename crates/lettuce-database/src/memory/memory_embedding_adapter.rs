@@ -18,8 +18,10 @@ fn dimensions(value: i64) -> Result<EmbeddingDimensions, EmbeddingProjectionErro
         64 => Ok(EmbeddingDimensions::D64),
         128 => Ok(EmbeddingDimensions::D128),
         256 => Ok(EmbeddingDimensions::D256),
+        384 => Ok(EmbeddingDimensions::D384),
         512 => Ok(EmbeddingDimensions::D512),
         768 => Ok(EmbeddingDimensions::D768),
+        1024 => Ok(EmbeddingDimensions::D1024),
         _ => Err(storage(value)),
     }
 }

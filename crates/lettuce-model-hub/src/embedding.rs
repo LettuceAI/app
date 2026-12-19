@@ -19,6 +19,8 @@ const LEGACY_V4_TOKENIZER_FILE: &str = "v4-tokenizer.json";
 pub enum EmbeddingModelFamily {
     LettuceEmbV4,
     LettuceEidosV5,
+    LettuceEidosV6,
+    LettuceEidosV6Pro,
 }
 
 /// What a file of an embedding repository is used for.
@@ -27,8 +29,11 @@ pub enum EmbeddingArtifactRole {
     Model,
     Tokenizer,
     /// The raw-cosine to shown-score mapping a family publishes next to its
-    /// weights.
+    /// weights (Eidos v5).
     Calibration,
+    /// Prompts, outputs, Matryoshka dimensions and thresholds published next
+    /// to Eidos 2 / Eidos 2 Pro weights (`embedding_config.json`).
+    Config,
 }
 
 /// One repository file an install downloads.
@@ -49,7 +54,7 @@ const V4_FILES: [EmbeddingRemoteFile; 2] = [
     },
 ];
 
-const EIDOS_FILES: [EmbeddingRemoteFile; 3] = [
+const EIDOS_V5_FILES: [EmbeddingRemoteFile; 3] = [
     EmbeddingRemoteFile {
         role: EmbeddingArtifactRole::Model,
         remote_path: "onnx/model_quantized.onnx",
@@ -64,57 +69,172 @@ const EIDOS_FILES: [EmbeddingRemoteFile; 3] = [
     },
 ];
 
+const EIDOS_V6_FILES: [EmbeddingRemoteFile; 3] = [
+    EmbeddingRemoteFile {
+        role: EmbeddingArtifactRole::Model,
+        remote_path: "onnx/model_quantized.onnx",
+    },
+    EmbeddingRemoteFile {
+        role: EmbeddingArtifactRole::Tokenizer,
+        remote_path: "tokenizer.json",
+    },
+    EmbeddingRemoteFile {
+        role: EmbeddingArtifactRole::Config,
+        remote_path: "embedding_config.json",
+    },
+];
+
 impl EmbeddingModelFamily {
-    pub const ALL: [Self; 2] = [Self::LettuceEidosV5, Self::LettuceEmbV4];
+    /// Fallback priority order when no model is explicitly preferred or the
+    /// preferred model is not installed. Eidos 2 (v6) is the default; v5 and
+    /// v4 remain fully supported when installed.
+    pub const ALL: [Self; 4] = [
+        Self::LettuceEidosV6,
+        Self::LettuceEidosV6Pro,
+        Self::LettuceEidosV5,
+        Self::LettuceEmbV4,
+    ];
+
+    /// Whether this model is restricted to desktop targets (macOS, Windows,
+    /// Linux) due to its memory and disk footprint.
+    #[must_use]
+    pub const fn desktop_only(self) -> bool {
+        matches!(self, Self::LettuceEidosV6Pro)
+    }
+
+    /// Whether this model family is permitted on the current build target.
+    #[must_use]
+    pub const fn allowed_on_current_platform(self) -> bool {
+        !(cfg!(any(target_os = "android", target_os = "ios")) && self.desktop_only())
+    }
+
+    /// Whether new downloads of this family are allowed. Older families
+    /// (v4, v5) remain runnable when already installed, but are closed to new
+    /// downloads.
+    #[must_use]
+    pub const fn downloadable(self) -> bool {
+        matches!(self, Self::LettuceEidosV6 | Self::LettuceEidosV6Pro)
+    }
 
     #[must_use]
     pub const fn repository(self) -> &'static str {
         match self {
             Self::LettuceEmbV4 => "Zeolit/lettuce-emb-768d-v4",
             Self::LettuceEidosV5 => "Zeolit/lettuce-eidos-768d-v5",
+            Self::LettuceEidosV6 => "Zeolit/lettuce-eidos-768d-v6",
+            Self::LettuceEidosV6Pro => "Zeolit/lettuce-eidos-1024d-v6-pro",
         }
     }
 
-    /// The label stored with every vector this family produces. Vectors
-    /// compare only within one label and dimension, whatever download or
-    /// import the model files came from.
+    /// The label stored with every retrieval vector this family produces.
+    /// Vectors compare only within one label and dimension, whatever download
+    /// or import the model files came from.
     #[must_use]
     pub const fn vector_space(self) -> &'static str {
         match self {
             Self::LettuceEmbV4 => "v4",
             Self::LettuceEidosV5 => "v5",
+            Self::LettuceEidosV6 => "v6",
+            Self::LettuceEidosV6Pro => "v6-pro",
         }
     }
 
-    /// The longest token sequence the model was trained on: v4's config
-    /// declares 2,048 positions and Eidos was trained at 4,096.
+    /// Separate vector-space label for a dedicated deduplication branch, when
+    /// the model emits one in the same forward pass (Eidos 2 Pro).
+    #[must_use]
+    pub const fn dedup_vector_space(self) -> Option<&'static str> {
+        match self {
+            Self::LettuceEidosV6Pro => Some("v6-pro:dedup"),
+            Self::LettuceEmbV4 | Self::LettuceEidosV5 | Self::LettuceEidosV6 => None,
+        }
+    }
+
+    /// Dedicated summary grounding thresholds `(unit_threshold, chunk_threshold)`
+    /// for models trained to separate referring queries from neutral turns
+    /// (Eidos 2 and Eidos 2 Pro). `None` for v4/v5, which do not support gated
+    /// summary archive recall.
+    #[must_use]
+    pub const fn summary_recall_thresholds(self) -> Option<(f32, f32)> {
+        match self {
+            Self::LettuceEidosV6 => Some((0.50, 0.525)),
+            Self::LettuceEidosV6Pro => Some((0.5621, 0.6064)),
+            Self::LettuceEmbV4 | Self::LettuceEidosV5 => None,
+        }
+    }
+
+    /// The longest token sequence the model was trained on: v4 declares 2,048,
+    /// Eidos v5 and Eidos 2 (v6) were trained at 4,096, and Eidos 2 Pro at
+    /// 8,192.
     #[must_use]
     pub const fn max_positions(self) -> usize {
         match self {
             Self::LettuceEmbV4 => 2048,
-            Self::LettuceEidosV5 => 4096,
+            Self::LettuceEidosV5 | Self::LettuceEidosV6 => 4096,
+            Self::LettuceEidosV6Pro => 8192,
         }
     }
 
     #[must_use]
     pub const fn native_dimensions(self) -> usize {
-        768
+        match self {
+            Self::LettuceEmbV4 | Self::LettuceEidosV5 | Self::LettuceEidosV6 => 768,
+            Self::LettuceEidosV6Pro => 1024,
+        }
     }
 
-    /// Eidos raw cosines sit high for unrelated text, so its scores are only
-    /// usable through the calibration it publishes.
+    /// Supported Matryoshka dimensions for retrieval vectors of this family.
+    /// Eidos 2 Pro is trained down to 128d (not 64d).
+    #[must_use]
+    pub const fn supported_dimensions(self) -> &'static [usize] {
+        match self {
+            Self::LettuceEmbV4 | Self::LettuceEidosV5 => &[64, 128, 256, 512, 768],
+            Self::LettuceEidosV6 => &[64, 128, 256, 384, 512, 768],
+            Self::LettuceEidosV6Pro => &[128, 256, 384, 512, 768, 1024],
+        }
+    }
+
+    /// Dimension of the dedicated deduplication output, when present.
+    #[must_use]
+    pub const fn dedup_dimensions(self) -> Option<usize> {
+        match self {
+            Self::LettuceEidosV6Pro => Some(256),
+            Self::LettuceEmbV4 | Self::LettuceEidosV5 | Self::LettuceEidosV6 => None,
+        }
+    }
+
+    /// Eidos v5 raw cosines sit high for unrelated text, so its scores are only
+    /// usable through the `calibration.json` linear remap it publishes.
     #[must_use]
     pub const fn requires_calibration(self) -> bool {
         matches!(self, Self::LettuceEidosV5)
     }
 
-    /// Eidos writes its pooled, normalized vector to this output; v4 uses
-    /// its first output.
+    /// Eidos 2 and Eidos 2 Pro publish `embedding_config.json` with their
+    /// asymmetric query prefix, Matryoshka dimensions and thresholds.
+    #[must_use]
+    pub const fn requires_config(self) -> bool {
+        matches!(self, Self::LettuceEidosV6 | Self::LettuceEidosV6Pro)
+    }
+
+    /// Eidos families write their pooled, normalized retrieval vector to this
+    /// output; v4 uses its first output.
     #[must_use]
     pub const fn output_name(self) -> Option<&'static str> {
         match self {
             Self::LettuceEmbV4 => None,
-            Self::LettuceEidosV5 => Some("embedding"),
+            Self::LettuceEidosV5 | Self::LettuceEidosV6 | Self::LettuceEidosV6Pro => {
+                Some("embedding")
+            }
+        }
+    }
+
+    /// Eidos 2 Pro writes its pooled, normalized deduplication vector to this
+    /// second output in the same forward pass.
+    #[must_use]
+    pub const fn dedup_output_name(self) -> Option<&'static str> {
+        match self {
+            Self::LettuceEidosV6Pro => Some("dedup_embedding"),
+            Self::LettuceEmbV4 | Self::LettuceEidosV5 | Self::LettuceEidosV6 => None,
         }
     }
 
@@ -122,7 +242,8 @@ impl EmbeddingModelFamily {
     pub const fn remote_files(self) -> &'static [EmbeddingRemoteFile] {
         match self {
             Self::LettuceEmbV4 => &V4_FILES,
-            Self::LettuceEidosV5 => &EIDOS_FILES,
+            Self::LettuceEidosV5 => &EIDOS_V5_FILES,
+            Self::LettuceEidosV6 | Self::LettuceEidosV6Pro => &EIDOS_V6_FILES,
         }
     }
 
@@ -133,6 +254,8 @@ impl EmbeddingModelFamily {
         match self {
             Self::LettuceEmbV4 => "lettuce-emb-768d-v4",
             Self::LettuceEidosV5 => "lettuce-eidos-768d-v5",
+            Self::LettuceEidosV6 => "lettuce-eidos-768d-v6",
+            Self::LettuceEidosV6Pro => "lettuce-eidos-1024d-v6-pro",
         }
     }
 }
@@ -174,6 +297,8 @@ pub struct InstalledEmbeddingManifest {
     pub tokenizer: InstalledModelArtifact,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub calibration: Option<InstalledModelArtifact>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub config: Option<InstalledModelArtifact>,
     pub max_sequence_length: usize,
     pub native_dimensions: usize,
 }
@@ -190,6 +315,7 @@ impl InstalledEmbeddingManifest {
             || self.max_sequence_length > self.family.max_positions()
             || self.native_dimensions != self.family.native_dimensions()
             || self.calibration.is_some() != self.family.requires_calibration()
+            || self.config.is_some() != self.family.requires_config()
         {
             return Err(ModelArtifactError::InvalidManifest {
                 reason: "embedding manifest fields are inconsistent with the model family"
@@ -201,6 +327,9 @@ impl InstalledEmbeddingManifest {
         if let Some(calibration) = &self.calibration {
             verify_artifact(calibration)?;
         }
+        if let Some(config) = &self.config {
+            verify_artifact(config)?;
+        }
         Ok(VerifiedEmbeddingArtifacts {
             family: self.family,
             source_revision: revision.to_owned(),
@@ -210,15 +339,24 @@ impl InstalledEmbeddingManifest {
                 .calibration
                 .as_ref()
                 .map(|calibration| calibration.path.clone()),
+            config_path: self.config.as_ref().map(|config| config.path.clone()),
             max_sequence_length: self.max_sequence_length,
             native_dimensions: self.native_dimensions,
         })
+    }
+
+    pub fn artifacts_mut(&mut self) -> impl Iterator<Item = &mut InstalledModelArtifact> {
+        [&mut self.model, &mut self.tokenizer]
+            .into_iter()
+            .chain(self.calibration.as_mut())
+            .chain(self.config.as_mut())
     }
 
     fn artifacts(&self) -> impl Iterator<Item = &InstalledModelArtifact> {
         [&self.model, &self.tokenizer]
             .into_iter()
             .chain(self.calibration.as_ref())
+            .chain(self.config.as_ref())
     }
 }
 
@@ -277,6 +415,7 @@ pub struct VerifiedEmbeddingArtifacts {
     pub model_path: PathBuf,
     pub tokenizer_path: PathBuf,
     pub calibration_path: Option<PathBuf>,
+    pub config_path: Option<PathBuf>,
     pub max_sequence_length: usize,
     pub native_dimensions: usize,
 }
@@ -586,6 +725,7 @@ pub fn inspect_legacy_embedding_install(
         model,
         tokenizer,
         calibration: None,
+        config: None,
         max_sequence_length: family.max_positions(),
         native_dimensions: family.native_dimensions(),
     }))
@@ -599,11 +739,11 @@ pub fn select_embedding_family(
     installed: &[EmbeddingModelFamily],
 ) -> Option<EmbeddingModelFamily> {
     preferred
-        .filter(|family| installed.contains(family))
+        .filter(|family| family.allowed_on_current_platform() && installed.contains(family))
         .or_else(|| {
             EmbeddingModelFamily::ALL
                 .into_iter()
-                .find(|family| installed.contains(family))
+                .find(|family| family.allowed_on_current_platform() && installed.contains(family))
         })
 }
 
@@ -643,6 +783,7 @@ mod tests {
             model: artifact(model_path, b"model"),
             tokenizer: artifact(tokenizer_path, b"tokenizer"),
             calibration: None,
+            config: None,
             max_sequence_length: 128,
             native_dimensions: 768,
         };
@@ -660,6 +801,7 @@ mod tests {
             model: artifact(path.clone(), b"expected"),
             tokenizer: artifact(path.clone(), b"expected"),
             calibration: None,
+            config: None,
             max_sequence_length: 128,
             native_dimensions: 768,
         };
@@ -685,6 +827,7 @@ mod tests {
             model: artifact(model_path.clone(), b"model"),
             tokenizer: artifact(tokenizer_path.clone(), b"tokenizer"),
             calibration: Some(artifact(calibration_path.clone(), b"{}")),
+            config: None,
             max_sequence_length: 4096,
             native_dimensions: 768,
         };
@@ -739,10 +882,93 @@ mod tests {
     fn families_keep_distinct_vector_spaces_and_the_legacy_v4_label() {
         assert_eq!(EmbeddingModelFamily::LettuceEmbV4.vector_space(), "v4");
         assert_eq!(EmbeddingModelFamily::LettuceEidosV5.vector_space(), "v5");
+        assert_eq!(EmbeddingModelFamily::LettuceEidosV6.vector_space(), "v6");
+        assert_eq!(
+            EmbeddingModelFamily::LettuceEidosV6Pro.vector_space(),
+            "v6-pro"
+        );
+        assert_eq!(
+            EmbeddingModelFamily::LettuceEidosV6Pro.dedup_vector_space(),
+            Some("v6-pro:dedup")
+        );
+        assert_eq!(
+            EmbeddingModelFamily::LettuceEidosV6.dedup_vector_space(),
+            None
+        );
         assert_eq!(
             serde_json::to_string(&EmbeddingModelFamily::LettuceEidosV5).expect("json"),
             "\"lettuce_eidos_v5\""
         );
+        assert_eq!(
+            serde_json::to_string(&EmbeddingModelFamily::LettuceEidosV6).expect("json"),
+            "\"lettuce_eidos_v6\""
+        );
+        assert_eq!(
+            serde_json::to_string(&EmbeddingModelFamily::LettuceEidosV6Pro).expect("json"),
+            "\"lettuce_eidos_v6_pro\""
+        );
+    }
+
+    #[test]
+    fn eidos_v6_and_pro_require_config_and_bound_dimensions_and_positions() {
+        let root = std::env::temp_dir().join(format!("embedding-v6-{}", OperationId::new()));
+        let model_path = root.join("model_quantized.onnx");
+        let tokenizer_path = root.join("tokenizer.json");
+        let config_path = root.join("embedding_config.json");
+        write(&model_path, b"model");
+        write(&tokenizer_path, b"tokenizer");
+        write(&config_path, b"{}");
+
+        let v6 = InstalledEmbeddingManifest {
+            family: EmbeddingModelFamily::LettuceEidosV6,
+            source_revision: "a".repeat(40),
+            model: artifact(model_path.clone(), b"model"),
+            tokenizer: artifact(tokenizer_path.clone(), b"tokenizer"),
+            calibration: None,
+            config: Some(artifact(config_path.clone(), b"{}")),
+            max_sequence_length: 4096,
+            native_dimensions: 768,
+        };
+        let verified_v6 = v6.verify().expect("v6 at 4096");
+        assert_eq!(verified_v6.config_path, Some(config_path.clone()));
+        assert_eq!(verified_v6.calibration_path, None);
+        assert!(matches!(
+            InstalledEmbeddingManifest {
+                config: None,
+                ..v6.clone()
+            }
+            .verify(),
+            Err(ModelArtifactError::InvalidManifest { .. })
+        ));
+
+        let pro = InstalledEmbeddingManifest {
+            family: EmbeddingModelFamily::LettuceEidosV6Pro,
+            source_revision: "b".repeat(40),
+            model: artifact(model_path, b"model"),
+            tokenizer: artifact(tokenizer_path, b"tokenizer"),
+            calibration: None,
+            config: Some(artifact(config_path, b"{}")),
+            max_sequence_length: 8192,
+            native_dimensions: 1024,
+        };
+        assert!(pro.verify().is_ok());
+        assert!(matches!(
+            InstalledEmbeddingManifest {
+                native_dimensions: 768,
+                ..pro.clone()
+            }
+            .verify(),
+            Err(ModelArtifactError::InvalidManifest { .. })
+        ));
+        assert!(matches!(
+            InstalledEmbeddingManifest {
+                max_sequence_length: 8193,
+                ..pro
+            }
+            .verify(),
+            Err(ModelArtifactError::InvalidManifest { .. })
+        ));
+        std::fs::remove_dir_all(root).expect("cleanup");
     }
 
     fn pin_body() -> String {
@@ -843,6 +1069,7 @@ mod tests {
             model: artifact(folder.join("model_quantized.onnx"), b"model"),
             tokenizer: artifact(folder.join("tokenizer.json"), b"tokenizer"),
             calibration: Some(artifact(folder.join("calibration.json"), b"{}")),
+            config: None,
             max_sequence_length: 4096,
             native_dimensions: 768,
         };

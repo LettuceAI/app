@@ -1544,6 +1544,11 @@
       "summaryBudgetBody": "Tokens que o resumo da conversa pode usar antes de os ciclos antigos serem agrupados em capítulos.",
       "chapterSize": "Ciclos por capítulo",
       "chapterSizeBody": "Quantos resumos são agrupados em um capítulo.",
+      "summaryRecall": "Relembrar eventos anteriores",
+      "summaryRecallBody": "Cada resposta também recebe as versões detalhadas de trechos de capítulos antigos que melhor correspondem às últimas mensagens. Usa o modelo de incorporação e adiciona até o orçamento de recordação a cada prompt.",
+      "summaryRecallRequiresV6": "Requer Eidos 2 ou Eidos 2 Pro para ativar. Troque o modelo de incorporação acima para usar a recordação do arquivo.",
+      "summaryRecallBudget": "Orçamento de recordação",
+      "summaryRecallBudgetBody": "Tokens que os eventos anteriores relembrados podem usar em cada prompt.",
       "loops": "Laços de memória recursivos",
       "loopsBody": "Envia os resultados de ferramentas de volta até o modelo chamar done. Ajuda modelos mais fracos, gasta mais tokens.",
       "loopCap": "Limite rígido do laço recursivo",
@@ -1559,7 +1564,9 @@
       "duplicateCheck": "Ignorar memórias com o mesmo significado",
       "duplicateCheckBody": "Usa o modelo de embeddings para ignorar uma memória nova que diz o mesmo que uma existente. Cópias exatas são sempre ignoradas.",
       "fallback": "Fallback estruturado",
-      "fallbackBody": "Usado só quando o modelo não consegue chamar ferramentas"
+      "fallbackBody": "Usado só quando o modelo não consegue chamar ferramentas",
+      "duplicateDefault": "Usa o limite de duplicados calibrado do modelo de embedding ativo",
+      "duplicateValue": "Limite de duplicados personalizado"
     },
     "summarization": {
       "group": "Resumo · compartilhado por todas as conversas",
@@ -1580,7 +1587,7 @@
     },
     "embedding": {
       "group": "Modelo de embedding · compartilhado por todas as conversas",
-      "name": "Lettuce Eidos",
+      "name": "Lettuce Eidos 2",
       "installed": "Instalado",
       "missing": "Não instalado",
       "body": "Encontra as memórias que combinam com uma resposta · capacidade de {{capacity}} tokens",
@@ -1594,7 +1601,18 @@
       "removeBody": "A memória dinâmica precisa deste modelo, então removê-lo desativa a memória dinâmica. Os personagens usam memória manual até você baixá-lo de novo.",
       "removeConfirm": "Remover",
       "capacity": "Capacidade de tokens",
-      "capacityBody": "Quanto de uma memória e da conversa o modelo lê de uma vez. Maior cabe memórias mais longas, usa mais memória e tempo."
+      "capacityBody": "Quanto de uma memória e da conversa o modelo lê de uma vez. Maior cabe memórias mais longas, usa mais memória e tempo.",
+      "olderGroup": "Modelos antigos",
+      "namePro": "Lettuce Eidos 2 Pro",
+      "nameV5": "Lettuce Eidos (v5)",
+      "nameV4": "Lettuce Embedding (v4)",
+      "active": "Ativo",
+      "use": "Usar",
+      "bodyV6": "126 MB · até 4.096 tokens · rápido em qualquer dispositivo",
+      "bodyPro": "727 MB · até 8.192 tokens · mais preciso",
+      "bodyLegacy": "Versão anterior",
+      "bodyRetired": "Não é mais compatível. Remova para liberar espaço.",
+      "removeOtherBody": "Remove este modelo do disco. Seu outro modelo de memória instalado continua ativo."
     }
   },
   "backup": {

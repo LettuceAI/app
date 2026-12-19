@@ -184,5 +184,23 @@
       "onDevice": "En el dispositivo",
       "providerOff": "Proveedor desactivado"
     }
+  },
+  "eidosUpgrade": {
+    "title": "Actualiza a Eidos 2",
+    "subtitle": "Más rápido, la mitad de tamaño y mucho mejor recordando las memorias correctas sin falsos positivos.",
+    "titleDone": "Eidos 2 está listo",
+    "subtitleDone": "Tus memorias se reindexarán automáticamente en segundo plano en tu próxima respuesta.",
+    "chooseModel": "Elige un modelo de memoria",
+    "v6Name": "Lettuce Eidos 2",
+    "v6Size": "126 MB",
+    "v6Detail": "126 MB · hasta 4.096 tokens · rápido en cualquier dispositivo",
+    "proName": "Lettuce Eidos 2 Pro",
+    "proSize": "727 MB",
+    "proDetail": "727 MB · deduplicación de doble rama · hasta 8.192 tokens · máxima precisión",
+    "upgrade": "Actualizar a {{model}}",
+    "changeModel": "Elegir otro modelo",
+    "dismiss": "Seguir usando v5",
+    "doneAction": "Listo",
+    "footnote": "Tus memorias guardadas permanecen intactas. Puedes volver a v5 o eliminarlo en cualquier momento en Ajustes → Memoria."
   }
 }

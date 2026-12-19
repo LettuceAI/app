@@ -125,25 +125,31 @@ where
     E: MemoryEmbeddingEngine + ?Sized,
     R: MemoryEmbeddingRepository + ?Sized,
 {
-    let pending = repository
+    let mut pending = repository
         .list_repairs(memory.id, engine.source_revision(), engine.dimensions())
         .map_err(|_| MemoryEmbeddingBackfillError::Repository)?
         .into_iter()
         .map(|repair| (repair.memory_id, repair.source_text))
         .collect::<HashSet<_>>();
+    let dedup_space = engine.dedup_space();
+    if let Some((dedup_rev, dedup_dims)) = dedup_space {
+        for repair in repository
+            .list_repairs(memory.id, dedup_rev, dedup_dims)
+            .map_err(|_| MemoryEmbeddingBackfillError::Repository)?
+        {
+            pending.insert((repair.memory_id, repair.source_text));
+        }
+    }
     let mut outcome = MemoryEmbeddingBackfill::default();
     for item in &memory.items {
         if item.superseded_by.is_some() || !pending.contains(&(item.id, item.text.clone())) {
             continue;
         }
-        let vector = match engine.embed_memory(
-            &EmbeddingRequest {
-                text: item.text.clone(),
-                dimensions: engine.dimensions(),
-            },
+        let doc = match engine.embed_document(
+            &EmbeddingRequest::document(item.text.clone(), engine.dimensions()),
             cancellation,
         ) {
-            Ok(vector) => vector,
+            Ok(doc) => doc,
             Err(EmbeddingGenerationError::Cancelled) => {
                 return Err(MemoryEmbeddingBackfillError::Cancelled);
             }
@@ -159,7 +165,7 @@ where
             space_id: memory.id,
             memory_id: item.id,
             source_text: item.text.clone(),
-            vector,
+            vector: doc.retrieval,
             dimensions: engine.dimensions(),
             updated_at: now,
         };
@@ -167,6 +173,18 @@ where
             Ok(token_count) => repository.put_reembedded(projection, token_count),
             Err(_) => repository.put_ready(projection),
         };
+        if let (Some(dedup_vector), Some((_, dedup_dims))) = (doc.dedup, dedup_space)
+            && let Err(error) = repository.put_ready(MemoryEmbeddingProjection {
+                space_id: memory.id,
+                memory_id: item.id,
+                source_text: item.text.clone(),
+                vector: dedup_vector,
+                dimensions: dedup_dims,
+                updated_at: now,
+            })
+        {
+            tracing::warn!(%error, memory_id = %item.id, "backfill dedup projection write failed");
+        }
         match written {
             Ok(ProjectionWrite::Stored) => outcome.embedded += 1,
             Ok(ProjectionWrite::Superseded) => outcome.superseded += 1,

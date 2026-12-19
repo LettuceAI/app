@@ -1532,6 +1532,11 @@
       "summaryBudgetBody": "Mga token na maaaring gamitin ng buod ng usapan bago pagsamahin ang mga mas lumang cycle sa mga kabanata.",
       "chapterSize": "Mga cycle bawat kabanata",
       "chapterSizeBody": "Ilang buod ang pinagsasama sa isang kabanata.",
+      "summaryRecall": "Alalahanin ang mga naunang pangyayari",
+      "summaryRecallBody": "Bawat tugon ay makakakuha rin ng detalyadong bersyon ng mga mas lumang bahagi ng kabanata na pinakatugma sa mga pinakabagong mensahe. Gumagamit ng embedding model at nagdaragdag ng hanggang sa badyet ng pag-alala sa bawat prompt.",
+      "summaryRecallRequiresV6": "Nangangailangan ng Eidos 2 o Eidos 2 Pro para ma-activate. Palitan ang embedding model sa itaas para magamit ang archive recall.",
+      "summaryRecallBudget": "Badyet ng pag-alala",
+      "summaryRecallBudgetBody": "Mga token na maaaring gamitin ng mga naalalang naunang pangyayari sa bawat prompt.",
       "loops": "Recursive memory loops",
       "loopsBody": "Ipinapadala pabalik ang tool result hanggang tawagin ng modelo ang done. Tumutulong sa mas mahihinang modelo, mas maraming token ang ginagamit.",
       "loopCap": "Recursive loop hard cap",
@@ -1547,7 +1552,9 @@
       "duplicateCheck": "Laktawan ang mga alaalang pareho ang kahulugan",
       "duplicateCheckBody": "Gumagamit ng embedding model para laktawan ang bagong alaala na sinasabi na ng isang umiiral. Palaging nilalaktawan ang eksaktong kopya.",
       "fallback": "Structured fallback",
-      "fallbackBody": "Ginagamit lang kapag hindi makatawag ng tool ang modelo"
+      "fallbackBody": "Ginagamit lang kapag hindi makatawag ng tool ang modelo",
+      "duplicateDefault": "Ginagamit ang naka-calibrate na duplicate threshold ng aktibong embedding model",
+      "duplicateValue": "Custom na duplicate threshold"
     },
     "summarization": {
       "group": "Summarization · ibinabahagi ng lahat ng chat",
@@ -1568,7 +1575,7 @@
     },
     "embedding": {
       "group": "Embedding model · ibinabahagi ng lahat ng chat",
-      "name": "Lettuce Eidos",
+      "name": "Lettuce Eidos 2",
       "installed": "Naka-install",
       "missing": "Hindi naka-install",
       "body": "Hinahanap ang mga memory na bagay sa isang tugon · {{capacity}} token capacity",
@@ -1582,7 +1589,18 @@
       "removeBody": "Kailangan ng dynamic memory ang modelong ito, kaya kapag inalis ito, naka-off ang dynamic memory. Gumagamit ang mga karakter ng manual memory hanggang i-download mo itong muli.",
       "removeConfirm": "Alisin",
       "capacity": "Token capacity",
-      "capacityBody": "Gaano karami sa isang memory at sa chat ang binabasa ng modelo nang sabay. Mas mataas, mas kasya ang mahahabang memory, mas maraming memory at oras ang nagagamit."
+      "capacityBody": "Gaano karami sa isang memory at sa chat ang binabasa ng modelo nang sabay. Mas mataas, mas kasya ang mahahabang memory, mas maraming memory at oras ang nagagamit.",
+      "olderGroup": "Mga lumang model",
+      "namePro": "Lettuce Eidos 2 Pro",
+      "nameV5": "Lettuce Eidos (v5)",
+      "nameV4": "Lettuce Embedding (v4)",
+      "active": "Aktibo",
+      "use": "Gamitin",
+      "bodyV6": "126 MB · hanggang 4,096 tokens · mabilis sa bawat device",
+      "bodyPro": "727 MB · hanggang 8,192 tokens · pinakatumpak",
+      "bodyLegacy": "Nakaraang bersyon",
+      "bodyRetired": "Hindi na sinusuportahan. Alisin ito upang makapagbakante ng espasyo.",
+      "removeOtherBody": "Aalisin ang model na ito sa disk. Mananatiling aktibo ang iba mo pang naka-install na memory model."
     }
   },
   "backup": {

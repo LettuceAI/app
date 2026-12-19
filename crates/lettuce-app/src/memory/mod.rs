@@ -6,6 +6,7 @@ pub(crate) mod memory_embedding_backfill;
 pub(crate) mod memory_prompt;
 pub(crate) mod memory_tool_result;
 pub(crate) mod post_turn_memory_scheduler;
+pub(crate) mod summary_recall;
 pub(crate) mod temporal_query;
 
 pub use dynamic_memory::*;

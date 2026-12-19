@@ -6,7 +6,9 @@
 
 use std::path::{Path, PathBuf};
 
-use lettuce_embeddings::{EmbeddingDimensions, OnnxRuntimeLink, SimilarityCalibration};
+use lettuce_embeddings::{
+    EmbeddingConfig, EmbeddingDimensions, OnnxRuntimeLink, SimilarityCalibration,
+};
 use lettuce_model_hub::{
     EmbeddingArtifactRole, EmbeddingFileDigest, EmbeddingInstallError, EmbeddingInstallStore,
     EmbeddingModelFamily, EmbeddingPin, HUGGING_FACE_ENDPOINT, InstalledEmbeddingManifest,
@@ -36,6 +38,8 @@ pub const fn embedding_family_for_version(
         EmbeddingModelVersion::V3 => None,
         EmbeddingModelVersion::V4 => Some(EmbeddingModelFamily::LettuceEmbV4),
         EmbeddingModelVersion::V5 => Some(EmbeddingModelFamily::LettuceEidosV5),
+        EmbeddingModelVersion::V6 => Some(EmbeddingModelFamily::LettuceEidosV6),
+        EmbeddingModelVersion::V6Pro => Some(EmbeddingModelFamily::LettuceEidosV6Pro),
     }
 }
 
@@ -44,6 +48,8 @@ pub const fn embedding_version_for_family(family: EmbeddingModelFamily) -> Embed
     match family {
         EmbeddingModelFamily::LettuceEmbV4 => EmbeddingModelVersion::V4,
         EmbeddingModelFamily::LettuceEidosV5 => EmbeddingModelVersion::V5,
+        EmbeddingModelFamily::LettuceEidosV6 => EmbeddingModelVersion::V6,
+        EmbeddingModelFamily::LettuceEidosV6Pro => EmbeddingModelVersion::V6Pro,
     }
 }
 
@@ -57,8 +63,12 @@ pub enum EmbeddingModelError {
     Install(#[from] EmbeddingInstallError),
     #[error("the embedding model's calibration.json is invalid")]
     InvalidCalibration,
+    #[error("the embedding model's embedding_config.json is invalid")]
+    InvalidConfig,
     #[error("the embedding model is not installed")]
     NotInstalled,
+    #[error("this embedding model is desktop-only")]
+    DesktopOnly,
     #[error("device settings failed: {0}")]
     Settings(#[from] GlobalSettingsStoreError),
 }
@@ -156,6 +166,7 @@ pub fn finish_embedding_install(
     let mut model = None;
     let mut tokenizer = None;
     let mut calibration = None;
+    let mut config = None;
     for file in &pin.files {
         let path = pin
             .local_segments(file)
@@ -212,6 +223,16 @@ pub fn finish_embedding_install(
                 }
                 calibration = Some(artifact);
             }
+            EmbeddingArtifactRole::Config => {
+                let bytes = std::fs::read(&path).map_err(|error| EmbeddingInstallError::Storage {
+                    reason: error.to_string(),
+                })?;
+                if EmbeddingConfig::from_json(pin.family, &bytes).is_err() {
+                    discard(&path);
+                    return Err(EmbeddingModelError::InvalidConfig);
+                }
+                config = Some(artifact);
+            }
         }
     }
     let manifest = InstalledEmbeddingManifest {
@@ -220,6 +241,7 @@ pub fn finish_embedding_install(
         model: model.ok_or(EmbeddingInstallError::PinMismatch)?,
         tokenizer: tokenizer.ok_or(EmbeddingInstallError::PinMismatch)?,
         calibration,
+        config,
         max_sequence_length: pin.family.max_positions(),
         native_dimensions: pin.family.native_dimensions(),
     };
@@ -274,6 +296,9 @@ impl<'a, S: DeviceSettingsStore + ?Sized> EmbeddingModelCoordinator<'a, S> {
     /// Makes an installed family the one that loads; each memory space is
     /// re-embedded in its space the next time retrieval needs it.
     pub fn choose(&self, family: EmbeddingModelFamily) -> Result<(), EmbeddingModelError> {
+        if !family.allowed_on_current_platform() {
+            return Err(EmbeddingModelError::DesktopOnly);
+        }
         if self.store.manifest(family)?.is_none() {
             return Err(EmbeddingModelError::NotInstalled);
         }
@@ -343,7 +368,7 @@ impl<'a, S: DeviceSettingsStore + ?Sized> EmbeddingModelCoordinator<'a, S> {
         EmbeddingService::load(
             &manifest,
             runtime_link,
-            EmbeddingDimensions::from_preference(dimensions),
+            EmbeddingDimensions::resolve_for_family(manifest.family, dimensions),
             max_tokens,
         )
         .map(Some)
@@ -747,10 +772,7 @@ mod tests {
         let embed = |text: &str| {
             service
                 .embed(
-                    &lettuce_embeddings::EmbeddingRequest {
-                        text: text.to_owned(),
-                        dimensions: EmbeddingDimensions::D256,
-                    },
+                    &lettuce_embeddings::EmbeddingRequest::document(text, EmbeddingDimensions::D256),
                     &lettuce_jobs::handle::CancellationToken::new(),
                 )
                 .expect("embedding")

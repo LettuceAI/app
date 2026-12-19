@@ -185,5 +185,23 @@
       "onDevice": "V zařízení",
       "providerOff": "Poskytovatel je vypnutý"
     }
+  },
+  "eidosUpgrade": {
+    "title": "Přejděte na Eidos 2",
+    "subtitle": "Rychlejší, menší a mnohem přesnější při vyhledávání správných vzpomínek bez falešných shod.",
+    "titleDone": "Eidos 2 je připraven",
+    "subtitleDone": "Vaše vzpomínky se při příští odpovědi automaticky znovu zaindexují na pozadí.",
+    "chooseModel": "Vyberte model paměti",
+    "v6Name": "Lettuce Eidos 2",
+    "v6Size": "126 MB",
+    "v6Detail": "126 MB · až 4 096 tokenů · rychlý na každém zařízení",
+    "proName": "Lettuce Eidos 2 Pro",
+    "proSize": "727 MB",
+    "proDetail": "727 MB · dvouvětvová deduplikace · až 8 192 tokenů · nejvyšší přesnost",
+    "upgrade": "Přejít na {{model}}",
+    "changeModel": "Vybrat jiný model",
+    "dismiss": "Zůstat u v5",
+    "doneAction": "Hotovo",
+    "footnote": "Uložené vzpomínky zůstanou zachovány. K v5 se můžete kdykoli vrátit nebo jej odebrat v Nastavení → Paměť."
   }
 }

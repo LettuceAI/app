@@ -1900,9 +1900,17 @@ pub enum ElapsedUnit {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RecalledSummaryLine {
+    pub text: String,
+    pub time_start: Option<TimestampMillis>,
+    pub time_end: Option<TimestampMillis>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MemoryContribution {
     pub attribution: MemoryAttribution,
     pub summary: Option<String>,
+    pub recalled_summaries: Vec<RecalledSummaryLine>,
     pub key_memories: Vec<MemoryPromptLine>,
     pub perspective_memories: Vec<MemoryPromptLine>,
 }
@@ -1913,6 +1921,14 @@ impl MemoryContribution {
             crate::validation::validate_text(
                 "memory_contribution.summary",
                 summary,
+                crate::validation::MAX_GUIDANCE_BYTES,
+                false,
+            )?;
+        }
+        for line in &self.recalled_summaries {
+            crate::validation::validate_text(
+                "memory_contribution.recalled_summary",
+                &line.text,
                 crate::validation::MAX_GUIDANCE_BYTES,
                 false,
             )?;
@@ -2900,6 +2916,7 @@ mod tests {
                 revision_id: lettuce_types::MemoryRevisionId::new(),
             },
             summary: Some("summary".into()),
+            recalled_summaries: Vec::new(),
             key_memories: vec![MemoryPromptLine {
                 memory_id: None,
                 match_score_basis_points: None,

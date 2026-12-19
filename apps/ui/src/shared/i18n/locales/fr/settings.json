@@ -1544,6 +1544,11 @@
       "summaryBudgetBody": "Tokens que le résumé de la conversation peut utiliser avant que les anciens cycles ne soient regroupés en chapitres.",
       "chapterSize": "Cycles par chapitre",
       "chapterSizeBody": "Nombre de résumés regroupés dans un même chapitre.",
+      "summaryRecall": "Rappeler les événements précédents",
+      "summaryRecallBody": "Chaque réponse reçoit aussi les versions détaillées des anciens passages de chapitres qui correspondent le mieux aux derniers messages. Utilise le modèle d'incorporation et ajoute jusqu'au budget de rappel à chaque requête.",
+      "summaryRecallRequiresV6": "Nécessite Eidos 2 ou Eidos 2 Pro pour être activé. Changez votre modèle d'incorporation ci-dessus pour utiliser le rappel d'archive.",
+      "summaryRecallBudget": "Budget de rappel",
+      "summaryRecallBudgetBody": "Tokens que les événements précédents rappelés peuvent utiliser dans chaque requête.",
       "loops": "Boucles de mémoire récursives",
       "loopsBody": "Renvoie les résultats des outils jusqu'à ce que le modèle signale la fin. Aide les modèles plus faibles, consomme plus de tokens.",
       "loopCap": "Plafond strict des boucles récursives",
@@ -1559,7 +1564,9 @@
       "duplicateCheck": "Ignorer les souvenirs de même sens",
       "duplicateCheckBody": "Utilise le modèle d'embeddings pour ignorer un nouveau souvenir qui dit la même chose qu'un souvenir existant. Les copies exactes sont toujours ignorées.",
       "fallback": "Repli structuré",
-      "fallbackBody": "Utilisé uniquement lorsque le modèle ne peut pas appeler d'outils"
+      "fallbackBody": "Utilisé uniquement lorsque le modèle ne peut pas appeler d'outils",
+      "duplicateDefault": "Utilise le seuil de doublons calibré du modèle d'embedding actif",
+      "duplicateValue": "Seuil de doublons personnalisé"
     },
     "summarization": {
       "group": "Résumé · partagé par toutes les discussions",
@@ -1580,7 +1587,7 @@
     },
     "embedding": {
       "group": "Modèle d'embedding · partagé par toutes les discussions",
-      "name": "Lettuce Eidos",
+      "name": "Lettuce Eidos 2",
       "installed": "Installé",
       "missing": "Non installé",
       "body": "Trouve les souvenirs qui correspondent à une réponse · capacité de {{capacity}} tokens",
@@ -1594,7 +1601,18 @@
       "removeBody": "La mémoire dynamique nécessite ce modèle, son retrait désactive donc la mémoire dynamique. Les personnages utilisent la mémoire manuelle jusqu'à ce que vous le téléchargiez à nouveau.",
       "removeConfirm": "Retirer",
       "capacity": "Capacité en tokens",
-      "capacityBody": "La quantité de souvenir et de discussion que le modèle lit à la fois. Plus élevé tient des souvenirs plus longs, utilise plus de mémoire et de temps."
+      "capacityBody": "La quantité de souvenir et de discussion que le modèle lit à la fois. Plus élevé tient des souvenirs plus longs, utilise plus de mémoire et de temps.",
+      "olderGroup": "Anciens modèles",
+      "namePro": "Lettuce Eidos 2 Pro",
+      "nameV5": "Lettuce Eidos (v5)",
+      "nameV4": "Lettuce Embedding (v4)",
+      "active": "Actif",
+      "use": "Utiliser",
+      "bodyV6": "126 Mo · jusqu'à 4 096 tokens · rapide sur tout appareil",
+      "bodyPro": "727 Mo · jusqu'à 8 192 tokens · le plus précis",
+      "bodyLegacy": "Version précédente",
+      "bodyRetired": "N'est plus pris en charge. Supprimez-le pour libérer de l'espace.",
+      "removeOtherBody": "Supprime ce modèle du disque. Votre autre modèle de mémoire installé reste actif."
     }
   },
   "backup": {

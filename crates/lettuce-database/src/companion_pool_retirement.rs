@@ -34,7 +34,7 @@ pub(crate) const PARKED_SPACES: &str = "(SELECT parked.id FROM memory_spaces par
         UNION ALL SELECT space_id FROM group_companion_memory_spaces))";
 
 /// The rows of a pool, children before parents: POOLS are the pools to delete, RUNS the runs made in them, KEPT the pools that stay.
-const POOL_ROWS: [(&str, &str); 24] = [
+const POOL_ROWS: [(&str, &str); 25] = [
     (
         "companion_consolidation_runs",
         "growth_job_id IN (SELECT job_id FROM companion_growth_runs WHERE memory_run_id IN RUNS
@@ -49,6 +49,10 @@ const POOL_ROWS: [(&str, &str); 24] = [
         "memory_summary_unit_inputs",
         "parent_id IN (SELECT id FROM memory_summary_units WHERE space_id IN POOLS OR created_by_run_id IN RUNS)
             OR child_id IN (SELECT id FROM memory_summary_units WHERE space_id IN POOLS OR created_by_run_id IN RUNS)",
+    ),
+    (
+        "memory_summary_unit_embeddings",
+        "unit_id IN (SELECT id FROM memory_summary_units WHERE space_id IN POOLS OR created_by_run_id IN RUNS)",
     ),
     ("memory_summary_units", "space_id IN POOLS OR created_by_run_id IN RUNS"),
     ("dynamic_memory_changed_items", "run_id IN RUNS"),

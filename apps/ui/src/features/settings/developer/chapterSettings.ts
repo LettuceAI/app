@@ -17,6 +17,7 @@ const testValues = {
   chapter_summaries_enabled: true,
   summary_token_budget: 800,
   summary_chapter_size: 2,
+  summary_recall_enabled: true,
 } satisfies Partial<SettingsDynamicMemorySettings>;
 
 function readBackup(): Backup | null {

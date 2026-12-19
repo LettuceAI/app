@@ -372,6 +372,7 @@ async fn group_companion_prompt_renders_the_perspective_memory_layer() {
             revision_id: lettuce_types::MemoryRevisionId::new(),
         },
         summary: None,
+        recalled_summaries: Vec::new(),
         key_memories: vec![lettuce_conversations::MemoryPromptLine {
             memory_id: None,
             match_score_basis_points: None,
@@ -390,6 +391,50 @@ async fn group_companion_prompt_renders_the_perspective_memory_layer() {
     assert!(text.contains("## What You Make of This Group"));
     assert!(text.contains("Ada thought Bea was hiding something."));
     assert!(!text.contains("## Between You and "));
+}
+
+#[tokio::test]
+async fn group_chat_places_recalled_summaries_runtime_section_without_placeholder() {
+    let (backend, conversation, first, _) =
+        companion_prompt_group("group-recalled-summaries", true);
+    let database = backend.database();
+    let sent = ConversationRepository::begin_send(
+        database,
+        &direct_send_command(
+            &conversation,
+            "group-recalled-send",
+            "Remember the harbor?",
+        ),
+        TimestampMillis::new(NOW.get() + 1),
+    )
+    .expect("send");
+    let user_message_id = group_companion_user_message_id(&sent.value);
+    let current = ConversationReader::get(database, conversation.id)
+        .expect("conversation after send")
+        .conversation;
+    let first_speaker = group_companion_participant(&current, first);
+    let mut request = context_request_for(database, conversation.id, user_message_id);
+    request.selected_speaker = Some(selected_speaker(first_speaker));
+    request.reference_time = TimestampMillis::new(NOW.get() + 2);
+    request.memory = Some(lettuce_conversations::MemoryContribution {
+        attribution: lettuce_conversations::MemoryAttribution {
+            revision_id: lettuce_types::MemoryRevisionId::new(),
+        },
+        summary: Some("Brief group summary.".into()),
+        recalled_summaries: vec![lettuce_conversations::RecalledSummaryLine {
+            text: "Earlier at the pier, the lantern went out.".into(),
+            time_start: None,
+            time_end: None,
+        }],
+        key_memories: Vec::new(),
+        perspective_memories: Vec::new(),
+    });
+    let (_, text) = assembled_prompt_with_text(database, request).await;
+    assert!(text.contains("# Recalled Earlier Events"), "{text}");
+    assert!(
+        text.contains("Earlier at the pier, the lantern went out."),
+        "{text}"
+    );
 }
 
 struct PreviewInference;

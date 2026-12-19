@@ -182,5 +182,23 @@
       "onDevice": "Di perangkat",
       "providerOff": "Penyedia dimatikan"
     }
+  },
+  "eidosUpgrade": {
+    "title": "Tingkatkan ke Eidos 2",
+    "subtitle": "Lebih cepat, setengah ukuran, dan jauh lebih akurat mengingat memori yang tepat tanpa kecocokan palsu.",
+    "titleDone": "Eidos 2 siap digunakan",
+    "subtitleDone": "Memori Anda akan otomatis diindeks ulang di latar belakang pada balasan berikutnya.",
+    "chooseModel": "Pilih model memori",
+    "v6Name": "Lettuce Eidos 2",
+    "v6Size": "126 MB",
+    "v6Detail": "126 MB · hingga 4.096 token · cepat di semua perangkat",
+    "proName": "Lettuce Eidos 2 Pro",
+    "proSize": "727 MB",
+    "proDetail": "727 MB · dedup dua cabang · hingga 8.192 token · akurasi terbaik",
+    "upgrade": "Tingkatkan ke {{model}}",
+    "changeModel": "Pilih model lain",
+    "dismiss": "Tetap gunakan v5",
+    "doneAction": "Selesai",
+    "footnote": "Memori tersimpan Anda tetap aman. Anda dapat beralih kembali atau menghapus v5 kapan saja di Pengaturan → Memori."
   }
 }

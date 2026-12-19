@@ -291,7 +291,7 @@ describe("chapter test settings", () => {
   afterEach(() => localStorage.clear());
 
   it("saves the memory settings, applies the test values and restores them", async () => {
-    const original = { enabled: false, run_mode: "manual", summary_message_interval: 20, chapter_summaries_enabled: false, summary_token_budget: 1536, summary_chapter_size: 4 };
+    const original = { enabled: false, run_mode: "manual", summary_message_interval: 20, chapter_summaries_enabled: false, summary_token_budget: 1536, summary_chapter_size: 4, summary_recall_enabled: false, summary_recall_token_budget: 512 };
     const updates: SettingsUpdateRequest_Deserialize[] = [];
     const view = { ...settingsView(true), global: { developer_mode_enabled: true, dynamic_memory: original, group_dynamic_memory: null } } as unknown as SettingsView;
     await mount("/settings/developer", true, {
@@ -305,7 +305,7 @@ describe("chapter test settings", () => {
     await waitFor(() => expect(updates).toHaveLength(1));
     expect(updates[0]?.patch).toEqual({
       section: "dynamic_memory",
-      value: { enabled: true, run_mode: "auto", summary_message_interval: 6, chapter_summaries_enabled: true, summary_token_budget: 800, summary_chapter_size: 2 },
+      value: { enabled: true, run_mode: "auto", summary_message_interval: 6, chapter_summaries_enabled: true, summary_token_budget: 800, summary_chapter_size: 2, summary_recall_enabled: true, summary_recall_token_budget: 512 },
     });
     fireEvent.click(await row("Restore memory settings"));
     await waitFor(() => expect(updates).toHaveLength(3));

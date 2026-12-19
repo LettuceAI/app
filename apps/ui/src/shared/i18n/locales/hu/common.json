@@ -183,5 +183,23 @@
       "onDevice": "Eszközön",
       "providerOff": "A szolgáltató ki van kapcsolva"
     }
+  },
+  "eidosUpgrade": {
+    "title": "Frissítés Eidos 2-re",
+    "subtitle": "Gyorsabb, feleakkora, és sokkal pontosabban idézi fel a megfelelő emlékeket téves találatok nélkül.",
+    "titleDone": "Az Eidos 2 készen áll",
+    "subtitleDone": "Az emlékeid a következő válaszodnál automatikusan újraindexelődnek a háttérben.",
+    "chooseModel": "Válassz memóriamodellt",
+    "v6Name": "Lettuce Eidos 2",
+    "v6Size": "126 MB",
+    "v6Detail": "126 MB · legfeljebb 4 096 token · gyors minden eszközön",
+    "proName": "Lettuce Eidos 2 Pro",
+    "proSize": "727 MB",
+    "proDetail": "727 MB · kétágú deduplikáció · legfeljebb 8 192 token · legjobb pontosság",
+    "upgrade": "Frissítés erre: {{model}}",
+    "changeModel": "Másik modell választása",
+    "dismiss": "Maradok a v5-nél",
+    "doneAction": "Kész",
+    "footnote": "A mentett emlékeid megmaradnak. A Beállítások → Memória menüben bármikor visszaválthatsz a v5-re vagy eltávolíthatod."
   }
 }

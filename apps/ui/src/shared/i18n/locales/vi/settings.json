@@ -1520,6 +1520,11 @@
       "summaryBudgetBody": "Số token bản tóm tắt cuộc trò chuyện có thể dùng trước khi các chu kỳ cũ được gộp thành chương.",
       "chapterSize": "Chu kỳ mỗi chương",
       "chapterSizeBody": "Số lượng bản tóm tắt được gộp vào một chương.",
+      "summaryRecall": "Gợi nhớ sự kiện trước đó",
+      "summaryRecallBody": "Mỗi câu trả lời cũng nhận được phiên bản chi tiết của các phần chương cũ khớp nhất với tin nhắn mới nhất. Dùng mô hình nhúng và thêm tối đa bằng ngân sách gợi nhớ vào mỗi prompt.",
+      "summaryRecallRequiresV6": "Cần Eidos 2 hoặc Eidos 2 Pro để kích hoạt. Hãy chuyển mô hình nhúng ở trên để dùng tính năng gợi nhớ kho lưu trữ.",
+      "summaryRecallBudget": "Ngân sách gợi nhớ",
+      "summaryRecallBudgetBody": "Số token các sự kiện trước đó được gợi nhớ có thể dùng trong mỗi prompt.",
       "loops": "Vòng lặp bộ nhớ đệ quy",
       "loopsBody": "Gửi kết quả công cụ trở lại cho đến khi mô hình gọi done. Giúp mô hình yếu hơn nhưng tốn thêm token.",
       "loopCap": "Giới hạn cứng vòng lặp đệ quy",
@@ -1535,7 +1540,9 @@
       "duplicateCheck": "Bỏ qua ký ức cùng ý nghĩa",
       "duplicateCheckBody": "Dùng mô hình embedding để bỏ qua ký ức mới nói điều mà một ký ức có sẵn đã nói. Bản sao giống hệt luôn bị bỏ qua.",
       "fallback": "Dự phòng có cấu trúc",
-      "fallbackBody": "Chỉ dùng khi mô hình không gọi được công cụ"
+      "fallbackBody": "Chỉ dùng khi mô hình không gọi được công cụ",
+      "duplicateDefault": "Dùng ngưỡng lọc trùng đã hiệu chuẩn của mô hình embedding đang hoạt động",
+      "duplicateValue": "Ngưỡng lọc trùng tùy chỉnh"
     },
     "summarization": {
       "group": "Tóm tắt · dùng chung cho mọi cuộc trò chuyện",
@@ -1556,7 +1563,7 @@
     },
     "embedding": {
       "group": "Mô hình embedding · dùng chung cho mọi cuộc trò chuyện",
-      "name": "Lettuce Eidos",
+      "name": "Lettuce Eidos 2",
       "installed": "Đã cài đặt",
       "missing": "Chưa cài đặt",
       "body": "Tìm ký ức phù hợp với câu trả lời · dung lượng {{capacity}} token",
@@ -1570,7 +1577,18 @@
       "removeBody": "Bộ nhớ động cần mô hình này, nên gỡ nó sẽ tắt bộ nhớ động. Nhân vật sẽ dùng bộ nhớ thủ công cho đến khi tải lại.",
       "removeConfirm": "Gỡ",
       "capacity": "Dung lượng token",
-      "capacityBody": "Lượng ký ức và cuộc trò chuyện mô hình đọc cùng lúc. Cao hơn chứa ký ức dài hơn, dùng nhiều bộ nhớ và thời gian hơn."
+      "capacityBody": "Lượng ký ức và cuộc trò chuyện mô hình đọc cùng lúc. Cao hơn chứa ký ức dài hơn, dùng nhiều bộ nhớ và thời gian hơn.",
+      "olderGroup": "Mô hình cũ hơn",
+      "namePro": "Lettuce Eidos 2 Pro",
+      "nameV5": "Lettuce Eidos (v5)",
+      "nameV4": "Lettuce Embedding (v4)",
+      "active": "Đang dùng",
+      "use": "Dùng",
+      "bodyV6": "126 MB · tối đa 4.096 token · nhanh trên mọi thiết bị",
+      "bodyPro": "727 MB · tối đa 8.192 token · chính xác nhất",
+      "bodyLegacy": "Phiên bản trước",
+      "bodyRetired": "Không còn được hỗ trợ. Xóa để giải phóng dung lượng.",
+      "removeOtherBody": "Xóa mô hình này khỏi ổ đĩa. Mô hình bộ nhớ đã cài khác vẫn tiếp tục hoạt động."
     }
   },
   "backup": {
