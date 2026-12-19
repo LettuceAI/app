@@ -286,7 +286,7 @@ fn chain_conversation_in(
             statement
                 .query_map([owner.conversation_id.to_string()], |row| {
                     let id: String = row.get(0)?;
-                    // A restore marks its deleted messages last; until then `deleted` names them.
+                    // A restore marks its deleted messages last; until then deleted names them.
                     let tombstoned =
                         row.get::<_, String>(3)? == "tombstoned" || deleted.contains(&id);
                     Ok(TreeMessage { id, parent: row.get(1)?, ordinal: row.get(2)?, tombstoned })

@@ -200,7 +200,7 @@ pub struct GroupPerspectiveMemory {
 pub struct GroupCompanionRoundOutputs {
     pub members: Vec<CharacterId>,
     pub perspective_memories: Vec<GroupPerspectiveMemory>,
-    // Parked: `pub social_events: Vec<(ToolExecutionId, GroupSocialEvent)>`, see `group_social.rs`.
+    // Parked: pub social_events: Vec<(ToolExecutionId, GroupSocialEvent)>, see group_social.rs.
     pub audience_corrections: Vec<(ToolExecutionId, GroupAudienceCorrection)>,
 }
 

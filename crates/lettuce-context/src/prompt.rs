@@ -1270,7 +1270,7 @@ pub enum PromptVariable {
     EmotionPercent,
     ContinuityEpisode,
     SoulValue,
-    // Kept like `EmotionPercent`.
+    // Kept like EmotionPercent.
     ActiveSignals,
     NoteText,
     SoulLabel,

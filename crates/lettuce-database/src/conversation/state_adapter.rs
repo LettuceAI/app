@@ -2502,7 +2502,7 @@ mod tests {
             Some(user_participant.to_string()),
         );
         // The turn is created before its reply message exists (an insert-contract
-        // trigger forbids a `new_assistant` turn whose target already exists), so
+        // trigger forbids a new_assistant turn whose target already exists), so
         // write it first, then materialise the assistant message.
         {
             let mut connection = database.connection().expect("connection");
@@ -2875,7 +2875,7 @@ mod tests {
         // Re-seeding upserts in place rather than duplicating the row. A later
         // seed with an EARLIER timestamp (device sync can apply an out-of-order
         // snapshot) must not drive updated_at below created_at and trip the
-        // `created_at <= updated_at` CHECK — updated_at is monotone via max().
+        // created_at <= updated_at CHECK — updated_at is monotone via max().
         {
             let mut connection = database.connection().expect("connection");
             let tx = connection

@@ -1836,7 +1836,7 @@ pub(crate) mod tests {
         assert_eq!(texts(&by_group, fork, ada), Some(pool_texts.clone()));
         assert_eq!(texts(&by_group, dead, ada), None);
         assert_eq!(texts(&by_group, by_group.root, private), None);
-        // A stated `true` shares like an unstated switch, and so do settings that cannot be read.
+        // A stated true shares like an unstated switch, and so do settings that cannot be read.
         assert_eq!(texts(&by_group, by_group.root, stated), Some(pool_texts.clone()));
         assert_eq!(texts(&by_group, by_group.root, unreadable), Some(pool_texts.clone()));
         assert_eq!(texts(&by_chat, by_chat.root, ada), Some(pool_texts));

@@ -281,7 +281,7 @@ pub fn group_message_rows(message: &GroupLogMessage, now: TimestampMillis) -> Ve
                 GroupHearing::Witnessed
             };
             let counterpart = if spoke { message.replying_to } else { message.author };
-            // Parked: member-to-member relationships are carried by roleplay and memories; was `hearing != GroupHearing::Witnessed`.
+            // Parked: member-to-member relationships are carried by roleplay and memories; was hearing != GroupHearing::Witnessed.
             let relationship = hearing != GroupHearing::Witnessed && counterpart.is_none();
             let mut event =
                 GroupLogEvent::new(GroupLogEventKind::Message { hearing }, relationship);
