@@ -1,14 +1,14 @@
-//! Migration 0069: the memory runs a 1:1 companion chat made in its companion's pool move to the chat's own memory space.
+//! Migration 0071: the memory runs a 1:1 companion chat made in its companion's pool move to the chat's own memory space.
 //!
-//! Migration 0065 copied the pool's memories into each chat but left the chat's runs, manual
+//! Migration 0067 copied the pool's memories into each chat but left the chat's runs, manual
 //! edits and rewind receipts in the pool. This step rewrites them onto the own space of their
 //! branch: the space id, and every memory id by the same rule that named the copies. The pool,
 //! its memories and its bindings stay as they are.
 //!
 //! A chat whose companion had stopped sharing memory left the pool for its own space back
-//! then; migration 0065 copied nothing for it, and its pool runs stay where they are.
+//! then; migration 0067 copied nothing for it, and its pool runs stay where they are.
 //!
-//! First every chat gets its own spaces and, where migration 0065 passed it over, the pool's
+//! First every chat gets its own spaces and, where migration 0067 passed it over, the pool's
 //! memories; that stands whatever happens to its runs. Then each chat is rewritten inside its
 //! own savepoint; a chat that cannot be rewritten is rolled back, logged and left in the pool. The step is a frozen copy: stored JSON is edited as
 //! plain values, not through runtime types.
@@ -63,7 +63,7 @@ fn unexpected(what: &str) -> DatabaseError {
 
 /// Whatever cannot be moved stays in the pool, so the app still starts; only a pool that can neither be handed out nor marked to be kept is an error.
 pub(crate) fn run(transaction: &Transaction<'_>) -> Result<(), DatabaseError> {
-    // Messages deleted after migration 0065 were deleted while the pool runs were out of sight.
+    // Messages deleted after migration 0067 were deleted while the pool runs were out of sight.
     let deleted_since = transaction
         .query_row("SELECT applied_at FROM schema_migrations WHERE id = 65", [], |row| row.get(0))
         .optional()
@@ -289,7 +289,7 @@ fn rehang_chat(
     Ok(())
 }
 
-/// Whether the chat read its companion's pool, by the switch migration 0065 read; a chat whose companion cannot be named did.
+/// Whether the chat read its companion's pool, by the switch migration 0067 read; a chat whose companion cannot be named did.
 fn shares_memory(transaction: &Transaction<'_>, conversation: &str) -> Result<bool, DatabaseError> {
     let character: Option<String> = transaction
         .query_row(
@@ -312,7 +312,7 @@ fn shares_memory(transaction: &Transaction<'_>, conversation: &str) -> Result<bo
     Ok(character.is_none_or(|character| sharing_in(transaction, &character).memory))
 }
 
-/// Every branch gets the own space every chat has now. A space created here, and each space of a chat migration 0065 passed over for want of a companion session, is filled like that migration would have.
+/// Every branch gets the own space every chat has now. A space created here, and each space of a chat migration 0067 passed over for want of a companion session, is filled like that migration would have.
 fn complete_own_spaces(
     transaction: &Transaction<'_>,
     conversation: &str,
@@ -907,7 +907,7 @@ impl Rehang<'_, '_> {
         Ok(())
     }
 
-    /// A memory as migration 0065 copied it: renamed, and without the pointer to another chat's message.
+    /// A memory as migration 0067 copied it: renamed, and without the pointer to another chat's message.
     fn item(&self, item: &mut Value) -> Result<(), DatabaseError> {
         self.memory_id(field(item, "id")?)?;
         if let Some(by) = item.get_mut("superseded_by").filter(|by| !by.is_null()) {
@@ -1140,7 +1140,7 @@ mod tests {
         id
     }
 
-    /// The same companion with the pool it had before migration 0071.
+    /// The same companion with the pool it had before migration 0073.
     fn stored_companion(database: &Database) -> (CharacterId, MemorySpaceId) {
         let id = stored_character(database);
         let pool = MemorySpaceId::new();
@@ -1556,7 +1556,7 @@ mod tests {
         )
     }
 
-    /// Migration 0065 for one chat on a database that is already past it.
+    /// Migration 0067 for one chat on a database that is already past it.
     fn adopt(database: &Database, chat: &Chat) {
         let mut connection = database.connection().expect("connection");
         let transaction = connection.transaction().expect("transaction");
@@ -1595,10 +1595,10 @@ mod tests {
         MEMORY_STATE.iter().map(|sql| dump(database, sql)).collect()
     }
 
-    /// An install that never ran migration 0065: both steps run in one pass, with foreign keys off.
+    /// An install that never ran migration 0067: both steps run in one pass, with foreign keys off.
     #[test]
     fn upgrade_from_before_chat_owned_state_moves_the_pool_runs_onto_the_chat() {
-        let database = Database::open_in_memory_before_migration(65).expect("database");
+        let database = Database::open_in_memory_before_migration(67).expect("database");
         let (character, pool) = companion(&database);
         let chat = chat(&database, character, pool, 4);
         let first = cycle(&database, &chat, pool, 0..2, "First summary", "First fact", 100);
@@ -1606,7 +1606,7 @@ mod tests {
         let guards = triggers(&database);
         let pooled = database.get(pool).expect("pool").expect("space");
 
-        database.apply_migrations_before(71).expect("upgrade");
+        database.apply_migrations_before(73).expect("upgrade");
 
         assert_eq!(triggers(&database), guards);
         assert_foreign_keys_hold(&database);
@@ -1648,10 +1648,10 @@ mod tests {
         assert_foreign_keys_hold(&database);
     }
 
-    /// An install that ran migration 0065 and went on: what the chat did in its own space since stays as it is.
+    /// An install that ran migration 0067 and went on: what the chat did in its own space since stays as it is.
     #[test]
     fn upgrade_after_chat_owned_state_keeps_what_the_chat_did_since() {
-        let database = Database::open_in_memory_before_migration(69).expect("database");
+        let database = Database::open_in_memory_before_migration(71).expect("database");
         let (character, pool) = companion(&database);
         let chat = chat(&database, character, pool, 6);
         let first = cycle(&database, &chat, pool, 0..2, "First summary", "First fact", 100);
@@ -1700,7 +1700,7 @@ mod tests {
         let since = own_rows(&database);
         let guards = triggers(&database);
 
-        database.apply_migrations_before(71).expect("upgrade");
+        database.apply_migrations_before(73).expect("upgrade");
 
         assert_eq!(own_rows(&database), since);
         assert_eq!(triggers(&database), guards);
@@ -1727,7 +1727,7 @@ mod tests {
     /// Deleting messages rewinds the moved run that read them, also when the delete was still owed at the upgrade.
     #[test]
     fn deleting_messages_takes_back_what_a_moved_run_learned() {
-        let database = std::rc::Rc::new(Database::open_in_memory_before_migration(69).expect("database"));
+        let database = std::rc::Rc::new(Database::open_in_memory_before_migration(71).expect("database"));
         let (character, pool) = companion(&database);
         let owing = launched_chat(&database, character, pool, false);
         let later = launched_chat(&database, character, pool, false);
@@ -1741,7 +1741,7 @@ mod tests {
         let pending = owed(&database, &owing, 2, "owed-delete");
         let tombstone = database.tombstone_suffix(&pending, TimestampMillis::new(5000)).expect("tombstone");
 
-        database.apply_migrations_before(71).expect("upgrade");
+        database.apply_migrations_before(73).expect("upgrade");
 
         assert_eq!(database.pending_suffix_rewinds(Some(owing.conversation)).expect("owed"), vec![pending.clone()]);
         let receipt = rewind_removed(
@@ -1775,13 +1775,13 @@ mod tests {
     /// A branch forked before a moved run starts from the memory that run started from.
     #[test]
     fn a_fork_before_a_moved_run_starts_from_the_memory_before_it() {
-        let database = std::rc::Rc::new(Database::open_in_memory_before_migration(69).expect("database"));
+        let database = std::rc::Rc::new(Database::open_in_memory_before_migration(71).expect("database"));
         let (character, pool) = companion(&database);
         let chat = launched_chat(&database, character, pool, false);
         cycle(&database, &chat, pool, 0..2, "First summary", "First fact", 1000);
         cycle(&database, &chat, pool, 2..4, "Second summary", "Second fact", 2000);
         adopt(&database, &chat);
-        database.apply_migrations_before(71).expect("upgrade");
+        database.apply_migrations_before(73).expect("upgrade");
 
         let forked = database
             .fork_branch(
@@ -1812,7 +1812,7 @@ mod tests {
     /// Open point 1: an own summary from before the pool ends earlier than the pool progress and must not cause a second extraction.
     #[test]
     fn an_earlier_own_summary_gives_way_to_the_moved_progress_and_a_user_summary_stays() {
-        let database = Database::open_in_memory_before_migration(65).expect("database");
+        let database = Database::open_in_memory_before_migration(67).expect("database");
         let (character, pool) = companion(&database);
         let model = chat(&database, character, pool, 4);
         let user = chat(&database, character, pool, 4);
@@ -1827,7 +1827,7 @@ mod tests {
             params![user.own.to_string(), user.conversation.to_string(), user.branch.to_string()],
         );
 
-        database.apply_migrations_before(71).expect("upgrade");
+        database.apply_migrations_before(73).expect("upgrade");
 
         assert_eq!(summary(&database, model.own).as_deref(), Some("Pool summary"));
         assert_eq!(cursor(&database, &model), 4);
@@ -1845,7 +1845,7 @@ mod tests {
     /// Two chats and two branches on one pool: every run lands on its own chat and branch, and what they restore never shares an id.
     #[test]
     fn chats_and_branches_of_one_pool_keep_apart() {
-        let database = Database::open_in_memory_before_migration(65).expect("database");
+        let database = Database::open_in_memory_before_migration(67).expect("database");
         let (character, pool) = companion(&database);
         let first = chat(&database, character, pool, 4);
         let second = chat(&database, character, pool, 4);
@@ -1858,7 +1858,7 @@ mod tests {
         let forked = cycle(&database, &branch, pool, 0..2, "Branch", "Branch fact", 500);
         select(&database, &first);
 
-        database.apply_migrations_before(71).expect("upgrade");
+        database.apply_migrations_before(73).expect("upgrade");
 
         for (run, space) in [
             (mine.run, first.own),
@@ -1895,7 +1895,7 @@ mod tests {
     /// Open point 4 and the quiet corners: a chat without an own space, a chat in the trash and a deleted branch.
     #[test]
     fn a_chat_without_an_own_space_a_trashed_chat_and_a_deleted_branch_are_moved_too() {
-        let database = Database::open_in_memory_before_migration(65).expect("database");
+        let database = Database::open_in_memory_before_migration(67).expect("database");
         let (character, pool) = companion(&database);
         let bare = chat(&database, character, pool, 4);
         execute(
@@ -1914,7 +1914,7 @@ mod tests {
         execute(&database, "UPDATE conversations SET lifecycle = 'tombstoned' WHERE id = ?1", [trashed.conversation.to_string()]);
         execute(&database, "UPDATE conversation_branches SET status = 'tombstoned' WHERE id = ?1", [deleted.branch.to_string()]);
 
-        database.apply_migrations_before(71).expect("upgrade");
+        database.apply_migrations_before(73).expect("upgrade");
 
         let created = own_space(&database, &bare);
         assert_eq!(run_space(&database, bare_run.run), created);
@@ -1935,7 +1935,7 @@ mod tests {
     /// A chat whose stored rows cannot be read is left exactly as it was; the others move and the start goes on.
     #[test]
     fn a_chat_with_broken_rows_is_skipped_and_a_group_run_stays_untouched() {
-        let database = Database::open_in_memory_before_migration(69).expect("database");
+        let database = Database::open_in_memory_before_migration(71).expect("database");
         let (character, pool) = companion(&database);
         let sound = chat(&database, character, pool, 4);
         let broken = chat(&database, character, pool, 4);
@@ -1986,7 +1986,7 @@ mod tests {
         let pool_before = database.get(pool).expect("pool").expect("space");
         let guards = triggers(&database);
 
-        database.apply_migrations_before(71).expect("the start is never blocked");
+        database.apply_migrations_before(73).expect("the start is never blocked");
 
         assert_eq!(of_chat(&database, &broken, Some(stuck.run)), broken_before);
         assert_eq!(run_space(&database, stuck.run), pool);
@@ -2003,10 +2003,10 @@ mod tests {
         assert_eq!(triggers(&database), guards);
     }
 
-    /// Messages deleted after migration 0065 were deleted without rewinding the pool runs; such a branch keeps its old state.
+    /// Messages deleted after migration 0067 were deleted without rewinding the pool runs; such a branch keeps its old state.
     #[test]
     fn a_branch_whose_messages_were_deleted_while_its_runs_were_out_of_sight_stays_in_the_pool() {
-        let database = Database::open_in_memory_before_migration(69).expect("database");
+        let database = Database::open_in_memory_before_migration(71).expect("database");
         let (character, pool) = companion(&database);
         let chat = chat(&database, character, pool, 4);
         cycle(&database, &chat, pool, 0..2, "First summary", "First fact", 100);
@@ -2019,7 +2019,7 @@ mod tests {
         );
         let state = memory_state(&database);
 
-        database.apply_migrations_before(71).expect("upgrade");
+        database.apply_migrations_before(73).expect("upgrade");
 
         assert_eq!(memory_state(&database), state);
         assert_eq!(run_space(&database, unseen.run), pool);
@@ -2028,7 +2028,7 @@ mod tests {
     /// A run that was still working at the upgrade goes on in the chat's own space.
     #[test]
     fn a_run_in_flight_at_the_upgrade_continues_in_the_chats_own_space() {
-        let database = Database::open_in_memory_before_migration(65).expect("database");
+        let database = Database::open_in_memory_before_migration(67).expect("database");
         let (character, pool) = companion(&database);
         let chat = chat(&database, character, pool, 4);
         let attempt = checkpointed_window(&database, chat.conversation, pool, &chat.messages[0..2], "Open summary", 100, 0);
@@ -2037,7 +2037,7 @@ mod tests {
             create(items, early, "Early fact", None, 103)
         });
 
-        database.apply_migrations_before(71).expect("upgrade");
+        database.apply_migrations_before(73).expect("upgrade");
 
         assert_eq!(run_space(&database, attempt.run_id), chat.own);
         let settled = database
@@ -2146,7 +2146,7 @@ mod tests {
     fn a_backup_round_trips_after_the_move_and_an_older_backup_is_moved_on_restore() {
         use crate::backup::restore_writer::tests::{assert_backup_round_trip, assert_nothing_shared, carry_pools, restore_adjusted};
 
-        let database = std::rc::Rc::new(Database::open_in_memory_before_migration(69).expect("database"));
+        let database = std::rc::Rc::new(Database::open_in_memory_before_migration(71).expect("database"));
         let (character, pool) = stored_companion(&database);
         let chat = launched_chat(&database, character, pool, true);
         // A manual edit from the time the chat wrote to the pool.
@@ -2263,7 +2263,7 @@ mod tests {
     /// A companion that stopped sharing sent its chats back to their own spaces; the runs they had made in the pool were out of their sight and stay there, so nothing is extracted twice or named without being there.
     #[test]
     fn a_chat_whose_companion_stopped_sharing_keeps_its_pool_runs_in_the_pool() {
-        let database = Database::open_in_memory_before_migration(65).expect("database");
+        let database = Database::open_in_memory_before_migration(67).expect("database");
         let (character, pool) = stored_companion(&database);
         shared_relationship(&database, character);
         let chat = chat(&database, character, pool, 6);
@@ -2273,7 +2273,7 @@ mod tests {
         let state = memory_state(&database);
         let guards = triggers(&database);
 
-        database.apply_migrations_before(71).expect("upgrade");
+        database.apply_migrations_before(73).expect("upgrade");
 
         assert_eq!(memory_state(&database), state);
         assert_eq!(triggers(&database), guards);
@@ -2287,10 +2287,10 @@ mod tests {
         assert_foreign_keys_hold(&database);
     }
 
-    /// A pooled chat that never got a companion session was passed over by migration 0065; it takes the pool along here, unless its companion had stopped sharing.
+    /// A pooled chat that never got a companion session was passed over by migration 0067; it takes the pool along here, unless its companion had stopped sharing.
     #[test]
     fn a_pooled_chat_without_a_companion_session_takes_the_pool_along() {
-        let database = Database::open_in_memory_before_migration(65).expect("database");
+        let database = Database::open_in_memory_before_migration(67).expect("database");
         let (character, pool) = stored_companion(&database);
         let (private, private_pool) = stored_companion(&database);
         for character in [character, private] {
@@ -2319,7 +2319,7 @@ mod tests {
         let unshared_run = cycle(&database, &unshared, private_pool, 0..2, "Private", "Private fact", 400);
         let guards = triggers(&database);
 
-        database.apply_migrations_before(71).expect("upgrade");
+        database.apply_migrations_before(73).expect("upgrade");
 
         let pooled = vec!["Bare fact", "My fact", "Other fact"];
         assert_eq!(texts(&database, with_space.own), pooled);
@@ -2351,7 +2351,7 @@ mod tests {
         use crate::backup::restore_writer::tests::{assert_nothing_shared, carry_pools, restore_adjusted};
         use lettuce_transfer::LegacyCharacterSharing;
 
-        let database = std::rc::Rc::new(Database::open_in_memory_before_migration(69).expect("database"));
+        let database = std::rc::Rc::new(Database::open_in_memory_before_migration(71).expect("database"));
         let (character, pool) = stored_companion(&database);
         let chat = launched_chat(&database, character, pool, true);
         let pooled = cycle(&database, &chat, pool, 0..2, "Pool summary", "Pool fact", 1000);
@@ -2420,7 +2420,7 @@ mod tests {
         assert_eq!(outcome(&database), after_restore);
     }
 
-    /// One start from before chat-owned state runs 0065, 0068, 0069, 0070 and 0071 in a row: a 1:1 chat and a group chat of the same companion each end with their own Soul, memories and relationship.
+    /// One start from before chat-owned state runs 0067, 0070, 0071, 0072 and 0073 in a row: a 1:1 chat and a group chat of the same companion each end with their own Soul, memories and relationship.
     #[test]
     fn one_upgrade_across_all_chat_owned_steps_hands_a_direct_and_a_group_chat_their_state() {
         use lettuce_companions::{
@@ -2428,7 +2428,7 @@ mod tests {
             initial_group_relationship,
         };
 
-        let database = Database::open_in_memory_before_migration(65).expect("database");
+        let database = Database::open_in_memory_before_migration(67).expect("database");
         let (character, pool) = stored_companion(&database);
         shared_relationship(&database, character);
         execute(
@@ -2677,10 +2677,10 @@ mod tests {
         count(database, "SELECT count(*) FROM dynamic_memory_runs WHERE id = ?1", [run.to_string()])
     }
 
-    /// Migration 0071 on a chat whose runs could not be moved: the runs go with the pool and are logged, the memories the chat took along stay, and the other chat loses nothing.
+    /// Migration 0073 on a chat whose runs could not be moved: the runs go with the pool and are logged, the memories the chat took along stay, and the other chat loses nothing.
     #[test]
     fn runs_that_could_not_be_moved_go_with_the_pool_and_are_logged() {
-        let database = Database::open_in_memory_before_migration(69).expect("database");
+        let database = Database::open_in_memory_before_migration(71).expect("database");
         let (character, pool) = companion(&database);
         let sound = chat(&database, character, pool, 4);
         let broken = chat(&database, character, pool, 4);
@@ -2724,10 +2724,10 @@ mod tests {
         assert_eq!(crate::backup::restore_writer::tests::schema(&database), schema);
     }
 
-    /// Migration 0071 on a chat whose companion had stopped sharing: what it has itself stays, its old runs in the pool go and are logged.
+    /// Migration 0073 on a chat whose companion had stopped sharing: what it has itself stays, its old runs in the pool go and are logged.
     #[test]
     fn a_chat_whose_companion_stopped_sharing_loses_only_its_pool_runs() {
-        let database = Database::open_in_memory_before_migration(65).expect("database");
+        let database = Database::open_in_memory_before_migration(67).expect("database");
         let (character, pool) = stored_companion(&database);
         shared_relationship(&database, character);
         let chat = chat(&database, character, pool, 6);
@@ -2750,7 +2750,7 @@ mod tests {
     /// What a chat still had only through the pool: a summary the user wrote there and the memories its Soul facts name.
     #[test]
     fn a_user_summary_and_the_sources_of_a_soul_fact_move_along_before_the_pool_goes() {
-        let database = Database::open_in_memory_before_migration(69).expect("database");
+        let database = Database::open_in_memory_before_migration(71).expect("database");
         let (character, pool) = companion(&database);
         let chat = chat(&database, character, pool, 4);
         let learned = cycle(&database, &chat, pool, 0..2, "First summary", "First fact", 100);
@@ -2795,7 +2795,7 @@ mod tests {
     /// The triggers that used to ask the pool table work without it, and no binding can be pooled any more.
     #[test]
     fn the_database_refuses_a_pooled_binding_and_still_tracks_deleted_memories() {
-        let database = Database::open_in_memory_before_migration(65).expect("database");
+        let database = Database::open_in_memory_before_migration(67).expect("database");
         let (character, pool) = companion(&database);
         let first = chat(&database, character, pool, 4);
         let other = chat(&database, character, pool, 4);
@@ -2854,7 +2854,7 @@ mod tests {
             assert_nothing_shared, backed_up_character_soul, carry_pools, restore_adjusted, schema, try_restore_adjusted,
         };
 
-        let database = std::rc::Rc::new(Database::open_in_memory_before_migration(69).expect("database"));
+        let database = std::rc::Rc::new(Database::open_in_memory_before_migration(71).expect("database"));
         let (character, pool) = stored_companion(&database);
         let chat = launched_chat(&database, character, pool, true);
         let learned = cycle(&database, &chat, pool, 0..2, "First summary", "First fact", 1000);
@@ -2920,7 +2920,7 @@ mod tests {
     /// The spaces and memories a chat gets only in this step stand although its runs cannot be moved.
     #[test]
     fn a_chat_whose_runs_cannot_be_moved_still_gets_its_spaces_and_memories() {
-        let database = Database::open_in_memory_before_migration(69).expect("database");
+        let database = Database::open_in_memory_before_migration(71).expect("database");
         let (character, pool) = companion(&database);
         let sessionless = chat(&database, character, pool, 4);
         let branched = chat(&database, character, pool, 4);
@@ -2947,7 +2947,7 @@ mod tests {
     /// When the move of all runs is taken back as a whole, the spaces and memories stand as well.
     #[test]
     fn undoing_the_whole_move_keeps_the_spaces_and_memories() {
-        let database = Database::open_in_memory_before_migration(69).expect("database");
+        let database = Database::open_in_memory_before_migration(71).expect("database");
         let (character, pool) = companion(&database);
         let sessionless = chat(&database, character, pool, 4);
         forget_session(&database, &sessionless);
@@ -2967,7 +2967,7 @@ mod tests {
             [],
         );
 
-        database.apply_migrations_before(71).expect("upgrade");
+        database.apply_migrations_before(73).expect("upgrade");
         assert_eq!(run_space(&database, learned.run), pool, "the move was taken back");
         assert_eq!(texts(&database, sessionless.own), vec!["First fact"]);
 
@@ -2983,7 +2983,7 @@ mod tests {
     /// A chat that cannot take the memories along goes on with an empty space; the pool is kept, logged and read by nothing, and goes with the chat.
     #[test]
     fn the_pool_of_a_chat_that_cannot_take_its_memories_along_is_kept_unread() {
-        let database = std::rc::Rc::new(Database::open_in_memory_before_migration(69).expect("database"));
+        let database = std::rc::Rc::new(Database::open_in_memory_before_migration(71).expect("database"));
         let (character, pool) = stored_companion(&database);
         let (other_character, other_pool) = stored_companion(&database);
         let stuck = launched_chat(&database, character, pool, false);
@@ -3035,7 +3035,7 @@ mod tests {
     /// A memory that names something other than a memory as replaced comes along without that reference.
     #[test]
     fn a_damaged_reference_of_a_memory_is_dropped_and_the_memory_stays() {
-        let database = Database::open_in_memory_before_migration(65).expect("database");
+        let database = Database::open_in_memory_before_migration(67).expect("database");
         let (character, pool) = companion(&database);
         let chat = chat(&database, character, pool, 4);
         cycle(&database, &chat, pool, 0..2, "First", "First fact", 100);
@@ -3059,7 +3059,7 @@ mod tests {
     /// Whatever fails for one chat in the first step costs only that chat its share: the start goes on and its pool is kept.
     #[test]
     fn a_chat_that_fails_the_first_step_does_not_stop_the_start() {
-        let database = Database::open_in_memory_before_migration(65).expect("database");
+        let database = Database::open_in_memory_before_migration(67).expect("database");
         let (character, pool) = companion(&database);
         let (other_character, other_pool) = companion(&database);
         let stuck = chat(&database, character, pool, 4);
@@ -3087,7 +3087,7 @@ mod tests {
     /// A stored id no step can read costs only that one hand-over; the start goes on and the pool still goes.
     #[test]
     fn an_unreadable_id_stops_neither_the_start_nor_the_retirement() {
-        let database = Database::open_in_memory_before_migration(71).expect("database");
+        let database = Database::open_in_memory_before_migration(73).expect("database");
         let (character, pool) = {
             let character = CharacterId::new();
             let pool = MemorySpaceId::new();
@@ -3135,7 +3135,7 @@ mod tests {
     /// Rows that cannot be deleted stay where they are, but the start goes on with the new schema.
     #[test]
     fn a_pool_that_cannot_be_deleted_does_not_stop_the_start() {
-        let database = Database::open_in_memory_before_migration(65).expect("database");
+        let database = Database::open_in_memory_before_migration(67).expect("database");
         let (character, pool) = companion(&database);
         let chat = chat(&database, character, pool, 4);
         let moved = cycle(&database, &chat, pool, 0..2, "First", "First fact", 100);
@@ -3173,7 +3173,7 @@ mod tests {
     fn a_pool_that_cannot_be_deleted_fails_the_restore() {
         use crate::backup::restore_writer::tests::{carry_pools, schema, try_restore_adjusted};
 
-        let database = std::rc::Rc::new(Database::open_in_memory_before_migration(69).expect("database"));
+        let database = std::rc::Rc::new(Database::open_in_memory_before_migration(71).expect("database"));
         let (character, pool) = stored_companion(&database);
         let chat = launched_chat(&database, character, pool, true);
         cycle(&database, &chat, pool, 0..2, "First", "First fact", 1000);

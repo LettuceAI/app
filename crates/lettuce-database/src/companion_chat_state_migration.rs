@@ -1,4 +1,4 @@
-//! Migration 0065: a 1:1 companion chat owns its relationship, its Soul and its memory.
+//! Migration 0067: a 1:1 companion chat owns its relationship, its Soul and its memory.
 //!
 //! Until now a companion could share all three across its chats. This step hands every
 //! existing 1:1 chat the state it has at this moment, so nothing is lost when the shared
@@ -6,7 +6,7 @@
 //! copied into the chat, and the companion's memory pool is copied into the chat's own
 //! memory. Group chats are not touched; the shared rows stay for them.
 //!
-//! Like migration 0059 this is a standalone, frozen copy: it does not call runtime code that
+//! Like migration 0061 this is a standalone, frozen copy: it does not call runtime code that
 //! will change, only the character loader and the emotion baseline of the stable crates.
 
 use std::collections::{HashMap, HashSet};

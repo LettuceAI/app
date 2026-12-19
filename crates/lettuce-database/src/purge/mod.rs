@@ -151,7 +151,7 @@ impl<'c, 'conn> Purge<'c, 'conn> {
         Ok(deleted)
     }
 
-    /// Like [`Self::delete`], but a no-op for a table that migration 0059 has dropped.
+    /// Like [`Self::delete`], but a no-op for a table that migration 0061 has dropped.
     fn delete_if_exists(
         &mut self,
         table: &str,

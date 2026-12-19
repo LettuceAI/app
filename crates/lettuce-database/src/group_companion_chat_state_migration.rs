@@ -1,4 +1,4 @@
-//! Migration 0068: a group chat owns each member's relationship to the user, its Soul and
+//! Migration 0070: a group chat owns each member's relationship to the user, its Soul and
 //! its memories.
 //!
 //! Until now a member's relationship to the user's persona lived in one row shared by all
@@ -10,7 +10,7 @@
 //! into the member's perspective space of every branch of a chat that read the pool. The
 //! shared rows and the pool stay as they are.
 //!
-//! Like migration 0065 this is a standalone step: it calls only the character loader and
+//! Like migration 0067 this is a standalone step: it calls only the character loader and
 //! the baseline and stored-turn replay of the stable crates.
 
 use std::collections::{HashMap, HashSet};
@@ -1189,7 +1189,7 @@ pub(crate) mod tests {
 
     #[test]
     fn every_checkpoint_gets_the_relationship_the_chats_own_effects_produce() {
-        let database = Database::open_in_memory_before_migration(71).expect("database");
+        let database = Database::open_in_memory_before_migration(73).expect("database");
         let ada = companion(&database, "Ada", warm_config());
         let bea = companion(&database, "Bea", CompanionSoulConfig::default());
         let first_persona = Some(PersonaId::new());
@@ -1286,7 +1286,7 @@ pub(crate) mod tests {
 
     #[test]
     fn branches_with_a_common_start_each_get_their_own_continuation() {
-        let database = Database::open_in_memory_before_migration(71).expect("database");
+        let database = Database::open_in_memory_before_migration(73).expect("database");
         let ada = companion(&database, "Ada", CompanionSoulConfig::default());
         let chat = Chat::new(&database, &[ada], None, None);
         let persona = GroupCompanionAuthor::Persona { persona_id: None };
@@ -1362,7 +1362,7 @@ pub(crate) mod tests {
 
     #[test]
     fn a_social_event_without_a_persona_goes_to_the_persona_of_the_chat() {
-        let database = Database::open_in_memory_before_migration(71).expect("database");
+        let database = Database::open_in_memory_before_migration(73).expect("database");
         let ada = companion(&database, "Ada", CompanionSoulConfig::default());
         let launch_persona = PersonaId::new();
         let current_persona = PersonaId::new();
@@ -1410,7 +1410,7 @@ pub(crate) mod tests {
 
     #[test]
     fn unreadable_effects_and_settings_do_not_stop_the_step() {
-        let database = Database::open_in_memory_before_migration(71).expect("database");
+        let database = Database::open_in_memory_before_migration(73).expect("database");
         let ada = companion(&database, "Ada", CompanionSoulConfig::default());
         let bea = companion(&database, "Bea", warm_config());
         let chat = Chat::new(&database, &[ada, bea], None, None);
@@ -1469,7 +1469,7 @@ pub(crate) mod tests {
 
     #[test]
     fn a_member_without_a_soul_in_the_chat_gets_the_characters_soul() {
-        let database = Database::open_in_memory_before_migration(71).expect("database");
+        let database = Database::open_in_memory_before_migration(73).expect("database");
         let ada = companion(&database, "Ada", CompanionSoulConfig::default());
         let bea = companion(&database, "Bea", CompanionSoulConfig::default());
         let chat = Chat::new(&database, &[ada, bea], None, None);
@@ -1579,7 +1579,7 @@ pub(crate) mod tests {
     /// The old app read the character's Soul in a group chat while growth was shared, also when the chat still had a Soul from an unshared period.
     #[test]
     fn an_own_soul_from_an_unshared_period_gives_way_to_newer_shared_growth() {
-        let database = Database::open_in_memory_before_migration(71).expect("database");
+        let database = Database::open_in_memory_before_migration(73).expect("database");
         let stale = companion(&database, "Ada", CompanionSoulConfig::default());
         let private = companion(&database, "Bea", CompanionSoulConfig::default());
         crate::companion_chat_state_migration::write_stored_soul_keys(
@@ -1662,7 +1662,7 @@ pub(crate) mod tests {
     /// A member whose memories cannot be copied keeps its pool from being deleted; the others and the start go on.
     #[test]
     fn a_member_that_cannot_take_its_pool_along_does_not_stop_the_step() {
-        let database = Database::open_in_memory_before_migration(71).expect("database");
+        let database = Database::open_in_memory_before_migration(73).expect("database");
         let stuck = companion(&database, "Ada", CompanionSoulConfig::default());
         let sound = companion(&database, "Bea", CompanionSoulConfig::default());
         let chat = Chat::new(&database, &[stuck, sound], None, None);
@@ -1719,7 +1719,7 @@ pub(crate) mod tests {
 
     #[test]
     fn the_pool_is_copied_into_the_perspective_space_of_a_member_that_read_it() {
-        let database = Database::open_in_memory_before_migration(71).expect("database");
+        let database = Database::open_in_memory_before_migration(73).expect("database");
         let ada = companion(&database, "Ada", CompanionSoulConfig::default());
         let private = companion(&database, "Bea", CompanionSoulConfig::default());
         state_stored_sharing(&database, private, false);

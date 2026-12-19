@@ -1,4 +1,4 @@
-//! Migration 0073: the checkpoints and effects of a group chat become rows of the message log.
+//! Migration 0075: the checkpoints and effects of a group chat become rows of the message log.
 //!
 //! Until now a group kept, beside each message, a full checkpoint per member and a list of
 //! effects. This step writes the same history as log rows along the message tree: what a
@@ -528,7 +528,7 @@ fn message_rows(
             .iter()
             .filter_map(|effect| Some((GroupAudienceChange::of_reason(effect.reason)?, effect.by_user)))
             .collect();
-        // A social event was stored without its persona; 0068 gave it to the persona of the chat.
+        // A social event was stored without its persona; 0070 gave it to the persona of the chat.
         let socials: Vec<(&StoredEffect, Option<Target>)> = checkpoint
             .effects
             .iter()
@@ -1070,7 +1070,7 @@ mod tests {
     }
 
     fn migrate(database: &Database) {
-        database.apply_migrations_before(74).expect("the start is never blocked");
+        database.apply_migrations_before(76).expect("the start is never blocked");
         let written = log(database);
         let mut connection = database.connection().expect("connection");
         let tx = connection.transaction().expect("transaction");
@@ -1081,7 +1081,7 @@ mod tests {
         assert_foreign_keys_hold(database);
     }
 
-    /// Migration 0074 drops the old tables and leaves what is in the log as it is.
+    /// Migration 0076 drops the old tables and leaves what is in the log as it is.
     fn retire(database: &Database) {
         database.apply_remaining_migrations().expect("the start is never blocked");
         let left: i64 = database
@@ -1109,7 +1109,7 @@ mod tests {
 
     #[test]
     fn the_log_gives_the_state_of_every_checkpoint_and_who_heard_what() {
-        let database = Database::open_in_memory_before_migration(73).expect("database");
+        let database = Database::open_in_memory_before_migration(75).expect("database");
         let persona = Some(PersonaId::new());
         let first = GroupCompanionAuthor::Persona { persona_id: persona };
         let second = GroupCompanionAuthor::Persona { persona_id: Some(PersonaId::new()) };
@@ -1236,7 +1236,7 @@ mod tests {
 
     #[test]
     fn unreadable_rows_cost_only_themselves_and_never_the_start() {
-        let database = Database::open_in_memory_before_migration(73).expect("database");
+        let database = Database::open_in_memory_before_migration(75).expect("database");
         let build = || {
             let older = Older::new(&database, &["Ada", "Bea"], None);
             let all = [older.members[0].0, older.members[1].0];
@@ -1308,7 +1308,7 @@ mod tests {
             assert_eq!(states(&lost, lost_messages[2])[member], initial_group_member_state(&config));
         }
 
-        // Before the old tables go, 0074 tries once more what 0073 could not take over; a chat that fails again loses only itself.
+        // Before the old tables go, 0076 tries once more what 0075 could not take over; a chat that fails again loses only itself.
         let kept = log(&database);
         assert!(database.group_log_rows(late.chat.conversation, &late_messages).expect("rows").is_empty());
         database
@@ -1347,7 +1347,7 @@ mod tests {
             assert_backup_round_trip, assert_nothing_shared, carry_checkpoint, restore_adjusted, schema,
         };
 
-        let database = Database::open_in_memory_before_migration(73).expect("database");
+        let database = Database::open_in_memory_before_migration(75).expect("database");
         let older = Older::launched(&database, &["Ada", "Bea", "Cas"]);
         let all = [0, 1, 2].map(|index| older.members[index].0);
         let [ada, bea, cas] = all;
@@ -1399,7 +1399,7 @@ mod tests {
         assert!(upgraded.iter().any(|row| row.source == EffectSource::Audience));
         assert_eq!(rows(&chat_owned), upgraded);
         older.assert_reads_the_same_in(&chat_owned, |_| false);
-        // Version 1 knew no relationship to the persona; 0068 calculates it from the stored effects.
+        // Version 1 knew no relationship to the persona; 0070 calculates it from the stored effects.
         assert_eq!(rows(&shared).len(), upgraded.len());
         for (read, held) in rows(&shared).iter().zip(&upgraded) {
             let (read, held) = (&read.calculated_state, &held.calculated_state);
@@ -1419,11 +1419,11 @@ mod tests {
         }
     }
 
-    /// One start from an old schema takes a group chat through 0068 and 0073 in a row.
+    /// One start from an old schema takes a group chat through 0070 and 0075 in a row.
     #[test]
     fn an_old_group_chat_arrives_in_the_log_with_one_upgrade() {
         let database = Database::open_in_memory_before_migration(50).expect("database");
-        let source = Database::open_in_memory_before_migration(73).expect("database");
+        let source = Database::open_in_memory_before_migration(75).expect("database");
         let played = Older::new(&source, &["Ada", "Bea"], None);
         let all = [played.members[0].0, played.members[1].0];
         let mut parent = None;
@@ -1454,7 +1454,7 @@ mod tests {
             assert_eq!(state.member_relationships, checkpoint.member_relationships);
             assert_eq!(state.persona_relationships.len(), checkpoint.persona_relationships.len());
             for (read, held) in state.persona_relationships.iter().zip(&checkpoint.persona_relationships) {
-                // 0068 calculated these again from the stored deltas.
+                // 0070 calculated these again from the stored deltas.
                 assert!((read.state.trust - held.state.trust).abs() < 1e-9);
                 assert!((read.state.tension - held.state.tension).abs() < 1e-9);
                 assert_eq!(read.state.interaction_count, held.state.interaction_count);

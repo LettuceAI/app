@@ -410,7 +410,7 @@ fn purging_a_member_leaves_the_state_of_the_others_as_it_was() {
     assert_eq!(after, database.group_member_states_at(chat.conversation, m3).expect("states"));
 }
 
-/// Since migration 0070 there is no shared relationship and no persona application to delete: a companion chat, its persona and its character go without them.
+/// Since migration 0072 there is no shared relationship and no persona application to delete: a companion chat, its persona and its character go without them.
 #[test]
 fn a_companion_chat_its_persona_and_its_character_are_purged_without_the_retired_tables() {
     use lettuce_types::{ConversationBranchId, ConversationId, ConversationParticipantId};

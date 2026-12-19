@@ -227,7 +227,7 @@ fn migration_30_makes_stored_groups_roleplay_only() {
         let old: Vec<_> = MIGRATIONS
             .iter()
             .copied()
-            .filter(|migration| migration.id <= 32 || migration.id == 75)
+            .filter(|migration| migration.id <= 32 || migration.id == 77)
             .collect();
         apply_migrations(&mut connection, &old).expect("old schema");
         let transaction = connection
@@ -1068,8 +1068,8 @@ fn migration_39_gives_existing_lorebook_entries_no_secondary_condition() {
 }
 
 /// The schema that still has the checkpoint tables of group chats.
-fn before_migration_74() -> &'static [Migration] {
-    &MIGRATIONS[..MIGRATIONS.iter().take_while(|migration| migration.id < 74).count()]
+fn before_migration_76() -> &'static [Migration] {
+    &MIGRATIONS[..MIGRATIONS.iter().take_while(|migration| migration.id < 76).count()]
 }
 
 #[test]
@@ -1079,7 +1079,7 @@ fn migration_67_gives_existing_group_checkpoints_no_persona_relationships() {
     let before: Vec<_> = MIGRATIONS
         .iter()
         .copied()
-        .filter(|migration| migration.id <= 66)
+        .filter(|migration| migration.id <= 68)
         .collect();
     apply_migrations(&mut connection, &before).expect("old schema");
     connection
@@ -1094,7 +1094,7 @@ fn migration_67_gives_existing_group_checkpoints_no_persona_relationships() {
             [],
         )
         .expect("checkpoint");
-    apply_migrations(&mut connection, before_migration_74()).expect("upgrade");
+    apply_migrations(&mut connection, before_migration_76()).expect("upgrade");
     let stored: String = connection
         .query_row(
             "SELECT persona_relationships_json FROM group_companion_checkpoints",
@@ -1122,7 +1122,7 @@ fn migration_68_recomputes_the_persona_relationships_of_existing_group_checkpoin
     let before: Vec<_> = MIGRATIONS
         .iter()
         .copied()
-        .filter(|migration| migration.id <= 67)
+        .filter(|migration| migration.id <= 69)
         .collect();
     apply_migrations(&mut connection, &before).expect("old schema");
     connection
@@ -1141,7 +1141,7 @@ fn migration_68_recomputes_the_persona_relationships_of_existing_group_checkpoin
                      '{\"reason\":\"social_event\",\"social_event\":\"apology\",\"relationship_change\":{\"target\":{\"kind\":\"persona\",\"persona_id\":null},\"delta\":{\"closeness\":0.0,\"trust\":0.25,\"affection\":0.0,\"tension\":0.0,\"stability\":0.0}}}');",
         )
         .expect("older group chat");
-    apply_migrations(&mut connection, before_migration_74()).expect("upgrade");
+    apply_migrations(&mut connection, before_migration_76()).expect("upgrade");
     let (persona, trust): (Option<String>, f64) = connection
         .query_row(
             "SELECT json_extract(persona_relationships_json, '$[0].persona_id'),

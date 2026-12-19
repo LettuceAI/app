@@ -1,6 +1,6 @@
-//! Migration 0071: the companion memory pools and the character-wide Souls go.
+//! Migration 0073: the companion memory pools and the character-wide Souls go.
 //!
-//! Migrations 0065, 0068 and 0069 handed every chat its own copy, and no chat reads or
+//! Migrations 0067, 0070 and 0071 handed every chat its own copy, and no chat reads or
 //! writes the shared originals any more. This step deletes them with everything recorded in
 //! a pool, the tables and columns that only served sharing, and makes the database refuse a
 //! pooled binding from now on.
@@ -27,7 +27,7 @@ use crate::companion_chat_state_migration::sharing_in;
 /// Stable identity for the migration ledger; bump only on a deliberate change to what this routine produces.
 pub(crate) const TAG: &str = "companion-memory-pool-retirement-v1";
 
-/// Spaces migration 0071 had to leave behind: they belong to no chat and are neither read nor exported.
+/// Spaces migration 0073 had to leave behind: they belong to no chat and are neither read nor exported.
 pub(crate) const PARKED_SPACES: &str = "(SELECT parked.id FROM memory_spaces parked
     WHERE parked.id NOT IN (
         SELECT space_id FROM conversation_memory_spaces WHERE pooled = 0
@@ -581,7 +581,7 @@ fn keep_dismissals(transaction: &Transaction<'_>, pools: &str) -> Result<(), Dat
     Ok(())
 }
 
-/// A summary the user wrote in the pool replaces an older one of the model in the space of the chat it belongs to; migration 0065 left a summary the chat already had in place.
+/// A summary the user wrote in the pool replaces an older one of the model in the space of the chat it belongs to; migration 0067 left a summary the chat already had in place.
 fn keep_user_summaries(
     transaction: &Transaction<'_>,
     pools: &str,
@@ -824,7 +824,7 @@ mod tests {
     /// A table left out of the list would keep rows without a parent, or stop the start at the first one.
     #[test]
     fn every_table_that_names_a_pool_or_its_runs_is_cleared_before_them() {
-        let database = Database::open_in_memory_before_migration(71).expect("database");
+        let database = Database::open_in_memory_before_migration(73).expect("database");
         let connection = database.connection().expect("connection");
         let cleared: Vec<&str> = POOL_ROWS.iter().chain(&POOL_CONTENT).map(|(table, _)| *table).collect();
         let references: Vec<(String, String)> = connection

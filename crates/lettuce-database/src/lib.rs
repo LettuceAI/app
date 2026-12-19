@@ -326,163 +326,163 @@ const MIGRATION_50: Migration = Migration {
     step: MigrationStep::Sql(include_str!("../migrations/0050_decouple_effect_invalidations.sql")),
 };
 
-const MIGRATION_51: Migration = Migration {
-    id: 51,
-    step: MigrationStep::Sql(include_str!("../migrations/0051_companion_effect_actor_prestate.sql")),
-};
-
-const MIGRATION_52: Migration = Migration {
-    id: 52,
-    step: MigrationStep::Sql(include_str!("../migrations/0052_companion_effect_actor_key.sql")),
-};
-
 const MIGRATION_53: Migration = Migration {
     id: 53,
-    step: MigrationStep::Sql(include_str!("../migrations/0053_companion_effect_applied_relationship_revision.sql")),
+    step: MigrationStep::Sql(include_str!("../migrations/0053_companion_effect_actor_prestate.sql")),
 };
 
 const MIGRATION_54: Migration = Migration {
     id: 54,
-    step: MigrationStep::Sql(include_str!("../migrations/0054_companion_effect_post_state.sql")),
+    step: MigrationStep::Sql(include_str!("../migrations/0054_companion_effect_actor_key.sql")),
 };
 
 const MIGRATION_55: Migration = Migration {
     id: 55,
-    step: MigrationStep::Sql(include_str!("../migrations/0055_companion_message_effects.sql")),
+    step: MigrationStep::Sql(include_str!("../migrations/0055_companion_effect_applied_relationship_revision.sql")),
 };
 
 const MIGRATION_56: Migration = Migration {
     id: 56,
-    step: MigrationStep::Sql(include_str!("../migrations/0056_companion_message_effect_relationship_revision.sql")),
+    step: MigrationStep::Sql(include_str!("../migrations/0056_companion_effect_post_state.sql")),
 };
 
 const MIGRATION_57: Migration = Migration {
     id: 57,
-    step: MigrationStep::Sql(include_str!("../migrations/0057_companion_message_effect_memory_invalidation.sql")),
+    step: MigrationStep::Sql(include_str!("../migrations/0057_companion_message_effects.sql")),
 };
 
 const MIGRATION_58: Migration = Migration {
     id: 58,
-    step: MigrationStep::Sql(include_str!("../migrations/0058_suffix_rewind_invalidated_effects.sql")),
+    step: MigrationStep::Sql(include_str!("../migrations/0058_companion_message_effect_relationship_revision.sql")),
 };
 
 const MIGRATION_59: Migration = Migration {
     id: 59,
+    step: MigrationStep::Sql(include_str!("../migrations/0059_companion_message_effect_memory_invalidation.sql")),
+};
+
+const MIGRATION_60: Migration = Migration {
+    id: 60,
+    step: MigrationStep::Sql(include_str!("../migrations/0060_suffix_rewind_invalidated_effects.sql")),
+};
+
+const MIGRATION_61: Migration = Migration {
+    id: 61,
     step: MigrationStep::Rust {
         tag: companion_log_migration::TAG,
         run: companion_log_migration::run,
     },
 };
 
-const MIGRATION_60: Migration = Migration {
-    id: 60,
-    step: MigrationStep::Sql(include_str!("../migrations/0060_companion_message_effect_memory_tracked.sql")),
-};
-
-const MIGRATION_61: Migration = Migration {
-    id: 61,
-    step: MigrationStep::Sql(include_str!("../migrations/0061_companion_session_registration.sql")),
-};
-
 const MIGRATION_62: Migration = Migration {
     id: 62,
-    step: MigrationStep::Sql(include_str!("../migrations/0062_drop_companion_state_apply_receipts.sql")),
+    step: MigrationStep::Sql(include_str!("../migrations/0062_companion_message_effect_memory_tracked.sql")),
 };
 
 const MIGRATION_63: Migration = Migration {
     id: 63,
-    step: MigrationStep::Sql(include_str!(
-        "../migrations/0063_companion_message_effect_drop_status.sql"
-    )),
+    step: MigrationStep::Sql(include_str!("../migrations/0063_companion_session_registration.sql")),
 };
 
 const MIGRATION_64: Migration = Migration {
     id: 64,
-    step: MigrationStep::Sql(include_str!(
-        "../migrations/0064_companion_message_effect_log_only.sql"
-    )),
+    step: MigrationStep::Sql(include_str!("../migrations/0064_drop_companion_state_apply_receipts.sql")),
 };
 
 const MIGRATION_65: Migration = Migration {
     id: 65,
+    step: MigrationStep::Sql(include_str!(
+        "../migrations/0065_companion_message_effect_drop_status.sql"
+    )),
+};
+
+const MIGRATION_66: Migration = Migration {
+    id: 66,
+    step: MigrationStep::Sql(include_str!(
+        "../migrations/0066_companion_message_effect_log_only.sql"
+    )),
+};
+
+const MIGRATION_67: Migration = Migration {
+    id: 67,
     step: MigrationStep::Rust {
         tag: companion_chat_state_migration::TAG,
         run: companion_chat_state_migration::run,
     },
 };
 
-const MIGRATION_66: Migration = Migration {
-    id: 66,
-    step: MigrationStep::Sql(include_str!(
-        "../migrations/0066_companion_chat_owned_state.sql"
-    )),
-};
-
-const MIGRATION_67: Migration = Migration {
-    id: 67,
-    step: MigrationStep::Sql(include_str!(
-        "../migrations/0067_group_companion_persona_relationships.sql"
-    )),
-};
-
 const MIGRATION_68: Migration = Migration {
     id: 68,
+    step: MigrationStep::Sql(include_str!(
+        "../migrations/0068_companion_chat_owned_state.sql"
+    )),
+};
+
+const MIGRATION_69: Migration = Migration {
+    id: 69,
+    step: MigrationStep::Sql(include_str!(
+        "../migrations/0069_group_companion_persona_relationships.sql"
+    )),
+};
+
+const MIGRATION_70: Migration = Migration {
+    id: 70,
     step: MigrationStep::Rust {
         tag: group_companion_chat_state_migration::TAG,
         run: group_companion_chat_state_migration::run,
     },
 };
 
-const MIGRATION_69: Migration = Migration {
-    id: 69,
+const MIGRATION_71: Migration = Migration {
+    id: 71,
     step: MigrationStep::Rust {
         tag: companion_memory_run_rehang_migration::TAG,
         run: companion_memory_run_rehang_migration::run,
     },
 };
 
-const MIGRATION_70: Migration = Migration {
-    id: 70,
-    step: MigrationStep::Sql(include_str!(
-        "../migrations/0070_drop_shared_companion_relationship.sql"
-    )),
-};
-
-const MIGRATION_71: Migration = Migration {
-    id: 71,
-    step: MigrationStep::Rust {
-        tag: companion_pool_retirement::TAG,
-        run: companion_pool_retirement::run,
-    },
-};
-
 const MIGRATION_72: Migration = Migration {
     id: 72,
     step: MigrationStep::Sql(include_str!(
-        "../migrations/0072_companion_message_effect_members.sql"
+        "../migrations/0072_drop_shared_companion_relationship.sql"
     )),
 };
 
 const MIGRATION_73: Migration = Migration {
     id: 73,
     step: MigrationStep::Rust {
-        tag: group_companion_log_migration::TAG,
-        run: group_companion_log_migration::run,
+        tag: companion_pool_retirement::TAG,
+        run: companion_pool_retirement::run,
     },
 };
 
 const MIGRATION_74: Migration = Migration {
     id: 74,
+    step: MigrationStep::Sql(include_str!(
+        "../migrations/0074_companion_message_effect_members.sql"
+    )),
+};
+
+const MIGRATION_75: Migration = Migration {
+    id: 75,
+    step: MigrationStep::Rust {
+        tag: group_companion_log_migration::TAG,
+        run: group_companion_log_migration::run,
+    },
+};
+
+const MIGRATION_76: Migration = Migration {
+    id: 76,
     step: MigrationStep::Rust {
         tag: group_companion_checkpoints::TAG,
         run: group_companion_checkpoints::run,
     },
 };
 
-const MIGRATION_75: Migration = Migration {
-    id: 75,
+const MIGRATION_77: Migration = Migration {
+    id: 77,
     step: MigrationStep::Sql(include_str!(
-        "../migrations/0075_conversation_companion_pause.sql"
+        "../migrations/0077_conversation_companion_pause.sql"
     )),
 };
 
@@ -537,8 +537,6 @@ const MIGRATIONS: &[Migration] = &[
     MIGRATION_48,
     MIGRATION_49,
     MIGRATION_50,
-    MIGRATION_51,
-    MIGRATION_52,
     MIGRATION_53,
     MIGRATION_54,
     MIGRATION_55,
@@ -562,6 +560,8 @@ const MIGRATIONS: &[Migration] = &[
     MIGRATION_73,
     MIGRATION_74,
     MIGRATION_75,
+    MIGRATION_76,
+    MIGRATION_77,
 ];
 
 const PROVIDER_CONFIG_FORMAT_VERSION: u32 = 1;
@@ -726,13 +726,13 @@ impl Database {
     pub(crate) fn open_in_memory_before_migration(id: u32) -> Result<Self, DatabaseError> {
         let mut migrations: Vec<Migration> =
             MIGRATIONS.iter().copied().filter(|migration| migration.id < id).collect();
-        // Tests of 0065 to 0071 fill these databases with today's code, which knows only the log table of 0072.
-        if (65..72).contains(&id) {
-            migrations.push(MIGRATION_72);
+        // Tests of 0067 to 0073 fill these databases with today's code, which knows only the log table of 0074.
+        if (67..74).contains(&id) {
+            migrations.push(MIGRATION_74);
         }
-        // Today's code writes the pause column of 0075 with every chat.
-        if id < 75 {
-            migrations.push(MIGRATION_75);
+        // Today's code writes the pause column of 0077 with every chat.
+        if id < 77 {
+            migrations.push(MIGRATION_77);
         }
         Self::open_in_memory_with(&migrations)
     }
@@ -914,7 +914,7 @@ fn apply_migrations(
         [], |row| row.get(0),
     )?;
     let mut rebuild = false;
-    for migration in migrations.iter().filter(|migration| matches!(migration.id, 26 | 27 | 35 | 45 | 48 | 49 | 50 | 52 | 61 | 64 | 66)) {
+    for migration in migrations.iter().filter(|migration| matches!(migration.id, 26 | 27 | 35 | 45 | 48 | 49 | 50 | 54 | 63 | 66 | 68)) {
         let applied = history_exists && connection.query_row(
             "SELECT EXISTS(SELECT 1 FROM schema_migrations WHERE id = ?1)",
             [migration.id], |row| row.get::<_, bool>(0),
@@ -3494,7 +3494,7 @@ mod tests {
         assert_eq!(sync_to(&b, &a, 240), 0);
     }
 
-    /// An install that exchanged the shared companion relationship opens after migration 0070: its journal rows, conflicts and notices of that kind are gone and sync runs without the entity.
+    /// An install that exchanged the shared companion relationship opens after migration 0072: its journal rows, conflicts and notices of that kind are gone and sync runs without the entity.
     #[test]
     fn a_journal_of_the_retired_shared_relationship_opens_and_sync_converges_without_it() {
         use lettuce_sync::LocalChangeJournal;
@@ -3506,8 +3506,8 @@ mod tests {
             let mut connection = rusqlite::Connection::open(&path).expect("open file");
             super::configure(&connection, true).expect("configure");
             let before: Vec<_> =
-                super::MIGRATIONS.iter().copied().filter(|migration| migration.id < 70).collect();
-            super::apply_migrations(&mut connection, &before).expect("schema before 0070");
+                super::MIGRATIONS.iter().copied().filter(|migration| migration.id < 72).collect();
+            super::apply_migrations(&mut connection, &before).expect("schema before 0072");
             let device = lettuce_sync::SyncDeviceId::new().as_uuid().to_string();
             connection
                 .execute(

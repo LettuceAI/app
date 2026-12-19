@@ -1,4 +1,4 @@
-//! Migration 0059: retire the pre-consolidation per-turn companion effect tables
+//! Migration 0061: retire the pre-consolidation per-turn companion effect tables
 //! by rebuilding the message-keyed `companion_message_effects` log from them, then
 //! dropping them.
 //!

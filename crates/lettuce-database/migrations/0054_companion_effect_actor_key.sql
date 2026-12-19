@@ -1,5 +1,5 @@
 -- Finish the per-actor companion turn effect the actor column from migration
--- 0051 anticipated: let a single turn carry one effect per participant. The
+-- 0053 anticipated: let a single turn carry one effect per participant. The
 -- draft table and its two delta child tables were still keyed by
 -- (conversation_id, turn_id) alone, so only one draft fit per turn — the one
 -- seeded from the user's message at send. This rebuilds all three so the actor

@@ -1017,7 +1017,7 @@ pub(crate) mod tests {
         (graph, restored)
     }
 
-    /// Gives an export the companion memory pools of a database from before migration 0071, the way backups of that time carried them.
+    /// Gives an export the companion memory pools of a database from before migration 0073, the way backups of that time carried them.
     pub(crate) fn carry_pools(database: &Database, graph: &mut ProviderBackupGraph) {
         use lettuce_memory::{MemoryRepository, MemorySummaryRepository};
 
@@ -1120,7 +1120,7 @@ pub(crate) mod tests {
         (graph, restored)
     }
 
-    /// The export of a database from before migration 0071 as the app of that time wrote it: today's export takes pools for spaces left behind, so they are hidden from it while it reads.
+    /// The export of a database from before migration 0073 as the app of that time wrote it: today's export takes pools for spaces left behind, so they are hidden from it while it reads.
     fn exported_before_the_pools_went(database: &Database) -> ProviderBackupGraph {
         let execute = |sql: &str| database.connection().expect("connection").execute_batch(sql).expect(sql);
         let pooled: bool = database

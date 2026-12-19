@@ -1866,13 +1866,13 @@ mod tests {
         assert_eq!(second.state, baseline);
     }
 
-    /// Migration 0065 hands a chat the shared relationship, Soul and pool memory it had, once.
+    /// Migration 0067 hands a chat the shared relationship, Soul and pool memory it had, once.
     #[test]
-    fn migration_0065_gives_each_chat_the_shared_state_it_had() {
+    fn migration_0067_gives_each_chat_the_shared_state_it_had() {
         use lettuce_companions::SoulOwner;
         use lettuce_types::{MemorySpaceId, MessageId, MessageRevisionId};
 
-        let database = Database::open_in_memory_before_migration(71).expect("open database");
+        let database = Database::open_in_memory_before_migration(73).expect("open database");
         let character_id = CharacterId::new();
         let chat = ConversationId::new();
         let empty = ConversationId::new();
@@ -1901,7 +1901,7 @@ mod tests {
         let tx = connection
             .transaction_with_behavior(TransactionBehavior::Immediate)
             .expect("tx");
-        // The schema as it was before migration 0066, with the shared state of an older install.
+        // The schema as it was before migration 0068, with the shared state of an older install.
         tx.execute_batch(
             "ALTER TABLE companion_session_states ADD COLUMN private_relationship INTEGER NOT NULL DEFAULT 0;
              CREATE TABLE companion_conversation_relationship_states (
@@ -2027,9 +2027,9 @@ mod tests {
         assert_eq!(pooled, 1);
     }
 
-    /// Migration 0065 reads the former sharing switches from the stored settings: only a stated `false` keeps a chat from its share.
+    /// Migration 0067 reads the former sharing switches from the stored settings: only a stated `false` keeps a chat from its share.
     #[test]
-    fn migration_0065_follows_the_stored_sharing_switches() {
+    fn migration_0067_follows_the_stored_sharing_switches() {
         use lettuce_types::{MemorySpaceId, MessageId, MessageRevisionId};
 
         for (stored, soul_shared, memory_shared) in [
@@ -2041,7 +2041,7 @@ mod tests {
             // Settings that cannot be read shared like the default.
             (Some(r#""notAField":1,"shareMemoryAcrossChats":false,"shareSoulGrowthAcrossChats":false"#), true, true),
         ] {
-            let database = Database::open_in_memory_before_migration(71).expect("open database");
+            let database = Database::open_in_memory_before_migration(73).expect("open database");
             let character_id = CharacterId::new();
             let chat = ConversationId::new();
             insert_character(&database, character_id);
@@ -2141,12 +2141,12 @@ mod tests {
         }
     }
 
-    /// Migration 0065 pins the shared relationship on every branch of a chat, on its newest visible message.
+    /// Migration 0067 pins the shared relationship on every branch of a chat, on its newest visible message.
     #[test]
-    fn migration_0065_pins_the_relationship_on_every_branch() {
+    fn migration_0067_pins_the_relationship_on_every_branch() {
         use lettuce_types::{MessageId, MessageRevisionId};
 
-        let database = Database::open_in_memory_before_migration(71).expect("open database");
+        let database = Database::open_in_memory_before_migration(73).expect("open database");
         let character_id = CharacterId::new();
         let chat = ConversationId::new();
         insert_character(&database, character_id);
@@ -2916,8 +2916,8 @@ mod tests {
     }
 
     #[test]
-    fn migration_0059_falls_back_to_the_baseline_for_missing_cache_rows() {
-        let database = Database::open_in_memory_before_migration(59).expect("open database");
+    fn migration_0061_falls_back_to_the_baseline_for_missing_cache_rows() {
+        let database = Database::open_in_memory_before_migration(61).expect("open database");
         let character_id = insert_companion_character(&database);
         let conversation_id = ConversationId::new();
         insert_conversation(&database, conversation_id, character_id);
@@ -2958,8 +2958,8 @@ mod tests {
     }
 
     #[test]
-    fn migration_0059_keeps_the_live_state_of_a_chat_without_stored_deltas() {
-        let database = Database::open_in_memory_before_migration(59).expect("open database");
+    fn migration_0061_keeps_the_live_state_of_a_chat_without_stored_deltas() {
+        let database = Database::open_in_memory_before_migration(61).expect("open database");
         let character_id = insert_companion_character(&database);
         let conversation_id = ConversationId::new();
         insert_conversation(&database, conversation_id, character_id);
@@ -3089,8 +3089,8 @@ mod tests {
     }
 
     #[test]
-    fn migration_0070_drops_the_retired_shared_tables_and_leaves_everything_else() {
-        let database = Database::open_in_memory_before_migration(70).expect("open database");
+    fn migration_0072_drops_the_retired_shared_tables_and_leaves_everything_else() {
+        let database = Database::open_in_memory_before_migration(72).expect("open database");
         let character_id = insert_companion_character(&database);
         let conversation_id = ConversationId::new();
         insert_conversation(&database, conversation_id, character_id);
@@ -3140,7 +3140,7 @@ mod tests {
         let before = schema_and_rows(&database);
         let state = database.get(owner).expect("read").expect("state");
 
-        database.apply_migrations_before(71).expect("upgrade");
+        database.apply_migrations_before(73).expect("upgrade");
 
         assert_eq!(retired_shared_tables_left(&database), 0);
         assert_eq!(foreign_key_violations(&database), 0);
@@ -3169,10 +3169,10 @@ mod tests {
         database.apply_remaining_migrations().expect("a second start changes nothing");
     }
 
-    /// From a schema before the message log: 0059 still reads the shared relationship, then 0070 drops it.
+    /// From a schema before the message log: 0061 still reads the shared relationship, then 0072 drops it.
     #[test]
-    fn an_upgrade_across_0059_and_0070_keeps_the_shared_relationship_in_the_chat() {
-        let database = Database::open_in_memory_before_migration(59).expect("open database");
+    fn an_upgrade_across_0061_and_0072_keeps_the_shared_relationship_in_the_chat() {
+        let database = Database::open_in_memory_before_migration(61).expect("open database");
         let character_id = insert_companion_character(&database);
         let conversation_id = ConversationId::new();
         insert_conversation(&database, conversation_id, character_id);
@@ -3239,10 +3239,10 @@ mod tests {
         assert_eq!(state.emotional_state.levels, resting());
     }
 
-    /// From a schema with the log but before chat-owned state: 0065 pins the shared relationship, then 0070 drops it.
+    /// From a schema with the log but before chat-owned state: 0067 pins the shared relationship, then 0072 drops it.
     #[test]
-    fn an_upgrade_across_0065_and_0070_keeps_the_shared_relationship_in_the_chat() {
-        let database = Database::open_in_memory_before_migration(65).expect("open database");
+    fn an_upgrade_across_0067_and_0072_keeps_the_shared_relationship_in_the_chat() {
+        let database = Database::open_in_memory_before_migration(67).expect("open database");
         let character_id = insert_companion_character(&database);
         let conversation_id = ConversationId::new();
         insert_conversation(&database, conversation_id, character_id);
@@ -3306,8 +3306,8 @@ mod tests {
     }
 
     #[test]
-    fn migration_0059_aborts_as_a_whole_when_a_chat_cannot_be_rebuilt() {
-        let database = Database::open_in_memory_before_migration(59).expect("open database");
+    fn migration_0061_aborts_as_a_whole_when_a_chat_cannot_be_rebuilt() {
+        let database = Database::open_in_memory_before_migration(61).expect("open database");
         let character_id = insert_companion_character(&database);
         let conversation_id = ConversationId::new();
         insert_conversation(&database, conversation_id, character_id);
@@ -3330,10 +3330,10 @@ mod tests {
         assert!(legacy, "the legacy tables stay until the migration succeeds");
     }
 
-    /// Migration 0059 rebuilds the log from seeded legacy tables and drops them; 0064 leaves the log without memory columns.
+    /// Migration 0061 rebuilds the log from seeded legacy tables and drops them; 0066 leaves the log without memory columns.
     #[test]
-    fn migration_0059_rebuilds_the_log_and_retires_the_legacy_tables() {
-        let database = Database::open_in_memory_before_migration(59).expect("open database");
+    fn migration_0061_rebuilds_the_log_and_retires_the_legacy_tables() {
+        let database = Database::open_in_memory_before_migration(61).expect("open database");
         let character_id = insert_companion_character(&database);
         let conversation_id = ConversationId::new();
         insert_conversation(&database, conversation_id, character_id);
@@ -3426,7 +3426,7 @@ mod tests {
         }
         database
             .apply_remaining_migrations()
-            .expect("migrations 0059 to current");
+            .expect("migrations 0061 to current");
 
         let columns: Vec<String> = {
             let connection = database.connection().expect("connection");
@@ -3544,7 +3544,7 @@ mod tests {
                 "created_at",
                 "updated_at"
             ],
-            "migrations 0061 and 0066 leave the session row as the chat registration"
+            "migrations 0063 and 0068 leave the session row as the chat registration"
         );
     }
 
@@ -3570,13 +3570,13 @@ mod tests {
                 updated_at
            FROM companion_message_effects ORDER BY id";
 
-    /// Every value of a stored row survives 0072, and the chat goes on writing one row per message.
+    /// Every value of a stored row survives 0074, and the chat goes on writing one row per message.
     #[test]
-    fn migration_0072_keeps_every_row_of_the_direct_chats() {
+    fn migration_0074_keeps_every_row_of_the_direct_chats() {
         use lettuce_companions::{CompanionTurnEffectSeed, EffectActor};
         use lettuce_types::{MessageId, MessageRevisionId};
 
-        let database = Database::open_in_memory_before_migration(72).expect("open database");
+        let database = Database::open_in_memory_before_migration(74).expect("open database");
         let character_id = insert_companion_character(&database);
         let chat = ConversationId::new();
         insert_conversation(&database, chat, character_id);
@@ -3729,7 +3729,7 @@ mod tests {
     /// From before the message log to today: no reference is left dangling and the schema is the one of a new install.
     #[test]
     fn an_upgrade_from_before_the_log_ends_at_the_schema_of_a_new_database() {
-        let database = Database::open_in_memory_before_migration(59).expect("open database");
+        let database = Database::open_in_memory_before_migration(61).expect("open database");
         let character_id = insert_companion_character(&database);
         let chat = ConversationId::new();
         insert_conversation(&database, chat, character_id);

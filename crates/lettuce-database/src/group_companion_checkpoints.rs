@@ -1,5 +1,5 @@
 //! The tables group chats kept their state in before the message log: one checkpoint per
-//! message and member with its effects. Migration 0073 turned them into log rows and 0074
+//! message and member with its effects. Migration 0075 turned them into log rows and 0076
 //! dropped them; a restored older backup still brings checkpoints, which pass through
 //! temporary tables of the same shape so the same migration steps read them.
 
@@ -66,7 +66,7 @@ fn storage(error: impl std::fmt::Debug) -> DatabaseError {
     DatabaseError::DataMigration(format!("{error:?}"))
 }
 
-/// Migration 0074: drops the checkpoint tables. A chat that has no log yet is converted first; whatever cannot be is logged and goes.
+/// Migration 0076: drops the checkpoint tables. A chat that has no log yet is converted first; whatever cannot be is logged and goes.
 pub(crate) fn run(transaction: &Transaction<'_>) -> Result<(), DatabaseError> {
     let chat = "every group chat";
     crate::companion_chat_state_migration::guarded_step(transaction, chat, "late group history", || {

@@ -1,5 +1,5 @@
 -- Record the runtime state as it stood right after a turn's deltas were
--- applied, alongside the pre-turn checkpoint from migration 0051. The single
+-- applied, alongside the pre-turn checkpoint from migration 0053. The single
 -- per-conversation companion session state follows whichever branch was last
 -- written, so selecting or forking a branch left the companion "feeling" like
 -- the branch it came from, not the one now active. With this column a branch
