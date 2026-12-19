@@ -371,6 +371,25 @@ fn load_config(artifacts: &VerifiedEmbeddingArtifacts) -> Result<EmbeddingConfig
     }
 }
 
+fn embedding_session_builder(
+    family: EmbeddingModelFamily,
+) -> ort::Result<ort::session::builder::SessionBuilder> {
+    let builder = Session::builder()?
+        .with_optimization_level(GraphOptimizationLevel::Level3)
+        .map_err(ort::Error::<()>::from)?;
+    if family != EmbeddingModelFamily::LettuceEidosV6Pro {
+        return Ok(builder);
+    }
+
+    builder
+        .with_config_entry("optimization.disable_specified_optimizers", "ConstantFolding")
+        .map_err(ort::Error::<()>::from)?
+        .with_memory_pattern(false)
+        .map_err(ort::Error::<()>::from)?
+        .with_execution_providers([ort::ep::CPU::default().with_arena_allocator(false).build()])
+        .map_err(ort::Error::<()>::from)
+}
+
 impl OnnxEmbeddingRuntime {
     /// Loads a verified install. `max_tokens` is the user's
     /// `embeddingMaxTokens` preference.
@@ -388,12 +407,7 @@ impl OnnxEmbeddingRuntime {
         let calibration = load_calibration(&artifacts)?;
         let config = load_config(&artifacts)?;
         initialize_onnx_runtime(runtime)?;
-        let session = Session::builder()
-            .map_err(|error| EmbeddingError::RuntimeUnavailable {
-                reason: error.to_string(),
-            })?
-            .with_optimization_level(GraphOptimizationLevel::Level3)
-            .map_err(ort::Error::<()>::from)
+        let session = embedding_session_builder(artifacts.family)
             .and_then(crate::ort_runtime::configure_cpu_spinning)
             .map_err(|error| EmbeddingError::RuntimeUnavailable {
                 reason: error.to_string(),
@@ -1015,6 +1029,48 @@ mod tests {
             .sum::<f32>()
             .sqrt();
         assert!((norm - 1.0).abs() < 0.0001);
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    #[ignore = "run alone with an installed Eidos 2 Pro manifest and ONNX Runtime"]
+    fn live_eidos_pro_keeps_quantized_weights_compact() {
+        let manifest_path = std::env::var_os("LETTUCE_TEST_EIDOS_PRO_MANIFEST")
+            .expect("Eidos 2 Pro manifest");
+        let manifest: InstalledEmbeddingManifest =
+            serde_json::from_slice(&std::fs::read(manifest_path).expect("manifest file"))
+                .expect("manifest");
+        assert_eq!(manifest.family, EmbeddingModelFamily::LettuceEidosV6Pro);
+        let link = OnnxRuntimeLink::Dynamic(
+            std::env::var_os("LETTUCE_TEST_ONNX_RUNTIME").expect("runtime path").into(),
+        );
+        let mut runtime = OnnxEmbeddingRuntime::load(manifest.verify().expect("artifacts"), &link, None)
+            .expect("runtime");
+        for repeats in [1, 4, 16, 1] {
+            let text = "Elara hid the sword in the old stone well behind the mill, under a loose slab. "
+                .repeat(repeats);
+            let document = runtime.embed_document(
+                &EmbeddingRequest::document(text, EmbeddingDimensions::D1024),
+                &CancellationToken::new(),
+            ).expect("document");
+            let dedup = document.dedup.expect("dedup vector");
+            assert_eq!(document.retrieval.values.len(), 1024);
+            assert_eq!(dedup.values.len(), 256);
+            if repeats == 1 {
+                // Reference values from the original fully optimized session.
+                assert!((document.retrieval.values[0] - 0.017002378).abs() < 0.0001);
+                assert!((dedup.values[0] - 0.01692397).abs() < 0.0001);
+            }
+        }
+        // Linux reports peak resident memory in KiB. Allow headroom above
+        // the observed 1.4 GiB while catching the previous 5.6 GiB peak.
+        let peak_kib = std::fs::read_to_string("/proc/self/status").expect("process status")
+            .lines()
+            .find_map(|line| line.strip_prefix("VmHWM:"))
+            .and_then(|line| line.split_whitespace().next())
+            .and_then(|value| value.parse::<u64>().ok())
+            .expect("peak RSS");
+        assert!(peak_kib < 3 * 1024 * 1024, "peak RSS was {peak_kib} KiB");
     }
 
     fn embed(
