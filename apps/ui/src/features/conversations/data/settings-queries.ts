@@ -94,3 +94,13 @@ export function groupNoteMembersQuery(api: ApiClient, groupId: string | null) {
 export function effectivePersonaId(choice: SettingChoice, defaultId: string | null): string | null {
   return choice.id ?? (choice.source === "app_default" ? defaultId : null);
 }
+
+/** The lorebooks a persona turns on, in binding order. */
+export function personaLorebooksQuery(api: ApiClient, personaId: string | null) {
+  return queryOptions({
+    queryKey: [...queryKeys.personas.all, "lorebooks", personaId] as const,
+    queryFn: () => api.call("personaLorebooksList", { persona_id: personaId ?? "" }),
+    enabled: personaId !== null,
+    select: (bindings): string[] => bindings.filter((binding) => binding.enabled).sort((a, b) => a.ordinal - b.ordinal).map((binding) => binding.lorebook_id),
+  });
+}

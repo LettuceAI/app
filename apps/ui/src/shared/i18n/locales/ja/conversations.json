@@ -589,7 +589,9 @@
       "count_other": "{{count}}件のロアブック",
       "useDefault": "既定のロアブックを使用",
       "useDefaultHint": "キャラクターのロアブックに従う",
-      "useCharacter": "キャラクターのロアブックを使用"
+      "useCharacter": "キャラクターのロアブックを使用",
+      "viaPersona": "ペルソナ経由で有効",
+      "fromPersona_other": "ペルソナから{{count}}件"
     },
     "background": {
       "set": "画像を設定しました"

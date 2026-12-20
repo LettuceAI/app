@@ -605,7 +605,11 @@
       "count_other": "{{count}} encyclopédies",
       "useDefault": "Utiliser les encyclopédies par défaut",
       "useDefaultHint": "Suivre les encyclopédies du personnage",
-      "useCharacter": "Utiliser les encyclopédies du personnage"
+      "useCharacter": "Utiliser les encyclopédies du personnage",
+      "viaPersona": "Actif via votre persona",
+      "fromPersona_one": "Via votre persona : {{count}}",
+      "fromPersona_many": "Via votre persona : {{count}}",
+      "fromPersona_other": "Via votre persona : {{count}}"
     },
     "background": {
       "set": "Image définie"

@@ -172,7 +172,12 @@
     "done": "Concluído",
     "empty": "Nenhum livro de lore ainda",
     "emptyBody": "Livros de lore que você criar ou importar aparecem aqui.",
-    "edit": "Editar {{name}}"
+    "edit": "Editar {{name}}",
+    "search": "Pesquisar lorebooks",
+    "noMatches": "Nenhum lorebook corresponde",
+    "selected_one": "Selecionados: {{count}}",
+    "selected_many": "Selecionados: {{count}}",
+    "selected_other": "Selecionados: {{count}}"
   },
   "model": {
     "choice": {

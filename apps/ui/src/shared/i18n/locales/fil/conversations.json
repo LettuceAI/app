@@ -597,7 +597,10 @@
       "count_other": "{{count}} lorebook",
       "useDefault": "Gamitin ang mga default na lorebook",
       "useDefaultHint": "Sundin ang mga lorebook ng karakter",
-      "useCharacter": "Gamitin ang mga lorebook ng karakter"
+      "useCharacter": "Gamitin ang mga lorebook ng karakter",
+      "viaPersona": "Aktibo sa pamamagitan ng iyong persona",
+      "fromPersona_one": "{{count}} mula sa iyong persona",
+      "fromPersona_other": "{{count}} mula sa iyong persona"
     },
     "background": {
       "set": "Naka-set ang larawan"

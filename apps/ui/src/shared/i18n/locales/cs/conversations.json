@@ -613,7 +613,12 @@
       "count_other": "{{count}} lorebooků",
       "useDefault": "Použít výchozí lorebooky",
       "useDefaultHint": "Podle lorebooků postavy",
-      "useCharacter": "Použít lorebooky postavy"
+      "useCharacter": "Použít lorebooky postavy",
+      "viaPersona": "Aktivní přes vaši personu",
+      "fromPersona_one": "Z vaší persony: {{count}}",
+      "fromPersona_few": "Z vaší persony: {{count}}",
+      "fromPersona_many": "Z vaší persony: {{count}}",
+      "fromPersona_other": "Z vaší persony: {{count}}"
     },
     "background": {
       "set": "Obrázek nastaven"

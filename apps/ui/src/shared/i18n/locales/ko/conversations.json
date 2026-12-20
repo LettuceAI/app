@@ -589,7 +589,9 @@
       "count_other": "{{count}}개 로어북",
       "useDefault": "기본 로어북 사용",
       "useDefaultHint": "캐릭터의 로어북을 따라요",
-      "useCharacter": "캐릭터의 로어북 사용"
+      "useCharacter": "캐릭터의 로어북 사용",
+      "viaPersona": "페르소나를 통해 활성화됨",
+      "fromPersona_other": "페르소나에서 {{count}}개"
     },
     "background": {
       "set": "이미지 설정됨"

@@ -189,7 +189,11 @@
     "done": "Tamam",
     "empty": "Henüz lore kitabı yok",
     "emptyBody": "Oluşturduğunuz veya içe aktardığınız lore kitapları burada görünür.",
-    "edit": "{{name}} öğesini düzenle"
+    "edit": "{{name}} öğesini düzenle",
+    "search": "Lorebook ara",
+    "noMatches": "Eşleşen lorebook yok",
+    "selected_one": "{{count}} seçili",
+    "selected_other": "{{count}} seçili"
   },
   "model": {
     "choice": {

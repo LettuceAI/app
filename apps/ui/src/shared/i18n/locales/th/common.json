@@ -170,7 +170,10 @@
     "done": "เสร็จ",
     "empty": "ยังไม่มี Lorebook",
     "emptyBody": "Lorebook ที่สร้างหรือนำเข้าจะแสดงที่นี่",
-    "edit": "แก้ไข {{name}}"
+    "edit": "แก้ไข {{name}}",
+    "search": "ค้นหาลอร์บุ๊ก",
+    "noMatches": "ไม่มีลอร์บุ๊กที่ตรงกัน",
+    "selected_other": "เลือกแล้ว {{count}}"
   },
   "model": {
     "choice": {

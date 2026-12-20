@@ -170,7 +170,10 @@
     "done": "완료",
     "empty": "아직 로어북이 없어요",
     "emptyBody": "만들거나 가져온 로어북이 여기에 표시돼요.",
-    "edit": "{{name}} 편집"
+    "edit": "{{name}} 편집",
+    "search": "로어북 검색",
+    "noMatches": "일치하는 로어북이 없습니다",
+    "selected_other": "{{count}}개 선택됨"
   },
   "model": {
     "choice": {

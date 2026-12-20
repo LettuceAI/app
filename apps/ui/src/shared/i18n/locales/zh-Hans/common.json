@@ -170,7 +170,10 @@
     "done": "完成",
     "empty": "还没有知识库",
     "emptyBody": "你创建或导入的知识库会显示在这里。",
-    "edit": "编辑 {{name}}"
+    "edit": "编辑 {{name}}",
+    "search": "搜索设定集",
+    "noMatches": "没有匹配的设定集",
+    "selected_other": "已选 {{count}} 个"
   },
   "model": {
     "choice": {

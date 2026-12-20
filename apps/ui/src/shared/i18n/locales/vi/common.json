@@ -170,7 +170,10 @@
     "done": "Xong",
     "empty": "Chưa có sách lore",
     "emptyBody": "Sách lore bạn tạo hoặc nhập sẽ hiện ở đây.",
-    "edit": "Sửa {{name}}"
+    "edit": "Sửa {{name}}",
+    "search": "Tìm lorebook",
+    "noMatches": "Không có lorebook phù hợp",
+    "selected_other": "Đã chọn {{count}}"
   },
   "model": {
     "choice": {

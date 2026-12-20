@@ -597,7 +597,10 @@
       "count_other": "{{count}} Lorebooks",
       "useDefault": "Die Standard-Lorebooks verwenden",
       "useDefaultHint": "Den Lorebooks des Charakters folgen",
-      "useCharacter": "Die Lorebooks des Charakters verwenden"
+      "useCharacter": "Die Lorebooks des Charakters verwenden",
+      "viaPersona": "Über deine Persona aktiv",
+      "fromPersona_one": "{{count}} von deiner Persona",
+      "fromPersona_other": "{{count}} von deiner Persona"
     },
     "background": {
       "set": "Bild festgelegt"

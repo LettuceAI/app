@@ -171,7 +171,11 @@
     "done": "Kész",
     "empty": "Még nincs lorebook",
     "emptyBody": "Az általad létrehozott vagy importált lorebookok itt jelennek meg.",
-    "edit": "{{name}} szerkesztése"
+    "edit": "{{name}} szerkesztése",
+    "search": "Lorebookok keresése",
+    "noMatches": "Nincs egyező lorebook",
+    "selected_one": "{{count}} kiválasztva",
+    "selected_other": "{{count}} kiválasztva"
   },
   "model": {
     "choice": {

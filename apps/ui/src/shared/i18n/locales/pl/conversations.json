@@ -613,7 +613,12 @@
       "count_other": "{{count}} lorebooka",
       "useDefault": "Użyj domyślnych lorebooków",
       "useDefaultHint": "Podążaj za lorebookami postaci",
-      "useCharacter": "Użyj lorebooków postaci"
+      "useCharacter": "Użyj lorebooków postaci",
+      "viaPersona": "Aktywny dzięki Twojej personie",
+      "fromPersona_one": "Z Twojej persony: {{count}}",
+      "fromPersona_few": "Z Twojej persony: {{count}}",
+      "fromPersona_many": "Z Twojej persony: {{count}}",
+      "fromPersona_other": "Z Twojej persony: {{count}}"
     },
     "background": {
       "set": "Ustawiono obraz"

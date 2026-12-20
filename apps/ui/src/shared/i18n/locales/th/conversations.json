@@ -589,7 +589,9 @@
       "count_other": "Lorebook {{count}} รายการ",
       "useDefault": "ใช้ Lorebook ค่าเริ่มต้น",
       "useDefaultHint": "ตาม Lorebook ของตัวละคร",
-      "useCharacter": "ใช้ Lorebook ของตัวละคร"
+      "useCharacter": "ใช้ Lorebook ของตัวละคร",
+      "viaPersona": "เปิดใช้ผ่านเพอร์โซนาของคุณ",
+      "fromPersona_other": "จากเพอร์โซนาของคุณ {{count}}"
     },
     "background": {
       "set": "ตั้งรูปภาพแล้ว"

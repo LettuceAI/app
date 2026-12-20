@@ -173,7 +173,13 @@
     "done": "Gotowe",
     "empty": "Nie ma jeszcze lorebooków",
     "emptyBody": "Utworzone lub zaimportowane lorebooki pojawią się tutaj.",
-    "edit": "Edytuj {{name}}"
+    "edit": "Edytuj {{name}}",
+    "search": "Szukaj lorebooków",
+    "noMatches": "Brak pasujących lorebooków",
+    "selected_one": "Wybrano: {{count}}",
+    "selected_few": "Wybrano: {{count}}",
+    "selected_many": "Wybrano: {{count}}",
+    "selected_other": "Wybrano: {{count}}"
   },
   "model": {
     "choice": {

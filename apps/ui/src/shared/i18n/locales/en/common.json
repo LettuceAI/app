@@ -189,7 +189,11 @@
     "done": "Done",
     "empty": "No lorebooks yet",
     "emptyBody": "Lorebooks you create or import show up here.",
-    "edit": "Edit {{name}}"
+    "edit": "Edit {{name}}",
+    "search": "Search lorebooks",
+    "noMatches": "No lorebooks match",
+    "selected_one": "{{count}} selected",
+    "selected_other": "{{count}} selected"
   },
   "model": {
     "choice": {

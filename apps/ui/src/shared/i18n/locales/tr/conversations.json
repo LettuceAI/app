@@ -597,7 +597,10 @@
       "count_other": "{{count}} lore kitabı",
       "useDefault": "Varsayılan lore kitaplarını kullan",
       "useDefaultHint": "Karakterin lore kitaplarını takip et",
-      "useCharacter": "Karakterin lore kitaplarını kullan"
+      "useCharacter": "Karakterin lore kitaplarını kullan",
+      "viaPersona": "Persona üzerinden etkin",
+      "fromPersona_one": "{{count}} tanesi personadan",
+      "fromPersona_other": "{{count}} tanesi personadan"
     },
     "background": {
       "set": "Görsel ayarlandı"

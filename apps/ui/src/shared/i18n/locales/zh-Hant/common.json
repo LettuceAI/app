@@ -170,7 +170,10 @@
     "done": "完成",
     "empty": "尚無設定集",
     "emptyBody": "你建立或匯入的設定集會顯示在這裡。",
-    "edit": "編輯 {{name}}"
+    "edit": "編輯 {{name}}",
+    "search": "搜尋設定集",
+    "noMatches": "沒有相符的設定集",
+    "selected_other": "已選 {{count}} 個"
   },
   "model": {
     "choice": {

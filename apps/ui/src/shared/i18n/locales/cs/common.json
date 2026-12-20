@@ -173,7 +173,13 @@
     "done": "Hotovo",
     "empty": "Zatím žádné lorebooky",
     "emptyBody": "Lorebooky, které vytvoříš nebo importuješ, se objeví tady.",
-    "edit": "Upravit {{name}}"
+    "edit": "Upravit {{name}}",
+    "search": "Hledat lorebooky",
+    "noMatches": "Žádný lorebook neodpovídá",
+    "selected_one": "Vybráno: {{count}}",
+    "selected_few": "Vybráno: {{count}}",
+    "selected_many": "Vybráno: {{count}}",
+    "selected_other": "Vybráno: {{count}}"
   },
   "model": {
     "choice": {

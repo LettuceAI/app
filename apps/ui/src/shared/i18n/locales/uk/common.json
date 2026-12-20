@@ -173,7 +173,13 @@
     "done": "Готово",
     "empty": "Лорбуків ще немає",
     "emptyBody": "Створені чи імпортовані лорбуки з'являться тут.",
-    "edit": "Редагувати {{name}}"
+    "edit": "Редагувати {{name}}",
+    "search": "Пошук лорбуків",
+    "noMatches": "Немає відповідних лорбуків",
+    "selected_one": "Вибрано: {{count}}",
+    "selected_few": "Вибрано: {{count}}",
+    "selected_many": "Вибрано: {{count}}",
+    "selected_other": "Вибрано: {{count}}"
   },
   "model": {
     "choice": {

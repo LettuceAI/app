@@ -597,7 +597,10 @@
       "count_other": "{{count}} lorebook",
       "useDefault": "Az alapértelmezett lorebookok használata",
       "useDefaultHint": "A karakter lorebookjait követi",
-      "useCharacter": "A karakter lorebookjainak használata"
+      "useCharacter": "A karakter lorebookjainak használata",
+      "viaPersona": "A personádon keresztül aktív",
+      "fromPersona_one": "{{count}} a personádtól",
+      "fromPersona_other": "{{count}} a personádtól"
     },
     "background": {
       "set": "Kép beállítva"

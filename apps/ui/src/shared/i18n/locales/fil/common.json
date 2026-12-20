@@ -171,7 +171,11 @@
     "done": "Tapos na",
     "empty": "Wala pang lorebook",
     "emptyBody": "Lalabas dito ang mga lorebook na ginawa o ini-import mo.",
-    "edit": "I-edit ang {{name}}"
+    "edit": "I-edit ang {{name}}",
+    "search": "Maghanap ng lorebook",
+    "noMatches": "Walang tugmang lorebook",
+    "selected_one": "{{count}} ang napili",
+    "selected_other": "{{count}} ang napili"
   },
   "model": {
     "choice": {

@@ -20,6 +20,7 @@ import type { PanelCtx } from "./context";
 import { MembersSection } from "./MembersSection";
 import { SpeakerSelectionGroup } from "./SpeakerSelectionGroup";
 import { SettingRow } from "./SettingRow";
+import { useChatLorebooks } from "./use-chat-lorebooks";
 
 export interface SettingsRootProps {
   ctx: PanelCtx;
@@ -40,6 +41,7 @@ export function SettingsRoot({ ctx, name, avatar, onOpenMemories, onBranches, on
   const groupId = view.source.type === "group" ? view.source.group_id : null;
   const personas = useQuery({ ...personasQuery(api, conversationId), enabled: settings !== undefined });
   const lorebooks = useQuery({ ...lorebooksQuery(api), enabled: settings !== undefined });
+  const chatLorebooks = useChatLorebooks(ctx);
   const chat = useChatModels(api);
   const modelsStatus = useQuery(modelsQuery(api));
   const memoryOn = settings !== undefined && settings.memory.mode !== "disabled";
@@ -236,7 +238,10 @@ export function SettingsRoot({ ctx, name, avatar, onOpenMemories, onBranches, on
         <SettingRow
           icon={<BookOpen size={icon.lg} />}
           title={t("settings.lorebooks.title")}
-          value={lorebooks.isPending ? t("settings.loading") : t("settings.lorebooks.count", { count: settings.lorebooks.ids.length })}
+          value={lorebooks.isPending || chatLorebooks.pending ? t("settings.loading") : [
+            t("settings.lorebooks.count", { count: chatLorebooks.ids.length }),
+            ...(chatLorebooks.fromPersona.length > 0 ? [t("settings.lorebooks.fromPersona", { count: chatLorebooks.fromPersona.length })] : []),
+          ].join(" · ")}
           source={settings.lorebooks.source}
           disabled={ctx.busy}
           onOpen={() => ctx.openSheet("lorebooks")}

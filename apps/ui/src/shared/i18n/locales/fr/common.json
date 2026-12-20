@@ -172,7 +172,12 @@
     "done": "Terminé",
     "empty": "Aucune encyclopédie pour l'instant",
     "emptyBody": "Les encyclopédies que vous créez ou importez apparaissent ici.",
-    "edit": "Modifier {{name}}"
+    "edit": "Modifier {{name}}",
+    "search": "Rechercher des lorebooks",
+    "noMatches": "Aucun lorebook ne correspond",
+    "selected_one": "Sélectionnés : {{count}}",
+    "selected_many": "Sélectionnés : {{count}}",
+    "selected_other": "Sélectionnés : {{count}}"
   },
   "model": {
     "choice": {

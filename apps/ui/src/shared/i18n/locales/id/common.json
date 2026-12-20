@@ -170,7 +170,10 @@
     "done": "Selesai",
     "empty": "Belum ada lorebook",
     "emptyBody": "Lorebook yang Anda buat atau impor akan muncul di sini.",
-    "edit": "Edit {{name}}"
+    "edit": "Edit {{name}}",
+    "search": "Cari lorebook",
+    "noMatches": "Tidak ada lorebook yang cocok",
+    "selected_other": "{{count}} dipilih"
   },
   "model": {
     "choice": {

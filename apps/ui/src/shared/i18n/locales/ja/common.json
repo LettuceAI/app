@@ -170,7 +170,10 @@
     "done": "完了",
     "empty": "ロアブックはまだありません",
     "emptyBody": "作成またはインポートしたロアブックがここに表示されます。",
-    "edit": "{{name}}を編集"
+    "edit": "{{name}}を編集",
+    "search": "ロアブックを検索",
+    "noMatches": "一致するロアブックはありません",
+    "selected_other": "{{count}}件選択中"
   },
   "model": {
     "choice": {

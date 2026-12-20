@@ -597,7 +597,10 @@
       "count_other": "{{count}} lorebooks",
       "useDefault": "Use the default lorebooks",
       "useDefaultHint": "Follow the character's lorebooks",
-      "useCharacter": "Use the character's lorebooks"
+      "useCharacter": "Use the character's lorebooks",
+      "viaPersona": "Active through your persona",
+      "fromPersona_one": "{{count}} from your persona",
+      "fromPersona_other": "{{count}} from your persona"
     },
     "background": {
       "set": "Image set"

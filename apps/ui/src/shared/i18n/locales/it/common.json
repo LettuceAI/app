@@ -172,7 +172,12 @@
     "done": "Fatto",
     "empty": "Nessun lorebook ancora",
     "emptyBody": "I lorebook che crei o importi compaiono qui.",
-    "edit": "Modifica {{name}}"
+    "edit": "Modifica {{name}}",
+    "search": "Cerca lorebook",
+    "noMatches": "Nessun lorebook corrisponde",
+    "selected_one": "Selezionati: {{count}}",
+    "selected_many": "Selezionati: {{count}}",
+    "selected_other": "Selezionati: {{count}}"
   },
   "model": {
     "choice": {

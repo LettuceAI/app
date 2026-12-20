@@ -613,7 +613,12 @@
       "count_other": "{{count}} лорбука",
       "useDefault": "Использовать лорбуки по умолчанию",
       "useDefaultHint": "Следовать лорбукам персонажа",
-      "useCharacter": "Использовать лорбуки персонажа"
+      "useCharacter": "Использовать лорбуки персонажа",
+      "viaPersona": "Активен через вашу персону",
+      "fromPersona_one": "Из вашей персоны: {{count}}",
+      "fromPersona_few": "Из вашей персоны: {{count}}",
+      "fromPersona_many": "Из вашей персоны: {{count}}",
+      "fromPersona_other": "Из вашей персоны: {{count}}"
     },
     "background": {
       "set": "Изображение задано"

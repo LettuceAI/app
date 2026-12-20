@@ -597,7 +597,10 @@
       "count_other": "{{count}} लोरबुक्स",
       "useDefault": "डिफ़ॉल्ट लोरबुक्स उपयोग करें",
       "useDefaultHint": "कैरेक्टर के लोरबुक्स फ़ॉलो करें",
-      "useCharacter": "कैरेक्टर के लोरबुक्स उपयोग करें"
+      "useCharacter": "कैरेक्टर के लोरबुक्स उपयोग करें",
+      "viaPersona": "आपके पर्सोना से सक्रिय",
+      "fromPersona_one": "आपके पर्सोना से: {{count}}",
+      "fromPersona_other": "आपके पर्सोना से: {{count}}"
     },
     "background": {
       "set": "छवि सेट है"

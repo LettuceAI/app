@@ -589,7 +589,9 @@
       "count_other": "{{count}} lorebook",
       "useDefault": "Gunakan lorebook default",
       "useDefaultHint": "Ikuti lorebook karakter",
-      "useCharacter": "Gunakan lorebook karakter"
+      "useCharacter": "Gunakan lorebook karakter",
+      "viaPersona": "Aktif melalui persona Anda",
+      "fromPersona_other": "{{count}} dari persona Anda"
     },
     "background": {
       "set": "Gambar diatur"

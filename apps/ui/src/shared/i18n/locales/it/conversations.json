@@ -605,7 +605,11 @@
       "count_other": "{{count}} lorebook",
       "useDefault": "Usa i lorebook predefiniti",
       "useDefaultHint": "Segui i lorebook del personaggio",
-      "useCharacter": "Usa i lorebook del personaggio"
+      "useCharacter": "Usa i lorebook del personaggio",
+      "viaPersona": "Attivo tramite la tua persona",
+      "fromPersona_one": "Dalla tua persona: {{count}}",
+      "fromPersona_many": "Dalla tua persona: {{count}}",
+      "fromPersona_other": "Dalla tua persona: {{count}}"
     },
     "background": {
       "set": "Immagine impostata"

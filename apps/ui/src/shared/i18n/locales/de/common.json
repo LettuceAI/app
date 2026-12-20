@@ -171,7 +171,11 @@
     "done": "Fertig",
     "empty": "Noch keine Lorebooks",
     "emptyBody": "Lorebooks, die du erstellst oder importierst, erscheinen hier.",
-    "edit": "{{name}} bearbeiten"
+    "edit": "{{name}} bearbeiten",
+    "search": "Lorebooks durchsuchen",
+    "noMatches": "Keine passenden Lorebooks",
+    "selected_one": "{{count}} ausgewählt",
+    "selected_other": "{{count}} ausgewählt"
   },
   "model": {
     "choice": {

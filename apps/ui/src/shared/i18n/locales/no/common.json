@@ -171,7 +171,11 @@
     "done": "Ferdig",
     "empty": "Ingen lorebøker ennå",
     "emptyBody": "Lorebøker du oppretter eller importerer, vises her.",
-    "edit": "Rediger {{name}}"
+    "edit": "Rediger {{name}}",
+    "search": "Søk i lorebooks",
+    "noMatches": "Ingen lorebooks samsvarer",
+    "selected_one": "{{count}} valgt",
+    "selected_other": "{{count}} valgt"
   },
   "model": {
     "choice": {

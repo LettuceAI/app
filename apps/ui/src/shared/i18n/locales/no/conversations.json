@@ -597,7 +597,10 @@
       "count_other": "{{count}} lorebøker",
       "useDefault": "Bruk standardlorebøkene",
       "useDefaultHint": "Følg karakterens lorebøker",
-      "useCharacter": "Bruk karakterens lorebøker"
+      "useCharacter": "Bruk karakterens lorebøker",
+      "viaPersona": "Aktiv via personaen din",
+      "fromPersona_one": "{{count}} fra personaen din",
+      "fromPersona_other": "{{count}} fra personaen din"
     },
     "background": {
       "set": "Bilde angitt"

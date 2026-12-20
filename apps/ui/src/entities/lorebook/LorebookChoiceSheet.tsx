@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { BookOpen, Pencil } from "lucide-react";
@@ -12,19 +12,23 @@ import {
   ListGroup,
   ListRow,
   LoadingState,
+  SearchField,
   Sheet,
 } from "@lettuceai/crisp";
 import type { ApiClient } from "@/api/client";
 import { FailureState } from "@/shared/ui/FailureState";
 import { lorebooksQuery } from "./queries";
 
-/** Any number of lorebooks, attached in the order they were picked. */
+const SEARCH_FROM = 7;
+
+/** Any number of lorebooks, attached in the order they were picked. `notes` adds a line under a row, keyed by lorebook id. */
 export function LorebookChoiceSheet({
   api,
   open,
   value,
   busy = false,
   header,
+  notes,
   onChange,
   onClose,
 }: {
@@ -33,13 +37,16 @@ export function LorebookChoiceSheet({
   value: string[];
   busy?: boolean;
   header?: ReactNode;
+  notes?: Record<string, ReactNode>;
   onChange: (ids: string[]) => void;
   onClose: () => void;
 }) {
   const { t } = useTranslation("common");
   const books = useQuery(lorebooksQuery(api));
   const navigate = useNavigate();
+  const [query, setQuery] = useState("");
   const edit = (lorebookId: string) => {
+    setQuery("");
     onClose();
     void navigate({
       to: "/library/lorebooks/$lorebookId",
@@ -48,19 +55,27 @@ export function LorebookChoiceSheet({
   };
   const toggle = (id: string, on: boolean) =>
     onChange(on ? [...value, id] : value.filter((entry) => entry !== id));
+  const close = () => {
+    setQuery("");
+    onClose();
+  };
+  const needle = query.trim().toLocaleLowerCase();
+  const shown = books.data?.filter((book) => book.name.toLocaleLowerCase().includes(needle)) ?? [];
+  const selected = books.data?.filter((book) => value.includes(book.id)).length ?? 0;
   return (
     <Sheet
       open={open}
-      onClose={onClose}
+      onClose={close}
       dismissible={!busy}
       size="sm"
       title={t("lorebookPicker.title")}
+      description={selected > 0 ? t("lorebookPicker.selected", { count: selected }) : undefined}
       footer={
         <Button
           variant="primary"
           className="w-full"
           disabled={busy}
-          onClick={onClose}
+          onClick={close}
         >
           {t("lorebookPicker.done")}
         </Button>
@@ -83,33 +98,63 @@ export function LorebookChoiceSheet({
             description={t("lorebookPicker.emptyBody")}
           />
         ) : (
-          <ListGroup>
-            {books.data.map((book) => (
-              <ListRow
-                key={book.id}
-                icon={<BookOpen size={icon.lg} />}
-                title={book.name}
-                trailing={
-                  <span className="flex items-center gap-1">
-                    <IconButton
-                      label={t("lorebookPicker.edit", { name: book.name })}
-                      variant="ghost"
-                      disabled={busy}
-                      onClick={() => edit(book.id)}
-                    >
-                      <Pencil size={icon.md} />
-                    </IconButton>
-                    <Checkbox
-                      checked={value.includes(book.id)}
-                      disabled={busy}
-                      onChange={(on) => toggle(book.id, on)}
-                      aria-label={book.name}
-                    />
-                  </span>
-                }
+          <>
+            {books.data.length >= SEARCH_FROM && (
+              <SearchField
+                size="sm"
+                value={query}
+                placeholder={t("lorebookPicker.search")}
+                onChange={setQuery}
               />
-            ))}
-          </ListGroup>
+            )}
+            {shown.length === 0 ? (
+              <p className="px-1 py-6 text-center text-sm text-fg-3">
+                {t("lorebookPicker.noMatches")}
+              </p>
+            ) : (
+              <ListGroup>
+                {shown.map((book) => {
+                  const checked = value.includes(book.id);
+                  return (
+                    <ListRow
+                      key={book.id}
+                      icon={<BookOpen size={icon.lg} />}
+                      tone={checked ? "accent" : "neutral"}
+                      title={book.name}
+                      description={notes?.[book.id]}
+                      className={
+                        busy
+                          ? undefined
+                          : "cursor-pointer transition-colors motion-instant hover:bg-fill-2"
+                      }
+                      onClick={busy ? undefined : () => toggle(book.id, !checked)}
+                      trailing={
+                        <span
+                          className="flex items-center gap-1"
+                          onClick={(event) => event.stopPropagation()}
+                        >
+                          <IconButton
+                            label={t("lorebookPicker.edit", { name: book.name })}
+                            variant="ghost"
+                            disabled={busy}
+                            onClick={() => edit(book.id)}
+                          >
+                            <Pencil size={icon.md} />
+                          </IconButton>
+                          <Checkbox
+                            checked={checked}
+                            disabled={busy}
+                            onChange={(on) => toggle(book.id, on)}
+                            aria-label={book.name}
+                          />
+                        </span>
+                      }
+                    />
+                  );
+                })}
+              </ListGroup>
+            )}
+          </>
         )}
       </div>
     </Sheet>

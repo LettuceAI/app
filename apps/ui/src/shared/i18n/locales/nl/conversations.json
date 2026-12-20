@@ -597,7 +597,10 @@
       "count_other": "{{count}} lorebooks",
       "useDefault": "De standaardlorebooks gebruiken",
       "useDefaultHint": "Volg de lorebooks van het karakter",
-      "useCharacter": "De lorebooks van het karakter gebruiken"
+      "useCharacter": "De lorebooks van het karakter gebruiken",
+      "viaPersona": "Actief via je persona",
+      "fromPersona_one": "{{count}} via je persona",
+      "fromPersona_other": "{{count}} via je persona"
     },
     "background": {
       "set": "Afbeelding ingesteld"

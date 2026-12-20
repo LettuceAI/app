@@ -171,7 +171,11 @@
     "done": "Klaar",
     "empty": "Nog geen lorebooks",
     "emptyBody": "Lorebooks die je maakt of importeert, verschijnen hier.",
-    "edit": "{{name}} bewerken"
+    "edit": "{{name}} bewerken",
+    "search": "Lorebooks zoeken",
+    "noMatches": "Geen lorebooks gevonden",
+    "selected_one": "{{count}} geselecteerd",
+    "selected_other": "{{count}} geselecteerd"
   },
   "model": {
     "choice": {

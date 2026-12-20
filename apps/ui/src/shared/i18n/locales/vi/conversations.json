@@ -589,7 +589,9 @@
       "count_other": "{{count}} sách lore",
       "useDefault": "Dùng sách lore mặc định",
       "useDefaultHint": "Theo sách lore của nhân vật",
-      "useCharacter": "Dùng sách lore của nhân vật"
+      "useCharacter": "Dùng sách lore của nhân vật",
+      "viaPersona": "Đang bật qua persona của bạn",
+      "fromPersona_other": "{{count}} từ persona của bạn"
     },
     "background": {
       "set": "Đã đặt ảnh"

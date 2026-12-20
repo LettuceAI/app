@@ -173,7 +173,13 @@
     "done": "Готово",
     "empty": "Лорбуков пока нет",
     "emptyBody": "Созданные или импортированные лорбуки появятся здесь.",
-    "edit": "Изменить {{name}}"
+    "edit": "Изменить {{name}}",
+    "search": "Поиск лорбуков",
+    "noMatches": "Нет подходящих лорбуков",
+    "selected_one": "Выбрано: {{count}}",
+    "selected_few": "Выбрано: {{count}}",
+    "selected_many": "Выбрано: {{count}}",
+    "selected_other": "Выбрано: {{count}}"
   },
   "model": {
     "choice": {

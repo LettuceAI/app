@@ -605,7 +605,11 @@
       "count_other": "{{count}} libros de lore",
       "useDefault": "Usar los libros de lore predeterminados",
       "useDefaultHint": "Seguir los libros de lore del personaje",
-      "useCharacter": "Usar los libros de lore del personaje"
+      "useCharacter": "Usar los libros de lore del personaje",
+      "viaPersona": "Activo a través de tu persona",
+      "fromPersona_one": "De tu persona: {{count}}",
+      "fromPersona_many": "De tu persona: {{count}}",
+      "fromPersona_other": "De tu persona: {{count}}"
     },
     "background": {
       "set": "Imagen definida"
