@@ -223,6 +223,13 @@ export const commands = {
 	appStatus: () => typedError<AppStatus_Serialize, ApiError_Serialize>(__TAURI_INVOKE("app_status")),
 	legacyState: () => typedError<LegacyState_Serialize, ApiError_Serialize>(__TAURI_INVOKE("legacy_state")),
 	appUiStateUpdate: (request: AppUiStateUpdateRequest) => typedError<AppUiStateView, ApiError_Serialize>(__TAURI_INVOKE("app_ui_state_update", { request })),
+	appUpdateCheck: () => typedError<AppUpdateCheck, ApiError_Serialize>(__TAURI_INVOKE("app_update_check")),
+	appUpdateDownload: (request: AppUpdateRequest) => typedError<JobAccepted, ApiError_Serialize>(__TAURI_INVOKE("app_update_download", { request })),
+	/**
+	 *  Opens the downloaded installer with the system: the Windows setup runs,
+	 *  the macOS disk image mounts.
+	 */
+	appUpdateOpen: (request: AppUpdateRequest) => typedError<null, ApiError_Serialize>(__TAURI_INVOKE("app_update_open", { request })),
 	purgeNoticesList: () => typedError<PurgeNoticeList, ApiError_Serialize>(__TAURI_INVOKE("purge_notices_list")),
 	purgeNoticeDismiss: (request: PurgeNoticeDismissRequest) => typedError<null, ApiError_Serialize>(__TAURI_INVOKE("purge_notice_dismiss", { request })),
 	llamaDevices: () => typedError<LlamaDeviceList, ApiError_Serialize>(__TAURI_INVOKE("llama_devices")),
@@ -643,6 +650,36 @@ export type AppUiStateUpdateRequest = {
 
 export type AppUiStateView = {
 	state: { [key in string]: unknown },
+};
+
+/**
+ *  A newer release on this build's channel. Without an installer the
+ *  release page is the way to get it.
+ */
+export type AppUpdate = {
+	version: string,
+	tag: string,
+	release_url: string,
+	installer: AppUpdateInstaller | null,
+};
+
+export type AppUpdateCheck = {
+	current_version: string,
+	channel: UpdateChannel,
+	update: AppUpdate | null,
+};
+
+/**  The installer of a newer release that this app can download itself. */
+export type AppUpdateInstaller = {
+	filename: string,
+	size_bytes: number,
+	/**  The file is already downloaded and can be opened. */
+	downloaded: boolean,
+};
+
+/**  A release, by its tag, whose installer to download or open. */
+export type AppUpdateRequest = {
+	tag: string,
 };
 
 export type AppUsageDayView = {
@@ -4787,7 +4824,7 @@ export type JobStateDto = "queued" | "claimed" | "running" | "cancellation_reque
  *  download installs, the model an Ollama server pulls, the folders a move
  *  goes between.
  */
-export type JobSubjectDetail = { type: "whisper_model_install"; model_id: string; filename: string } | { type: "lorebook_draft"; lorebook: HistoricalSourceView | null; prompt: HistoricalSourceView } | { type: "lorebook_project"; project_id: string; prompt: HistoricalSourceView } | { type: "companion_soul_writer"; prompt: HistoricalSourceView } | { type: "model_download"; repo: string; file: string; display_name: string } | { type: "model_pull"; provider_account_id: string; model: string } | { type: "models_folder_move"; from: string; to: string } | { type: "image_bundle"; bundle_id: string; display_name: string } | { type: "sd_runtime_install"; release: string; asset: string; backend: string } | { type: "sd_upscaler_install"; filename: string } | { type: "sd_model_install"; profile_id: string; variant_id: string; runtime_release: string; runtime_asset: string; display_name: string } | { type: "sd_lora_install"; model_id: number; version_id: number; file_id: number; filename: string };
+export type JobSubjectDetail = { type: "whisper_model_install"; model_id: string; filename: string } | { type: "lorebook_draft"; lorebook: HistoricalSourceView | null; prompt: HistoricalSourceView } | { type: "lorebook_project"; project_id: string; prompt: HistoricalSourceView } | { type: "companion_soul_writer"; prompt: HistoricalSourceView } | { type: "model_download"; repo: string; file: string; display_name: string } | { type: "model_pull"; provider_account_id: string; model: string } | { type: "models_folder_move"; from: string; to: string } | { type: "image_bundle"; bundle_id: string; display_name: string } | { type: "sd_runtime_install"; release: string; asset: string; backend: string } | { type: "sd_upscaler_install"; filename: string } | { type: "app_update"; tag: string; version: string; filename: string } | { type: "sd_model_install"; profile_id: string; variant_id: string; runtime_release: string; runtime_asset: string; display_name: string } | { type: "sd_lora_install"; model_id: number; version_id: number; file_id: number; filename: string };
 
 /**  What a job works on. */
 export type JobSubjectDto = JobSubjectDto_Serialize | JobSubjectDto_Deserialize;
@@ -10234,6 +10271,12 @@ export type UiPreferenceChange = UiPreferenceChange_Serialize | UiPreferenceChan
 export type UiPreferenceChange_Deserialize = { key: "themePreset"; value: string | null } | { key: "themeMode"; value: SettingsUiThemeMode | null } | { key: "darkThemePreset"; value: string | null } | { key: "lightThemePreset"; value: string | null } | { key: "themeAccent"; value: string | null } | { key: "themeRadius"; value: SettingsUiThemeRadius | null } | { key: "themeDensity"; value: SettingsUiThemeDensity | null } | { key: "beetrootRain"; value: boolean | null } | { key: "pageTransitions"; value: boolean | null } | { key: "theme"; value: SettingsUiTheme | null } | { key: "settingsCardOpacity"; value: number | null } | { key: "customColors"; value: SettingsUiCustomColors_Deserialize | null } | { key: "customColorPresets"; value: SettingsUiCustomColorPreset_Deserialize[] | null } | { key: "chatsViewMode"; value: SettingsUiChatsViewMode | null } | { key: "groupChatsViewMode"; value: SettingsUiGroupChatsViewMode | null } | { key: "accessibility"; value: SettingsUiAccessibilitySettings_Deserialize | null } | { key: "navigationStyle"; value: SettingsUiNavigationStyle | null } | { key: "navigationSide"; value: SettingsUiNavigationSide | null } | { key: "headerStyle"; value: SettingsUiHeaderStyle | null } | { key: "navItems"; value: SettingsUiNavItemsItem[] | null } | { key: "navAlign"; value: SettingsUiNavAlign | null } | { key: "navEdge"; value: SettingsUiNavEdge | null } | { key: "chatAppearance"; value: SettingsUiChatAppearanceSettings_Deserialize | null } | { key: "groupChatAppearance"; value: SettingsUiChatAppearanceSettings_Deserialize | null } | { key: "llamaSamplerPresets"; value: SettingsUiLlamaSamplerPreset_Deserialize[] | null };
 
 export type UiPreferenceChange_Serialize = { key: "themePreset"; value: string | null } | { key: "themeMode"; value: SettingsUiThemeMode | null } | { key: "darkThemePreset"; value: string | null } | { key: "lightThemePreset"; value: string | null } | { key: "themeAccent"; value: string | null } | { key: "themeRadius"; value: SettingsUiThemeRadius | null } | { key: "themeDensity"; value: SettingsUiThemeDensity | null } | { key: "beetrootRain"; value: boolean | null } | { key: "pageTransitions"; value: boolean | null } | { key: "theme"; value: SettingsUiTheme | null } | { key: "settingsCardOpacity"; value: number | null } | { key: "customColors"; value: SettingsUiCustomColors_Serialize | null } | { key: "customColorPresets"; value: SettingsUiCustomColorPreset_Serialize[] | null } | { key: "chatsViewMode"; value: SettingsUiChatsViewMode | null } | { key: "groupChatsViewMode"; value: SettingsUiGroupChatsViewMode | null } | { key: "accessibility"; value: SettingsUiAccessibilitySettings_Serialize | null } | { key: "navigationStyle"; value: SettingsUiNavigationStyle | null } | { key: "navigationSide"; value: SettingsUiNavigationSide | null } | { key: "headerStyle"; value: SettingsUiHeaderStyle | null } | { key: "navItems"; value: SettingsUiNavItemsItem[] | null } | { key: "navAlign"; value: SettingsUiNavAlign | null } | { key: "navEdge"; value: SettingsUiNavEdge | null } | { key: "chatAppearance"; value: SettingsUiChatAppearanceSettings_Serialize | null } | { key: "groupChatAppearance"; value: SettingsUiChatAppearanceSettings_Serialize | null } | { key: "llamaSamplerPresets"; value: SettingsUiLlamaSamplerPreset_Serialize[] | null };
+
+/**
+ *  Which releases this build follows: dev builds only see dev builds and
+ *  stable builds only see stable releases.
+ */
+export type UpdateChannel = "stable" | "dev";
 
 export type UsageClearBeforeRequest = {
 	before: number,

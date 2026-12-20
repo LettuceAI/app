@@ -11,6 +11,7 @@ mod library;
 pub use app::content_filter::{content_filter_clear, content_filter_log};
 pub use app::settings::{settings_get, settings_sampler_defaults_update, settings_update};
 pub use app::themes::{settings_theme_export, settings_theme_read};
+pub use app::updates::{app_update_check, app_update_download, app_update_installer};
 pub use library::delete::{character_delete, group_delete, persona_delete};
 pub(crate) mod companion;
 mod context;

@@ -29,6 +29,8 @@ export function downloadName(job: JobView | null): string | null {
       return detail.display_name;
     case "model_pull":
       return detail.model;
+    case "app_update":
+      return `LettuceAI ${detail.version}`;
     default:
       return job?.subject.display_name ?? null;
   }

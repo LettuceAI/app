@@ -38,7 +38,9 @@ export function DownloadsProvider({ api, children }: { api: ApiClient; children:
   useEffect(() => {
     settled.current = (job) => {
       const name = downloadName(job) ?? t("downloads.generic");
-      if (job.state === "succeeded") toast.success(t("downloads.done", { name }));
+      if (job.state === "succeeded") {
+        if (job.subject_detail?.type !== "app_update") toast.success(t("downloads.done", { name }));
+      }
       else if (job.state === "failed" || job.state === "interrupted") toast.error(t("downloads.failed", { name }));
     };
   }, [t]);

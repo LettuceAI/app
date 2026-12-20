@@ -126,6 +126,11 @@ pub enum JobSubjectDetail {
     SdUpscalerInstall {
         filename: String,
     },
+    AppUpdate {
+        tag: String,
+        version: String,
+        filename: String,
+    },
     SdModelInstall {
         profile_id: String,
         variant_id: String,

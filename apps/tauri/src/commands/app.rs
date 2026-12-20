@@ -1,7 +1,7 @@
 use lettuce_app::api::{self, ApiContextSlot};
 use lettuce_contracts::{
-    ApiError, AppStatus, AppUiStateUpdateRequest, AppUiStateView, PurgeNoticeDismissRequest,
-    PurgeNoticeList,
+    ApiError, ApiErrorCode, AppStatus, AppUiStateUpdateRequest, AppUiStateView, AppUpdateCheck,
+    AppUpdateRequest, JobAccepted, PurgeNoticeDismissRequest, PurgeNoticeList,
 };
 use tauri::{AppHandle, Manager, Runtime, State};
 
@@ -62,4 +62,40 @@ pub async fn legacy_state(
 ) -> Result<lettuce_contracts::LegacyState, ApiError> {
     let context = context.snapshot()?;
     api::legacy_state(&context).await
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn app_update_check(
+    context: State<'_, ApiContextSlot>,
+) -> Result<AppUpdateCheck, ApiError> {
+    let context = context.snapshot()?;
+    api::app_update_check(&context).await
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn app_update_download(
+    context: State<'_, ApiContextSlot>,
+    request: AppUpdateRequest,
+) -> Result<JobAccepted, ApiError> {
+    let context = context.snapshot()?;
+    api::app_update_download(&context, request).await
+}
+
+/// Opens the downloaded installer with the system: the Windows setup runs,
+/// the macOS disk image mounts.
+#[tauri::command]
+#[specta::specta]
+pub async fn app_update_open(
+    context: State<'_, ApiContextSlot>,
+    request: AppUpdateRequest,
+) -> Result<(), ApiError> {
+    let context = context.snapshot()?;
+    let installer = api::app_update_installer(&context, request).await?;
+    tauri_plugin_opener::open_path(&installer, None::<&str>).map_err(|error| ApiError {
+        code: ApiErrorCode::Unavailable,
+        message: format!("the installer could not be opened: {error}"),
+        details: None,
+    })
 }

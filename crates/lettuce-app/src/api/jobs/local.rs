@@ -96,6 +96,11 @@ pub(crate) enum LocalModelJobDetail {
     SdUpscalerInstall {
         filename: String,
     },
+    AppUpdate {
+        tag: String,
+        version: String,
+        filename: String,
+    },
     SdModelInstall {
         profile_id: String,
         variant_id: String,
@@ -329,6 +334,15 @@ pub(crate) fn local_job_view(context: &ApiContext, job: &JobSnapshot) -> LocalJo
         LocalModelJobDetail::SdUpscalerInstall { filename } => {
             dto::JobSubjectDetail::SdUpscalerInstall { filename }
         }
+        LocalModelJobDetail::AppUpdate {
+            tag,
+            version,
+            filename,
+        } => dto::JobSubjectDetail::AppUpdate {
+            tag,
+            version,
+            filename,
+        },
         LocalModelJobDetail::SdModelInstall {
             profile_id,
             variant_id,

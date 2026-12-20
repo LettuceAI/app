@@ -5,6 +5,7 @@ export const queryKeys = {
   app: {
     all: ["app"] as const,
     status: () => [...queryKeys.app.all, "status"] as const,
+    update: () => [...queryKeys.app.all, "update"] as const,
   },
   conversations: {
     all: ["conversations"] as const,

@@ -45,6 +45,57 @@ pub struct AppStatus {
     pub purge_notices: u64,
 }
 
+/// Which releases this build follows: dev builds only see dev builds and
+/// stable builds only see stable releases.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[serde(rename_all = "snake_case")]
+pub enum UpdateChannel {
+    Stable,
+    Dev,
+}
+
+/// The installer of a newer release that this app can download itself.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[serde(deny_unknown_fields)]
+pub struct AppUpdateInstaller {
+    pub filename: String,
+    #[cfg_attr(feature = "specta", specta(type = specta_typescript::Number))]
+    pub size_bytes: u64,
+    /// The file is already downloaded and can be opened.
+    pub downloaded: bool,
+}
+
+/// A newer release on this build's channel. Without an installer the
+/// release page is the way to get it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[serde(deny_unknown_fields)]
+pub struct AppUpdate {
+    pub version: String,
+    pub tag: String,
+    pub release_url: String,
+    pub installer: Option<AppUpdateInstaller>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[serde(deny_unknown_fields)]
+pub struct AppUpdateCheck {
+    pub current_version: String,
+    pub channel: UpdateChannel,
+    pub update: Option<AppUpdate>,
+}
+
+/// A release, by its tag, whose installer to download or open.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[serde(deny_unknown_fields)]
+pub struct AppUpdateRequest {
+    pub tag: String,
+}
+
 /// Keys to set; a `null` value removes the key.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]

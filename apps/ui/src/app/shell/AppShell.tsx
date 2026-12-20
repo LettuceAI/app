@@ -19,7 +19,7 @@ import { useSidebarOnDetailPages } from "@/shared/hooks/useSidebarOnDetailPages"
 import { useChatNavigation } from "@/features/conversations";
 import { ChatMenu, SidebarRecents, type ChatMenuTarget } from "@/features/home";
 import { EidosUpgradeSheet } from "@/entities/embedding";
-import { BuiltInUpdateNotice, isSettingsSection, SidebarSettings, WhatsNewSheet } from "@/features/settings";
+import { AppUpdateNotice, BuiltInUpdateNotice, isSettingsSection, SidebarSettings, WhatsNewSheet } from "@/features/settings";
 import { LibraryCreateSheet } from "@/features/library";
 import { OpenedFiles, RestoredModelsSheet } from "@/features/opened-files";
 import { GuidedTours } from "@/entities/guided-tour";
@@ -218,6 +218,7 @@ export function AppShell() {
           <OpenedFiles api={api} held={welcome} />
           <WhatsNewSheet />
           {!welcome && <BuiltInUpdateNotice api={api} />}
+          {!welcome && <AppUpdateNotice api={api} />}
           {!welcome && <EidosUpgradeSheet api={api} />}
           <RestoredModelsSheet api={api} />
           <GuidedTours key={pathname} api={api} pathname={pathname} mobile={mobile} status={status} />

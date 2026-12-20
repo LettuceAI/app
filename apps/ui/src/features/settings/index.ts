@@ -10,6 +10,7 @@ export {
 export { SidebarSettings } from "./SidebarSettings";
 export { WhatsNewSheet } from "./WhatsNewSheet";
 export { BuiltInUpdateNotice } from "./prompts/BuiltInUpdateNotice";
+export { AppUpdateNotice } from "./AppUpdateNotice";
 export { ModelEditorPage } from "./ModelEditorPage";
 export { RuntimeDefaultsPage } from "./RuntimeDefaultsPage";
 export { SyncConflictsPage } from "./sync/SyncConflictsPage";

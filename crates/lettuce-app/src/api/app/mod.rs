@@ -21,6 +21,7 @@ pub(super) mod reset;
 pub(super) mod reset_tests;
 pub(super) mod settings;
 pub(super) mod themes;
+pub(super) mod updates;
 #[cfg(test)]
 mod settings_tests;
 pub(super) mod startup;
