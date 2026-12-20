@@ -212,6 +212,17 @@ pub fn label_steps(label: &str) -> Option<[f64; FEELING_BUCKET_COUNT]> {
     })
 }
 
+/// The fired label that resolves an ambiguous one: beside a label that feeds joy, warmth or affection, embarrassment, nervousness and confusion are excitement, not fear.
+#[must_use]
+pub fn resolved_by<'a, S: AsRef<str>>(label: &str, fired: &'a [S]) -> Option<&'a str> {
+    if !matches!(label, "embarrassment" | "nervousness" | "confusion") {
+        return None;
+    }
+    fired.iter().map(AsRef::as_ref).find(|other| {
+        label_steps(other).is_some_and(|steps| steps[..3].iter().any(|step| *step > 0.0))
+    })
+}
+
 /// The labels a message fires, from the classifier's scores per text window.
 #[must_use]
 pub fn fired_labels(windows: &[Vec<EmotionLabelScore>]) -> Vec<String> {
@@ -236,11 +247,14 @@ pub fn fired_labels(windows: &[Vec<EmotionLabelScore>]) -> Vec<String> {
         .collect()
 }
 
-/// The summed steps of everything a message fires; that a label fires counts, not how strongly.
+/// The summed steps of everything a message fires and nothing resolves; that a label fires counts, not how strongly.
 #[must_use]
 pub fn message_steps<S: AsRef<str>>(fired: &[S]) -> [f64; FEELING_BUCKET_COUNT] {
     let mut steps = [0.0; FEELING_BUCKET_COUNT];
     for label in fired {
+        if resolved_by(label.as_ref(), fired).is_some() {
+            continue;
+        }
         if let Some(row) = label_steps(label.as_ref()) {
             for (sum, step) in steps.iter_mut().zip(row) {
                 *sum += step;
@@ -259,7 +273,7 @@ fn fade_factor(bucket: FeelingBucket, regulation: EmotionRegulation) -> f64 {
     (-std::f64::consts::LN_2 / half_life).exp()
 }
 
-/// The buckets after one of the companion's own messages: a fed bucket rises, every other one fades and loses what the message takes.
+/// The buckets after one of the companion's own messages: a bucket the message moves takes its points and does not fade, every other one fades.
 #[must_use]
 pub fn advance_feelings(
     levels: &FeelingLevels,
@@ -272,12 +286,11 @@ pub fn advance_feelings(
     for bucket in FeelingBucket::ALL {
         let index = bucket.index();
         let points = steps[index] * POINTS_PER_STEP * emotionality.multiplier();
-        next[index] = if points > 0.0 {
-            (current[index] + points).min(FEELING_LEVEL_MAX)
-        } else {
+        next[index] = if points == 0.0 {
             let faded = current[index] * fade_factor(bucket, regulation);
-            let faded = if faded <= FEELING_LEVEL_FLOOR { 0.0 } else { faded };
-            (faded + points).max(0.0)
+            if faded <= FEELING_LEVEL_FLOOR { 0.0 } else { faded }
+        } else {
+            (current[index] + points).clamp(0.0, FEELING_LEVEL_MAX)
         };
     }
     FeelingLevels::from_array(next)
@@ -563,6 +576,33 @@ mod tests {
         let quiet = advance_feelings(&levels, &[0.0; 6], EmotionRegulation::Medium, Emotionality::Standard);
         assert_close(quiet.joy, 0.0);
         assert!(quiet.is_valid());
+    }
+
+    #[test]
+    fn a_lowered_bucket_loses_its_points_and_does_not_fade_on_top() {
+        let levels = FeelingLevels { joy: 50.0, anger: 50.0, sadness: 50.0, ..FeelingLevels::default() };
+        let mut steps = [0.0; 6];
+        steps[FeelingBucket::Anger.index()] = -1.0;
+        steps[FeelingBucket::Sadness.index()] = -9.0;
+        let next = advance_feelings(&levels, &steps, EmotionRegulation::Medium, Emotionality::Standard);
+        assert_close(next.anger, 40.0);
+        assert_close(next.sadness, 0.0);
+        assert!(next.joy < 50.0);
+    }
+
+    #[test]
+    fn a_warm_label_resolves_embarrassment_nervousness_and_confusion_and_nothing_else() {
+        let fired = ["embarrassment", "optimism", "confusion"];
+        assert_eq!(resolved_by("embarrassment", &fired), Some("optimism"));
+        assert_eq!(message_steps(&fired), message_steps(&["optimism"]));
+        assert_eq!(resolved_by("nervousness", &["nervousness", "love"]), Some("love"));
+        for cold in ["relief", "realization", "fear", "curiosity"] {
+            assert_eq!(resolved_by("nervousness", &["nervousness", cold]), None);
+        }
+        for kept in ["fear", "remorse", "sadness", "anger", "disgust"] {
+            assert_eq!(resolved_by(kept, &[kept, "joy"]), None);
+        }
+        assert_eq!(message_steps(&["nervousness", "confusion"])[FeelingBucket::Fear.index()], 3.0);
     }
 
     #[test]

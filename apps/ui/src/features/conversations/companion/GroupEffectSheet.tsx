@@ -40,7 +40,7 @@ function EffectBlock({ effect, participants }: { effect: GroupCompanionEffectVie
 export function GroupEffectSheet({ api, conversationId, message, participants, open, onClose }: { api: ApiClient; conversationId: string; message: TimelineMessage; participants: readonly ParticipantView[]; open: boolean; onClose: () => void }) {
   const { t } = useTranslation("conversations");
   const effects = useQuery({ ...groupCompanionEffectsQuery(api, conversationId, message.id), enabled: open });
-  useOverlayBack(open, onClose);
+  useOverlayBack(open, onClose, true);
   return <Sheet open={open} onClose={onClose} placement="auto" size="md" title={t("companion.effect.title")} description={textOf(message).trim() ? <span className="line-clamp-2 italic">{textOf(message).trim()}</span> : undefined}>
     {effects.isPending ? <Skeleton className="h-20 w-full" /> : effects.isError ? <FailureState error={effects.error} onRetry={() => void effects.refetch()} /> : visibleEffects(effects.data).length === 0 ? <Text variant="hint">{t("companion.effect.none")}</Text> : <div className="space-y-5 pb-2">
       {visibleEffects(effects.data).map((member) => <section key={member.character_id} className="space-y-2">

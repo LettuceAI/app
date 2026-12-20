@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  useCanGoBack,
   useNavigate,
   useParams,
   useRouter,
@@ -133,7 +132,6 @@ function ConversationScreen({ conversationId }: { conversationId: string }) {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const router = useRouter();
-  const canGoBack = useCanGoBack();
   const phone = useCompactLayout();
   const inlineAuthorNote = useInlineAuthorNote();
   const panelOpen = useRouteSearch({
@@ -435,11 +433,6 @@ function ConversationScreen({ conversationId }: { conversationId: string }) {
         search: {},
         replace: true,
       });
-  };
-
-  const goBack = () => {
-    if (canGoBack) router.history.back();
-    else void navigate({ to: "/" });
   };
 
   const onMenu = useCallback((message: TimelineMessage) => setMenuId(message.id), []);
@@ -785,7 +778,7 @@ function ConversationScreen({ conversationId }: { conversationId: string }) {
       phone={phone}
       memory={memoryOn || companionPage ? { count: memory.data?.items.length ?? 0, busy: memoryBusy, ...(companionPage ? { label: t("companion.title") } : {}) } : null}
       search={search}
-      onBack={goBack}
+      onBack={goHome}
       onOptions={openSettings}
       onMemory={openMemories}
     />

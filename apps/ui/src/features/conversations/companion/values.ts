@@ -20,6 +20,11 @@ export function signedLevel(value: number, locale: string): string {
   return new Intl.NumberFormat(locale, { signDisplay: "exceptZero", maximumFractionDigits: 0 }).format(Math.round(value));
 }
 
+/** How full a feeling is, in points of a hundred. */
+export function level(value: number, locale: string): string {
+  return new Intl.NumberFormat(locale, { maximumFractionDigits: 0 }).format(Math.round(value));
+}
+
 /** A label's steps for one feeling, which can be half a step. */
 export function signedStep(value: number, locale: string): string {
   return new Intl.NumberFormat(locale, { signDisplay: "exceptZero", maximumFractionDigits: 1 }).format(value);

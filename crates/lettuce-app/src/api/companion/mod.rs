@@ -166,7 +166,7 @@ fn fact_view(fact: &SoulFact) -> dto::SoulFactView {
     }
 }
 
-fn feelings_view(value: &lettuce_companions::FeelingLevels) -> dto::CompanionFeelings {
+pub(crate) fn feelings_view(value: &lettuce_companions::FeelingLevels) -> dto::CompanionFeelings {
     dto::CompanionFeelings {
         joy: value.joy,
         warmth: value.warmth,

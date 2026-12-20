@@ -1493,6 +1493,8 @@ export type CompanionFeelings = {
 export type CompanionFiredLabel = {
 	label: string,
 	steps: FeelingChange,
+	/**  The label fired beside this one that resolved it, so that it moved nothing. */
+	resolved_by: string | null,
 };
 
 export type CompanionOpenness = "standard" | "vocal";
@@ -7068,9 +7070,11 @@ export type MessageCompanionEffect = {
 	summary: string | null,
 	relationship: RelationshipChange,
 	feelings: FeelingChange,
+	/**  How full the feelings were after the message; none for a row that holds no state. */
+	feeling_levels: CompanionFeelings | null,
 	labels: CompanionFiredLabel[],
-	signals_added: string[],
-	signals_removed: string[],
+	/**  Relationship and emotions were paused in the chat when this message was counted. */
+	paused: boolean,
 	memories_added: string[],
 	memories_updated: string[],
 	memories_superseded: string[],

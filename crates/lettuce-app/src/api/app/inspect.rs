@@ -406,6 +406,7 @@ fn effect_view(
         api_error(ApiErrorCode::Internal, "the companion effect could not be read")
     }
     let mut changes = CompanionMemoryChanges::default();
+    let mut texts: Vec<(lettuce_types::MemoryId, String)> = Vec::new();
     let mut messages_until_memory_cycle = None;
     let status = if sheet.invalidated {
         dto::CompanionEffectStatus::Invalidated
@@ -445,6 +446,7 @@ fn effect_view(
                     .unwrap_or_default();
                 let from_turn =
                     |item: &lettuce_memory::MemoryItem| item.source_message_id == Some(message_id);
+                texts = space.items.iter().map(|item| (item.id, item.text.clone())).collect();
                 for item in &space.items {
                     if from_turn(item) {
                         if before.contains(&item.id) {
@@ -494,7 +496,16 @@ fn effect_view(
             }
         }
     };
-    let ids = |ids: &[lettuce_types::MemoryId]| ids.iter().map(ToString::to_string).collect();
+    let ids = |ids: &[lettuce_types::MemoryId]| {
+        ids.iter()
+            .map(|id| {
+                texts
+                    .iter()
+                    .find(|(known, _)| known == id)
+                    .map_or_else(|| id.to_string(), |(_, text)| text.clone())
+            })
+            .collect()
+    };
     Ok(dto::MessageCompanionEffect {
         status,
         summary: (status == dto::CompanionEffectStatus::Ready)
@@ -508,6 +519,7 @@ fn effect_view(
             stability: sheet.relationship_delta.stability,
         },
         feelings: crate::api::companion::feeling_change(&sheet.emotion_delta),
+        feeling_levels: sheet.levels.as_ref().map(crate::api::companion::feelings_view),
         labels: sheet
             .fired
             .iter()
@@ -517,11 +529,12 @@ fn effect_view(
                 Some(dto::CompanionFiredLabel {
                     label: label.clone(),
                     steps: dto::FeelingChange { joy, warmth, affection, sadness, anger, fear },
+                    resolved_by: lettuce_companions::resolved_by(label, &sheet.fired)
+                        .map(str::to_owned),
                 })
             })
             .collect(),
-        signals_added: sheet.signal_changes.added.clone(),
-        signals_removed: sheet.signal_changes.removed.clone(),
+        paused: sheet.paused,
         memories_added: ids(&changes.added),
         memories_updated: ids(&changes.updated),
         memories_superseded: ids(&changes.superseded),

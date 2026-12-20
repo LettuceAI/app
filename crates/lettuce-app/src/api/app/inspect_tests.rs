@@ -68,6 +68,24 @@ impl CompanionEmotionEngine for NeutralEmotion {
     }
 }
 
+struct GratefulEmotion;
+
+impl CompanionEmotionEngine for GratefulEmotion {
+    fn classify_emotion(
+        &self,
+        _text: &str,
+        _cancellation: &CancellationToken,
+    ) -> Result<Option<EmotionClassification>, CompanionEmotionGenerationError> {
+        Ok(Some(EmotionClassification {
+            windows: vec![vec![lettuce_companions::EmotionLabelScore {
+                label: "gratitude".to_owned(),
+                score: 0.9,
+                threshold: 0.5,
+            }]],
+        }))
+    }
+}
+
 pub(in crate::api) struct AllModels;
 
 #[async_trait]
@@ -638,7 +656,7 @@ async fn settled_companion_effect(retry: bool) {
     // companion log row (the log-backed effect) is written.
     let prepared = crate::companion::companion_turn::prepare_companion_reply(
         database,
-        Some(&NeutralEmotion),
+        Some(&GratefulEmotion),
         &stored,
         stored.id,
         None,
@@ -682,6 +700,11 @@ async fn settled_companion_effect(retry: bool) {
     .expect("a processing effect");
     assert_eq!(processing.status, dto::CompanionEffectStatus::Processing);
     assert!(processing.messages_until_memory_cycle.is_some());
+    let fired: Vec<_> = processing.labels.iter().map(|label| label.label.as_str()).collect();
+    assert_eq!(fired, ["gratitude"]);
+    assert_eq!(processing.labels[0].steps.warmth, 2.0);
+    assert!(!processing.paused);
+    assert_eq!(processing.feeling_levels.as_ref().map(|levels| levels.warmth), Some(20.0));
 
     let mut feed = crate::api::conversations::feed::ConversationFeed::start(&harness.context)
         .await

@@ -3724,13 +3724,24 @@ fn a_paused_companion_chat_keeps_its_state_and_classifies_nothing() {
     let angry = ScenarioEmotionEngine::new(Ok(Some(EmotionClassification {
         windows: vec![vec![EmotionLabelScore { label: "anger".into(), score: 1.0, threshold: 0.0 }]],
     })));
-    CompanionTurnCoordinator::new(&database, Some(&angry))
+    let sent = CompanionTurnCoordinator::new(&database, Some(&angry))
         .begin_send(
             &direct_send_command(&conversation, "companion-pause-send", "I hate you."),
             TimestampMillis::new(NOW.get() + 2),
             &CancellationToken::new(),
         )
         .expect("send while paused");
+    let lettuce_conversations::GenerationInput::UserMessage { message_id: sent_message } =
+        sent.value.turn.input
+    else {
+        panic!("a send starts from a user message");
+    };
+    let sheet =
+        CompanionTurnEffectRepository::sheet_for_message(&database, conversation_id, sent_message)
+    .expect("sheet")
+    .expect("a log row under the pause");
+    assert!(sheet.paused);
+    assert!(sheet.fired.is_empty());
     let started = lettuce_companions::initial_runtime_state(
         &lettuce_companions::CompanionSoulConfig::default().relationship_defaults,
     );

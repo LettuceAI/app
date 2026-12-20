@@ -31,7 +31,7 @@ export function AudienceSheet({ api, conversationId, message, participants, open
   const [expanded, setExpanded] = useState<string | null>(null);
   const [pending, setPending] = useState<string | null>(null);
   const [ids] = useState(createOperationIds);
-  useOverlayBack(open, onClose);
+  useOverlayBack(open, onClose, true);
   const author = participants.find((participant) => participant.id === message.author_participant_id)?.character_id ?? null;
   const excerpt = textOf(message).trim();
 

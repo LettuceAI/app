@@ -26,7 +26,7 @@ const soul = (): CompanionSoulView => {
 };
 const item = (id = "m1", patch: Partial<MemoryItemView> = {}): MemoryItemView => ({ id, short_id: id, text: "We went running by the lake.", category: "milestone", origin: "model", pinned: false, temperature: "hot", observed_at: NOW, observed_time_precision: null, token_count: 12, cycle_label: "1-20", ...patch });
 const memory = (): MemoryView => ({ items: [item()], allowed_categories: ["profile", "relationship", "milestone", "boundary", "preference", "routine", "episodic", "emotional_snapshot"], summary: null, summary_parts: null, status: { run_mode: "auto", interval: 20, messages_since_last_cycle: 11, messages_until_next_cycle: 9, total_conversation_messages: 11, pending_approval_count: null, skipped: false, latest_cycle_status: null, latest_job_id: null, failure: null, paused_reason: null }, revision: 4 });
-const effect = (patch: Partial<MessageCompanionEffect> = {}): MessageCompanionEffect => ({ status: "ready", summary: null, relationship: { closeness: 0.04, trust: 0.03, affection: null, tension: -0.05, stability: null }, feelings: feelings({ warmth: 12, sadness: -8 }), labels: [{ label: "gratitude", steps: feelings({ joy: 1, warmth: 2, affection: 0.5 }) }], signals_added: ["relief"], signals_removed: ["distress"], memories_added: ["A reassuring moment."], memories_updated: [], memories_superseded: [], messages_until_memory_cycle: null, ...patch });
+const effect = (patch: Partial<MessageCompanionEffect> = {}): MessageCompanionEffect => ({ status: "ready", summary: null, relationship: { closeness: 0.04, trust: 0.03, affection: null, tension: -0.05, stability: null }, feelings: feelings({ warmth: 12, sadness: -8 }), labels: [{ label: "gratitude", steps: feelings({ joy: 1, warmth: 2, affection: 0.5 }), resolved_by: null }], paused: false, feeling_levels: feelings({ warmth: 34, sadness: 6 }), memories_added: ["A reassuring moment."], memories_updated: [], memories_superseded: [], messages_until_memory_cycle: null, ...patch });
 
 interface World { state: CompanionStateView | null; soul: CompanionSoulView; memory: MemoryView; effect: MessageCompanionEffect | null; settings: ConversationSettingsView; emotion: ThymosStatus; cycles: MemoryCycleView[] }
 interface Setup { path?: string; companion?: boolean; world?: Partial<World>; calls?: MockCallHandlers; streams?: MockStreamHandlers; name?: string; language?: "en" | "cimode"; browser?: boolean }
@@ -269,6 +269,7 @@ describe("companion chat", () => {
     expect(await within(sheet).findByText("+40")).toBeTruthy();
     expect(within(sheet).getByText("-50").className).toContain("text-accent");
     expect(within(sheet).getByText("What they feel")).toBeTruthy();
+    expect(within(sheet).getByText("(+12)").parentElement?.textContent).toBe("34 (+12)");
     expect(within(sheet).queryByRole("status")).toBeNull();
     expect(within(sheet).getByText("A reassuring moment.")).toBeTruthy();
     expect(app.called("messageCompanionEffect").length).toBeGreaterThanOrEqual(2);
@@ -279,6 +280,59 @@ describe("companion chat", () => {
     await act(async () => app.transport.emitAppEvent({ type: "message_effect_settled", conversation_id: "c1", message_id: "a1" }));
     await waitFor(() => expect(screen.getByRole("meter", { name: "Closeness" }).getAttribute("aria-valuenow")).toBe("0.6"));
     expect(app.called("companionStateGet").length).toBeGreaterThan(before);
+  });
+
+  it("says that nothing was recognised when a reply only lets the feelings fade", async () => {
+    await open({ path: "/chat/c1", world: { effect: effect({ feelings: feelings({ warmth: -5 }), feeling_levels: feelings({ warmth: 19 }), labels: [] }) } });
+    fireEvent.contextMenu(await screen.findByText("A reply."));
+    fireEvent.click(await screen.findByRole("button", { name: /What this reply changed/ }));
+    const sheet = await screen.findByRole("dialog", { name: "What this reply changed" });
+    expect(within(sheet).getByText("(-5)").parentElement?.textContent).toBe("19 (-5)");
+    expect(within(sheet).getByText("Nothing was recognised in this message, so the feelings fade.")).toBeTruthy();
+  });
+
+  it("marks a label another one resolved instead of listing its steps", async () => {
+    await open({ path: "/chat/c1", world: { effect: effect({ labels: [
+      { label: "optimism", steps: feelings({ joy: 1, warmth: 1, affection: 1, fear: -1 }), resolved_by: null },
+      { label: "embarrassment", steps: feelings({ fear: 2 }), resolved_by: "optimism" },
+    ] }) } });
+    fireEvent.contextMenu(await screen.findByText("A reply."));
+    fireEvent.click(await screen.findByRole("button", { name: /What this reply changed/ }));
+    const sheet = await screen.findByRole("dialog", { name: "What this reply changed" });
+    expect(within(sheet).getByText("Resolved by Optimism, moved nothing")).toBeTruthy();
+    expect(within(sheet).queryByText(/Fear \+2/)).toBeNull();
+  });
+
+  it("says that relationship and emotions were paused for a message", async () => {
+    const still = { closeness: null, trust: null, affection: null, tension: null, stability: null };
+    await open({ path: "/chat/c1", world: { effect: effect({ paused: true, relationship: still, feelings: feelings(), labels: [], memories_added: [] }) } });
+    fireEvent.contextMenu(await screen.findByText("A reply."));
+    fireEvent.click(await screen.findByRole("button", { name: /What this reply changed/ }));
+    const sheet = await screen.findByRole("dialog", { name: "What this reply changed" });
+    expect(within(sheet).getByText("Relationship and emotions were paused for this message.")).toBeTruthy();
+    expect(within(sheet).queryByText("No changes to show")).toBeNull();
+  });
+
+  it("leaves the chat for the home screen on its back button, wherever it was opened from", async () => {
+    const app = await open({ path: "/chat/c1/companion" });
+    await screen.findByRole("tab", { name: "Relationship" });
+    await act(async () => app.runtime.router.navigate({ to: "/chat/$conversationId", params: { conversationId: "c1" } }));
+    await screen.findByText("A reply.");
+    fireEvent.click(screen.getByRole("button", { name: "Back" }));
+    await waitFor(() => expect(app.runtime.router.state.location.pathname).toBe("/"));
+  });
+
+  it("still closes the chat menu after the effect sheet was opened once", async () => {
+    const app = await open({ path: "/chat/c1", browser: true, world: { effect: effect() } });
+    fireEvent.contextMenu(await screen.findByText("A reply."));
+    fireEvent.click(await screen.findByRole("button", { name: /What this reply changed/ }));
+    const sheet = await screen.findByRole("dialog", { name: "What this reply changed" });
+    fireEvent.click(within(sheet).getByRole("button", { name: "Close" }));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "What this reply changed" })).toBeNull());
+    await act(async () => app.runtime.router.navigate({ to: "/chat/$conversationId", params: { conversationId: "c1" }, search: { panel: "settings" }, state: { panelPushed: true } as never }));
+    const menu = await screen.findByRole("dialog", { name: "Chat settings" });
+    fireEvent.click(within(menu).getByRole("button", { name: "Close" }));
+    await waitFor(() => expect(app.runtime.router.state.location.search).toEqual({}));
   });
 
   it.each(["failed", "invalidated"] as const)("shows a one-line reason for a %s effect", async (status) => {

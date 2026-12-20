@@ -1531,9 +1531,9 @@ impl CompanionTurnEffectRepository for Database {
     ) -> Result<Option<lettuce_companions::CompanionMessageSheet>, CompanionTurnEffectRepositoryError>
     {
         let connection = self.connection().map_err(effect_failure)?;
-        let row: Option<(String, String)> = connection
+        let row: Option<(String, String, Option<String>, Option<String>)> = connection
             .query_row(
-                "SELECT m.visibility, e.draft_json
+                "SELECT m.visibility, e.draft_json, e.pre_state_json, e.calculated_state_json
                    FROM companion_message_effects e
                    JOIN conversations chat
                      ON chat.id = e.conversation_id AND chat.kind = 'direct'
@@ -1547,16 +1547,29 @@ impl CompanionTurnEffectRepository for Database {
                     AND e.source = 'turn' AND e.counterpart_character_id IS NULL
                   ORDER BY s.conversation_id IS NOT NULL DESC, e.id DESC LIMIT 1",
                 params![conversation_id.to_string(), message_id.to_string()],
-                |row| Ok((row.get(0)?, row.get(1)?)),
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
             )
             .optional()
             .map_err(effect_failure)?;
-        let Some((visibility, draft)) = row else {
+        let Some((visibility, draft, before, after)) = row else {
             return Ok(None);
+        };
+        let state = |json: Option<String>| {
+            json.and_then(|json| serde_json::from_str::<CompanionRuntimeState>(&json).ok())
+        };
+        let (fired, paused, levels) = match (state(before), state(after)) {
+            (Some(before), Some(after)) => (
+                lettuce_companions::fired_between(&before, &after),
+                before == after,
+                Some(after.emotional_state.levels),
+            ),
+            _ => (Vec::new(), false, None),
         };
         let seed: CompanionTurnEffectSeed = serde_json::from_str(&draft).map_err(effect_corrupt)?;
         Ok(Some(lettuce_companions::CompanionMessageSheet {
-            fired: seed.fired_labels(),
+            fired,
+            paused,
+            levels,
             relationship_delta: seed.relationship_delta,
             emotion_delta: seed.emotion_delta,
             signal_changes: seed.signal_changes,

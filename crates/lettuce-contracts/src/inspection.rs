@@ -280,6 +280,8 @@ pub struct FeelingChange {
 pub struct CompanionFiredLabel {
     pub label: String,
     pub steps: FeelingChange,
+    /// The label fired beside this one that resolved it, so that it moved nothing.
+    pub resolved_by: Option<String>,
 }
 
 /// What a message changed about a companion: how the relationship and the feelings moved, the emotion
@@ -293,9 +295,11 @@ pub struct MessageCompanionEffect {
     pub summary: Option<String>,
     pub relationship: RelationshipChange,
     pub feelings: FeelingChange,
+    /// How full the feelings were after the message; none for a row that holds no state.
+    pub feeling_levels: Option<crate::companion::CompanionFeelings>,
     pub labels: Vec<CompanionFiredLabel>,
-    pub signals_added: Vec<String>,
-    pub signals_removed: Vec<String>,
+    /// Relationship and emotions were paused in the chat when this message was counted.
+    pub paused: bool,
     pub memories_added: Vec<String>,
     pub memories_updated: Vec<String>,
     pub memories_superseded: Vec<String>,
