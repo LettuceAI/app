@@ -74,6 +74,15 @@ export async function editMessage(services: ConversationServices, message: Timel
     keep_media: keepMedia,
     client_operation_id: crypto.randomUUID(),
   });
+  void refreshCompanion(services);
+}
+
+// A swipe or an edit of the last message recalculates what it did to the companion.
+function refreshCompanion({ queryClient, conversationId }: ConversationServices): Promise<unknown> {
+  return Promise.all([
+    queryClient.invalidateQueries({ queryKey: queryKeys.companions.effects(conversationId) }),
+    queryClient.invalidateQueries({ queryKey: queryKeys.companions.state(conversationId) }),
+  ]);
 }
 
 export async function pinMessage(services: ConversationServices, message: TimelineMessage, pinned: boolean): Promise<void> {
@@ -200,6 +209,7 @@ export async function selectCandidate(services: ConversationServices, message: T
       client_operation_id: crypto.randomUUID(),
     });
     patchMessage(queryClient, conversationId, changed.message, changed.revision);
+    void refreshCompanion(services);
   } catch (failure) {
     patchMessage(queryClient, conversationId, message);
     throw failure;

@@ -86,6 +86,7 @@ export const queryKeys = {
     emotion: () => ["companions", "emotion"] as const,
     state: (conversationId: string) => ["companions", "state", conversationId] as const,
     soul: (conversationId: string, characterId?: string) => ["companions", "soul", conversationId, ...(characterId ? [characterId] : [])] as const,
+    effects: (conversationId: string) => ["companions", "effect", conversationId] as const,
     effect: (conversationId: string, messageId: string) => ["companions", "effect", conversationId, messageId] as const,
     group: (conversationId: string) => ["companions", "group", conversationId] as const,
     groupState: (conversationId: string) => ["companions", "group", conversationId, "state"] as const,
@@ -161,6 +162,8 @@ export const appEventInvalidations: AppEventInvalidations = {
     queryKeys.conversations.detail(event.conversation_id),
     queryKeys.memory.detail(event.conversation_id),
     queryKeys.companions.group(event.conversation_id),
+    queryKeys.companions.effects(event.conversation_id),
+    queryKeys.companions.state(event.conversation_id),
     queryKeys.lorebooks.previews(),
   ],
   conversation_changed: (event) => [
@@ -170,6 +173,8 @@ export const appEventInvalidations: AppEventInvalidations = {
     queryKeys.conversations.detail(event.conversation_id),
     queryKeys.memory.detail(event.conversation_id),
     queryKeys.companions.group(event.conversation_id),
+    queryKeys.companions.effects(event.conversation_id),
+    queryKeys.companions.state(event.conversation_id),
     queryKeys.lorebooks.previews(),
   ],
   conversation_removed: () => [

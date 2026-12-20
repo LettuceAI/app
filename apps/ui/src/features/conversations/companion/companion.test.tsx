@@ -282,6 +282,20 @@ describe("companion chat", () => {
     expect(app.called("companionStateGet").length).toBeGreaterThan(before);
   });
 
+  it("reloads what a reply changed after a swipe, an edit or a regenerated reply", async () => {
+    const app = await open({ path: "/chat/c1" });
+    fireEvent.contextMenu(await screen.findByText("A reply."));
+    fireEvent.click(await screen.findByRole("button", { name: /What this reply changed/ }));
+    const sheet = await screen.findByRole("dialog", { name: "What this reply changed" });
+    expect(await within(sheet).findByText("(+12)")).toBeTruthy();
+    app.world.effect = effect({ feelings: feelings({ warmth: -5 }), feeling_levels: feelings({ warmth: 19 }) });
+    await act(async () => app.transport.emitAppEvent({ type: "conversation_changed", conversation_id: "c1" }));
+    expect(await within(sheet).findByText("(-5)")).toBeTruthy();
+    app.world.effect = effect({ feelings: feelings({ warmth: 30 }), feeling_levels: feelings({ warmth: 49 }) });
+    await act(async () => app.transport.emitAppEvent({ type: "generation_settled", conversation_id: "c1", turn_id: "t1" }));
+    expect(await within(sheet).findByText("(+30)")).toBeTruthy();
+  });
+
   it("says that nothing was recognised when a reply only lets the feelings fade", async () => {
     await open({ path: "/chat/c1", world: { effect: effect({ feelings: feelings({ warmth: -5 }), feeling_levels: feelings({ warmth: 19 }), labels: [] }) } });
     fireEvent.contextMenu(await screen.findByText("A reply."));

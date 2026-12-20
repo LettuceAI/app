@@ -122,6 +122,22 @@ fn memory_pressure_releases_idle_models_in_completion_order_until_headroom_recov
     assert_eq!(*h.warnings.lock().expect("warnings"), vec![vec![OnnxModelKind::Thymos, OnnxModelKind::Eidos]]);
 }
 
+#[cfg(target_os = "linux")]
+#[test]
+fn a_linux_pressure_stall_releases_a_kept_model_only_when_memory_is_measurably_short() {
+    let h = Harness::new();
+    let cache = h.cache(OnnxModelKind::Thymos);
+    drop(cache.acquire(1, || h.load(OnnxModelKind::Thymos)).expect("kept"));
+    h.manager.pressure_signal();
+    h.manager.check();
+    assert!(cache.is_loaded());
+    assert!(h.warnings.lock().expect("warnings").is_empty());
+    h.available.store(5, Ordering::SeqCst);
+    h.manager.pressure_signal();
+    h.manager.check();
+    assert!(!cache.is_loaded());
+}
+
 #[test]
 fn a_native_warning_never_releases_an_active_session_and_is_applied_when_it_finishes() {
     let h = Harness::new();

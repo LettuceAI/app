@@ -88,6 +88,11 @@ impl OnnxModelManager {
         self.notify();
     }
 
+    // Linux reports stalls, not shortage, and a swap-in alone trips it: it only prompts the measured check.
+    pub(crate) fn pressure_signal(&self) {
+        if cfg!(target_os = "linux") { self.notify(); } else { self.memory_warning(); }
+    }
+
     fn finished(&self) {
         let mut released = Vec::new();
         for cache in self.caches() {

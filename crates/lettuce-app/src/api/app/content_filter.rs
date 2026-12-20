@@ -114,7 +114,7 @@ pub(super) async fn run_events(context: ApiContext, stopped: impl Future<Output 
     #[cfg(not(test))]
     let _pressure_monitor = {
         let manager = context.onnx_models().clone();
-        lettuce_platform::MemoryPressureMonitor::subscribe(move || manager.memory_warning())
+        lettuce_platform::MemoryPressureMonitor::subscribe(move || manager.pressure_signal())
             .map_err(|error| tracing::debug!(%error, "native memory pressure notifications are unavailable"))
             .ok()
     };
