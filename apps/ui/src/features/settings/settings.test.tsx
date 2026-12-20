@@ -48,7 +48,7 @@ afterEach(() => {
 describe("settings routes", () => {
   it("opens About community links", async () => {
     await renderAt("/settings/about");
-    await screen.findByText("Standard");
+    await screen.findByText(/^9\.9\.9 · Standard build · /);
     for (const [name, url] of [
       [/^Website/, "https://www.lettuceai.app"],
       [/^Discord/, "https://discord.gg/745bEttw2r"],
@@ -93,14 +93,13 @@ describe("settings routes", () => {
     expect(screen.getByText("Danger zone")).toBeTruthy();
     expect(screen.getByRole("button", { name: /Providers/ }).hasAttribute("disabled")).toBe(false);
     fireEvent.click(screen.getByRole("button", { name: /About/ }));
-    expect(await screen.findByText("Standard")).toBeTruthy();
+    expect(await screen.findByText(/^9\.9\.9 · Standard build · /)).toBeTruthy();
     expect(runtime.router.state.location.pathname).toBe("/settings/about");
   });
 
   it("shows the version, build and platform on About and goes back to the list", async () => {
     const runtime = await renderAt("/settings/about", "android");
-    expect((await screen.findAllByText("9.9.9")).length).toBeGreaterThan(0);
-    expect(screen.getByText("Standard")).toBeTruthy();
+    expect(await screen.findByText(/^9\.9\.9 · Standard build · /)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Back" }));
     expect(await screen.findByText("Intelligence")).toBeTruthy();
     expect(runtime.router.state.location.pathname).toBe("/settings");
@@ -160,7 +159,7 @@ describe("settings routes", () => {
   it("opens About straight away on desktop and has no Back button there", async () => {
     const runtime = await renderAt("/settings");
     await waitFor(() => expect(runtime.router.state.location.pathname).toBe("/settings/about"));
-    expect((await screen.findAllByText("9.9.9")).length).toBeGreaterThan(0);
+    expect(await screen.findByText(/^9\.9\.9 · Standard build · /)).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Back" })).toBeNull();
   });
 

@@ -13,6 +13,7 @@ import {
   Globe,
   MessagesSquare,
   RefreshCw,
+  ScrollText,
 } from "lucide-react";
 import {
   Button,
@@ -130,11 +131,11 @@ export function AboutPage() {
       </Button>
     )
   ) : (
-    <Button variant="secondary" size="sm" disabled={updates.isFetching} onClick={() => void updates.refetch()}>
+    <Button variant="ghost" size="sm" disabled={updates.isFetching} onClick={() => void updates.refetch()}>
       {t("about.checkNow")}
     </Button>
   );
-  const [copied, setCopied] = useState<"version" | "details" | null>(null);
+  const [copied, setCopied] = useState(false);
   const externalLink = useMutation({ mutationFn: (url: string) => openExternalUrl(url) });
   const openLink = (url: string) => externalLink.mutate(url);
 
@@ -165,18 +166,14 @@ export function AboutPage() {
       ]
     : [];
 
-  const copy = async (what: "version" | "details") => {
+  const copyDetails = async () => {
     if (!status.data) return;
-    const text =
-      what === "version"
-        ? status.data.version
-        : facts.map(([label, value]) => `${label}: ${value}`).join("\n");
     try {
-      await navigator.clipboard.writeText(text);
-      setCopied(what);
-      window.setTimeout(() => setCopied((current) => (current === what ? null : current)), 1600);
+      await navigator.clipboard.writeText(facts.map(([label, value]) => `${label}: ${value}`).join("\n"));
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1600);
     } catch {
-      setCopied(null);
+      setCopied(false);
     }
   };
 
@@ -195,7 +192,7 @@ export function AboutPage() {
         </div>
       )}
       <div
-        className={`@container mx-auto w-full max-w-4xl pb-12 ${tabs ? "px-4 pt-4" : "px-10 pt-14"}`}
+        className={`mx-auto w-full max-w-2xl pb-12 ${tabs ? "px-4 pt-4" : "px-10 pt-14"}`}
       >
         {status.isPending ? (
           <LoadingState label={common("status.loading")} />
@@ -203,40 +200,47 @@ export function AboutPage() {
           <FailureState error={status.error} onRetry={() => void status.refetch()} />
         ) : (
           <>
-            <header className="flex flex-col items-center gap-5 pb-10 text-center @[34rem]:flex-row @[34rem]:gap-7 @[34rem]:text-left">
-              <img src={lettuceIcon} alt="" className="h-24 w-24 shrink-0 rounded-[18%] shadow-raised" />
-              <div className="min-w-0 flex-1">
-                <h2 className="text-4xl font-semibold tracking-[-0.035em] text-fg">
-                  {common("app.name")}
-                </h2>
-                <p className="mt-2 max-w-md text-[15px] leading-relaxed text-fg-2">
-                  {t("about.tagline")}
-                </p>
-                <div className="mt-4 flex flex-wrap items-center justify-center gap-2 @[34rem]:justify-start">
-                  <button
-                    type="button"
-                    onClick={() => void copy("version")}
-                    title={t("about.copyVersion")}
-                    className="flex h-8 items-center gap-2 rounded-full border border-line bg-surface-1 px-3 text-sm tabular-nums text-fg-2 transition-colors hover:bg-fill hover:text-fg"
-                  >
-                    {t("about.versionChip", { version: status.data.version })}
-                    {copied === "version" ? (
-                      <Check size={icon.sm} className="text-accent" />
-                    ) : (
-                      <ClipboardCopy size={icon.sm} className="text-fg-3" />
-                    )}
-                  </button>
-                  <span className="text-sm text-fg-3">
+            <section className="overflow-hidden rounded-xl border border-line bg-surface-1">
+              <div className="flex items-center gap-4 p-5">
+                <img src={lettuceIcon} alt="" className="h-14 w-14 shrink-0 rounded-[18%]" />
+                <div className="min-w-0 flex-1">
+                  <h2 className="text-xl font-semibold text-fg">{common("app.name")}</h2>
+                  <p className="mt-0.5 text-sm tabular-nums text-fg-3">
                     {t("about.buildLine", {
+                      version: status.data.version,
                       build: t(`about.variant.${status.data.build_variant}`),
                       platform: common(`platform.${status.data.platform}`),
                     })}
-                  </span>
+                  </p>
                 </div>
               </div>
-            </header>
+              <div
+                className={cn(
+                  "flex items-center gap-3 border-t border-line px-5 py-3.5",
+                  updateNotice && "bg-accent/[0.06]",
+                )}
+              >
+                {updateNotice ? (
+                  <ArrowDownToLine size={icon.md} className="shrink-0 text-accent" />
+                ) : updates.data && !update && !updates.isFetching && !updates.isError ? (
+                  <Check size={icon.md} className="shrink-0 text-fg-3" />
+                ) : (
+                  <RefreshCw
+                    size={icon.md}
+                    className={cn("shrink-0 text-fg-3", updates.isFetching && "animate-spin")}
+                  />
+                )}
+                <p
+                  className={cn("min-w-0 flex-1 text-sm", updateNotice ? "font-medium text-fg" : "text-fg-2")}
+                  aria-live="polite"
+                >
+                  {updateLine}
+                </p>
+                {updateButton}
+              </div>
+            </section>
 
-            <div className="space-y-7">
+            <div className="mt-7 space-y-7">
               {externalLink.isError && (
                 <ErrorState
                   size="sm"
@@ -249,27 +253,6 @@ export function AboutPage() {
                 />
               )}
               <ListGroup>
-                <div className="flex items-center gap-4 px-4 py-4">
-                  <div
-                    className={cn(
-                      "flex h-10 w-10 shrink-0 items-center justify-center rounded-full",
-                      updateNotice ? "bg-accent/15 text-accent" : "bg-fill-2 text-fg-3",
-                    )}
-                  >
-                    {updateNotice ? (
-                      <ArrowDownToLine size={icon.md} />
-                    ) : (
-                      <RefreshCw size={icon.md} className={updates.isFetching ? "animate-spin" : undefined} />
-                    )}
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <p className="text-base font-medium text-fg">{t("about.updates")}</p>
-                    <p className={cn("mt-0.5 text-sm", updateNotice ? "font-medium text-accent" : "text-fg-3")} aria-live="polite">
-                      {updateLine}
-                    </p>
-                  </div>
-                  {updateButton}
-                </div>
                 <ListRow
                   title={t("about.automaticUpdates")}
                   description={t("about.automaticUpdatesBody")}
@@ -283,88 +266,58 @@ export function AboutPage() {
                   }
                 />
                 <ListRowButton
+                  icon={<ScrollText size={icon.lg} />}
                   title={t("about.whatsNew")}
                   description={t("about.whatsNewBody", { version: status.data.version })}
                   onClick={openWhatsNew}
                 />
+                <ListRowButton
+                  icon={copied ? <Check size={icon.lg} className="text-accent" /> : <ClipboardCopy size={icon.lg} />}
+                  title={copied ? t("about.copied") : t("about.copyDetails")}
+                  description={t("about.copyDetailsBody")}
+                  chevron={false}
+                  onClick={() => void copyDetails()}
+                />
               </ListGroup>
 
-              <div className="grid grid-cols-1 gap-7 @[48rem]:grid-cols-[minmax(0,1fr)_17rem] @[48rem]:items-start">
-                <ListGroup label={t("about.community")}>
-                  <ListRowButton
-                    icon={<Globe size={icon.lg} />}
-                    title={t("about.website")}
-                    description={t("about.websiteBody")}
-                    chevron={false}
-                    trailing={external}
-                    disabled={externalLink.isPending}
-                    onClick={() => openLink(projectLinks.website)}
-                  />
-                  <ListRowButton
-                    icon={<MessagesSquare size={icon.lg} />}
-                    title={t("about.discord")}
-                    description={t("about.discordBody")}
-                    chevron={false}
-                    trailing={external}
-                    disabled={externalLink.isPending}
-                    onClick={() => openLink(projectLinks.discord)}
-                  />
-                  <ListRowButton
-                    icon={<CodeXml size={icon.lg} />}
-                    title={t("about.sourceCode")}
-                    description={t("about.sourceCodeBody")}
-                    chevron={false}
-                    trailing={external}
-                    disabled={externalLink.isPending}
-                    onClick={() => openLink(projectLinks.source)}
-                  />
-                  <ListRowButton
-                    icon={<Bug size={icon.lg} />}
-                    title={t("about.reportProblem")}
-                    description={t("about.reportProblemBody")}
-                    chevron={false}
-                    trailing={external}
-                    disabled={externalLink.isPending}
-                    onClick={reportProblem}
-                  />
-                </ListGroup>
-
-                <div className="space-y-7">
-                  <section aria-labelledby="about-build" className="space-y-2">
-                    <h3
-                      id="about-build"
-                      className="px-1 text-2xs font-medium uppercase tracking-[0.18em] text-fg-3"
-                    >
-                      {t("about.information")}
-                    </h3>
-                    <div className="overflow-hidden rounded-xl border border-line bg-surface-1">
-                      <dl className="divide-y divide-line">
-                        {facts.map(([label, value]) => (
-                          <div
-                            key={label}
-                            className="flex items-baseline justify-between gap-4 px-4 py-2.5 text-sm"
-                          >
-                            <dt className="text-fg-3">{label}</dt>
-                            <dd className="font-medium tabular-nums text-fg">{value}</dd>
-                          </div>
-                        ))}
-                      </dl>
-                      <button
-                        type="button"
-                        onClick={() => void copy("details")}
-                        className="flex w-full items-center justify-center gap-2 border-t border-line px-4 py-2.5 text-sm text-fg-2 transition-colors hover:bg-fill hover:text-fg"
-                      >
-                        {copied === "details" ? (
-                          <Check size={icon.sm} className="text-accent" />
-                        ) : (
-                          <ClipboardCopy size={icon.sm} />
-                        )}
-                        {copied === "details" ? t("about.copied") : t("about.copyDetails")}
-                      </button>
-                    </div>
-                  </section>
-                </div>
-              </div>
+              <ListGroup label={t("about.community")}>
+                <ListRowButton
+                  icon={<Globe size={icon.lg} />}
+                  title={t("about.website")}
+                  description={t("about.websiteBody")}
+                  chevron={false}
+                  trailing={external}
+                  disabled={externalLink.isPending}
+                  onClick={() => openLink(projectLinks.website)}
+                />
+                <ListRowButton
+                  icon={<MessagesSquare size={icon.lg} />}
+                  title={t("about.discord")}
+                  description={t("about.discordBody")}
+                  chevron={false}
+                  trailing={external}
+                  disabled={externalLink.isPending}
+                  onClick={() => openLink(projectLinks.discord)}
+                />
+                <ListRowButton
+                  icon={<CodeXml size={icon.lg} />}
+                  title={t("about.sourceCode")}
+                  description={t("about.sourceCodeBody")}
+                  chevron={false}
+                  trailing={external}
+                  disabled={externalLink.isPending}
+                  onClick={() => openLink(projectLinks.source)}
+                />
+                <ListRowButton
+                  icon={<Bug size={icon.lg} />}
+                  title={t("about.reportProblem")}
+                  description={t("about.reportProblemBody")}
+                  chevron={false}
+                  trailing={external}
+                  disabled={externalLink.isPending}
+                  onClick={reportProblem}
+                />
+              </ListGroup>
 
               <ListGroup label={t("about.advanced")}>
                 {settings.data?.global.developer_mode_enabled ? (
