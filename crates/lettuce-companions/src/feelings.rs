@@ -308,10 +308,19 @@ pub fn fading_buckets(
         .collect()
 }
 
-/// The companion's two strongest buckets, as far as they are at least clear.
+/// The companion's two strongest buckets, as far as they are at least clear; sadness, anger and fear only drive while the message feeds them.
 #[must_use]
-pub fn companion_drivers(levels: &FeelingLevels) -> Vec<FeelingBucket> {
-    top_two(&levels.to_array(), CLEAR_FROM)
+pub fn companion_drivers(
+    levels: &FeelingLevels,
+    steps: &[f64; FEELING_BUCKET_COUNT],
+) -> Vec<FeelingBucket> {
+    let mut driving = levels.to_array();
+    for bucket in [FeelingBucket::Sadness, FeelingBucket::Anger, FeelingBucket::Fear] {
+        if steps[bucket.index()] <= 0.0 {
+            driving[bucket.index()] = 0.0;
+        }
+    }
+    top_two(&driving, CLEAR_FROM)
 }
 
 /// The bucket a user message raises most, and the next one if the message raises it by at least two steps: a single label's side step is no driver.
@@ -628,9 +637,19 @@ mod tests {
     #[test]
     fn only_the_two_strongest_clear_buckets_drive_the_companion_side() {
         let levels = FeelingLevels { joy: 35.0, warmth: 64.0, affection: 31.0, anger: 29.0, ..FeelingLevels::default() };
-        assert_eq!(companion_drivers(&levels), [FeelingBucket::Warmth, FeelingBucket::Joy]);
+        assert_eq!(companion_drivers(&levels, &[0.0; 6]), [FeelingBucket::Warmth, FeelingBucket::Joy]);
         let faint = FeelingLevels { warmth: 29.9, ..FeelingLevels::default() };
-        assert!(companion_drivers(&faint).is_empty());
+        assert!(companion_drivers(&faint, &[0.0; 6]).is_empty());
+    }
+
+    #[test]
+    fn sadness_anger_and_fear_drive_only_while_the_message_feeds_them() {
+        let levels = FeelingLevels { joy: 18.0, warmth: 23.0, fear: 33.0, anger: 50.0, ..FeelingLevels::default() };
+        assert!(companion_drivers(&levels, &message_steps(&["amusement"])).is_empty());
+        assert!(companion_drivers(&levels, &[0.0; 6]).is_empty());
+        assert_eq!(companion_drivers(&levels, &message_steps(&["nervousness"])), [FeelingBucket::Fear]);
+        let warm = FeelingLevels { warmth: 40.0, fear: 60.0, sadness: 45.0, ..FeelingLevels::default() };
+        assert_eq!(companion_drivers(&warm, &message_steps(&["amusement"])), [FeelingBucket::Warmth]);
     }
 
     #[test]

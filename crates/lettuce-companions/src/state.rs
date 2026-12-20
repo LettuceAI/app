@@ -827,7 +827,7 @@ pub fn apply_turn(
                 levels,
                 updated_at: input.now,
             };
-            companion_drivers(&levels)
+            companion_drivers(&levels, &steps)
         }
         MessageAuthor::User => user_message_drivers(&steps),
     };
