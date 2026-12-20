@@ -1127,11 +1127,11 @@ pub trait ConversationOverviewReader: Send + Sync {
     ) -> Result<Vec<(MessageId, u32)>, ConversationRepositoryError>;
 
     /// Visible messages of every role but System on the active branch, the
-    /// count a list row shows.
-    fn message_count(
+    /// count a list row shows, and the conversation update time.
+    fn message_count_and_activity(
         &self,
         conversation_id: ConversationId,
-    ) -> Result<u64, ConversationRepositoryError>;
+    ) -> Result<(u64, TimestampMillis), ConversationRepositoryError>;
 
     /// A page of the branch's timeline in conversation order, oldest first:
     /// from its first message, or after the message a cursor of this read or

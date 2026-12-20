@@ -1323,6 +1323,9 @@ async fn search_pages_through_a_chat_longer_than_a_timeline_page() {
     .await
     .expect("count");
     assert_eq!(count.count, 250);
+    let conversation = ConversationReader::get(harness.context.backend().database(), conversation_id)
+        .expect("conversation");
+    assert_eq!(count.updated_at, conversation.conversation.updated_at.get());
 }
 
 /// Answers every provider call with the next queued text.

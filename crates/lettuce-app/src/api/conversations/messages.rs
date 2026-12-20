@@ -1129,12 +1129,14 @@ pub async fn conversation_message_count(
     let conversation_id: ConversationId = parse_id(&request.conversation_id, "conversation_id")?;
     context
         .blocking(move |context| {
+            let (count, updated_at) = ConversationOverviewReader::message_count_and_activity(
+                context.backend().database(),
+                conversation_id,
+            )
+            .map_err(IntoApiError::into_api_error)?;
             Ok(dto::MessageCount {
-                count: ConversationOverviewReader::message_count(
-                    context.backend().database(),
-                    conversation_id,
-                )
-                .map_err(IntoApiError::into_api_error)?,
+                count,
+                updated_at: updated_at.get(),
             })
         })
         .await

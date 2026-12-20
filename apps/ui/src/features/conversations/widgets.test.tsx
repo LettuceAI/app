@@ -215,7 +215,7 @@ async function mountChat(character: () => CharacterView_Serialize, calls: MockCa
         providerAccountsList: () => ({ status: "ok", data: [] }),
         memoryGet: () => ({ status: "ok", data: { items: [], allowed_categories: [], summary: null, revision: 1, status: {} } as never }),
         llmMetricsForMessage: () => ({ status: "ok", data: null }),
-        conversationMessageCount: () => ({ status: "ok", data: { count: 1 } }),
+        conversationMessageCount: () => ({ status: "ok", data: { count: 1, updated_at: 1_700_000_000_000 } }),
         personasList: () => ({ status: "ok", data: { items: [], next_cursor: null, default_persona: { persona_id: null, revision: 1, created_at: 1, updated_at: 1 } } }),
         ...calls,
       },

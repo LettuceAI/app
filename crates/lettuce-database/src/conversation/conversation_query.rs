@@ -3307,30 +3307,29 @@ impl lettuce_conversations::ConversationOverviewReader for Database {
         Ok(counts)
     }
 
-    fn message_count(
+    fn message_count_and_activity(
         &self,
         conversation_id: ConversationId,
-    ) -> Result<u64, ConversationRepositoryError> {
+    ) -> Result<(u64, TimestampMillis), ConversationRepositoryError> {
         let mut connection = open_read(self)?;
         let transaction = connection
             .transaction_with_behavior(TransactionBehavior::Deferred)
             .map_err(slice::db)?;
-        let exists: bool = transaction
+        let updated_at: i64 = transaction
             .query_row(
-                "SELECT EXISTS(SELECT 1 FROM conversations WHERE id = ?1)",
+                "SELECT updated_at FROM conversations WHERE id = ?1",
                 [conversation_id.to_string()],
                 |row| row.get(0),
             )
-            .map_err(slice::db)?;
-        if !exists {
-            return Err(ConversationRepositoryError::NotFound);
-        }
+            .optional()
+            .map_err(slice::db)?
+            .ok_or(ConversationRepositoryError::NotFound)?;
         let count = message_counts(&transaction, &[conversation_id])?
             .get(&conversation_id)
             .copied()
             .unwrap_or(0);
         transaction.commit().map_err(slice::db)?;
-        Ok(count)
+        Ok((count, timestamp(updated_at)))
     }
 
     fn timeline_page_after(

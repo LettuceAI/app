@@ -25,7 +25,7 @@ export function characterQuery(api: ApiClient, characterId: string | null) {
 export function messageCountQuery(api: ApiClient, conversationId: string) {
   return queryOptions({
     queryKey: [...queryKeys.conversations.detail(conversationId), "count"] as const,
-    queryFn: async () => (await api.call("conversationMessageCount", { conversation_id: conversationId })).count,
+    queryFn: () => api.call("conversationMessageCount", { conversation_id: conversationId }),
   });
 }
 

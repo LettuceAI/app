@@ -5,6 +5,8 @@ import type { ConversationSettingsUpdateRequest_Deserialize, ConversationSetting
 import { createMockTransport, mockAppStatus, type MockCallHandlers, type MockStreamHandlers } from "@/api/mock-transport";
 import { App } from "@/app/bootstrap/App";
 import { createAppRuntime } from "@/app/bootstrap/runtime";
+import { formatTime } from "./data/messages";
+import { messageCountQuery } from "./data/settings-queries";
 import { createTestI18n } from "@/shared/testing/i18n";
 
 vi.mock("@/api/window-controls", () => ({ createWindowController: vi.fn().mockResolvedValue(null) }));
@@ -99,7 +101,7 @@ function summary(id: string, title: string, patch: Partial<ConversationSummary> 
 
 const panelCalls: MockCallHandlers = {
   characterGet: () => ({ status: "ok", data: character as never }),
-  conversationMessageCount: () => ({ status: "ok", data: { count: 12 } }),
+  conversationMessageCount: () => ({ status: "ok", data: { count: 12, updated_at: 1_700_000_000_000 } }),
   conversationsList: () => ({ status: "ok", data: { items: [summary("c1", "Harbour"), summary("c2", "Lighthouse")], next_cursor: null } }),
   personasList: () => ({ status: "ok", data: { items: [], next_cursor: null, default_persona: { persona_id: null, revision: 1, created_at: 1, updated_at: 1 } } }),
   lorebooksList: () => ({ status: "ok", data: { items: [{ id: "lb1", name: "Harbour lore", status: "ready", detection: "keyword", icon: null, revision: 1, created_at: 1, updated_at: 1 } as never], next_cursor: null } }),
@@ -370,11 +372,19 @@ describe("chat settings panel", () => {
     expect(await screen.findByRole("dialog")).toBeTruthy();
   });
 
-  it("opens from the character name in the header", async () => {
-    const runtime = await open({ calls: panelCalls });
+  it("loads activity before opening settings without fetching character history", async () => {
+    const activity = { count: 0, updated_at: 1_700_000_000_000 };
+    const count = vi.fn<NonNullable<MockCallHandlers["conversationMessageCount"]>>(() => ({ status: "ok", data: activity }));
+    const list = vi.fn(panelCalls.conversationsList!);
+    const runtime = await open({ messages: () => [], calls: { ...panelCalls, conversationMessageCount: count, conversationsList: list } });
+    const { queryKey } = messageCountQuery(runtime.api, "c1");
+    await waitFor(() => expect(runtime.queryClient.getQueryData(queryKey)).toEqual(activity));
     fireEvent.click(await screen.findByRole("button", { name: /Cassian/ }));
     await waitFor(() => expect(runtime.router.state.location.search).toEqual({ panel: "settings" }));
-    expect(await screen.findByRole("dialog")).toBeTruthy();
+    const dialog = await screen.findByRole("dialog", { name: "Chat settings" });
+    expect(within(dialog).getByText(`0 messages · Active ${formatTime(activity.updated_at, "en")}`)).toBeTruthy();
+    expect(count).toHaveBeenCalledTimes(1);
+    expect(list.mock.calls.some(([request]) => request.character_id === "ch1")).toBe(false);
   });
 
   it("is a side panel on desktop and a full-page drawer on a phone", async () => {

@@ -12,7 +12,7 @@ import { startDirectChat, startGroupChat } from "../../data/actions";
 import { duplicateChat, exportChat, importChatLog, removeChat, renameChat, setArchived } from "../../data/chat-actions";
 import { memoryQuery, modelsQuery, personasQuery } from "../../data/queries";
 import { lorebooksQuery } from "@/entities/lorebook";
-import { characterQuery, effectivePersonaId, messageCountQuery, sourceChatsQuery } from "../../data/settings-queries";
+import { characterQuery, effectivePersonaId, messageCountQuery } from "../../data/settings-queries";
 import { useChatModels } from "../../data/use-models";
 import { useMissingSoulWarning } from "../../companion/missing-soul";
 import { formatTime } from "../../data/messages";
@@ -36,9 +36,8 @@ export function SettingsRoot({ ctx, name, avatar, onOpenMemories, onBranches, on
   const { t, i18n } = useTranslation("conversations");
   const { api, queryClient, conversationId, view, settings } = ctx;
   const character = useQuery(characterQuery(api, ctx.characterId));
-  const count = useQuery(messageCountQuery(api, conversationId));
+  const { data: activity } = useQuery(messageCountQuery(api, conversationId));
   const groupId = view.source.type === "group" ? view.source.group_id : null;
-  const chats = useQuery(sourceChatsQuery(api, ctx.characterId, groupId));
   const personas = useQuery({ ...personasQuery(api, conversationId), enabled: settings !== undefined });
   const lorebooks = useQuery({ ...lorebooksQuery(api), enabled: settings !== undefined });
   const chat = useChatModels(api);
@@ -67,8 +66,10 @@ export function SettingsRoot({ ctx, name, avatar, onOpenMemories, onBranches, on
   // message log and cannot be carried into a copy, so the action is offered only for
   // roleplay chats (the backend rejects it for companions regardless).
   const isCompanion = character.data?.draft.defaults?.interaction_mode === "companion";
-  const lastActive = chats.data?.find((entry) => entry.id === conversationId)?.updated_at;
-  const meta = [count.data !== undefined ? t("settings.meta.messages", { count: count.data }) : null, lastActive ? t("settings.meta.active", { date: formatTime(lastActive, i18n.language) }) : null].filter(Boolean).join(" · ");
+  const meta = activity && [
+    t("settings.meta.messages", { count: activity.count }),
+    t("settings.meta.active", { date: formatTime(activity.updated_at, i18n.language) }),
+  ].join(" · ");
   const saveTitle = async () => {
     const next = title.trim();
     if (!next || next === view.title) {
@@ -171,7 +172,7 @@ export function SettingsRoot({ ctx, name, avatar, onOpenMemories, onBranches, on
               </IconButton>
             </div>
           )}
-          {meta && <p className="mt-0.5 text-xs text-fg-3">{meta}</p>}
+          <p className="mt-0.5 min-h-[1lh] text-xs text-fg-3">{meta}</p>
         </div>
       </div>
 

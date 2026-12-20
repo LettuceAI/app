@@ -163,6 +163,7 @@ function ConversationScreen({ conversationId }: { conversationId: string }) {
   });
   const { view, messages } = timeline;
   const settings = useQuery(settingsQuery(api, conversationId));
+  const messageCount = useQuery(messageCountQuery(api, conversationId));
   const preferences = usePreferences();
   const [appearanceOpen, setAppearanceOpen] = useState(false);
   const [draftLook, setDraftLook] = useState<ChatLook | null>(null);
@@ -668,7 +669,6 @@ function ConversationScreen({ conversationId }: { conversationId: string }) {
     [run, services],
   );
   const widgetSlots = useWidgetSlots(api, { characterId: directCharacterId, groupId }, layout.enabled);
-  const messageCount = useQuery({ ...messageCountQuery(api, conversationId), enabled: layout.enabled });
   const lastMessage = timeline.windowed ? undefined : messages[messages.length - 1];
   const widgetCharacter = useMemo<WidgetPerson | null>(
     () =>
@@ -754,7 +754,7 @@ function ConversationScreen({ conversationId }: { conversationId: string }) {
       persona: widgetPersona,
       personaLoading: personas.isPending,
       settings: settings.data,
-      messageCount: messageCount.data,
+      messageCount: messageCount.data?.count,
       sceneName,
       memoryOn,
       memories,
@@ -765,7 +765,7 @@ function ConversationScreen({ conversationId }: { conversationId: string }) {
       swap,
       assets: widgetSlots.assets,
     }),
-    [widgetActions, api, conversationId, isGroup, companion, widgetCharacter, widgetMembers, widgetPersona, personas.isPending, settings.data, messageCount.data, sceneName, memoryOn, memories, memoryBusy, sending, lastMessage?.role, canContinue, swap, widgetSlots.assets],
+    [widgetActions, api, conversationId, isGroup, companion, widgetCharacter, widgetMembers, widgetPersona, personas.isPending, settings.data, messageCount.data?.count, sceneName, memoryOn, memories, memoryBusy, sending, lastMessage?.role, canContinue, swap, widgetSlots.assets],
   );
   const where = useMemo(() => ({ companion, group: isGroup }), [companion, isGroup]);
   const headerInside = layout.enabled && look.chatHeaderMoves;

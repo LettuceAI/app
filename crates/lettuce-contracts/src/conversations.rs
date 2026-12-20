@@ -483,6 +483,8 @@ pub struct ConversationPinnedMessagesRequest {
 pub struct MessageCount {
     #[cfg_attr(feature = "specta", specta(type = specta_typescript::Number))]
     pub count: u64,
+    #[cfg_attr(feature = "specta", specta(type = specta_typescript::Number))]
+    pub updated_at: i64,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

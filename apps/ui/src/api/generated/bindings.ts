@@ -7089,6 +7089,7 @@ export type MessageCompanionEffectRequest = {
 /**  Visible messages on the selected branch, system notes excluded. */
 export type MessageCount = {
 	count: number,
+	updated_at: number,
 };
 
 /**  Names one message for a delete or a delete of everything after it. */
