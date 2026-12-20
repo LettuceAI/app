@@ -1,9 +1,11 @@
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
+import { motion } from "framer-motion";
 import { ArrowRight, Check, LayoutGrid, List, Search, SlidersHorizontal } from "lucide-react";
 import { Trans, useTranslation } from "react-i18next";
-import { Chip, cn, icon, Input, Sheet, Skeleton } from "@lettuceai/crisp";
+import { cn, icon, motion as presets, Input, Sheet, Skeleton } from "@lettuceai/crisp";
 import type { RemoteModelContract } from "@/api/generated/bindings";
 import { FailureState } from "@/shared/ui/FailureState";
+import { defaultModelName } from "@/entities/provider";
 import { ModelMark } from "./PickerModelMark";
 import { PriceLine } from "./PriceLine";
 import { formatContext } from "./format";
@@ -22,9 +24,6 @@ export interface ModelPickerSheetProps {
   shown: readonly RemoteModelContract[];
   query: string;
   onQuery: (value: string) => void;
-  showFree: boolean;
-  onlyFree: boolean;
-  onOnlyFree: (value: boolean) => void;
   grid: boolean;
   onGrid: (value: boolean) => void;
   activeFilters: number;
@@ -43,7 +42,7 @@ function FreeBadge() {
 
 const skeletonRows = 8;
 
-function ListRow({ selected, onClick, leading, title, detail, meta, trailing }: { selected?: boolean; onClick: () => void; leading: ReactNode; title: ReactNode; detail: ReactNode; meta?: ReactNode; trailing?: ReactNode }) {
+function ListRow({ selected, stacked = false, onClick, leading, title, detail, meta, trailing }: { selected?: boolean; stacked?: boolean; onClick: () => void; leading: ReactNode; title: ReactNode; detail: ReactNode; meta?: ReactNode; trailing?: ReactNode }) {
   return (
     <button
       type="button"
@@ -53,10 +52,17 @@ function ListRow({ selected, onClick, leading, title, detail, meta, trailing }: 
     >
       {leading}
       <span className="min-w-0 flex-1">
-        <span className="block truncate text-base font-medium text-fg">{title}</span>
-        <span className="block truncate font-mono text-xs text-fg-3">{detail}</span>
+        <span className={cn("block text-base font-medium text-fg", !stacked && "truncate")}>{title}</span>
+        {stacked ? (
+          <span className="block truncate text-left font-mono text-xs text-fg-4 [direction:rtl]">
+            <span dir="ltr" className="[unicode-bidi:isolate]">{detail}</span>
+          </span>
+        ) : (
+          <span className="block truncate font-mono text-xs text-fg-3">{detail}</span>
+        )}
+        {stacked && meta && <span className="mt-0.5 flex flex-wrap gap-x-3 text-xs leading-5 tabular-nums text-fg-3">{meta}</span>}
       </span>
-      {meta && <span className="shrink-0 text-right text-xs leading-5 tabular-nums text-fg-3">{meta}</span>}
+      {!stacked && meta && <span className="shrink-0 text-right text-xs leading-5 tabular-nums text-fg-3">{meta}</span>}
       {trailing}
     </button>
   );
@@ -94,39 +100,53 @@ export function ModelPickerSheet(props: ModelPickerSheetProps) {
       detail={<span className="font-sans">{t("model.picker.useIdBody")}</span>}
     />
   ) : null;
+  const [searching, setSearching] = useState(false);
+  const collapsed = phone && searching;
   const context = (model: RemoteModelContract) =>
     model.context_length === null ? null : formatContext(model.context_length, i18n.language);
 
   return (
     <Sheet open={props.open} onClose={props.onClose} title={t("model.picker.title", { name: props.routeName })} size="md">
       <div className="space-y-3">
-        <div className="flex items-center gap-2">
+        <div className="flex items-center">
           <div className="min-w-0 flex-1">
             <Input
               value={query}
               onChange={(event) => props.onQuery(event.target.value)}
               placeholder={t("model.picker.search", { count: props.total })}
               leading={<Search size={icon.sm} />}
+              onFocus={() => setSearching(true)}
+              onBlur={() => setSearching(false)}
             />
           </div>
-          <button
-            type="button"
-            aria-label={t("model.picker.filter")}
-            onClick={props.onOpenFilters}
-            className={cn(
-              "relative flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border transition-colors",
-              props.activeFilters ? "border-accent/50 bg-accent/15 text-accent" : "border-line-2 bg-fill text-fg-2 hover:bg-fill-2",
-            )}
+          <motion.div
+            initial={false}
+            animate={collapsed ? { width: 0, marginRight: 0, opacity: 0 } : { width: "auto", marginRight: -4, opacity: 1 }}
+            transition={presets.sidebar}
+            inert={collapsed}
+            className="-my-1 shrink-0 overflow-hidden"
           >
-            <SlidersHorizontal size={icon.md} />
-            {props.activeFilters > 0 && (
-              <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-accent px-1 text-2xs font-bold text-on-accent">
-                {props.activeFilters}
-              </span>
-            )}
-          </button>
+            <div className="flex w-max items-center gap-2 py-1 pl-2 pr-1">
+              <button
+                type="button"
+                aria-label={t("model.picker.filter")}
+                onClick={props.onOpenFilters}
+                className={cn(
+                  "relative flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border transition-colors",
+                  props.activeFilters ? "border-accent/50 bg-accent/15 text-accent" : "border-line-2 bg-fill text-fg-2 hover:bg-fill-2",
+                )}
+              >
+                <SlidersHorizontal size={icon.md} />
+                {props.activeFilters > 0 && (
+                  <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-accent px-1 text-2xs font-bold text-on-accent">
+                    {props.activeFilters}
+                  </span>
+                )}
+              </button>
+            </div>
+          </motion.div>
           {!phone && (
-            <div role="radiogroup" aria-label={t("model.picker.layout")} className="flex h-11 shrink-0 items-center rounded-xl border border-line-2 bg-fill p-1">
+            <div role="radiogroup" aria-label={t("model.picker.layout")} className="ml-2 flex h-11 shrink-0 items-center rounded-xl border border-line-2 bg-fill p-1">
               {(
                 [
                   [false, List, "list"],
@@ -151,11 +171,6 @@ export function ModelPickerSheet(props: ModelPickerSheetProps) {
             </div>
           )}
         </div>
-        {props.showFree && (
-          <div className="flex flex-wrap gap-2">
-            <Chip selected={props.onlyFree} aria-pressed={props.onlyFree} onClick={() => props.onOnlyFree(!props.onlyFree)}>{t("model.picker.onlyFree")}</Chip>
-          </div>
-        )}
         {props.loading ? (
           <div role="status" aria-label={t("model.picker.loading")}><ListSkeleton /></div>
         ) : props.error ? (
@@ -210,16 +225,17 @@ export function ModelPickerSheet(props: ModelPickerSheetProps) {
                     onClick={() => props.onChoose(model)}
                     leading={<ModelMark modelId={model.id} providerKind={providerKind} />}
                     title={
-                      <span className="flex min-w-0 items-center gap-2">
-                        <span className="truncate">{modelName(model)}</span>
-                        {isFree(model) && <FreeBadge />}
+                      <span className={cn("flex min-w-0 gap-2", phone ? "items-start" : "items-center")}>
+                        <span className={phone ? "line-clamp-2 min-w-0" : "truncate"}>{phone ? defaultModelName(model.display_name, model.id) : modelName(model)}</span>
+                        {isFree(model) && <span className="flex h-[1lh] shrink-0 items-center"><FreeBadge /></span>}
                       </span>
                     }
+                    stacked={phone}
                     detail={model.id}
                     meta={(price && !isFree(model)) || size ? (
                       <>
-                        {price && !isFree(model) && <span className="block text-fg-2"><PriceLine model={model} /></span>}
-                        {size && <span className="block">{t("model.contextSuffix", { value: size })}</span>}
+                        {price && !isFree(model) && <span className="block whitespace-nowrap text-fg-2"><PriceLine model={model} /></span>}
+                        {size && <span className="block whitespace-nowrap">{t("model.contextSuffix", { value: size })}</span>}
                       </>
                     ) : undefined}
                     trailing={<Check size={icon.md} strokeWidth={2.5} className={cn("shrink-0 text-accent", !selected && "invisible")} />}

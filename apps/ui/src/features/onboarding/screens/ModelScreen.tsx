@@ -18,7 +18,8 @@ import {
   priceOf,
   noFilters,
   acceptsImages,
-  vendorNames,
+  isFree,
+  vendorCounts,
   type ModelFilters,
 } from "../data/models";
 import { providerModelsQuery, useApi } from "../data/queries";
@@ -49,12 +50,11 @@ export function ModelScreen() {
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [filtersKey, setFiltersKey] = useState(0);
   const [query, setQuery] = useState("");
-  const [onlyFree, setOnlyFree] = useState(false);
   const [grid, setGrid] = useState(false);
   const [filters, setFilters] = useState<ModelFilters>(noFilters);
 
-  const shown = useMemo(() => filterModels(models, { text: query, onlyFree, filters }), [models, query, onlyFree, filters]);
-  const vendors = useMemo(() => vendorNames(models), [models]);
+  const shown = useMemo(() => filterModels(models, { text: query, filters }), [models, query, filters]);
+  const vendors = useMemo(() => vendorCounts(models), [models]);
   const picked = state.model;
   const chosenId = externalModelId(state);
 
@@ -196,9 +196,6 @@ export function ModelScreen() {
         shown={shown}
         query={query}
         onQuery={setQuery}
-        showFree={state.providerKind === "openrouter"}
-        onlyFree={onlyFree}
-        onOnlyFree={setOnlyFree}
         grid={grid}
         onGrid={setGrid}
         activeFilters={activeFilterCount(filters)}
@@ -216,7 +213,8 @@ export function ModelScreen() {
         onClose={() => setFiltersOpen(false)}
         applied={filters}
         vendors={vendors}
-        countFor={(draft) => filterModels(models, { text: query, onlyFree, filters: draft }).length}
+        freeAvailable={models.some(isFree)}
+        countFor={(draft) => filterModels(models, { text: query, filters: draft }).length}
         onApply={(next) => {
           setFilters(next);
           setFiltersOpen(false);

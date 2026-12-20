@@ -6,7 +6,7 @@ import { Button, ListGroup, ListRowButton, LoadingState, SearchField, Sheet, Tex
 import type { RemoteModelContract, SdInstalledModel } from "@/api/generated/bindings";
 import { ModelPickerSheet } from "@/entities/model/ModelPickerSheet";
 import { ModelFilterSheet } from "@/entities/model/ModelFilterSheet";
-import { activeFilterCount, filterModels, noFilters, vendorNames, type ModelFilters } from "@/entities/model/remote-models";
+import { activeFilterCount, filterModels, isFree, noFilters, vendorCounts, type ModelFilters } from "@/entities/model/remote-models";
 import { rankMatches } from "@/entities/model/model-choice";
 import { queryKeys } from "@/api/query-keys";
 import { useClosingValue } from "@/shared/hooks/useClosingValue";
@@ -22,7 +22,6 @@ export function ModelFilePicker({ open, accountId, kind, providerKind, providerN
   const api = useSettingsApi();
   const phone = useCompactLayout();
   const [search, setSearch] = useState("");
-  const [onlyFree, setOnlyFree] = useState(false);
   const [grid, setGrid] = useState(false);
   const [filters, setFilters] = useState<ModelFilters>(noFilters);
   const [filtersOpen, setFiltersOpen] = useState(false);
@@ -56,13 +55,13 @@ export function ModelFilePicker({ open, accountId, kind, providerKind, providerN
     return <>
       <ModelPickerSheet open={open} onClose={onClose} phone={phone} routeName={providerName} providerKind={providerKind}
         loading={remote.isPending && Boolean(accountId)} error={remote.error} onRetry={() => void remote.refetch()}
-        total={models.length} shown={filterModels(models, { text: search, onlyFree, filters })} query={search} onQuery={setSearch}
-        showFree={providerKind === "openrouter"} onlyFree={onlyFree} onOnlyFree={setOnlyFree} grid={grid} onGrid={setGrid}
+        total={models.length} shown={filterModels(models, { text: search, filters })} query={search} onQuery={setSearch}
+        grid={grid} onGrid={setGrid}
         activeFilters={activeFilterCount(filters)} onOpenFilters={() => { setFiltersKey((key) => key + 1); setFiltersOpen(true); }}
         selectedId={selectedId} onChoose={(model) => { choose({ id: model.id, name: model.display_name, remote: model }); setSearch(""); }}
         onUseId={(id) => { choose({ id, name: null }); setSearch(""); }} />
-      <ModelFilterSheet key={filtersKey} open={filtersOpen} onClose={() => setFiltersOpen(false)} applied={filters} vendors={vendorNames(models)}
-        countFor={(draft) => filterModels(models, { text: search, onlyFree, filters: draft }).length}
+      <ModelFilterSheet key={filtersKey} open={filtersOpen} onClose={() => setFiltersOpen(false)} applied={filters} vendors={vendorCounts(models)} freeAvailable={models.some(isFree)}
+        countFor={(draft) => filterModels(models, { text: search, filters: draft }).length}
         onApply={(next) => { setFilters(next); setFiltersOpen(false); }} />
     </>;
   }

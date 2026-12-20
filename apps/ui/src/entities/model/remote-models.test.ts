@@ -21,7 +21,7 @@ const models = [
   remoteModel({ id: "deepseek/deepseek-v3.2", display_name: "DeepSeek: DeepSeek V3.2", input_price: 0.00000027 }),
 ];
 const ids = (text: string, sort = noFilters.sort) =>
-  filterModels(models, { text, onlyFree: false, filters: { ...noFilters, sort } }).map((model) => model.id);
+  filterModels(models, { text, filters: { ...noFilters, sort } }).map((model) => model.id);
 
 describe("filterModels", () => {
   it("matches words in any order, across separators and with small gaps", () => {
@@ -33,5 +33,12 @@ describe("filterModels", () => {
   it("lists everything sorted by name without a query and keeps the chosen sort while searching", () => {
     expect(ids("")).toEqual(["anthropic/claude-sonnet-5", "deepseek/deepseek-v3.2", "openai/gpt-4o-mini"]);
     expect(ids("e", "price")).toEqual(["openai/gpt-4o-mini", "deepseek/deepseek-v3.2", "anthropic/claude-sonnet-5"]);
+  });
+
+  it("sorts by price either way and keeps unpriced models last", () => {
+    const listed = [...models, remoteModel({ id: "mistralai/mistral-small", display_name: "Mistral: Small" })];
+    const sorted = (order: "ascending" | "descending") => filterModels(listed, { text: "", filters: { ...noFilters, sort: "price", order } }).map((model) => model.id);
+    expect(sorted("ascending")).toEqual(["openai/gpt-4o-mini", "deepseek/deepseek-v3.2", "anthropic/claude-sonnet-5", "mistralai/mistral-small"]);
+    expect(sorted("descending")).toEqual(["anthropic/claude-sonnet-5", "deepseek/deepseek-v3.2", "openai/gpt-4o-mini", "mistralai/mistral-small"]);
   });
 });

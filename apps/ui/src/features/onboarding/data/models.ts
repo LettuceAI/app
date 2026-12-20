@@ -6,7 +6,7 @@ import type { ModelModality } from "@/api/generated/bindings";
 import { queryKeys } from "@/api/query-keys";
 import type { FlowState, SavedModel } from "../flow/flow";
 
-export { activeFilterCount, defaultDisplayName, filterModels, modelName, priceOf, noFilters, acceptsImages, vendorNames, isFree, lastSegment, pricePerMillion, type ModelFilters, type ModelSort, type ModelQuery } from "@/entities/model/remote-models";
+export { activeFilterCount, defaultDisplayName, filterModels, modelName, priceOf, noFilters, acceptsImages, vendorCounts, isFree, lastSegment, pricePerMillion, type ModelFilters, type ModelSort, type ModelQuery, type VendorCount } from "@/entities/model/remote-models";
 import { acceptsImages, defaultDisplayName } from "@/entities/model/remote-models";
 
 export function externalModelId(flow: Pick<FlowState, "model" | "manualId">): string {

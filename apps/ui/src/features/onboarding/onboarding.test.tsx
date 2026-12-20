@@ -286,7 +286,7 @@ describe("model", () => {
     await screen.findByText("Qwen: Max");
     await click("Filter models");
     const sheet = await screen.findByText("Capabilities");
-    fireEvent.click(within(sheet.closest("section") as HTMLElement).getByRole("switch"));
+    fireEvent.click(within(sheet.closest("section") as HTMLElement).getByRole("switch", { name: "Understands images" }));
     expect(screen.getByText("Qwen: Max")).toBeTruthy();
     await click("Show 1 model");
     await waitFor(() => expect(screen.queryByText("Qwen: Max")).toBeNull());
@@ -308,18 +308,17 @@ describe("model", () => {
     expect(screen.getByText("Qwen: Max")).toBeTruthy();
   });
 
-  it("offers Only free models for OpenRouter only", async () => {
+  it("offers Only free models in the filters when some model is free", async () => {
     await reachModel({ calls: { providerModels: () => ({ status: "ok", data: pricedModels }) } });
     await click(/Choose from 3 models/);
+    await click("Filter models");
     expect(await screen.findByText("Only free models")).toBeTruthy();
     cleanup();
-    await reachModel({
-      provider: /Google/,
-      kind: "gemini",
-      calls: { providerModels: () => ({ status: "ok", data: pricedModels }) },
-    });
+    const paid = pricedModels.map((model) => ({ ...model, input_price: 0.000001, output_price: 0.000002 }));
+    await reachModel({ calls: { providerModels: () => ({ status: "ok", data: paid }) } });
     await click(/Choose from 3 models/);
-    await screen.findByText("Qwen: Max");
+    await click("Filter models");
+    await screen.findByText("Capabilities");
     expect(screen.queryByText("Only free models")).toBeNull();
   });
 });
