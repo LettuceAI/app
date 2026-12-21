@@ -241,6 +241,7 @@ pub fn fit_model_params(
             &mut context_params,
             &mut margins,
             n_ctx_min,
+            None,
             llama_cpp_sys_2::GGML_LOG_LEVEL_INFO,
         )
         .map_err(|error| {

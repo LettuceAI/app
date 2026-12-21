@@ -90,6 +90,13 @@ impl<'m> MtpRuntime<'m> {
                 target_model.n_embd()
             )));
         };
+        if draft_model.n_embd_nextn() != target_model.n_embd_nextn() {
+            return Err(MtpError(format!(
+                "MTP draft model reads hidden states {} wide, but the target model's are {} wide",
+                draft_model.n_embd_nextn(),
+                target_model.n_embd_nextn()
+            )));
+        }
 
         let max_batch = draft_n.max(1) as u32 + 1;
         let mut params = draft_params
@@ -104,8 +111,8 @@ impl<'m> MtpRuntime<'m> {
         let draft = draft_model
             .new_context(backend, params)
             .map_err(fail("failed to create MTP draft context"))?;
-        let n_embd = usize::try_from(target_model.n_embd())
-            .map_err(|_| MtpError("model n_embd does not fit into usize".to_string()))?;
+        let n_embd = usize::try_from(target_model.n_embd_nextn())
+            .map_err(|_| MtpError("model n_embd_nextn does not fit into usize".to_string()))?;
 
         let draft_n = draft_n.max(1);
         let verify_limit = verify_limit(target_ctx.n_batch() as usize, shared);
@@ -136,16 +143,9 @@ impl<'m> MtpRuntime<'m> {
     pub fn enable_nextn_embeddings(
         &mut self,
         target: &mut LlamaContext<'_>,
-    ) -> Result<(), MtpError> {
-        target
-            .set_embeddings_nextn(true, false)
-            .map_err(fail("failed to enable nextn embeddings on target context"))?;
-        self.draft
-            .set_embeddings_nextn(true, self.shared)
-            .map_err(fail(
-                "failed to enable nextn embeddings on MTP draft context",
-            ))?;
-        Ok(())
+    ) {
+        target.set_embeddings_nextn(true, false);
+        self.draft.set_embeddings_nextn(true, self.shared);
     }
 
     pub fn reset_for_prompt_reuse(&mut self, draft_clear_from: u32) -> Result<(), MtpError> {
@@ -354,7 +354,7 @@ impl<'m> MtpRuntime<'m> {
                 .to_vec();
 
             for step in 0..steps {
-                let Some((token, prob)) = greedy_token_with_prob(self.draft.get_logits()) else {
+                let Some((token, prob)) = greedy_token_with_prob(self.draft.logits()) else {
                     break;
                 };
                 if prob < MTP_DRAFT_P_MIN {
@@ -466,7 +466,7 @@ impl<'m> MtpRuntime<'m> {
                 .decode(&mut batch)
                 .map_err(fail("MTP draft step decode failed"))?;
 
-            let Some((token, prob)) = greedy_token_with_prob(self.draft.get_logits()) else {
+            let Some((token, prob)) = greedy_token_with_prob(self.draft.logits()) else {
                 break;
             };
             if prob < MTP_DRAFT_P_MIN {
@@ -843,7 +843,7 @@ mod tests {
             draft_n as usize,
         )
         .expect("runtime");
-        runtime.enable_nextn_embeddings(&mut target).expect("nextn");
+        runtime.enable_nextn_embeddings(&mut target);
 
         let mut batch = LlamaBatch::new(64, 1);
         for (i, token) in prompt.iter().enumerate() {

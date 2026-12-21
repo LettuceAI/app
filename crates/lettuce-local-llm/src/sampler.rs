@@ -177,10 +177,13 @@ fn resolve_n_pen_range(value: Option<i32>, context_size: u32) -> i32 {
     }
 }
 
+/// The sampler for a run. `reply_prefill` is the text appended to the prompt
+/// after the chat template's own end.
 pub fn build_sampler(
     model: &LlamaModel,
     config: &ResolvedSamplerConfig,
     chat_template_result: Option<&llama_cpp_2::model::ChatTemplateResult>,
+    reply_prefill: Option<&str>,
 ) -> Result<BuiltSampler, SamplerError> {
     let mut samplers = Vec::new();
     let mut order = Vec::new();
@@ -288,6 +291,21 @@ pub fn build_sampler(
                 SamplerError(format!("Failed to initialize llama.cpp grammar sampler: {e}"),
                 )
             })?);
+        if !template_result.grammar_lazy
+            && let Some(sampler) = grammar_sampler.as_mut()
+        {
+            accept_prompt_text(model, sampler, &template_result.generation_prompt)?;
+            if let Some(prefill) = reply_prefill {
+                let mut prefilled = sampler.clone();
+                match accept_prompt_text(model, &mut prefilled, prefill) {
+                    Ok(()) => *sampler = prefilled,
+                    Err(error) => tracing::warn!(
+                        %error,
+                        "tool grammar does not know the reply prefill, leaving it out"
+                    ),
+                }
+            }
+        }
         active_params.insert(
             "grammar".to_string(),
             json!({
@@ -386,9 +404,8 @@ pub fn build_sampler(
                 }
             }
             "grammar" => {
-                if let Some(sampler) = grammar_sampler.take() {
+                if grammar_sampler.is_some() {
                     order.push("grammar");
-                    samplers.push(sampler);
                 }
             }
             "top_n_sigma" => {
@@ -443,9 +460,8 @@ pub fn build_sampler(
         }
     }
 
-    if let Some(sampler) = grammar_sampler {
+    if grammar_sampler.is_some() && !order.contains(&"grammar") {
         order.insert(0, "grammar");
-        samplers.insert(0, sampler);
     }
 
     let adaptive_target = config
@@ -472,16 +488,55 @@ pub fn build_sampler(
         samplers.push(LlamaSampler::greedy());
     }
 
+    let chain = LlamaSampler::chain(samplers, false);
     Ok(BuiltSampler {
-        sampler: LlamaSampler::chain(samplers, false),
+        sampler: match grammar_sampler {
+            Some(grammar) => LlamaSampler::grammar_checked(grammar, chain),
+            None => chain,
+        },
         order,
         active_params: Value::Object(active_params),
     })
 }
 
+/// Moves a grammar that is active from the start past `text`, which already
+/// stands at the end of the prompt and which the grammar's root includes.
+fn accept_prompt_text(
+    model: &LlamaModel,
+    grammar: &mut LlamaSampler,
+    text: &str,
+) -> Result<(), SamplerError> {
+    let tokens = crate::prompt::tokenize_text(model, text, crate::prompt::AddBos::Never)
+        .map_err(|e| SamplerError(format!("Failed to tokenize the prompt's end: {e}")))?;
+    for (index, token) in tokens.into_iter().enumerate() {
+        if index == 0 && is_added_space(&model.vocab().token_to_piece(token, true, None), text) {
+            continue;
+        }
+        grammar
+            .try_accept(token)
+            .map_err(|e| SamplerError(format!("Grammar rejected the prompt's end: {e}")))?;
+    }
+    Ok(())
+}
+
+/// Whether the first token's piece is the space some tokenizers put before a
+/// leading special token, which `text` itself does not have.
+fn is_added_space(piece: &[u8], text: &str) -> bool {
+    piece.first().is_some_and(u8::is_ascii_whitespace)
+        && !text.starts_with(|c: char| c.is_ascii_whitespace())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_a_space_the_tokenizer_added_is_skipped() {
+        assert!(is_added_space(b" ", "<|turn>model"));
+        assert!(!is_added_space(b" ", " model"));
+        assert!(!is_added_space(b"<|turn>", "<|turn>model"));
+        assert!(!is_added_space(b"", "model"));
+    }
 
     #[test]
     fn top_n_sigma_filters_logits_and_disabled_values_skip_the_stage() {

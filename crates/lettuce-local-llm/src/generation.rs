@@ -35,7 +35,7 @@ use crate::context::{
     compute_recommended_context, context_attempt_candidates, context_error_detail,
     is_likely_context_oom_error,
 };
-use crate::dflash::{DflashRuntime, model_is_dspark, resolve_drafter};
+use crate::dflash::{DflashRuntime, resolve_drafter};
 use crate::engine::{
     BackendPath, EngineLoadRequest, EngineObserver, LlamaEngine, LlamaEngineError, LlamaGpuConfig,
     NativeFitPlan, emit_model_load_complete, emit_model_load_failed, emit_model_load_finalizing,
@@ -1295,7 +1295,6 @@ impl Run<'_> {
             None
         };
         let dflash_requested = dflash_external_path.is_some();
-        let dflash_dspark = dflash_external_path.as_deref().is_some_and(model_is_dspark);
         let mtp_bundled =
             !dflash_requested && rt.mtp_enabled && !media_requested && model_has_mtp(model_path);
         let mtp_external_path = if dflash_requested {
@@ -2476,26 +2475,21 @@ impl Run<'_> {
                 draft_params,
                 rt.mtp_draft_tokens as usize,
             ) {
-                Ok(mut runtime) => match runtime.enable_nextn_embeddings(&mut ctx) {
-                    Ok(()) => {
-                        tracing::info!(
-                            mode = if runtime.shared {
-                                "shared-assistant"
-                            } else {
-                                "embedded"
-                            },
-                            draft_tokens = rt.mtp_draft_tokens,
-                            ctx = resolved_ctx_size,
-                            n_batch = runtime.max_batch,
-                            "MTP active"
-                        );
-                        Some(runtime)
-                    }
-                    Err(error) => {
-                        tracing::warn!(%error, "MTP setup failed, continuing without MTP");
-                        None
-                    }
-                },
+                Ok(mut runtime) => {
+                    runtime.enable_nextn_embeddings(&mut ctx);
+                    tracing::info!(
+                        mode = if runtime.shared {
+                            "shared-assistant"
+                        } else {
+                            "embedded"
+                        },
+                        draft_tokens = rt.mtp_draft_tokens,
+                        ctx = resolved_ctx_size,
+                        n_batch = runtime.max_batch,
+                        "MTP active"
+                    );
+                    Some(runtime)
+                }
                 Err(error) => {
                     tracing::warn!(
                         %error,
@@ -2522,28 +2516,22 @@ impl Run<'_> {
                 &ctx,
                 backend,
                 draft_context_params(0),
-                dflash_dspark,
                 rt.dflash_draft_tokens as usize,
                 rt.dflash_min_probability,
             ) {
-                Ok(mut runtime) => match runtime.enable_feature_extraction(&mut ctx) {
-                    Ok(()) => {
-                        tracing::info!(
-                            kind = runtime.kind.label(),
-                            draft_tokens = runtime.draft_n,
-                            block_size = runtime.block_size,
-                            p_min = runtime.p_min,
-                            target_layers = ?runtime.target_layers,
-                            ctx = resolved_ctx_size,
-                            "DFlash active"
-                        );
-                        Some(runtime)
-                    }
-                    Err(error) => {
-                        tracing::warn!(%error, "DFlash setup failed, continuing without DFlash");
-                        None
-                    }
-                },
+                Ok(mut runtime) => {
+                    runtime.enable_feature_extraction(&mut ctx);
+                    tracing::info!(
+                        kind = runtime.kind.label(),
+                        draft_tokens = runtime.draft_n,
+                        block_size = runtime.block_size,
+                        p_min = runtime.p_min,
+                        target_layers = ?runtime.target_layers,
+                        ctx = resolved_ctx_size,
+                        "DFlash active"
+                    );
+                    Some(runtime)
+                }
                 Err(error) => {
                     tracing::warn!(
                         %error,
@@ -2926,6 +2914,10 @@ impl Run<'_> {
             model,
             &sampler_config,
             built_prompt.chat_template_result.as_ref(),
+            self.request
+                .reasoning
+                .reasoning_prefill
+                .map(ReasoningPrefill::prefill),
         )
         .map_err(|error| self.structured_failure(&built_prompt, "grammar_sampler_init", error))?;
         tracing::info!(

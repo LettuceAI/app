@@ -228,7 +228,7 @@ fn load_offload_costs_uncached(model_path: &str) -> Option<ModelOffloadCosts> {
             if !names.insert(name.clone()) {
                 return None;
             }
-            tensors.push((name, gguf.tensor_size(index)));
+            tensors.push((name, gguf.tensor_size(index)? as u64));
         }
     }
     ModelOffloadCosts::from_tensors(tensors.iter().map(|(name, size)| (name.as_str(), *size)))

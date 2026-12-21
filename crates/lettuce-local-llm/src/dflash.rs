@@ -14,7 +14,7 @@ use llama_cpp_2::context::params::LlamaContextParams;
 use llama_cpp_2::gguf::GgufContext;
 use llama_cpp_2::llama_backend::LlamaBackend;
 use llama_cpp_2::llama_batch::LlamaBatch;
-use llama_cpp_2::model::{LlamaModel, RopeType};
+use llama_cpp_2::model::{DflashVariant, LlamaModel, RopeType};
 use llama_cpp_2::sampling::LlamaSampler;
 use llama_cpp_2::token::LlamaToken;
 
@@ -28,7 +28,9 @@ const MROPE_POSITION_ROWS: usize = 4;
 const DFLASH_CAUSAL_KEY: &str = "dflash.attention.causal";
 const DFLASH_SAMPLE_FROM_ANCHOR_KEY: &str = "dflash.sample_from_anchor";
 const DFLASH_HAS_CONFIDENCE_HEAD_KEY: &str = "dflash.has_confidence_head";
-const DSPARK_MARKOV_TENSOR: &str = "markov_w1.weight";
+const DFLASH_HAS_MARKOV_CONTEXT_KEY: &str = "dflash.has_markov_context";
+const DFLASH_TARGET_FEATURE_TAP_KEY: &str = "dflash.target_feature_tap";
+const DFLASH_LAYER_INPUT_TAP: &str = "layer_input";
 const DFLASH_BLOCK_SIZE_FALLBACK: usize = 16;
 const DFLASH_ADAPT_WINDOW_ROUNDS: u32 = 8;
 
@@ -50,16 +52,16 @@ pub enum DrafterKind {
 }
 
 impl DrafterKind {
-    /// DSpark when the GGUF carries the Markov head, else DFlash2 when the
-    /// drafter has a selector lattice, else DFlash.
+    /// The kind llama.cpp loaded the drafter as. `None` for a model that is
+    /// no DFlash drafter and for LiliCorr, whose scorer this runtime does
+    /// not drive.
     #[must_use]
-    pub fn detect(dspark: bool, selector_top_k: usize) -> Self {
-        if dspark {
-            Self::Dspark
-        } else if selector_top_k > 0 {
-            Self::Dflash2
-        } else {
-            Self::Dflash
+    pub fn from_variant(variant: Option<DflashVariant>) -> Option<Self> {
+        match variant? {
+            DflashVariant::Dflash => Some(Self::Dflash),
+            DflashVariant::Dflash2 => Some(Self::Dflash2),
+            DflashVariant::DSpark => Some(Self::Dspark),
+            DflashVariant::LiliCorr => None,
         }
     }
 
@@ -202,16 +204,6 @@ pub fn discover_external_dflash(model_path: &str) -> Option<String> {
     rank_candidates(&model_stem, candidates).into_iter().next()
 }
 
-/// Whether the GGUF carries a DSpark Markov head (`markov_w1.weight`), the
-/// tensor upstream uses to tell DSpark drafters from DFlash ones.
-#[must_use]
-pub fn model_is_dspark(model_path: &str) -> bool {
-    let Some(gguf) = GgufContext::from_file(Path::new(model_path)) else {
-        return false;
-    };
-    (0..gguf.n_tensors()).any(|index| gguf.tensor_name(index) == Some(DSPARK_MARKOV_TENSOR))
-}
-
 /// The drafter for a request: the configured path when it is a DFlash
 /// GGUF (DSpark drafters included), else one discovered beside the model.
 #[must_use]
@@ -260,6 +252,18 @@ fn mrope_extra_rows(positions: &[i32]) -> [Vec<i32>; 3] {
         positions.to_vec(),
         vec![0; positions.len()],
     ]
+}
+
+/// Why this runtime cannot feed a drafter whose GGUF metadata asks for
+/// inputs it does not produce: a Markov head that reads a context state, or
+/// target features taken anywhere but at the layer inputs.
+fn unsupported_inputs(markov_context: Option<&str>, feature_tap: Option<&str>) -> Option<String> {
+    if metadata_flag(markov_context, false) {
+        return Some("DSpark draft model needs a Markov context state".to_string());
+    }
+    feature_tap
+        .filter(|tap| *tap != DFLASH_LAYER_INPUT_TAP)
+        .map(|tap| format!("DFlash draft model reads target features from '{tap}'"))
 }
 
 /// Whether a DSpark drafter can truncate at `p_min`: it needs its
@@ -362,9 +366,9 @@ fn verify_drafts(
 }
 
 impl<'m> DflashRuntime<'m> {
-    /// A drafter context bound to `target_ctx`; `dspark` says the GGUF
-    /// carries a DSpark Markov head. Fails, so the run goes on without
-    /// DFlash, for a drafter whose target layers the target lacks, whose
+    /// A drafter context bound to `target_ctx`. Fails, so the run goes on
+    /// without DFlash, for a drafter of a kind or with inputs this runtime
+    /// does not support, whose target layers the target lacks, whose
     /// feature width or vocabulary does not match the target, without a mask
     /// token inside its vocabulary, whose DFlash2 selector does not fit its
     /// output rows, for a DSpark drafter asked to truncate at `p_min` without
@@ -379,10 +383,25 @@ impl<'m> DflashRuntime<'m> {
         target_ctx: &LlamaContext<'_>,
         backend: &LlamaBackend,
         draft_params: LlamaContextParams,
-        dspark: bool,
         draft_n: usize,
         p_min: f32,
     ) -> Result<Self, DflashError> {
+        let variant = draft_model.dflash_variant();
+        let kind = DrafterKind::from_variant(variant)
+            .ok_or_else(|| DflashError(format!("draft model kind {variant:?} is not supported")))?;
+        if let Some(reason) = unsupported_inputs(
+            draft_model
+                .meta_val_str(DFLASH_HAS_MARKOV_CONTEXT_KEY)
+                .ok()
+                .as_deref(),
+            draft_model
+                .meta_val_str(DFLASH_TARGET_FEATURE_TAP_KEY)
+                .ok()
+                .as_deref(),
+        ) {
+            return Err(DflashError(format!("{reason}, which is not supported")));
+        }
+
         let target_layers: Vec<u32> = draft_model
             .target_layer_ids()
             .iter()
@@ -409,7 +428,7 @@ impl<'m> DflashRuntime<'m> {
         }
 
         let selector_top_k = usize::try_from(draft_model.dflash_selector_top_k()).unwrap_or(0);
-        let lattice_width = usize::try_from(draft_model.n_embd_out()).unwrap_or(0);
+        let lattice_width = usize::try_from(draft_model.n_embd_nextn()).unwrap_or(0);
         if selector_top_k > 0 && selector_top_k * (selector_top_k + 1) > lattice_width {
             return Err(DflashError(format!(
                 "DFlash2 selector top-k {selector_top_k} does not fit the drafter's {lattice_width}-wide output rows"
@@ -437,7 +456,6 @@ impl<'m> DflashRuntime<'m> {
             )));
         }
 
-        let kind = DrafterKind::detect(dspark, selector_top_k);
         let p_min = p_min.clamp(0.0, 1.0);
         let has_confidence_head = metadata_flag(
             draft_model
@@ -526,19 +544,13 @@ impl<'m> DflashRuntime<'m> {
     /// drafter attend causally only when its metadata asks for it. Its nextn
     /// embeddings cover the rows that request outputs, or every row for a
     /// DFlash2 drafter, whose selector lattice is read from them.
-    pub fn enable_feature_extraction(
-        &mut self,
-        target: &mut LlamaContext<'_>,
-    ) -> Result<(), DflashError> {
+    pub fn enable_feature_extraction(&mut self, target: &mut LlamaContext<'_>) {
         for layer in &self.target_layers {
             target.set_embeddings_layer_inp(*layer, true);
         }
         let masked = self.selector_top_k == 0;
-        self.draft.set_embeddings_nextn(true, masked).map_err(fail(
-            "failed to enable nextn embeddings on DFlash draft context",
-        ))?;
+        self.draft.set_embeddings_nextn(true, masked);
         self.draft.set_causal_attn(self.causal_attn);
-        Ok(())
     }
 
     /// Applies the request's minimum draft probability to a runtime kept
@@ -697,11 +709,7 @@ impl<'m> DflashRuntime<'m> {
         self.features.resize(n_rows * self.n_embd_enc, 0.0);
 
         for (k, layer) in self.target_layers.iter().enumerate() {
-            let rows = target
-                .embeddings_layer_inp(*layer, row_offset + n_rows)
-                .map_err(fail(&format!(
-                    "failed to read target layer {layer} embeddings"
-                )))?;
+            let rows = target.embeddings_layer_inp(*layer);
             for row in 0..n_rows {
                 let src_start = (row_offset + row) * self.n_embd_tgt;
                 let src = rows
@@ -845,7 +853,7 @@ impl<'m> DflashRuntime<'m> {
                         .copied()
                         .ok_or_else(|| DflashError("DSpark confidence row is empty".to_string()))
                 },
-                |slot| greedy_token_with_prob(draft.get_logits_ith(slot)),
+                |slot| greedy_token_with_prob(draft.logits_ith(slot)),
             )?
         };
 
@@ -967,11 +975,21 @@ mod tests {
     }
 
     #[test]
-    fn drafter_kinds_follow_the_markov_head_then_the_selector() {
-        assert_eq!(DrafterKind::detect(true, 0), DrafterKind::Dspark);
-        assert_eq!(DrafterKind::detect(true, 4), DrafterKind::Dspark);
-        assert_eq!(DrafterKind::detect(false, 4), DrafterKind::Dflash2);
-        assert_eq!(DrafterKind::detect(false, 0), DrafterKind::Dflash);
+    fn drafter_kinds_follow_the_loaded_variant_and_leave_out_lilicorr() {
+        let kind = |variant| DrafterKind::from_variant(Some(variant));
+        assert_eq!(kind(DflashVariant::Dflash), Some(DrafterKind::Dflash));
+        assert_eq!(kind(DflashVariant::Dflash2), Some(DrafterKind::Dflash2));
+        assert_eq!(kind(DflashVariant::DSpark), Some(DrafterKind::Dspark));
+        assert_eq!(kind(DflashVariant::LiliCorr), None);
+        assert_eq!(DrafterKind::from_variant(None), None);
+    }
+
+    #[test]
+    fn drafters_with_inputs_the_runtime_cannot_feed_are_refused() {
+        assert_eq!(unsupported_inputs(None, None), None);
+        assert_eq!(unsupported_inputs(Some("false"), Some("layer_input")), None);
+        assert!(unsupported_inputs(Some("true"), None).is_some());
+        assert!(unsupported_inputs(None, Some("attn_input")).is_some());
     }
 
     #[test]
@@ -1297,8 +1315,6 @@ mod tests {
         );
         let dspark = dspark.to_str().expect("path");
         assert!(model_is_dflash(dspark));
-        assert!(model_is_dspark(dspark));
-        assert!(!model_is_dspark(&found));
         assert_eq!(
             resolve_drafter(Some(dspark), model_path).as_deref(),
             Some(dspark)

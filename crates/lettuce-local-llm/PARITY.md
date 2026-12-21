@@ -27,6 +27,7 @@ Facts about how `lettuce-local-llm` relates to the legacy app (2.2.x). The crate
 - AMD APUs (user requirement 2026-09-21): legacy left iGPUs out of the device list, refused an iGPU as the selected device and skipped it in per-device VRAM, so an APU had nothing to pick. iGPUs are now listed and selectable as a single device. Whether the budgets need more for unified memory (for example memory the iGPU can borrow beyond the carve-out) is still open: it needs measurement on the hardware and the user's approval, since the formulas are frozen.
 - Separate K and V cache types were a user request (2026-09-21). With one shared type all legacy tests pass as before. Checked on a real model: K q8_0 34 MiB and V q4_0 18 MiB at 2048 cells, as predicted.
 - DFlash follows llama.cpp's `common/speculative.cpp` instead of legacy's runtime, because legacy's never ran. Legacy never reached DFlash from chat (its provider field allowlist lacked the `llamaDflash*` keys), and its runtime could not have run: it built an MTP-type drafter context (null for a model without NextN layers, and the DFlash graph aborts on the MTP decoder), ran a separate encoder pass that the fused injection decode replaced, kept one target output (a llama.cpp abort on the first verification batch), sampled matched rows twice, wrote only the bonus token's features into the drafter, never bounded the draft by the target batch, and discovered any `*dflash*.gguf` beside the model.
+- The tool grammar checks the token the chain picked instead of running as a stage of the chain, and a grammar that is active from the start is first moved past the generation prompt, both as in llama.cpp's own sampler. A user order that lists `grammar` no longer changes where it runs.
 - Upstream refuses a DSpark drafter without a confidence head; this runtime runs it with `dflash_min_probability` 0.
 
 ## Fit estimate
@@ -65,7 +66,7 @@ The projector: the mtmd context is created after the model and before the contex
 
 ## Fork updates
 
-- The fork was first pinned to the commit legacy shipped with (`07a8b3b`, `mtmd` feature). It is now pinned to `779747a` (llama.cpp b11157).
+- The fork was first pinned to the commit legacy shipped with (`07a8b3b`, `mtmd` feature). It is now pinned to `3fa1854` (llama.cpp b13584).
 - With that update `LlamaContextParams::default()` gives SWA layers a windowed cache (`swa_full` false, as llama-server does); the sizing formulas already assumed it, and `swa_full` stays a user setting.
 - A K/V cache type combination llama.cpp refuses (quantized V without flash attention, mixed types on MLA models, a block size that does not divide a head) now fails context creation with its own message instead of a null context, so it is not retried as an out-of-memory fallback and reaches the user inside the context error unchanged.
 - Known and left alone because the formulas are frozen: with YaRN and a custom `rope_freq_scale`, llama.cpp now rewrites the loaded model's `n_ctx_train` when a context is created (upstream dfc29b64e), so later reads of the training context on that model see the scaled value; and the target context no longer allocates KV for bundled NextN layers on any architecture (upstream 5cdd3d1da), so the bundled-MTP KV reserve in the offload plan over-reserves slightly.

@@ -6,7 +6,7 @@ The crate knows nothing about conversations. It receives a `LlamaGenerationReque
 
 ## Build
 
-The bindings are the `llama-cpp-2` and `llama-cpp-sys-2` crates from the `MegalithOfficial/llama-cpp-rs` fork with the `mtmd` feature, pinned by commit in the workspace `Cargo.toml` (currently `779747a`, llama.cpp b11157). They build on desktop only: Android and iOS never link llama.cpp, and every module that touches the bindings is compiled out there, leaving the pure planning, request and tool-call code. GPU backends are the `cuda`, `cuda-no-vmm`, `rocm`, `vulkan` and `metal` features. whisper.cpp (`lettuce-speech`) links into the same binary.
+The bindings are the `llama-cpp-2` and `llama-cpp-sys-2` crates from the `MegalithOfficial/llama-cpp-rs` fork with the `mtmd` feature, pinned by commit in the workspace `Cargo.toml` (currently `3fa1854`, llama.cpp b13584). They build on desktop only: Android and iOS never link llama.cpp, and every module that touches the bindings is compiled out there, leaving the pure planning, request and tool-call code. GPU backends are the `cuda`, `cuda-no-vmm`, `rocm`, `vulkan` and `metal` features. whisper.cpp (`lettuce-speech`) links into the same binary.
 
 ## Frozen formulas
 
@@ -78,7 +78,9 @@ Gemma 4 forced reasoning adds `<|think|>\n` at the start of the first system mes
 
 ## Sampler
 
-`sampler` builds the chain: a profile (balanced, creative, stable, reasoning) and its defaults, the stage order (default or the user's, deduplicated; an explicit empty list means no stages), penalties only when a penalty is set, DRY, XTC, top-n-sigma, typical and min-p parameters, the template's lazy grammar forced to the front, then `dist` (seeded, random seed when none) above zero temperature, or `greedy`. `top_n_sigma` runs before top-k by default when its threshold is positive; unset or nonpositive thresholds disable it. `adaptive_p` is the final default stage; its position in the order is ignored, and when the order includes it and the target is in (0, 1] it replaces the final `dist` or `greedy` step with `adaptive_p(target, decay or 0.95 clamped to 0..0.99, seed)`.
+`sampler` builds the chain: a profile (balanced, creative, stable, reasoning) and its defaults, the stage order (default or the user's, deduplicated; an explicit empty list means no stages), penalties only when a penalty is set, DRY, XTC, top-n-sigma, typical and min-p parameters, then `dist` (seeded, random seed when none) above zero temperature, or `greedy`. `top_n_sigma` runs before top-k by default when its threshold is positive; unset or nonpositive thresholds disable it. `adaptive_p` is the final default stage; its position in the order is ignored, and when the order includes it and the target is in (0, 1] it replaces the final `dist` or `greedy` step with `adaptive_p(target, decay or 0.95 clamped to 0..0.99, seed)`.
+
+A template's tool grammar is not a stage of that chain, wherever the order lists `grammar`. As in llama.cpp's own sampler, the chain picks a token first and only that token is checked; when the grammar rejects it, the chain runs again over the candidates the grammar allows (`LlamaSampler::grammar_checked`). Most templates now return a grammar that is active from the first token and lets free text through until a tool call opens, and checking the whole vocabulary against it for every token would be slow. Such a grammar covers the reply from the template's generation prompt on, so it is first moved past that text and past a reasoning prefill. A prefill it does not accept is left out with a warning.
 
 DRY sequence breakers are decoded once (`decode_llama_sequence_breaker`), so a `\n` breaker survives.
 
@@ -90,15 +92,15 @@ DRY sequence breakers are decoded once (`decode_llama_sequence_breaker`), so a `
 
 ### DFlash
 
-`dflash` runs DFlash, DFlash2 and DSpark drafters, following llama.cpp's `common/speculative.cpp` (b11157).
+`dflash` runs DFlash, DFlash2 and DSpark drafters, following llama.cpp's `common/speculative.cpp` (b13584).
 
 Drafter selection:
 
 - A drafter is a GGUF whose architecture is `dflash` or that carries `dflash.block_size` (16 when absent). The configured `dflash_model_path` is used only when it is one. Otherwise a sibling file whose stem contains `dflash` is used, but only when its stem matches the model's once the marker and its separators are dropped (a bare `dflash.gguf` names no model); the first by name wins.
-- A drafter with `markov_w1.weight` is DSpark; otherwise one with a selector (`dflash_selector_top_k` > 0) is DFlash2; otherwise DFlash.
+- The kind is the one llama.cpp loaded (`LlamaModel::dflash_variant`): DSpark, DFlash2 or DFlash. LiliCorr drafters are not supported.
 - The drafter takes the MTP draft slot (placement, VRAM reserve, engine load), runs only without media, and wins over MTP, with a warning when both are enabled.
 
-Setup checks, each of which turns into a warning and a run without DFlash: the drafter's target layers exist in the target; its `n_embd` equals the target's (llama.cpp sizes the injection input as target layers times the drafter's `n_embd` while the features arrive at the target's width); its vocabulary passes llama.cpp's speculative compatibility check (`LlamaModel::is_speculation_compatible`); its mask token is inside its vocabulary; a DFlash2 selector fits the output rows; a DSpark drafter whose `dflash.has_confidence_head` is anything but `true` runs only with `dflash_min_probability` 0 (a missing key counts as having the head); and the target batch can verify a draft.
+Setup checks, each of which turns into a warning and a run without DFlash: the drafter is of a supported kind; it does not read a Markov context state (`dflash.has_markov_context`) or target features from anywhere but the layer inputs (`dflash.target_feature_tap`); its target layers exist in the target; its `n_embd` equals the target's (llama.cpp sizes the injection input as target layers times the drafter's `n_embd` while the features arrive at the target's width); its vocabulary passes llama.cpp's speculative compatibility check (`LlamaModel::is_speculation_compatible`); its mask token is inside its vocabulary; a DFlash2 selector fits the output rows; a DSpark drafter whose `dflash.has_confidence_head` is anything but `true` runs only with `dflash_min_probability` 0 (a missing key counts as having the head); and the target batch can verify a draft.
 
 The run:
 

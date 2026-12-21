@@ -3428,7 +3428,7 @@ checksum = "47d9d19d1d6efa0109d2f65ff4c85cddd50bd572e5a00127ab10987290bcefae"
 [[package]]
 name = "llama-cpp-2"
 version = "0.1.162"
-source = "git+https://github.com/MegalithOfficial/llama-cpp-rs?rev=68ff4319ea868eff6c7daec281fafa8c1ec4c8b6#68ff4319ea868eff6c7daec281fafa8c1ec4c8b6"
+source = "git+https://github.com/MegalithOfficial/llama-cpp-rs?rev=3fa18542a4dfa8929f3854207c6914cd505f5e97#3fa18542a4dfa8929f3854207c6914cd505f5e97"
 dependencies = [
  "enumflags2",
  "llama-cpp-sys-2",
@@ -3440,13 +3440,12 @@ dependencies = [
 [[package]]
 name = "llama-cpp-sys-2"
 version = "0.1.162"
-source = "git+https://github.com/MegalithOfficial/llama-cpp-rs?rev=68ff4319ea868eff6c7daec281fafa8c1ec4c8b6#68ff4319ea868eff6c7daec281fafa8c1ec4c8b6"
+source = "git+https://github.com/MegalithOfficial/llama-cpp-rs?rev=3fa18542a4dfa8929f3854207c6914cd505f5e97#3fa18542a4dfa8929f3854207c6914cd505f5e97"
 dependencies = [
  "cc",
  "cmake",
  "find_cuda_helper",
  "glob",
- "walkdir",
 ]
 
 [[package]]
@@ -7120,7 +7119,7 @@ dependencies = [
 [[package]]
 name = "whisper-rs"
 version = "0.16.0"
-source = "git+https://codeberg.org/MegalithOfficial/whisper-rs.git?rev=f07c0541e75ecc75c1cf5fd53960251bd6d192fc#f07c0541e75ecc75c1cf5fd53960251bd6d192fc"
+source = "git+https://codeberg.org/MegalithOfficial/whisper-rs.git?rev=306d051ca2e401feaedfc6f06311f84b67bba09d#306d051ca2e401feaedfc6f06311f84b67bba09d"
 dependencies = [
  "libc",
  "tracing",
@@ -7130,7 +7129,7 @@ dependencies = [
 [[package]]
 name = "whisper-rs-sys"
 version = "0.15.0"
-source = "git+https://codeberg.org/MegalithOfficial/whisper-rs.git?rev=f07c0541e75ecc75c1cf5fd53960251bd6d192fc#f07c0541e75ecc75c1cf5fd53960251bd6d192fc"
+source = "git+https://codeberg.org/MegalithOfficial/whisper-rs.git?rev=306d051ca2e401feaedfc6f06311f84b67bba09d#306d051ca2e401feaedfc6f06311f84b67bba09d"
 dependencies = [
  "bindgen",
  "cfg-if",
