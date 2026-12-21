@@ -125,10 +125,10 @@ jobs:
         if: runner.os == 'Windows' && inputs.features == 'vulkan'
         shell: pwsh
         run: |
-          $sdkVersion = '1.3.296.0'
+          $sdkVersion = '1.4.370.0'
+          $expected = '05b984f7279c82b5e4cee9db326ade1f759230fa07a37f5f1f486f158f3a4102'
           $installer = Join-Path $env:RUNNER_TEMP 'vulkan-sdk.exe'
           Invoke-WebRequest "https://sdk.lunarg.com/sdk/download/$sdkVersion/windows/vulkan_sdk.exe?Human=true" -OutFile $installer
-          $expected = (Invoke-RestMethod "https://sdk.lunarg.com/sdk/sha/$sdkVersion/windows/VulkanSDK-$sdkVersion-Installer.exe.json").sha
           if ((Get-FileHash $installer -Algorithm SHA256).Hash -ne $expected) { throw 'Vulkan SDK checksum mismatch' }
           $process = Start-Process $installer -ArgumentList '--accept-licenses','--default-answer','--confirm-command','install','copy_only=1' -Wait -PassThru
           if ($process.ExitCode -ne 0) { throw "Vulkan SDK installer exited with $($process.ExitCode)" }
@@ -142,7 +142,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: KhronosGroup/SPIRV-Headers
-          ref: 2a9b6f951c7d6b04b6c21fe1bf3f475b68b84801 # vulkan-sdk-1.3.296.0
+          ref: fb1379425b16e58dcbdda7be0f8604a7f5cdce78 # vulkan-sdk-1.4.370.0
           path: .ci-deps/spirv-headers
           persist-credentials: false
       - name: Install and verify Windows Vulkan development packages
