@@ -16,6 +16,9 @@ on:
 permissions:
   contents: read
 
+env:
+  LETTUCE_UPDATE_REPOSITORY: ${{ github.repository }}
+
 jobs:
   build:
     runs-on: ubuntu-24.04

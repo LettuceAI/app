@@ -37,6 +37,10 @@ on:
         description: Optional ancestor tag to start the commit list from.
         type: string
         default: ''
+      legacy_announcement:
+        description: Announce this stable release in LettuceAI 2.x. Only a v3.0.0 release can be announced; every other release stays hidden from 2.x.
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -74,6 +78,7 @@ jobs:
           PUBLISH: ${{ github.event_name == 'push' || inputs.publish }}
           PUBLISH_AUR: ${{ github.event_name == 'push' || inputs.aur }}
           PREVIOUS_TAG: ${{ inputs.previous_tag }}
+          LEGACY_ANNOUNCEMENT: ${{ inputs.legacy_announcement }}
           ANDROID_KEY_BASE64: ${{ secrets.ANDROID_KEY_BASE64 }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
@@ -178,7 +183,11 @@ jobs:
               title: dev ? `LettuceAI Dev ${version}` : `LettuceAI ${version}`,
               targets: [...matrix.map(item => item.id), ...(cudaOnly ? [] : ['android'])], android_code: androidCode,
               run_url: `${repoUrl}/actions/runs/${context.runId}`};
-            let notes = `Built from [\`${sha.slice(0, 7)}\`](${repoUrl}/commit/${sha}). [Build run](${meta.run_url}).\n\n`;
+            const legacyAnnouncement = process.env.LEGACY_ANNOUNCEMENT === 'true';
+            if (legacyAnnouncement && (dev || version !== '3.0.0')) throw new Error('Only the stable 3.0.0 release can be announced to LettuceAI 2.x');
+            // LettuceAI 2.x skips every release whose notes carry Ndev! or Nrelease!, and announces v3.0.0 only when its notes carry ready!.
+            const legacyMarker = legacyAnnouncement ? '<!-- ready! -->' : dev ? '<!-- Ndev! -->' : '<!-- Nrelease! -->';
+            let notes = `${legacyMarker}\n\nBuilt from [\`${sha.slice(0, 7)}\`](${repoUrl}/commit/${sha}). [Build run](${meta.run_url}).\n\n`;
             notes += cudaOnly ? 'Windows and Linux NVIDIA CUDA packages are attached.\n\n'
               : 'Android, Windows, Linux, and macOS packages are attached. Standard desktop packages use Vulkan (Windows/Linux) or Metal (macOS).\n\n';
             notes += 'Linux `.tar.gz` archives include the unpacked AppImage contents: extract the archive and run `./AppRun`. No installation or FUSE is required; the Ubuntu 24.04 build compatibility requirements still apply.\n\n';

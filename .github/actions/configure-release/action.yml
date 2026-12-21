@@ -46,12 +46,16 @@ runs:
         const override = {version, bundle: {windows: {wix: {version: version.split('-')[0]}}}};
         if (dev) {
           override.productName = 'lettuceai-dev';
+          fs.appendFileSync(process.env.GITHUB_ENV, 'VITE_LETTUCE_DEV=true\n');
           if (!android) override.identifier = 'dev.lettuceai.app';
           if (!android) {
             const platform = {macOS: 'macos', Windows: 'windows', Linux: 'linux'}[process.env.RUNNER_OS];
             const platformPath = `apps/tauri/tauri.${platform}.conf.json`;
             const platformConfig = fs.existsSync(platformPath) ? JSON.parse(fs.readFileSync(platformPath)) : {};
-            const windows = platformConfig.app?.windows ?? JSON.parse(fs.readFileSync('apps/tauri/tauri.conf.json')).app.windows;
+            const base = JSON.parse(fs.readFileSync('apps/tauri/tauri.conf.json'));
+            const icons = platformConfig.bundle?.icon ?? base.bundle.icon;
+            override.bundle.icon = icons.map(path => path.replace(/^icons\//, 'icons/dev/'));
+            const windows = platformConfig.app?.windows ?? base.app.windows;
             override.app = {windows: windows.map(window => ({...window, title: 'LettuceAI (Dev)'}))};
           }
         }
