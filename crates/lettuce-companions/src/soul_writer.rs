@@ -163,7 +163,98 @@ pub trait CompanionSoulWriterRunRepository: Send + Sync {
     }
 }
 
+/// The regulation sliders of older versions that live on, each with the choice it became.
+const OLDER_REGULATION_SLIDERS: [(&str, &str); 4] = [
+    ("recoverySpeed", "emotionRegulation"),
+    ("volatility", "emotionality"),
+    ("conflictAvoidance", "conflictBehavior"),
+    ("emotionalTransparency", "openness"),
+];
+
+// Drafts of older versions carry baseline emotions and regulation sliders as numbers.
+fn is_older_draft(draft: &Value) -> bool {
+    draft.get("soul").is_some_and(|soul| {
+        soul.get("baselineAffect").is_some()
+            || soul
+                .get("regulationStyle")
+                .and_then(Value::as_object)
+                .is_some_and(|style| style.values().any(Value::is_number))
+    })
+}
+
+// Names the choice for every slider present, the way stored characters were translated.
+fn choices_from_sliders(style: &mut Map<String, Value>) {
+    let slider = |index: usize| {
+        style
+            .get(OLDER_REGULATION_SLIDERS[index].0)
+            .and_then(|value| value.as_f64().or_else(|| value.as_str()?.trim().parse().ok()))
+            .filter(|value| value.is_finite())
+    };
+    let sliders = [slider(0), slider(1), slider(2), slider(3)];
+    let translated = crate::RegulationStyle::from_sliders(
+        sliders[0].unwrap_or_default(),
+        sliders[1].unwrap_or_default(),
+        sliders[2].unwrap_or_default(),
+        sliders[3].unwrap_or_default(),
+    );
+    let choices = [
+        json!(translated.emotion_regulation),
+        json!(translated.emotionality),
+        json!(translated.conflict_behavior),
+        json!(translated.openness),
+    ];
+    for (((_, choice), value), slider) in OLDER_REGULATION_SLIDERS.iter().zip(choices).zip(sliders) {
+        if slider.is_some() && !style.get(*choice).is_some_and(Value::is_string) {
+            style.insert((*choice).to_owned(), value);
+        }
+    }
+}
+
+/// Carries a run an older version stored over to today's draft: sliders become choices, baseline emotions are dropped and every round's draft follows from its calls again.
+pub fn carry_over_older_soul_writer_run(
+    starting_draft: &mut Value,
+    rounds: &mut [CompanionSoulWriterRoundCheckpoint],
+) {
+    if !std::iter::once(&*starting_draft)
+        .chain(rounds.iter().map(|round| &round.resulting_draft))
+        .any(is_older_draft)
+    {
+        return;
+    }
+    if let Some(style) = starting_draft
+        .pointer_mut("/soul/regulationStyle")
+        .and_then(Value::as_object_mut)
+    {
+        choices_from_sliders(style);
+    }
+    *starting_draft = normalize_soul_writer_draft(Some(starting_draft));
+    let mut draft = starting_draft.clone();
+    let mut fallback_started = false;
+    for round in rounds {
+        for call in &mut round.calls {
+            if call.name == SET_REGULATION_STYLE_TOOL_NAME
+                && let Some(arguments) = call.arguments.as_object_mut()
+            {
+                choices_from_sliders(arguments);
+            }
+        }
+        if round.profile_target == SoulWriterProfileTarget::Fallback && !fallback_started {
+            draft = starting_draft.clone();
+            fallback_started = true;
+        }
+        draft = reduce_soul_writer_calls(Some(&draft), &round.calls, round.reduced_at).draft;
+        round.resulting_draft = draft.clone();
+    }
+}
+
 impl CompanionSoulWriterRun {
+    /// The run as today's rules read it; one stored by an older version is carried over, any other stays as it is.
+    #[must_use]
+    pub fn carried_over(mut self) -> Self {
+        carry_over_older_soul_writer_run(&mut self.starting_draft, &mut self.rounds);
+        self
+    }
+
     pub fn validate(&self) -> Result<(), CompanionSoulWriterRunRepositoryError> {
         if self.prompt_revision.get() == 0 {
             return Err(CompanionSoulWriterRunRepositoryError::Invalid {
@@ -1096,6 +1187,73 @@ mod tests {
             raw_arguments: None,
             provider_replay: None,
         }
+    }
+
+    fn round(ordinal: u32, target: SoulWriterProfileTarget, calls: Vec<ProposedToolCall>, resulting_draft: Value) -> CompanionSoulWriterRoundCheckpoint {
+        CompanionSoulWriterRoundCheckpoint {
+            usage: None,
+            fallback_usage: None,
+            ordinal,
+            profile_target: target,
+            completed: calls.iter().any(|call| call.name == SOUL_WRITER_DONE_TOOL_NAME),
+            calls,
+            resulting_draft,
+            reduced_at: TimestampMillis::new(5),
+        }
+    }
+
+    #[test]
+    fn a_run_of_an_older_version_is_carried_over_and_a_current_one_is_left_alone() {
+        let older_style = json!({
+            "suppression": 0.4, "volatility": 0.0, "recoverySpeed": 0.0, "conflictAvoidance": 0.5,
+            "reassuranceSeeking": 0.0, "protestBehavior": 0.0, "emotionalTransparency": 0.9,
+            "attachmentActivation": 0.0, "pride": 0.0
+        });
+        let mut starting = json!({
+            "soul": { "essence": "Quiet", "baselineAffect": { "warmth": 0.6 }, "regulationStyle": older_style },
+            "relationshipDefaults": { "closeness": 0.2, "trust": 0.0, "affection": 0.0, "tension": 0.0 },
+            "authoredFacts": []
+        });
+        let older_result = starting.clone();
+        let mut rounds = vec![
+            round(0, SoulWriterProfileTarget::Primary, vec![
+                call("set_baseline_affect", json!({ "warmth": 0.9 })),
+                call("set_regulation_style", json!({ "recoverySpeed": 0.8, "volatility": "0.7" })),
+            ], older_result.clone()),
+            round(1, SoulWriterProfileTarget::Fallback, vec![
+                call("set_identity", json!({ "traits": "Careful" })),
+                call("done", json!({})),
+            ], older_result),
+        ];
+        carry_over_older_soul_writer_run(&mut starting, &mut rounds);
+
+        assert_eq!(starting, normalize_soul_writer_draft(Some(&starting)));
+        assert_eq!(starting["soul"]["essence"], "Quiet");
+        assert_eq!(starting["relationshipDefaults"]["closeness"], 0.2);
+        assert_eq!(
+            starting["soul"]["regulationStyle"],
+            json!({ "emotionRegulation": "slow", "emotionality": "even", "conflictBehavior": "standard", "openness": "vocal" })
+        );
+        assert_eq!(
+            rounds[0].resulting_draft["soul"]["regulationStyle"],
+            json!({ "emotionRegulation": "fast", "emotionality": "spirited", "conflictBehavior": "standard", "openness": "vocal" })
+        );
+        // The fallback starts over from the starting draft, as it did when the run was written.
+        assert_eq!(rounds[1].resulting_draft["soul"]["regulationStyle"]["emotionRegulation"], "slow");
+        assert_eq!(rounds[1].resulting_draft["soul"]["traits"], "Careful");
+        assert!(rounds[1].completed);
+
+        let carried = (starting.clone(), rounds.clone());
+        carry_over_older_soul_writer_run(&mut starting, &mut rounds);
+        assert_eq!((starting, rounds), carried);
+
+        // A current run keeps even a draft that does not follow from its calls: that is for validation to say.
+        let mut current = normalize_soul_writer_draft(None);
+        let mut current_rounds = vec![round(0, SoulWriterProfileTarget::Primary,
+            vec![call("set_regulation_style", json!({ "volatility": 0.9 }))], json!({ "soul": {} }))];
+        let untouched = (current.clone(), current_rounds.clone());
+        carry_over_older_soul_writer_run(&mut current, &mut current_rounds);
+        assert_eq!((current, current_rounds), untouched);
     }
 
     #[test]

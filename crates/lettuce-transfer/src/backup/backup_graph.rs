@@ -1638,6 +1638,65 @@ pub fn rebind_provider_backup_secrets(
         .collect()
 }
 
+/// Whether a database restored from `backup` reads back as that backup; the sections an older backup has rewritten on restore are left out.
+#[must_use]
+pub fn restored_graph_matches(backup: &ProviderBackupGraph, restored: &ProviderBackupGraph) -> bool {
+    let rewritten = backup.companion_state.version < crate::COMPANION_STATE_BACKUP_VERSION
+        || backup.companion_effects.version < crate::COMPANION_EFFECT_BACKUP_VERSION
+        || backup.group_companion.version < crate::GROUP_COMPANION_BACKUP_VERSION;
+    if !rewritten {
+        return backup == restored;
+    }
+    let ProviderBackupGraph {
+        version,
+        creation,
+        legacy_imports,
+        playground_history,
+        accounts,
+        profiles,
+        prompts,
+        selections,
+        settings,
+        audio_providers,
+        user_voices,
+        authored,
+        device,
+        asr_learning,
+        conversation_history,
+        conversation_runtime,
+        job_backup,
+        conversation_usage,
+        conversation_outbox,
+        memory_projections,
+        companion_state: _,
+        companion_effects: _,
+        group_companion: _,
+        memory: _,
+        dynamic_memory: _,
+        legacy_sharing: _,
+    } = backup;
+    *version == restored.version
+        && *creation == restored.creation
+        && *legacy_imports == restored.legacy_imports
+        && *playground_history == restored.playground_history
+        && *accounts == restored.accounts
+        && *profiles == restored.profiles
+        && *prompts == restored.prompts
+        && *selections == restored.selections
+        && *settings == restored.settings
+        && *audio_providers == restored.audio_providers
+        && *user_voices == restored.user_voices
+        && *authored == restored.authored
+        && *device == restored.device
+        && *asr_learning == restored.asr_learning
+        && *conversation_history == restored.conversation_history
+        && *conversation_runtime == restored.conversation_runtime
+        && *job_backup == restored.job_backup
+        && *conversation_usage == restored.conversation_usage
+        && *conversation_outbox == restored.conversation_outbox
+        && *memory_projections == restored.memory_projections
+}
+
 /// Settles generation work that was in flight when the backup was taken as
 /// interrupted, the way a restore writes it: a turn that never started an
 /// attempt is left out, unfinished attempts are interrupted with an

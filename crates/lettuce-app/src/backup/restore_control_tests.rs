@@ -67,3 +67,41 @@ async fn unfinished_job_in_backup_uses_the_same_recovery_as_a_crash() {
     drop((media, old, restored));
     std::fs::remove_dir_all(root).expect("cleanup");
 }
+
+// Each file is a backup an older build wrote, sealed with "password"; none may stop restoring.
+#[tokio::test]
+async fn backups_written_by_older_builds_still_restore() {
+    use lettuce_transfer::ProviderBackupSource;
+    let backups: [(&str, &[u8], usize); 6] = [
+        ("before-thymos-soul-writer", include_bytes!("fixtures/before-thymos-soul-writer.lettuce"), 1),
+        ("before-thymos-companion-chat", include_bytes!("fixtures/before-thymos-companion-chat.lettuce"), 0),
+        ("before-thymos-group-chat", include_bytes!("fixtures/before-thymos-group-chat.lettuce"), 0),
+        ("before-chat-owned-direct", include_bytes!("fixtures/before-chat-owned-direct.lettuce"), 0),
+        ("before-chat-owned-group", include_bytes!("fixtures/before-chat-owned-group.lettuce"), 0),
+        ("before-log-origin", include_bytes!("fixtures/before-log-origin.lettuce"), 0),
+    ];
+    for (name, bytes, soul_writer_runs) in backups {
+        let root = std::env::temp_dir().join(format!("lettuce-restore-older-{}", OperationId::new()));
+        let authority = FilesystemAuthority::new(&DirectorySnapshot::new(&root).expect("snapshot")).expect("authority");
+        let location = AppDatabaseLocation::new(root.join("private-persistent-v2"), &authority).expect("location");
+        let old;
+        {
+            let lifecycle = location.file_lifecycle().await.expect("lifecycle");
+            lifecycle.prepare_open(TimestampMillis::new(1)).expect("prepare");
+            old = AppBackend::open(location.active_path().expect("old path"), TimestampMillis::new(1)).expect("old backend");
+            lifecycle.complete_open().expect("active");
+        }
+        let secrets = InMemorySecretStore::new();
+        BackupRestoreCoordinator::new(&location, &root.join("workspace"), &root.join("platform-v2/media-blobs"), &secrets)
+            .restore(OperationId::new(), std::io::Cursor::new(bytes.to_vec()), "password", TimestampMillis::new(3))
+            .await
+            .unwrap_or_else(|error| panic!("{name}: {error}"));
+        let restored = AppBackend::open(location.active_path().expect("active"), TimestampMillis::new(4)).expect("restored");
+        let mut graph = restored.database().read_provider_backup_graph().unwrap_or_else(|error| panic!("{name}: {error}"));
+        lettuce_transfer::canonicalize_and_validate(&mut graph).unwrap_or_else(|error| panic!("{name}: {error}"));
+        assert!(!graph.conversation_history.conversations.is_empty(), "{name}");
+        assert_eq!(graph.companion_state.soul_writer_runs.len(), soul_writer_runs, "{name}");
+        drop((old, restored));
+        std::fs::remove_dir_all(root).expect("cleanup");
+    }
+}

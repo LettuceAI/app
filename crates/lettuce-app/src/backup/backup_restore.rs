@@ -439,7 +439,7 @@ impl<'a, S: SecretStore + ?Sized> BackupRestoreCoordinator<'a, S> {
         check("verify", None)?;
         let mut restored = database.read_provider_backup_graph()?;
         lettuce_transfer::canonicalize_and_validate(&mut restored)?;
-        if restored != *graph {
+        if !lettuce_transfer::restored_graph_matches(graph, &restored) {
             return Err(BackupRestoreError::VerificationFailed);
         }
         Ok(database.admit_backup_restore(admission)?)

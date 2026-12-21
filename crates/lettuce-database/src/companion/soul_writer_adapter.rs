@@ -75,6 +75,7 @@ pub(crate) fn load_in(
         });
     }
     run.rounds = rounds;
+    let run = run.carried_over();
     run.validate()
         .map_err(|error| CompanionSoulWriterRunRepositoryError::Corrupt {
             reason: error.to_string(),
@@ -242,4 +243,78 @@ pub(crate) fn admit_run_in(
         return Err(CompanionSoulWriterRunRepositoryError::Conflict);
     }
     Ok(stored)
+}
+
+#[cfg(test)]
+mod tests {
+    use lettuce_companions::{
+        CompanionSoulWriterRun, SoulWriterFallbackFormat, SoulWriterPromptValues,
+        normalize_soul_writer_draft,
+    };
+    use lettuce_transfer::ProviderBackupSource;
+    use lettuce_types::{JobId, PromptDocumentId, RequestId, Revision, TimestampMillis};
+    use rusqlite::TransactionBehavior;
+
+    use super::{admit_run_in, load_in};
+    use crate::Database;
+
+    #[test]
+    fn a_run_stored_by_an_older_version_loads_translated_and_no_longer_blocks_a_backup() {
+        let database = Database::open_in_memory().expect("database");
+        let request_id = RequestId::new();
+        let run = CompanionSoulWriterRun {
+            request_id,
+            job_id: JobId::new(),
+            primary_profile: crate::memory::dynamic_memory_run_adapter::tests::profile(),
+            fallback_profile: None,
+            prompt_id: PromptDocumentId::new(),
+            prompt_name: "Soul writer".to_owned(),
+            prompt_revision: Revision::new(1),
+            prompt_values: SoulWriterPromptValues {
+                character_name: "Ada".to_owned(),
+                character_definition: String::new(),
+                character_description: String::new(),
+                opening_context: String::new(),
+                current_soul: String::new(),
+                user_notes: String::new(),
+                final_instruction: String::new(),
+            },
+            starting_draft: normalize_soul_writer_draft(None),
+            fallback_format: SoulWriterFallbackFormat::Json,
+            created_at: TimestampMillis::new(1),
+            rounds: Vec::new(),
+        };
+        {
+            let mut connection = database.connection().expect("connection");
+            connection.execute_batch("PRAGMA foreign_keys = OFF").expect("no job row in this test");
+            let tx = connection
+                .transaction_with_behavior(TransactionBehavior::Immediate)
+                .expect("transaction");
+            admit_run_in(&tx, run).expect("admit");
+            // The draft as versions before the four regulation choices stored it.
+            tx.execute(
+                "UPDATE companion_soul_writer_runs SET run_json = json_set(
+                    run_json,
+                    '$.value.starting_draft.soul.baselineAffect', json('{\"warmth\":0.6,\"trust\":0.0}'),
+                    '$.value.starting_draft.soul.regulationStyle',
+                    json('{\"suppression\":0.3,\"volatility\":0.7,\"recoverySpeed\":0.9,\"conflictAvoidance\":0.1,\"emotionalTransparency\":0.2,\"pride\":0.0}'))",
+                [],
+            )
+            .expect("older draft");
+            let loaded = load_in(&tx, request_id).expect("load").expect("run");
+            assert_eq!(loaded.starting_draft["soul"].get("baselineAffect"), None);
+            assert_eq!(
+                loaded.starting_draft["soul"]["regulationStyle"],
+                serde_json::json!({
+                    "emotionRegulation": "fast",
+                    "emotionality": "spirited",
+                    "conflictBehavior": "stand_ground",
+                    "openness": "standard"
+                })
+            );
+            tx.commit().expect("commit");
+        }
+        let graph = database.read_provider_backup_graph().expect("the backup reads the older run");
+        assert_eq!(graph.companion_state.soul_writer_runs.len(), 1);
+    }
 }

@@ -343,6 +343,11 @@ impl CompanionStateBackup {
         }
         self.growth_runs.sort_by_key(|run| run.job_id);
         self.consolidation_runs.sort_by_key(|run| run.job_id);
+        // A backup of an older version holds Soul-writer runs in its draft format.
+        self.soul_writer_runs = std::mem::take(&mut self.soul_writer_runs)
+            .into_iter()
+            .map(lettuce_companions::CompanionSoulWriterRun::carried_over)
+            .collect();
         self.soul_writer_runs.sort_by_key(|run| run.request_id);
         if self.growth_runs.iter().any(|run| {
             !character_ids.contains(&run.character_id)
