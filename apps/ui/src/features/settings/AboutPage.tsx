@@ -4,7 +4,6 @@ import { useNavigate } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
 import {
   ArrowDownToLine,
-  ArrowLeft,
   ArrowUpRight,
   Bug,
   Check,
@@ -16,11 +15,11 @@ import {
   ScrollText,
 } from "lucide-react";
 import {
+  AppBar,
   Button,
   cn,
   ErrorState,
   icon,
-  IconButton,
   ListGroup,
   ListRow,
   ListRowButton,
@@ -180,19 +179,14 @@ export function AboutPage() {
   return (
     <main className="h-full min-h-0 overflow-y-auto">
       {tabs && (
-        <div className="flex items-center gap-2 px-4 pb-1 pt-4">
-          <IconButton
-            label={t("back")}
-            shape="round"
-            onClick={() => void navigate({ to: "/settings" })}
-          >
-            <ArrowLeft size={icon.lg} />
-          </IconButton>
-          <h1 className="text-lg font-semibold text-fg">{t("sections.about.title")}</h1>
-        </div>
+        <AppBar
+          title={t("sections.about.title")}
+          onBack={() => void navigate({ to: "/settings" })}
+          backLabel={t("back")}
+        />
       )}
       <div
-        className={`mx-auto w-full max-w-2xl pb-12 ${tabs ? "px-4 pt-4" : "px-10 pt-14"}`}
+        className={`mx-auto w-full max-w-2xl pb-12 ${tabs ? "px-4 pt-1" : "px-10 pt-14"}`}
       >
         {status.isPending ? (
           <LoadingState label={common("status.loading")} />
