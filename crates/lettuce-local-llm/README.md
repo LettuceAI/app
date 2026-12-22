@@ -76,6 +76,8 @@ Events go to a `GenerationObserver` (deltas, reasoning, tool calls, heartbeats, 
 
 Gemma 4 forced reasoning adds `<|think|>\n` at the start of the first system message (or adds a system message), appends `<|channel>thought\n` to the built prompt, and splits streamed and final text as starting inside reasoning that ends at `<channel|>`.
 
+Muse templates (Glimmer, Spark) are recognized as llama.cpp does, by `<atem:function_calls>` and `<|eom|>`. Plain chats split the raw reply by its recipient messages (`lettuce-inference`'s parser). The tool path leaves parsing to llama.cpp and asks for reasoning format `auto` when none is set, since its Muse parser otherwise returns the reasoning as unmarked content.
+
 ## Sampler
 
 `sampler` builds the chain: a profile (balanced, creative, stable, reasoning) and its defaults, the stage order (default or the user's, deduplicated; an explicit empty list means no stages), penalties only when a penalty is set, DRY, XTC, top-n-sigma, typical and min-p parameters, then `dist` (seeded, random seed when none) above zero temperature, or `greedy`. `top_n_sigma` runs before top-k by default when its threshold is positive; unset or nonpositive thresholds disable it. `adaptive_p` is the final default stage; its position in the order is ignored, and when the order includes it and the target is in (0, 1] it replaces the final `dist` or `greedy` step with `adaptive_p(target, decay or 0.95 clamped to 0..0.99, seed)`.

@@ -293,6 +293,13 @@ fn message_requires_openai_compat(message: &Value) -> bool {
         || message.get("tool_call_id").is_some()
 }
 
+/// Muse templates, detected as llama.cpp does: replies are recipient messages
+/// (` to=self` reasoning, ` to=user` text) instead of tagged reasoning.
+#[must_use]
+pub fn template_uses_recipient_messages(template: &str) -> bool {
+    template.contains("<atem:function_calls>") && template.contains("<|eom|>")
+}
+
 fn template_appears_tool_aware(template: &str) -> bool {
     TOOL_TEMPLATE_MARKERS
         .iter()
@@ -444,7 +451,10 @@ fn build_oaicompat_prompt(
         tool_choice: normalized_tool_choice.as_deref(),
         json_schema: None,
         grammar: None,
-        reasoning_format: request.options.reasoning_format.as_deref(),
+        // Without a format llama.cpp's Muse parser returns the reasoning as unmarked content.
+        reasoning_format: request.options.reasoning_format.as_deref().or(
+            template_uses_recipient_messages(&resolved_template.template_text).then_some("auto"),
+        ),
         chat_template_kwargs: request.options.chat_template_kwargs.as_deref(),
         add_generation_prompt: true,
         use_jinja: true,
@@ -721,6 +731,16 @@ mod tests {
     use serde_json::json;
 
     use super::*;
+
+    #[test]
+    fn muse_templates_are_recognized_by_their_markers() {
+        assert!(template_uses_recipient_messages(
+            "{{- '<|start|>assistant to=self<|message|>' ~ r ~ '<|eom|>' -}}<atem:function_calls>"
+        ));
+        assert!(!template_uses_recipient_messages(
+            "<|channel|>analysis<|message|>{{ r }}<|end|>"
+        ));
+    }
 
     #[test]
     fn the_think_marker_opens_the_first_system_message() {

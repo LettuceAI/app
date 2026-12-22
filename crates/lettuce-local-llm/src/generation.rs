@@ -20,7 +20,8 @@ use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 use base64::Engine as _;
 use lettuce_inference::thinking::{
-    ThinkingTagParser, normalize_thinking_content, normalize_thinking_content_starting_in_reasoning,
+    ThinkingTagParser, normalize_recipient_messages, normalize_thinking_content,
+    normalize_thinking_content_starting_in_reasoning,
 };
 use llama_cpp_2::context::LlamaContext;
 use llama_cpp_2::context::params::{KvCacheType, LlamaContextParams};
@@ -57,7 +58,7 @@ use crate::prompt::{
     AddBos, BuiltPrompt, OpenAICompatPromptOptions, PromptRequest, ReasoningPrefill, add_bos_label,
     build_prompt, inject_media_markers, model_tokenizer_add_bos_label, model_tokenizer_adds_bos,
     prepend_reasoning_system_prefix, prompt_add_bos_reason, prompt_mode_label,
-    resolve_prompt_add_bos, token_piece_bytes, tokenize_text,
+    resolve_prompt_add_bos, template_uses_recipient_messages, token_piece_bytes, tokenize_text,
 };
 use crate::request::{
     IncrementalStopMatcher, LlamaGenerationRequest, ResolvedRuntime, ResolvedSampling,
@@ -2928,8 +2929,16 @@ impl Run<'_> {
         );
         let mut sampler = built_sampler.sampler;
         let stream = self.request.stream;
+        // Only the plain path sees the raw reply; llama.cpp parses the structured one.
+        let recipient_messages = built_prompt.chat_template_result.is_none()
+            && built_prompt
+                .applied_template_text
+                .as_deref()
+                .is_some_and(template_uses_recipient_messages);
         let mut thinking = if let Some(prefill) = self.request.reasoning.reasoning_prefill {
             ThinkingTagParser::starting_in_reasoning(prefill.close())
+        } else if recipient_messages {
+            ThinkingTagParser::recipient_messages()
         } else {
             ThinkingTagParser::default()
         };
@@ -3293,6 +3302,8 @@ impl Run<'_> {
                 explicit_reasoning.as_deref(),
                 prefill.close(),
             )
+        } else if recipient_messages {
+            normalize_recipient_messages(content, explicit_reasoning.as_deref())
         } else {
             normalize_thinking_content(content, explicit_reasoning.as_deref())
         };

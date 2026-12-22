@@ -41,9 +41,9 @@ The English dictionary always applies. `content_lexicons.rs` adds lexicons for o
 
 ## Thinking tags
 
-`thinking.rs` separates reasoning that models write inline from visible text. It knows `<think>`, `<thinking>`, `<reason>`, `<reasoning>` and Gemma's channel markers (`<|channel>thought ... <channel|>`), matched case-insensitively.
+`thinking.rs` separates reasoning that models write inline from visible text. It knows `<think>`, `<thinking>`, `<reason>`, `<reasoning>` and Gemma's channel markers (`<|channel>thought ... <channel|>`), matched case-insensitively. Muse replies are a list of messages with recipient headers instead (` to=self<|message|>…<|eom|><|start|>assistant to=user<|message|>…`): messages to `self` are reasoning, all others visible text, joined by a blank line, with headers and terminators dropped.
 
-- `ThinkingTagParser::feed` handles streamed chunks: a possible partial tag at the end of a chunk is held back until the next one, and `finish` releases what is left. `starting_in_reasoning(close_tag)` starts inside reasoning, for replies whose opener was prefilled.
+- `ThinkingTagParser::feed` handles streamed chunks: a possible partial tag at the end of a chunk is held back until the next one, and `finish` releases what is left. `starting_in_reasoning(close_tag)` starts inside reasoning, for replies whose opener was prefilled, and `recipient_messages()` reads the Muse format (`normalize_recipient_messages` for a complete text). A reply without any header stays visible text.
 - `split_thinking_tags` splits a complete text. `normalize_thinking_content` combines the tagged reasoning with reasoning the provider returned separately, appending the latter unless it repeats the former, both trimmed.
 
 `lettuce-providers` and `lettuce-local-llm` use it when normalizing streams and final responses.
