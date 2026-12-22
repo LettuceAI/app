@@ -30,7 +30,7 @@ use lettuce_local_llm::request::{
 use lettuce_local_llm::tool_calls::LocalToolCall;
 use lettuce_models::{
     LlamaCppSettings, LlamaFlashAttention, LlamaGpuDistributionMode, LlamaKvPlacement, LlamaKvType,
-    LlamaMtpPlacement, LlamaSamplerProfile, LlamaSamplerStage, ReasoningMode,
+    LlamaMtpPlacement, LlamaSamplerProfile, LlamaSamplerStage, ReasoningEffort, ReasoningMode,
     ResolvedLlamaSettings,
 };
 use serde_json::{Map, Value, json};
@@ -327,6 +327,16 @@ impl Streamed {
     }
 }
 
+// Templates that read the level take at most xhigh; Muse Glimmer 1.5 rejects anything above.
+const fn template_reasoning_effort(effort: ReasoningEffort) -> &'static str {
+    match effort {
+        ReasoningEffort::Low => "low",
+        ReasoningEffort::Medium => "medium",
+        ReasoningEffort::High => "high",
+        ReasoningEffort::XHigh | ReasoningEffort::Max => "xhigh",
+    }
+}
+
 fn generation_request(
     request: &InferenceRequest,
     attachments: &Attachments,
@@ -338,14 +348,19 @@ fn generation_request(
     let settings = &llama.settings;
     let reasoning_enabled = parameters.reasoning_mode == Some(ReasoningMode::Enabled);
     let tools = request.tools.as_ref();
-    let mut chat_template_kwargs = None;
+    let mut kwargs = Map::new();
     let mut enable_thinking = None;
     if parameters.send_thinking_state {
         enable_thinking = Some(reasoning_enabled);
-        let mut kwargs = Map::new();
         kwargs.insert("enable_thinking".to_owned(), json!(reasoning_enabled));
-        chat_template_kwargs = Some(kwargs);
     }
+    if let Some(effort) = parameters.reasoning_effort {
+        kwargs.insert(
+            "reasoning_effort".to_owned(),
+            json!(template_reasoning_effort(effort)),
+        );
+    }
+    let chat_template_kwargs = (!kwargs.is_empty()).then_some(kwargs);
     Ok(LlamaGenerationRequest {
         request_id: Some(request.attempt_id.to_string()),
         model_path: profile.external_model_id.clone(),
@@ -966,6 +981,13 @@ mod tests {
         assert_eq!(plain.reasoning.enable_thinking, None);
         assert_eq!(plain.reasoning.chat_template_kwargs, None);
         assert!(!plain.reasoning.parallel_tool_calls);
+
+        inference.profile.chat_profile.parameters.reasoning_effort = Some(ReasoningEffort::Max);
+        let effort = generation_request(&inference, &Attachments::new(), &llama, false).unwrap();
+        assert_eq!(
+            effort.reasoning.chat_template_kwargs,
+            Some(Map::from_iter([("reasoning_effort".to_owned(), json!("xhigh"))]))
+        );
     }
 
     fn output(finish_reason: LlamaFinishReason) -> LlamaGenerationOutput {
