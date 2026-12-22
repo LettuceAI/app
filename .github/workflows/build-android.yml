@@ -71,6 +71,8 @@ jobs:
           targets: aarch64-linux-android,armv7-linux-androideabi,i686-linux-android,x86_64-linux-android
           cache-key: android
           target-directory: ${{ env.CARGO_TARGET_DIR }}
+          cache: ${{ inputs.dev }}
+          dev: ${{ inputs.dev }}
       - uses: ./.release-ci/.github/actions/configure-release
         with:
           version: ${{ inputs.version }}

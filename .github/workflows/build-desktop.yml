@@ -201,7 +201,9 @@ jobs:
           targets: ${{ inputs.target }}
           cache-key: ${{ runner.os == 'Windows' && format('{0}-ninja', inputs.build_id) || inputs.build_id }}
           target-directory: ${{ env.CARGO_TARGET_DIR }}
-          cache-targets: ${{ inputs.features != 'cuda' }}
+          # CUDA jobs rely on ccache; the repository's 10 GB cache cannot hold both.
+          cache: ${{ inputs.dev && inputs.features != 'cuda' }}
+          dev: ${{ inputs.dev }}
       - uses: ./.release-ci/.github/actions/configure-release
         with:
           version: ${{ inputs.version }}
