@@ -220,7 +220,6 @@ jobs:
     uses: ./.github/workflows/build-desktop.yml
     strategy:
       fail-fast: false
-      max-parallel: 3
       matrix: ${{ fromJSON(needs.prepare.outputs.matrix) }}
     with:
       source_sha: ${{ needs.prepare.outputs.sha }}
