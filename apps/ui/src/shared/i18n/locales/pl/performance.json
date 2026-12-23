@@ -1,0 +1,72 @@
+{
+  "subtitle": "Prędkość dekodowania i wykorzystanie kontekstu we wszystkich twoich lokalnych generacjach",
+  "emptyTitle": "Brak generacji",
+  "empty": "Nie zarejestrowano jeszcze żadnych lokalnych generacji. Uruchom model lokalny w czacie, aby zobaczyć wykresy wydajności.",
+  "refresh": "Odśwież",
+  "clear": "Wyczyść historię",
+  "clearConfirmTitle": "Wyczyścić historię wydajności?",
+  "clearConfirmBody": "Usunie to wszystkie zarejestrowane metryki lokalnych generacji i nie można tego cofnąć.",
+  "cleared": "Historia wydajności została wyczyszczona",
+  "stats": {
+    "runs": "Zarejestrowane przebiegi",
+    "promptSpeed": "Szybkość promptu",
+    "median": "Mediana"
+  },
+  "charts": {
+    "detailTitle": "Szczegóły generacji",
+    "latestTitle": "Najnowsza generacja, sekunda po sekundzie",
+    "latestSub": "Prędkość dekodowania i zapełnienie kontekstu podczas ostatniego przebiegu",
+    "speedAxis": "tok/s",
+    "legendSpeed": "Prędkość dekodowania (tok/s)",
+    "legendContext": "Zapełnienie kontekstu (%)",
+    "noSamples": "Dla tej generacji nie zarejestrowano próbek co sekundę.",
+    "speedOverTime": "Szybkość dekodowania w czasie",
+    "speedOverTimeSub": "Każde uruchomienie, od najstarszego do najnowszego",
+    "speedVsPrompt": "Szybkość a długość promptu",
+    "speedVsPromptSub": "Jak zmienia się szybkość dekodowania, gdy prompt rośnie",
+    "promptAxis": "Tokeny promptu"
+  },
+  "detail": {
+    "decodeSpeed": "Prędkość dekodowania",
+    "nativePromptSpeed": "Natywna prędkość promptu",
+    "nativeGenerationSpeed": "Natywna prędkość generowania",
+    "firstToken": "Pierwszy token",
+    "elapsed": "Czas generowania",
+    "nativeGenerationTime": "Natywne obliczenia generowania",
+    "appOverhead": "Narzut aplikacji",
+    "promptTokens": "Tokeny promptu",
+    "outputTokens": "Tokeny wyjściowe",
+    "totalTokens": "Tokeny łącznie",
+    "context": "Okno kontekstu",
+    "batch": "Partia logiczna",
+    "microbatch": "Mikropartia",
+    "backend": "Backend",
+    "gpuLayers": "Warstwy GPU",
+    "kvType": "KV cache",
+    "modelSize": "Rozmiar modelu",
+    "finishReason": "Powód zakończenia",
+    "modelMedian": "Mediana modelu {{value}}",
+    "timeline": "Sekunda po sekundzie",
+    "groupTokens": "Tokeny",
+    "groupTime": "Czasy silnika",
+    "groupSetup": "Konfiguracja",
+    "cachedPromptTokens": "Tokeny promptu z pamięci podręcznej"
+  },
+  "list": {
+    "title": "Ostatnie generacje",
+    "unknownModel": "Nieznany model"
+  },
+  "units": {
+    "speed": "{{value}} tok/s",
+    "ms": "{{value}} ms"
+  },
+  "models": {
+    "title": "Modele",
+    "description": "Typowe szybkości dla każdego modelu. Wybierz jeden, aby zobaczyć tylko jego uruchomienia.",
+    "model": "Model"
+  },
+  "filter": {
+    "label": "Model",
+    "all": "Wszystkie modele"
+  }
+}

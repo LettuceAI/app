@@ -26,7 +26,7 @@ gh secret set MACOS_SIGNING_PASSWORD --repo LettuceAI/mobile-app < .tmp/macos-si
 
 ## Release checks
 
-Run **Build and release** from `main` and leave `source_ref` set to `refactor/lettuceai-next` to build the new app. The prepare job resolves that source to one commit. Desktop and Android jobs check out that commit as the application, and check out the controller workflow's commit separately under `.release-ci` for shared actions and signing scripts. Updating signing and release configuration on `main` therefore does not require merging the refactor application into `main`. The existing legacy desktop workflows are separate.
+Run **Build and release** from `main`; `source_ref` defaults to `main` and can name any branch, tag or commit to build. The prepare job resolves that source to one commit. Desktop and Android jobs check out that commit as the application, and check out the controller workflow's commit separately under `.release-ci` for shared actions and signing scripts, so a build of an older source still uses the current signing and release configuration.
 
 The release workflow fails early when signing secrets are missing. On each macOS runner, `import-signing-identity.sh` checks the certificate fingerprint before importing its private key. It creates an isolated keychain and grants code-signing trust only on that disposable runner. Tauri receives the imported certificate fingerprint through `APPLE_SIGNING_IDENTITY`; its Apple-specific certificate importer is bypassed. Cleanup removes the runner trust and keychain even when packaging fails.
 

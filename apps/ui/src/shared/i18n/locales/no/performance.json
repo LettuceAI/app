@@ -1,0 +1,72 @@
+{
+  "subtitle": "Dekodingshastighet og kontekstbruk på tvers av dine lokale genereringer",
+  "emptyTitle": "Ingen genereringer ennå",
+  "empty": "Ingen lokale genereringer registrert ennå. Kjør en lokal modell i chatten for å se ytelsesgrafer.",
+  "refresh": "Oppdater",
+  "clear": "Tøm historikk",
+  "clearConfirmTitle": "Tøm ytelseshistorikk?",
+  "clearConfirmBody": "Dette fjerner alle registrerte målinger for lokale genereringer og kan ikke angres.",
+  "cleared": "Ytelseshistorikk tømt",
+  "stats": {
+    "runs": "Registrerte kjøringer",
+    "promptSpeed": "Prompthastighet",
+    "median": "Median"
+  },
+  "charts": {
+    "detailTitle": "Genereringsdetaljer",
+    "latestTitle": "Siste generering, sekund for sekund",
+    "latestSub": "Dekodingshastighet og kontekstfylling over den siste kjøringen",
+    "speedAxis": "tok/s",
+    "legendSpeed": "Dekodingshastighet (tok/s)",
+    "legendContext": "Kontekstfylling (%)",
+    "noSamples": "Ingen sekundmålinger ble registrert for denne genereringen.",
+    "speedOverTime": "Dekodehastighet over tid",
+    "speedOverTimeSub": "Hver kjøring, fra eldst til nyest",
+    "speedVsPrompt": "Hastighet mot promptlengde",
+    "speedVsPromptSub": "Hvordan dekodehastigheten holder seg når prompten vokser",
+    "promptAxis": "Prompt-tokens"
+  },
+  "detail": {
+    "decodeSpeed": "Dekodingshastighet",
+    "nativePromptSpeed": "Nativ prompt-hastighet",
+    "nativeGenerationSpeed": "Nativ genereringshastighet",
+    "firstToken": "Første token",
+    "elapsed": "Genereringstid",
+    "nativeGenerationTime": "Nativ genereringsberegning",
+    "appOverhead": "App-overhead",
+    "promptTokens": "Prompt-tokens",
+    "outputTokens": "Utdata-tokens",
+    "totalTokens": "Totale tokens",
+    "context": "Kontekstvindu",
+    "batch": "Logisk batch",
+    "microbatch": "Mikrobatch",
+    "backend": "Backend",
+    "gpuLayers": "GPU-lag",
+    "kvType": "KV-buffer",
+    "modelSize": "Modellstørrelse",
+    "finishReason": "Ferdigårsak",
+    "modelMedian": "Modellens median {{value}}",
+    "timeline": "Sekund for sekund",
+    "groupTokens": "Tokens",
+    "groupTime": "Motortider",
+    "groupSetup": "Oppsett",
+    "cachedPromptTokens": "Hurtigbufrede prompt-tokens"
+  },
+  "list": {
+    "title": "Nylige genereringer",
+    "unknownModel": "Ukjent modell"
+  },
+  "units": {
+    "speed": "{{value}} tok/s",
+    "ms": "{{value}} ms"
+  },
+  "models": {
+    "title": "Modeller",
+    "description": "Typiske hastigheter per modell. Velg én for å se bare dens kjøringer.",
+    "model": "Modell"
+  },
+  "filter": {
+    "label": "Modell",
+    "all": "Alle modeller"
+  }
+}

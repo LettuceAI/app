@@ -1,0 +1,399 @@
+{
+  "create": {
+    "title": "New character",
+    "back": "Back",
+    "continue": "Continue",
+    "create": "Create character",
+    "createAndChat": "Create and chat",
+    "creating": "Creating",
+    "created": "{{name}} created",
+    "unattached_one": "{{count}} lorebook couldn't be attached. Attach it from the character's settings.",
+    "unattached_other": "{{count}} lorebooks couldn't be attached. Attach them from the character's settings.",
+    "discardTitle": "Discard this character?",
+    "discardBody": "What you entered so far is lost.",
+    "discard": "Discard",
+    "keepEditing": "Keep editing",
+    "nameFirst": "Add a name to continue",
+    "definitionFirst": "Add a description to continue",
+    "continueTo": "Continue to {{step}}",
+    "skip": "Skip"
+  },
+  "steps": {
+    "identity": "Identity",
+    "details": "Details",
+    "scenes": "Scenes",
+    "extras": "Extras"
+  },
+  "identity": {
+    "title": "Who is it",
+    "body": "A name and a face. Everything else can come later.",
+    "name": "Name",
+    "namePlaceholder": "Character name",
+    "nameHint": "Shown in chats and on their card",
+    "avatar": "Avatar",
+    "chooseAvatar": "Choose image",
+    "changeAvatar": "Change",
+    "removeAvatar": "Remove",
+    "appearance": "Card and chat",
+    "cardStyle": "Card style",
+    "cardStyleBody": "How the character looks on Chats",
+    "cardCircle": "Circle",
+    "cardBanner": "Banner",
+    "banner": "Banner image",
+    "positionBanner": "Position",
+    "bannerBody": "Used on banner cards. Falls back to the avatar.",
+    "background": "Chat background",
+    "backgroundBody": "Shown behind their chats",
+    "none": "None",
+    "set": "Set",
+    "remove": "Remove image",
+    "gradient": "Avatar gradient",
+    "gradientBody": "Choose how the card is tinted",
+    "chooseImage": "Choose an image",
+    "previewName": "Your character",
+    "previewDescription": "The first sentence of the description shows here.",
+    "import": "Import from a file",
+    "importBody": "Import a PNG, UEC or JSON character card.",
+    "chooseFile": "Choose file",
+    "gradientOff": "Off",
+    "gradientAuto": "Auto",
+    "gradientCustom": "Custom",
+    "gradientStart": "Start color",
+    "gradientMiddle": "Middle color",
+    "gradientEnd": "End color",
+    "addMiddleColor": "Add middle color",
+    "removeMiddleColor": "Remove middle color",
+    "mode": "Character mode",
+    "roleplay": "Roleplay",
+    "roleplayBody": "Scene-driven chats, narrative framing and starting scenarios.",
+    "companion": "Companion",
+    "companionBody": "Relationship-driven chats with emotional state and companion memory."
+  },
+  "details": {
+    "title": "Who they are",
+    "body": "The description is what the model reads. Be specific about personality, voice and background.",
+    "definition": "Description",
+    "definitionPlaceholder": "Personality, speaking style, background, what they know",
+    "definitionHint": "Use {{char}} for the character and {{user}} for your persona.",
+    "words_one": "{{count}} word",
+    "words_other": "{{count}} words",
+    "description": "Intro",
+    "descriptionPlaceholder": "A short line for cards and lists",
+    "descriptionHint": "Optional. Shown on cards and lists.",
+    "chat": "Chat defaults",
+    "model": "Model",
+    "modelDefault": "App default",
+    "modelMissing": "A model that no longer exists",
+    "memory": "Memory",
+    "memoryBody": "Manual notes, or summaries the app keeps",
+    "memoryManual": "Manual",
+    "memoryDynamic": "Dynamic",
+    "promptDefault": "App default",
+    "promptMissing": "A prompt that no longer exists",
+    "modelHint": "Which model answers as this character",
+    "memoryDynamicBody": "Remembers what matters on its own",
+    "memoryManualBody": "Only what you pin",
+    "memoryCompanion": "Companions always use dynamic memory",
+    "memoryDynamicOff": "Turn on dynamic memory in settings to use it",
+    "recommended": "Recommended",
+    "prompts": "Prompts",
+    "directPrompt": "One-to-one chats",
+    "groupRoleplayPrompt": "Group chat prompt",
+    "companionPrompt": "Companion",
+    "promptUnavailable": "Couldn’t load prompts"
+  },
+  "scenes": {
+    "title": "Where it starts",
+    "body": "Each scene is a way a chat can begin. The default one is used when you don't pick.",
+    "add": "Add a scene",
+    "addFirst": "Write the first scene",
+    "empty": "No scenes yet",
+    "emptyBody": "Add a scene, or skip to details.",
+    "default": "Default",
+    "defaultSelected": "Default scene",
+    "makeDefault": "Make default",
+    "untitled": "Empty",
+    "text": "Opening message",
+    "textPlaceholder": "*{{char}} looks up from the map.* \"You're late.\"",
+    "directionLabel": "Direction",
+    "directionPlaceholder": "Keep the tension building",
+    "directionHint": "Optional guidance for how this scene unfolds.",
+    "delete": "Delete scene",
+    "number": "Scene {{number}}",
+    "back": "Back to scenes",
+    "select": "Select a scene",
+    "selectBody": "Choose a scene to edit its opening message.",
+    "deleteTitle": "Are you sure?",
+    "deleteBody": "{{scene}} and its opening message will be deleted.",
+    "cancel": "Cancel",
+    "emptyWarning_one": "{{count}} empty scene",
+    "emptyWarning_other": "{{count}} empty scenes",
+    "emptyWarningBody": "Empty scenes will be skipped when you create this character. Add an opening message to keep them.",
+    "emptyBodyEdit": "Add a scene to give chats a way to begin.",
+    "emptyWarningBodyEdit": "Empty scenes will be skipped when you save. Add an opening message to keep them.",
+    "addImage": "Add image",
+    "image": "Scene image {{number}}",
+    "removeImage": "Remove scene image {{number}}"
+  },
+  "extras": {
+    "title": "Extras",
+    "body": "Everything here is optional. Skip it and the character still works.",
+    "nickname": "Nickname",
+    "nicknamePlaceholder": "What you call them",
+    "nicknameHint": "Used in chats instead of the name",
+    "creator": "Creator",
+    "creatorPlaceholder": "Your name",
+    "tags": "Tags",
+    "tagsPlaceholder": "fantasy, mystery",
+    "creatorNotes": "Creator notes",
+    "creatorNotesPlaceholder": "Tips or context for whoever uses this character",
+    "lorebooks": "Lorebooks",
+    "lorebooksNone": "None",
+    "lorebooksCount_one": "{{count}} lorebook",
+    "lorebooksCount_other": "{{count}} lorebooks"
+  },
+  "pickers": {
+    "model": "Model",
+    "modelDefaultBody": "Whatever model the app uses by default",
+    "promptDefaultBody": "The app's default for this kind of chat",
+    "promptBuiltin": "Built in",
+    "promptCustom": "Yours"
+  },
+  "edit": {
+    "title": "Character",
+    "back": "Back",
+    "tabs": {
+      "label": "Character sections",
+      "profile": "Profile",
+      "scenes": "Scenes",
+      "chat": "Chat",
+      "look": "Look",
+      "appearance": "Appearance",
+      "soul": "Soul"
+    },
+    "preview": "Preview",
+    "startChat": "Start chat",
+    "more": "More actions",
+    "export": "Export",
+    "duplicate": "Duplicate",
+    "archive": "Archive",
+    "restore": "Restore",
+    "exported": "Character exported",
+    "exportWarnings_one": "Exported with {{count}} warning",
+    "exportWarnings_other": "Exported with {{count}} warnings",
+    "duplicated": "{{name}} copy added to the library",
+    "archived": "{{name}} archived",
+    "restored": "{{name}} restored",
+    "undo": "Undo",
+    "unsaved": "Unsaved changes",
+    "discard": "Discard",
+    "save": "Save",
+    "saved": "Changes saved",
+    "lorebooksFailed": "Saved, but the lorebooks could not be updated. Try saving again.",
+    "leaveTitle": "Discard your changes?",
+    "leaveBody": "Changes that are not saved are lost.",
+    "leaveDiscard": "Discard",
+    "leaveKeep": "Keep editing"
+  },
+  "voice": {
+    "group": "Voice",
+    "title": "Voice",
+    "none": "None",
+    "noneBody": "Replies are not read aloud",
+    "saved": "Saved voice",
+    "noVoices": "No voices",
+    "noProviders": "No audio providers yet. Add one in Settings.",
+    "autoplay": "Read replies aloud",
+    "autoplayBody": "Plays each reply as it arrives"
+  },
+  "time": {
+    "group": "Time",
+    "awareness": "Time awareness",
+    "awarenessBody": "New chats give the model the local date and time, stamp messages with it and date memories"
+  },
+  "soul": {
+    "baseline": {
+      "title": "This is the starting point",
+      "body": "Every chat starts from these values and grows its own Soul. What a chat learns along the way does not appear here."
+    },
+    "identity": "Identity",
+    "feelings": "Feelings",
+    "fields": {
+      "essence": {
+        "label": "Essence",
+        "placeholder": "Who they are underneath the character description"
+      },
+      "traits": {
+        "label": "Traits",
+        "placeholder": "The few traits that drive how they act"
+      },
+      "backstory": {
+        "label": "Backstory",
+        "placeholder": "What happened to them that still matters"
+      },
+      "appearance": {
+        "label": "Appearance",
+        "placeholder": "How they look and carry themselves"
+      },
+      "goals": {
+        "label": "Goals",
+        "placeholder": "What they want, now and long term"
+      },
+      "likes": {
+        "label": "Likes",
+        "placeholder": "Things they enjoy or seek out"
+      },
+      "voice": {
+        "label": "Inner voice",
+        "placeholder": "How they sound in close conversation"
+      },
+      "relational_style": {
+        "label": "Relational style",
+        "placeholder": "How they attach, trust, retreat and reconnect"
+      },
+      "vulnerabilities": {
+        "label": "Vulnerabilities",
+        "placeholder": "Soft spots and things they rarely say"
+      },
+      "fears": {
+        "label": "Fears",
+        "placeholder": "What unsettles them"
+      },
+      "habits": {
+        "label": "Habits",
+        "placeholder": "Recurring tells, rituals, patterns in how they talk"
+      },
+      "boundaries": {
+        "label": "Boundaries",
+        "placeholder": "Lines they hold, and how they hold them"
+      }
+    },
+    "regulationTitle": "Regulation style",
+    "regulationBody": "How they handle and show what they feel",
+    "relationshipTitle": "Where a relationship starts",
+    "relationshipBody": "New chats start here; the relationship moves from there",
+    "regulation": {
+      "emotion_regulation": {
+        "label": "Emotion regulation",
+        "hint": "How long a feeling lingers"
+      },
+      "emotionality": {
+        "label": "Emotionality",
+        "hint": "How strongly a moment moves them"
+      },
+      "conflict_behavior": {
+        "label": "Conflict behaviour",
+        "hint": "What they do when a conflict comes up"
+      },
+      "openness": {
+        "label": "Openness",
+        "hint": "Whether they say how they feel"
+      }
+    },
+    "regulationOptions": {
+      "emotion_regulation": {
+        "fast": "Fast",
+        "medium": "Medium",
+        "slow": "Slow"
+      },
+      "emotionality": {
+        "even": "Even",
+        "standard": "Standard",
+        "spirited": "Spirited"
+      },
+      "conflict_behavior": {
+        "stand_ground": "Stands their ground",
+        "standard": "Standard",
+        "diplomatic": "Diplomatic"
+      },
+      "openness": {
+        "standard": "Standard",
+        "vocal": "Vocal"
+      }
+    },
+    "relationship": {
+      "closeness": "Closeness",
+      "trust": "Trust",
+      "affection": "Affection",
+      "tension": "Tension"
+    },
+    "styleNotes": "Style notes",
+    "styleNotesHint": "How their replies should read. Added to the companion prompt.",
+    "styleNotesPlaceholder": "Short replies, no emoji, never narrates his own feelings"
+  },
+  "generateSoul": {
+    "title": "Generate from character",
+    "body": "Drafts a soul from the name, description and scenes. You review it before anything changes.",
+    "addName": "Add a name first",
+    "addDefinition": "Add a description first",
+    "generate": "Generate",
+    "direction": "Direction",
+    "directionHint": "Optional steering for the model",
+    "directionPlaceholder": "Lean tsundere: guarded outside, soft once trusted. Less anxious, more pride.",
+    "directionApplyHint": "Edits apply on the next regenerate",
+    "usingModel": "Uses {{model}}. You review and edit before applying.",
+    "generating": "Generating",
+    "stop": "Stop",
+    "failed": "The soul could not be generated.",
+    "reviewTitle": "Review generated soul",
+    "noDifferences": "No differences from current.",
+    "changes_one": "{{count}} change. Edit anything before applying.",
+    "changes_other": "{{count}} changes. Edit anything before applying.",
+    "use": "Use",
+    "useField": "Use {{field}}",
+    "now": "Now: {{value}}",
+    "empty": "empty",
+    "feelings": "Feelings",
+    "useFeelings": "Use all feeling changes",
+    "facts_one": "{{count}} authored fact comes with the identity.",
+    "facts_other": "{{count}} authored facts come with the identity.",
+    "discard": "Discard",
+    "regenerate": "Regenerate",
+    "apply": "Apply",
+    "shift": "{{from}} to {{to}}",
+    "factsCleared": "The authored facts are cleared."
+  },
+  "notes": {
+    "title": "Scheduled notes",
+    "add": "Add a note",
+    "addBody": "Context the character picks up on a date",
+    "untitled": "Untitled note",
+    "edit": "Edit",
+    "ended": "Ended",
+    "enabledFor": "{{label}} enabled",
+    "newTitle": "New scheduled note",
+    "editTitle": "Edit scheduled note",
+    "label": "Label",
+    "labelPlaceholder": "Birthday",
+    "content": "Content",
+    "contentHint": "The exact text the character reads once the date arrives.",
+    "contentPlaceholder": "Today is your birthday. You feel a little sentimental about it.",
+    "repeat": "Repeats",
+    "recurrence": {
+      "none": "Once",
+      "daily": "Daily",
+      "weekly": "Weekly",
+      "monthly": "Monthly",
+      "yearly": "Yearly"
+    },
+    "showOn": "Show on",
+    "hideOn": "Hide on",
+    "startsOn": "Starts on",
+    "stopsAfter": "Stops after",
+    "noEnd": "No end",
+    "clearEnd": "Clear",
+    "endBeforeStart": "The end must come after the start.",
+    "window": "Visible for (hours)",
+    "windowHint": "Leave empty to show it until the next repeat.",
+    "enabled": "Enabled",
+    "enabledHint": "Turn off to keep the note without sending it to the model.",
+    "save": "Save",
+    "cancel": "Cancel",
+    "saved": "Scheduled note saved",
+    "deleted": "Scheduled note deleted",
+    "delete": "Delete note",
+    "deleteTitle": "Delete this note?",
+    "deleteBody": "{{label}} will no longer reach the character.",
+    "windowInvalid": "Enter a whole number of hours above zero, or leave it empty."
+  }
+}

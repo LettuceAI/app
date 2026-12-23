@@ -1,0 +1,33 @@
+[package]
+name = "lettuce-embeddings"
+readme = "README.md"
+description = "Embedding and auxiliary analysis runtimes."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+flate2.workspace = true
+lettuce-companions.workspace = true
+lettuce-jobs.workspace = true
+lettuce-model-hub.workspace = true
+lettuce-types.workspace = true
+ort.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tar.workspace = true
+thiserror.workspace = true
+tokenizers.workspace = true
+tracing.workspace = true
+zip.workspace = true
+
+[target.'cfg(not(target_os = "ios"))'.dependencies]
+libloading.workspace = true
+ort = { workspace = true, features = ["load-dynamic"] }

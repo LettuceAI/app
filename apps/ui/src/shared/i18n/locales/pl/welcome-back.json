@@ -1,0 +1,118 @@
+{
+  "welcome": {
+    "title": "Witaj ponownie.",
+    "bodyBefore": "To jest ",
+    "product": "LettuceAI Next",
+    "bodyAfter": ". Odbudowane od podstaw, a wszystko, co stworzyłeś, przechodzi razem z tobą.",
+    "migrate": "Przenieś dane",
+    "notNow": "Nie teraz"
+  },
+  "migrate": {
+    "title": "Przenoszenie danych",
+    "body": "Twoje czaty, postacie i multimedia są przenoszone.",
+    "note": "Nie zamykaj aplikacji, aż się zakończy.",
+    "stages": {
+      "read": "Odczytywanie danych",
+      "write": "Przenoszenie czatów, postaci i multimediów",
+      "verify": "Sprawdzanie wszystkiego",
+      "switch": "Kończenie"
+    },
+    "failed": "Przenoszenie nie zostało ukończone.",
+    "retry": "Spróbuj ponownie"
+  },
+  "models": {
+    "titlePending": "Przywracanie funkcji",
+    "titleReady": "Twoje funkcje wróciły",
+    "checking": "Sprawdzanie, których funkcji używają twoje czaty",
+    "bodyPending_memory": "Niektóre twoje czaty używają pamięci dynamicznej. Jej model pobiera się raz, potem działa offline.",
+    "bodyPending_emotion": "Niektóre twoje czaty używają emocji towarzyszy. Ich model pobiera się raz, potem działa offline.",
+    "bodyPending_both": "Niektóre twoje czaty używają pamięci dynamicznej i emocji towarzyszy. Oba modele pobierają się raz, potem działają offline.",
+    "bodyReady_memory": "Pamięć dynamiczna jest gotowa i działa offline.",
+    "bodyReady_emotion": "Emocje towarzyszy są gotowe i działają offline.",
+    "bodyReady_both": "Pamięć dynamiczna i emocje towarzyszy są gotowe i działają offline.",
+    "names": {
+      "embedding": "Model pamięci Lettuce Eidos",
+      "emotion": "Model emocji Thymos"
+    },
+    "why": {
+      "embedding": "Do pamięci dynamicznej",
+      "emotion": "Do emocji towarzyszy"
+    },
+    "ready": "Gotowe",
+    "waiting": "Oczekiwanie",
+    "checkingFiles": "Sprawdzanie plików",
+    "progress": "{{done}} z {{total}}",
+    "failed": "Pobieranie nie zostało ukończone",
+    "download": "Pobierz",
+    "notNow": "Nie teraz",
+    "continue": "Kontynuuj",
+    "retry": "Spróbuj ponownie",
+    "notNowNote": "Czaty, które potrzebują tych modeli, poproszą o nie. Możesz pobrać je później w Ustawieniach.",
+    "keepOpen": "Nie zamykaj aplikacji, aż się zakończy."
+  },
+  "done": {
+    "title": "Wszystko gotowe.",
+    "body": "Wszystko jest tam, gdzie to zostawiłeś.",
+    "open": "Otwórz LettuceAI",
+    "whatsNew": "Zobacz nowości"
+  },
+  "upgrade": {
+    "title": "Najpierw jeden krok",
+    "body": "Twoje dane pochodzą ze starszej wersji LettuceAI. Otwórz je raz w wersji {{version}}, aby mogły zostać zaktualizowane, a potem wróć tutaj.",
+    "copy": "Kopiuj link do pobrania",
+    "copied": "Skopiowano link",
+    "fresh": "Zacznij od nowa"
+  },
+  "intro": {
+    "redesign": {
+      "title": "Zaprojektowaliśmy wszystko od nowa.",
+      "body": "Każdy ekran zbudowany od zera. Oto nowości w 3.0."
+    },
+    "groups": {
+      "title": "Grupy potrafią teraz wszystko.",
+      "body": "Obrazy scen, pamięć, lorebooki i model dla każdego członka. Wszystko, co mają czaty jeden na jeden."
+    },
+    "companionGroups": {
+      "title": "Grupowe czaty z companionami.",
+      "body": "Zbierz swoich companionów w jednym czacie. Każdy zachowuje własne wspomnienia, uczucia i więź z tobą oraz z innymi."
+    },
+    "creator": {
+      "title": "Stwórz postać, rozmawiając.",
+      "body": "Opisz, kogo chcesz, dostań portret i zatwierdź każdą zmianę przed zapisaniem.",
+      "review": "Przejrzyj zmiany"
+    },
+    "models": {
+      "title": "Nasze własne modele.",
+      "body": "Eidos wybiera, co zapamiętać, i pomija powtórzenia. Thymos odczytuje, jak czuje się companion. Oba działają na twoim urządzeniu.",
+      "thymos": "Thymos",
+      "thymosRole": "Jak się czuje",
+      "eidos": "Eidos",
+      "eidosRole": "Co pamięta"
+    },
+    "lorebooks": {
+      "title": "Lorebooki, które rozumieją zdania.",
+      "body": "Wymagaj drugiego słowa kluczowego, dopasuj frazy jak (went|go) to the * bar i testuj regex podczas pisania."
+    },
+    "next": "Dalej",
+    "back": "Wstecz",
+    "start": "Zobacz nowości",
+    "open": "Otwórz LettuceAI",
+    "everyChange": "Wszystkie zmiany",
+    "readEveryChange": "Przeczytaj wszystkie zmiany",
+    "pages": "Strony",
+    "page": "Strona {{number}}"
+  },
+  "changes": {
+    "title": "Wszystko w 3.0",
+    "count": "Zmiany: {{count}}",
+    "shown": "{{shown}} z {{total}}",
+    "back": "Nowości",
+    "search": "Szukaj w zmianach",
+    "filter": "Pokaż",
+    "all": "Wszystkie",
+    "new": "Nowe",
+    "fixed": "Naprawione",
+    "emptyTitle": "Brak pasujących zmian",
+    "emptyBody": "Spróbuj innego słowa lub pokaż wszystkie zmiany."
+  }
+}

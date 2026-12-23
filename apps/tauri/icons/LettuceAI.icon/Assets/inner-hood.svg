@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="21.5 17.5 330 330">
+  <defs>
+    <linearGradient id="lining" x2="0" y2="1">
+      <stop stop-color="#619c00"/>
+      <stop offset="1" stop-color="#83b800"/>
+    </linearGradient>
+  </defs>
+  <path id="inner-hood" fill="url(#lining)" d="M64 267C65 286 85 304.4 126 302.5H241C280 304 302 286 305 264L287 228L238 222L203 177L175 159L136 186L103 223L79 237Z"/>
+</svg>

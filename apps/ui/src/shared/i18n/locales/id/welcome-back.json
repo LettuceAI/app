@@ -1,0 +1,118 @@
+{
+  "welcome": {
+    "title": "Selamat datang kembali.",
+    "bodyBefore": "Ini adalah ",
+    "product": "LettuceAI Next",
+    "bodyAfter": ". Dibangun ulang dari awal, dengan semua yang Anda buat ikut terbawa.",
+    "migrate": "Migrasikan data",
+    "notNow": "Nanti saja"
+  },
+  "migrate": {
+    "title": "Memindahkan data Anda",
+    "body": "Obrolan, karakter, dan media Anda akan dipindahkan.",
+    "note": "Biarkan aplikasi tetap terbuka hingga selesai.",
+    "stages": {
+      "read": "Membaca data Anda",
+      "write": "Memindahkan obrolan, karakter, dan media",
+      "verify": "Memeriksa semuanya",
+      "switch": "Menyelesaikan"
+    },
+    "failed": "Pemindahan tidak selesai.",
+    "retry": "Coba lagi"
+  },
+  "models": {
+    "titlePending": "Mengembalikan fitur Anda",
+    "titleReady": "Fitur Anda sudah kembali",
+    "checking": "Memeriksa fitur yang digunakan obrolan Anda",
+    "bodyPending_memory": "Beberapa obrolan Anda menggunakan memori dinamis. Modelnya diunduh sekali, lalu berjalan offline.",
+    "bodyPending_emotion": "Beberapa obrolan Anda menggunakan emosi companion. Modelnya diunduh sekali, lalu berjalan offline.",
+    "bodyPending_both": "Beberapa obrolan Anda menggunakan memori dinamis dan emosi companion. Modelnya diunduh sekali, lalu berjalan offline.",
+    "bodyReady_memory": "Memori dinamis siap dan berjalan offline.",
+    "bodyReady_emotion": "Emosi companion siap dan berjalan offline.",
+    "bodyReady_both": "Memori dinamis dan emosi companion siap dan berjalan offline.",
+    "names": {
+      "embedding": "Model memori Lettuce Eidos",
+      "emotion": "Model emosi Thymos"
+    },
+    "why": {
+      "embedding": "Untuk memori dinamis",
+      "emotion": "Untuk emosi companion"
+    },
+    "ready": "Siap",
+    "waiting": "Menunggu",
+    "checkingFiles": "Memeriksa file",
+    "progress": "{{done}} dari {{total}}",
+    "failed": "Unduhan tidak selesai",
+    "download": "Unduh",
+    "notNow": "Nanti saja",
+    "continue": "Lanjutkan",
+    "retry": "Coba lagi",
+    "notNowNote": "Obrolan yang memerlukan model ini akan memintanya. Anda dapat mengunduhnya nanti di Pengaturan.",
+    "keepOpen": "Biarkan aplikasi tetap terbuka hingga selesai."
+  },
+  "done": {
+    "title": "Semua sudah siap.",
+    "body": "Semuanya ada di tempat semula.",
+    "open": "Buka LettuceAI",
+    "whatsNew": "Lihat yang baru"
+  },
+  "upgrade": {
+    "title": "Satu langkah dulu",
+    "body": "Data Anda berasal dari LettuceAI versi lama. Buka sekali dengan versi {{version}} agar dapat diperbarui, lalu kembali ke sini.",
+    "copy": "Salin tautan unduhan",
+    "copied": "Tautan disalin",
+    "fresh": "Mulai dari awal saja"
+  },
+  "intro": {
+    "redesign": {
+      "title": "Kami mendesain ulang semuanya.",
+      "body": "Setiap layar dibangun ulang dari awal. Inilah yang baru di 3.0."
+    },
+    "groups": {
+      "title": "Grup sekarang bisa melakukan semuanya.",
+      "body": "Gambar adegan, memori, lorebook, dan model untuk tiap anggota. Semua yang dimiliki obrolan satu lawan satu."
+    },
+    "companionGroups": {
+      "title": "Obrolan grup companion.",
+      "body": "Kumpulkan companion-mu dalam satu obrolan. Masing-masing menyimpan kenangan, perasaan, dan ikatannya denganmu dan satu sama lain."
+    },
+    "creator": {
+      "title": "Buat karakter dengan mengobrol.",
+      "body": "Jelaskan siapa yang kamu mau, dapatkan potret, lalu setujui setiap perubahan sebelum disimpan.",
+      "review": "Tinjau perubahan"
+    },
+    "models": {
+      "title": "Model milik kami sendiri.",
+      "body": "Eidos memilih apa yang diingat dan melewati pengulangan. Thymos membaca perasaan companion. Keduanya berjalan di perangkatmu.",
+      "thymos": "Thymos",
+      "thymosRole": "Apa yang ia rasakan",
+      "eidos": "Eidos",
+      "eidosRole": "Apa yang ia ingat"
+    },
+    "lorebooks": {
+      "title": "Lorebook yang memahami kalimat.",
+      "body": "Minta kata kunci kedua, cocokkan frasa seperti (went|go) to the * bar, dan uji regex sambil mengetik."
+    },
+    "next": "Berikutnya",
+    "back": "Kembali",
+    "start": "Lihat yang baru",
+    "open": "Buka LettuceAI",
+    "everyChange": "Semua perubahan",
+    "readEveryChange": "Baca semua perubahan",
+    "pages": "Halaman",
+    "page": "Halaman {{number}}"
+  },
+  "changes": {
+    "title": "Semua di 3.0",
+    "count": "{{count}} perubahan",
+    "shown": "{{shown}} dari {{total}}",
+    "back": "Yang baru",
+    "search": "Cari perubahan",
+    "filter": "Tampilkan",
+    "all": "Semua",
+    "new": "Baru",
+    "fixed": "Diperbaiki",
+    "emptyTitle": "Tidak ada perubahan yang cocok",
+    "emptyBody": "Coba kata lain, atau tampilkan semua perubahan."
+  }
+}

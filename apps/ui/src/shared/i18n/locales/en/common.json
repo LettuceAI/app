@@ -1,0 +1,209 @@
+{
+  "dateTime": { "hour": "Hour", "minute": "Minute", "separator": ":", "format24": "(24-hour format)" },
+  "onnxModelsUnloaded": "Released idle models to free memory: {{models}}. They will load again when needed.",
+  "app": {
+    "name": "LettuceAI"
+  },
+  "status": {
+    "loading": "Connecting to the app…"
+  },
+  "navigation": {
+    "primary": "Main navigation",
+    "chats": "Chats",
+    "groups": "Groups",
+    "discover": "Discover",
+    "library": "Library",
+    "settings": "Settings",
+    "home": "Home",
+    "create": "Create",
+    "collapse": "Collapse",
+    "collapseSidebar": "Collapse sidebar",
+    "expandSidebar": "Expand sidebar",
+    "backToApp": "Back to app"
+  },
+  "downloads": {
+    "loading": "Loading downloads",
+    "title": "Downloads",
+    "titleActive_one": "Downloads, one active",
+    "titleActive_other": "Downloads, {{count}} active",
+    "empty": "Nothing downloading.",
+    "emptyBody": "Installs and updates show up here.",
+    "generic": "Download",
+    "done": "{{name}} is ready",
+    "failed": "{{name}} could not be downloaded"
+  },
+  "window": {
+    "minimize": "Minimize",
+    "maximize": "Maximize",
+    "close": "Close window",
+    "failed": "The window action couldn't be completed. Try again."
+  },
+  "platform": {
+    "windows": "Windows",
+    "macos": "macOS",
+    "linux": "Linux",
+    "android": "Android",
+    "ios": "iOS",
+    "other": "Other"
+  },
+  "actions": {
+    "retry": "Try again",
+    "cancel": "Cancel",
+    "reload": "Reload"
+  },
+  "errors": {
+    "fatalTitle": "Something went wrong",
+    "fatalDescription": "The app hit an unexpected problem. Reloading usually fixes it.",
+    "loadTitle": "Couldn't load this",
+    "notFoundTitle": "Nothing here",
+    "notFoundDescription": "This page doesn't exist in the app.",
+    "code": {
+      "not_found": "It no longer exists.",
+      "in_use": "It is still in use. Remove its references and try again.",
+      "malformed": "The provider returned an unreadable response.",
+      "conflict": "It changed somewhere else. Reload and try again.",
+      "invalid_input": "Something in the request isn't valid.",
+      "unsupported": "This isn't supported here.",
+      "unavailable": "It isn't available right now.",
+      "cancelled": "It was cancelled.",
+      "busy": "The app is busy. Try again in a moment.",
+      "internal": "The app ran into an internal error.",
+      "model_required": "A required model isn't installed.",
+      "model_unavailable": "A required model couldn't be loaded.",
+      "transport": "The app's backend couldn't be reached."
+    }
+  },
+  "create": {
+    "group": "Create a group",
+    "groupBody": "Put characters together in a chat",
+    "title": "Create",
+    "description": "Someone to talk to, or a world for them.",
+    "character": "Create a character",
+    "characterBody": "Name, look, personality and opening scenes",
+    "persona": "Create a persona",
+    "personaBody": "Who you are in chats",
+    "lorebook": "Create a lorebook",
+    "lorebookBody": "World facts, written yourself, from a file or with AI",
+    "import": "Import a card",
+    "importBody": "PNG or JSON character card",
+    "imported": "Character imported",
+    "discover": "Browse Discover",
+    "discoverBody": "Characters other people have shared"
+  },
+  "providerSelect": {
+    "placeholder": "Choose a provider",
+    "title": "Provider",
+    "empty": "No providers available.",
+    "groups": {
+      "cloud": "Cloud",
+      "local": "Local",
+      "custom": "Custom"
+    }
+  },
+  "designReferences": {
+    "note": "Design note",
+    "notePlaceholder": "Short hair, round glasses, a long grey coat",
+    "noteHint": "Appearance in a few words. Used for generated scene images.",
+    "images": "Reference images",
+    "imagesHint": "A few images that show the look.",
+    "add": "Add image",
+    "remove": "Remove image"
+  },
+  "memoryDownload": {
+    "title": "Download the memory model",
+    "titleDone": "Memory is ready",
+    "body": "Automatic memory needs a small model on this device. It downloads once, then runs offline.",
+    "bodyDone": "Your characters will now keep track of what matters, even in long chats. You can turn this off per chat.",
+    "modelName": "Lettuce Eidos memory model",
+    "keepOpen": "Keep the app open until it finishes.",
+    "download": "Download and finish",
+    "downloading": "Downloading",
+    "checking": "Checking the model",
+    "useManual": "Use manual memory instead",
+    "doneDetail": "Installed and tested · runs offline",
+    "failedOffline": "Connection lost. Try again to continue.",
+    "failedOther": "The download did not finish. Try again to continue.",
+    "downloadOnly": "Download",
+    "bodyInstall": "Dynamic memory needs a small model on this device. It downloads once, then runs offline.",
+    "failureCode": {
+      "integrity_failure": "The download was damaged. Try again to continue.",
+      "resource_unavailable": "The model server isn't available right now. Try again to continue.",
+      "storage_failure": "The model couldn't be saved on this device. Check the free space and try again.",
+      "timed_out": "The download took too long. Try again to continue."
+    }
+  },
+  "eidosUpgrade": {
+    "title": "Upgrade to Eidos 2",
+    "subtitle": "The new memory model is half the size of v5 and makes about 7× fewer false matches when recalling memories.",
+    "titleDone": "Eidos 2 is ready",
+    "subtitleDone": "Your memories will automatically re-index in the background on your next reply.",
+    "chooseModel": "Choose a memory model",
+    "v6Name": "Lettuce Eidos 2",
+    "v6Size": "126 MB",
+    "v6Detail": "Up to 4,096 tokens. Fast on every device.",
+    "proName": "Lettuce Eidos 2 Pro",
+    "proSize": "727 MB",
+    "proDetail": "Up to 8,192 tokens. Most accurate, needs more memory.",
+    "upgrade": "Upgrade to {{model}}",
+    "changeModel": "Choose another model",
+    "dismiss": "Keep using v5",
+    "doneAction": "Done",
+    "footnote": "Your memories are kept and re-indexed automatically. You can switch back in Settings → Memory."
+  },
+  "emotionDownload": {
+    "title": "Download the emotion model",
+    "titleDone": "Feelings are ready",
+    "body": "Companion mode reads the feeling behind each message with a small model on this device. It downloads once, then runs offline.",
+    "bodyDone": "Each reply can now move how your companions feel and how close you are.",
+    "download": "Download",
+    "close": "Not now",
+    "finish": "Done"
+  },
+  "structuredFallback": {
+    "title": "When the model can't use tools",
+    "formats": {
+      "json": {
+        "title": "JSON",
+        "body": "Compact. Works with most models."
+      },
+      "xml": {
+        "title": "XML",
+        "body": "For models that write XML more reliably than JSON."
+      }
+    },
+    "hint": "Tool calls are tried first. This format is only used when the model doesn't support them."
+  },
+  "promptPicker": {
+    "builtIn": "Built-in",
+    "builtInBody": "The app's own prompt",
+    "builtInMissing": "Built-in prompt is unavailable",
+    "search": "Search prompts",
+    "clearSearch": "Clear search",
+    "noMatches": "No matching prompts",
+    "manage": "System prompts",
+    "manageBody": "Create or edit a prompt",
+    "close": "Close"
+  },
+  "lorebookPicker": {
+    "title": "Lorebooks",
+    "done": "Done",
+    "empty": "No lorebooks yet",
+    "emptyBody": "Lorebooks you create or import show up here.",
+    "edit": "Edit {{name}}",
+    "search": "Search lorebooks",
+    "noMatches": "No lorebooks match",
+    "selected_one": "{{count}} selected",
+    "selected_other": "{{count}} selected"
+  },
+  "model": {
+    "choice": {
+      "search": "Search models",
+      "loading": "Loading choices",
+      "empty": "No models for this yet",
+      "add": "Add a model",
+      "noMatches": "No matching results",
+      "onDevice": "On device",
+      "providerOff": "Provider turned off"
+    }
+  }
+}

@@ -1,0 +1,1699 @@
+{
+  "sceneImage": {
+    "title": "Generate scene image",
+    "regenerate": "Regenerate scene image",
+    "hint": "Draw this moment from the chat",
+    "write": "Write a prompt",
+    "writeHint": "Describe the picture yourself",
+    "askAi": "Ask AI to write a prompt",
+    "askAiHint": "Use the chat and design references",
+    "rewrite": "Rewrite with AI",
+    "prompt": "Scene prompt",
+    "promptHint": "Review or edit the prompt before generating the picture.",
+    "cast": "In the picture",
+    "castHint": "Choose who appears in the scene.",
+    "castPersona": "Your persona",
+    "castEmpty": "Choose at least one person for the scene.",
+    "placeholder": "Describe the characters, setting and moment…",
+    "generate": "Generate image",
+    "review": "Review scene image",
+    "requested": "A scene image is ready to review",
+    "requestedHint": "Check the prompt before making the picture.",
+    "retry": "Try again",
+    "dismiss": "Dismiss",
+    "disabled": "Scene generation is off",
+    "noModel": "No compatible scene image model",
+    "noWriter": "Choose a compatible prompt writer in image settings",
+    "setupHint": "Enable scene generation and choose an image model in settings.",
+    "settings": "Open image settings",
+    "writing": "Writing the scene prompt",
+    "thinking": "Thinking about the scene",
+    "generating": "Generating the scene image",
+    "attaching": "Adding the scene image to the message",
+    "progress": "{{current}} of {{total}}",
+    "queuePosition": "Queue position {{position}}",
+    "phase": {
+      "starting": "Starting the image engine",
+      "loading": "Loading the image model",
+      "sampling": "Generating the scene image",
+      "queued": "Waiting to generate the scene image",
+      "generating": "Generating the scene image",
+      "retrying": "Retrying scene generation",
+      "cancelled": "Cancelling scene generation"
+    },
+    "failed": "Could not generate the scene image",
+    "promptFailed": "Could not write the scene prompt",
+    "writerError": {
+      "scene_prompt_disabled": "Scene generation is off in image settings.",
+      "scene_prompt_no_model": "Choose a compatible scene prompt writer in image settings.",
+      "scene_prompt_no_reply": "The prompt writer returned no text. Try again or write your own prompt.",
+      "cancelled": "Prompt writing was cancelled.",
+      "failed": "Try again or write your own prompt."
+    },
+    "error": {
+      "media_unavailable": "Image storage is unavailable.",
+      "disabled": "Scene generation is off in image settings.",
+      "no_model": "Choose a compatible scene image model in image settings.",
+      "no_image": "The model returned no image.",
+      "message_unavailable": "The reply changed before its image could be added.",
+      "interrupted": "Generation was interrupted. You can try again.",
+      "failed": "Review the prompt and try again."
+    }
+  },
+  "branchSetup": {
+    "groupTitle": "Branch to group chat",
+    "characterTitle": "Branch to another character",
+    "history": "Copies this chat up to the selected message, including its memories.",
+    "sourceLocked": "The current character stays in the group. Choose at least one more.",
+    "characters": "Characters",
+    "defaultName": "{{name}} Branch",
+    "search": "Search characters",
+    "empty": "No characters found",
+    "create": "Create branch",
+    "memberCount_one": "{{count}} character selected",
+    "memberCount_other": "{{count}} characters selected",
+    "changed": "This chat changed. Choose the branch point again.",
+    "chooseAgain": "Choose again"
+  },
+  "historyPage": {
+    "archivedCharacter": "Restore this character in your library to start a new chat."
+  },
+  "header": {
+    "back": "Back",
+    "memories": "Memories, {{count}}",
+    "memoriesBusy": "Memories, reading the latest reply",
+    "search": "Search messages",
+    "options": "Chat options",
+    "untitled": "Chat"
+  },
+  "search": {
+    "placeholder": "Search this chat",
+    "done": "Done",
+    "previous": "Previous match",
+    "next": "Next match",
+    "position": "{{index}} of {{total}}",
+    "none": "No matches"
+  },
+  "timeline": {
+    "today": "Today",
+    "yesterday": "Yesterday",
+    "loadingOlder": "Loading earlier messages",
+    "empty": "No messages yet",
+    "jumpToLatest": "Jump to latest",
+    "selectingSpeaker": "Selecting character…"
+  },
+  "composer": {
+    "placeholder": "Message {{name}}…",
+    "systemSend": {
+      "title": "Send as system message?",
+      "description": "Sends the composer content as a visible system message. It does not trigger generation.",
+      "send": "Send"
+    }
+  },
+  "members": {
+    "add": {
+      "row": "Add character",
+      "title": "Add a character",
+      "body": "They join this chat from now on.",
+      "search": "Search characters",
+      "empty": "Every character is already in this chat",
+      "noMatch": "No character matches"
+    },
+    "remove": {
+      "label": "Remove {{name}}",
+      "title": "Remove {{name}}?",
+      "body": "They stop answering in this chat. Their earlier messages stay.",
+      "confirm": "Remove"
+    },
+    "followGroup": "Follow group members",
+    "followGroupHint": "Reset members and muted characters to the group settings",
+    "models": "Character models in this chat",
+    "followModels": "Follow group models",
+    "followModelsHint": "Remove all character model overrides in this chat",
+    "characterModel": "Character’s model",
+    "characterModelHint": "Use the character’s own model setting"
+  },
+  "mention": {
+    "title": "Mention a character",
+    "select": "to select",
+    "key": "Tab"
+  },
+  "participants": {
+    "mention": "Mention {{name}}",
+    "unmention": "Remove the mention of {{name}}",
+    "muted": "{{name}} is muted. Long-press or right-click to unmute",
+    "speak": "Have {{name}} respond"
+  },
+  "director": {
+    "hint": "Tap a character to choose who responds",
+    "selectedHint": "{{name}} will respond when you send",
+    "actionHint": "Send adds your message. Tap a character to make them respond",
+    "respondingHint": "{{name}} is responding",
+    "addMessage": "Add message without a reply",
+    "noAttachments": "Messages in director mode can't carry attachments"
+  },
+  "speaker": {
+    "speak": {
+      "title": "Who speaks next",
+      "body": "Pick a member to answer, or let the group decide."
+    },
+    "branch": {
+      "title": "Continue one-on-one",
+      "body": "Opens a new chat with one member and the story up to this message."
+    },
+    "regenerate": {
+      "title": "Choose character",
+      "body": "Only for this reply. Muted members can be chosen too.",
+      "same": "Same character",
+      "search": "Search characters",
+      "noMatches": "No characters match your search"
+    },
+    "auto": "Let the group decide",
+    "autoBody": "Uses the speaker selection of this chat",
+    "muted": "Skipped unless named"
+  },
+  "message": {
+    "image": "Attached image",
+    "imagePrompt": "Image prompt",
+    "copyImagePrompt": "Copy prompt",
+    "titleAssistant": "{{name}}'s message",
+    "titleUser": "Your message",
+    "titleScene": "Scene",
+    "titleSystem": "System message",
+    "audio": "Audio clip",
+    "video": "Video file",
+    "document": "Document",
+    "showMorePrompt": "Show the whole prompt",
+    "showLessPrompt": "Show less",
+    "realtime": "Realtime: {{when}}",
+    "gameTime": "Game time: {{when}}"
+  },
+  "menu": {
+    "selection": {
+      "title": "Why this character responded",
+      "fallback": "LLM selection was unavailable. Chosen using participation and recent replies."
+    },
+    "copy": "Copy text",
+    "edit": "Edit",
+    "regenerate": "Regenerate",
+    "regenerateHint": "Keeps this version, swipe to compare",
+    "regenerateBusy": "Wait for the current reply to finish",
+    "pin": "Pin",
+    "pinHint": "The character always keeps it in mind",
+    "unpin": "Unpin",
+    "rewind": "Rewind to here",
+    "rewindHint_one": "Removes the {{count}} message after it",
+    "rewindHint_other": "Removes the {{count}} messages after it",
+    "delete": "Delete message",
+    "deleteHint": "Unpin it first",
+    "editOnlyLast": "Only the last message can be edited",
+    "deleteOnlyLast": "Only the last message can be deleted",
+    "branch": "Branch from here",
+    "branchHint": "Opens a new chat with the story up to here",
+    "branchGroup": "Continue one-on-one",
+    "branchGroupHint": "Opens a chat with one member and the story up to here",
+    "details": {
+      "title": "Prompt details",
+      "hint": "What was sent for this reply",
+      "unavailable": "The recorded prompt isn't available for this reply",
+      "noBreakdown": "This reply was recorded before the breakdown existed",
+      "tokens": "{{count}} tokens",
+      "contextWindow": "Context window",
+      "occupied": "Occupied",
+      "reserved": "Reserved for response",
+      "reservedSplit": "(response: {{response}} / reasoning: {{reasoning}})",
+      "free": "Free",
+      "usage": "{{used}} / {{limit}} ({{percent}}%)",
+      "overReserved": "Warning: The reservation needs more room than the context allows. Either raise the context or reduce the reservations.",
+      "breakdown": "Breakdown",
+      "estimateNote": "Estimated — the breakdown is approximate; the model's own tokenizer will differ.",
+      "totalPrompt": "Total prompt",
+      "system": "System",
+      "character": "Character",
+      "persona": "Persona",
+      "groupCast": "Group cast",
+      "lorebook": "Lorebook",
+      "memories": "Memories",
+      "authorNote": "Author's Note",
+      "companion": "Companion State",
+      "history": "Chat History",
+      "other": "Other",
+      "companionSuffix": "(inner life / scheduled notes)",
+      "historySuffix": "(last {{count}} messages)",
+      "entriesSuffix": "({{count}} entries)",
+      "untitled": "Untitled entry",
+      "partsLabel": "Share of the prompt by source"
+    },
+    "stats": {
+      "prompt": "Prompt tokens",
+      "reply": "Reply tokens",
+      "total": "total",
+      "firstToken": "Time to first token",
+      "firstTokenValue": "TTFT {{value}}ms",
+      "speed": "Reply speed",
+      "speedValue": "{{value}} tok/s",
+      "mtp": "Multi-token prediction: tokens per round and draft acceptance",
+      "mtpValue": "MTP {{value}}×",
+      "promptValue": "↑{{value}}",
+      "replyValue": "↓{{value}}"
+    },
+    "sources": {
+      "lorebooks": "Lorebook entries used",
+      "memories": "Memories used",
+      "memory": "Memory",
+      "match": "Match {{score}}",
+      "noLorebooks": "No lorebook entries were used for this reply.",
+      "noMemories": "No memory items were used for this reply.",
+      "notRecorded": "These details were not recorded for this reply.",
+      "searchEntries": "Search used entries",
+      "searchMemories": "Search used memories",
+      "noMatches": "Nothing matches your search.",
+      "showing": "{{shown}} of {{total}}",
+      "more": "Show more"
+    }
+  },
+  "regeneration": {
+    "title": "Regeneration options",
+    "hint": "Direction and model",
+    "groupHint": "Direction, model and character",
+    "oneReply": "Only for this reply",
+    "direction": "Direction",
+    "directionHint": "Optional. Describe what to change in the new reply.",
+    "placeholder": "Keep it shorter, change the tone, or take another approach",
+    "model": "Reply model",
+    "usualModel": "Use the usual model",
+    "modelUnavailable": "This model is no longer available. Choose another.",
+    "character": "Character",
+    "sameCharacter": "Same character: {{name}}",
+    "characterUnavailable": "This character is no longer a member. Choose another."
+  },
+  "edit": {
+    "title": "Edit message",
+    "assistantHint": "{{name}}'s words, as the story will remember them",
+    "field": "Message text",
+    "save": "Save",
+    "removeMedia": "Remove {{name}}"
+  },
+  "confirm": {
+    "cancel": "Cancel",
+    "rewindTitle": "Rewind to this message?",
+    "rewindBody_one": "The {{count}} message after it is removed, and the story picks up from here.",
+    "rewindBody_other": "The {{count}} messages after it are removed, and the story picks up from here.",
+    "rewind": "Rewind",
+    "deleteTitle": "Delete this message?",
+    "deleteBodyVersions": "All {{count}} versions of it are removed from the chat.",
+    "deleteBody": "It's removed from the chat and from what the character remembers.",
+    "delete": "Delete"
+  },
+  "banner": {
+    "modelRequired": "This chat needs a model that isn't installed.",
+    "modelNamed": "This chat needs the {{model}} model, which isn't installed.",
+    "modelsMissing": "This chat needs a model that isn't installed: {{models}}.",
+    "openModels": "Open models",
+    "dynamicMemoryRequired": "Companions need dynamic memory. Set it up in settings to chat.",
+    "openMemory": "Open memory settings",
+    "memoryBlocked": "Memory is paused because an earlier rewind couldn't be finished.",
+    "memoryRetry": "Try again",
+    "memoryRetryStill": "It still couldn't be finished.",
+    "memoryRetried": "Memory is back on track",
+    "swapActive": "Swap places is on",
+    "endSwap": "End swap"
+  },
+  "requiredModel": {
+    "embedding": "embedding",
+    "emotion": "emotion"
+  },
+  "failure": {
+    "title": "The reply didn't finish",
+    "retry": "Try again",
+    "code": {
+      "invalid_conversation": "This conversation can't be written to right now.",
+      "missing_model": "No model is set for this chat. Pick one in the chat options or add one in Models.",
+      "context_unavailable": "The conversation couldn't be prepared for the model.",
+      "speaker_unavailable": "Nobody is available to reply.",
+      "provider_unavailable": "The model couldn't be reached. Check the connection and the provider.",
+      "provider_rejected": "The provider turned the request down. Try another model or check your account.",
+      "empty_output": "The model sent back nothing.",
+      "timed_out": "The model took too long to answer.",
+      "recovery_unavailable": "The reply was interrupted and can't be recovered.",
+      "embedding_unavailable": "The embedding model needed for memory isn't available.",
+      "internal": "The app ran into an internal error.",
+      "database_write_fenced": "The app is busy saving data. Try again in a moment."
+    }
+  },
+  "loading": {
+    "toast": {
+      "loading": "Loading model",
+      "retrying": "Retrying model load"
+    },
+    "loading": "Loading {{model}}, {{percent}}%",
+    "retrying": "Trying another way to load {{model}}, {{percent}}%",
+    "loaded": "{{model}} is ready",
+    "failed": "Couldn't load {{model}}"
+  },
+  "notice": {
+    "mtp_disabled_for_vision": "Faster decoding is off while images are in the chat.",
+    "kv_cache_moved_to_ram": "The context cache didn't fit in video memory and moved to system memory."
+  },
+  "toast": {
+    "copied": "Copied",
+    "copyFailed": "Couldn't reach the clipboard",
+    "pinned": "Pinned. It stays in the character's memory",
+    "unpinned": "Unpinned",
+    "edited": "Message updated",
+    "deleted": "Message deleted",
+    "branched": "Opened a new chat from here",
+    "rewound_one": "Rewound {{count}} message",
+    "rewound_other": "Rewound {{count}} messages",
+    "launchFailed": "Couldn't start the chat",
+    "mediaImageUnsupported": "This chat's model can't read images. Remove them or pick another model.",
+    "mediaAudioUnsupported": "This chat's model can't listen to audio. Remove it or pick another model."
+  },
+  "crisp": {
+    "composerPlaceholder": "Message…",
+    "composerMessage": "Message",
+    "composerStop": "Stop generating",
+    "composerSend": "Send message",
+    "composerSendAsSystem": "Long-press or right-click to send as system",
+    "composerSending": "Sending",
+    "composerContinue": "Let the character continue",
+    "messageScene": "Scene",
+    "messageSystem": "System",
+    "messagePinned": "Pinned",
+    "messageMenuTitle": "Message",
+    "messageReasoning": "Thought process",
+    "messageTyping": "Typing",
+    "sheetClose": "Close",
+    "bannerDismiss": "Dismiss",
+    "alertDismiss": "Dismiss",
+    "composerAddAttachment": "Add content",
+    "composerCancelRecording": "Cancel recording",
+    "composerRecordVoice": "Record voice",
+    "composerStopAndTranscribe": "Stop and transcribe",
+    "composerTranscribing": "Transcribing",
+    "composerRecording": "Recording {{elapsed}}",
+    "composerAttachment": "Attachment",
+    "composerFile": "File",
+    "composerAttachmentRemove": "Remove {{name}}"
+  },
+  "streaming": {
+    "imagePrompt": "Writing the image prompt"
+  },
+  "tools": {
+    "title": "Add content",
+    "helpMeReply": "Help me reply",
+    "helpMeReplyHint": "Let the model suggest what to say",
+    "persona": "Persona",
+    "background": "Chat background",
+    "backgroundHidden": "Hidden",
+    "backgroundOwn": "Set for this chat",
+    "backgroundDefault": "Using the default",
+    "backgroundNone": "No background",
+    "note": "Author's note",
+    "noteActive": "Active for this chat",
+    "noteInactive": "Private direction for replies",
+    "dice": "Dice",
+    "diceHint": "Roll dice and add the result to your message",
+    "swap": "Swap places",
+    "swapHint": "Chat as the character and let the model reply as your persona",
+    "swapOn": "Swap places (on)",
+    "swapOnHint": "You are chatting as the character. Tap to turn it off",
+    "uploadImage": "Upload image",
+    "uploadImageHint": "Attach an image to your message",
+    "uploadAudio": "Upload audio",
+    "uploadAudioHint": "Attach an audio clip to your message"
+  },
+  "persona": {
+    "title": "Persona",
+    "none": "No persona",
+    "default": "Default",
+    "search": "Search personas",
+    "noMatch": "No personas match",
+    "emptyTitle": "No personas yet",
+    "emptyBody": "Create one in the library to speak as someone specific.",
+    "loading": "Loading personas",
+    "loadFailed": "Couldn't load personas",
+    "retry": "Try again"
+  },
+  "background": {
+    "title": "Chat background",
+    "current": "Current background",
+    "currentOwn": "Set for this chat",
+    "currentDefault": "The default background",
+    "choose": "Choose an image",
+    "replace": "Replace the image",
+    "chooseHint": "Only for this chat",
+    "useDefault": "Use the default",
+    "useDefaultHint": "Go back to the scene or character background"
+  },
+  "note": {
+    "title": "Author's note",
+    "inlineTitle": "Inline editor",
+    "inlineHint": "Show the author's note above the message box for quick edits",
+    "inlineToggle": "Show inline author note editor",
+    "inlineField": "Inline author's note",
+    "inlineEdit": "Edit inline author's note",
+    "inlinePlaceholder": "Add an author's note",
+    "saving": "Saving...",
+    "hint": "A private direction the model follows in this chat",
+    "placeholder": "Write an author's note that steers the model",
+    "save": "Save",
+    "clear": "Remove",
+    "count_one": "{{count}} character",
+    "count_other": "{{count}} characters",
+    "willRemove": "The note will be removed on save",
+    "none": "No note saved"
+  },
+  "dice": {
+    "title": "Dice",
+    "hint": "Roll dice and add the result to your message",
+    "notation": "Dice notation",
+    "roll": "Roll",
+    "invalid": "Use a notation like 1d20 or 2d6+3",
+    "tapToRoll": "Roll to see a result",
+    "insert": "Insert into message",
+    "recent": "Recent",
+    "clear": "Clear"
+  },
+  "help": {
+    "title": "Help me reply",
+    "draftPrompt": "You have a draft message. How would you like to proceed?",
+    "useMyText": "Use my text as base",
+    "useMyTextHint": "Expand and improve your draft",
+    "writeNew": "Write something new",
+    "writeNewHint": "Generate a fresh reply",
+    "resultTitle": "Suggested reply",
+    "regenerate": "Try again",
+    "use": "Use this",
+    "writing": "Writing your reply...",
+    "thinking": "Thinking before writing...",
+    "callError": {
+      "model_required": "Pick a model for Help me reply in settings.",
+      "model_unavailable": "The Help me reply model couldn't be loaded.",
+      "busy": "The app is busy. Try again in a moment.",
+      "unavailable": "It isn't available right now."
+    },
+    "error": {
+      "failed": "Help me reply failed.",
+      "help_me_reply_disabled": "Help me reply is turned off in settings.",
+      "help_me_reply_no_history": "There is nothing to reply to yet.",
+      "help_me_reply_no_model": "Pick a model for Help me reply in settings.",
+      "help_me_reply_no_reply": "The model didn't write a reply."
+    }
+  },
+  "mic": {
+    "learning": {
+      "question": "Learn correction?",
+      "pair": "<wrong>{{wrong}}</wrong> → <correct>{{correct}}</correct>",
+      "save": "Learn",
+      "ignore": "Ignore"
+    },
+    "error": {
+      "noModel": "Install a speech recognition model to dictate.",
+      "permission": "Allow microphone access to record.",
+      "noMicrophone": "No microphone was found.",
+      "noAudio": "Nothing was recorded.",
+      "busy": "Another recording is in progress.",
+      "unsupported": "This device can't record from a microphone.",
+      "failed": "The recording couldn't be transcribed."
+    }
+  },
+  "settings": {
+    "views": {
+      "root": "Chat settings",
+      "persona": "Persona",
+      "model": "Model",
+      "lorebooks": "Lorebooks",
+      "background": "Chat background",
+      "note": "Author's note",
+      "history": "Chat history",
+      "notes": "Scheduled notes",
+      "starters": "New chat",
+      "advanced": "Model settings",
+      "appearance": "Appearance"
+    },
+    "back": "Back",
+    "reset": "Reset",
+    "loading": "Loading",
+    "loadFailed": "Couldn't load",
+    "source": {
+      "conversation": "This chat only",
+      "group": "From the group",
+      "character": "From the character",
+      "launch": "From how the chat started",
+      "app_default": "App default"
+    },
+    "meta": {
+      "messages_one": "{{count}} message",
+      "messages_other": "{{count}} messages",
+      "active": "Active {{date}}"
+    },
+    "sections": {
+      "chat": "This chat",
+      "memory": "Memory",
+      "time": "Time",
+      "actions": "Chat",
+      "generation": "Generation",
+      "lorebooks": "Lorebooks",
+      "members": "Members",
+      "speaker": "Speaker selection"
+    },
+    "speaker": {
+      "llm": "LLM",
+      "llmHint": "Uses your default model to choose who speaks (costs tokens)",
+      "heuristic": "Heuristic",
+      "heuristicHint": "Uses participation balance and context clues (free)",
+      "round_robin": "Round Robin",
+      "round_robinHint": "Characters take turns in order (free)",
+      "director": "Director",
+      "directorHint": "You choose which character responds to each message",
+      "style": "Director style",
+      "cue": "Cue",
+      "action": "Action",
+      "cueHint": "Tap a character to choose who responds. Send delivers your message and triggers their reply.",
+      "actionHint": "Send only adds your message. Tap a character's avatar to make them respond instantly.",
+      "own": "This chat has its own choice"
+    },
+    "members": {
+      "replies_one": "{{count}} reply, {{percent}}",
+      "replies_other": "{{count}} replies, {{percent}}",
+      "muted": "Skipped unless named",
+      "last": "At least one member has to answer",
+      "answers": "{{name}} answers in this chat"
+    },
+    "model": {
+      "title": "Model",
+      "none": "No model set",
+      "useDefault": "Use the character default",
+      "useDefaultHint": "Follow the character, then the app default",
+      "remoteTitle": "Use a remote model?",
+      "remoteBody": "This chat will be sent to {{provider}} for every reply.",
+      "use": "Use this model",
+      "unknown": "Unknown model"
+    },
+    "lorebooks": {
+      "title": "Lorebooks",
+      "count_one": "{{count}} lorebook",
+      "count_other": "{{count}} lorebooks",
+      "useDefault": "Use the default lorebooks",
+      "useDefaultHint": "Follow the character's lorebooks",
+      "useCharacter": "Use the character's lorebooks",
+      "viaPersona": "Active through your persona",
+      "fromPersona_one": "{{count}} from your persona",
+      "fromPersona_other": "{{count}} from your persona"
+    },
+    "background": {
+      "set": "Image set"
+    },
+    "memory": {
+      "mode": "Memory mode",
+      "modes": {
+        "manual": "Manual",
+        "dynamic": "Dynamic",
+        "disabled": "Off"
+      },
+      "open": "Open memories",
+      "items_one": "{{count}} memory",
+      "items_other": "{{count}} memories",
+      "summaryTokens_one": "{{count}} summary token",
+      "summaryTokens_other": "{{count}} summary tokens",
+      "off": "Memory is off for this chat"
+    },
+    "notes": {
+      "title": "Scheduled notes",
+      "rowHint": "Reminders the character sees at set times",
+      "groupRowHint": "Reminders the group and its members see at set times",
+      "hint": "Notes belong to the character and show up in every chat with them.",
+      "groupHint": "Notes belong to the group and show up in every chat of this group.",
+      "empty": "No scheduled notes yet.",
+      "add": "Add a note",
+      "untitled": "Untitled note",
+      "label": "Label",
+      "labelPlaceholder": "Label (optional)",
+      "content": "Note",
+      "contentPlaceholder": "What should the character know?",
+      "groupContentPlaceholder": "What should the group know?",
+      "startsOn": "Starts on",
+      "stopsOn": "Stops on (optional)",
+      "repeats": "Repeats",
+      "windowHours": "Visible for (hours)",
+      "enabled": "Enabled",
+      "enabledHint": "Turn a note off without deleting it",
+      "deleteTitle": "Delete this note?",
+      "deleteBody": "It can't be undone.",
+      "recurrence": {
+        "none": "Once",
+        "daily": "Daily",
+        "weekly": "Weekly",
+        "monthly": "Monthly",
+        "yearly": "Yearly"
+      },
+      "whoSees": "Who sees it",
+      "whoSeesHint": "Only the characters you pick read this note.",
+      "everyone": "Every member reads this note. Pick characters to limit it.",
+      "useCharacter": "Use character notes"
+    },
+    "history": {
+      "filter": "Filter chats",
+      "filters": {
+        "all": "All",
+        "active": "Active",
+        "archived": "Archived"
+      },
+      "sort": "Sort chats",
+      "sorts": {
+        "recent": "Last used",
+        "oldest": "Oldest first"
+      },
+      "results_one": "{{formattedCount}} chat",
+      "results_other": "{{formattedCount}} chats",
+      "untitled": "Untitled chat",
+      "search": "Search chats",
+      "noMatch": "No chats match",
+      "empty": "No chats yet",
+      "meta_one": "{{count}} message · {{date}}",
+      "meta_other": "{{count}} messages · {{date}}",
+      "current": "Current",
+      "archived": "Archived",
+      "actions": "Actions for {{title}}",
+      "rename": "Rename",
+      "export": "Export",
+      "archive": "Archive",
+      "restore": "Restore",
+      "delete": "Delete"
+    },
+    "starters": {
+      "hint": "Start from one of the character's chat templates.",
+      "none": "Start without a template"
+    },
+    "rename": {
+      "field": "Chat title",
+      "save": "Save title",
+      "open": "Rename chat"
+    },
+    "delete": {
+      "title": "Delete this chat?",
+      "body": "{{title}} and all its messages will be removed. This can't be undone.",
+      "confirm": "Delete"
+    },
+    "export": {
+      "done": "Chat exported"
+    },
+    "duplicate": {
+      "done": "Chat duplicated"
+    },
+    "actions": {
+      "newChat": "New chat",
+      "newChatHint": "Start another conversation with this character",
+      "newGroupChatHint": "Start another conversation with this group",
+      "history": "Chat history",
+      "historyHint": "Open, rename or delete earlier chats",
+      "branches": "Branches",
+      "branchesHint": "Switch between the directions this chat took",
+      "duplicate": "Duplicate chat",
+      "duplicateHint": "Make a copy with all its messages",
+      "export": "Export chat",
+      "exportHint": "Save the conversation as a file",
+      "import": "Import a chat log",
+      "importHint": "Bring a conversation in from a file",
+      "importGroupHint": "Not available for group chats yet",
+      "archive": "Archive chat",
+      "archiveHint": "Hide it from the list, keep everything",
+      "restore": "Restore chat",
+      "restoreHint": "Bring it back to the list",
+      "delete": "Delete chat",
+      "deleteHint": "Remove it and its messages for good"
+    },
+    "generation": {
+      "title": "Model settings",
+      "scope": "For this chat only",
+      "hint": "Unset values follow the model, then the app defaults.",
+      "noModel": "This chat has no model, so only the app defaults apply.",
+      "resetAll": "Reset all",
+      "discard": "Discard",
+      "inherited": "Following the model and app settings",
+      "count_one": "{{count}} value changed for this chat",
+      "count_other": "{{count}} values changed for this chat"
+    },
+    "time": {
+      "title": "Chat clock",
+      "awareness": "Time awareness",
+      "awarenessHint": "Give the model the date and time and stamp every message with it",
+      "live": "Real time",
+      "frozen": "Stopped",
+      "ticking": "Running",
+      "stoppedAt": "Stopped at {{when}}",
+      "runningFrom": "Running from {{when}}",
+      "mode": "Clock",
+      "anchor": "Date and time",
+      "apply": "Apply",
+      "reset": "Reset",
+      "cancel": "Cancel",
+      "chooseAnchor": "Choose a date and time",
+      "previousMonth": "Previous month",
+      "nextMonth": "Next month",
+      "chooseMonth": "Choose month and year",
+      "previousYear": "Previous year",
+      "nextYear": "Next year",
+      "year": "Year",
+      "time": "Time"
+    },
+    "groupAppearanceHint": "Appearance for all chats in this group",
+    "characterAppearanceHint": "Appearance for all chats with this character",
+    "companionMode": {
+      "title": "Companion mode"
+    },
+    "companionPause": {
+      "title": "Pause relationship and emotions",
+      "body": "For moments when things are not what they seem, such as a staged argument. While paused, messages change neither feelings nor the relationship."
+    }
+  },
+  "appearance": {
+    "forGroup": "For every chat in this group",
+    "forCharacter": "For {{name}}",
+    "moveLeft": "Move to the left",
+    "moveRight": "Move to the right",
+    "close": "Close appearance",
+    "unsaved": "Unsaved changes",
+    "saved": "No changes",
+    "discard": "Discard",
+    "save": "Save",
+    "discardTitle": "Discard your changes?",
+    "discardBody": "The appearance changes you made have not been saved.",
+    "discardConfirm": "Discard changes",
+    "keepEditing": "Keep editing"
+  },
+  "memory": {
+    "title": "Memory",
+    "back": "Chat",
+    "tabs": {
+      "memories": "Memories",
+      "activity": "Activity",
+      "pinned": "Pinned",
+      "summary": "Summary"
+    },
+    "loading": "Loading memory",
+    "off": {
+      "title": "Memory is off for this chat",
+      "description": "Nothing is remembered or sent with the replies in this chat.",
+      "action": "Open chat settings"
+    },
+    "search": "Search memories",
+    "add": "Add",
+    "all": "All",
+    "categories": {
+      "character_trait": "Character trait",
+      "relationship": "Relationship",
+      "plot_event": "Plot event",
+      "world_detail": "World detail",
+      "preference": "Preference",
+      "other": "Other",
+      "milestone": "Milestone",
+      "boundary": "Boundary",
+      "profile": "Profile",
+      "routine": "Routine",
+      "episodic": "Episode",
+      "emotional_snapshot": "Emotional snapshot"
+    },
+    "origins": {
+      "model": "Model",
+      "user": "You",
+      "import": "Imported"
+    },
+    "temperature": {
+      "hot": "Hot",
+      "cold": "Cold"
+    },
+    "tokens_one": "{{count}} token",
+    "tokens_other": "{{count}} tokens",
+    "window": "Messages {{from}} to {{to}}",
+    "pinnedMark": "Pinned",
+    "list": {
+      "found_one": "{{count}} found",
+      "found_other": "{{count}} found",
+      "total_one": "{{count}} memory",
+      "total_other": "{{count}} memories",
+      "byModel": "{{count}} by the model",
+      "byUser": "{{count}} by you",
+      "imported": "{{count}} imported",
+      "summary": "{{total}} · {{origins}}"
+    },
+    "empty": {
+      "title": "No memories yet",
+      "dynamic": "Memories appear here as the chat grows. You can also add your own.",
+      "manual": "Add what the character should always remember.",
+      "action": "Add memory",
+      "noMatch": "Nothing matches \"{{query}}\"",
+      "noMatchBody": "Try a word from the memory itself.",
+      "noCategory": "Nothing in this category"
+    },
+    "perspective": {
+      "shared": "Shared",
+      "hint": "Only {{name}} recalls these. The others never see them.",
+      "emptyTitle": "Nothing here yet",
+      "emptyBody": "What {{name}} picks up in this group shows up here. You can also add one yourself."
+    },
+    "sheet": {
+      "addTitle": "Add memory",
+      "editTitle": "Memory",
+      "byModel": "Written by the model",
+      "byModelIn": "Written by the model in {{window}}",
+      "byUser": "Written by you",
+      "imported": "Imported",
+      "text": "Memory",
+      "textPlaceholder": "What should the character remember?",
+      "category": "Category",
+      "noCategory": "No category",
+      "when": "When it happened",
+      "whenHint": "Optional. Lets the character place it in time.",
+      "whenPlaceholder": "Not set",
+      "whenClear": "Clear",
+      "temperature": "Temperature",
+      "hotBody": "Hot memories stay close at hand",
+      "coldBody": "Cold memories are only recalled when they match closely",
+      "pin": "Pinned",
+      "pinBody": "The model never deletes or archives a pinned memory",
+      "delete": "Delete",
+      "cancel": "Cancel",
+      "add": "Add",
+      "save": "Save",
+      "deleteTitle": "Delete this memory?",
+      "deleteBody": "It will no longer be recalled in this chat.",
+      "keep": "Keep",
+      "added": "Memory added",
+      "saved": "Memory saved",
+      "deleted": "Memory deleted"
+    },
+    "summary": {
+      "title": "Context summary",
+      "empty": "Add a short summary so the character keeps the thread of the story.",
+      "description": "A short recap that goes with every reply",
+      "field": "Summary",
+      "dynamicHint": "The model rewrites this on each update. Your edits are kept until then.",
+      "clear": "Clear",
+      "cancel": "Cancel",
+      "save": "Save",
+      "saved": "Summary saved",
+      "cleared": "Summary cleared",
+      "parts": {
+        "description": "Built from parts, one per memory update",
+        "budget": "Parts budget",
+        "budgetValue": "{{used}} / {{budget}} tokens",
+        "list": "Summary parts",
+        "count_one": "{{count}} part",
+        "count_other": "{{count}} parts",
+        "chapters_one": "{{count}} chapter",
+        "chapters_other": "{{count}} chapters",
+        "seed": "Starting summary",
+        "cycle": "Part",
+        "chapter": "Chapter",
+        "edited": "Edited by you",
+        "pending": "Applied at the next update",
+        "seedNote": "Kept as is. It isn't merged into chapters and doesn't count toward the budget.",
+        "edit": "Edit",
+        "delete": "Delete",
+        "deleteTitle": "Delete this part?",
+        "deleteBody": "The summary stops including it. The messages it covered are not summarized again.",
+        "deleteConfirm": "Delete part",
+        "asText": "Edit as one text",
+        "asParts": "Show parts",
+        "done": "Done",
+        "textHint": "Your changes are matched to the parts. If the text no longer matches them, it becomes the starting summary.",
+        "empty": "No parts yet. The first one is written at the next memory update.",
+        "writeStart": "Write a starting summary",
+        "overBudget": "Over the budget. The next updates merge parts until it fits.",
+        "lead": "Memory updates add parts. Old parts are merged into chapters so the summary stays within the budget.",
+        "coverage": "What the summary covers",
+        "messages_one": "{{count}} message",
+        "messages_other": "{{count}} messages",
+        "legend": {
+          "seed": "Starting summary",
+          "chapter": "Chapter",
+          "cycle": "Part",
+          "unsummarized": "Not summarized yet",
+          "arc": "Arc"
+        },
+        "nextMerge_one": "Next merge: the parts marked below are combined once the parts pass {{budget}} tokens.",
+        "nextMerge_other": "Next merge: the parts marked below are combined once the parts pass {{budget}} tokens.",
+        "mergesNext": "Merges next",
+        "arc": "Arc",
+        "arcLevel": "Arc, level {{level}}",
+        "arcs_one": "{{count}} arc",
+        "arcs_other": "{{count}} arcs",
+        "sources": {
+          "madeFrom_one": "Made from {{count}} parts",
+          "madeFrom_other": "Made from {{count}} parts",
+          "replaced_one": "Replaced {{count}} parts",
+          "replaced_other": "Replaced {{count}} parts",
+          "failed": "The sources couldn't be loaded.",
+          "back": "Back",
+          "readOnly": "Read-only original. It was merged into a later part; edit that part to change the summary."
+        },
+        "emptyTitle": "No summary parts yet"
+      }
+    },
+    "status": {
+      "approvalTitle": "Update memory?",
+      "approvalBody_one": "{{count}} new message is ready to be summarized into memory.",
+      "approvalBody_other": "{{count}} new messages are ready to be summarized into memory.",
+      "update": "Update",
+      "notNow": "Not now",
+      "skipped_one": "Skipped. It asks again after the next {{count}} message",
+      "skipped_other": "Skipped. It asks again after the next {{count}} messages",
+      "runningTitle": "Updating memory",
+      "runningBody": "Reading the latest messages",
+      "stop": "Stop",
+      "failedTitle": "Memory update failed",
+      "tryAgain": "Try again",
+      "otherModel": "Use another model",
+      "pausedTitle": "The last memory update was interrupted",
+      "pausedBody": "Another process took over before it finished.",
+      "nextIn_one": "Next update in {{count}} message",
+      "nextIn_other": "Next update in {{count}} messages",
+      "since_one": "{{count}} message since the last update",
+      "since_other": "{{count}} messages since the last update",
+      "modes": {
+        "auto": "Automatic",
+        "ask_first": "Ask first",
+        "manual": "Manual"
+      },
+      "every_one": "{{mode}} · every {{count}} message",
+      "every_other": "{{mode}} · every {{count}} messages",
+      "manualOnly": "{{mode}} · updates only run when you start them here",
+      "progress": "{{current}} of {{total}}",
+      "updateNow": "Update now"
+    },
+    "failure": {
+      "embedding_unavailable": "The embedding model isn't available.",
+      "model_missing": "The memory model isn't installed.",
+      "model_invalid": "The memory model can't be used.",
+      "prompt_missing": "The memory prompt is missing.",
+      "settings_invalid": "The memory settings aren't valid.",
+      "provider_unavailable": "The provider didn't answer.",
+      "provider_rejected": "The provider rejected the request.",
+      "invalid_response": "The model's memory response could not be processed. Try the cycle again.",
+      "empty_response": "The model returned an empty reply.",
+      "timed_out": "The model took too long to answer.",
+      "round_limit": "The model used too many steps.",
+      "tool_failed": "One of the memory changes failed.",
+      "storage_failure": "Memory couldn't be saved.",
+      "lease_lost": "Another update took over.",
+      "internal": "The app ran into an internal error."
+    },
+    "gate": {
+      "not_dynamic": "This chat doesn't use dynamic memory.",
+      "disabled": "Dynamic memory is turned off in settings.",
+      "nothing_to_summarise": "There is nothing to summarize yet.",
+      "cycle_running": "An update is already running."
+    },
+    "activity": {
+      "empty": "No updates yet",
+      "emptyBody": "Each memory update the model runs is listed here.",
+      "badgeUndone": "Undone",
+      "badgeFailed": "Failed",
+      "badgeStopped": "Stopped",
+      "badgeInterrupted": "Interrupted",
+      "badgeRunning": "Running",
+      "noDetails": "No details were recorded.",
+      "stopped": "This update was stopped before it finished.",
+      "running": "This update is still running.",
+      "actions": {
+        "created": "Added",
+        "duplicate_skipped": "Already known",
+        "deleted": "Deleted",
+        "soft_deleted": "Moved to cold",
+        "pinned": "Pinned",
+        "unpinned": "Unpinned",
+        "target_not_found": "Not found",
+        "done": "Done",
+        "rejected": "Rejected",
+        "skipped": "Skipped",
+        "stopped_after_done": "Stopped after done"
+      },
+      "undo": "Undo this update",
+      "blocked": "Can't be undone: a later update builds on it.",
+      "blockedBy": "Can't be undone: the update for {{window}} builds on it.",
+      "dependent": "A later update builds on it, so it can't be undone.",
+      "userEdited": "You edited a memory it wrote, so it can't be undone.",
+      "undoTitle": "Undo the update for {{window}}?",
+      "undoBody": "Memories it added are removed and the ones it changed come back. Your own edits are kept.",
+      "undoBodyGroupCompanion": "It also removes what each member noted from their own view. Relationship changes from social moments stay.",
+      "undoConfirm": "Undo update",
+      "keep": "Keep",
+      "undone": "Update undone",
+      "loadMore": "Show older updates",
+      "skipReason": {
+        "missing_text": "No text was given",
+        "invalid_text": "The text could not be used",
+        "empty_text": "The text was empty",
+        "text_too_long": "Longer than 280 characters",
+        "refusal_text": "Read as a refusal",
+        "meta_text": "Read as a note about the chat, not a memory",
+        "missing_category": "No category was given",
+        "invalid_category": "Unknown category",
+        "missing_target": "No memory was named",
+        "unsupported_tool": "Not available in this chat",
+        "malformed_arguments": "The call could not be read",
+        "user_edited": "You edited this memory",
+        "already_applied": "Already done",
+        "pinned_target": "The memory is pinned"
+      },
+      "duplicate": {
+        "description": "\"{{proposed}}\" is a duplicate of \"{{existing}}\".",
+        "matches": "Matches “{{text}}”",
+        "missing": "Matches a memory that is gone now",
+        "similarity": "({{similarity}}% similar, limit {{threshold}}%)",
+        "same_text": "(same text)",
+        "same_meaning": "(same meaning)",
+        "same_words": "(same words)"
+      },
+      "restore": {
+        "addAnyway": "Add anyway",
+        "addBack": "Add it back",
+        "added": "Memory added",
+        "addedBack": "Memory added back"
+      },
+      "steps": {
+        "title": "Summary",
+        "cycle": {
+          "label": "New part",
+          "body": "Summarized messages {{from}} to {{to}} into a new part"
+        },
+        "chapter": {
+          "label": "Chapter",
+          "body_one": "Merged {{count}} parts covering messages {{from}} to {{to}} into one chapter",
+          "body_other": "Merged {{count}} parts covering messages {{from}} to {{to}} into one chapter"
+        },
+        "edit": {
+          "label": "Your edit",
+          "body": "Took in your change for messages {{from}} to {{to}}"
+        },
+        "seedUser": {
+          "label": "Starting summary",
+          "body": "Your summary became the starting summary"
+        },
+        "seedExisting": {
+          "label": "Starting summary",
+          "body": "The summary that was already there became the starting summary"
+        },
+        "reset": {
+          "label": "Cleared",
+          "body": "You cleared the summary, so the parts start over"
+        },
+        "arc": {
+          "label": "Arc",
+          "body_one": "Merged {{count}} parts covering messages {{from}} to {{to}} into one arc",
+          "body_other": "Merged {{count}} parts covering messages {{from}} to {{to}} into one arc"
+        }
+      }
+    },
+    "pinnedTab": {
+      "empty": "No pinned messages",
+      "emptyBody": "Pin a message from the chat and it always goes with the next reply.",
+      "label": "Always sent with the reply",
+      "unpin": "Unpin",
+      "unpinned": "Unpinned",
+      "noText": "Attachment",
+      "loadMore": "Show more",
+      "you": "You"
+    }
+  },
+  "branches": {
+    "title": "Branches",
+    "meta_one": "{{count}} message · {{date}}",
+    "meta_other": "{{count}} messages · {{date}}",
+    "current": "Current",
+    "actions": "Actions for {{title}}",
+    "rename": "Rename",
+    "renameField": "Branch name",
+    "delete": "Delete",
+    "deleteRoot": "The original branch can't be deleted",
+    "deleteActive": "Switch to another branch first",
+    "deleteTitle": "Delete this branch?",
+    "deleteBody": "{{name}} and its messages are removed. The other branches stay.",
+    "deleted": "Branch deleted",
+    "untitled": "Untitled branch",
+    "thisChat": "This chat",
+    "renameSave": "Save name",
+    "original": "Original",
+    "untitledChat": "Untitled chat"
+  },
+  "companion": {
+    "title": "Companion",
+    "back": "Chat",
+    "tabs": {
+      "relationship": "Relationship",
+      "bond": "Bond",
+      "memories": "Memories",
+      "soul": "Soul",
+      "activity": "Activity"
+    },
+    "bond": "Bond",
+    "lastTalked": "Last talked {{when}}",
+    "updated": "Updated {{when}}",
+    "messages": "Messages",
+    "togetherSince": "Together since {{date}}",
+    "engine": "Emotional engine",
+    "nothingTitle": "Nothing to show yet",
+    "nothingBody": "{{name}}'s bond and feelings start moving after a few messages. They begin from the defaults in their companion settings.",
+    "missingTitle": "Feelings aren't being tracked",
+    "missingBody": "Install the emotion model so each reply can move how they feel.",
+    "install": "Install",
+    "nothingNow": "Nothing right now",
+    "drivers": "Read in the last message",
+    "timeline": "Recent timeline",
+    "events_one": "{{count}} event",
+    "events_other": "{{count}} events",
+    "currentState": "Current state",
+    "defaultMark": "Character default",
+    "aboveDefault_one": "{{count}} point above the character default",
+    "aboveDefault_other": "{{count}} points above the character default",
+    "belowDefault_one": "{{count}} point below the character default",
+    "belowDefault_other": "{{count}} points below the character default",
+    "axes": {
+      "closeness": {
+        "label": "Closeness",
+        "low": "Withdrawn",
+        "mid": "Acquainted",
+        "high": "Intimate"
+      },
+      "trust": {
+        "label": "Trust",
+        "low": "Distrustful",
+        "mid": "Neutral",
+        "high": "Trusting"
+      },
+      "affection": {
+        "label": "Affection",
+        "low": "Hostile",
+        "mid": "Neutral",
+        "high": "Affectionate"
+      },
+      "tension": {
+        "label": "Tension",
+        "low": "Easy",
+        "mid": "",
+        "high": "Charged"
+      },
+      "stability": {
+        "label": "Stability",
+        "low": "Volatile",
+        "mid": "",
+        "high": "Stable"
+      }
+    },
+    "feelingsTitle": "Feelings",
+    "feelingsHint": "How strongly they feel each one right now",
+    "fading": "fading",
+    "feelings": {
+      "joy": "Joy",
+      "warmth": "Warmth",
+      "affection": "Affection",
+      "sadness": "Sadness",
+      "anger": "Anger",
+      "fear": "Fear"
+    },
+    "labels": {
+      "joy": "Joy",
+      "excitement": "Excitement",
+      "pride": "Pride",
+      "amusement": "Amusement",
+      "optimism": "Optimism",
+      "relief": "Relief",
+      "realization": "Realization",
+      "gratitude": "Gratitude",
+      "caring": "Caring",
+      "admiration": "Admiration",
+      "love": "Love",
+      "desire": "Desire",
+      "sadness": "Sadness",
+      "grief": "Grief",
+      "disappointment": "Disappointment",
+      "remorse": "Remorse",
+      "anger": "Anger",
+      "disgust": "Disgust",
+      "fear": "Fear",
+      "nervousness": "Nervousness",
+      "embarrassment": "Embarrassment",
+      "confusion": "Confusion"
+    },
+    "memories": {
+      "total_one": "{{count}} memory",
+      "total_other": "{{count}} memories",
+      "found_one": "{{count}} found",
+      "found_other": "{{count}} found",
+      "kind": "Kind",
+      "field": "Memory",
+      "placeholder": "What should {{name}} remember?",
+      "emptyTitle": "No memories here",
+      "emptyBody": "Memories appear as you talk. You can also add your own.",
+      "noMatch": "Nothing matches \"{{query}}\"",
+      "noMatchBody": "Try a word from the memory itself."
+    },
+    "soul": {
+      "title": "Soul",
+      "edit": "Edit",
+      "core": "Identity core. Growth never changes it",
+      "notWritten": "Not written yet",
+      "growth": "Soul growth",
+      "clear": "Clear growth",
+      "intro": "How their changeable traits have grown from your memories. Essence, traits and backstory never change here.",
+      "empty": "No growth yet. As memories form, the traits that change with you appear here.",
+      "zero": "0 changes",
+      "added": "Added",
+      "adjusted": "Adjusted",
+      "confidence": "Confidence",
+      "locked": "Locked",
+      "lock": "Lock",
+      "unlock": "Unlock",
+      "lockHint": "Lock this fact",
+      "unlockHint": "Unlock this fact",
+      "historicalHint": "Historical facts are always kept",
+      "remove": "Remove this growth",
+      "sources_one": "from {{count}} memory",
+      "sources_other": "from {{count}} memories",
+      "retired_one": "{{count}} earlier version retired.",
+      "retired_other": "{{count}} earlier versions retired.",
+      "categories": {
+        "essence": "Essence",
+        "traits": "Traits",
+        "backstory": "Backstory",
+        "appearance": "Appearance",
+        "goals": "Goals",
+        "likes": "Likes",
+        "voice": "Voice",
+        "relational_style": "Relational style",
+        "vulnerabilities": "Vulnerabilities",
+        "fears": "Fears",
+        "habits": "Habits",
+        "boundaries": "Boundaries"
+      },
+      "policy": {
+        "current": {
+          "label": "Current",
+          "hint": "Replaces what was there before"
+        },
+        "adaptive": {
+          "label": "Adaptive",
+          "hint": "Can keep shifting as you talk"
+        },
+        "historical": {
+          "label": "Historical",
+          "hint": "Something that happened. Always kept"
+        }
+      },
+      "removeTitle": "Remove this?",
+      "removeBody": "It comes out of what they have learned. Their written soul stays the same.",
+      "clearTitle": "Clear everything they have learned?",
+      "clearBody": "All growth goes, including the replaced history. Their written soul stays the same.",
+      "keep": "Keep",
+      "removeConfirm": "Remove",
+      "clearConfirm": "Clear all",
+      "removed": "Removed",
+      "cleared": "Growth cleared",
+      "sourcesTitle": "Where this came from",
+      "sourceDescription": "{{category}}: {{text}}",
+      "sourcesEmpty": "The source memories are no longer available.",
+      "sourcesMissing_one": "{{count}} source memory is no longer available.",
+      "sourcesMissing_other": "{{count}} source memories are no longer available."
+    },
+    "effect": {
+      "title": "What this reply changed",
+      "titleOwn": "What your message changed",
+      "feels": "What they feel",
+      "recognised": "Recognised in this message",
+      "stepsHint": "Steps per feeling. One step is 10 points, scaled by the character's emotionality.",
+      "resolvedBy": "Resolved by {{label}}, moved nothing",
+      "nothingRecognised": "Nothing was recognised in this message, so the feelings fade.",
+      "paused": "Relationship and emotions were paused for this message.",
+      "remembered": "Remembered",
+      "memoryPending": "What they remember from this follows with the next memory update.",
+      "memoryPendingIn_one": "What they remember from this follows with the next memory update, in {{count}} message.",
+      "memoryPendingIn_other": "What they remember from this follows with the next memory update, in {{count}} messages.",
+      "failed": "The reply changes could not be analysed.",
+      "invalidated": "These changes no longer apply to this reply.",
+      "memoryCount_one": "{{count}} memory",
+      "memoryCount_other": "{{count}} memories",
+      "axisSummary": "{{value}} {{axis}}",
+      "none": "No changes to show"
+    },
+    "activity": {
+      "undo": "Undo this update",
+      "undoTitle": "Undo {{window}}?",
+      "undoBody": "Memories it added are removed and the ones it changed come back. Your own edits are kept.",
+      "undoConfirm": "Undo update",
+      "blockedBy": "Can't be undone: {{window}} builds on it.",
+      "blocked": "Can't be undone: a later update builds on it."
+    },
+    "unavailable": "This chat has no companion",
+    "unavailableBody": "Open a companion chat to see its bond, memories and soul.",
+    "crisp": {
+      "close": "Close",
+      "clearSearch": "Clear search"
+    },
+    "lastReply": "Last reply",
+    "replyHint": "Every message in the chat opens this from its menu",
+    "soulWarning": {
+      "title": "No Soul written",
+      "body": "No Soul is written for: {{names}}. Without one, their companion behavior will be weaker.",
+      "edit": "Edit Soul",
+      "editFor": "Edit the Soul of {{name}}",
+      "continue": "Continue"
+    },
+    "group": {
+      "members": "Members",
+      "withOthers": "With the others",
+      "towardOthers": "How {{name}} sees the others",
+      "fromOthers": "How the others see {{name}}",
+      "noStance": "None yet",
+      "noCheckpoint": "{{name}} has not been through a turn yet. These are the starting values.",
+      "notFollowing": "{{name}} is not following the conversation right now and won't know what is said until speaking again or being marked back.",
+      "stanceTitle": "{{from}} toward {{to}}",
+      "effectSummary": "Affected: {{names}}",
+      "you": "you",
+      "someone": "someone",
+      "axisToward": "{{axis}} toward {{target}}",
+      "feels": "Feels {{emotion}}",
+      "reason": {
+        "spoke": "Wrote this",
+        "witnessed": "Witnessed this",
+        "addressed": "Was addressed",
+        "social_event": "Social event: {{kind}}"
+      },
+      "socialEvent": {
+        "apology": "apology",
+        "support": "support",
+        "defense": "defense",
+        "insult": "insult",
+        "betrayal": "betrayal",
+        "confession": "confession",
+        "rejection": "rejection",
+        "reconciliation": "reconciliation",
+        "teasing": "teasing",
+        "gratitude": "gratitude",
+        "compliment": "compliment",
+        "flirting": "flirting",
+        "affection": "affection",
+        "forgiveness": "forgiveness",
+        "promise": "promise",
+        "sacrifice": "sacrifice",
+        "broken_promise": "broken promise",
+        "deception": "deception",
+        "accusation": "accusation",
+        "dismissal": "dismissal",
+        "exclusion": "exclusion",
+        "threat": "threat"
+      },
+      "away": "Not following right now"
+    },
+    "audience": {
+      "title": "Who heard this",
+      "nobody": "No one",
+      "speaker": "Wrote this message",
+      "awayAfter": "Not following after this",
+      "statusHeard": "Heard this",
+      "statusMissed": "Didn't hear this",
+      "heardBadge": "Heard",
+      "missedBadge": "Missed",
+      "missOne": "Didn't hear this one",
+      "missOnward": "Stopped following here",
+      "hearOne": "Heard this one",
+      "hearOnward": "Following again from here",
+      "hint": "The memory model corrects this as it reads. Your changes always win."
+    }
+  },
+  "widgets": {
+    "types": {
+      "divider": {
+        "label": "Divider",
+        "desc": "A line or space between widgets."
+      },
+      "box": {
+        "label": "Box",
+        "desc": "Group widgets with an optional title and color."
+      },
+      "character_info": {
+        "label": "Character info",
+        "desc": "Avatar, name, and description of the current character."
+      },
+      "persona_info": {
+        "label": "Persona info",
+        "desc": "Avatar, name, and description of the current persona."
+      },
+      "scratch_pad": {
+        "label": "Scratch pad",
+        "desc": "Markdown notes that travel with the chat."
+      },
+      "image": {
+        "label": "Image",
+        "desc": "The character or persona avatar, or an image file."
+      },
+      "selector": {
+        "label": "Selector",
+        "desc": "Open the persona, model or author's note picker."
+      },
+      "button": {
+        "label": "Button",
+        "desc": "Trigger an action like regenerate or swap places."
+      },
+      "stat_tracker": {
+        "label": "Stat tracker",
+        "desc": "Editable numbers like affection, HP, or gold."
+      },
+      "quick_snippets": {
+        "label": "Quick snippets",
+        "desc": "Buttons that insert preset text into the composer."
+      },
+      "dice": {
+        "label": "Dice roller",
+        "desc": "Roll dice with custom notation."
+      },
+      "memory": {
+        "label": "Memories",
+        "desc": "What this chat remembers."
+      },
+      "companion_state": {
+        "label": "Companion state",
+        "desc": "Relationship and mood for companion characters."
+      },
+      "session_info": {
+        "label": "Session info",
+        "desc": "Message count, memories, and current scene."
+      },
+      "author_note": {
+        "label": "Author note",
+        "desc": "Edit this chat's author note inline."
+      },
+      "time": {
+        "label": "Time",
+        "desc": "Show and set the time the companion sees."
+      }
+    },
+    "picker": {
+      "title": "Add widget"
+    },
+    "config": {
+      "fields": {
+        "title": "Title",
+        "description": "Description",
+        "content": "Content"
+      },
+      "design": {
+        "label": "Design",
+        "default": "Default",
+        "minimal": "Minimal",
+        "solid": "Solid",
+        "outline": "Outline"
+      },
+      "memory": {
+        "maxEntries": "Max entries shown",
+        "maxEntriesHint": "Most recent memories to display."
+      },
+      "characterInfo": {
+        "character": "Character",
+        "characterHint": "Which group member this card shows.",
+        "firstMember": "First member (default)"
+      },
+      "authorNote": {
+        "descriptionHint": "The note itself is edited inline from the widget and saved to this chat."
+      },
+      "statTracker": {
+        "stats": "Stats",
+        "labelPlaceholder": "Label",
+        "removeStat": "Remove stat",
+        "min": "Min",
+        "start": "Start",
+        "max": "Max",
+        "defaultStat": "Stat",
+        "addStat": "Add stat"
+      },
+      "quickSnippets": {
+        "snippets": "Snippets",
+        "labelPlaceholder": "Label",
+        "textPlaceholder": "Inserted text",
+        "removeSnippet": "Remove snippet",
+        "newSnippet": "New",
+        "addSnippet": "Add snippet"
+      },
+      "dice": {
+        "notation": "Notation",
+        "notationHint": "e.g. 1d20, 2d6+3"
+      },
+      "divider": {
+        "style": "Style",
+        "line": "Line",
+        "space": "Space"
+      },
+      "box": {
+        "variant": "Variant",
+        "default": "Default",
+        "subtle": "Subtle",
+        "info": "Info",
+        "warning": "Warning",
+        "success": "Success",
+        "danger": "Danger"
+      },
+      "scratchPad": {
+        "markdownHint": "Markdown supported."
+      },
+      "image": {
+        "source": "Source",
+        "character": "Character",
+        "persona": "Persona",
+        "upload": "Upload",
+        "imageSelected": "Image selected.",
+        "noImageSelected": "No image selected yet.",
+        "replaceImage": "Replace image",
+        "chooseFile": "Choose file",
+        "shape": "Shape",
+        "auto": "Auto",
+        "square": "Square",
+        "wide": "Wide",
+        "circle": "Circle"
+      },
+      "selector": {
+        "selects": "Selects",
+        "persona": "Persona",
+        "model": "Model",
+        "authorNote": "Author's note"
+      },
+      "button": {
+        "action": "Action",
+        "regenerate": "Regenerate",
+        "continue": "Continue",
+        "swapPlaces": "Swap places",
+        "stop": "Stop",
+        "newSession": "New session",
+        "history": "History",
+        "memories": "Memories",
+        "search": "Search"
+      },
+      "save": "Save",
+      "cancel": "Cancel",
+      "time": {
+        "hourFormat": "Hour format",
+        "h12": "12-hour",
+        "h24": "24-hour",
+        "showSeconds": "Show seconds",
+        "showDate": "Show date"
+      }
+    },
+    "button": {
+      "regenerateLastReply": "Regenerate last reply",
+      "swapPlaces": "Swap places",
+      "newSession": "New session",
+      "continue": "Continue",
+      "stopGenerating": "Stop generating",
+      "viewChatHistory": "View chat history",
+      "memories": "Memories",
+      "searchChat": "Search chat",
+      "voiceAutoplay": "Voice autoplay",
+      "directOnly": "Only in one-to-one chats",
+      "noReply": "There is no reply yet",
+      "nothingToStop": "Nothing is being generated",
+      "waiting": "Wait for the reply to finish"
+    },
+    "characterInfo": {
+      "noCharacter": "No character loaded."
+    },
+    "personaInfo": {
+      "noPersona": "No persona selected."
+    },
+    "companionState": {
+      "companionOnly": "Only available for companion characters.",
+      "noData": "No relationship data yet."
+    },
+    "image": {
+      "alt": "Widget image",
+      "noImage": "Image not found"
+    },
+    "memory": {
+      "all": "All",
+      "empty": "Nothing remembered yet.",
+      "manage": "Manage",
+      "more": "+{{count}} more"
+    },
+    "quickSnippets": {
+      "empty": "No snippets yet."
+    },
+    "selector": {
+      "persona": "Persona",
+      "model": "Model",
+      "authorNote": "Author's note",
+      "perMember": "Set per member in the chat settings"
+    },
+    "sessionInfo": {
+      "messages": "Messages",
+      "scene": "Scene",
+      "memories": "Memories",
+      "none": "None"
+    },
+    "statTracker": {
+      "empty": "No stats yet.",
+      "decrease": "Decrease {{label}}",
+      "increase": "Increase {{label}}"
+    },
+    "list": {
+      "addWidget": "Add widget",
+      "editWidgets": "Edit widgets",
+      "revert": "Revert",
+      "add": "Add",
+      "done": "Done"
+    },
+    "empty": {
+      "editingTitle": "No widgets here yet.",
+      "addWidget": "Add a widget",
+      "title": "No widgets here."
+    },
+    "wrapper": {
+      "moveRight": "Move to right side",
+      "moveLeft": "Move to left side",
+      "editWidget": "Edit widget",
+      "deleteWidget": "Delete widget"
+    },
+    "area": {
+      "left": "left widget area",
+      "right": "right widget area"
+    },
+    "presets": {
+      "actions": {
+        "label": "Actions",
+        "desc": "Regenerate, continue and new chat in one box."
+      }
+    },
+    "dice": {
+      "natural": "Natural {{n}}"
+    },
+    "scratchPad": {
+      "placeholder": "Write a note",
+      "onlyYou": "Only you"
+    },
+    "authorNote": {
+      "placeholder": "Write an author's note",
+      "everyReply": "Every reply"
+    },
+    "time": {
+      "awarenessOff": "Turn on time awareness in the chat settings to set the clock."
+    }
+  }
+}

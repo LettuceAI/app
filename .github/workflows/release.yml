@@ -5,9 +5,9 @@ on:
   workflow_dispatch:
     inputs:
       source_ref:
-        description: Refactor source branch, tag, or commit to build with this workflow's CI configuration.
+        description: Branch, tag, or commit to build with this workflow's CI configuration.
         type: string
-        default: refactor/lettuceai-next
+        default: main
       channel:
         description: Dev app (separate installation) or stable release.
         type: choice
@@ -94,7 +94,7 @@ jobs:
             const cudaOnly = context.eventName === 'workflow_dispatch' && process.env.CUDA_ONLY === 'true';
             const { execFileSync } = require('node:child_process');
             const git = (...args) => execFileSync('git', args, {encoding: 'utf8', maxBuffer: 32 * 1024 * 1024}).trim();
-            if (!fs.existsSync('apps/tauri/tauri.conf.json')) throw new Error('source_ref must select the refactor app, such as refactor/lettuceai-next');
+            if (!fs.existsSync('apps/tauri/tauri.conf.json')) throw new Error('source_ref must select a LettuceAI 3 source tree, such as main');
             const sourceVersion = JSON.parse(fs.readFileSync('apps/tauri/tauri.conf.json')).version;
             const semver = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?$/;
             const validateVersion = value => {

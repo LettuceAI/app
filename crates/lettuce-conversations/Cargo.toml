@@ -1,0 +1,26 @@
+[package]
+name = "lettuce-conversations"
+readme = "README.md"
+description = "Unified direct and group conversation history."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+async-trait.workspace = true
+blake3.workspace = true
+lettuce-types.workspace = true
+lettuce-jobs.workspace = true
+lettuce-media.workspace = true
+lettuce-models.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+zeroize.workspace = true

@@ -1,0 +1,77 @@
+{
+  "create": {
+    "title": "New persona",
+    "back": "Back",
+    "create": "Create persona",
+    "created": "{{name}} created",
+    "imported": "Persona imported",
+    "unattached_one": "{{count}} lorebook couldn't be attached. Attach it from the persona's settings.",
+    "unattached_other": "{{count}} lorebooks couldn't be attached. Attach them from the persona's settings.",
+    "defaultFailed": "{{name}} was created but couldn't be made the default.",
+    "discardTitle": "Discard this persona?",
+    "discardBody": "What you entered so far is lost.",
+    "discard": "Discard",
+    "keepEditing": "Keep editing",
+    "continueTo": "Continue to {{step}}"
+  },
+  "edit": {
+    "title": "Edit persona",
+    "back": "Back",
+    "backToLibrary": "Back to library",
+    "more": "More actions",
+    "export": "Export",
+    "delete": "Delete persona",
+    "exported": "Persona exported",
+    "exportWarnings_one": "Exported with {{count}} warning",
+    "exportWarnings_other": "Exported with {{count}} warnings",
+    "deleteTitle": "Delete {{name}}?",
+    "deleteBody": "Are you sure you want to delete this persona? All of its chats, relationships and everything else that belongs to it are deleted too. This cannot be undone.",
+    "deleteConfirm": "Delete",
+    "deleteCancel": "Cancel",
+    "deleted": "{{name}} deleted",
+    "unsaved": "Unsaved changes",
+    "discard": "Discard",
+    "save": "Save",
+    "saved": "Changes saved",
+    "lorebooksFailed": "Saved, but the lorebooks could not be updated. Try saving again.",
+    "leaveTitle": "Discard your changes?",
+    "leaveBody": "Changes that are not saved are lost.",
+    "leaveDiscard": "Discard",
+    "leaveKeep": "Keep editing"
+  },
+  "steps": {
+    "identity": "Identity",
+    "extras": "Extras"
+  },
+  "identity": {
+    "chooseAvatar": "Choose image",
+    "removeAvatar": "Remove",
+    "name": "Name",
+    "namePlaceholder": "Professional writer",
+    "nameHint": "Who you are in chats",
+    "nickname": "Nickname",
+    "nicknamePlaceholder": "What characters call you",
+    "nicknameHint": "Optional. Used in chats instead of the name.",
+    "default": "Use as default",
+    "defaultBody": "New chats start with this persona",
+    "import": "Import from a file",
+    "importBody": "Import a persona exported from LettuceAI.",
+    "chooseFile": "Choose file"
+  },
+  "about": {
+    "intro": "Intro",
+    "introHint": "Shown in the app only.",
+    "description": "Description",
+    "descriptionPlaceholder": "How characters should address you, your background, preferences and style",
+    "descriptionHint": "Use {{user}} for this persona and {{char}} for the character.",
+    "words_one": "{{count}} word",
+    "words_other": "{{count}} words"
+  },
+  "extras": {
+    "body": "Everything here is optional.",
+    "lorebooks": "Lorebooks",
+    "lorebooksNone": "None",
+    "lorebooksCount_one": "{{count}} lorebook",
+    "lorebooksCount_other": "{{count}} lorebooks"
+  }
+}

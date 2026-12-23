@@ -1,0 +1,46 @@
+[package]
+name = "lettuce-transfer"
+readme = "README.md"
+description = "Canonical transfer, compatibility formats, backup, and restore."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+argon2.workspace = true
+base64.workspace = true
+blake3.workspace = true
+chacha20poly1305.workspace = true
+chrono.workspace = true
+flate2.workspace = true
+lettuce-characters.workspace = true
+lettuce-companions.workspace = true
+lettuce-conversations.workspace = true
+lettuce-creation.workspace = true
+lettuce-context.workspace = true
+lettuce-jobs.workspace = true
+lettuce-media.workspace = true
+lettuce-memory.workspace = true
+lettuce-models.workspace = true
+lettuce-platform.workspace = true
+lettuce-settings.workspace = true
+lettuce-image-generation.workspace = true
+lettuce-speech.workspace = true
+lettuce-types.workspace = true
+lettuce-usage.workspace = true
+rand.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tracing.workspace = true
+thiserror.workspace = true
+unified-entity-card.workspace = true
+uuid.workspace = true
+zeroize.workspace = true
+zip.workspace = true

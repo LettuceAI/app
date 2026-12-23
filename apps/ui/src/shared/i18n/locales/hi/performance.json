@@ -1,0 +1,72 @@
+{
+  "subtitle": "आपके लोकल जनरेशन में डिकोड गति और कॉन्टेक्स्ट उपयोग",
+  "emptyTitle": "अभी तक कोई जनरेशन नहीं",
+  "empty": "अभी तक कोई लोकल जनरेशन रिकॉर्ड नहीं हुआ। प्रदर्शन ग्राफ़ देखने के लिए चैट में एक लोकल मॉडल चलाएँ।",
+  "refresh": "रिफ्रेश करें",
+  "clear": "इतिहास साफ़ करें",
+  "clearConfirmTitle": "प्रदर्शन इतिहास साफ़ करें?",
+  "clearConfirmBody": "इससे सभी रिकॉर्ड किए गए लोकल जनरेशन मेट्रिक्स हट जाते हैं और इसे पूर्ववत नहीं किया जा सकता।",
+  "cleared": "प्रदर्शन इतिहास साफ़ हो गया",
+  "stats": {
+    "runs": "रिकॉर्ड किए गए रन",
+    "promptSpeed": "प्रॉम्प्ट स्पीड",
+    "median": "माध्यिका"
+  },
+  "charts": {
+    "detailTitle": "जनरेशन विवरण",
+    "latestTitle": "नवीनतम जनरेशन, सेकंड दर सेकंड",
+    "latestSub": "सबसे हाल के रन में डिकोड गति और कॉन्टेक्स्ट फिल",
+    "speedAxis": "tok/s",
+    "legendSpeed": "डिकोड गति (tok/s)",
+    "legendContext": "कॉन्टेक्स्ट फिल (%)",
+    "noSamples": "इस जनरेशन के लिए कोई प्रति-सेकंड सैंपल रिकॉर्ड नहीं किए गए।",
+    "speedOverTime": "समय के साथ डिकोड स्पीड",
+    "speedOverTimeSub": "हर रन, सबसे पुराने से नए तक",
+    "speedVsPrompt": "स्पीड बनाम प्रॉम्प्ट लंबाई",
+    "speedVsPromptSub": "प्रॉम्प्ट बढ़ने पर डिकोड स्पीड कैसी रहती है",
+    "promptAxis": "प्रॉम्प्ट टोकन"
+  },
+  "detail": {
+    "decodeSpeed": "डिकोड गति",
+    "nativePromptSpeed": "नेटिव प्रॉम्प्ट गति",
+    "nativeGenerationSpeed": "नेटिव जनरेशन गति",
+    "firstToken": "पहला टोकन",
+    "elapsed": "जनरेशन समय",
+    "nativeGenerationTime": "नेटिव जनरेशन कंप्यूट",
+    "appOverhead": "ऐप ओवरहेड",
+    "promptTokens": "प्रॉम्प्ट टोकन",
+    "outputTokens": "आउटपुट टोकन",
+    "totalTokens": "कुल टोकन",
+    "context": "कॉन्टेक्स्ट विंडो",
+    "batch": "लॉजिकल बैच",
+    "microbatch": "माइक्रोबैच",
+    "backend": "बैकएंड",
+    "gpuLayers": "GPU लेयर्स",
+    "kvType": "KV कैश",
+    "modelSize": "मॉडल साइज़",
+    "finishReason": "समाप्ति का कारण",
+    "modelMedian": "मॉडल माध्यिका {{value}}",
+    "timeline": "सेकंड दर सेकंड",
+    "groupTokens": "टोकन",
+    "groupTime": "इंजन समय",
+    "groupSetup": "सेटअप",
+    "cachedPromptTokens": "कैश किए गए प्रॉम्प्ट टोकन"
+  },
+  "list": {
+    "title": "हाल के जनरेशन",
+    "unknownModel": "अज्ञात मॉडल"
+  },
+  "units": {
+    "speed": "{{value}} tok/s",
+    "ms": "{{value}} ms"
+  },
+  "models": {
+    "title": "मॉडल",
+    "description": "हर मॉडल की सामान्य स्पीड। केवल उसके रन देखने के लिए एक चुनें।",
+    "model": "मॉडल"
+  },
+  "filter": {
+    "label": "मॉडल",
+    "all": "सभी मॉडल"
+  }
+}

@@ -1,77 +1,156 @@
-# Contributing
+# Contributing to LettuceAI
 
-This repository values changes that are easy to review, consistent with the existing architecture, and maintainable after merge.
+LettuceAI is a private, local-first AI roleplay app for Android, iOS, Windows, macOS and
+Linux. Changes can touch users' chats, characters, memories, API keys, local models,
+backups and data synced between devices. A pull request must be based on the code that
+is here, not on how a typical Tauri or chat application might work.
+
+Bug fixes and small, self-contained improvements can go straight to a pull request.
+Open an issue before starting a large feature, a new subsystem, a change to stored
+data, or anything that can migrate, sync or delete user data.
 
 ## Community
 
-- If possible, join the project's Discord server and stay aware of what the community is asking for and experiencing.
-- Pay attention to recurring pain points, common workflows, and feature requests.
-- Do not build only from local assumptions. Use community feedback to guide priorities and validate decisions.
+Join the project's Discord server if you can, and pay attention to what users are
+asking for and struggling with. Use that feedback to choose priorities and to check
+your assumptions, instead of building only from what seems right locally.
 
-## Commit Messages
+## Repository layout
 
-- Use Conventional Commits format for commit messages.
-- Prefer clear, scoped messages such as:
-  `feat: add session export support`
-  `fix: prevent duplicate save requests`
-  `refactor: simplify settings state handling`
-  `docs: clarify architecture guidelines`
-  `test: cover message serialization`
+| Path | Contents |
+| --- | --- |
+| [`crates/`](crates/) | Rust libraries: data, conversations, memory, providers, local inference and the rest of the app's behavior |
+| [`apps/tauri/`](apps/tauri/) | The native shell that hosts the app on desktop and mobile |
+| [`apps/ui/`](apps/ui/) | The React frontend |
 
-## AI Usage
+`bun run dev:ui` runs the frontend alone in a browser against a mock backend, which is handy for quick UI work.
 
-- AI tools may be used as an assistive tool, but not as a substitute for engineering judgment.
-- Contributors must understand the code they submit, be able to explain it, and verify that it is correct.
-- Do not submit code produced through vibe coding, blind prompting, or trial-and-error generation without real understanding of the implementation.
-- Treat AI output like untrusted code until it has been reviewed and validated properly.
-- Do not submit large AI-generated changes that you cannot maintain yourself.
+## Rust owns application behavior
 
-## Before Opening a Pull Request
+**Rust is the source of truth for LettuceAI's data and behavior.** Business logic,
+validation, prompt assembly, provider requests, memory, sync, storage, file handling
+and credentials belong in the Rust crates under `crates/`.
 
-- Keep the change focused. Do not combine unrelated fixes or refactors in one pull request.
-- If the work is large, invasive, or changes product behavior significantly, discuss it first.
-- Update all affected flows when a feature touches more than one surface.
-- Test your changes before opening a pull request.
-- Update documentation when behavior, architecture, or developer expectations change.
+**The frontend displays the result and handles interaction.** It owns form drafts,
+view state, animation and presentational formatting. It must not reimplement a rule
+that decides what gets stored, sent to a model, synced, deleted or imported.
 
-## After Opening a Pull Request
+Follow the structure that is already there. Each crate has a README describing what it
+owns; read the ones your change touches before starting, and put new code where the
+existing code for that area lives instead of adding a parallel path.
 
-- Expect requests for changes. Review quality and long-term maintainability matter more than getting a feature merged quickly.
-- Call out tradeoffs, assumptions, and incomplete areas clearly.
-- Keep the branch up to date if the pull request becomes stale.
+A few rules matter everywhere:
 
-## Coding Guidelines
+- Text sent to a model belongs in the built-in prompt catalog
+  (`crates/lettuce-app/resources/built-in-prompts/`), not in Rust code.
+- API keys and tokens belong in the native secret store, never in the database,
+  settings, logs or frontend state.
+- `bash scripts/check-architecture.sh` checks the dependency rules between crates. If
+  it fails, the change is in the wrong place; do not work around it.
 
-- Follow existing patterns before introducing new abstractions.
-- Prefer the simplest change that fits the codebase cleanly.
-- Avoid broad refactors unless they are necessary for the work being done.
-- Keep functions focused and reasonably small.
-- Write code that is easy to trace during review.
-- Add comments only when they explain non-obvious intent.
-- Avoid dead code, placeholder code, and temporary local-environment workarounds in production changes.
+## User data comes first
 
-## Architecture Guidelines
+Users trust LettuceAI with long conversations and characters they wrote themselves.
 
-- Core logic should live on the Rust side.
-- While adding features, prefer implementing business logic, computation, normalization, validation, and decision-making in Rust.
-- The frontend should primarily handle presentation, user interaction, view state, and displaying results.
-- Do not move feature behavior or business rules into the frontend when they belong in the backend.
-- If the same rule or transformation would otherwise be duplicated across multiple screens, move it into a shared layer or the Rust side.
+- **Never lose data.** Imports, backups, restores, migrations and sync must keep every
+  record or record exactly why one was skipped.
+- Operations that replace user data need a recoverable sequence: validate first, write
+  to a staging location, switch over atomically, and keep the old data until the new
+  state is verified.
+- Changes to stored or synced shapes need migrations, backward-compatible defaults, and
+  the sync versioning rules described in the `lettuce-sync` README.
+- Existing SQL migrations are immutable, including comments and whitespace. Append a
+  numbered migration, register it at the end of `MIGRATIONS`, and append its checksum
+  to `crates/lettuce-database/migrations/checksums.txt`. Never replace an existing
+  checksum entry or clear a user's migration history. Test upgrades from populated
+  older databases as well as fresh initialization.
 
-## Frontend Guidelines
+## Tests and checks
 
-- Keep frontend code focused on rendering, event handling, and local UI state.
-- Avoid embedding business rules or heavy computation in React components and hooks unless there is a clear UI-only reason.
-- Prefer clear, composable components over large components with mixed responsibilities.
+Run from the repository root before opening a pull request:
 
-## Backend Guidelines
+```bash
+cargo test --workspace
+cargo clippy --workspace --all-targets -- -D warnings
+bash scripts/check-architecture.sh
+```
 
-- Preserve data and configuration intentionally. Normalize only when there is a clear reason.
-- Avoid one-off exceptions in shared code paths unless they are necessary and well-contained.
-- Keep backend boundaries and integrations consistent with existing conventions.
-- Prefer explicit behavior over hidden fallback logic.
+The workspace includes the Tauri shell (`apps/tauri`), so building it on Linux needs the WebKitGTK 4.1 development packages. `cargo test --workspace` fails when `apps/ui/src/api/generated/bindings.ts` is stale; regenerate it with `bun run bindings:generate` after changing a command or a contract.
 
-## Platform Scope
+Match the existing tests:
 
-- Consider desktop and mobile impact when changing shared behavior.
-- Separate platform-specific fixes from feature work unless they are strictly required.
+- use in-memory databases and temporary directories, never real user data;
+- test old and partially migrated data when changing persistence;
+- test cancellation, interruption and rollback for multi-step operations;
+- test the failure paths, not only the happy path;
+- name tests after the behavior they prove.
+
+UI changes need a manual pass in the running application, on mobile and desktop when
+both are affected. State what you actually tested; do not imply coverage you did not
+perform.
+
+## Pull requests
+
+Keep the change focused. Do not mix a feature with unrelated cleanup, formatting or
+dependency updates. Review the complete diff for API keys, personal chats, model files,
+build output and debug code.
+
+**Commit messages and pull request titles follow Conventional Commits.** Use a type such
+as `feat`, `fix`, `perf`, `refactor`, `docs`, `test`, `build` or `chore`, add a scope when
+it helps, and describe the change in the imperative mood:
+
+```text
+feat(chat): add message search
+fix(settings): save the theme when the app restarts
+docs: explain how to run the app on Android
+```
+
+The description explains the problem, the implementation and the observed result.
+Call out data migrations, platform limits, compatibility behavior and follow-up work.
+Expect requests for changes: long-term maintainability matters more than merging
+quickly.
+
+## AI and generated code
+
+**We do not accept vibe-coded contributions.** LettuceAI is maintained by people, and
+every line that is merged has to be understood, owned and maintained by the person who
+submitted it.
+
+Limited AI assistance is tolerated, carefully:
+
+- An AI tool may help you read unfamiliar code, explain an API, suggest a small focused
+  change, or review work you are actively directing.
+- It must not replace your understanding or your judgment. **You** read the relevant
+  code, choose the approach, review every generated line, test the real workflow, and
+  can explain and defend the result in review.
+- Treat AI output as untrusted code. Verify every API, file path and assumption it
+  produces; tools invent them.
+- **Disclose any material use of generated code in the pull request.** Autocomplete,
+  spelling and formatting help do not need disclosure.
+
+The following are not accepted:
+
+- handing an issue to a tool and submitting what it produced;
+- prompting repeatedly until the build or tests pass, without understanding why;
+- large generated changes, broad churn, or generated tests that only restate the
+  implementation;
+- replying to review comments by passing them to a tool and pasting the answer back.
+
+A pull request may be closed without further review when its author cannot explain the
+code, when it relies on invented APIs or behavior, or when it shows any of the patterns
+above. Repeated vibe-coded submissions may lead to a block from the repository.
+Passing CI does not show that a change fits LettuceAI, preserves user data, or handles
+failures.
+
+## Reporting bugs
+
+Search the existing issues first, then use the bug report form. Include what you did,
+what happened, what you expected, the shortest reliable steps to reproduce it, the
+LettuceAI version from Settings (or the commit), your platform and device, and the
+provider and model when generation is involved.
+
+**Remove API keys, tokens and any chat content you do not want to share** from logs and
+screenshots before attaching them.
+
+**Never report a security vulnerability in a public issue.** Contact the maintainers
+privately instead.

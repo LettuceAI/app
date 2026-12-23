@@ -1,0 +1,46 @@
+[package]
+name = "lettuce-speech"
+readme = "README.md"
+description = "Speech recognition, synthesis, voices, corrections, and runtimes."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[features]
+default = []
+cuda = ["whisper-rs/cuda"]
+rocm = ["whisper-rs/hipblas"]
+vulkan = ["whisper-rs/vulkan"]
+metal = ["whisper-rs/metal"]
+
+[dependencies]
+async-trait.workspace = true
+base64 = "0.22"
+lettuce-jobs.workspace = true
+lettuce-media.workspace = true
+lettuce-model-hub.workspace = true
+lettuce-network.workspace = true
+lettuce-platform.workspace = true
+lettuce-settings.workspace = true
+lettuce-types.workspace = true
+ort.workspace = true
+regex = "1"
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+whisper-rs.workspace = true
+
+[target.'cfg(not(target_os = "ios"))'.dependencies]
+ort = { workspace = true, features = ["load-dynamic"] }
+
+[dev-dependencies]
+serde_json.workspace = true

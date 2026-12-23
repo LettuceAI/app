@@ -1,0 +1,27 @@
+[package]
+name = "lettuce-inference"
+readme = "README.md"
+description = "Provider-neutral generation, tools, safety, streaming, and cancellation."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+async-trait.workspace = true
+lettuce-conversations.workspace = true
+lettuce-jobs.workspace = true
+lettuce-types.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+unicode-normalization.workspace = true
+whatlang.workspace = true

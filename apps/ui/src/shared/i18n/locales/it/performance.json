@@ -1,0 +1,72 @@
+{
+  "subtitle": "Velocità di decodifica e utilizzo del contesto nelle tue generazioni locali",
+  "emptyTitle": "Ancora nessuna generazione",
+  "empty": "Nessuna generazione locale registrata ancora. Esegui un modello locale in chat per vedere i grafici delle prestazioni.",
+  "refresh": "Aggiorna",
+  "clear": "Cancella cronologia",
+  "clearConfirmTitle": "Cancellare la cronologia delle prestazioni?",
+  "clearConfirmBody": "Questo rimuove tutte le metriche di generazione locale registrate e non può essere annullato.",
+  "cleared": "Cronologia delle prestazioni cancellata",
+  "stats": {
+    "runs": "Esecuzioni registrate",
+    "promptSpeed": "Velocità del prompt",
+    "median": "Mediana"
+  },
+  "charts": {
+    "detailTitle": "Dettaglio generazione",
+    "latestTitle": "Ultima generazione, secondo per secondo",
+    "latestSub": "Velocità di decodifica e riempimento del contesto nell'ultima esecuzione",
+    "speedAxis": "tok/s",
+    "legendSpeed": "Velocità di decodifica (tok/s)",
+    "legendContext": "Riempimento contesto (%)",
+    "noSamples": "Nessun campione al secondo registrato per questa generazione.",
+    "speedOverTime": "Velocità di decodifica nel tempo",
+    "speedOverTimeSub": "Ogni esecuzione, dalla più vecchia alla più recente",
+    "speedVsPrompt": "Velocità rispetto alla lunghezza del prompt",
+    "speedVsPromptSub": "Come regge la velocità di decodifica quando il prompt cresce",
+    "promptAxis": "Token del prompt"
+  },
+  "detail": {
+    "decodeSpeed": "Velocità di decodifica",
+    "nativePromptSpeed": "Velocità prompt nativa",
+    "nativeGenerationSpeed": "Velocità generazione nativa",
+    "firstToken": "Primo token",
+    "elapsed": "Tempo di generazione",
+    "nativeGenerationTime": "Calcolo di generazione nativo",
+    "appOverhead": "Overhead dell'app",
+    "promptTokens": "Token del prompt",
+    "outputTokens": "Token di output",
+    "totalTokens": "Token totali",
+    "context": "Finestra di contesto",
+    "batch": "Batch logico",
+    "microbatch": "Microbatch",
+    "backend": "Backend",
+    "gpuLayers": "Layer GPU",
+    "kvType": "Cache KV",
+    "modelSize": "Dimensione modello",
+    "finishReason": "Motivo di fine",
+    "modelMedian": "Mediana del modello {{value}}",
+    "timeline": "Secondo per secondo",
+    "groupTokens": "Token",
+    "groupTime": "Tempi del motore",
+    "groupSetup": "Configurazione",
+    "cachedPromptTokens": "Token del prompt in cache"
+  },
+  "list": {
+    "title": "Generazioni recenti",
+    "unknownModel": "Modello sconosciuto"
+  },
+  "units": {
+    "speed": "{{value}} tok/s",
+    "ms": "{{value}} ms"
+  },
+  "models": {
+    "title": "Modelli",
+    "description": "Velocità tipiche per modello. Scegline uno per vedere solo le sue esecuzioni.",
+    "model": "Modello"
+  },
+  "filter": {
+    "label": "Modello",
+    "all": "Tutti i modelli"
+  }
+}

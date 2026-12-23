@@ -1,0 +1,72 @@
+{
+  "subtitle": "Ταχύτητα αποκωδικοποίησης και χρήση πλαισίου στις τοπικές σας παραγωγές",
+  "emptyTitle": "Δεν υπάρχουν ακόμη παραγωγές",
+  "empty": "Δεν έχουν καταγραφεί ακόμα τοπικές παραγωγές. Εκτελέστε ένα τοπικό μοντέλο σε συνομιλία για να δείτε γραφήματα απόδοσης.",
+  "refresh": "Ανανέωση",
+  "clear": "Εκκαθάριση ιστορικού",
+  "clearConfirmTitle": "Εκκαθάριση ιστορικού απόδοσης;",
+  "clearConfirmBody": "Αυτό αφαιρεί όλες τις καταγεγραμμένες μετρήσεις τοπικής παραγωγής και δεν μπορεί να αναιρεθεί.",
+  "cleared": "Το ιστορικό απόδοσης εκκαθαρίστηκε",
+  "stats": {
+    "runs": "Καταγεγραμμένες εκτελέσεις",
+    "promptSpeed": "Ταχύτητα prompt",
+    "median": "Διάμεσος"
+  },
+  "charts": {
+    "detailTitle": "Λεπτομέρειες παραγωγής",
+    "latestTitle": "Τελευταία παραγωγή, δευτερόλεπτο προς δευτερόλεπτο",
+    "latestSub": "Ταχύτητα αποκωδικοποίησης και πλήρωση πλαισίου κατά την πιο πρόσφατη εκτέλεση",
+    "speedAxis": "tok/s",
+    "legendSpeed": "Ταχύτητα αποκωδικοποίησης (tok/s)",
+    "legendContext": "Πλήρωση πλαισίου (%)",
+    "noSamples": "Δεν καταγράφηκαν δείγματα ανά δευτερόλεπτο για αυτή την παραγωγή.",
+    "speedOverTime": "Ταχύτητα αποκωδικοποίησης στον χρόνο",
+    "speedOverTimeSub": "Κάθε εκτέλεση, από την παλαιότερη στη νεότερη",
+    "speedVsPrompt": "Ταχύτητα ως προς μήκος prompt",
+    "speedVsPromptSub": "Πώς αντέχει η ταχύτητα αποκωδικοποίησης όσο μεγαλώνει το prompt",
+    "promptAxis": "Tokens prompt"
+  },
+  "detail": {
+    "decodeSpeed": "Ταχύτητα αποκωδικοποίησης",
+    "nativePromptSpeed": "Εγγενής ταχύτητα prompt",
+    "nativeGenerationSpeed": "Εγγενής ταχύτητα παραγωγής",
+    "firstToken": "Πρώτο token",
+    "elapsed": "Χρόνος παραγωγής",
+    "nativeGenerationTime": "Εγγενής υπολογισμός παραγωγής",
+    "appOverhead": "Επιβάρυνση εφαρμογής",
+    "promptTokens": "Tokens prompt",
+    "outputTokens": "Tokens εξόδου",
+    "totalTokens": "Συνολικά tokens",
+    "context": "Παράθυρο πλαισίου",
+    "batch": "Λογικό batch",
+    "microbatch": "Microbatch",
+    "backend": "Backend",
+    "gpuLayers": "Επίπεδα GPU",
+    "kvType": "KV cache",
+    "modelSize": "Μέγεθος μοντέλου",
+    "finishReason": "Λόγος ολοκλήρωσης",
+    "modelMedian": "Διάμεσος μοντέλου {{value}}",
+    "timeline": "Δευτερόλεπτο προς δευτερόλεπτο",
+    "groupTokens": "Tokens",
+    "groupTime": "Χρόνοι μηχανής",
+    "groupSetup": "Ρύθμιση",
+    "cachedPromptTokens": "Tokens prompt από την cache"
+  },
+  "list": {
+    "title": "Πρόσφατες παραγωγές",
+    "unknownModel": "Άγνωστο μοντέλο"
+  },
+  "units": {
+    "speed": "{{value}} tok/s",
+    "ms": "{{value}} ms"
+  },
+  "models": {
+    "title": "Μοντέλα",
+    "description": "Τυπικές ταχύτητες ανά μοντέλο. Επιλέξτε ένα για να δείτε μόνο τις εκτελέσεις του.",
+    "model": "Μοντέλο"
+  },
+  "filter": {
+    "label": "Μοντέλο",
+    "all": "Όλα τα μοντέλα"
+  }
+}

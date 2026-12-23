@@ -1,0 +1,141 @@
+[workspace]
+members = ["crates/*", "apps/tauri"]
+exclude = ["old-code"]
+resolver = "2"
+
+[workspace.package]
+version = "3.0.0"
+edition = "2024"
+rust-version = "1.98"
+authors = ["MegalithOfficial"]
+license = "GPL-3.0-only"
+repository = "https://github.com/MegalithOfficial/lettuceai"
+publish = false
+
+[workspace.lints.rust]
+missing_debug_implementations = "warn"
+unsafe_op_in_unsafe_fn = "deny"
+
+[workspace.lints.clippy]
+dbg_macro = "deny"
+todo = "warn"
+unwrap_used = "warn"
+
+[workspace.dependencies]
+async-trait = "0.1"
+android-native-keyring-store = "=0.5.0"
+argon2 = "0.5"
+base64 = "0.22"
+bincode = "1.3"
+blake3 = "1"
+chacha20poly1305 = { version = "0.10", default-features = false, features = ["std"] }
+spake2 = "0.4"
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
+jiff = { version = "0.2.37", features = ["tzdb-bundle-always"] }
+cap-primitives = "3.4"
+cap-std = "3.4"
+flate2 = "1"
+image = { version = "0.25", default-features = false, features = ["webp", "png", "jpeg", "gif"] }
+lettuce-app = { path = "crates/lettuce-app" }
+lettuce-characters = { path = "crates/lettuce-characters" }
+lettuce-companions = { path = "crates/lettuce-companions" }
+lettuce-contracts = { path = "crates/lettuce-contracts" }
+lettuce-context = { path = "crates/lettuce-context" }
+lettuce-conversations = { path = "crates/lettuce-conversations" }
+lettuce-creation = { path = "crates/lettuce-creation" }
+lettuce-database = { path = "crates/lettuce-database" }
+lettuce-embeddings = { path = "crates/lettuce-embeddings" }
+lettuce-image-generation = { path = "crates/lettuce-image-generation" }
+lettuce-inference = { path = "crates/lettuce-inference" }
+lettuce-jobs = { path = "crates/lettuce-jobs" }
+lettuce-local-llm = { path = "crates/lettuce-local-llm" }
+lettuce-media = { path = "crates/lettuce-media" }
+lettuce-memory = { path = "crates/lettuce-memory" }
+lettuce-model-hub = { path = "crates/lettuce-model-hub" }
+lettuce-models = { path = "crates/lettuce-models" }
+lettuce-network = { path = "crates/lettuce-network" }
+lettuce-observability = { path = "crates/lettuce-observability" }
+lettuce-platform = { path = "crates/lettuce-platform" }
+lettuce-providers = { path = "crates/lettuce-providers" }
+lettuce-settings = { path = "crates/lettuce-settings" }
+lettuce-speech = { path = "crates/lettuce-speech" }
+lettuce-sync = { path = "crates/lettuce-sync" }
+lettuce-transfer = { path = "crates/lettuce-transfer" }
+lettuce-types = { path = "crates/lettuce-types" }
+lettuce-usage = { path = "crates/lettuce-usage" }
+libloading = "0.8"
+
+rustix = { version = "1", features = ["fs"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["raw_value", "float_roundtrip"] }
+thiserror = "2"
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "sync", "time"] }
+tracing = "0.1"
+tracing-appender = "0.2"
+tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt"] }
+whisper-rs = { git = "https://codeberg.org/MegalithOfficial/whisper-rs.git", rev = "306d051ca2e401feaedfc6f06311f84b67bba09d", features = ["tracing_backend", "llama-ggml"] }
+llama-cpp-2 = { git = "https://github.com/MegalithOfficial/llama-cpp-rs", rev = "3fa18542a4dfa8929f3854207c6914cd505f5e97", features = ["mtmd"] }
+llama-cpp-sys-2 = { git = "https://github.com/MegalithOfficial/llama-cpp-rs", rev = "3fa18542a4dfa8929f3854207c6914cd505f5e97" }
+sysinfo = { version = "0.33", default-features = false, features = ["system"] }
+windows = { version = "0.58", features = ["Win32_Graphics_Dxgi"] }
+unified-entity-card = "0.2.0"
+uuid = { version = "1", features = ["serde", "v4", "v5"] }
+unicode-normalization = "0.1"
+whatlang = "0.18"
+zeroize = "1"
+zip = { version = "2", default-features = false, features = ["deflate"] }
+keyring = { version = "=3.6.3", default-features = false }
+keyring-core = "=0.7.4"
+rusqlite = { version = "0.40.2", default-features = false, features = ["bundled", "backup", "hooks", "functions", "preupdate_hook"] }
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "rustls-tls-native-roots", "multipart"] }
+rand = "0.8"
+sha1_smol = "1"
+sha2 = "0.10"
+specta = { version = "=2.0.0-rc.26", features = ["derive"] }
+specta-typescript = "=0.0.13"
+tauri = { version = "=3.0.0-alpha.4", default-features = false }
+tauri-runtime-wry = "=3.0.0-alpha.4"
+tauri-build = { version = "=3.0.0-alpha.3", default-features = false }
+tauri-plugin-android-fs = { git = "https://github.com/MegalithOfficial/tauri-plugin-android-fs", rev = "6def0b2c7e761bc7121fb09c5bd35998fc547530", default-features = false }
+tauri-plugin-dialog = { version = "=3.0.0-alpha.3", default-features = false, features = ["xdg-portal"] }
+tauri-plugin-opener = "=3.0.0-alpha.3"
+tauri-plugin-haptics = "=3.0.0-alpha.3"
+tauri-plugin-barcode-scanner = "=3.0.0-alpha.3"
+tauri-plugin-single-window = { git = "https://github.com/MegalithOfficial/tauri-plugin-single-window", rev = "e43bb058666fcc8daca54e1b2e8cb9117b9e50f6" }
+tauri-specta = { git = "https://github.com/MegalithOfficial/tauri-specta", rev = "75afe7bfbd6a8861faa906b1169d4d4d82317fad", features = ["derive", "typescript"] }
+tar = "0.4"
+ort = { version = "=2.0.0-rc.13", default-features = false, features = ["std", "half", "ndarray", "api-22"] }
+tokenizers = { version = "0.20", default-features = false, features = ["unstable_wasm"] }
+quick-xml = "0.38.4"
+regex = "1"
+tiktoken-rs = "0.11.0"
+
+[profile.dev.package.argon2]
+opt-level = 3
+
+[profile.dev.package.blake2]
+opt-level = 3
+
+[profile.dev.package.image]
+opt-level = 3
+
+[profile.dev.package.image-webp]
+opt-level = 3
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = "symbols"
+
+[patch.crates-io]
+tauri = { git = "https://github.com/MegalithOfficial/tauri", rev = "d166c9c11bead5e9b789b2a6ad9d40847b2ed905" }
+tauri-build = { git = "https://github.com/MegalithOfficial/tauri", rev = "d166c9c11bead5e9b789b2a6ad9d40847b2ed905" }
+tauri-codegen = { git = "https://github.com/MegalithOfficial/tauri", rev = "d166c9c11bead5e9b789b2a6ad9d40847b2ed905" }
+tauri-macros = { git = "https://github.com/MegalithOfficial/tauri", rev = "d166c9c11bead5e9b789b2a6ad9d40847b2ed905" }
+tauri-runtime = { git = "https://github.com/MegalithOfficial/tauri", rev = "d166c9c11bead5e9b789b2a6ad9d40847b2ed905" }
+tauri-utils = { git = "https://github.com/MegalithOfficial/tauri", rev = "d166c9c11bead5e9b789b2a6ad9d40847b2ed905" }
+specta = { git = "https://github.com/specta-rs/specta.git", rev = "2757fa8899926dce7da999780c7edf2dc08a732a" }
+specta-macros = { git = "https://github.com/specta-rs/specta.git", rev = "2757fa8899926dce7da999780c7edf2dc08a732a" }
+specta-serde = { git = "https://github.com/specta-rs/specta.git", rev = "2757fa8899926dce7da999780c7edf2dc08a732a" }
+specta-typescript = { git = "https://github.com/specta-rs/specta.git", rev = "2757fa8899926dce7da999780c7edf2dc08a732a" }
+specta-util = { git = "https://github.com/specta-rs/specta.git", rev = "2757fa8899926dce7da999780c7edf2dc08a732a" }

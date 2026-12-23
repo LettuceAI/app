@@ -1,0 +1,72 @@
+{
+  "subtitle": "Decodeersnelheid en contextgebruik van je lokale generaties",
+  "emptyTitle": "Nog geen generaties",
+  "empty": "Nog geen lokale generaties geregistreerd. Voer een lokaal model uit in de chat om prestatiegrafieken te zien.",
+  "refresh": "Vernieuwen",
+  "clear": "Geschiedenis wissen",
+  "clearConfirmTitle": "Prestatiegeschiedenis wissen?",
+  "clearConfirmBody": "Dit verwijdert alle geregistreerde statistieken van lokale generaties en kan niet ongedaan worden gemaakt.",
+  "cleared": "Prestatiegeschiedenis gewist",
+  "stats": {
+    "runs": "Geregistreerde runs",
+    "promptSpeed": "Promptsnelheid",
+    "median": "Mediaan"
+  },
+  "charts": {
+    "detailTitle": "Generatiedetail",
+    "latestTitle": "Laatste generatie, seconde voor seconde",
+    "latestSub": "Decodeersnelheid en contextvulling tijdens de meest recente run",
+    "speedAxis": "tok/s",
+    "legendSpeed": "Decodeersnelheid (tok/s)",
+    "legendContext": "Contextvulling (%)",
+    "noSamples": "Er zijn geen per-seconde-metingen geregistreerd voor deze generatie.",
+    "speedOverTime": "Decodeersnelheid door de tijd",
+    "speedOverTimeSub": "Elke run, van oud naar nieuw",
+    "speedVsPrompt": "Snelheid vs. promptlengte",
+    "speedVsPromptSub": "Hoe de decodeersnelheid standhoudt als de prompt groeit",
+    "promptAxis": "Prompttokens"
+  },
+  "detail": {
+    "decodeSpeed": "Decodeersnelheid",
+    "nativePromptSpeed": "Native promptsnelheid",
+    "nativeGenerationSpeed": "Native generatiesnelheid",
+    "firstToken": "Eerste token",
+    "elapsed": "Generatietijd",
+    "nativeGenerationTime": "Native generatieberekening",
+    "appOverhead": "App-overhead",
+    "promptTokens": "Prompttokens",
+    "outputTokens": "Uitvoertokens",
+    "totalTokens": "Totaal tokens",
+    "context": "Contextvenster",
+    "batch": "Logische batch",
+    "microbatch": "Microbatch",
+    "backend": "Backend",
+    "gpuLayers": "GPU-lagen",
+    "kvType": "KV-cache",
+    "modelSize": "Modelgrootte",
+    "finishReason": "Beëindigingsreden",
+    "modelMedian": "Mediaan van het model {{value}}",
+    "timeline": "Seconde per seconde",
+    "groupTokens": "Tokens",
+    "groupTime": "Enginetijden",
+    "groupSetup": "Instellingen",
+    "cachedPromptTokens": "Gecachte prompttokens"
+  },
+  "list": {
+    "title": "Recente generaties",
+    "unknownModel": "Onbekend model"
+  },
+  "units": {
+    "speed": "{{value}} tok/s",
+    "ms": "{{value}} ms"
+  },
+  "models": {
+    "title": "Modellen",
+    "description": "Typische snelheden per model. Kies er een om alleen die runs te zien.",
+    "model": "Model"
+  },
+  "filter": {
+    "label": "Model",
+    "all": "Alle modellen"
+  }
+}

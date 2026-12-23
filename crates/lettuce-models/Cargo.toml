@@ -1,0 +1,21 @@
+[package]
+name = "lettuce-models"
+readme = "README.md"
+description = "Provider connections, model profiles, and capabilities."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+lettuce-settings.workspace = true
+lettuce-types.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true

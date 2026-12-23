@@ -1,0 +1,118 @@
+{
+  "welcome": {
+    "title": "Maligayang pagbabalik.",
+    "bodyBefore": "Ito ang ",
+    "product": "LettuceAI Next",
+    "bodyAfter": ". Mula sa pinakaugat na binuo muli, kasama ang lahat ng ginawa mo.",
+    "migrate": "I-migrate ang data",
+    "notNow": "Mamaya na"
+  },
+  "migrate": {
+    "title": "Inililipat ang data mo",
+    "body": "Dumarating na ang mga chat, karakter at media mo.",
+    "note": "Panatilihing bukas ang app hanggang matapos.",
+    "stages": {
+      "read": "Binabasa ang data mo",
+      "write": "Inililipat ang mga chat, karakter at media",
+      "verify": "Sinusuri ang lahat",
+      "switch": "Tinatapos"
+    },
+    "failed": "Hindi natapos ang paglipat.",
+    "retry": "Subukan muli"
+  },
+  "models": {
+    "titlePending": "Ibinabalik ang mga feature mo",
+    "titleReady": "Bumalik na ang mga feature mo",
+    "checking": "Sinusuri kung anong feature ang ginagamit ng mga chat mo",
+    "bodyPending_memory": "May mga chat kang gumagamit ng dynamic memory. Isang beses lang dina-download ang modelo nito, tapos tumatakbo nang offline.",
+    "bodyPending_emotion": "May mga chat kang gumagamit ng companion emotions. Isang beses lang dina-download ang modelo nito, tapos tumatakbo nang offline.",
+    "bodyPending_both": "May mga chat kang gumagamit ng dynamic memory at companion emotions. Isang beses lang dina-download ang mga modelo nito, tapos tumatakbo nang offline.",
+    "bodyReady_memory": "Handa na ang dynamic memory at tumatakbo nang offline.",
+    "bodyReady_emotion": "Handa na ang companion emotions at tumatakbo nang offline.",
+    "bodyReady_both": "Handa na ang dynamic memory at companion emotions, at tumatakbo na ang mga ito nang offline.",
+    "names": {
+      "embedding": "Lettuce Eidos memory model",
+      "emotion": "Thymos emotion model"
+    },
+    "why": {
+      "embedding": "Para sa dynamic memory",
+      "emotion": "Para sa companion emotions"
+    },
+    "ready": "Handa",
+    "waiting": "Naghihintay",
+    "checkingFiles": "Sinusuri ang mga file",
+    "progress": "{{done}} sa {{total}}",
+    "failed": "Hindi natapos ang download",
+    "download": "I-download",
+    "notNow": "Mamaya na",
+    "continue": "Magpatuloy",
+    "retry": "Subukan muli",
+    "notNowNote": "Hihingin ng mga chat na kailangan ang mga modelong ito. Puwede mong i-download ang mga ito mamaya sa Settings.",
+    "keepOpen": "Panatilihing bukas ang app hanggang matapos."
+  },
+  "done": {
+    "title": "Ayos na lahat.",
+    "body": "Nasa dati nitong lugar pa rin ang lahat.",
+    "open": "Buksan ang LettuceAI",
+    "whatsNew": "Tingnan ang bago"
+  },
+  "upgrade": {
+    "title": "Isang hakbang muna",
+    "body": "Galing sa lumang LettuceAI ang data mo. Buksan ito nang isang beses gamit ang version {{version}} para ma-update, pagkatapos ay bumalik dito.",
+    "copy": "Kopyahin ang download link",
+    "copied": "Nakopya ang link",
+    "fresh": "Simulan na lang mula sa simula"
+  },
+  "intro": {
+    "redesign": {
+      "title": "Binago namin ang disenyo ng lahat.",
+      "body": "Bawat screen, binuo mula sa simula. Narito ang bago sa 3.0."
+    },
+    "groups": {
+      "title": "Kaya na ng mga grupo ang lahat.",
+      "body": "Mga larawan ng eksena, memorya, lorebook at modelo para sa bawat miyembro. Lahat ng mayroon ang one-on-one na chat."
+    },
+    "companionGroups": {
+      "title": "Mga group chat ng companion.",
+      "body": "Pagsamahin ang mga companion mo sa isang chat. Bawat isa ay may sariling alaala, damdamin at ugnayan sa iyo at sa isa't isa."
+    },
+    "creator": {
+      "title": "Gumawa ng karakter sa pakikipag-usap.",
+      "body": "Ilarawan kung sino ang gusto mo, kumuha ng portrait, at aprubahan ang bawat pagbabago bago ito ma-save.",
+      "review": "Suriin ang mga pagbabago"
+    },
+    "models": {
+      "title": "Sarili naming mga modelo.",
+      "body": "Pinipili ng Eidos kung ano ang tatandaan at nilalaktawan ang mga ulit. Binabasa ng Thymos ang nararamdaman ng isang companion. Parehong tumatakbo sa device mo.",
+      "thymos": "Thymos",
+      "thymosRole": "Ang nararamdaman niya",
+      "eidos": "Eidos",
+      "eidosRole": "Ang naaalala niya"
+    },
+    "lorebooks": {
+      "title": "Mga lorebook na nakakaintindi ng pangungusap.",
+      "body": "Humingi ng pangalawang keyword, tumugma sa mga parirala gaya ng (went|go) to the * bar, at subukan ang regex habang nagta-type."
+    },
+    "next": "Susunod",
+    "back": "Bumalik",
+    "start": "Tingnan ang bago",
+    "open": "Buksan ang LettuceAI",
+    "everyChange": "Lahat ng pagbabago",
+    "readEveryChange": "Basahin ang lahat ng pagbabago",
+    "pages": "Mga pahina",
+    "page": "Pahina {{number}}"
+  },
+  "changes": {
+    "title": "Lahat sa 3.0",
+    "count": "{{count}} pagbabago",
+    "shown": "{{shown}} sa {{total}}",
+    "back": "Ano ang bago",
+    "search": "Maghanap sa mga pagbabago",
+    "filter": "Ipakita",
+    "all": "Lahat",
+    "new": "Bago",
+    "fixed": "Naayos",
+    "emptyTitle": "Walang tugmang pagbabago",
+    "emptyBody": "Subukan ang ibang salita, o ipakita ang lahat ng pagbabago."
+  }
+}

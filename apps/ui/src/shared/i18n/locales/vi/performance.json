@@ -1,0 +1,72 @@
+{
+  "subtitle": "Tốc độ giải mã và mức dùng ngữ cảnh trong các lượt tạo cục bộ của bạn",
+  "emptyTitle": "Chưa có lượt tạo nào",
+  "empty": "Chưa ghi nhận lượt tạo cục bộ nào. Chạy một mô hình cục bộ trong trò chuyện để xem biểu đồ hiệu năng.",
+  "refresh": "Làm mới",
+  "clear": "Xóa lịch sử",
+  "clearConfirmTitle": "Xóa lịch sử hiệu năng?",
+  "clearConfirmBody": "Thao tác này xóa toàn bộ số liệu tạo cục bộ đã ghi nhận và không thể hoàn tác.",
+  "cleared": "Đã xóa lịch sử hiệu năng",
+  "stats": {
+    "runs": "Lượt đã ghi nhận",
+    "promptSpeed": "Tốc độ prompt",
+    "median": "Trung vị"
+  },
+  "charts": {
+    "detailTitle": "Chi tiết lượt tạo",
+    "latestTitle": "Lượt tạo gần nhất, theo từng giây",
+    "latestSub": "Tốc độ giải mã và mức lấp đầy ngữ cảnh trong lượt gần nhất",
+    "speedAxis": "tok/s",
+    "legendSpeed": "Tốc độ giải mã (tok/s)",
+    "legendContext": "Mức lấp đầy ngữ cảnh (%)",
+    "noSamples": "Không có mẫu theo giây nào được ghi nhận cho lượt tạo này.",
+    "speedOverTime": "Tốc độ giải mã theo thời gian",
+    "speedOverTimeSub": "Mỗi lượt chạy, từ cũ nhất đến mới nhất",
+    "speedVsPrompt": "Tốc độ so với độ dài prompt",
+    "speedVsPromptSub": "Tốc độ giải mã thay đổi thế nào khi prompt dài ra",
+    "promptAxis": "Token prompt"
+  },
+  "detail": {
+    "decodeSpeed": "Tốc độ giải mã",
+    "nativePromptSpeed": "Tốc độ xử lý prompt gốc",
+    "nativeGenerationSpeed": "Tốc độ tạo phản hồi gốc",
+    "firstToken": "Token đầu tiên",
+    "elapsed": "Thời gian tạo",
+    "nativeGenerationTime": "Thời gian tính toán tạo phản hồi gốc",
+    "appOverhead": "Chi phí ứng dụng",
+    "promptTokens": "Token prompt",
+    "outputTokens": "Token đầu ra",
+    "totalTokens": "Tổng số token",
+    "context": "Cửa sổ ngữ cảnh",
+    "batch": "Batch logic",
+    "microbatch": "Microbatch",
+    "backend": "Backend",
+    "gpuLayers": "Lớp GPU",
+    "kvType": "KV cache",
+    "modelSize": "Kích thước mô hình",
+    "finishReason": "Lý do kết thúc",
+    "modelMedian": "Trung vị của mô hình {{value}}",
+    "timeline": "Từng giây",
+    "groupTokens": "Token",
+    "groupTime": "Thời gian của engine",
+    "groupSetup": "Thiết lập",
+    "cachedPromptTokens": "Token prompt đã lưu đệm"
+  },
+  "list": {
+    "title": "Lượt tạo gần đây",
+    "unknownModel": "Mô hình không xác định"
+  },
+  "units": {
+    "speed": "{{value}} tok/s",
+    "ms": "{{value}} ms"
+  },
+  "models": {
+    "title": "Mô hình",
+    "description": "Tốc độ điển hình của từng mô hình. Chọn một mô hình để chỉ xem các lượt chạy của nó.",
+    "model": "Mô hình"
+  },
+  "filter": {
+    "label": "Mô hình",
+    "all": "Tất cả mô hình"
+  }
+}

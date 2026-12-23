@@ -1,0 +1,72 @@
+{
+  "subtitle": "Decode speed and context usage across your local generations",
+  "emptyTitle": "No generations yet",
+  "empty": "No local generations recorded yet. Run a local model in chat to see performance graphs.",
+  "refresh": "Refresh",
+  "clear": "Clear history",
+  "clearConfirmTitle": "Clear performance history?",
+  "clearConfirmBody": "This removes all recorded local generation metrics and cannot be undone.",
+  "cleared": "Performance history cleared",
+  "stats": {
+    "runs": "Runs recorded",
+    "promptSpeed": "Prompt speed",
+    "median": "Median"
+  },
+  "charts": {
+    "detailTitle": "Generation detail",
+    "latestTitle": "Latest generation, second by second",
+    "latestSub": "Decode speed and context fill over the most recent run",
+    "speedAxis": "tok/s",
+    "legendSpeed": "Decode speed (tok/s)",
+    "legendContext": "Context fill (%)",
+    "noSamples": "No per-second samples were recorded for this generation.",
+    "speedOverTime": "Decode speed over time",
+    "speedOverTimeSub": "Each run, oldest to newest",
+    "speedVsPrompt": "Speed vs prompt length",
+    "speedVsPromptSub": "How decode speed holds up as the prompt grows",
+    "promptAxis": "Prompt tokens"
+  },
+  "detail": {
+    "decodeSpeed": "Decode speed",
+    "nativePromptSpeed": "Native prompt speed",
+    "nativeGenerationSpeed": "Native generation speed",
+    "firstToken": "First token",
+    "elapsed": "Generation time",
+    "nativeGenerationTime": "Native generation compute",
+    "appOverhead": "App overhead",
+    "promptTokens": "Prompt tokens",
+    "outputTokens": "Output tokens",
+    "totalTokens": "Total tokens",
+    "context": "Context window",
+    "batch": "Logical batch",
+    "microbatch": "Microbatch",
+    "backend": "Backend",
+    "gpuLayers": "GPU layers",
+    "kvType": "KV cache",
+    "modelSize": "Model size",
+    "finishReason": "Finish reason",
+    "modelMedian": "Model median {{value}}",
+    "timeline": "Second by second",
+    "groupTokens": "Tokens",
+    "groupTime": "Engine timings",
+    "groupSetup": "Setup",
+    "cachedPromptTokens": "Cached prompt tokens"
+  },
+  "list": {
+    "title": "Recent generations",
+    "unknownModel": "Unknown model"
+  },
+  "units": {
+    "speed": "{{value}} tok/s",
+    "ms": "{{value}} ms"
+  },
+  "models": {
+    "title": "Models",
+    "description": "Typical speeds per model. Pick one to see only its runs.",
+    "model": "Model"
+  },
+  "filter": {
+    "label": "Model",
+    "all": "All models"
+  }
+}

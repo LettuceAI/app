@@ -1,0 +1,58 @@
+schema = 1
+crate_count = 27
+composition_root = "lettuce-app"
+shell = "apps/tauri"
+shared_root = "lettuce-types"
+legacy_root = "old-code"
+
+[groups]
+foundation = [
+  "lettuce-types",
+  "lettuce-contracts",
+  "lettuce-settings",
+  "lettuce-jobs",
+  "lettuce-platform",
+  "lettuce-network",
+  "lettuce-observability",
+  "lettuce-database",
+  "lettuce-media",
+]
+domains = [
+  "lettuce-characters",
+  "lettuce-conversations",
+  "lettuce-memory",
+  "lettuce-companions",
+  "lettuce-context",
+]
+ai_runtime = [
+  "lettuce-models",
+  "lettuce-inference",
+  "lettuce-providers",
+  "lettuce-local-llm",
+  "lettuce-model-hub",
+  "lettuce-embeddings",
+  "lettuce-image-generation",
+  "lettuce-speech",
+  "lettuce-creation",
+]
+workflows = [
+  "lettuce-transfer",
+  "lettuce-sync",
+  "lettuce-usage",
+]
+composition = ["lettuce-app"]
+shell = ["lettuce-tauri"]
+
+[restricted_dependencies]
+rusqlite = ["lettuce-database"]
+sqlx = ["lettuce-database"]
+sea-orm = ["lettuce-database"]
+tauri = ["lettuce-tauri"]
+tauri-build = ["lettuce-tauri"]
+tauri-specta = ["lettuce-tauri"]
+specta = ["lettuce-contracts", "lettuce-tauri"]
+specta-typescript = ["lettuce-contracts", "lettuce-tauri"]
+reqwest = ["lettuce-network"]
+keyring = ["lettuce-settings"]
+cap-std = ["lettuce-platform"]
+cap-primitives = ["lettuce-platform"]

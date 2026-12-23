@@ -1,0 +1,118 @@
+{
+  "welcome": {
+    "title": "다시 오신 것을 환영해요.",
+    "bodyBefore": "여기는 ",
+    "product": "LettuceAI Next",
+    "bodyAfter": "예요. 처음부터 다시 만들었고, 그동안 만든 모든 것이 함께 왔어요.",
+    "migrate": "데이터 옮기기",
+    "notNow": "나중에"
+  },
+  "migrate": {
+    "title": "데이터 옮기는 중",
+    "body": "채팅, 캐릭터, 미디어를 가져오고 있어요.",
+    "note": "완료될 때까지 앱을 열어 두세요.",
+    "stages": {
+      "read": "데이터 읽는 중",
+      "write": "채팅, 캐릭터, 미디어 옮기는 중",
+      "verify": "모두 확인 중",
+      "switch": "마무리 중"
+    },
+    "failed": "이전이 끝나지 않았어요.",
+    "retry": "다시 시도"
+  },
+  "models": {
+    "titlePending": "기능을 되살리는 중",
+    "titleReady": "기능이 돌아왔어요",
+    "checking": "채팅에서 사용하는 기능 확인 중",
+    "bodyPending_memory": "일부 채팅에서 동적 메모리를 사용해요. 모델은 한 번만 다운로드하면 오프라인으로 실행돼요.",
+    "bodyPending_emotion": "일부 채팅에서 동반자 감정을 사용해요. 모델은 한 번만 다운로드하면 오프라인으로 실행돼요.",
+    "bodyPending_both": "일부 채팅에서 동적 메모리와 동반자 감정을 사용해요. 모델은 한 번만 다운로드하면 오프라인으로 실행돼요.",
+    "bodyReady_memory": "동적 메모리가 준비됐고 오프라인으로 실행돼요.",
+    "bodyReady_emotion": "동반자 감정이 준비됐고 오프라인으로 실행돼요.",
+    "bodyReady_both": "동적 메모리와 동반자 감정이 준비됐고 오프라인으로 실행돼요.",
+    "names": {
+      "embedding": "Lettuce Eidos 메모리 모델",
+      "emotion": "Thymos 감정 모델"
+    },
+    "why": {
+      "embedding": "동적 메모리용",
+      "emotion": "동반자 감정용"
+    },
+    "ready": "준비됨",
+    "waiting": "대기 중",
+    "checkingFiles": "파일 확인 중",
+    "progress": "{{total}}개 중 {{done}}개",
+    "failed": "다운로드가 끝나지 않았어요",
+    "download": "다운로드",
+    "notNow": "나중에",
+    "continue": "계속",
+    "retry": "다시 시도",
+    "notNowNote": "이 모델이 필요한 채팅에서 나중에 요청해요. 설정에서 언제든 다운로드할 수 있어요.",
+    "keepOpen": "완료될 때까지 앱을 열어 두세요."
+  },
+  "done": {
+    "title": "모두 준비됐어요.",
+    "body": "모든 것이 떠난 그대로 있어요.",
+    "open": "LettuceAI 열기",
+    "whatsNew": "새로운 기능 보기"
+  },
+  "upgrade": {
+    "title": "먼저 한 단계만",
+    "body": "데이터가 이전 LettuceAI 버전의 것이에요. {{version}} 버전으로 한 번 열어 업데이트한 뒤 다시 여기로 오세요.",
+    "copy": "다운로드 링크 복사",
+    "copied": "링크를 복사했어요",
+    "fresh": "대신 새로 시작하기"
+  },
+  "intro": {
+    "redesign": {
+      "title": "모든 것을 새로 디자인했어요.",
+      "body": "모든 화면을 처음부터 다시 만들었어요. 3.0의 새로운 점을 소개합니다."
+    },
+    "groups": {
+      "title": "이제 그룹에서 모든 걸 할 수 있어요.",
+      "body": "장면 이미지, 기억, 로어북, 멤버별 모델까지. 1:1 채팅에 있는 모든 것."
+    },
+    "companionGroups": {
+      "title": "컴패니언 그룹 채팅.",
+      "body": "컴패니언들을 한 채팅에 모아 보세요. 각자 자신의 기억과 감정, 당신 그리고 서로와의 유대를 간직합니다."
+    },
+    "creator": {
+      "title": "대화로 캐릭터 만들기.",
+      "body": "원하는 인물을 설명하고, 초상화를 받고, 저장 전에 모든 변경을 승인하세요.",
+      "review": "변경 사항 검토"
+    },
+    "models": {
+      "title": "우리가 만든 모델.",
+      "body": "Eidos는 기억할 것을 고르고 반복은 건너뜁니다. Thymos는 컴패니언의 감정을 읽습니다. 둘 다 기기에서 실행됩니다.",
+      "thymos": "Thymos",
+      "thymosRole": "그녀의 기분",
+      "eidos": "Eidos",
+      "eidosRole": "그녀가 기억하는 것"
+    },
+    "lorebooks": {
+      "title": "문장을 이해하는 로어북.",
+      "body": "두 번째 키워드를 요구하고, (went|go) to the * bar 같은 구문을 찾고, 입력하면서 정규식을 테스트하세요."
+    },
+    "next": "다음",
+    "back": "뒤로",
+    "start": "새로운 기능 보기",
+    "open": "LettuceAI 열기",
+    "everyChange": "모든 변경 사항",
+    "readEveryChange": "모든 변경 사항 읽기",
+    "pages": "페이지",
+    "page": "{{number}}페이지"
+  },
+  "changes": {
+    "title": "3.0의 모든 것",
+    "count": "변경 사항 {{count}}개",
+    "shown": "{{total}}개 중 {{shown}}개",
+    "back": "새로운 기능",
+    "search": "변경 사항 검색",
+    "filter": "표시",
+    "all": "전체",
+    "new": "새 기능",
+    "fixed": "수정됨",
+    "emptyTitle": "일치하는 변경 사항이 없어요",
+    "emptyBody": "다른 단어로 검색하거나 모든 변경 사항을 보세요."
+  }
+}

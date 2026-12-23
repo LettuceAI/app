@@ -1,0 +1,118 @@
+{
+  "welcome": {
+    "title": "Welcome back.",
+    "bodyBefore": "This is ",
+    "product": "LettuceAI Next",
+    "bodyAfter": ". Rebuilt from the ground up, with everything you made coming along.",
+    "migrate": "Migrate data",
+    "notNow": "Not now"
+  },
+  "migrate": {
+    "title": "Moving your data",
+    "body": "Your chats, characters and media are coming over.",
+    "note": "Keep the app open until it finishes.",
+    "stages": {
+      "read": "Reading your data",
+      "write": "Moving chats, characters and media",
+      "verify": "Checking everything",
+      "switch": "Finishing up"
+    },
+    "failed": "The move did not finish.",
+    "retry": "Try again"
+  },
+  "models": {
+    "titlePending": "Bringing back your features",
+    "titleReady": "Your features are back",
+    "checking": "Checking which features your chats use",
+    "bodyPending_memory": "Some of your chats use dynamic memory. Its model downloads once, then runs offline.",
+    "bodyPending_emotion": "Some of your chats use companion emotions. Its model downloads once, then runs offline.",
+    "bodyPending_both": "Some of your chats use dynamic memory and companion emotions. Their models download once, then run offline.",
+    "bodyReady_memory": "Dynamic memory is ready and runs offline.",
+    "bodyReady_emotion": "Companion emotions are ready and run offline.",
+    "bodyReady_both": "Dynamic memory and companion emotions are ready and run offline.",
+    "names": {
+      "embedding": "Lettuce Eidos memory model",
+      "emotion": "Thymos emotion model"
+    },
+    "why": {
+      "embedding": "For dynamic memory",
+      "emotion": "For companion emotions"
+    },
+    "ready": "Ready",
+    "waiting": "Waiting",
+    "checkingFiles": "Checking the files",
+    "progress": "{{done}} of {{total}}",
+    "failed": "The download did not finish",
+    "download": "Download",
+    "notNow": "Not now",
+    "continue": "Continue",
+    "retry": "Try again",
+    "notNowNote": "Chats that need these models will ask for them. You can download them later in Settings.",
+    "keepOpen": "Keep the app open until it finishes."
+  },
+  "done": {
+    "title": "You're all set.",
+    "body": "Everything is where you left it.",
+    "whatsNew": "See what's new",
+    "open": "Open LettuceAI"
+  },
+  "intro": {
+    "redesign": {
+      "title": "We redesigned everything.",
+      "body": "Every screen, rebuilt from scratch. Here is what is new in 3.0."
+    },
+    "groups": {
+      "title": "Groups can do it all now.",
+      "body": "Scene images, memory, lorebooks and a model per member. Everything one-on-one chats have."
+    },
+    "companionGroups": {
+      "title": "Companion group chats.",
+      "body": "Put your companions in one chat. Each keeps their own memories, feelings and bond with you, and with each other."
+    },
+    "creator": {
+      "title": "Make a character by talking.",
+      "body": "Describe who you want, get a portrait, and approve every change before it is saved.",
+      "review": "Review changes"
+    },
+    "models": {
+      "title": "Our own models.",
+      "body": "Eidos picks what to remember and skips repeats. Thymos reads how a companion feels. Both run on your device.",
+      "thymos": "Thymos",
+      "thymosRole": "How she feels",
+      "eidos": "Eidos",
+      "eidosRole": "What she remembers"
+    },
+    "lorebooks": {
+      "title": "Lorebooks that understand sentences.",
+      "body": "Ask for a second keyword, match phrases like (went|go) to the * bar, and test regex as you type."
+    },
+    "next": "Next",
+    "back": "Back",
+    "start": "See what's new",
+    "open": "Open LettuceAI",
+    "everyChange": "Every change",
+    "readEveryChange": "Read every change",
+    "pages": "Pages",
+    "page": "Page {{number}}"
+  },
+  "changes": {
+    "title": "Everything in 3.0",
+    "count": "{{count}} changes",
+    "shown": "{{shown}} of {{total}}",
+    "back": "What's new",
+    "search": "Search changes",
+    "filter": "Show",
+    "all": "All",
+    "new": "New",
+    "fixed": "Fixed",
+    "emptyTitle": "No changes match",
+    "emptyBody": "Try another word, or show all changes."
+  },
+  "upgrade": {
+    "title": "One step first",
+    "body": "Your data is from an older LettuceAI. Open it once with version {{version}} so it can be updated, then come back here.",
+    "copy": "Copy download link",
+    "copied": "Link copied",
+    "fresh": "Start fresh instead"
+  }
+}

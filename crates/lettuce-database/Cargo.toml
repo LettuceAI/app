@@ -1,0 +1,49 @@
+[package]
+name = "lettuce-database"
+readme = "README.md"
+description = "SQLite schema and domain repository adapters."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+fs4 = { version = "0.13.1", default-features = false, features = ["sync"] }
+base64.workspace = true
+async-trait.workspace = true
+blake3.workspace = true
+lettuce-context.workspace = true
+lettuce-companions.workspace = true
+lettuce-conversations.workspace = true
+lettuce-creation.workspace = true
+lettuce-embeddings.workspace = true
+lettuce-image-generation.workspace = true
+lettuce-jobs.workspace = true
+lettuce-characters.workspace = true
+lettuce-media.workspace = true
+lettuce-memory.workspace = true
+lettuce-model-hub.workspace = true
+lettuce-models.workspace = true
+lettuce-settings.workspace = true
+lettuce-speech.workspace = true
+lettuce-sync.workspace = true
+lettuce-transfer.workspace = true
+lettuce-types.workspace = true
+lettuce-usage.workspace = true
+rusqlite.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+unicode-normalization.workspace = true
+uuid.workspace = true
+zeroize.workspace = true
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"

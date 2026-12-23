@@ -1,0 +1,72 @@
+{
+  "subtitle": "Vitesse de décodage et utilisation du contexte pour vos générations locales",
+  "emptyTitle": "Aucune génération pour l'instant",
+  "empty": "Aucune génération locale enregistrée pour l'instant. Exécutez un modèle local dans une discussion pour voir les graphiques de performance.",
+  "refresh": "Actualiser",
+  "clear": "Effacer l'historique",
+  "clearConfirmTitle": "Effacer l'historique de performance ?",
+  "clearConfirmBody": "Cela supprime toutes les métriques de génération locale enregistrées et cette action est irréversible.",
+  "cleared": "Historique de performance effacé",
+  "stats": {
+    "runs": "Exécutions enregistrées",
+    "promptSpeed": "Vitesse du prompt",
+    "median": "Médiane"
+  },
+  "charts": {
+    "detailTitle": "Détail de la génération",
+    "latestTitle": "Dernière génération, seconde par seconde",
+    "latestSub": "Vitesse de décodage et remplissage du contexte sur la dernière exécution",
+    "speedAxis": "tok/s",
+    "legendSpeed": "Vitesse de décodage (tok/s)",
+    "legendContext": "Remplissage du contexte (%)",
+    "noSamples": "Aucun échantillon par seconde n'a été enregistré pour cette génération.",
+    "speedOverTime": "Vitesse de décodage dans le temps",
+    "speedOverTimeSub": "Chaque exécution, de la plus ancienne à la plus récente",
+    "speedVsPrompt": "Vitesse selon la longueur du prompt",
+    "speedVsPromptSub": "Comment la vitesse de décodage tient quand le prompt s'allonge",
+    "promptAxis": "Tokens du prompt"
+  },
+  "detail": {
+    "decodeSpeed": "Vitesse de décodage",
+    "nativePromptSpeed": "Vitesse native du prompt",
+    "nativeGenerationSpeed": "Vitesse native de génération",
+    "firstToken": "Premier token",
+    "elapsed": "Temps de génération",
+    "nativeGenerationTime": "Calcul natif de génération",
+    "appOverhead": "Surcharge de l'application",
+    "promptTokens": "Tokens de prompt",
+    "outputTokens": "Tokens de sortie",
+    "totalTokens": "Tokens totaux",
+    "context": "Fenêtre de contexte",
+    "batch": "Lot logique",
+    "microbatch": "Micro-lot",
+    "backend": "Backend",
+    "gpuLayers": "Couches GPU",
+    "kvType": "Cache KV",
+    "modelSize": "Taille du modèle",
+    "finishReason": "Raison de fin",
+    "modelMedian": "Médiane du modèle {{value}}",
+    "timeline": "Seconde par seconde",
+    "groupTokens": "Tokens",
+    "groupTime": "Temps du moteur",
+    "groupSetup": "Configuration",
+    "cachedPromptTokens": "Tokens du prompt en cache"
+  },
+  "list": {
+    "title": "Générations récentes",
+    "unknownModel": "Modèle inconnu"
+  },
+  "units": {
+    "speed": "{{value}} tok/s",
+    "ms": "{{value}} ms"
+  },
+  "models": {
+    "title": "Modèles",
+    "description": "Vitesses typiques par modèle. Choisissez-en un pour ne voir que ses exécutions.",
+    "model": "Modèle"
+  },
+  "filter": {
+    "label": "Modèle",
+    "all": "Tous les modèles"
+  }
+}

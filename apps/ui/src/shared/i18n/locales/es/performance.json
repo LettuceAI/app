@@ -1,0 +1,72 @@
+{
+  "subtitle": "Velocidad de decodificación y uso de contexto en tus generaciones locales",
+  "emptyTitle": "Aún no hay generaciones",
+  "empty": "Aún no se han registrado generaciones locales. Ejecuta un modelo local en el chat para ver los gráficos de rendimiento.",
+  "refresh": "Actualizar",
+  "clear": "Borrar historial",
+  "clearConfirmTitle": "¿Borrar el historial de rendimiento?",
+  "clearConfirmBody": "Esto elimina todas las métricas de generación local registradas y no se puede deshacer.",
+  "cleared": "Historial de rendimiento borrado",
+  "stats": {
+    "runs": "Ejecuciones registradas",
+    "promptSpeed": "Velocidad del prompt",
+    "median": "Mediana"
+  },
+  "charts": {
+    "detailTitle": "Detalle de la generación",
+    "latestTitle": "Última generación, segundo a segundo",
+    "latestSub": "Velocidad de decodificación y llenado de contexto durante la ejecución más reciente",
+    "speedAxis": "tok/s",
+    "legendSpeed": "Velocidad de decodificación (tok/s)",
+    "legendContext": "Llenado de contexto (%)",
+    "noSamples": "No se registraron muestras por segundo para esta generación.",
+    "speedOverTime": "Velocidad de decodificación en el tiempo",
+    "speedOverTimeSub": "Cada ejecución, de la más antigua a la más reciente",
+    "speedVsPrompt": "Velocidad vs. longitud del prompt",
+    "speedVsPromptSub": "Cómo se mantiene la velocidad de decodificación al crecer el prompt",
+    "promptAxis": "Tokens del prompt"
+  },
+  "detail": {
+    "decodeSpeed": "Velocidad de decodificación",
+    "nativePromptSpeed": "Velocidad de prompt nativa",
+    "nativeGenerationSpeed": "Velocidad de generación nativa",
+    "firstToken": "Primer token",
+    "elapsed": "Tiempo de generación",
+    "nativeGenerationTime": "Cómputo de generación nativo",
+    "appOverhead": "Sobrecarga de la app",
+    "promptTokens": "Tokens del prompt",
+    "outputTokens": "Tokens de salida",
+    "totalTokens": "Tokens totales",
+    "context": "Ventana de contexto",
+    "batch": "Lote lógico",
+    "microbatch": "Microlote",
+    "backend": "Backend",
+    "gpuLayers": "Capas de GPU",
+    "kvType": "Caché KV",
+    "modelSize": "Tamaño del modelo",
+    "finishReason": "Motivo de finalización",
+    "modelMedian": "Mediana del modelo {{value}}",
+    "timeline": "Segundo a segundo",
+    "groupTokens": "Tokens",
+    "groupTime": "Tiempos del motor",
+    "groupSetup": "Configuración",
+    "cachedPromptTokens": "Tokens del prompt en caché"
+  },
+  "list": {
+    "title": "Generaciones recientes",
+    "unknownModel": "Modelo desconocido"
+  },
+  "units": {
+    "speed": "{{value}} tok/s",
+    "ms": "{{value}} ms"
+  },
+  "models": {
+    "title": "Modelos",
+    "description": "Velocidades típicas por modelo. Elige uno para ver solo sus ejecuciones.",
+    "model": "Modelo"
+  },
+  "filter": {
+    "label": "Modelo",
+    "all": "Todos los modelos"
+  }
+}
