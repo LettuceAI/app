@@ -1,96 +1,13 @@
 # lettuce-creation
 
-AI-assisted authoring. Three systems live here, each as pure contracts, reducers and durable run records:
+Pure domain models, tool contracts, reducers, and durable run records for AI-assisted authoring:
 
-- the creation helper, a chat agent that drafts or edits a character, persona or lorebook through tool calls and applies the result once the user confirms;
-- single lorebook entry and keyword generation from a conversation;
-- the staged lorebook generator, which plans, writes, refines and checks a whole lorebook from source documents.
+- Creation Helper (`model.rs`, `tool.rs`, `attempt.rs`): conversational agent that drafts or edits a character, persona, or lorebook through tool calls.
+- Lorebook entry & keyword generators (`lorebook_entry.rs`, `lorebook_keyword.rs`): single entry or keyword proposals generated from a conversation.
+- Staged Lorebook Generator (`staged_lorebook.rs`): multi-stage pipeline (sources -> outline -> batch drafts -> review/refine -> coherence -> commit) for building a lorebook from documents.
 
-The crate never calls a model or touches SQLite. `lettuce-app` resolves profiles and prompts, dispatches inference and runs the jobs; `lettuce-database` implements the repositories. Nothing here writes a character, persona or lorebook directly: final apply goes through the normal authored-domain invariants (`lettuce-characters`, `lettuce-context`), atomically with an immutable receipt. The crate also holds no model-facing text. Every tool description, instruction and fallback prompt is a catalog key the application resolves from the built-in prompt documents (`prompt_app_creation_runtime`, `prompt_app_lorebook_runtime`), and tool builders take that resolver.
+No model-facing prompt text lives here; tool descriptions and fallback prompts come from `lettuce-app`'s built-in prompt catalog. `lettuce-app` runs the jobs and provider calls, and `lettuce-database` implements the repositories.
 
-## Creation helper
+In the Creation Helper, each user turn produces an immutable `CreationProposal` holding the updated `CreationDraft` and per-call outcomes, checkpointing up to 8 inference rounds (with JSON/XML fallback when native tools aren't used). Tool arguments are parsed leniently so one bad call becomes a `Rejected` outcome without failing the batch. Regenerating the latest turn rewinds the workflow to that turn's base proposal while keeping history. Applying a confirmed proposal goes through the target domain's normal CAS invariants atomically with an immutable receipt, then closes the workflow permanently.
 
-### Model
-
-A `CreationWorkflow` (`model.rs`) has a versioned `CreationTarget`: a new or existing character, persona or lorebook. The user talks to it in `CreationTurn`s. Each turn's effect is an immutable `CreationProposal` revision holding the `CreationDraft` (name, definition or description, ordered scenes or lorebook entries) and the ordered operation outcomes. The workflow's `CreationStage` is drafting, awaiting review or awaiting confirmation.
-
-`CreationWorkflowRepository` persists a turn's input before inference and advances proposal lineage with a workflow revision CAS; exact retries return the stored records. Proposals are immutable: a proposal's ordinal is its parent's plus one, and siblings may share it.
-
-### Tools
-
-The helper's tools (`tool.rs`, versioned by `CREATION_TOOL_VERSION`) are target-specific:
-
-| Target | Tools |
-| --- | --- |
-| Character | `write_definition`, `write_scene`, `set_name`, `edit_scene`, `delete_scene` |
-| Persona | `write_definition`, `set_name` |
-| Lorebook | `write_lore_entry`, `set_name`, `edit_lore_entry`, `delete_lore_entry`, `reorder_lore_entries` |
-| All | `show_preview`, `request_confirmation` (both with an optional `message`) |
-
-`creation_tool_request` builds the definitions with catalog keys only (`CREATION_TOOL_TEXT_KEYS`), so stored attempts keep the shape, and `describe_creation_tools` fills the text. The same tools are offered at every stage, so the user can keep chatting after a confirmation request. `show_preview` moves the proposal to review and `request_confirmation` to confirmation; any successful change returns it to drafting, so confirmation has to be requested again before apply.
-
-Reading calls is lenient. Tool names match case-insensitively (`preview` and `confirm` are accepted), unknown arguments are ignored, nulls and empty strings count as absent, numbers and booleans are read as text, `set_name` also reads `note`, the write tools read `text`, `edit_scene` reads `scene_id`, a blank `direction` is dropped, and `reorder_lore_entries` also takes a comma-separated string. A call without a usable required argument, or with an id that is not one of the draft's, becomes a `Rejected` operation answered with an error while later calls still run. A call to an undeclared tool becomes `UndeclaredTool`, answered with `unknown tool: NAME`, and the attempt continues. Only version mismatches, duplicate provider ids, malformed calls and bad call counts reject the batch before reduction.
-
-`reduce_creation_tool_calls` applies valid calls in provider order into one proposal with one typed outcome per call (at most 64 operations); a failed operation does not roll back later valid ones. Scene and lorebook entry ids generated by the application are deterministic across an exact retry.
-
-### Attempts and rounds
-
-Each turn owns durable inference attempts (`attempt.rs`) created before dispatch. An attempt pins its base and planned proposal, retry parent, target-specific tool request, job, the resolved profile's fingerprint, ordinal, lifecycle and failure. A retry child uses a new job and re-reads the current helper model and settings, so its fingerprint may differ; crash recovery of an interrupted attempt keeps the parent's profile and admits an empty child atomically, never inheriting a partial provider sequence.
-
-Native calls are admitted atomically in provider order before reduction, with their definition version, provider id, arguments, raw arguments and protected replay reference. Stale bases, changed retries, cross-turn owners, version drift, reused jobs and duplicate identities fail closed. Each attempt checkpoints up to eight provider response rounds (`MAX_CREATION_INFERENCE_ROUNDS`) with mixed visible text and reasoning, candidate replay and the exact contiguous call range, including text-only final responses, so continuation and recovery never guess round boundaries.
-
-`CreationAttemptRepository` makes the lifecycle atomic: a user turn is admitted together with its first attempt at the exact workflow revision, so a turn never exists without its dispatch attempt; successful settlement advances the proposal and the attempt together. `list_creation_dialogue` returns earlier turns that have a succeeded attempt, with its parts, as the helper's history.
-
-### Structured fallback
-
-When the helper's tool fallback setting is JSON or XML, the request carries no native tools; the catalog protocol entry (`creation_fallback_json` or `_xml`, with a tool summary built from `creation_fallback_tool` lines) follows the helper's system entries. `parse_creation_fallback` reads a reply without native calls, accepting several envelope aliases: its `reply` call becomes the visible text, and the calls get attempt-unique `fallback_N` provider ids. A call whose name is not a valid tool name is dropped. A reply that does not parse ends the turn with its raw text, and an envelope with neither calls nor reply keeps its raw text. Continuation rounds replay only the visible reply and the calls, never reasoning.
-
-### Regenerate
-
-`admit_creation_regeneration` regenerates the workflow's latest turn once its attempts have settled, while the workflow still points at that turn's result (or at its base when it failed, was cancelled or was interrupted). In one transaction the workflow returns to the proposal the turn started from (bumping the revision when the turn had changed the draft), and a new turn with the same user message and `regenerated_turn_id` set is admitted with its first attempt at the current profile. The discarded turn and its proposal stay as history, and `list_creation_dialogue` leaves regenerated turns out. Backup restore replays turns in ordinal order and moves the workflow back to a turn's base when it differs.
-
-### Apply
-
-Manual workspace edits use `ReplaceDraft`, a validated operation that cannot change target kind and is never exposed as a model tool. They form ordinary immutable proposal revisions. The public Creator API records an explicit user review as a replacement followed by confirmation; a model's `request_confirmation` remains advisory. Manual edits can restore an earlier draft while preserving its history.
-
-`CreationApplyRepository` applies a confirmed proposal. Every apply persists an immutable receipt atomically with the authored change, so a crash retry returns the original result after the target's revision has moved, while a stale or changed command conflicts. Applying is refused while an attempt of the workflow is created or running, and an applied workflow is closed: no new turns, attempts, proposals or settlements (enforced in the adapter and by triggers).
-
-Lorebook apply receipts retain the destination id and name at apply time independently of the destination's lifecycle. Backup retains the receipt even after the lorebook is deleted; sync keeps receipts device-local.
-
-- New persona: the draft goes through the normal create invariants. Existing persona: pinned to the authored revision, only name and description change; media, lifecycle, identity, timestamps and default selection stay.
-- New character: name, definition and the ordered scenes become a normal character plan, keeping proposal scene ids, text, direction and order; everything else starts at the character defaults (empty provenance, presentation customizations, media, variants and starters).
-- Existing character: revision-pinned; name, definition and the authoritative ordered scene list apply in one root CAS, and fields the draft does not have stay unchanged. Kept scene ids keep lifecycle, variants, selection, assets and creation data, and only changed scenes bump their revision; new ids start as minimal active text scenes; omitted ids are removed, unless that would break a default-scene or starter reference the draft cannot express, which is rejected.
-- New lorebook: the confirmed name and exact entry ids, titles, content and order. Helper entries have no keyword policy, so they are created enabled and always active, with empty keywords, literal case-insensitive matching and priority zero. The helper's description stays proposal context; lorebooks have no description field.
-- Existing lorebook: revision-pinned; root lifecycle, detection, icon, behavior, identity and creation time stay, while the name and the complete entry graph apply in one CAS. Kept entry ids keep activation, keywords, matching, priority and creation data; new ids get the new-lorebook defaults; omitted ids are removed.
-
-## Lorebook entry and keyword generation
-
-`lorebook_entry.rs` generates one entry from a direct conversation. Ordinary mode requires `write_lorebook_entry` or `no_entry`; force mode exposes only `write_lorebook_entry` and treats `no_entry` as undeclared. A later valid entry beats an earlier `no_entry`. Title, content and always-active are normalized, and keywords are deduplicated case-insensitively and capped at 24. Instructions exist for each source mode with and without force, and there are JSON and XML fallback prompts and parsers.
-
-`LorebookEntryGenerationRun` freezes everything the generation depends on: the conversation, lorebook, character and persona, the selected messages and memories, the source mode (messages, memory or mixed, validated before admission), the optional summary, the force flag, the resolved profile, prompt revision, rendered input values, fallback format and job. Execution records the native decision and, only when needed, one structured fallback decision with the same profile, each with normalized result, usage and provider diagnostics. A stored decision replays without another request, and an invalid declared result is terminal instead of silently falling through.
-
-`lorebook_keyword.rs` does the same for keywords: one required `write_lorebook_keywords` tool, JSON and XML fallbacks, the first matching call, first-spelling case-insensitive deduplication capped at 24, a frozen run and immutable native and fallback checkpoints.
-
-Neither mutates a lorebook; both produce proposals the user reviews. Both run as the generic `CreationRun` job (restart recovery, cooperative cancellation).
-
-## Staged lorebook generator
-
-`staged_lorebook.rs` builds a lorebook in stages on one durable `StagedLorebookProject`.
-
-1. Sources. `prepare_staged_lorebook_sources` takes pasted text and documents in order as `src_NN`: UTF-8 text and Markdown, and PDF through `pdf-extract` (from bytes already read, parser diagnostics kept out of errors). Each source is limited to 50 MiB and all sources to 200 MiB, and each excerpt is cut at 20 000 characters with a fixed truncation marker. Only excerpts enter project state; raw bytes are released after extraction, and replay never reopens source files. Document sources keep their asset identity; the project, source and asset associations are stored with admission, missing or non-document assets are rejected, and referenced assets cannot be deleted.
-2. Planning. A created project holds its brief and source excerpts without a model. Planning admits its frozen planner profile, prompt document and job atomically; the target count is clamped to 5..50. The planner calls the required `propose_lorebook_outline`; the first matching call is reduced into an outline with deterministic stable entry ids and kept source references, and an empty outline is rejected. The planner attempt (typed calls, decision, usage, diagnostics) is stored before the outline is settled. A failed planner job can be retried while planning: the retry keeps the earlier job id and any invalid-response checkpoint and starts a new attempt under a new job with the same frozen profile and prompt.
-3. Outline review. Before approval the user can replace, add, remove and reorder plans; ordinals are rebuilt from input order while stable ids stay. Approval creates one pending draft per plan (title, proposed keys, empty content, not always-active) and moves to drafting; later outline edits are rejected.
-4. Drafting. Pending or failed drafts are written in batches of three in outline order (`STAGED_LOREBOOK_DRAFT_BATCH_SIZE`). Each batch freezes its revision and start time, and each draft gets a `StagedLorebookWriterRun` that freezes the project and plan ids, project revision, resolved profile, writer prompt revision, rendered values and job. The writer calls `write_lorebook_entry`; a valid result replaces only its own pending draft. Writers of one batch run concurrently and settle independently; one failure does not cancel the others. Re-selecting failed drafts makes a new batch without changing draft ids or overwriting earlier evidence. The project becomes drafts-ready once nothing is pending or drafting.
-5. Review. Manual edits store title and content as written and trim keywords; approval toggles a draft between drafted and approved. Refinement reruns the writer with feedback and appends the feedback, revised content and time to the draft's revision history. Editing, approval and refinement also work during coherence review and keep that stage and its proposals.
-6. Coherence. `propose_coherence_changes` proposes changes of four kinds with stable ids. Accepted changes apply in proposal order (ASCII-insensitive key removal, literal term replacement, contradiction no-op, always-active toggle); rejected ones are dropped when review returns to drafts-ready.
-7. Commit. Every draft with a non-blank title or content is committed, whether approved or not. Plan ids become entry ids, so a retry keeps identity. The name is the explicit name, else the initial one. Entries keep their text, keys and always-active, and are enabled, case-insensitive, literal and priority zero; the usual lorebook validation applies and permits empty entry titles. New entries append in draft order with contiguous ordinals after existing ones. The book write, project state and receipt commit together; stale or changed retries conflict.
-
-Cancellation is terminal and keeps the previous stage, outlines, drafts, proposals and attempts; a committed project cannot be cancelled, and an exact cancellation retry keeps the same revision.
-
-Runs keep their configured inputs for replay: explicit model and prompt overrides and the requested target count on the planner, per-operation overrides on refinement and coherence, and the resolved profile, prompt identity and overrides on writer batches (stored before per-entry jobs are admitted). Planner, writer, refinement, coherence and batch inputs can hold the admitted `PromptDocument`, validated against the run's identity, revision and purpose.
-
-## Usage evidence
-
-Entry and keyword checkpoints (primary and fallback) and the staged planner, writer, refinement and coherence checkpoints keep optional cached-input and reasoning token counts beside the totals; absent and zero stay distinct, and the application copies provider evidence without normalizing it for billing. Every actual provider dispatch is also admitted to the job-owned usage ledger before the call and records its response id and usage before the response is reduced, including invalid responses, cancellation during inference and transport failures. Replaying a checkpoint dispatches nothing. When recording that evidence fails, entry and keyword generation stop without writing a false failed checkpoint or dispatching the fallback; provider failures still follow the fallback policy.
-
-A project may commit from drafts-ready or coherence review. Committing preserves its pending coherence proposals as review history, without applying them to the drafts.
+The staged lorebook generator extracts bounded excerpts (20,000 chars each, up to 50 MiB/source and 200 MiB total) from text, Markdown, or PDFs (`pdf-extract`), plans an outline (5-50 entries), drafts entries concurrently in batches of 3, supports manual edits, refinement, and coherence proposals, and commits non-blank drafts with stable plan IDs and an idempotent receipt.
