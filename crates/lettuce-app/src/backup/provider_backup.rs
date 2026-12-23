@@ -2618,6 +2618,12 @@ mod tests {
             corrupt_companion.canonicalize_and_validate(&current_graph.authored, &history),
             Err(lettuce_transfer::CompanionStateBackupError::InvalidData { .. })
         ));
+        // A chat whose persona changed after its start still backs up: only the session follows the change.
+        let mut switched_persona = companion.clone();
+        switched_persona.sessions[0].owner.persona_id = None;
+        switched_persona
+            .canonicalize_and_validate(&current_graph.authored, &history)
+            .expect("a session on another persona than the launch");
         assert!(companion_effects.effects.is_empty());
         assert_eq!(companion_effects.rewinds.len(), 1);
         assert!(

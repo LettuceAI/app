@@ -4,7 +4,7 @@ use lettuce_companions::{
     CompanionContinuityEpisode, CompanionStateApplyReceipt, CompanionStateOwner, EmotionalState,
     RelationshipState, validate_runtime_state,
 };
-use lettuce_conversations::{ConversationKind, SnapshotSelection};
+use lettuce_conversations::ConversationKind;
 use lettuce_types::{CharacterId, ContentHash, PersonaId, Revision, TimestampMillis};
 use serde::{Deserialize, Serialize};
 
@@ -209,16 +209,20 @@ impl CompanionStateBackup {
                 active_signals: session.active_signals.clone(),
                 updated_at: session.state_updated_at,
             };
-            if !conversation_matches_owner(kind, owner)
-                || session.revision.get() == 0
-                || session.created_at > session.updated_at
-                || session.emotional_state.updated_at > session.state_updated_at
-                || validate_runtime_state(&runtime).is_err()
-                || sessions.insert(owner.conversation_id, owner).is_some()
-            {
-                return Err(CompanionStateBackupError::InvalidData {
-                    reason: "session state, revision or timestamps are invalid or its conversation is duplicated",
-                });
+            let reason = if !conversation_matches_owner(kind, owner) {
+                Some("session does not belong to a direct chat with its character")
+            } else if session.revision.get() == 0 || session.created_at > session.updated_at {
+                Some("session revision or timestamps are invalid")
+            } else if validate_runtime_state(&runtime).is_err() {
+                Some("session state is invalid")
+            } else if sessions.insert(owner.conversation_id, owner).is_some() {
+                Some("session conversation is duplicated")
+            } else {
+                None
+            };
+            if let Some(reason) = reason {
+                tracing::warn!(conversation_id = %owner.conversation_id, reason, "companion session failed the backup check");
+                return Err(CompanionStateBackupError::InvalidData { reason });
             }
         }
         if self.episodes.len() != self.sessions.len() {
@@ -234,8 +238,8 @@ impl CompanionStateBackup {
                     reason: "episode conversation has no session",
                 },
             )?;
+            // The episode keeps the persona the chat started with; the session follows the current one.
             if owner.character_id != episode.character_id
-                || owner.persona_id != episode.persona_id
                 || episode.episode_index == 0
                 || episode.started_at > episode.updated_at
                 || episode
@@ -379,20 +383,9 @@ fn valid_relationship(state: &RelationshipState) -> bool {
             .all(|value| value.is_finite() && (0.0..=1.0).contains(&value))
 }
 
+// A chat follows the persona it uses now, so the session may name another persona than the launch.
 fn conversation_matches_owner(kind: &ConversationKind, owner: CompanionStateOwner) -> bool {
-    let ConversationKind::Direct(details) = kind else {
-        return false;
-    };
-    if details.character.source_id != owner.character_id {
-        return false;
-    }
-    let persona_id = match &details.persona {
-        SnapshotSelection::Inherited(persona) | SnapshotSelection::Explicit(persona) => {
-            Some(persona.source_id)
-        }
-        SnapshotSelection::Disabled => None,
-    };
-    persona_id == owner.persona_id
+    matches!(kind, ConversationKind::Direct(details) if details.character.source_id == owner.character_id)
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
