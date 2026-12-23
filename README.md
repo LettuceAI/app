@@ -22,11 +22,9 @@
 
 ## About
 
-LettuceAI is an app for writing stories with AI characters. You create characters and personas, talk with them one on one or in groups, and branch a conversation whenever you want to see where another reply would have taken the story. Characters remember what happened through long-term memory and chapter summaries, and lorebooks bring in details about your world when they come up.
+LettuceAI is a free, open source AI roleplay and character chat app for Android, Windows, macOS and Linux. Create characters, chat one on one or in group chats, and keep long stories going with built-in memory and lorebooks. It imports SillyTavern character cards (V2 and V3).
 
-Everything stays on your device: chats, characters, memories and settings live in a local database, and there is no account to create. You bring your own API key for a provider such as OpenAI, Anthropic, Google or OpenRouter, or run models on your own machine. When you use a remote provider, the conversation context is sent to that provider and nowhere else.
-
-The app is free, has no subscription, and is licensed under the AGPL.
+Use your own API key with OpenAI, Anthropic, Gemini, OpenRouter, DeepSeek and others, or run local LLMs with the built-in llama.cpp engine on desktop, Ollama or LM Studio. Chats are stored on your device, and there is no account or subscription.
 
 ## Download
 
@@ -36,66 +34,42 @@ Android builds are published as an APK on GitHub releases; the app is not on the
 
 ## Features
 
-**Characters and conversations**
-
-- Character and persona editors, scenes, and custom system prompts
-- Group chats with roleplay and conversation modes and speaker selection
-- Alternate replies and conversation branches, including branching a chat to another character or group
-- Companions that keep an emotional state and grow with you over time
-
-**Memory and worlds**
-
-- Long-term memory that recalls past events when they become relevant
-- Chapter summaries that keep long stories within the model's context
-- Lorebooks with keyword-triggered entries
-
-**Models**
-
-- OpenAI, Anthropic, Google Gemini, OpenRouter, DeepSeek and many other providers
-- Ollama, LM Studio, and any OpenAI or Anthropic compatible endpoint
-- Local GGUF models through a built-in llama.cpp engine on desktop, with a Hugging Face model browser
-
-**Images and voice**
-
-- Image generation through remote providers, ComfyUI, or a local stable-diffusion.cpp engine
-- Speech recognition and text-to-speech
-
-**Your data**
-
-- Character card imports, library exports and full backups
-- Encrypted sync between your own devices, paired with a PIN
+- Characters, personas and group chats
+- Branch a conversation or swipe through alternate replies
+- Long-term memory, chapter summaries and lorebooks, so long stories hold together
+- Companions whose mood and relationship with you change over time
+- Works with OpenAI, Anthropic, Gemini, OpenRouter, DeepSeek and any OpenAI-compatible API
+- Runs GGUF models locally with llama.cpp on desktop, or connects to Ollama and LM Studio
+- Image generation, speech recognition and text-to-speech
+- Backups and encrypted sync between your own devices
 
 ## Building from source
 
-The backend is written in Rust, the frontend in React, and the native shell uses a Tauri 3 alpha. You need Bun 1.4.3, Rust 1.98 or newer, CMake, a C/C++ toolchain, and [Tauri's native dependencies](https://v2.tauri.app/start/prerequisites/) for your platform. Linux builds also need the WebKitGTK 4.1 development packages. Cargo fetches the Tauri and plugin forks from GitHub at the revisions pinned in [Cargo.toml](Cargo.toml).
+LettuceAI is a Rust backend with a React frontend, packaged with Tauri 3 (alpha). You'll need:
 
-From the repository root:
+- Bun 1.4.3
+- Rust 1.98 or newer
+- CMake and a C/C++ toolchain
+- [Tauri's system dependencies](https://v2.tauri.app/start/prerequisites/) for your platform (on Linux, this includes the WebKitGTK 4.1 development packages)
+
+Cargo pulls our Tauri and plugin forks from GitHub at the revisions pinned in [Cargo.toml](Cargo.toml).
+
+To run the app in development mode:
 
 ```sh
 bun run setup
 bun run dev
 ```
 
-`bun run build` creates a desktop bundle. GPU builds use `build:cuda`, `build:vulkan` and `build:metal`, with matching `dev:` scripts.
+To build a desktop bundle, run `bun run build`. Use `build:vulkan`, `build:metal` or `build:cuda` for a GPU build of the local inference engine; each has a matching `dev:` script.
 
-For Android, install the SDK, NDK and JDK, then run `bun run tauri android dev` or `bun run tauri android build`. iOS needs native project initialization first; see the [shell README](apps/tauri/README.md).
+### Android and iOS
 
-<details>
-<summary>CUDA builds on Linux</summary>
+For Android, install the Android SDK, NDK and a JDK, then run `bun run tauri android dev` or `bun run tauri android build`. iOS needs its native project generated first; see the [shell README](apps/tauri/README.md).
 
-`dev:cuda` and `build:cuda` require the GCC/G++ major version pinned in [`scripts/cuda-gcc-version`](scripts/cuda-gcc-version), currently 14. Install `gcc-14` and `g++-14` on your PATH. These scripts select them through `CC`, `CXX`, `CUDAHOSTCXX` and `NVCC_CCBIN`, so a different default system compiler is ignored. Linux CUDA CI builds use the same pin. Direct Cargo or Tauri invocations must set those variables themselves. If you reuse a native CMake build configured with another CUDA host compiler, use a fresh build directory after changing the pin.
+### CUDA on Linux
 
-</details>
-
-### Repository layout
-
-| Path | Contents |
-| --- | --- |
-| [`crates/`](crates/) | Rust libraries: data, conversations, memory, providers, local inference and the rest of the app's behavior |
-| [`apps/tauri/`](apps/tauri/) | The native shell that hosts the app on desktop and mobile |
-| [`apps/ui/`](apps/ui/) | The React frontend |
-
-`bun run dev:ui` runs the frontend alone in a browser against a mock backend, which is handy for quick UI work.
+The CUDA scripts need GCC and G++ 14, the version pinned in [`scripts/cuda-gcc-version`](scripts/cuda-gcc-version). Install `gcc-14` and `g++-14` on your PATH; `dev:cuda` and `build:cuda` pick them up through `CC`, `CXX`, `CUDAHOSTCXX` and `NVCC_CCBIN` and ignore your default compiler. CI uses the same pin. If you call Cargo or Tauri directly, set those variables yourself, and start from a fresh build directory if an existing CMake build was configured with a different host compiler.
 
 ## Contributing
 

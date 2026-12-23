@@ -15,6 +15,16 @@ Join the project's Discord server if you can, and pay attention to what users ar
 asking for and struggling with. Use that feedback to choose priorities and to check
 your assumptions, instead of building only from what seems right locally.
 
+## Repository layout
+
+| Path | Contents |
+| --- | --- |
+| [`crates/`](crates/) | Rust libraries: data, conversations, memory, providers, local inference and the rest of the app's behavior |
+| [`apps/tauri/`](apps/tauri/) | The native shell that hosts the app on desktop and mobile |
+| [`apps/ui/`](apps/ui/) | The React frontend |
+
+`bun run dev:ui` runs the frontend alone in a browser against a mock backend, which is handy for quick UI work.
+
 ## Rust owns application behavior
 
 **Rust is the source of truth for LettuceAI's data and behavior.** Business logic,
