@@ -291,14 +291,15 @@ jobs:
             const fs = require('node:fs');
             const meta = JSON.parse(fs.readFileSync('.release/metadata.json'));
             const body = fs.readFileSync('.release/NOTES.md', 'utf8');
-            let release;
-            try { release = (await github.rest.repos.getReleaseByTag({...context.repo, tag: meta.tag})).data; }
-            catch (error) { if (error.status !== 404) throw error; }
+            // getReleaseByTag never returns drafts, so look through the release list.
+            const releases = await github.paginate(github.rest.repos.listReleases, {...context.repo, per_page: 100});
+            let release = releases.find(item => item.tag_name === meta.tag);
             if (release && (!release.draft || release.target_commitish !== meta.sha)) throw new Error('Refusing to overwrite a published release or another commit’s draft');
             const fields = {...context.repo, name: meta.title, body, prerelease: meta.prerelease, target_commitish: meta.sha};
             if (release) await github.rest.repos.updateRelease({...fields, release_id: release.id});
-            else await github.rest.repos.createRelease({...fields, tag_name: meta.tag, draft: true});
+            else release = (await github.rest.repos.createRelease({...fields, tag_name: meta.tag, draft: true})).data;
             core.setOutput('tag', meta.tag);
+            core.setOutput('id', release.id);
       - name: Upload verified installers and release notes
         env:
           GH_TOKEN: ${{ github.token }}
@@ -307,11 +308,13 @@ jobs:
         run: gh release upload "$RELEASE_TAG" upload/* --clobber
       - name: Verify uploaded assets and publish
         uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8
+        env:
+          RELEASE_ID: ${{ steps.draft.outputs.id }}
         with:
           script: |
             const fs = require('node:fs');
             const meta = JSON.parse(fs.readFileSync('.release/metadata.json'));
-            const {data: release} = await github.rest.repos.getReleaseByTag({...context.repo, tag: meta.tag});
+            const {data: release} = await github.rest.repos.getRelease({...context.repo, release_id: Number(process.env.RELEASE_ID)});
             const assets = await github.paginate(github.rest.repos.listReleaseAssets, {...context.repo, release_id: release.id, per_page: 100});
             const expected = fs.readdirSync('upload').sort();
             if (JSON.stringify(assets.map(item => item.name).sort()) !== JSON.stringify(expected)) throw new Error('Release asset set differs; leaving release as draft');
