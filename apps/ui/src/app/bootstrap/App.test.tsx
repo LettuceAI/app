@@ -9,6 +9,7 @@ import { App } from "./App";
 import { createAppRuntime } from "./runtime";
 
 const completedStatus = { ...mockAppStatus, ui_state: { onboarding: { completed: true } } };
+const containing = (text: string) => (content: string) => content.includes(text);
 const androidApp: MockTransportOptions = {
   calls: {
     appStatus: () => ({ status: "ok", data: { ...completedStatus, platform: "android" } }),
@@ -95,8 +96,8 @@ describe("status placeholder", () => {
     await renderApp({
       calls: { appStatus: () => ({ status: "ok", data: { ...completedStatus, version: "9.9.9", platform: "linux" } }) },
     });
-    expect((await screen.findAllByText("9.9.9")).length).toBeGreaterThan(0);
-    expect(screen.getByText("Linux")).toBeTruthy();
+    expect((await screen.findAllByText(containing("9.9.9"))).length).toBeGreaterThan(0);
+    expect(screen.getByText(containing("Linux"))).toBeTruthy();
     expect(screen.getAllByText("LettuceAI").length).toBeGreaterThan(0);
   });
 
@@ -112,18 +113,18 @@ describe("status placeholder", () => {
     });
     expect(await screen.findByText("Connecting to the app…")).toBeTruthy();
     await act(async () => resolve?.());
-    expect((await screen.findAllByText(completedStatus.version)).length).toBeGreaterThan(0);
+    expect((await screen.findAllByText(containing(completedStatus.version))).length).toBeGreaterThan(0);
   });
 
   it("opens the Android shell while the WebView is offline", async () => {
     onlineManager.setOnline(false);
     await renderApp(androidApp);
-    expect(await screen.findByText("Android")).toBeTruthy();
+    expect(await screen.findByText(containing("Android"))).toBeTruthy();
   });
 
   it("loads Chats after the WebView goes offline", async () => {
     const runtime = await renderApp(androidApp);
-    await screen.findByText("Android");
+    await screen.findByText(containing("Android"));
     act(() => window.dispatchEvent(new Event("offline")));
     expect(onlineManager.isOnline()).toBe(false);
 
@@ -144,10 +145,8 @@ describe("status placeholder", () => {
 
   it("renders every string through t()", async () => {
     await renderApp({}, "cimode");
-    expect(await screen.findByText("platform.other")).toBeTruthy();
+    expect(await screen.findByText("about.buildLine")).toBeTruthy();
     expect(screen.getAllByText("app.name").length).toBeGreaterThan(0);
-    expect(screen.getByText("about.version")).toBeTruthy();
-    expect(screen.getByText("about.platform")).toBeTruthy();
     expect(screen.queryByText("LettuceAI")).toBeNull();
   });
 });
@@ -167,7 +166,7 @@ it("boots when persisting the detected device locale fails", async () => {
 it("does not show the startup connection screen when navigating with cached app status", async () => {
   const appStatus = vi.fn(() => ({ status: "ok" as const, data: completedStatus }));
   const runtime = await renderApp({ calls: { appStatus } });
-  await screen.findAllByText(completedStatus.version);
+  await screen.findAllByText(containing(completedStatus.version));
   const pendingScreens: string[] = [];
   const observer = new MutationObserver((records) => {
     for (const record of records) {
