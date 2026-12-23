@@ -197,6 +197,37 @@ pub(crate) fn sync_put_memory_item(
     let Some(space_id) = local_space_for_write(transaction, owner)? else {
         return Err(MemoryRepositoryError::NotFound);
     };
+    if let Some(source_message_id) = item.source_message_id {
+        let Some((conversation_id, _)) = owner_branch(owner) else {
+            return Err(storage("invalid memory item owner"));
+        };
+        let role: Option<String> = transaction
+            .query_row(
+                "SELECT role FROM conversation_messages WHERE conversation_id = ?1 AND id = ?2",
+                params![conversation_id.to_string(), source_message_id.to_string()],
+                |row| row.get(0),
+            )
+            .optional()
+            .map_err(storage)?;
+        let Some(role) = role else {
+            return Err(MemoryRepositoryError::NotFound);
+        };
+        if let Some(source_role) = item.source_role {
+            let expected = match source_role {
+                lettuce_conversations::MessageRole::User => "user",
+                lettuce_conversations::MessageRole::Assistant => "assistant",
+                lettuce_conversations::MessageRole::System => "system",
+                lettuce_conversations::MessageRole::Scene => "scene",
+            };
+            if role != expected {
+                return Err(MemoryRepositoryError::Invalid(
+                    lettuce_memory::MemoryValidationError::InvalidTemporalAttribution {
+                        reason: "source_role does not match the source message role",
+                    },
+                ));
+            }
+        }
+    }
     lettuce_memory::MemorySpaceSnapshot {
         id: space_id,
         revision: lettuce_types::Revision::INITIAL,
@@ -646,6 +677,7 @@ pub(crate) fn sync_put_manual_edit(
             return Err(MemoryRepositoryError::NotFound);
         }
     }
+    let undone_at = record.undone_at.map(|at| at.max(record.history.edit.at));
     if let Some(current) = sync_load_manual_edit(transaction, id)? {
         if current.history != record.history {
             return Err(MemoryRepositoryError::Conflict);
@@ -653,7 +685,7 @@ pub(crate) fn sync_put_manual_edit(
         transaction
             .execute(
                 "UPDATE memory_manual_edits SET undone_at=?2 WHERE id=?1",
-                params![operation.to_string(), record.undone_at.map(|at| at.get())],
+                params![operation.to_string(), undone_at.map(|at| at.get())],
             )
             .map_err(storage)?;
         return Ok(true);
@@ -669,6 +701,7 @@ pub(crate) fn sync_put_manual_edit(
         return Err(MemoryRepositoryError::Conflict);
     }
     let mut local = record.clone();
+    local.undone_at = undone_at;
     let history = &mut local.history;
     let sequence: i64 = transaction
         .query_row(
@@ -878,5 +911,135 @@ mod tests {
             )
             .expect("imported item");
         assert_eq!(text, memory.text);
+    }
+
+    #[test]
+    fn sync_put_memory_item_waits_for_source_message_and_rejects_role_mismatch() {
+        let database = Database::open_in_memory().expect("database");
+        let conversation_id = ConversationId::new();
+        let branch_id = ConversationBranchId::new();
+        let character_id = CharacterId::new();
+        insert_fixture(&database, conversation_id, branch_id, character_id);
+        let owner =
+            format!("perspective:{conversation_id}:branch:{branch_id}:character:{character_id}");
+        let message_id = lettuce_types::MessageId::new();
+        let mut memory = item(MemoryId::new(), "remembered from user message");
+        memory.source_message_id = Some(message_id);
+        memory.source_role = Some(lettuce_conversations::MessageRole::User);
+        let entity_id = format!("{owner}/{}", memory.id);
+
+        let mut connection = database.connection().expect("connection");
+        let tx = connection
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .expect("tx");
+        assert!(matches!(
+            sync_put_memory_item(&tx, &entity_id, &memory),
+            Err(MemoryRepositoryError::NotFound)
+        ));
+
+        let participant_id = lettuce_types::ConversationParticipantId::new();
+        tx.execute(
+            "INSERT INTO conversation_participants (
+               conversation_id, id, role, ordinal, source_kind, source_id, enabled, muted,
+               display_name, model_selection_json, revision, created_at, updated_at
+             ) VALUES (?1, ?2, 'character', 0, 'character', ?3, 1, 0, 'Member',
+                       '{\"format_version\":1,\"value\":null}', 1, 1, 1)",
+            params![
+                conversation_id.to_string(),
+                participant_id.to_string(),
+                character_id.to_string(),
+            ],
+        )
+        .expect("participant");
+        tx.execute(
+            "INSERT INTO conversation_messages (
+               conversation_id, id, branch_id, timeline_ordinal, parent_message_id, role,
+               author_participant_id, visibility, pinned, scene_edited, active_revision_id,
+               active_candidate_id, revision, created_at, updated_at, logical_time, effective_time
+             ) VALUES (?1, ?2, ?3, 1, NULL, 'assistant', ?4, 'visible', 0, 0, ?5, NULL, 1, 10, 10, 10, 10)",
+            params![
+                conversation_id.to_string(),
+                message_id.to_string(),
+                branch_id.to_string(),
+                participant_id.to_string(),
+                lettuce_types::MessageRevisionId::new().to_string(),
+            ],
+        )
+        .expect("assistant message");
+        assert!(matches!(
+            sync_put_memory_item(&tx, &entity_id, &memory),
+            Err(MemoryRepositoryError::Invalid(_))
+        ));
+
+        memory.source_role = Some(lettuce_conversations::MessageRole::Assistant);
+        assert!(sync_put_memory_item(&tx, &entity_id, &memory).expect("matching role succeeds"));
+    }
+
+    #[test]
+    fn sync_put_manual_edit_clamps_undone_at_to_edit_at() {
+        let database = Database::open_in_memory().expect("database");
+        let conversation_id = ConversationId::new();
+        let branch_id = ConversationBranchId::new();
+        let character_id = CharacterId::new();
+        insert_fixture(&database, conversation_id, branch_id, character_id);
+        let owner =
+            format!("perspective:{conversation_id}:branch:{branch_id}:character:{character_id}");
+        let operation_id = lettuce_types::OperationId::new();
+        let added = exchanged_item(&item(MemoryId::new(), "added manually"));
+        let edit_at = TimestampMillis::new(500);
+        let record = lettuce_memory::MemoryManualEditRecord {
+            history: lettuce_memory::MemoryManualHistory {
+                sequence: 1,
+                space_id: exchanged_space_id(),
+                resulting_revision: Revision::new(2),
+                anchor_message_id: None,
+                message_position: 0,
+                edit: lettuce_memory::MemoryManualEdit {
+                    id: operation_id,
+                    conversation_id,
+                    branch_id,
+                    conversation_revision: Revision::INITIAL,
+                    space_id: exchanged_space_id(),
+                    expected_revision: Revision::INITIAL,
+                    context_revisions: Vec::new(),
+                    mutation: lettuce_memory::MemoryManualMutation::Add {
+                        item: added.clone(),
+                    },
+                    at: edit_at,
+                },
+                before_item: None,
+                after_item: Some(added),
+                before_summary: None,
+                after_summary: None,
+            },
+            undone_at: Some(TimestampMillis::new(100)),
+        };
+        let entity_id = format!("{owner}/{operation_id}");
+        let mut connection = database.connection().expect("connection");
+        let tx = connection
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .expect("tx");
+        assert!(sync_put_manual_edit(&tx, &entity_id, &record).expect("insert manual edit"));
+        let stored_undone_at: Option<i64> = tx
+            .query_row(
+                "SELECT undone_at FROM memory_manual_edits WHERE id = ?1",
+                [operation_id.to_string()],
+                |row| row.get(0),
+            )
+            .expect("undone_at");
+        assert_eq!(stored_undone_at, Some(500));
+
+        // Clock skew on UPDATE path also clamps undone_at.
+        let mut earlier = record.clone();
+        earlier.undone_at = Some(TimestampMillis::new(50));
+        assert!(sync_put_manual_edit(&tx, &entity_id, &earlier).expect("update manual edit"));
+        let updated_undone_at: Option<i64> = tx
+            .query_row(
+                "SELECT undone_at FROM memory_manual_edits WHERE id = ?1",
+                [operation_id.to_string()],
+                |row| row.get(0),
+            )
+            .expect("updated undone_at");
+        assert_eq!(updated_undone_at, Some(500));
     }
 }

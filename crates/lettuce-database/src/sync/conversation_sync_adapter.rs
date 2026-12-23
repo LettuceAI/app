@@ -938,8 +938,15 @@ pub(crate) fn sync_insert_branch(
             .validate()
             .map_err(ConversationRepositoryError::Invalid)?;
         transaction.execute(
-            "UPDATE conversation_branches SET label = ?3, label_updated_at = ?4, status = CASE WHEN status = 'tombstoned' OR ?5 = 'tombstoned' THEN 'tombstoned' ELSE 'active' END, revision = revision + 1, updated_at = max(updated_at, ?4) WHERE conversation_id = ?1 AND id = ?2",
-            params![conversation_id, branch.id.to_string(), branch.label, branch.label_updated_at.map(TimestampMillis::get), if branch.status == BranchStatus::Tombstoned { "tombstoned" } else { "active" }],
+            "UPDATE conversation_branches SET label = ?3, label_updated_at = ?4, status = CASE WHEN status = 'tombstoned' OR ?5 = 'tombstoned' THEN 'tombstoned' ELSE 'active' END, revision = revision + 1, updated_at = max(updated_at, COALESCE(?4, updated_at), ?6) WHERE conversation_id = ?1 AND id = ?2",
+            params![
+                conversation_id,
+                branch.id.to_string(),
+                branch.label,
+                branch.label_updated_at.map(TimestampMillis::get),
+                if branch.status == BranchStatus::Tombstoned { "tombstoned" } else { "active" },
+                branch.updated_at.get(),
+            ],
         ).map_err(storage)?;
         if branch.status == BranchStatus::Tombstoned || current.status == BranchStatus::Tombstoned {
             crate::purge::purge_branch_memory_in(
@@ -1754,4 +1761,62 @@ pub(crate) fn mark_messages_scanned(
         )?;
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use lettuce_conversations::{BranchStatus, ConversationBranch};
+    use lettuce_types::{ConversationBranchId, Revision, TimestampMillis};
+    use rusqlite::TransactionBehavior;
+
+    #[test]
+    fn sync_insert_branch_updates_unlabeled_branch_without_null_updated_at() {
+        let shared = crate::backup::restore_writer::tests::shared_group_state();
+        let conversation_id = shared.conversation_id;
+        let fork_message_id = shared.message_id;
+        let fork_branch_id = ConversationBranchId::new();
+        let mut connection = shared.database.connection().expect("connection");
+        let tx = connection
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .expect("tx");
+        let root_branch_id: ConversationBranchId = tx
+            .query_row(
+                "SELECT active_branch_id FROM conversations WHERE id = ?1",
+                [conversation_id.to_string()],
+                |row| row.get::<_, String>(0),
+            )
+            .expect("active branch")
+            .parse()
+            .expect("branch id");
+
+        let mut branch = ConversationBranch {
+            id: fork_branch_id,
+            conversation_id,
+            parent_branch_id: Some(root_branch_id),
+            fork_message_id: Some(fork_message_id),
+            head_message_id: None,
+            label: None,
+            label_updated_at: None,
+            status: BranchStatus::Active,
+            revision: Revision::INITIAL,
+            created_at: TimestampMillis::new(20),
+            updated_at: TimestampMillis::new(20),
+        };
+        sync_insert_branch(&tx, &branch).expect("insert unlabeled branch");
+
+        branch.status = BranchStatus::Tombstoned;
+        branch.updated_at = TimestampMillis::new(50);
+        sync_insert_branch(&tx, &branch).expect("tombstone unlabeled branch without NULL updated_at");
+
+        let (status, updated_at): (String, i64) = tx
+            .query_row(
+                "SELECT status, updated_at FROM conversation_branches WHERE conversation_id = ?1 AND id = ?2",
+                params![conversation_id.to_string(), fork_branch_id.to_string()],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .expect("updated branch");
+        assert_eq!(status, "tombstoned");
+        assert_eq!(updated_at, 50);
+    }
 }

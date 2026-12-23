@@ -343,7 +343,7 @@ fn insert_or_update(
             .iter()
             .filter(|column| **column != "created_at")
             .map(|column| {
-                if *column == "updated_at" && spec.revision {
+                if *column == "updated_at" {
                     "updated_at = max(updated_at, ?)".to_owned()
                 } else {
                     format!("{column} = ?")
@@ -782,5 +782,46 @@ mod tests {
             row_current(&transaction, &LEGACY_USAGE_RECORDS, &id).expect("current"),
             None
         );
+    }
+
+    #[test]
+    fn row_update_never_moves_updated_at_below_created_at_on_unrevisioned_tables() {
+        let database = Database::open_in_memory().expect("database");
+        let id = uuid::Uuid::new_v4().to_string();
+        let mut connection = database.connection().expect("connection");
+        let tx = connection.transaction().expect("transaction");
+        tx.execute(
+            "INSERT INTO asr_vocabulary_terms (
+               id, term, normalized_term, language, category, scope, priority, use_count, created_at, updated_at
+             ) VALUES (?1, 'Lettuce', 'lettuce', 'en', NULL, 'global', 1, 1, 500, 500)",
+            [&id],
+        )
+        .expect("seed term");
+        let incoming = serde_json::json!({
+            "term": "LettuceAI",
+            "normalized_term": "lettuceai",
+            "language": "en",
+            "category": null,
+            "scope": "global",
+            "priority": 2,
+            "use_count": 3,
+            "created_at": 100,
+            "updated_at": 200
+        });
+        let bytes = serde_json::to_vec(&incoming).expect("bytes");
+        assert!(
+            row_materialize(&tx, &ASR_VOCABULARY_TERMS, &id, &bytes)
+                .expect("update must not violate updated_at >= created_at")
+        );
+        let (term, created_at, updated_at): (String, i64, i64) = tx
+            .query_row(
+                "SELECT term, created_at, updated_at FROM asr_vocabulary_terms WHERE id = ?1",
+                [&id],
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+            )
+            .expect("updated row");
+        assert_eq!(term, "LettuceAI");
+        assert_eq!(created_at, 500);
+        assert_eq!(updated_at, 500);
     }
 }

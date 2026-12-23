@@ -8,8 +8,8 @@
 //! devices may open companion sessions at the same time.
 
 use lettuce_companions::{
-    CompanionRuntimeState, CompanionScheduledNote, CompanionTurnEffectSeed, EffectActor,
-    MessageEffectOrigin, SoulFact, SoulOwner,
+    CompanionRuntimeState, CompanionScheduledNote, CompanionStateOwner, CompanionTurnEffectSeed,
+    EffectActor, MessageEffectOrigin, SoulFact, SoulOwner, validate_runtime_state,
 };
 use lettuce_conversations::ConversationRepositoryError;
 use lettuce_types::{CharacterId, ConversationId, MessageId, PersonaId, TimestampMillis};
@@ -180,13 +180,17 @@ pub(crate) fn replace_message_effects(
     let message = message_id.to_string();
     for effect in effects {
         require_character(transaction, effect.character_id)?;
-        effect.origin.validate(effect.character_id).map_err(|_| {
-            ConversationRepositoryError::Invalid(
+        if effect.origin.validate(effect.character_id).is_err()
+            || effect.draft.validate().is_err()
+            || validate_runtime_state(&effect.pre_state).is_err()
+            || validate_runtime_state(&effect.calculated_state).is_err()
+        {
+            return Err(ConversationRepositoryError::Invalid(
                 lettuce_conversations::ValidationError::InvalidValue {
                     field: "sync.companion_effect",
                 },
-            )
-        })?;
+            ));
+        }
     }
     let kept = serde_json::to_string(
         &effects
@@ -320,18 +324,38 @@ pub(crate) fn sync_replace_session(
     )? {
         return Err(ConversationRepositoryError::NotFound);
     }
+    if !crate::conversation::state_adapter::conversation_has_direct_character_in(
+        transaction,
+        conversation_id,
+        session.character_id,
+    )
+    .map_err(storage)?
+    {
+        return Err(ConversationRepositoryError::Invalid(
+            lettuce_conversations::ValidationError::InvalidValue {
+                field: "sync.companion_session",
+            },
+        ));
+    }
     let key = persona_key(session.persona_id);
-    if sync_load_session(transaction, conversation_id)?.as_ref() == Some(session) {
+    if session.episode_started_at.is_some()
+        && sync_load_session(transaction, conversation_id)?.as_ref() == Some(session)
+    {
         return Ok(());
     }
     let initial_hash = blake3::Hash::from_hex(&session.initial_hash).map_err(storage)?;
     let now = TimestampMillis::now().map_err(storage)?;
     transaction
         .execute(
-            "INSERT OR IGNORE INTO companion_session_states (
+            "INSERT INTO companion_session_states (
                conversation_id, character_id, persona_key, persona_id, initial_hash,
                created_at, updated_at
-             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?6)",
+             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?6)
+             ON CONFLICT (conversation_id) DO UPDATE SET
+               persona_key = excluded.persona_key,
+               persona_id = excluded.persona_id,
+               updated_at = max(companion_session_states.updated_at, excluded.updated_at)
+             WHERE companion_session_states.persona_key <> excluded.persona_key",
             params![
                 conversation_id.to_string(),
                 session.character_id.to_string(),
@@ -343,12 +367,19 @@ pub(crate) fn sync_replace_session(
         )
         .map_err(storage)?;
     let Some(started_at) = session.episode_started_at else {
+        let owner = CompanionStateOwner {
+            conversation_id,
+            character_id: session.character_id,
+            persona_id: session.persona_id,
+        };
+        crate::conversation::state_adapter::ensure_continuity_episode_in(transaction, owner, now)
+            .map_err(storage)?;
         return Ok(());
     };
-    let updated_at = session
+    let ended_at = session
         .episode_ended_at
-        .unwrap_or(started_at)
-        .max(started_at);
+        .map(|ended| ended.max(started_at));
+    let updated_at = ended_at.unwrap_or(started_at);
     if exists(
         transaction,
         "SELECT EXISTS(SELECT 1 FROM companion_continuity_episodes WHERE conversation_id = ?1)",
@@ -356,10 +387,13 @@ pub(crate) fn sync_replace_session(
     )? {
         transaction
             .execute(
-                "UPDATE companion_continuity_episodes SET ended_at = ?2, updated_at = max(updated_at, ?3) WHERE conversation_id = ?1",
+                "UPDATE companion_continuity_episodes
+                    SET ended_at = CASE WHEN ?2 IS NULL THEN NULL ELSE max(started_at, ?2) END,
+                        updated_at = max(updated_at, started_at, COALESCE(?2, started_at), ?3)
+                  WHERE conversation_id = ?1",
                 params![
                     conversation_id.to_string(),
-                    session.episode_ended_at.map(TimestampMillis::get),
+                    ended_at.map(TimestampMillis::get),
                     updated_at.get(),
                 ],
             )
@@ -398,7 +432,7 @@ pub(crate) fn sync_replace_session(
                 index,
                 previous,
                 started_at.get(),
-                session.episode_ended_at.map(TimestampMillis::get),
+                ended_at.map(TimestampMillis::get),
                 updated_at.get(),
             ],
         )

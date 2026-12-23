@@ -154,7 +154,8 @@ fn next_episode(
     if let Some(previous) = &previous {
         tx.execute(
             "UPDATE companion_continuity_episodes
-             SET ended_at = ?1, updated_at = max(updated_at, ?1)
+             SET ended_at = max(started_at, ?1),
+                 updated_at = max(updated_at, started_at, ?1)
              WHERE conversation_id = ?2 AND ended_at IS NULL",
             params![now.get(), previous],
         )
@@ -177,4 +178,107 @@ fn next_episode(
         ended_at: None,
         updated_at: now,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::Database;
+    use lettuce_types::{CharacterId, ConversationBranchId, ConversationId};
+    use rusqlite::TransactionBehavior;
+
+    #[test]
+    fn next_episode_clamps_previous_ended_at_to_started_at_under_clock_skew() {
+        use lettuce_characters::{
+            Character, CharacterDefaults, CharacterMedia, CharacterPresentationV1,
+            CharacterProfile, CharacterProvenance, CharacterRepository, CreateCharacterPlan,
+            InteractionMode, MemoryPolicy,
+        };
+
+        let database = Database::open_in_memory().expect("open database");
+        let character_id = CharacterId::new();
+        let character = Character::new(
+            character_id,
+            CharacterProfile {
+                name: "Companion".into(),
+                nickname: None,
+                description: None,
+                definition: None,
+                design_description: None,
+                scenario: None,
+            },
+            CharacterProvenance::default(),
+            CharacterDefaults {
+                interaction_mode: InteractionMode::Companion,
+                memory_policy: MemoryPolicy::Dynamic,
+                model_profile_id: None,
+                default_scene_id: None,
+                default_starter_id: None,
+                direct_prompt_id: None,
+                group_roleplay_prompt_id: None,
+                voice: None,
+                voice_autoplay: false,
+                companion_soul: Some(lettuce_companions::CompanionSoulConfig::default()),
+                time_awareness: false,
+            },
+            CharacterPresentationV1::default(),
+            None,
+            CharacterMedia::default(),
+            TimestampMillis::new(1),
+        )
+        .expect("character");
+        CharacterRepository::create(
+            &database,
+            CreateCharacterPlan {
+                character,
+                scenes: Vec::new(),
+                variants: Vec::new(),
+                starters: Vec::new(),
+            },
+        )
+        .expect("create character");
+
+        let first_chat = ConversationId::new();
+        let second_chat = ConversationId::new();
+        let mut connection = database.connection().expect("connection");
+        let tx = connection
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .expect("tx");
+        let branch = ConversationBranchId::new().to_string();
+        tx.execute(
+            "INSERT INTO conversations (id, kind, lifecycle, title, active_branch_id, kind_json,
+               revision, created_at, updated_at)
+             VALUES (?1, 'direct', 'active', 'Chat', ?2, '{\"format_version\":1,\"value\":null}', 1, 1, 1)",
+            params![first_chat.to_string(), branch],
+        )
+        .expect("conversation");
+        tx.execute(
+            "INSERT INTO companion_continuity_episodes (
+               conversation_id, character_id, persona_key, persona_id, episode_index,
+               previous_conversation_id, started_at, ended_at, updated_at
+             ) VALUES (?1, ?2, '__default__', NULL, 1, NULL, 500, NULL, 500)",
+            params![first_chat.to_string(), character_id.to_string()],
+        )
+        .expect("previous episode");
+
+        let owner = CompanionStateOwner {
+            conversation_id: second_chat,
+            character_id,
+            persona_id: None,
+        };
+        let next = next_episode(&tx, owner, TimestampMillis::new(100)).expect("next episode");
+        assert_eq!(next.episode_index, 2);
+        assert_eq!(next.previous_conversation_id, Some(first_chat));
+
+        let (started_at, ended_at, updated_at): (i64, Option<i64>, i64) = tx
+            .query_row(
+                "SELECT started_at, ended_at, updated_at FROM companion_continuity_episodes WHERE conversation_id = ?1",
+                [first_chat.to_string()],
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+            )
+            .expect("previous episode after update");
+        assert_eq!(started_at, 500);
+        assert_eq!(ended_at, Some(500));
+        assert_eq!(updated_at, 500);
+    }
 }

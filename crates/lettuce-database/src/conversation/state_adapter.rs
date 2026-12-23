@@ -334,6 +334,26 @@ fn state_hash(state: &CompanionRuntimeState) -> [u8; 32] {
     *hasher.finalize().as_bytes()
 }
 
+pub(crate) fn conversation_has_direct_character_in(
+    tx: &Transaction<'_>,
+    conversation_id: ConversationId,
+    character_id: CharacterId,
+) -> Result<bool, Error> {
+    tx.query_row(
+        "SELECT EXISTS(
+           SELECT 1 FROM conversations AS conversation
+           JOIN conversation_participants AS participant
+             ON participant.conversation_id = conversation.id
+           WHERE conversation.id = ?1 AND conversation.kind = 'direct'
+             AND participant.role = 'character'
+             AND participant.source_kind = 'character' AND participant.source_id = ?2
+         )",
+        params![conversation_id.to_string(), character_id.to_string()],
+        |row| row.get::<_, bool>(0),
+    )
+    .map_err(corrupt)
+}
+
 pub(crate) fn create_in(
     tx: &Transaction<'_>,
     owner: CompanionStateOwner,
@@ -342,24 +362,7 @@ pub(crate) fn create_in(
 ) -> Result<CompanionStateSnapshot, Error> {
     validate_runtime_state(initial)?;
     let initial_hash = state_hash(initial);
-    let valid_owner = tx
-        .query_row(
-            "SELECT EXISTS(
-               SELECT 1 FROM conversations AS conversation
-               JOIN conversation_participants AS participant
-                 ON participant.conversation_id = conversation.id
-               WHERE conversation.id = ?1 AND conversation.kind = 'direct'
-                 AND participant.role = 'character'
-                 AND participant.source_kind = 'character' AND participant.source_id = ?2
-             )",
-            params![
-                owner.conversation_id.to_string(),
-                owner.character_id.to_string()
-            ],
-            |row| row.get::<_, bool>(0),
-        )
-        .map_err(corrupt)?;
-    if !valid_owner {
+    if !conversation_has_direct_character_in(tx, owner.conversation_id, owner.character_id)? {
         return Err(Error::Invalid {
             reason: "the state owner does not match a stored conversation".to_owned(),
         });
@@ -1285,6 +1288,7 @@ pub(crate) fn seed_tail_effect_in(
     state: &CompanionRuntimeState,
     now: TimestampMillis,
 ) -> Result<(), Error> {
+    validate_runtime_state(state)?;
     let tail: Option<String> = tx
         .query_row(
             "SELECT COALESCE(
@@ -3894,5 +3898,259 @@ mod tests {
             None
         );
         assert_eq!(database.sheet_for_message(group, group_message).expect("sheet"), None);
+    }
+
+    #[test]
+    fn sync_replace_session_validates_owner_creates_missing_episode_clamps_ended_at_and_updates_persona() {
+        use crate::sync::companion_sync_adapter::{
+            SyncCompanionSession, sync_load_session, sync_replace_session,
+        };
+        use lettuce_conversations::ConversationRepositoryError;
+
+        let database = Database::open_in_memory().expect("open database");
+        let character_id = insert_companion_character(&database);
+        let other_character_id = insert_companion_character(&database);
+        let direct = ConversationId::new();
+        let other_direct = ConversationId::new();
+        let skewed_chat = ConversationId::new();
+        let group = ConversationId::new();
+        insert_conversation(&database, direct, character_id);
+        insert_conversation(&database, other_direct, other_character_id);
+        insert_conversation(&database, skewed_chat, character_id);
+        let group_branch = ConversationBranchId::new().to_string();
+        {
+            let mut connection = database.connection().expect("connection");
+            let tx = connection
+                .transaction_with_behavior(TransactionBehavior::Immediate)
+                .expect("tx");
+            tx.execute(
+                "INSERT INTO conversations (id, kind, lifecycle, title, active_branch_id, kind_json,
+                   revision, created_at, updated_at)
+                 VALUES (?1, 'group', 'active', 'Group', ?2, '{\"format_version\":1,\"value\":null}', 1, 1, 1)",
+                params![group.to_string(), group_branch],
+            )
+            .expect("group");
+            tx.execute(
+                "INSERT INTO conversation_branches (conversation_id, id, status, revision, created_at, updated_at)
+                 VALUES (?1, ?2, 'active', 1, 1, 1)",
+                params![group.to_string(), group_branch],
+            )
+            .expect("branch");
+            tx.commit().expect("commit");
+        }
+
+        let initial_hash = blake3::hash(b"seed").to_hex().to_string();
+        let base_session = SyncCompanionSession {
+            character_id,
+            persona_id: None,
+            initial_hash: initial_hash.clone(),
+            episode_started_at: None,
+            episode_ended_at: None,
+        };
+
+        let mut connection = database.connection().expect("connection");
+        let tx = connection
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .expect("tx");
+
+        // Missing conversation or character waits as NotFound.
+        assert!(matches!(
+            sync_replace_session(&tx, ConversationId::new(), &base_session),
+            Err(ConversationRepositoryError::NotFound)
+        ));
+        assert!(matches!(
+            sync_replace_session(
+                &tx,
+                direct,
+                &SyncCompanionSession {
+                    character_id: CharacterId::new(),
+                    ..base_session.clone()
+                },
+            ),
+            Err(ConversationRepositoryError::NotFound)
+        ));
+
+        // Existing group chat or chat of another character is rejected as Invalid.
+        assert!(matches!(
+            sync_replace_session(&tx, group, &base_session),
+            Err(ConversationRepositoryError::Invalid(_))
+        ));
+        assert!(matches!(
+            sync_replace_session(&tx, other_direct, &base_session),
+            Err(ConversationRepositoryError::Invalid(_))
+        ));
+
+        // A synced session with no episode timestamp still creates a continuity episode.
+        sync_replace_session(&tx, direct, &base_session).expect("sync without episode timestamp");
+        let loaded = sync_load_session(&tx, direct).expect("load").expect("session");
+        assert!(
+            loaded.episode_started_at.is_some(),
+            "synced session must not be left without a continuity episode"
+        );
+
+        // Updating persona on an existing synced session moves the stored session persona.
+        let new_persona = PersonaId::new();
+        sync_replace_session(
+            &tx,
+            direct,
+            &SyncCompanionSession {
+                persona_id: Some(new_persona),
+                ..loaded.clone()
+            },
+        )
+        .expect("update persona");
+        let after_persona = sync_load_session(&tx, direct).expect("load").expect("session");
+        assert_eq!(after_persona.persona_id, Some(new_persona));
+
+        // Clock skew on UPDATE: ended_at earlier than started_at is clamped to started_at.
+        let started_at = after_persona.episode_started_at.expect("started_at");
+        sync_replace_session(
+            &tx,
+            direct,
+            &SyncCompanionSession {
+                episode_ended_at: Some(TimestampMillis::new(started_at.get() - 500)),
+                ..after_persona.clone()
+            },
+        )
+        .expect("clamp ended_at on update");
+        let (ep_started, ep_ended, ep_updated): (i64, Option<i64>, i64) = tx
+            .query_row(
+                "SELECT started_at, ended_at, updated_at FROM companion_continuity_episodes WHERE conversation_id = ?1",
+                [direct.to_string()],
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+            )
+            .expect("episode row");
+        assert_eq!(ep_ended, Some(ep_started));
+        assert!(ep_updated >= ep_started);
+
+        // Clearing ended_at to None stays NULL and preserves valid updated_at.
+        sync_replace_session(
+            &tx,
+            direct,
+            &SyncCompanionSession {
+                episode_ended_at: None,
+                ..after_persona.clone()
+            },
+        )
+        .expect("clear ended_at on update");
+        let (_, ep_ended_cleared, ep_updated_cleared): (i64, Option<i64>, i64) = tx
+            .query_row(
+                "SELECT started_at, ended_at, updated_at FROM companion_continuity_episodes WHERE conversation_id = ?1",
+                [direct.to_string()],
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+            )
+            .expect("episode row");
+        assert_eq!(ep_ended_cleared, None);
+        assert!(ep_updated_cleared >= ep_started);
+
+        // Clock skew on INSERT: ended_at earlier than started_at is clamped to started_at.
+        sync_replace_session(
+            &tx,
+            skewed_chat,
+            &SyncCompanionSession {
+                character_id,
+                persona_id: None,
+                initial_hash,
+                episode_started_at: Some(TimestampMillis::new(500)),
+                episode_ended_at: Some(TimestampMillis::new(100)),
+            },
+        )
+        .expect("clamp ended_at on insert");
+        let (ins_started, ins_ended, ins_updated): (i64, Option<i64>, i64) = tx
+            .query_row(
+                "SELECT started_at, ended_at, updated_at FROM companion_continuity_episodes WHERE conversation_id = ?1",
+                [skewed_chat.to_string()],
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+            )
+            .expect("inserted episode row");
+        assert_eq!(ins_started, 500);
+        assert_eq!(ins_ended, Some(500));
+        assert_eq!(ins_updated, 500);
+    }
+
+    #[test]
+    fn sync_replace_message_effects_and_seed_tail_reject_invalid_draft_or_state() {
+        use crate::sync::companion_sync_adapter::{
+            SyncCompanionMessageEffect, load_message_effects, replace_message_effects,
+        };
+        use lettuce_companions::{
+            CompanionTurnEffectSeed, EffectActor, MessageEffectOrigin,
+        };
+        use lettuce_conversations::ConversationRepositoryError;
+        use lettuce_types::{MessageId, MessageRevisionId};
+
+        let database = Database::open_in_memory().expect("open database");
+        let character_id = insert_companion_character(&database);
+        let chat = ConversationId::new();
+        insert_conversation(&database, chat, character_id);
+        let owner = owner(chat, character_id, None);
+        let valid_state = initial(0.2, 0.3);
+        database
+            .create(owner, valid_state.clone(), TimestampMillis::new(10))
+            .expect("create session");
+        let branch_id = active_branch(&database, chat);
+        let message_id = MessageId::new();
+        insert_anchor_message(
+            &database,
+            chat,
+            &branch_id,
+            message_id,
+            MessageRevisionId::new(),
+            1,
+            None,
+            "system",
+            None,
+        );
+
+        let valid_effect = SyncCompanionMessageEffect {
+            character_id,
+            persona_id: None,
+            actor: EffectActor::Companion,
+            origin: MessageEffectOrigin::default(),
+            pre_state: valid_state.clone(),
+            draft: CompanionTurnEffectSeed::default(),
+            calculated_state: valid_state.clone(),
+            created_at: TimestampMillis::new(20),
+        };
+
+        let mut bad_draft = valid_effect.clone();
+        bad_draft.draft.relationship_delta.trust = 9.0;
+
+        let mut bad_pre = valid_effect.clone();
+        bad_pre.pre_state.relationship_state.trust = 2.5;
+
+        let mut bad_calc = valid_effect.clone();
+        bad_calc.calculated_state.emotional_state.updated_at = TimestampMillis::new(999);
+        bad_calc.calculated_state.updated_at = TimestampMillis::new(10);
+
+        let mut connection = database.connection().expect("connection");
+        let tx = connection
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .expect("tx");
+
+        for (label, bad) in [
+            ("draft", bad_draft),
+            ("pre_state", bad_pre),
+            ("calculated_state", bad_calc.clone()),
+        ] {
+            assert!(
+                matches!(
+                    replace_message_effects(&tx, chat, message_id, &[bad]),
+                    Err(ConversationRepositoryError::Invalid(_))
+                ),
+                "{label} must be rejected by replace_message_effects"
+            );
+        }
+        assert!(load_message_effects(&tx, chat, message_id).expect("load").is_empty());
+
+        assert!(matches!(
+            super::seed_tail_effect_in(
+                &tx,
+                owner,
+                &bad_calc.calculated_state,
+                TimestampMillis::new(20),
+            ),
+            Err(CompanionStateRepositoryError::Invalid { .. })
+        ));
     }
 }
