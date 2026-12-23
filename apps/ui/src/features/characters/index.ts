@@ -1,6 +1,6 @@
 export { CreateCharacterPage } from "./CreateCharacterPage";
 export { EditCharacterPage } from "./EditCharacterPage";
-export { syncLorebooks } from "./data/actions";
+export { duplicateCharacter, syncLorebooks } from "./data/actions";
 export { wordCount } from "./data/form";
 export { promptsQuery } from "./data/queries";
 export { lorebookIds } from "./data/edit";

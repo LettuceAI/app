@@ -9,7 +9,7 @@ import type { LorebookExportFormat, PersonaDefaultView } from "@/api/generated/b
 import { useChatNavigation } from "@/features/conversations";
 import { CreatorStartRow } from "@/features/creator";
 import { FailureState } from "@/shared/ui/FailureState";
-import { duplicateCharacter } from "@/features/characters/data/actions";
+import { duplicateCharacter } from "@/features/characters";
 import { deleteEntry, exportEntry, refreshLibrary } from "./data/actions";
 import { entryQuery, type Entry } from "./data/queries";
 import { LorebookExportSheet } from "./lorebook-editor/LorebookExportSheet";
