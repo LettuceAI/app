@@ -6,12 +6,12 @@ import { useTranslation } from "react-i18next";
 import {
   ArrowRight,
   Check,
+  ListChecks,
   PenLine,
   RefreshCw,
   Sparkles,
   Square,
   Trash2,
-  Wand2,
 } from "lucide-react";
 import {
   ActionBar,
@@ -339,7 +339,7 @@ function ProjectContent({ projectId }: { projectId: string }) {
       <Button
         variant="primary"
         loading={busy}
-        leading={<Wand2 size={icon.md} />}
+        leading={<Sparkles size={icon.md} />}
         onClick={() => void plan()}
       >
         {t(project.stage === "created" ? "planEntries" : "tryAgain")}
@@ -432,7 +432,7 @@ function ProjectContent({ projectId }: { projectId: string }) {
       <Button
         variant="secondary"
         disabled={!ready || busy}
-        leading={<Sparkles size={icon.sm} />}
+        leading={<ListChecks size={icon.sm} />}
         onClick={() => void check()}
       >
         {t("checkTogether")}

@@ -494,7 +494,7 @@ export function ModelsPage() {
                             className={`shrink-0 ${collapsed ? "-rotate-90" : ""}`}
                           />
                           <span className="text-sm font-medium">{label}</span>
-                          <span className="text-xs tabular-nums text-fg-4" aria-hidden>
+                          <span className="text-xs tabular-nums text-fg-3" aria-hidden>
                             {list.length}
                           </span>
                           <span className="h-px flex-1 bg-line" aria-hidden />

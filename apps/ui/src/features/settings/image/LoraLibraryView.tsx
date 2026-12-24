@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { createPortal } from "react-dom";
-import { FileUp, Layers, Sparkles, Trash2 } from "lucide-react";
+import { FileUp, Layers, Tags, Trash2 } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { Alert, Button, confirm, EmptyState, Field, icon, ListGroup, ListRowButton, Sheet, SkeletonRow, Tab, TabList, Tabs, Text, Textarea, toast, useLongPress } from "@lettuceai/crisp";
@@ -64,7 +64,7 @@ export function LoraLibraryView({ open, actionTarget, downloads = [] }: { open: 
         {action.isError && (isApiFailure(action.error) && action.error.code === "conflict" ? <Alert tone="danger" title={t("image.local.lora.deleteBlockedTitle")} description={t("image.local.lora.deleteBlockedBody")} /> : <FailureState error={action.error} size="sm" />)}
         {selected && <div className="space-y-5">
           <Field label={t("image.local.lora.triggerWords")} hint={t("image.local.lora.keywordBody")}><Textarea rows={6} value={keywords} onChange={(event) => setKeywords(event.target.value)} aria-label={t("image.local.lora.keywords")} /></Field>
-          <Button variant="secondary" leading={<Sparkles size={icon.sm} />} loading={action.isPending} onClick={() => action.mutate(async () => { const accepted = await api.call("loraKeywordsDiscover", { path: selected.path, profile_id: null, client_operation_id: crypto.randomUUID() }); const title = t("image.local.lora.discoverFor", { name: selected.filename }); setDiscoveries((current) => current.some((item) => item.id === accepted.job_id) ? current : [...current, { id: accepted.job_id, title }]); setSelected(null); })}>{t("image.local.lora.discover")}</Button>
+          <Button variant="secondary" leading={<Tags size={icon.sm} />} loading={action.isPending} onClick={() => action.mutate(async () => { const accepted = await api.call("loraKeywordsDiscover", { path: selected.path, profile_id: null, client_operation_id: crypto.randomUUID() }); const title = t("image.local.lora.discoverFor", { name: selected.filename }); setDiscoveries((current) => current.some((item) => item.id === accepted.job_id) ? current : [...current, { id: accepted.job_id, title }]); setSelected(null); })}>{t("image.local.lora.discover")}</Button>
           <Text variant="hint">{t("image.local.lora.discoverBody")}</Text>
           <ListGroup><ListRowButton icon={<Trash2 size={icon.lg} />} title={t("manage.delete")} description={t("image.local.lora.deleteBody")} tone="danger" chevron={false} onClick={() => void remove()} /></ListGroup>
         </div>}

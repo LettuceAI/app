@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Download, Trash2, User } from "lucide-react";
+import { Download, Trash2, User, UserRound } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import {
   Button,
@@ -142,7 +142,7 @@ export function MediaMenu({
               owners.map((entry) => (
                 <ListRowButton
                   key={`${entry.kind}:${entry.id}`}
-                  icon={<User size={icon.lg} />}
+                  icon={entry.kind === "persona" ? <UserRound size={icon.lg} /> : <User size={icon.lg} />}
                   title={t("menu.avatar", { name: entry.name })}
                   chevron={false}
                   disabled={busy}

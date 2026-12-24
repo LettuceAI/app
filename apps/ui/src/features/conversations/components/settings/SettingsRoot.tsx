@@ -1,8 +1,27 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
-  Archive, ArchiveRestore, BookOpen, CalendarClock, Check, Clock, Copy, Cpu, Download, History, Image as ImageIcon, MessageSquarePlus, Pencil,
-  NotebookPen, Paintbrush, Sparkles, SlidersHorizontal, Trash2, Upload, User, GitBranch,
+  Archive,
+  ArchiveRestore,
+  BookOpen,
+  Brain,
+  CalendarClock,
+  Check,
+  Clock,
+  Copy,
+  Cpu,
+  Download,
+  GitBranch,
+  History,
+  Image as ImageIcon,
+  MessageSquarePlus,
+  NotebookPen,
+  Paintbrush,
+  Pencil,
+  SlidersHorizontal,
+  Trash2,
+  Upload,
+  UserRound,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Alert, Avatar, Button, confirm, icon, IconButton, Input, ListGroup, ListRow, ListRowButton, LoadingState, Switch, toast } from "@lettuceai/crisp";
@@ -184,7 +203,7 @@ export function SettingsRoot({ ctx, name, avatar, onOpenMemories, onBranches, on
 
       <ListGroup label={t("settings.sections.chat")}>
         <ListRowButton icon={<Paintbrush size={icon.lg} />} title={t("settings.views.appearance")} description={t(groupId ? "settings.groupAppearanceHint" : "settings.characterAppearanceHint")} disabled={!groupId && !ctx.characterId} onClick={ctx.openAppearance} />
-        <SettingRow icon={<User size={icon.lg} />} title={t("tools.persona")} value={personaValue} source={settings.persona.source} disabled={ctx.busy} onOpen={() => ctx.openSheet("persona")} onReset={() => void ctx.save({ persona: { type: "reset" } })} />
+        <SettingRow icon={<UserRound size={icon.lg} />} title={t("tools.persona")} value={personaValue} source={settings.persona.source} disabled={ctx.busy} onOpen={() => ctx.openSheet("persona")} onReset={() => void ctx.save({ persona: { type: "reset" } })} />
         {!groupId && (
           <SettingRow
             icon={<Cpu size={icon.lg} />}
@@ -277,7 +296,7 @@ export function SettingsRoot({ ctx, name, avatar, onOpenMemories, onBranches, on
         )}
         <ListGroup label={t("settings.sections.memory")}>
           <ListRowButton
-            icon={<Sparkles size={icon.lg} />}
+            icon={<Brain size={icon.lg} />}
             title={t("settings.memory.open")}
             description={
               memoryOn

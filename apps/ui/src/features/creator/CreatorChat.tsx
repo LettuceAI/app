@@ -1,7 +1,7 @@
 import { Fragment, type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
-import { Check, Copy, GitCompare, ImagePlus, RefreshCw, RotateCcw, UserRound, Users, Wand2, X } from "lucide-react";
+import { Check, Copy, GitCompare, ImagePlus, RefreshCw, RotateCcw, User, UserRound, Wand2, X } from "lucide-react";
 import { Badge, Button, cn, Composer, EmptyState, icon, ListGroup, ListRowButton, MediaTile, Message, Prose, Sheet, Spinner, toast } from "@lettuceai/crisp";
 import { isApiFailure, type ApiClient } from "@/api/client";
 import type { AssetRef, CreatorKind, CreatorToolImage, CreatorToolView, CreatorTurnView, CreatorView } from "@/api/generated/bindings";
@@ -426,7 +426,7 @@ export function CreatorChat({ api, work, phone, busy, hasModel, onModel, onChang
         <div className="pb-1">
           <ListGroup>
             <ListRowButton icon={<ImagePlus size={icon.lg} />} title={t("attach.image")} description={t("attach.imageBody")} disabled={picking} onClick={() => void pickPictures()} />
-            <ListRowButton icon={<Users size={icon.lg} />} title={t("attach.character")} description={t("attach.characterBody")} onClick={() => onPanel("character")} />
+            <ListRowButton icon={<User size={icon.lg} />} title={t("attach.character")} description={t("attach.characterBody")} onClick={() => onPanel("character")} />
             <ListRowButton icon={<UserRound size={icon.lg} />} title={t("attach.persona")} description={t("attach.personaBody")} onClick={() => onPanel("persona")} />
           </ListGroup>
         </div>

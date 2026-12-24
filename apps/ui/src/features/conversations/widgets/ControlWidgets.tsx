@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { ArrowLeftRight, Check, Cpu, FastForward, History, MessageSquarePlus, NotebookPen, RefreshCw, Search, Sparkles, Square, User } from "lucide-react";
+import { ArrowLeftRight, Check, Cpu, FastForward, History, MessageSquarePlus, NotebookPen, RefreshCw, Search, Sparkles, Square, UserRound } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { cn, icon, ListRowButton, Skeleton } from "@lettuceai/crisp";
 import type { LibraryButtonAction } from "@/api/generated/bindings";
@@ -92,7 +92,7 @@ export function SelectorWidget({ node }: { node: Node<"selector"> }) {
   const { settings } = widgets;
   let title: string;
   let value: string | undefined;
-  let Icon = User;
+  let Icon = UserRound;
   let open = widgets.openPersona;
   if (node.kind === "persona") {
     title = t("widgets.selector.persona");

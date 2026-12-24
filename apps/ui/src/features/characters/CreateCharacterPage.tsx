@@ -1,7 +1,7 @@
 import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useBlocker, useCanGoBack, useNavigate, useRouteContext, useRouter } from "@tanstack/react-router";
-import { ArrowRight, BookOpen, Check, FileText, MessageSquare, Sparkles, User } from "lucide-react";
+import { ArrowRight, BookOpen, Check, FileText, ListPlus, MessageSquare, User } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { ActionBar, Button, confirm, icon, LoadingState, Page, Stepper, toast, useCompactLayout, Wizard } from "@lettuceai/crisp";
 import { appStatusQuery } from "@/api/app-status-query";
@@ -52,7 +52,7 @@ function CreateFlow({ start }: { start: CharacterDraft }) {
   const last = index === createSteps.length - 1;
   const touched = isTouched(form, start);
   const stepsMeta = useMemo(() => {
-    const icons = { identity: User, scenes: BookOpen, details: FileText, extras: Sparkles };
+    const icons = { identity: User, scenes: BookOpen, details: FileText, extras: ListPlus };
     return createSteps.map((id) => { const Icon = icons[id]; return { id, label: t(`steps.${id}`), icon: <Icon size={icon.sm} /> }; });
   }, [t]);
   const live = useRef({ index, touched, mobileSceneEditor });

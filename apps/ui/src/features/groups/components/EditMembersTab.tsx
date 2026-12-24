@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { MoreHorizontal, Sparkles, UserMinus, UserPlus, Users } from "lucide-react";
+import { Cpu, MoreHorizontal, UserMinus, UserPlus, Users } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import {
   Alert, Avatar, Button, Card, Checkbox, EmptyState, icon, IconButton,
@@ -82,7 +82,7 @@ export function EditMembersTab({ api, form, update, cast, phone }: StepProps & {
     <Sheet open={panel?.kind === "member"} onClose={() => setPanel(null)} size="sm" title={member?.name} description={link && t(member?.archived ? "edit.orderArchived" : "edit.orderNumber", { number: count(members.indexOf(link) + 1) })} leftAction={member && <Avatar src={member.avatar?.url ?? null} name={member.name} size="md" />}>
       {member && link && <div className="space-y-4 pb-1">
         <ListGroup>
-          <ListRowButton icon={<Sparkles size={icon.lg} />} title={t("edit.model")} description={modelName(link.model_profile_override)} onClick={() => setPanel({ kind: "model", id: member.id })} />
+          <ListRowButton icon={<Cpu size={icon.lg} />} title={t("edit.model")} description={modelName(link.model_profile_override)} onClick={() => setPanel({ kind: "model", id: member.id })} />
           <ListRow title={t("edit.answers")} description={t(!link.muted && answering === 1 ? "edit.lastAnswering" : link.muted ? "edit.answersOff" : "edit.answersOn")} trailing={<Switch checked={!link.muted} disabled={!link.muted && answering === 1} aria-label={t("edit.answers")} onChange={(enabled) => patchMember(member.id, { muted: !enabled })} />} />
         </ListGroup>
         <ListGroup><ListRowButton icon={<UserMinus size={icon.lg} />} title={t("edit.removeMember")} description={t(members.length <= 2 ? "edit.needTwo" : "edit.staysInLibrary")} tone="danger" chevron={false} disabled={members.length <= 2} onClick={remove} /></ListGroup>

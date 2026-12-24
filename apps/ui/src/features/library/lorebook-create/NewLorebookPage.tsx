@@ -8,11 +8,11 @@ import {
   ClipboardPaste,
   FilePlus2,
   FileText,
+  Sparkles,
   Trash2,
   Upload,
   User,
-  UserCircle,
-  Wand2,
+  UserRound,
 } from "lucide-react";
 import {
   ActionBar,
@@ -358,7 +358,7 @@ export function NewLorebookPage() {
             mode === "import" ? (
               <Upload size={icon.md} />
             ) : draft.step === "brief" ? (
-              <Wand2 size={icon.md} />
+              <Sparkles size={icon.md} />
             ) : undefined
           }
           trailing={
@@ -436,7 +436,7 @@ export function NewLorebookPage() {
                     option === "empty" ? (
                       <FilePlus2 size={icon.lg} />
                     ) : option === "ai" ? (
-                      <Wand2 size={icon.lg} />
+                      <Sparkles size={icon.lg} />
                     ) : (
                       <Upload size={icon.lg} />
                     )
@@ -492,7 +492,7 @@ export function NewLorebookPage() {
                         ) : kind === "character" ? (
                           <User size={icon.lg} />
                         ) : (
-                          <UserCircle size={icon.lg} />
+                          <UserRound size={icon.lg} />
                         )
                       }
                       title={t(kind)}

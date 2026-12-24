@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Sparkles } from "lucide-react";
+import { ScrollText } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Button, cn, Field, icon, Sheet, Textarea } from "@lettuceai/crisp";
 import type { MemorySummaryPartsView, MemorySummaryView } from "@/api/generated/bindings";
@@ -17,7 +17,7 @@ export function SummaryCard({ summary, parts = null, onOpen, companion = false }
     <button type="button" onClick={onOpen} className="group block w-full rounded-xl border border-line bg-surface-1 p-4 text-left transition-colors hover:bg-fill">
       <div className="flex items-center justify-between gap-3">
         <span className="inline-flex items-center gap-2 text-base font-medium text-fg">
-          <Sparkles size={icon.md} className="text-fg-3" />
+          <ScrollText size={icon.md} className="text-fg-3" />
           {t("memory.summary.title")}
         </span>
         {tokens !== null && <span className="text-sm text-fg-3">{t("memory.tokens", { count: tokens })}</span>}

@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
-import { AlertTriangle, Check, PenLine, Plus, Wand2 } from "lucide-react";
+import { AlertTriangle, Check, PencilLine, PenLine, Plus } from "lucide-react";
 import {
   Badge,
   Button,
@@ -359,7 +359,7 @@ export function Entries({
                   <Button
                     size="sm"
                     variant="ghost"
-                    leading={<Wand2 size={icon.sm} />}
+                    leading={<PencilLine size={icon.sm} />}
                     disabled={busy}
                     onClick={() => onRefine(draft)}
                   >

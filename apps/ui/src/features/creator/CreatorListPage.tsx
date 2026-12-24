@@ -1,7 +1,7 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
-import { Settings, UserRound, Users } from "lucide-react";
+import { Settings, User, UserRound } from "lucide-react";
 import { Badge, Button, EmptyState, icon, IconButton, ListGroup, ListRowButton, LoadingState, Page } from "@lettuceai/crisp";
 import type { CreatorKind, CreatorSummary } from "@/api/generated/bindings";
 import { useApi } from "@/api/use-api";
@@ -16,7 +16,7 @@ function DraftRow({ row, onOpen }: { row: CreatorSummary; onOpen: () => void }) 
   const updated = new Intl.DateTimeFormat(i18n.language, { dateStyle: "medium" }).format(row.updated_at);
   return (
     <ListRowButton
-      icon={row.kind === "character" ? <Users size={icon.lg} /> : <UserRound size={icon.lg} />}
+      icon={row.kind === "character" ? <User size={icon.lg} /> : <UserRound size={icon.lg} />}
       title={row.name || t("untitled")}
       description={`${t(`kind.${row.kind}`)} · ${updated}`}
       trailing={<Badge tone={row.applied_id ? "accent" : "neutral"}>{t(row.applied_id ? "saved" : "notSaved")}</Badge>}

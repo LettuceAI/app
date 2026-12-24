@@ -1,6 +1,6 @@
 import { useNavigate } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
-import { Trash2, Wand2 } from "lucide-react";
+import { ArrowRight, Trash2 } from "lucide-react";
 import { confirm, icon, ListGroup, ListRowButton, Sheet, Skeleton } from "@lettuceai/crisp";
 import { FailureState } from "@/shared/ui/FailureState";
 import { CreationError } from "./CreationError";
@@ -63,7 +63,7 @@ export function DraftMenu({ id, onClose }: { id: string; onClose: () => void }) 
         <div className="space-y-4 pb-1">
           <ListGroup>
             <ListRowButton
-              icon={<Wand2 size={icon.lg} />}
+              icon={<ArrowRight size={icon.lg} />}
               title={t("continue")}
               description={step}
               disabled={busy}

@@ -1,7 +1,7 @@
 import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useBlocker, useCanGoBack, useNavigate, useRouteContext, useRouter } from "@tanstack/react-router";
-import { ArrowRight, Check, Sparkles, User } from "lucide-react";
+import { ArrowRight, Check, ListPlus, UserRound } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { ActionBar, Button, confirm, icon, Page, Stepper, toast, useCompactLayout, Wizard } from "@lettuceai/crisp";
 import { appStatusQuery } from "@/api/app-status-query";
@@ -40,7 +40,7 @@ export function CreatePersonaPage() {
   const last = index === personaSteps.length - 1;
   const touched = isTouched(form, start);
   const stepsMeta = useMemo(() => {
-    const icons = { identity: User, extras: Sparkles };
+    const icons = { identity: UserRound, extras: ListPlus };
     return personaSteps.map((id) => { const Icon = icons[id]; return { id, label: t(`steps.${id}`), icon: <Icon size={icon.sm} /> }; });
   }, [t]);
   const live = useRef({ index, touched });

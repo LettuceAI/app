@@ -1,5 +1,5 @@
 import { useTranslation } from "react-i18next";
-import { Check, Wand2, X } from "lucide-react";
+import { Check, SpellCheck, X } from "lucide-react";
 import { Button, icon, IconButton, ListRow, ListRowButton } from "@lettuceai/crisp";
 import type { AsrCorrectionView, AsrIgnoredSuggestionView } from "@/api/generated/bindings";
 
@@ -19,5 +19,5 @@ export function CorrectionRow({ value, view, phone, busy, description, onEdit, o
     {view === "suggested" && "user_approved" in value && (phone ? <IconButton label={t("ignore")} disabled={busy} onClick={() => onIgnore(value)}><X size={icon.md} /></IconButton> : <Button size="sm" variant="ghost" disabled={busy} onClick={() => onIgnore(value)}>{t("ignore")}</Button>)}
     {phone && view === "suggested" ? <IconButton label={t("approve")} disabled={busy} onClick={() => onApprove(value)}><Check size={icon.md} /></IconButton> : <Button size="sm" variant={view === "ignored" ? "ghost" : "tonal"} disabled={busy} onClick={() => onApprove(value)}>{t("approve")}</Button>}
   </span>;
-  return "user_approved" in value ? <ListRowButton icon={<Wand2 size={icon.lg} />} tone={view === "approved" ? "accent" : "neutral"} title={title} description={description} trailing={trailing} chevron={view === "approved"} onClick={() => onEdit(value.id)} /> : <ListRow icon={<Wand2 size={icon.lg} />} title={title} description={description} trailing={trailing} />;
+  return "user_approved" in value ? <ListRowButton icon={<SpellCheck size={icon.lg} />} tone={view === "approved" ? "accent" : "neutral"} title={title} description={description} trailing={trailing} chevron={view === "approved"} onClick={() => onEdit(value.id)} /> : <ListRow icon={<SpellCheck size={icon.lg} />} title={title} description={description} trailing={trailing} />;
 }

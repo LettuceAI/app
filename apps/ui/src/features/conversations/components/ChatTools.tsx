@@ -3,7 +3,7 @@ import { useCallback, useEffect, type RefObject } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { pickImages } from "@/entities/image-input";
-import { ArrowLeftRight, Dices, FileAudio, Image as ImageIcon, NotebookPen, Sparkles, User } from "lucide-react";
+import { ArrowLeftRight, Dices, FileAudio, Image as ImageIcon, NotebookPen, Sparkles, UserRound } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { icon, ListGroup, ListRowButton, Sheet, toast } from "@lettuceai/crisp";
 import type { ApiClient, ApiFailure } from "@/api/client";
@@ -126,7 +126,7 @@ export function ChatTools({ api, services, conversationId, settings, panel, setP
       <Sheet open={panel === "menu"} onClose={() => setPanel(null)} size="sm" title={t("tools.title")}>
         <ListGroup className="pb-1">
           {helpEnabled && <ListRowButton icon={<Sparkles size={icon.lg} />} title={t("tools.helpMeReply")} description={t("tools.helpMeReplyHint")} onClick={openHelp} />}
-          <ListRowButton icon={<User size={icon.lg} />} title={t("tools.persona")} {...(personaHint ? { description: personaHint } : {})} onClick={() => setPanel("persona")} />
+          <ListRowButton icon={<UserRound size={icon.lg} />} title={t("tools.persona")} {...(personaHint ? { description: personaHint } : {})} onClick={() => setPanel("persona")} />
           {imageInput && <ListRowButton icon={<ImageIcon size={icon.lg} />} title={t("tools.uploadImage")} description={t("tools.uploadImageHint")} chevron={false} onClick={() => attach("image")} />}
           {audioInput && <ListRowButton icon={<FileAudio size={icon.lg} />} title={t("tools.uploadAudio")} description={t("tools.uploadAudioHint")} chevron={false} onClick={() => attach("audio")} />}
           <ListRowButton icon={<ImageIcon size={icon.lg} />} title={t("tools.background")} {...(backgroundHint ? { description: backgroundHint } : {})} onClick={() => setPanel("background")} />

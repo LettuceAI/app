@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useBlocker, useCanGoBack, useNavigate, useRouteContext, useRouter } from "@tanstack/react-router";
-import { ArrowRight, BookOpen, Check, MessageSquare, SlidersHorizontal, Sparkles, Users } from "lucide-react";
+import { ArrowRight, BookOpen, Check, ListPlus, MessageSquare, SlidersHorizontal, Users } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { ActionBar, Alert, Button, confirm, dismissTopLayer, icon, LoadingState, Page, Stepper, toast, useCompactLayout, Wizard } from "@lettuceai/crisp";
 import { appStatusQuery } from "@/api/app-status-query";
@@ -18,7 +18,7 @@ import { castQuery } from "./data/queries";
 import { launchGroup, saveGroup, type SaveAttempt } from "./data/actions";
 import { ImportGroupSheet } from "./components/ImportGroupSheet";
 
-const stepIcons = { members: Users, setup: SlidersHorizontal, scene: BookOpen, extras: Sparkles };
+const stepIcons = { members: Users, setup: SlidersHorizontal, scene: BookOpen, extras: ListPlus };
 
 function GroupFlow({ start, dynamicMemory }: { start: GroupForm; dynamicMemory: boolean }) {
   const { t, i18n } = useTranslation("groups");

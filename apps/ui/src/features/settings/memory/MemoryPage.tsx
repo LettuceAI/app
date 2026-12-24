@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLocation, useNavigate, useRouter, useSearch } from "@tanstack/react-router";
-import { Archive, BookOpen, Brain, Cpu, FileText, History, Layers, MemoryStick, Search, SlidersHorizontal, Sparkles, Trash2, User, Users } from "lucide-react";
+import { Archive, BookOpen, Brain, Cpu, FileText, History, Layers, MemoryStick, Search, SlidersHorizontal, Trash2, User, Users } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import {
   Badge,
@@ -538,7 +538,7 @@ function MemoryForm({
                   onOpen={() => setSheet("managerPrompt")}
                 />
                 <ListRow
-                  icon={<Sparkles size={icon.lg} />}
+                  icon={<SlidersHorizontal size={icon.lg} />}
                   title={t("memory.summarization.sampler")}
                   description={t(
                     global.dynamic_memory_llama_sampler_overwrite_enabled
