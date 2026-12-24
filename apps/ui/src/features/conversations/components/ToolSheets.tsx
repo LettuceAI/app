@@ -21,7 +21,7 @@ export function BackgroundPanel({ settings, busy, onPick, onReset }: BackgroundP
       {background?.asset && !background.hidden && (
         <div className="overflow-hidden rounded-xl border border-line">
           <img src={background.asset.url} alt={t("background.current")} className="h-32 w-full object-cover" />
-          <p className="border-t border-line px-4 py-3 text-sm text-fg-muted">{own ? t("background.currentOwn") : t("background.currentDefault")}</p>
+          <p className="border-t border-line px-4 py-3 text-sm text-fg-3">{own ? t("background.currentOwn") : t("background.currentDefault")}</p>
         </div>
       )}
       <ListGroup>
@@ -64,7 +64,7 @@ export function NoteEditor({ saved, busy, onSave }: NoteEditorProps) {
         <ListRow title={t("note.inlineTitle")} description={t("note.inlineHint")} trailing={<Switch checked={inline} onChange={setInlineAuthorNote} aria-label={t("note.inlineToggle")} />} />
       </ListGroup>
       <Textarea data-autofocus rows={8} value={text} onChange={(event) => setText(event.target.value)} placeholder={t("note.placeholder")} aria-label={t("note.title")} />
-      <p className="text-xs text-fg-muted">{trimmed ? t("note.count", { count: trimmed.length }) : current ? t("note.willRemove") : t("note.none")}</p>
+      <p className="text-xs text-fg-3">{trimmed ? t("note.count", { count: trimmed.length }) : current ? t("note.willRemove") : t("note.none")}</p>
       <div className="flex gap-2">
         {current && <Button variant="secondary" className="flex-1" disabled={busy} onClick={() => onSave("")}>{t("note.clear")}</Button>}
         <Button variant="primary" className="flex-1" disabled={busy || trimmed === current} onClick={() => onSave(trimmed)}>{t("note.save")}</Button>

@@ -49,6 +49,6 @@ export function useCardColors(api: ApiClient, character: CharacterSummary): Card
     const auto = textOnColors(gradient.colors);
     return { css: customGradientCss(gradient.colors), fg: gradient.text_color ?? auto.fg, fgMuted: gradient.text_secondary ?? auto.fgMuted };
   }
-  if (!fromAvatar || !avatarGradient.data) return null;
+  if (!fromAvatar || !avatarGradient.data?.colors.length) return null;
   return { css: avatarGradient.data.gradient_css, fg: avatarGradient.data.text_color, fgMuted: avatarGradient.data.text_secondary };
 }

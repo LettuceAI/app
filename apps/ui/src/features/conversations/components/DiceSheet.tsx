@@ -72,7 +72,7 @@ export function DiceSheet({ open, onInsert, onClose }: DiceSheetProps) {
         </div>
         <div className="flex min-h-24 flex-col items-center justify-center gap-1 rounded-xl border border-line px-3 py-4" aria-live="polite">
           {rolling ? (
-            <span className="text-4xl font-bold tabular-nums text-fg-muted">{tumble}</span>
+            <span className="text-4xl font-bold tabular-nums text-fg-3">{tumble}</span>
           ) : (
             <AnimatePresence mode="popLayout">
               {result ? (
@@ -85,14 +85,14 @@ export function DiceSheet({ open, onInsert, onClose }: DiceSheetProps) {
                 >
                   <span className="text-4xl font-bold tabular-nums text-fg">{result.total}</span>
                   {(result.rolls.length > 1 || result.modifier !== 0) && (
-                    <span className="text-xs tabular-nums text-fg-muted">
+                    <span className="text-xs tabular-nums text-fg-3">
                       {result.rolls.join(" + ")}
                       {result.modifier !== 0 && ` ${result.modifier > 0 ? "+" : "-"} ${Math.abs(result.modifier)}`}
                     </span>
                   )}
                 </motion.div>
               ) : (
-                <span className="text-sm text-fg-muted">{t("dice.tapToRoll")}</span>
+                <span className="text-sm text-fg-3">{t("dice.tapToRoll")}</span>
               )}
             </AnimatePresence>
           )}
@@ -101,12 +101,12 @@ export function DiceSheet({ open, onInsert, onClose }: DiceSheetProps) {
         {history.length > 0 && (
           <div className="space-y-2 border-t border-line pt-3">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold text-fg-muted">{t("dice.recent")}</span>
+              <span className="text-xs font-semibold text-fg-3">{t("dice.recent")}</span>
               <Button variant="ghost" size="sm" onClick={() => setHistory([])}>{t("dice.clear")}</Button>
             </div>
             <div className="flex flex-wrap gap-1.5">
               {history.map((entry) => (
-                <span key={entry.id} title={`${entry.notation}: ${entry.rolls.join(", ")}`} className="rounded-md border border-line px-1.5 py-0.5 text-xs tabular-nums text-fg-muted">{entry.total}</span>
+                <span key={entry.id} title={`${entry.notation}: ${entry.rolls.join(", ")}`} className="rounded-md border border-line px-1.5 py-0.5 text-xs tabular-nums text-fg-3">{entry.total}</span>
               ))}
             </div>
           </div>

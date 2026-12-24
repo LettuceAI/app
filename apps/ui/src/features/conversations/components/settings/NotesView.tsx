@@ -174,9 +174,9 @@ export function NotesView({ ctx }: { ctx: PanelCtx }) {
     );
   return (
     <div className="space-y-3 pb-1">
-      <p className="text-sm text-fg-muted">{t(groupId ? "settings.notes.groupHint" : "settings.notes.hint")}</p>
+      <p className="text-sm text-fg-3">{t(groupId ? "settings.notes.groupHint" : "settings.notes.hint")}</p>
       {notes.data.length === 0 ? (
-        <p className="py-4 text-center text-sm text-fg-muted">{t("settings.notes.empty")}</p>
+        <p className="py-4 text-center text-sm text-fg-3">{t("settings.notes.empty")}</p>
       ) : (
         <ListGroup>
           {notes.data.map((note) => (

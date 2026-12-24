@@ -23,7 +23,7 @@ export function LorebookCoverField({
 
   return (
     <section aria-label={t("coverImage")} aria-busy={busy} className="flex items-center gap-4">
-      <div className="relative grid size-20 shrink-0 place-items-center rounded-2xl border border-line bg-surface-2 text-fg-muted">
+      <div className="relative grid size-20 shrink-0 place-items-center rounded-2xl border border-line bg-surface-2 text-fg-3">
         {cover ? (
           <img
             alt={t("coverImage")}

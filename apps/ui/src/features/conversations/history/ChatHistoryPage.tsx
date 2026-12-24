@@ -63,8 +63,8 @@ function HistoryScreen({ characterId }: { characterId: string }) {
         <FailureState error={character.error} onRetry={() => void character.refetch()} />
       ) : (
         <div className="space-y-4">
-          <p className="truncate text-sm text-fg-muted">{character.data.draft.profile.name}</p>
-          {character.data.archived && <p className="text-sm text-fg-muted">{t("historyPage.archivedCharacter")}</p>}
+          <p className="truncate text-sm text-fg-3">{character.data.draft.profile.name}</p>
+          {character.data.archived && <p className="text-sm text-fg-3">{t("historyPage.archivedCharacter")}</p>}
           <ChatHistoryList
             api={api}
             characterId={characterId}

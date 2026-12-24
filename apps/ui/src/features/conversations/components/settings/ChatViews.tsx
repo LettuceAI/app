@@ -36,7 +36,7 @@ export function StartersView({ ctx }: { ctx: PanelCtx }) {
   if (character.isError) return <FailureState error={character.error} onRetry={() => void character.refetch()} />;
   return (
     <div className="space-y-3 pb-1">
-      <p className="text-sm text-fg-muted">{t("settings.starters.hint")}</p>
+      <p className="text-sm text-fg-3">{t("settings.starters.hint")}</p>
       <ListGroup>
         <ListRowButton title={t("settings.starters.none")} chevron={false} disabled={ctx.busy} onClick={() => void start(null)} />
         {character.data.draft.starters.map((starter) => (

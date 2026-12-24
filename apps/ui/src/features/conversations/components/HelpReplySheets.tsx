@@ -46,7 +46,7 @@ export function HelpResultSheet({ open, state, onRegenerate, onUse, onClose }: H
         ) : writing && !state.text ? (
           <div className="flex flex-col items-center gap-3 py-8" role="status">
             <Spinner />
-            <p className="text-center text-sm text-fg-muted">{state.thinking ? t("help.thinking") : t("help.writing")}</p>
+            <p className="text-center text-sm text-fg-3">{state.thinking ? t("help.thinking") : t("help.writing")}</p>
           </div>
         ) : state.text ? (
           <div className="max-h-[40vh] overflow-y-auto rounded-xl border border-line p-4">

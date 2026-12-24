@@ -51,17 +51,16 @@ const categoryOf: Record<PromptSectionKind, Category> = {
   tools: "system",
 };
 
-/** Distinct, theme-independent colours for the breakdown bar and its legend. */
 const categoryColor: Record<Category, string> = {
-  system: "#6366f1",
-  character: "#ec4899",
-  persona: "#14b8a6",
-  groupCast: "#f97316",
-  memories: "#10b981",
-  lorebook: "#f59e0b",
-  authorNote: "#84cc16",
-  companion: "#8b5cf6",
-  history: "#3b82f6",
+  system: "var(--color-info)",
+  character: "var(--color-accent)",
+  persona: "color-mix(in oklab, var(--color-accent) 50%, var(--color-info))",
+  groupCast: "color-mix(in oklab, var(--color-accent) 45%, var(--color-fg))",
+  memories: "var(--color-secondary)",
+  lorebook: "var(--color-warning)",
+  authorNote: "color-mix(in oklab, var(--color-warning) 45%, var(--color-fg))",
+  companion: "color-mix(in oklab, var(--color-secondary) 45%, var(--color-fg))",
+  history: "var(--color-fg-3)",
 };
 
 const order: Category[] = [
@@ -76,10 +75,9 @@ const order: Category[] = [
   "history",
 ];
 
-// Context-window bar colours: indigo prompt, red reserved completion, grey free.
-const OCCUPIED_COLOR = "#6366f1";
-const RESERVED_COLOR = "#ef4444";
-const FREE_COLOR = "#9ca3af";
+const OCCUPIED_COLOR = "var(--color-info)";
+const RESERVED_COLOR = "var(--color-warning)";
+const FREE_COLOR = "var(--color-fg-4)";
 
 // Only local runtimes reserve the completion budget inside the context window
 // (n_ctx / num_ctx = prompt + completion). Remote providers manage the window
