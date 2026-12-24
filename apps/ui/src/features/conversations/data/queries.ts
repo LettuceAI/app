@@ -87,7 +87,7 @@ export function allChatsQuery(api: ApiClient) {
       const all: ConversationSummary[] = [];
       let cursor: string | null = null;
       do {
-        const page: ConversationPage = await api.call("conversationsList", { kind: null, character_id: null, source_group_id: null, lifecycle: null, cursor, limit: null });
+        const page: ConversationPage = await api.call("conversationsList", { kind: null, character_id: null, source_group_id: null, lorebook_id: null, lifecycle: null, cursor, limit: null });
         all.push(...page.items);
         cursor = page.next_cursor;
       } while (cursor !== null);

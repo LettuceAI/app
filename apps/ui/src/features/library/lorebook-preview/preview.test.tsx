@@ -130,15 +130,27 @@ const message = (id: string, text: string): TimelineMessage_Serialize => ({
   pinned: false,
   scene_image: null,
 });
+const view = () => ({
+  id: "chat",
+  kind: "direct",
+  title: "At the gate",
+  participants: [
+    { id: "p-user", role: "user", name: "You", character_id: null, avatar: null },
+    { id: "p-ada", role: "character", name: "Ada", character_id: "character", avatar: null },
+  ],
+});
+const inChat = "?character=character&chat=chat";
 async function setup(override: MockCallHandlers = {}, query = "") {
   const requests: LorebookTriggerPreviewRequest[] = [];
   const transport = createMockTransport({
     calls: {
       appStatus: () => ok({ ...mockAppStatus, ui_state: { onboarding: { completed: true } } }),
       settingsGet: () => ok({ global: { dynamic_memory: { enabled: false } } } as never),
-      charactersList: () => ok({ items: [], next_cursor: null }),
+      charactersList: () =>
+        ok({ items: [{ id: "character", name: "Ada", avatar: null } as never], next_cursor: null }),
       conversationsLatestByCharacter: () => ok({ items: [], next_cursor: null }),
       conversationsList: () => ok({ items: [chat], next_cursor: null }),
+      conversationOpen: () => ok(view() as never),
       conversationMessages: () =>
         ok({
           items: [
@@ -167,68 +179,126 @@ async function setup(override: MockCallHandlers = {}, query = "") {
   });
   return { runtime, requests, transport };
 }
+const entryButton = (title: string) =>
+  screen
+    .getAllByRole("button")
+    .find((button) => button.textContent?.startsWith(`${title}${title} content`))!;
 
 describe("lorebook trigger preview", () => {
-  it("shows native activation, reasons, token counts and exact scan boundaries", async () => {
-    await setup();
+  it("opens on free text without listing any chats", async () => {
+    const listed: unknown[] = [];
+    const { requests } = await setup({
+      conversationsList: (request) => {
+        listed.push(request);
+        return ok({ items: [chat], next_cursor: null });
+      },
+    });
+    expect(await screen.findByText("Comes in · 2")).toBeTruthy();
+    expect(requests).toContainEqual({ mode: "editor", lorebook_id: "book", text: "", character_id: null });
+    fireEvent.change(screen.getByRole("textbox", { name: "Text to test" }), {
+      target: { value: "a dragon at the gate" },
+    });
+    await waitFor(() =>
+      expect(requests).toContainEqual({
+        mode: "editor",
+        lorebook_id: "book",
+        text: "a dragon at the gate",
+        character_id: null,
+      }),
+    );
+    expect(screen.getByText("Comes in · 2")).toBeTruthy();
+    expect(listed.filter((request) => (request as { lorebook_id: string | null }).lorebook_id)).toEqual([]);
+  });
+  it("tests the text with a character's lorebooks too", async () => {
+    const { requests } = await setup();
+    await screen.findByText("Comes in · 2");
+    fireEvent.click(screen.getByRole("button", { name: "Choose a character" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: /Ada$/ }));
+    await waitFor(() =>
+      expect(requests).toContainEqual({ mode: "editor", lorebook_id: "book", text: "", character_id: "character" }),
+    );
+    expect(await screen.findByRole("button", { name: "Choose a chat" })).toBeTruthy();
+  });
+  it("lists every chat of the character, those using the book first, with search", async () => {
+    const other = { ...chat, id: "other", title: "Quiet inn" };
+    const { requests } = await setup(
+      {
+        conversationsList: (request) =>
+          ok({ items: request.lorebook_id ? [chat] : [other, chat], next_cursor: null }),
+      },
+      "?character=character",
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Choose a chat" }));
+    const items = await screen.findAllByRole("menuitem");
+    expect(items.map((item) => item.textContent)).toEqual([
+      expect.stringContaining("No chat"),
+      expect.stringContaining("At the gate"),
+      expect.stringContaining("Quiet inn"),
+    ]);
+    expect(screen.getByText("Use this lorebook")).toBeTruthy();
+    expect(screen.getByText("Other chats")).toBeTruthy();
+    fireEvent.change(screen.getByRole("textbox", { name: "Search chats" }), { target: { value: "inn" } });
+    expect(screen.queryByRole("menuitem", { name: /At the gate/ })).toBeNull();
+    fireEvent.change(screen.getByRole("textbox", { name: "Search chats" }), { target: { value: "" } });
+    fireEvent.click(screen.getByRole("menuitem", { name: /At the gate/ }));
+    await screen.findByText("Old dragon");
+    expect(requests).toContainEqual({
+      mode: "conversation",
+      conversation_id: "chat",
+      composer_text: null,
+      speaker_character_id: null,
+      lorebook_id: "book",
+    });
+  });
+  it("marks the scan window of a chat and opens an entry from a word", async () => {
+    await setup({}, inChat);
     expect(await screen.findByText("Comes in · 2")).toBeTruthy();
     expect(screen.getByText("Stays out · 3")).toBeTruthy();
-    expect(screen.getByText("Turned off, never comes in")).toBeTruthy();
-    expect(screen.getByText("No keywords, so it never comes in")).toBeTruthy();
-    expect(screen.getByText("Waits for gate")).toBeTruthy();
     expect(screen.getByText("2 of 5 entries come in · 13 tokens")).toBeTruthy();
-    const old = screen.getByText("Old dragon").closest("article")!;
+    const old = document.querySelector<HTMLElement>('[data-message-id="old"]')!;
     const recent = document.querySelector<HTMLElement>('[data-message-id="recent"]')!;
     expect(old.getAttribute("data-scanned")).toBe("false");
     expect(recent.getAttribute("data-scanned")).toBe("true");
     expect(screen.getByText("Scanned from here")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: /Dragon.*Matched/ }));
-    expect(within(recent).getByRole("button", { name: "dragon" })).toBeTruthy();
     expect(within(old).queryByRole("button", { name: "dragon" })).toBeNull();
-    const last = document.querySelector('[data-message-id="last"]')!;
-    expect(within(last as HTMLElement).queryByRole("button", { name: "dragon" })).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: /What gets added/ }));
-    expect(document.querySelector("pre")?.textContent).toBe("Dragon content\n\nAlways content");
+    const last = document.querySelector<HTMLElement>('[data-message-id="last"]')!;
+    expect(within(last).queryByRole("button", { name: "dragon" })).toBeNull();
+    fireEvent.click(within(recent).getByRole("button", { name: "dragon" }));
+    expect(await screen.findByRole("textbox", { name: "Content" })).toBeTruthy();
   });
-  it("shows when the current book is not attached to a chat", async () => {
-    await setup({
-      lorebookTriggerPreview: () => ok({ ...preview, active_lorebook_ids: [], entries: [] }),
-    });
-    expect(await screen.findByText("This lorebook is not used in this chat")).toBeTruthy();
-    expect(screen.queryByText("Stays out · 5")).toBeNull();
-  });
-  it("keeps an explicitly selected chat outside the loaded recent page", async () => {
-    const messageRequests: string[] = [];
-    const { requests } = await setup(
-      {
-        conversationMessages: (request) => {
-          messageRequests.push(request.conversation_id);
-          return ok({ items: [message("recent", "A dragon arrives")], next_cursor: null });
-        },
-      },
-      "?chat=older-chat",
-    );
+  it("tests a draft as the chat's next message without reloading the entries", async () => {
+    const { requests } = await setup({}, inChat);
     await screen.findByText("Comes in · 2");
-    expect(messageRequests).toEqual(["older-chat"]);
-    expect(requests).toContainEqual({
-      mode: "conversation",
-      conversation_id: "older-chat",
-      composer_text: null,
-      speaker_character_id: null,
+    fireEvent.change(screen.getByRole("textbox", { name: "Text to test" }), {
+      target: { value: "dragon in the gate" },
     });
+    await waitFor(() =>
+      expect(requests).toContainEqual({
+        mode: "conversation",
+        conversation_id: "chat",
+        composer_text: "dragon in the gate",
+        speaker_character_id: null,
+        lorebook_id: "book",
+      }),
+    );
+    expect(screen.getByText("Comes in · 2")).toBeTruthy();
+    expect(screen.queryByRole("status")).toBeNull();
   });
   it("keeps the visible messages in place when loading older history", async () => {
-    await setup({
-      conversationMessages: (request) =>
-        ok({
-          items: request.before_cursor
-            ? [message("older", "Earlier history")]
-            : [message("recent", "A dragon arrives")],
-          next_cursor: request.before_cursor ? null : "older-page",
-        }),
-    });
+    await setup(
+      {
+        conversationMessages: (request) =>
+          ok({
+            items: request.before_cursor
+              ? [message("older", "Earlier history")]
+              : [message("recent", "A dragon arrives")],
+            next_cursor: request.before_cursor ? null : "older-page",
+          }),
+      },
+      inChat,
+    );
     await screen.findByText("Comes in · 2");
-    const scroller = document.querySelector('[data-message-id="recent"]')!.parentElement!;
+    const scroller = document.querySelector('[data-message-id="recent"]')!.parentElement!.parentElement!;
     Object.defineProperty(scroller, "scrollHeight", {
       configurable: true,
       get: () => (scroller.querySelector('[data-message-id="older"]') ? 1400 : 1000),
@@ -239,42 +309,29 @@ describe("lorebook trigger preview", () => {
     await screen.findByText("Earlier history");
     expect(scroller.scrollTop).toBe(520);
   });
-  it("opens the owning entry from a highlighted word and refreshes after a chat turn", async () => {
-    const { transport, requests } = await setup();
+  it("refreshes after a chat turn", async () => {
+    const { transport, requests } = await setup({}, inChat);
     await screen.findByText("Comes in · 2");
-    const message = document.querySelector<HTMLElement>('[data-message-id="recent"]')!;
-    fireEvent.click(within(message).getByRole("button", { name: "dragon" }));
-    expect(await screen.findByText("1 entry uses this word")).toBeTruthy();
-    fireEvent.click(screen.getByRole("menuitem", { name: "Dragon" }));
-    expect(await screen.findByRole("button", { name: "Edit" })).toBeTruthy();
     const before = requests.length;
     await act(async () =>
-      transport.emitAppEvent({
-        type: "generation_settled",
-        conversation_id: "chat",
-        turn_id: "turn",
-      }),
+      transport.emitAppEvent({ type: "generation_settled", conversation_id: "chat", turn_id: "turn" }),
     );
     await waitFor(() => expect(requests.length).toBeGreaterThan(before));
-    const afterTurn = requests.length;
-    await act(async () => transport.emitAppEvent({ type: "group_changed", group_id: "group" }));
-    await waitFor(() => expect(requests.length).toBeGreaterThan(afterTurn));
   });
-  it("uses compact Chat, Compose and Entries tabs on mobile", async () => {
-    await setup({
-      appStatus: () =>
-        ok({
-          ...mockAppStatus,
-          platform: "android",
-          ui_state: { onboarding: { completed: true } },
-        }),
-    });
-    await screen.findByRole("tab", { name: "Entries 2/5" });
-    fireEvent.click(screen.getByRole("tab", { name: "Entries 2/5" }));
+  it("opens the entries from the summary on mobile", async () => {
+    await setup(
+      {
+        appStatus: () =>
+          ok({ ...mockAppStatus, platform: "android", ui_state: { onboarding: { completed: true } } }),
+      },
+      inChat,
+    );
+    fireEvent.click(await screen.findByRole("button", { name: /2 of 5 entries come in · 13 tokens/ }));
     expect(await screen.findByText("Comes in · 2")).toBeTruthy();
+    expect(screen.getByText("Entries 2/5")).toBeTruthy();
     expect(screen.queryByText("Old dragon")).toBeNull();
-    fireEvent.click(screen.getByRole("tab", { name: "Compose" }));
-    expect(await screen.findByRole("textbox", { name: "Text to test" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Lorebook" }));
+    expect(await screen.findByText("Old dragon")).toBeTruthy();
   });
   it("confirms removal and sends only the chosen entry mutation", async () => {
     const writes: unknown[] = [];
@@ -284,8 +341,9 @@ describe("lorebook trigger preview", () => {
         return ok(book);
       },
     });
-    fireEvent.click(await screen.findByRole("button", { name: /Dragon.*Matched/ }));
-    fireEvent.click(screen.getByRole("button", { name: "Delete entry" }));
+    await screen.findByText("Comes in · 2");
+    fireEvent.click(entryButton("Dragon"));
+    fireEvent.click(await screen.findByRole("button", { name: "Delete entry" }));
     expect(writes).toEqual([]);
     fireEvent.click(await screen.findByRole("button", { name: "Delete" }));
     await waitFor(() => expect(writes).toHaveLength(1));
@@ -294,19 +352,6 @@ describe("lorebook trigger preview", () => {
       lorebook_id: "book",
       mutations: [{ type: "remove", entry_id: "Dragon" }],
     });
-  });
-  it("debounces compose text into the editor-mode preview", async () => {
-    const { requests } = await setup({}, "?mode=editor");
-    const input = await screen.findByRole("textbox", { name: "Text to test" });
-    fireEvent.change(input, { target: { value: "dragon in the gate" } });
-    await waitFor(() =>
-      expect(requests).toContainEqual({
-        mode: "editor",
-        lorebook_id: "book",
-        text: "dragon in the gate",
-      }),
-    );
-    expect(requests.every((request) => request.mode === "editor")).toBe(true);
   });
   it("retains the entry draft and exact operation payload after a failed save", async () => {
     const writes: unknown[] = [];
@@ -318,8 +363,8 @@ describe("lorebook trigger preview", () => {
           : ok({ ...book, lorebook: { ...book.lorebook, revision: 5 } });
       },
     });
-    fireEvent.click(await screen.findByRole("button", { name: /Dragon.*Matched/ }));
-    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+    await screen.findByText("Comes in · 2");
+    fireEvent.click(entryButton("Dragon"));
     const content = await screen.findByRole("textbox", { name: "Content" });
     fireEvent.change(content, { target: { value: "Changed content" } });
     fireEvent.click(screen.getByRole("button", { name: "Save entry" }));
@@ -334,12 +379,7 @@ describe("lorebook trigger preview", () => {
         {
           type: "update",
           entry_id: "Dragon",
-          entry: {
-            content: "Changed content",
-            priority: 7,
-            enabled: true,
-            keyword_mode: "literal",
-          },
+          entry: { content: "Changed content", priority: 7, enabled: true, keyword_mode: "literal" },
         },
       ],
     });

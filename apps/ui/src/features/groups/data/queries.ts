@@ -42,7 +42,7 @@ export function groupChatsQuery(api: ApiClient) {
       const items: ConversationSummary[] = [];
       let cursor: string | null = null;
       do {
-        const page: ConversationPage = await api.call("conversationsList", { kind: "group", source_group_id: null, character_id: null, lifecycle: "active", cursor, limit: null });
+        const page: ConversationPage = await api.call("conversationsList", { kind: "group", source_group_id: null, character_id: null, lorebook_id: null, lifecycle: "active", cursor, limit: null });
         items.push(...page.items);
         cursor = page.next_cursor;
       } while (cursor !== null);

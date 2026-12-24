@@ -9,10 +9,11 @@ pub(super) mod projects;
 pub(super) mod tests;
 
 use lettuce_context::{
-    DetectionPolicy, KeywordMatchMode, LifecycleStatus, Lorebook, LorebookBehaviorVersion,
-    LorebookDetails, LorebookEntry, LorebookEntryDraft, LorebookEntryInsertionTarget,
-    LorebookEntryMutation, LorebookLibraryQuery, LorebookMetadataDraft, LorebookRepository,
-    LorebookSourceProvenance, LorebookSourceSkipReason, SecondaryKeywordLogic,
+    BindingRepositoryError, CharacterLorebookBindingRepository, DetectionPolicy, KeywordMatchMode,
+    LifecycleStatus, Lorebook, LorebookBehaviorVersion, LorebookDetails, LorebookEntry,
+    LorebookEntryDraft, LorebookEntryInsertionTarget, LorebookEntryMutation, LorebookLibraryQuery,
+    LorebookMetadataDraft, LorebookRepository, LorebookSourceProvenance, LorebookSourceSkipReason,
+    SecondaryKeywordLogic,
 };
 use lettuce_contracts::{self as dto, ApiError, ApiErrorCode};
 use lettuce_database::ApiOperationError;
@@ -540,15 +541,25 @@ pub async fn lorebook_trigger_preview(
                     conversation_id,
                     composer_text,
                     speaker_character_id,
+                    lorebook_id,
                 } => {
                     let conversation_id = parse_id(&conversation_id, "conversation_id")?;
+                    let tested = lorebook_id
+                        .as_deref()
+                        .map(|id| parse_id::<LorebookId>(id, "lorebook_id"))
+                        .transpose()?;
                     let speaker = speaker_character_id
                         .as_deref()
                         .map(|id| parse_id::<CharacterId>(id, "speaker_character_id"))
                         .transpose()?;
                     let preview =
                         crate::ConversationContextAssembler::new(database)
-                            .preview_turn_lore(conversation_id, composer_text.as_deref(), speaker)
+                            .preview_turn_lore(
+                                conversation_id,
+                                composer_text.as_deref(),
+                                speaker,
+                                tested,
+                            )
                             .map_err(|error| match error {
                                 lettuce_conversations::ContextAssemblyError::ConversationUnavailable => {
                                     api_error(ApiErrorCode::NotFound, error.to_string())
@@ -566,8 +577,16 @@ pub async fn lorebook_trigger_preview(
                         preview.scans,
                     )
                 }
-                dto::LorebookTriggerPreviewRequest::Editor { lorebook_id, text } => {
+                dto::LorebookTriggerPreviewRequest::Editor {
+                    lorebook_id,
+                    text,
+                    character_id,
+                } => {
                     let id: LorebookId = parse_id(&lorebook_id, "lorebook_id")?;
+                    let character = character_id
+                        .as_deref()
+                        .map(|id| parse_id::<CharacterId>(id, "character_id"))
+                        .transpose()?;
                     let scan_depth = lettuce_settings::GlobalSettingsStore::load(database)
                         .map_err(|error| api_error(ApiErrorCode::Internal, error.to_string()))?
                         .settings
@@ -577,40 +596,79 @@ pub async fn lorebook_trigger_preview(
                         .ok_or_else(|| api_error(ApiErrorCode::NotFound, "lorebook not found"))?;
                     let mut book = details.book.clone();
                     book.status = LifecycleStatus::Active;
-                    let policy = book.detection_policy;
+                    let mut sources = vec![lettuce_context::LorebookActivationSource {
+                        provenance: LorebookSourceProvenance::Conversation {
+                            id: lettuce_types::ConversationId::from_uuid(uuid::Uuid::nil()),
+                        },
+                        lorebook_id: id,
+                        details: Some(LorebookDetails {
+                            book,
+                            entries: details.entries,
+                        }),
+                    }];
+                    if let Some(character) = character {
+                        let bindings = database
+                            .list_character_bindings(character)
+                            .map_err(|error| match error {
+                                BindingRepositoryError::NotFound => {
+                                    api_error(ApiErrorCode::NotFound, "character not found")
+                                }
+                                error => api_error(ApiErrorCode::Internal, error.to_string()),
+                            })?;
+                        for bound in crate::launch::policy::enabled_lorebooks(&bindings) {
+                            if bound != id {
+                                sources.push(lettuce_context::LorebookActivationSource {
+                                    provenance: LorebookSourceProvenance::Character {
+                                        id: character,
+                                    },
+                                    lorebook_id: bound,
+                                    details: LorebookRepository::get(database, bound)
+                                        .map_err(IntoApiError::into_api_error)?,
+                                });
+                            }
+                        }
+                    }
+                    let policy = |book: LorebookId| {
+                        sources
+                            .iter()
+                            .find(|source| source.lorebook_id == book)
+                            .and_then(|source| source.details.as_ref())
+                            .map_or(DetectionPolicy::default(), |details| {
+                                details.book.detection_policy
+                            })
+                    };
                     let activation = lettuce_context::resolve_lorebook_activation(
-                        &[lettuce_context::LorebookActivationSource {
-                            provenance: LorebookSourceProvenance::Conversation {
-                                id: lettuce_types::ConversationId::from_uuid(uuid::Uuid::nil()),
-                            },
-                            lorebook_id: id,
-                            details: Some(LorebookDetails {
-                                book,
-                                entries: details.entries,
-                            }),
-                        }],
+                        &sources,
                         std::slice::from_ref(&text),
                         Some(text.as_str()),
                         usize::from(scan_depth),
                     )
                     .map_err(|error| invalid_field("lorebook_id", error.to_string()))?;
+                    let active: Vec<_> = activation
+                        .sources
+                        .iter()
+                        .map(|source| (source.lorebook_id, policy(source.lorebook_id)))
+                        .collect();
+                    let scans = active
+                        .iter()
+                        .map(|&(lorebook_id, policy)| {
+                            crate::generation::context_assembler::LorebookPreviewScan {
+                                lorebook_id,
+                                message_ids: Vec::new(),
+                                composer: policy == DetectionPolicy::LatestUserMessage
+                                    || scan_depth > 0,
+                            }
+                        })
+                        .collect();
                     (
                         activation.entries,
                         activation.skipped,
                         scan_depth,
                         true,
-                        activation
-                            .sources
-                            .into_iter()
-                            .map(|source| (source.lorebook_id, policy))
-                            .collect(),
+                        active,
                         Vec::new(),
                         Some(text),
-                        vec![crate::generation::context_assembler::LorebookPreviewScan {
-                            lorebook_id: id,
-                            message_ids: Vec::new(),
-                            composer: policy == DetectionPolicy::LatestUserMessage || scan_depth > 0,
-                        }],
+                        scans,
                     )
                 }
             };
@@ -628,7 +686,12 @@ pub async fn lorebook_trigger_preview(
                     .enumerate()
                     .map(|(position, (entry, token_count))| dto::LorebookPreviewEntry {
                         position: u32::try_from(position).unwrap_or(u32::MAX),
-                        source: if editor {
+                        source: if editor
+                            && matches!(
+                                entry.source.provenance,
+                                LorebookSourceProvenance::Conversation { .. }
+                            )
+                        {
                             dto::LorebookSourceTier::Editor
                         } else {
                             tier(entry.source.provenance)

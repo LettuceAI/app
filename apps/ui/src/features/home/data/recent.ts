@@ -7,7 +7,7 @@ export function recentChatsQuery(api: ApiClient) {
   return infiniteQueryOptions({
     queryKey: [...queryKeys.conversations.lists(), "recent"] as const,
     queryFn: ({ pageParam }) =>
-      api.call("conversationsList", { kind: null, character_id: null, source_group_id: null, lifecycle: "active", cursor: pageParam, limit: null }),
+      api.call("conversationsList", { kind: null, character_id: null, source_group_id: null, lorebook_id: null, lifecycle: "active", cursor: pageParam, limit: null }),
     initialPageParam: null as string | null,
     getNextPageParam: (page) => page.next_cursor,
   });

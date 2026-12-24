@@ -1136,43 +1136,46 @@ where
         latest_user_message: Option<&str>,
         scan_depth: usize,
     ) -> Result<TurnLore, ContextAssemblyError> {
-        let mut lore = TurnLore::default();
-        for tier in
-            self.live_lorebook_tiers(conversation, speaker, persona, disable_character_lorebooks)?
-        {
-            let activation =
-                resolve_lorebook_activation(&tier, scan_text, latest_user_message, scan_depth)
-                    .map_err(|error| {
-                        tracing::warn!(%error, "lorebook activation failed");
-                        ContextAssemblyError::LorebookActivation {
-                            reason: "lorebook activation could not be resolved",
-                        }
-                    })?;
-            lore.skipped.extend(activation.skipped);
-            for source in activation.sources {
-                if !lore.sources.iter().any(|(id, _)| *id == source.lorebook_id) {
-                    let policy = tier
-                        .iter()
-                        .find(|candidate| candidate.lorebook_id == source.lorebook_id)
-                        .and_then(|candidate| candidate.details.as_ref())
-                        .map(|details| details.book.detection_policy)
-                        .ok_or(ContextAssemblyError::LorebookActivation {
-                            reason: "activated lorebook source is missing from its tier",
-                        })?;
-                    lore.sources.push((source.lorebook_id, policy));
-                }
-            }
-            for entry in activation.entries {
-                if !lore
-                    .entries
-                    .iter()
-                    .any(|active| active.entry.id == entry.entry.id)
-                {
-                    lore.entries.push(entry);
-                }
-            }
-        }
-        Ok(lore)
+        lore_of_tiers(
+            self.live_lorebook_tiers(conversation, speaker, persona, disable_character_lorebooks)?,
+            scan_text,
+            latest_user_message,
+            scan_depth,
+        )
+    }
+
+    pub(crate) fn reads_lorebook(
+        &self,
+        conversation: &lettuce_conversations::Conversation,
+        lorebook_id: lettuce_types::LorebookId,
+    ) -> bool {
+        let Ok(live_group) =
+            crate::generation::live_sources::live_group(self.sources, conversation)
+        else {
+            return false;
+        };
+        let Ok(persona) = crate::generation::live_sources::live_persona(
+            self.sources,
+            conversation,
+            live_group.as_ref().and_then(|group| group.profile.as_ref()),
+        ) else {
+            return false;
+        };
+        let persona = persona.as_ref().map(|persona| persona.id);
+        let disable_character_lorebooks = live_group
+            .as_ref()
+            .is_some_and(|group| group.disable_character_lorebooks);
+        let members = conversation
+            .participants
+            .iter()
+            .filter_map(|participant| match participant.source {
+                lettuce_conversations::ParticipantSource::Character(id) => Some(Some(id)),
+                _ => None,
+            });
+        std::iter::once(None).chain(members).any(|speaker| {
+            self.live_lorebook_ids(conversation, speaker, persona, disable_character_lorebooks)
+                .is_ok_and(|tiers| tiers.iter().flatten().any(|(_, id)| *id == lorebook_id))
+        })
     }
 
     /// What the next turn of `conversation_id` would inject from its
@@ -1184,6 +1187,7 @@ where
         conversation_id: ConversationId,
         composer_text: Option<&str>,
         speaker: Option<CharacterId>,
+        tested: Option<lettuce_types::LorebookId>,
     ) -> Result<TurnLorePreview, ContextAssemblyError>
     where
         S: ConversationReader,
@@ -1279,13 +1283,36 @@ where
             composer,
             usize::from(scan_depth),
         );
-        let lore = self.turn_lore(
+        let mut tiers = self.live_lorebook_tiers(
             conversation,
             speaker.filter(|_| !direct),
             persona.as_ref().map(|persona| persona.id),
             live_group
                 .as_ref()
                 .is_some_and(|group| group.disable_character_lorebooks),
+        )?;
+        if let Some(tested) = tested
+            && !tiers
+                .iter()
+                .flatten()
+                .any(|source| source.lorebook_id == tested)
+            && let Some(first) = tiers.first_mut()
+        {
+            first.push(LorebookActivationSource {
+                provenance: LorebookSourceProvenance::Conversation {
+                    id: conversation.id,
+                },
+                lorebook_id: tested,
+                details: LorebookRepository::get(self.sources, tested)
+                    .map_err(|_| ContextAssemblyError::ConversationUnavailable)?
+                    .map(|mut details| {
+                        details.book.status = lettuce_context::LifecycleStatus::Active;
+                        details
+                    }),
+            });
+        }
+        let lore = lore_of_tiers(
+            tiers,
             &scan_text,
             latest_user_message.as_deref(),
             usize::from(scan_depth),
@@ -1359,6 +1386,31 @@ where
         persona: Option<PersonaId>,
         disable_character_lorebooks: bool,
     ) -> Result<Vec<Vec<LorebookActivationSource>>, ContextAssemblyError> {
+        self.live_lorebook_ids(conversation, speaker, persona, disable_character_lorebooks)?
+            .into_iter()
+            .map(|tier| {
+                tier.into_iter()
+                    .map(|(provenance, lorebook_id)| {
+                        Ok(LorebookActivationSource {
+                            provenance,
+                            lorebook_id,
+                            details: LorebookRepository::get(self.sources, lorebook_id)
+                                .map_err(|_| ContextAssemblyError::ConversationUnavailable)?,
+                        })
+                    })
+                    .collect()
+            })
+            .collect()
+    }
+
+    fn live_lorebook_ids(
+        &self,
+        conversation: &lettuce_conversations::Conversation,
+        speaker: Option<CharacterId>,
+        persona: Option<PersonaId>,
+        disable_character_lorebooks: bool,
+    ) -> Result<Vec<Vec<(LorebookSourceProvenance, lettuce_types::LorebookId)>>, ContextAssemblyError>
+    {
         let own_provenance = LorebookSourceProvenance::Conversation {
             id: conversation.id,
         };
@@ -1454,21 +1506,7 @@ where
                 vec![group_books, speaker_books]
             }
         };
-        tiers
-            .into_iter()
-            .map(|tier| {
-                tier.into_iter()
-                    .map(|(provenance, lorebook_id)| {
-                        Ok(LorebookActivationSource {
-                            provenance,
-                            lorebook_id,
-                            details: LorebookRepository::get(self.sources, lorebook_id)
-                                .map_err(|_| ContextAssemblyError::ConversationUnavailable)?,
-                        })
-                    })
-                    .collect()
-            })
-            .collect()
+        Ok(tiers)
     }
 
     /// The companion state block of a companion chat (see
@@ -4008,6 +4046,49 @@ fn budget_report(
         })?,
         truncated: omitted > 0,
     })
+}
+
+fn lore_of_tiers(
+    tiers: Vec<Vec<LorebookActivationSource>>,
+    scan_text: &[String],
+    latest_user_message: Option<&str>,
+    scan_depth: usize,
+) -> Result<TurnLore, ContextAssemblyError> {
+    let mut lore = TurnLore::default();
+    for tier in tiers {
+        let activation =
+            resolve_lorebook_activation(&tier, scan_text, latest_user_message, scan_depth)
+                .map_err(|error| {
+                    tracing::warn!(%error, "lorebook activation failed");
+                    ContextAssemblyError::LorebookActivation {
+                        reason: "lorebook activation could not be resolved",
+                    }
+                })?;
+        lore.skipped.extend(activation.skipped);
+        for source in activation.sources {
+            if !lore.sources.iter().any(|(id, _)| *id == source.lorebook_id) {
+                let policy = tier
+                    .iter()
+                    .find(|candidate| candidate.lorebook_id == source.lorebook_id)
+                    .and_then(|candidate| candidate.details.as_ref())
+                    .map(|details| details.book.detection_policy)
+                    .ok_or(ContextAssemblyError::LorebookActivation {
+                        reason: "activated lorebook source is missing from its tier",
+                    })?;
+                lore.sources.push((source.lorebook_id, policy));
+            }
+        }
+        for entry in activation.entries {
+            if !lore
+                .entries
+                .iter()
+                .any(|active| active.entry.id == entry.entry.id)
+            {
+                lore.entries.push(entry);
+            }
+        }
+    }
+    Ok(lore)
 }
 
 #[cfg(test)]

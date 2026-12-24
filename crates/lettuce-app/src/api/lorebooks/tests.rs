@@ -638,6 +638,7 @@ async fn preview(
             conversation_id: conversation.into(),
             composer_text: Some(composer.into()),
             speaker_character_id: speaker.map(|id| id.to_string()),
+            lorebook_id: None,
         },
     )
     .await
@@ -959,6 +960,7 @@ async fn trigger_preview_matches_what_the_next_turn_injects() {
         dto::LorebookTriggerPreviewRequest::Editor {
             lorebook_id: persona_book.lorebook.id.clone(),
             text: "an elf and a dragon".into(),
+            character_id: None,
         },
     )
     .await
@@ -1263,6 +1265,7 @@ async fn trigger_preview_attributes_only_the_runtime_scan_window() {
             conversation_id: chat.clone(),
             composer_text: None,
             speaker_character_id: None,
+            lorebook_id: None,
         },
     )
     .await
@@ -1354,6 +1357,7 @@ async fn trigger_preview_attributes_each_books_actual_detection_source() {
             conversation_id: chat.clone(),
             composer_text: None,
             speaker_character_id: None,
+            lorebook_id: None,
         },
     )
     .await
@@ -1379,6 +1383,7 @@ async fn trigger_preview_attributes_each_books_actual_detection_source() {
             conversation_id: chat.clone(),
             composer_text: None,
             speaker_character_id: None,
+            lorebook_id: None,
         },
     )
     .await
@@ -1423,6 +1428,7 @@ async fn trigger_preview_attributes_each_books_actual_detection_source() {
         dto::LorebookTriggerPreviewRequest::Editor {
             lorebook_id: latest.lorebook.id,
             text: "dragon".into(),
+            character_id: None,
         },
     )
     .await
@@ -1465,6 +1471,7 @@ async fn editor_trigger_preview_applies_secondary_keywords_and_reports_them() {
             dto::LorebookTriggerPreviewRequest::Editor {
                 lorebook_id: book.lorebook.id.clone(),
                 text: text.into(),
+                character_id: None,
             },
         )
     };
@@ -1599,4 +1606,87 @@ async fn duplicate_copies_entries_with_fresh_ids_and_leaves_bindings_behind() {
         .code,
         ApiErrorCode::NotFound,
     );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn editor_preview_with_a_character_also_reads_their_books() {
+    let harness = harness(Reply::Text("A reply."));
+    let tested = create(
+        &harness,
+        "tested",
+        "Tested",
+        vec![entry("Gate", "The northern gate.", Some("gate"))],
+    )
+    .await;
+    let theirs = create(
+        &harness,
+        "theirs",
+        "Theirs",
+        vec![entry("Harbour", "The old harbour.", Some("harbour"))],
+    )
+    .await;
+    bind_character(&harness, harness.character_id, &theirs.lorebook.id);
+    bind_character(&harness, harness.character_id, &tested.lorebook.id);
+    let shown = lorebook_trigger_preview(
+        &harness.context,
+        dto::LorebookTriggerPreviewRequest::Editor {
+            lorebook_id: tested.lorebook.id.clone(),
+            text: "past the gate to the harbour".into(),
+            character_id: Some(harness.character_id.to_string()),
+        },
+    )
+    .await
+    .expect("preview");
+    assert_eq!(
+        shown.active_lorebook_ids,
+        vec![tested.lorebook.id.clone(), theirs.lorebook.id.clone()]
+    );
+    assert_eq!(
+        shown
+            .entries
+            .iter()
+            .map(|entry| (entry.title.as_str(), entry.source.clone()))
+            .collect::<Vec<_>>(),
+        vec![
+            ("Gate", dto::LorebookSourceTier::Editor),
+            (
+                "Harbour",
+                dto::LorebookSourceTier::Character {
+                    character_id: harness.character_id.to_string()
+                }
+            ),
+        ]
+    );
+    assert!(shown.entries.iter().all(|entry| entry.matched_in_composer));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn chat_preview_also_reads_the_tested_book_the_chat_does_not_use() {
+    let harness = harness(Reply::Text("A reply."));
+    let tested = create(
+        &harness,
+        "tested-chat",
+        "Tested",
+        vec![entry("Gate", "The northern gate.", Some("gate"))],
+    )
+    .await;
+    let chat = launch(&harness, "unused-chat").await;
+    let request = |lorebook_id: Option<String>| dto::LorebookTriggerPreviewRequest::Conversation {
+        conversation_id: chat.clone(),
+        composer_text: Some("to the gate".into()),
+        speaker_character_id: None,
+        lorebook_id,
+    };
+    let without = lorebook_trigger_preview(&harness.context, request(None))
+        .await
+        .expect("preview without");
+    assert!(without.entries.is_empty());
+    let with =
+        lorebook_trigger_preview(&harness.context, request(Some(tested.lorebook.id.clone())))
+            .await
+            .expect("preview with");
+    assert_eq!(with.active_lorebook_ids, vec![tested.lorebook.id.clone()]);
+    assert_eq!(with.entries.len(), 1);
+    assert_eq!(with.entries[0].title, "Gate");
+    assert!(with.entries[0].matched_in_composer);
 }

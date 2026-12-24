@@ -1,40 +1,184 @@
-import { Fragment, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useBlocker, useNavigate, useParams, useRouter, useSearch } from "@tanstack/react-router";
+import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { useNavigate, useParams, useRouter, useSearch } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
-import { ChevronDown, FileText, History, Library, Pencil, Trash2, Wand2 } from "lucide-react";
+import { Check, ChevronDown, ChevronRight, FileText, History, Library, Search } from "lucide-react";
 import {
   AppBar,
-  Badge,
+  Avatar,
   Button,
-  Chip,
-  CopyButton,
-  IconButton,
   EmptyState,
   icon,
+  Input,
+  ListGroup,
+  ListRowButton,
   Menu,
   MenuContent,
   MenuItem,
   MenuLabel,
   MenuTrigger,
+  Message,
+  MessageDivider,
   Resizable,
-  Segmented,
   Sheet,
   Skeleton,
-  Tab,
-  TabList,
-  Tabs,
-  Tooltip,
+  Text,
   cn,
+  confirm,
 } from "@lettuceai/crisp";
-import type { LorebookEntriesMutateRequest, LorebookEntryView } from "@/api/generated/bindings";
+import type { CharacterPage, CharacterSummary, LorebookEntryView } from "@/api/generated/bindings";
 import { useApi } from "@/api/use-api";
 import { queryKeys } from "@/api/query-keys";
 import { usePageLayout } from "@/shared/hooks/usePageLayout";
 import { FailureState } from "@/shared/ui/FailureState";
 import { literalSpans, type Inspection, type WordSpan } from "./highlights";
 import { lorebookBookQuery } from "../lorebook-editor/data";
+import { EntryRow } from "../lorebook-editor/EntryRow";
 import { LorebookEntrySheet } from "../lorebook-editor/LorebookEntrySheet";
+import { inputOf, useBookWrites } from "../lorebook-editor/use-book-writes";
+
+async function allPages<T>(
+  fetchPage: (cursor: string | null) => Promise<{ items: T[]; next_cursor: string | null }>,
+): Promise<T[]> {
+  const all: T[] = [];
+  let cursor: string | null = null;
+  do {
+    const page: { items: T[]; next_cursor: string | null } = await fetchPage(cursor);
+    all.push(...page.items);
+    cursor = page.next_cursor;
+  } while (cursor !== null);
+  return all;
+}
+
+interface Choice {
+  id: string;
+  title: string;
+  description?: string;
+  icon: ReactNode;
+}
+
+function SearchField({ value, onChange, label }: { value: string; onChange: (value: string) => void; label: string }) {
+  const ref = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    const timeout = setTimeout(() => ref.current?.focus());
+    return () => clearTimeout(timeout);
+  }, []);
+  return (
+    <Input
+      ref={ref}
+      value={value}
+      onChange={(event) => onChange(event.target.value)}
+      onKeyDown={(event) => event.stopPropagation()}
+      placeholder={label}
+      aria-label={label}
+      leading={<Search size={icon.sm} />}
+    />
+  );
+}
+
+function Picker({
+  phone,
+  label,
+  searchLabel,
+  value,
+  pinned,
+  sections,
+  selected,
+  onPick,
+}: {
+  phone: boolean;
+  label: string;
+  searchLabel: string;
+  value: ReactNode;
+  pinned: Choice;
+  sections: { label: string; choices: Choice[] }[];
+  selected: string;
+  onPick: (id: string) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState("");
+  const needle = query.trim().toLowerCase();
+  const shown = sections
+    .map((section) => ({
+      ...section,
+      choices: needle
+        ? section.choices.filter((choice) => choice.title.toLowerCase().includes(needle))
+        : section.choices,
+    }))
+    .filter((section) => section.choices.length > 0);
+  const pick = (id: string) => {
+    setOpen(false);
+    setQuery("");
+    onPick(id);
+  };
+  const trigger = (
+    <Button
+      variant="ghost"
+      size="sm"
+      aria-label={label}
+      className="min-w-0 max-w-full"
+      trailing={<ChevronDown size={icon.sm} className="shrink-0 text-fg-3" />}
+      {...(phone ? { onClick: () => setOpen(true) } : {})}
+    >
+      {value}
+    </Button>
+  );
+  if (phone)
+    return (
+      <>
+        {trigger}
+        <Sheet open={open} onClose={() => setOpen(false)} size="sm" title={label}>
+          <div className="space-y-4 pb-1">
+            <SearchField value={query} onChange={setQuery} label={searchLabel} />
+            {[{ label: "", choices: needle ? [] : [pinned] }, ...shown]
+              .filter((section) => section.choices.length > 0)
+              .map((section) => (
+                <ListGroup key={section.label} label={section.label || undefined}>
+                  {section.choices.map((choice) => (
+                    <ListRowButton
+                      key={choice.id}
+                      icon={choice.icon}
+                      title={choice.title}
+                      description={choice.description}
+                      chevron={false}
+                      trailing={choice.id === selected ? <Check size={icon.md} className="text-accent" /> : undefined}
+                      onClick={() => pick(choice.id)}
+                    />
+                  ))}
+                </ListGroup>
+              ))}
+          </div>
+        </Sheet>
+      </>
+    );
+  const item = (choice: Choice) => (
+    <MenuItem key={choice.id} icon={choice.icon} selected={choice.id === selected} onSelect={() => pick(choice.id)}>
+      <span className="flex min-w-0 flex-col">
+        <span className="truncate">{choice.title}</span>
+        {choice.description && <span className="text-xs text-fg-3">{choice.description}</span>}
+      </span>
+    </MenuItem>
+  );
+  return (
+    <Menu>
+      <MenuTrigger>{trigger}</MenuTrigger>
+      <MenuContent className="flex max-h-[min(70vh,32rem)] w-80 flex-col">
+        <div className="shrink-0 p-1">
+          <SearchField value={query} onChange={setQuery} label={searchLabel} />
+        </div>
+        <div className="min-h-0 overflow-y-auto overscroll-contain">
+          {!needle && item(pinned)}
+          {shown.map((section) => (
+            <Fragment key={section.label}>
+              <MenuLabel>{section.label}</MenuLabel>
+              {section.choices.map(item)}
+            </Fragment>
+          ))}
+        </div>
+      </MenuContent>
+    </Menu>
+  );
+}
 
 function pieces(
   text: string,
@@ -44,10 +188,7 @@ function pieces(
   const result: ReactNode[] = [];
   let cursor = 0;
   spans.forEach((span, index) => {
-    result.push(
-      text.slice(cursor, span.start),
-      render(text.slice(span.start, span.end), span, index),
-    );
+    result.push(text.slice(cursor, span.start), render(text.slice(span.start, span.end), span, index));
     cursor = span.end;
   });
   result.push(text.slice(cursor));
@@ -58,63 +199,132 @@ function Words({
   text,
   entries,
   messageId,
-  focus,
   onPick,
-  onHover,
 }: {
   text: string;
   entries: Inspection[];
-  messageId: string;
-  focus: string | null;
-  onPick: (id: string) => void;
-  onHover: (id: string | null) => void;
+  messageId: string | null;
+  onPick: (entry: LorebookEntryView) => void;
 }) {
   const { t } = useTranslation("lorebook-preview");
   return (
     <>
-      {pieces(text, literalSpans(text, entries, messageId), (word, span, index) => (
-        <Menu key={index}>
-          <MenuTrigger>
-            <Button
-              variant="ghost"
-              className={cn(
-                "inline h-auto min-h-0 rounded px-0 py-0 font-normal text-inherit",
-                !focus || span.entries.some((item) => item.entry.id === focus)
-                  ? "bg-accent/25 ring-1 ring-accent/35"
-                  : "bg-fill-2",
-              )}
-              onPointerEnter={() => onHover(span.entries[0]?.entry.id ?? null)}
-              onPointerLeave={() => onHover(null)}
-            >
-              {word}
-            </Button>
-          </MenuTrigger>
-          <MenuContent>
-            <MenuLabel>{t("wordEntries", { count: span.entries.length })}</MenuLabel>
-            {span.entries.map((item) => (
-              <MenuItem
-                key={item.entry.id}
-                icon={<FileText size={icon.sm} />}
-                onSelect={() => onPick(item.entry.id)}
-              >
-                {item.entry.title || t("untitled")}
-              </MenuItem>
-            ))}
-          </MenuContent>
-        </Menu>
-      ))}
+      {pieces(text, literalSpans(text, entries, messageId), (word, span, index) =>
+        span.entries.length === 1 ? (
+          <button
+            key={index}
+            type="button"
+            className="rounded-sm bg-accent/20 text-inherit hover:bg-accent/30"
+            onClick={() => onPick(span.entries[0]!.entry)}
+          >
+            {word}
+          </button>
+        ) : (
+          <Menu key={index}>
+            <MenuTrigger>
+              <button type="button" className="rounded-sm bg-accent/20 text-inherit hover:bg-accent/30">
+                {word}
+              </button>
+            </MenuTrigger>
+            <MenuContent>
+              <MenuLabel>{t("wordEntries", { count: span.entries.length })}</MenuLabel>
+              {span.entries.map((item) => (
+                <MenuItem key={item.entry.id} icon={<FileText size={icon.sm} />} onSelect={() => onPick(item.entry)}>
+                  {item.entry.title || t("untitled")}
+                </MenuItem>
+              ))}
+            </MenuContent>
+          </Menu>
+        ),
+      )}
     </>
   );
 }
 
-function LoadingPanel() {
+function HighlightField({
+  value,
+  onChange,
+  spans,
+  label,
+  placeholder,
+  fill,
+}: {
+  value: string;
+  onChange: (value: string) => void;
+  spans: WordSpan[];
+  label: string;
+  placeholder: string;
+  fill: boolean;
+}) {
+  const overlay = useRef<HTMLDivElement>(null);
+  const field = useRef<HTMLTextAreaElement>(null);
+  useLayoutEffect(() => {
+    const node = field.current;
+    if (!node || fill) return;
+    node.style.height = "auto";
+    node.style.height = `${Math.min(node.scrollHeight, 240)}px`;
+  }, [value, fill]);
+  const text = "whitespace-pre-wrap break-words px-4 py-3 text-base leading-relaxed";
   return (
-    <div role="status" className="space-y-5 p-4">
-      {[0, 1, 2].map((row) => (
-        <div key={row} className="space-y-2">
-          <Skeleton className="h-4 w-32" />
+    <div
+      className={cn(
+        "relative overflow-hidden rounded-xl border border-line bg-surface-1 transition-colors focus-within:border-accent/50",
+        fill && "h-full",
+      )}
+    >
+      <div ref={overlay} aria-hidden="true" className={cn("pointer-events-none absolute inset-0 overflow-hidden text-transparent", text)}>
+        {pieces(value, spans, (word, _, index) => (
+          <mark key={index} className="rounded-sm bg-accent/30 text-transparent">
+            {word}
+          </mark>
+        ))}
+        {String.fromCharCode(8203)}
+      </div>
+      <textarea
+        ref={field}
+        rows={1}
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        onScroll={(event) => {
+          if (overlay.current) overlay.current.scrollTop = event.currentTarget.scrollTop;
+        }}
+        spellCheck={false}
+        aria-label={label}
+        placeholder={placeholder}
+        className={cn(
+          "relative block w-full resize-none bg-transparent text-fg caret-fg outline-none placeholder:text-fg-3",
+          text,
+          fill && "h-full",
+        )}
+      />
+    </div>
+  );
+}
+
+function EntriesSkeleton() {
+  return (
+    <div role="status" className="grid gap-3">
+      {[0, 1, 2, 3].map((row) => (
+        <div key={row} className="space-y-2 rounded-2xl border border-line bg-surface-1 p-4">
+          <Skeleton className="h-5 w-40 max-w-full" />
           <Skeleton className="h-4 w-full" />
-          <Skeleton className="h-4 w-3/4" />
+          <Skeleton className="h-4 w-2/3" />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function MessagesSkeleton() {
+  return (
+    <div role="status" className="space-y-4 p-4">
+      {[
+        ["justify-start", "w-3/5"],
+        ["justify-end", "w-2/5"],
+        ["justify-start", "w-1/2"],
+      ].map(([side, width], row) => (
+        <div key={row} className={cn("flex", side)}>
+          <Skeleton className={cn("h-16 rounded-2xl", width)} />
         </div>
       ))}
     </div>
@@ -123,129 +333,113 @@ function LoadingPanel() {
 
 export function LorebookPreviewPage() {
   const { t } = useTranslation("lorebook-preview");
-  const { t: editor } = useTranslation("lorebook-editor");
   const api = useApi();
-  const client = useQueryClient();
   const navigate = useNavigate();
   const router = useRouter();
   const { phone } = usePageLayout();
   const { lorebookId } = useParams({ from: "/library/lorebooks/$lorebookId/preview" });
   const search = useSearch({ from: "/library/lorebooks/$lorebookId/preview" });
-  const mode = search.mode ?? "conversation";
-  const [phoneTab, setPhoneTab] = useState<"content" | "entries">("content");
+  const [entriesOpen, setEntriesOpen] = useState(false);
   const [text, setText] = useState("");
   const [debouncedText, setDebouncedText] = useState("");
-  const [selected, setSelected] = useState<string | null>(null);
-  const [hover, setHover] = useState<string | null>(null);
-  const [injectionOpen, setInjectionOpen] = useState(false);
-  const [editing, setEditing] = useState<LorebookEntryView | null>(null);
-  const [editorOpen, setEditorOpen] = useState(false);
-  const [editorSession, setEditorSession] = useState(0);
-  const [deleting, setDeleting] = useState<LorebookEntryView | null>(null);
-  const [deleteOpen, setDeleteOpen] = useState(false);
-  const deleteRequest = useRef<LorebookEntriesMutateRequest | null>(null);
-  const deletion = useMutation({
-    mutationFn: () => api.call("lorebookEntriesMutate", deleteRequest.current!),
-    onSuccess: async () => {
-      setDeleteOpen(false);
-      setSelected(null);
-      await client.invalidateQueries({ queryKey: queryKeys.lorebooks.all });
-    },
-  });
-  useBlocker({
-    shouldBlockFn: ({ action }) => {
-      if (!deleteOpen) return false;
-      if (action === "BACK") {
-        if (!deletion.isPending) setDeleteOpen(false);
-        return true;
-      }
-      return deletion.isPending;
-    },
-    enableBeforeUnload: deleteOpen && deletion.isPending,
-  });
-  const inspectorRef = useRef<HTMLDivElement>(null);
+  const [editor, setEditor] = useState<{ entry: LorebookEntryView; session: number; open: boolean } | null>(null);
   const chatRef = useRef<HTMLDivElement>(null);
-  const chatScroll = useRef<{
-    source: string;
-    pages: number;
-    height: number;
-    top: number;
-  } | null>(null);
-  const overlayRef = useRef<HTMLDivElement>(null);
+  const chatScroll = useRef<{ source: string; pages: number; height: number; top: number } | null>(null);
   useEffect(() => {
     const timeout = setTimeout(() => setDebouncedText(text), 200);
     return () => clearTimeout(timeout);
   }, [text]);
+
   const book = useQuery(lorebookBookQuery(api, lorebookId));
-  const chats = useInfiniteQuery({
-    queryKey: [...queryKeys.conversations.lists(), "lorebook-preview"],
-    initialPageParam: null as string | null,
-    queryFn: ({ pageParam }) =>
-      api.call("conversationsList", {
-        lifecycle: "active",
-        kind: null,
-        character_id: null,
-        source_group_id: null,
-        cursor: pageParam,
-        limit: 50,
-      }),
-    getNextPageParam: (page) => page.next_cursor,
-    enabled: mode === "conversation",
+  const writes = useBookWrites(lorebookId, book.data);
+  const { mutate } = writes;
+  const characters = useQuery({
+    queryKey: queryKeys.characters.list(),
+    queryFn: () =>
+      allPages(
+        (cursor): Promise<CharacterPage> => api.call("charactersList", { cursor, limit: null }),
+      ) as Promise<CharacterSummary[]>,
   });
-  const conversations = chats.data?.pages.flatMap((page) => page.items) ?? [];
-  const chat = search.chat
-    ? conversations.find((value) => value.id === search.chat)
-    : conversations[0];
-  const conversationId = search.chat ?? chat?.id;
+  const characterId = search.character ?? null;
+  const character = characters.data?.find((value) => value.id === characterId);
+  const chatsOf = (filter: string | null) => ({
+    queryKey: [...queryKeys.conversations.lists(), "lorebook-preview", characterId, filter],
+    queryFn: () =>
+      allPages((cursor) =>
+        api.call("conversationsList", {
+          lifecycle: "active",
+          kind: "direct",
+          character_id: characterId,
+          source_group_id: null,
+          lorebook_id: filter,
+          cursor,
+          limit: 100,
+        }),
+      ),
+    enabled: characterId !== null,
+  });
+  const chats = useQuery(chatsOf(null));
+  const using = useQuery(chatsOf(lorebookId));
+  const usingIds = new Set(using.data?.map((value) => value.id));
+  const conversationId = characterId ? (search.chat ?? null) : null;
+  const chat = chats.data?.find((value) => value.id === conversationId);
+
+  const view = useQuery({
+    queryKey: [...queryKeys.conversations.detail(conversationId ?? ""), "lorebook-preview"],
+    queryFn: () => api.call("conversationOpen", { conversation_id: conversationId! }),
+    enabled: conversationId !== null,
+  });
+  const participants = view.data?.participants ?? [];
+
   const messages = useInfiniteQuery({
     queryKey: [...queryKeys.conversations.messages(conversationId ?? ""), "lorebook-preview"],
     initialPageParam: null as string | null,
     queryFn: ({ pageParam }) =>
-      api.call("conversationMessages", {
-        conversation_id: conversationId!,
-        before_cursor: pageParam,
-        limit: 100,
-      }),
+      api.call("conversationMessages", { conversation_id: conversationId!, before_cursor: pageParam, limit: 100 }),
     getNextPageParam: (page) => page.next_cursor,
-    enabled: mode === "conversation" && Boolean(conversationId),
+    enabled: conversationId !== null,
   });
-  const previewKey = [
-    ...queryKeys.lorebooks.all,
-    "trigger-preview",
-    lorebookId,
-    mode,
-    conversationId ?? null,
-    mode === "editor" ? debouncedText : "",
-  ];
   const preview = useQuery({
-    queryKey: previewKey,
+    queryKey: [
+      ...queryKeys.lorebooks.all,
+      "trigger-preview",
+      lorebookId,
+      conversationId,
+      characterId,
+      debouncedText,
+      book.data?.lorebook.revision ?? null,
+    ],
     queryFn: () =>
       api.call(
         "lorebookTriggerPreview",
-        mode === "editor"
-          ? { mode: "editor", lorebook_id: lorebookId, text: debouncedText }
-          : {
+        conversationId
+          ? {
               mode: "conversation",
-              conversation_id: conversationId!,
-              composer_text: null,
+              conversation_id: conversationId,
+              composer_text: debouncedText.trim() ? debouncedText : null,
               speaker_character_id: null,
-            },
+              lorebook_id: lorebookId,
+            }
+          : { mode: "editor", lorebook_id: lorebookId, text: debouncedText, character_id: characterId },
       ),
-    enabled: Boolean(book.data) && (mode === "editor" || Boolean(conversationId)),
+    placeholderData: (previous, previousQuery) =>
+      previousQuery?.queryKey[3] === conversationId && previousQuery.queryKey[4] === characterId
+        ? previous
+        : undefined,
+    enabled: Boolean(book.data),
   });
-  const changeSource = (next: "conversation" | "editor", chatId = search.chat) => {
-    setSelected(null);
-    setHover(null);
-    setPhoneTab("content");
+
+  const choose = (next: { character?: string; chat?: string }) => {
     void navigate({
       to: "/library/lorebooks/$lorebookId/preview",
       params: { lorebookId },
-      search: { mode: next, ...(chatId ? { chat: chatId } : {}) },
+      search: next,
       replace: true,
     });
   };
+
   const timeline = messages.data?.pages.toReversed().flatMap((page) => page.items) ?? [];
-  const chatSource = `${conversationId}:${mode}:${phoneTab}`;
+  const chatSource = `${conversationId}:${entriesOpen}`;
   const messagePages = messages.data?.pages.length ?? 0;
   useLayoutEffect(() => {
     const node = chatRef.current;
@@ -256,334 +450,156 @@ export function LorebookPreviewPage() {
     } else if (messagePages > previous.pages) {
       node.scrollTop = previous.top + node.scrollHeight - previous.height;
     }
-    chatScroll.current = {
-      source: chatSource,
-      pages: messagePages,
-      height: node.scrollHeight,
-      top: node.scrollTop,
-    };
+    chatScroll.current = { source: chatSource, pages: messagePages, height: node.scrollHeight, top: node.scrollTop };
   }, [chatSource, messagePages, messages.dataUpdatedAt]);
+
+  const entries = writes.entries ?? [];
   const matches = preview.data?.entries.filter((entry) => entry.lorebook_id === lorebookId) ?? [];
-  const byId = new Map(book.data?.entries.map((entry) => [entry.id, entry]));
+  const byId = new Map(entries.map((entry) => [entry.id, entry]));
   const active: Inspection[] = matches.flatMap((match) => {
     const entry = byId.get(match.entry_id);
     return entry ? [{ entry, match }] : [];
   });
   const activeIds = new Set(active.map((item) => item.entry.id));
-  const inactive: Inspection[] = (book.data?.entries ?? [])
-    .filter((entry) => !activeIds.has(entry.id))
-    .map((entry) => ({ entry, match: undefined }));
-  const inspections = [...active, ...inactive];
-  const focus = hover ?? selected;
+  const inactive = entries.filter((entry) => !activeIds.has(entry.id));
+  const inspections: Inspection[] = [...active, ...inactive.map((entry) => ({ entry, match: undefined }))];
   const totalTokens = matches.reduce((total, match) => total + match.token_count, 0);
-  const injection = active
-    .map(({ entry }) => entry.content.trim())
-    .filter(Boolean)
-    .join("\n\n");
   const scanned = new Set(preview.data?.scanned_message_ids ?? []);
   const firstScanned = timeline.findIndex((message) => scanned.has(message.id));
-  const unused =
-    mode === "conversation" &&
-    preview.data &&
-    !preview.data.active_lorebook_ids.includes(lorebookId);
-  const pick = (id: string) => {
-    setSelected(id);
-    if (phone) setPhoneTab("entries");
-    requestAnimationFrame(() => {
-      const row = Array.from(
-        inspectorRef.current?.querySelectorAll<HTMLElement>("[data-entry-id]") ?? [],
-      ).find((element) => element.dataset.entryId === id);
-      row?.scrollIntoView({ block: "nearest", behavior: "smooth" });
-    });
-  };
-  const reason = ({ entry, match }: Inspection) => {
-    if (match?.always_active) return t("alwaysReason");
-    if (match)
-      return t(mode === "conversation" ? "matchedChat" : "matchedCompose", {
-        keywords: match.matched_keywords.slice(0, 3).join(", "),
-        count: match.matched_message_ids.length,
-      });
-    if (!entry.enabled) return t("offReason");
-    if (!entry.keywords.length) return t("noKeywordsReason");
-    return t("waitingReason", {
-      keywords: entry.keywords.slice(0, 3).join(", "),
-      remaining:
-        entry.keywords.length > 3 ? t("moreKeywords", { count: entry.keywords.length - 3 }) : "",
-    });
-  };
-  const section = (label: string, items: Inspection[], isActive = false) =>
-    items.length > 0 && (
-      <section>
-        <div
-          className={cn(
-            "sticky top-0 z-1 flex items-center gap-2 border-b border-line bg-surface px-4 py-1.5 text-xs font-medium",
-            isActive ? "text-accent" : "text-fg-3",
-          )}
-        >
-          <span>{t("sectionCount", { label, count: items.length })}</span>
-          {isActive && (
-            <span className="ml-auto text-fg-3">{t("tokens", { count: totalTokens })}</span>
-          )}
-        </div>
-        <div className="divide-y divide-line">
-          {items.map((item) => {
-            const { entry, match } = item;
-            const open = selected === entry.id;
-            const status = match
-              ? match.always_active
-                ? "alwaysStatus"
-                : "matchedStatus"
-              : !entry.enabled
-                ? "offStatus"
-                : !entry.keywords.length
-                  ? "noKeywordsStatus"
-                  : "noMatchStatus";
-            return (
-              <div
-                key={entry.id}
-                data-entry-id={entry.id}
-                onPointerEnter={() => setHover(entry.id)}
-                onPointerLeave={() => setHover(null)}
-                className={cn("relative", (open || hover === entry.id) && "bg-fill")}
-              >
-                {focus === entry.id && match && (
-                  <span className="absolute inset-y-0 left-0 w-0.5 bg-accent" />
-                )}
-                <Button
-                  variant="ghost"
-                  className="h-auto w-full min-w-0 justify-start rounded-none px-4 py-3 text-left [&>span]:w-full [&>span]:min-w-0"
-                  aria-expanded={open}
-                  onClick={() => setSelected(open ? null : entry.id)}
-                >
-                  <span className="min-w-0 flex-1">
-                    <span className="flex min-w-0 items-center gap-2">
-                      <span className="min-w-0 truncate text-sm font-medium text-fg">
-                        {entry.title || t("untitled")}
-                      </span>
-                      <Badge className="shrink-0" tone={match ? (match.always_active ? "info" : "accent") : "neutral"}>
-                        {t(status)}
-                      </Badge>
-                    </span>
-                    <span className="mt-1 block truncate text-xs font-normal text-fg-3">
-                      {reason(item)}
-                    </span>
-                  </span>
-                  {match && (
-                    <span className="shrink-0 text-xs font-normal text-fg-3">
-                      {t("tokens", { count: match.token_count })}
-                    </span>
-                  )}
-                  <ChevronDown
-                    size={icon.sm}
-                    className={cn("shrink-0 text-fg-3 transition-transform", open && "rotate-180")}
-                  />
-                </Button>
-                {open && (
-                  <div className="space-y-3 px-4 pb-4">
-                    <div className="flex flex-wrap gap-1.5">
-                      {entry.keywords.map((keyword) => (
-                        <Chip
-                          key={keyword}
-                          selected={Boolean(match?.matched_keywords.includes(keyword))}
-                        >
-                          {keyword}
-                        </Chip>
-                      ))}
-                    </div>
-                    {entry.secondary_keywords.length > 0 && (
-                      <div className="space-y-1.5">
-                        <p className="text-xs text-fg-3">{editor(`secondaryLogic.${entry.secondary_logic}`)}</p>
-                        <div className="flex flex-wrap gap-1.5">
-                          {entry.secondary_keywords.map((keyword) => (
-                            <Chip
-                              key={keyword}
-                              selected={Boolean(match?.matched_secondary_keywords.includes(keyword))}
-                            >
-                              {keyword}
-                            </Chip>
-                          ))}
-                        </div>
-                      </div>
-                    )}
-                    <p className="line-clamp-4 whitespace-pre-wrap text-sm text-fg-2">
-                      {entry.content}
-                    </p>
-                    <div className="flex items-center justify-end gap-2">
-                      <IconButton
-                        label={t("deleteEntry")}
-                        variant="ghost"
-                        className="mr-auto text-danger"
-                        onClick={() => {
-                          if (!book.data) return;
-                          setDeleting(entry);
-                          deleteRequest.current = {
-                            lorebook_id: lorebookId,
-                            expected_revision: book.data.lorebook.revision,
-                            client_operation_id: crypto.randomUUID(),
-                            mutations: [{ type: "remove", entry_id: entry.id }],
-                          };
-                          deletion.reset();
-                          setDeleteOpen(true);
-                        }}
-                      >
-                        <Trash2 size={icon.sm} />
-                      </IconButton>
-                      <Button
-                        size="sm"
-                        variant="secondary"
-                        leading={<Pencil size={icon.sm} />}
-                        onClick={() => {
-                          setEditing(entry);
-                          setEditorSession((value) => value + 1);
-                          setEditorOpen(true);
-                        }}
-                      >
-                        {t("edit")}
-                      </Button>
-                    </div>
-                  </div>
-                )}
-              </div>
-            );
-          })}
-        </div>
-      </section>
-    );
-  const previewState =
-    mode === "conversation" && chats.isError ? (
-      <FailureState error={chats.error} onRetry={() => void chats.refetch()} />
-    ) : mode === "conversation" && chats.isSuccess && !conversationId ? (
-      <EmptyState
-        icon={<History size={icon.xl} />}
-        title={t("noChatsTitle")}
-        description={t("noChatsBody")}
-      />
-    ) : preview.isError ? (
-      <FailureState error={preview.error} onRetry={() => void preview.refetch()} />
-    ) : preview.isPending || preview.isFetching || (mode === "editor" && text !== debouncedText) ? (
-      <LoadingPanel />
-    ) : unused ? (
-      <EmptyState
-        icon={<Library size={icon.xl} />}
-        title={t("unusedTitle")}
-        description={t("unusedBody")}
-      />
-    ) : null;
-  const inspector = (
-    <aside className="flex h-full min-h-0 flex-col bg-surface-1/40">
-      <div ref={inspectorRef} className="min-h-0 flex-1 overflow-y-auto">
-        {previewState ??
-          (!book.data?.entries.length ? (
-            <EmptyState
-              icon={<Library size={icon.xl} />}
-              title={t("noEntriesTitle")}
-              description={t("noEntriesBody")}
-              className="pt-16"
-            />
-          ) : (
-            <>
-              {section(t("comesIn"), active, true)}
-              {section(t("staysOut"), inactive)}
-            </>
-          ))}
-      </div>
-      <div
-        className={cn("border-t border-line bg-surface", phone && "pb-[var(--safe-bottom,0px)]")}
-      >
-        <Button
-          variant="ghost"
-          className="h-auto w-full justify-start rounded-none px-4 py-2.5"
-          aria-expanded={injectionOpen}
-          onClick={() => setInjectionOpen((value) => !value)}
-          leading={<FileText size={icon.sm} />}
-        >
-          <span className="text-sm font-medium">{t("whatAdded")}</span>
-          <span className="ml-auto text-xs font-normal text-fg-3">
-            {t("addedSummary", { count: active.length, tokens: totalTokens })}
-          </span>
-          <ChevronDown
-            size={icon.sm}
-            className={cn("transition-transform", !injectionOpen && "rotate-180")}
-          />
-        </Button>
-        {injectionOpen && (
-          <div className="space-y-2 border-t border-line px-4 py-3">
-            {injection && !previewState ? (
-              <>
-                <pre className="max-h-40 overflow-auto whitespace-pre-wrap break-words rounded-lg border border-line bg-surface-1 px-3 py-2.5 font-mono text-xs leading-relaxed text-fg-2">
-                  {injection}
-                </pre>
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs text-fg-3">{t("injectionHint")}</span>
-                  <CopyButton size="sm" variant="secondary" value={injection}>
-                    {t("copy")}
-                  </CopyButton>
-                </div>
-              </>
-            ) : (
-              <p className="py-2 text-center text-sm text-fg-3">{t("nothingAdded")}</p>
-            )}
-          </div>
-        )}
-      </div>
-    </aside>
+  const summary = t("summary", { count: active.length, total: entries.length, tokens: totalTokens });
+
+  const open = useCallback(
+    (entry: LorebookEntryView) =>
+      setEditor((current) => ({ entry, session: (current?.session ?? 0) + 1, open: true })),
+    [],
   );
+  const toggle = useCallback(
+    (entry: LorebookEntryView, enabled: boolean) => {
+      void mutate(
+        { type: "update", entry_id: entry.id, entry: { ...inputOf(entry), enabled } },
+        (list) => list.map((item) => (item.id === entry.id ? { ...item, enabled } : item)),
+      );
+    },
+    [mutate],
+  );
+  const removeEntry = async (entry: LorebookEntryView) => {
+    const confirmed = await confirm({
+      title: t("deleteTitle", { title: entry.title || t("untitled") }),
+      message: t("deleteBody"),
+      confirmLabel: t("delete"),
+      cancelLabel: t("keep"),
+      destructive: true,
+    });
+    if (!confirmed) return;
+    const done = await mutate({ type: "remove", entry_id: entry.id }, (list) =>
+      list.filter((item) => item.id !== entry.id),
+    );
+    if (done) setEditor((current) => current && { ...current, open: false });
+  };
+
+  const pickers = (
+    <>
+      <Picker
+        phone={phone}
+        label={t("chooseCharacter")}
+        value={
+          <span className="flex min-w-0 items-center gap-2">
+            {character && <Avatar src={character.avatar?.url ?? null} name={character.name} size="xs" />}
+            <span className="truncate">{character?.name ?? t("noCharacter")}</span>
+          </span>
+        }
+        searchLabel={t("searchCharacters")}
+        pinned={{ id: "", title: t("noCharacter"), description: t("noCharacterHint"), icon: <Library size={icon.md} /> }}
+        sections={[
+          {
+            label: t("characters"),
+            choices: (characters.data ?? []).map((value) => ({
+              id: value.id,
+              title: value.name,
+              icon: <Avatar src={value.avatar?.url ?? null} name={value.name} size="sm" />,
+            })),
+          },
+        ]}
+        selected={characterId ?? ""}
+        onPick={(id) => choose(id ? { character: id } : {})}
+      />
+      {characterId && (
+        <Picker
+          phone={phone}
+          label={t("chooseChat")}
+          value={
+            <span className="flex min-w-0 items-center gap-2">
+              <History size={icon.sm} className="shrink-0 text-fg-3" />
+              <span className="truncate">{conversationId ? chat?.title || t("untitledChat") : t("noChat")}</span>
+            </span>
+          }
+          searchLabel={t("searchChats")}
+          pinned={{ id: "", title: t("noChat"), description: t("noChatHint"), icon: <FileText size={icon.md} /> }}
+          sections={[true, false].map((uses) => ({
+            label: t(uses ? "usingChats" : "otherChats"),
+            choices: (chats.data ?? [])
+              .filter((value) => usingIds.has(value.id) === uses)
+              .map((value) => ({
+                id: value.id,
+                title: value.title || t("untitledChat"),
+                description: t("messageCount", { count: value.message_count }),
+                icon: <History size={icon.md} />,
+              })),
+          }))}
+          selected={conversationId ?? ""}
+          onPick={(id) => choose({ character: characterId, ...(id ? { chat: id } : {}) })}
+        />
+      )}
+    </>
+  );
+
+  const inspector = (
+    <div className="@container h-full overflow-y-auto p-4">
+      {preview.isError ? (
+        <FailureState error={preview.error} onRetry={() => void preview.refetch()} />
+      ) : !entries.length ? (
+        <EmptyState
+          icon={<Library size={icon.xl} />}
+          title={t("noEntriesTitle")}
+          description={t("noEntriesBody")}
+          className="pt-16"
+        />
+      ) : preview.isPending ? (
+        <EntriesSkeleton />
+      ) : (
+        <div className="space-y-6">
+          {[
+            [t("comesIn"), active.map((item) => item.entry)] as const,
+            [t("staysOut"), inactive] as const,
+          ].map(
+            ([label, items]) =>
+              items.length > 0 && (
+                <section key={label}>
+                  <Text variant="label" className="mb-2">
+                    {t("sectionCount", { label, count: items.length })}
+                  </Text>
+                  <div className="grid grid-cols-[minmax(0,1fr)] gap-3">
+                    {items.map((entry) => (
+                      <div key={entry.id} data-entry-id={entry.id}>
+                        <EntryRow entry={entry} handle={null} onOpen={open} onToggle={toggle} />
+                      </div>
+                    ))}
+                  </div>
+                </section>
+              ),
+          )}
+        </div>
+      )}
+    </div>
+  );
+
+  const author = (participantId: string | null) =>
+    participants.find((participant) => participant.id === participantId);
   const chatPanel = (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="flex flex-wrap items-center gap-2 border-b border-line px-3 py-2">
-        <Menu>
-          <MenuTrigger>
-            <Button
-              variant="ghost"
-              size="sm"
-              leading={<History size={icon.sm} />}
-              trailing={<ChevronDown size={icon.sm} />}
-            >
-              <span className="truncate">{chat?.title || t("chooseChat")}</span>
-              {!phone && chat && (
-                <span className="shrink-0 text-xs font-normal text-fg-3">
-                  {t("messageCount", { count: chat.message_count })}
-                </span>
-              )}
-            </Button>
-          </MenuTrigger>
-          <MenuContent>
-            <MenuLabel>{t("recentChats")}</MenuLabel>
-            {conversations.map((value) => (
-              <MenuItem
-                key={value.id}
-                selected={value.id === conversationId}
-                onSelect={() => changeSource("conversation", value.id)}
-              >
-                <span className="flex flex-col">
-                  <span>{value.title || t("untitledChat")}</span>
-                  <span className="text-xs text-fg-3">
-                    {t("messageCount", { count: value.message_count })}
-                  </span>
-                </span>
-              </MenuItem>
-            ))}
-            {chats.hasNextPage && (
-              <MenuItem
-                disabled={chats.isFetchingNextPage}
-                onSelect={() => void chats.fetchNextPage()}
-              >
-                {t("moreChats")}
-              </MenuItem>
-            )}
-          </MenuContent>
-        </Menu>
-        {preview.data && (
-          <Tooltip content={t("scanHint")}>
-            <span className="ml-auto shrink-0 text-xs text-fg-3">
-              {t("scanDepth", { count: preview.data.scan_depth })}
-            </span>
-          </Tooltip>
-        )}
-      </div>
       <div
         ref={chatRef}
-        className="min-h-0 flex-1 overflow-y-auto px-4 pb-6 pt-1"
+        className={cn("min-h-0 flex-1 overflow-y-auto px-4 py-4", !conversationId && "hidden")}
         onScroll={(event) => {
           chatScroll.current = {
             source: chatSource,
@@ -593,191 +609,104 @@ export function LorebookPreviewPage() {
           };
         }}
       >
-        {chats.isError ? (
-          <FailureState error={chats.error} onRetry={() => void chats.refetch()} />
-        ) : chats.isPending ? (
-          <LoadingPanel />
-        ) : !conversationId ? (
-          <EmptyState
-            icon={<History size={icon.xl} />}
-            title={t("noChatsTitle")}
-            description={t("noChatsBody")}
-            action={
-              <Button variant="secondary" onClick={() => changeSource("editor")}>
-                {t("compose")}
-              </Button>
-            }
-          />
-        ) : messages.isError ? (
+        {conversationId && messages.isError ? (
           <FailureState error={messages.error} onRetry={() => void messages.refetch()} />
-        ) : messages.isPending ? (
-          <LoadingPanel />
-        ) : !timeline.length ? (
-          <EmptyState
-            icon={<History size={icon.xl} />}
-            title={t("noMessagesTitle")}
-            description={t("noMessagesBody")}
-          />
+        ) : conversationId && messages.isPending ? (
+          <MessagesSkeleton />
         ) : (
-          <>
+          <div className="mx-auto w-full max-w-3xl">
             {messages.hasNextPage && (
-              <Button
-                variant="ghost"
-                size="sm"
-                loading={messages.isFetchingNextPage}
-                onClick={() => void messages.fetchNextPage()}
-              >
-                {t("olderMessages")}
-              </Button>
-            )}
-            {timeline.map((message, index) => (
-              <Fragment key={message.id}>
-                {index === firstScanned && index > 0 && (
-                  <div className="my-2 flex items-center gap-3 text-xs font-medium text-accent">
-                    <span className="h-px flex-1 bg-accent/30" />
-                    {t("scannedFrom")}
-                    <span className="h-px flex-1 bg-accent/30" />
-                  </div>
-                )}
-                <article
-                  data-message-id={message.id}
-                  data-scanned={scanned.has(message.id)}
-                  className={cn(
-                    "relative border-b border-line py-4 pl-3",
-                    preview.data && !scanned.has(message.id) && "opacity-45",
-                  )}
+              <div className="mb-3 flex justify-center">
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  loading={messages.isFetchingNextPage}
+                  onClick={() => void messages.fetchNextPage()}
                 >
-                  {inspections.some(
-                    (item) =>
-                      item.entry.id === focus &&
-                      item.match?.matched_message_ids.includes(message.id),
-                  ) && <span className="absolute inset-y-4 left-0 w-0.5 rounded-full bg-accent" />}
+                  {t("olderMessages")}
+                </Button>
+              </div>
+            )}
+            {conversationId && timeline.map((message, index) => {
+              const who = author(message.author_participant_id);
+              return (
+                <Fragment key={message.id}>
+                  {index === firstScanned && index > 0 && <MessageDivider>{t("scannedFrom")}</MessageDivider>}
                   <div
-                    className={cn(
-                      "mb-2 text-xs font-medium",
-                      message.role === "user" ? "text-accent" : "text-fg-3",
-                    )}
+                    data-message-id={message.id}
+                    data-scanned={scanned.has(message.id)}
+                    className={cn("transition-opacity", preview.data && !scanned.has(message.id) && "opacity-50")}
                   >
-                    {t(`roles.${message.role}`)}
+                    <Message
+                      role={message.role}
+                      {...(who ? { author: { name: who.name, avatar: who.avatar?.url ?? null } } : {})}
+                    >
+                      <span className="whitespace-pre-wrap break-words">
+                        <Words
+                          text={message.parts
+                            .filter((part) => part.type === "text")
+                            .map((part) => part.text)
+                            .join("\n")}
+                          entries={preview.data ? inspections : []}
+                          messageId={message.id}
+                          onPick={open}
+                        />
+                      </span>
+                    </Message>
                   </div>
-                  <div
-                    className={cn(
-                      "whitespace-pre-wrap break-words text-sm leading-relaxed text-fg-2",
-                      message.role === "scene" && "italic",
-                    )}
-                  >
-                    <Words
-                      text={message.parts
-                        .filter((part) => part.type === "text")
-                        .map((part) => part.text)
-                        .join("\n")}
-                      entries={previewState ? [] : inspections}
-                      messageId={message.id}
-                      focus={focus}
-                      onPick={pick}
-                      onHover={setHover}
-                    />
-                  </div>
-                </article>
-              </Fragment>
-            ))}
-          </>
+                </Fragment>
+              );
+            })}
+          </div>
         )}
       </div>
-    </div>
-  );
-  const composeSpans = literalSpans(text, previewState ? [] : inspections, null);
-  const composePanel = (
-    <div className="flex h-full min-h-0 flex-col">
-      <div className="flex items-center gap-2 border-b border-line px-4 py-2.5 text-xs text-fg-3">
-        <span>{t("composeHint")}</span>
-        <span className="ml-auto shrink-0">{t("matches", { count: active.length })}</span>
-      </div>
-      <div className="min-h-0 flex-1 p-4">
-        <div className="relative h-full min-h-48 overflow-hidden rounded-xl border border-line bg-surface-1 focus-within:border-accent/50">
-          <div
-            ref={overlayRef}
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-0 overflow-hidden whitespace-pre-wrap break-words px-4 py-3 text-sm leading-relaxed text-transparent"
-          >
-            {pieces(text, composeSpans, (word, span, index) => (
-              <mark
-                key={index}
-                className={cn(
-                  "rounded text-transparent",
-                  !focus || span.entries.some((item) => item.entry.id === focus)
-                    ? "bg-accent/25 ring-1 ring-accent/35"
-                    : "bg-fill-2",
-                )}
-              >
-                {word}
-              </mark>
-            ))}
-            {String.fromCharCode(8203)}
-          </div>
-          <textarea
-            value={text}
-            onChange={(event) => setText(event.target.value)}
-            onScroll={(event) => {
-              if (overlayRef.current) overlayRef.current.scrollTop = event.currentTarget.scrollTop;
-            }}
-            spellCheck={false}
-            aria-label={t("textLabel")}
-            placeholder={t("textPlaceholder")}
-            className="relative h-full w-full resize-none bg-transparent px-4 py-3 text-sm leading-relaxed text-fg caret-fg outline-none placeholder:text-fg-4"
-          />
-        </div>
+      <div
+        className={cn(
+          "shrink-0 px-4 pb-[calc(var(--safe-bottom,0px)+0.75rem)]",
+          conversationId ? "mx-auto w-full max-w-3xl pt-1" : "min-h-0 flex-1 pt-4",
+        )}
+      >
+        <HighlightField
+          value={text}
+          onChange={setText}
+          spans={literalSpans(text, preview.data ? inspections : [], null)}
+          label={t("textLabel")}
+          placeholder={
+            conversationId
+              ? t("composerPlaceholder")
+              : character
+                ? t("textPlaceholderCharacter", { name: character.name })
+                : t("textPlaceholder")
+          }
+          fill={!conversationId}
+        />
       </div>
     </div>
   );
-  const sourcePanel = mode === "conversation" ? chatPanel : composePanel;
+
   return (
     <div className="relative flex h-full min-h-0 flex-col">
       <AppBar
-        title={t("title")}
+        title={phone && entriesOpen ? t("entriesTab", { count: active.length, total: entries.length }) : t("title")}
         meta={phone ? undefined : book.data?.lorebook.name}
         onBack={() => {
-          if (editorOpen) setEditorOpen(false);
+          if (editor?.open) setEditor({ ...editor, open: false });
+          else if (phone && entriesOpen) setEntriesOpen(false);
           else if (router.history.canGoBack()) router.history.back();
           else void navigate({ to: "/library", search: { item: lorebookId, kind: "lorebook" } });
         }}
         backLabel={t("back")}
         filters={
           phone ? (
-            <Tabs
-              value={phoneTab === "entries" ? "entries" : mode}
-              onChange={(value) => {
-                if (value === "entries") setPhoneTab("entries");
-                else changeSource(value as "conversation" | "editor");
-              }}
-            >
-              <TabList>
-                <Tab value="conversation">{t("chat")}</Tab>
-                <Tab value="editor">{t("compose")}</Tab>
-                <Tab value="entries">
-                  {t("entriesTab", { count: active.length, total: book.data?.entries.length ?? 0 })}
-                </Tab>
-              </TabList>
-            </Tabs>
+            entriesOpen || !pickers ? undefined : (
+              <div className="flex min-w-0 items-center gap-1 overflow-x-auto">{pickers}</div>
+            )
           ) : (
-            <div className="flex flex-wrap items-center gap-3">
-              <Segmented
-                size="sm"
-                aria-label={t("source")}
-                value={mode}
-                onChange={changeSource}
-                options={[
-                  { value: "conversation", label: t("fromChat"), icon: <History size={icon.sm} /> },
-                  { value: "editor", label: t("compose"), icon: <Wand2 size={icon.sm} /> },
-                ]}
-              />
-              <span className="ml-auto text-sm text-fg-2">
-                {t("summary", {
-                  count: active.length,
-                  total: book.data?.entries.length ?? 0,
-                  tokens: totalTokens,
-                })}
-              </span>
+            <div className="flex min-w-0 items-center gap-1">
+              {pickers}
+              {preview.data && (
+                <span className="ml-auto shrink-0 pl-3 text-sm text-fg-2">{summary}</span>
+              )}
             </div>
           )
         }
@@ -785,68 +714,43 @@ export function LorebookPreviewPage() {
       <div className="min-h-0 flex-1 border-t border-line">
         {book.isError ? (
           <FailureState error={book.error} onRetry={() => void book.refetch()} />
-        ) : book.isPending ? (
-          <LoadingPanel />
         ) : phone ? (
-          phoneTab === "entries" ? (
+          entriesOpen ? (
             inspector
           ) : (
-            sourcePanel
+            <div className="flex h-full min-h-0 flex-col">
+              {preview.data && (
+                <ListGroup className="mx-4 mt-3">
+                  <ListRowButton
+                    icon={<FileText size={icon.lg} />}
+                    title={summary}
+                    trailing={<ChevronRight size={icon.sm} className="text-fg-3" />}
+                    chevron={false}
+                    onClick={() => setEntriesOpen(true)}
+                  />
+                </ListGroup>
+              )}
+              <div className="min-h-0 flex-1">{chatPanel}</div>
+            </div>
           )
         ) : (
-          <Resizable
-            side="right"
-            defaultSize={420}
-            minSize={340}
-            maxSize={720}
-            panel={inspector}
-            className="h-full"
-          >
-            {sourcePanel}
+          <Resizable side="right" defaultSize={440} minSize={340} maxSize={720} panel={inspector} className="h-full">
+            {chatPanel}
           </Resizable>
         )}
       </div>
-      <Sheet
-        open={deleteOpen}
-        onClose={() => {
-          if (!deletion.isPending) setDeleteOpen(false);
-        }}
-        dismissible={!deletion.isPending}
-        size="sm"
-        title={t("deleteTitle", { title: deleting?.title || t("untitled") })}
-        description={t("deleteBody")}
-        footer={
-          <div className="flex justify-end gap-2">
-            <Button
-              variant="ghost"
-              disabled={deletion.isPending}
-              onClick={() => setDeleteOpen(false)}
-            >
-              {t("keep")}
-            </Button>
-            <Button variant="danger" loading={deletion.isPending} onClick={() => deletion.mutate()}>
-              {t("delete")}
-            </Button>
-          </div>
-        }
-      >
-        {deletion.isError && (
-          <FailureState error={deletion.error} onRetry={() => deletion.mutate()} size="sm" />
-        )}
-      </Sheet>
-      {editing && book.data && (
+      {editor && book.data && (
         <LorebookEntrySheet
-          key={`${editing.id}:${editorSession}`}
+          key={editor.session}
           book={book.data}
-          entry={editing}
-          open={editorOpen}
+          entry={editor.entry}
+          open={editor.open}
           phone={phone}
-          onClose={() => setEditorOpen(false)}
-          onSaved={() => {
-            void client.invalidateQueries({
-              queryKey: [...queryKeys.lorebooks.all, "trigger-preview", lorebookId],
-            });
-          }}
+          onClose={() => setEditor({ ...editor, open: false })}
+          onDelete={() => void removeEntry(editor.entry)}
+          beforeWrite={writes.drain}
+          ownRevision={writes.ownRevision}
+          onSaved={(saved) => writes.noteRevision(saved.lorebook.revision)}
         />
       )}
     </div>

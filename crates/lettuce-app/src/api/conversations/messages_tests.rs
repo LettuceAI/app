@@ -2851,6 +2851,7 @@ async fn a_failed_owed_rewind_shows_on_the_view_and_list_and_a_retry_clears_it()
             kind: None,
             character_id: None,
             source_group_id: None,
+            lorebook_id: None,
             lifecycle: None,
             cursor: None,
             limit: None,

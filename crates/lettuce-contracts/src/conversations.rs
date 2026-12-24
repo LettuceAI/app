@@ -61,6 +61,9 @@ pub struct ConversationsListRequest {
     pub character_id: Option<String>,
     /// Group chats launched from this group.
     pub source_group_id: Option<String>,
+    /// Chats whose next turn can read this lorebook.
+    #[serde(default)]
+    pub lorebook_id: Option<String>,
     pub lifecycle: Option<LifecycleFilter>,
     pub cursor: Option<String>,
     pub limit: Option<u32>,

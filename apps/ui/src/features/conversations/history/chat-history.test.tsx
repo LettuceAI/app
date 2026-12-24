@@ -52,7 +52,7 @@ describe("character chat history page", () => {
     const runtime = await open({ conversationsList: list });
     expect(await screen.findByText("Cassian")).toBeTruthy();
     expect(await screen.findByText("11 chats")).toBeTruthy();
-    expect(list).toHaveBeenCalledWith({ kind: "direct", character_id: "ch1", source_group_id: null, lifecycle: "all", cursor: "older", limit: null });
+    expect(list).toHaveBeenCalledWith({ kind: "direct", character_id: "ch1", source_group_id: null, lorebook_id: null, lifecycle: "all", cursor: "older", limit: null });
     expect(screen.queryByRole("button", { name: /^Story c11/ })).toBeNull();
     fireEvent.change(screen.getByRole("searchbox", { name: "Search chats" }), { target: { value: "lighthouse" } });
     fireEvent.click(await screen.findByRole("button", { name: /^Story c11/ }));

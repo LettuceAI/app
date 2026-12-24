@@ -53,7 +53,7 @@ use lettuce_conversations::{
 use lettuce_jobs::{CancellationReason, handle::CancellationToken};
 use lettuce_types::{
     AssetId, CharacterId, ContentHash, ConversationBranchId, ConversationId, ConversationStarterId,
-    GenerationTurnId, GroupId, PageRequest, SceneId, TimestampMillis,
+    GenerationTurnId, GroupId, LorebookId, PageRequest, SceneId, TimestampMillis,
 };
 
 use super::ApiContext;
@@ -233,10 +233,16 @@ pub async fn conversations_list(
         .as_deref()
         .map(|id| parse_id(id, "source_group_id"))
         .transpose()?;
+    let lorebook_id: Option<LorebookId> = request
+        .lorebook_id
+        .as_deref()
+        .map(|id| parse_id(id, "lorebook_id"))
+        .transpose()?;
     context
         .blocking(move |context| {
-            let page = ConversationOverviewReader::overview_page(
-                context.backend().database(),
+            let database = context.backend().database();
+            let mut page = ConversationOverviewReader::overview_page(
+                database,
                 &ConversationQuery {
                     lifecycle: lifecycle_filter(request.lifecycle),
                     kind: request.kind.map(kind_filter),
@@ -246,6 +252,12 @@ pub async fn conversations_list(
                 },
             )
             .map_err(|error| cursor_error(error, "cursor"))?;
+            if let Some(lorebook_id) = lorebook_id {
+                let assembler = crate::ConversationContextAssembler::new(database);
+                page.items.retain(|overview| {
+                    assembler.reads_lorebook(&overview.conversation, lorebook_id)
+                });
+            }
             Ok(dto::ConversationPage {
                 items: summaries(context, &page.items)?,
                 next_cursor: page.next_cursor,

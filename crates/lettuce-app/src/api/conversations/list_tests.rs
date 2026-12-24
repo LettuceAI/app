@@ -7,12 +7,15 @@ use std::{
 };
 
 use lettuce_characters::StarterRole;
+use lettuce_context::{
+    BindingInsertionTarget, CharacterLorebookBindingRepository, LorebookBindingCreate,
+};
 use lettuce_contracts::{self as dto, ApiErrorCode, ApiErrorDetails, ApiEvent};
 use lettuce_conversations::{
     ArchiveConversation, ConversationChangeFeed, ConversationReader, ConversationRepository,
     OperationToken,
 };
-use lettuce_types::{CharacterId, ContentHash, ConversationId, TimestampMillis};
+use lettuce_types::{CharacterId, ContentHash, ConversationId, Revision, TimestampMillis};
 
 use super::feed::ConversationFeed;
 use crate::api::tests::{Harness, Reply, api_events, harness};
@@ -21,7 +24,9 @@ use crate::api::{
     conversation_send, conversations_latest_by_character, conversations_latest_by_group,
     conversations_list,
 };
-use crate::launch::tests::{message, seed_character, starter_with, text_scene, two_member_group};
+use crate::launch::tests::{
+    message, seed_character, seed_lorebook, starter_with, text_scene, two_member_group,
+};
 
 struct NoStream;
 
@@ -734,4 +739,49 @@ fn a_tombstoned_chat_takes_no_send() {
         false,
         false
     ));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_lorebook_filter_keeps_only_chats_that_read_the_book() {
+    let harness = harness(Reply::Text("Hello."));
+    let database = harness.context.backend().database();
+    let book = seed_lorebook(database, "Harbour");
+    let other = seed_character(database, Vec::new(), Vec::new(), Vec::new(), |_| {});
+    CharacterLorebookBindingRepository::bind_character_lorebook(
+        database,
+        harness.character_id,
+        Revision::INITIAL,
+        LorebookBindingCreate {
+            lorebook_id: book,
+            target: BindingInsertionTarget::Append,
+        },
+        TimestampMillis::new(1),
+    )
+    .expect("bind the book");
+    let reads = launch(&harness, "lorebook-reads").await;
+    let without = launch_with(&harness, other, "lorebook-without", None, None, None)
+        .await
+        .expect("launch other");
+
+    let filtered = list(
+        &harness,
+        dto::ConversationsListRequest {
+            lorebook_id: Some(book.to_string()),
+            ..dto::ConversationsListRequest::default()
+        },
+    )
+    .await;
+    assert_eq!(ids(&filtered), vec![reads]);
+    assert!(!ids(&filtered).contains(&without));
+
+    let invalid = conversations_list(
+        &harness.context,
+        dto::ConversationsListRequest {
+            lorebook_id: Some("not-a-uuid".into()),
+            ..dto::ConversationsListRequest::default()
+        },
+    )
+    .await
+    .expect_err("an invalid id is rejected");
+    assert_eq!(invalid.code, ApiErrorCode::InvalidInput);
 }

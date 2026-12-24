@@ -57,7 +57,7 @@ export const commands = {
 	logQuery: (request: LogQueryRequest) => typedError<LogQueryView, ApiError_Serialize>(__TAURI_INVOKE("log_query", { request })),
 	logExportSelection: (request: LogExportSelectionRequest) => typedError<null, ApiError_Serialize>(__TAURI_INVOKE("log_export_selection", { request })),
 	logAppend: (request: LogAppendRequest) => typedError<null, ApiError_Serialize>(__TAURI_INVOKE("log_append", { request })),
-	conversationsList: (request: ConversationsListRequest) => typedError<ConversationPage_Serialize, ApiError_Serialize>(__TAURI_INVOKE("conversations_list", { request })),
+	conversationsList: (request: ConversationsListRequest_Deserialize) => typedError<ConversationPage_Serialize, ApiError_Serialize>(__TAURI_INVOKE("conversations_list", { request })),
 	conversationsLatestByCharacter: (request: LatestConversationsRequest) => typedError<LatestConversationPage_Serialize, ApiError_Serialize>(__TAURI_INVOKE("conversations_latest_by_character", { request })),
 	conversationsLatestByGroup: (request: LatestConversationsRequest) => typedError<LatestConversationPage_Serialize, ApiError_Serialize>(__TAURI_INVOKE("conversations_latest_by_group", { request })),
 	conversationOpen: (request: ConversationOpenRequest) => typedError<ConversationView_Serialize, ApiError_Serialize>(__TAURI_INVOKE("conversation_open", { request })),
@@ -173,7 +173,7 @@ export const commands = {
 	lorebookRestore: (request: LorebookRevisionRequest) => typedError<LorebookView_Serialize, ApiError_Serialize>(__TAURI_INVOKE("lorebook_restore", { request })),
 	lorebookDelete: (request: LorebookRevisionRequest) => typedError<SourceDeleteResult, ApiError_Serialize>(__TAURI_INVOKE("lorebook_delete", { request })),
 	tokensCount: (request: TokensCountRequest) => typedError<TokensCount, ApiError_Serialize>(__TAURI_INVOKE("tokens_count", { request })),
-	lorebookTriggerPreview: (request: LorebookTriggerPreviewRequest) => typedError<LorebookTriggerPreview, ApiError_Serialize>(__TAURI_INVOKE("lorebook_trigger_preview", { request })),
+	lorebookTriggerPreview: (request: LorebookTriggerPreviewRequest_Deserialize) => typedError<LorebookTriggerPreview, ApiError_Serialize>(__TAURI_INVOKE("lorebook_trigger_preview", { request })),
 	lorebookEntryDraft: (request: LorebookEntryDraftRequest) => typedError<JobAccepted, ApiError_Serialize>(__TAURI_INVOKE("lorebook_entry_draft", { request })),
 	lorebookKeywordsDraft: (request: LorebookKeywordsDraftRequest) => typedError<JobAccepted, ApiError_Serialize>(__TAURI_INVOKE("lorebook_keywords_draft", { request })),
 	lorebookProjectCreate: (request: LorebookProjectCreateRequest_Deserialize) => typedError<LorebookProjectView_Serialize, ApiError_Serialize>(__TAURI_INVOKE("lorebook_project_create", { request })),
@@ -2341,12 +2341,29 @@ export type ConversationView_Serialize = {
 	memory_blocked: MemoryBlockedReason | null,
 };
 
-export type ConversationsListRequest = {
+export type ConversationsListRequest = ConversationsListRequest_Serialize | ConversationsListRequest_Deserialize;
+
+export type ConversationsListRequest_Deserialize = {
 	kind: ConversationKind | null,
 	/**  One-to-one chats with this character. */
 	character_id: string | null,
 	/**  Group chats launched from this group. */
 	source_group_id: string | null,
+	/**  Chats whose next turn can read this lorebook. */
+	lorebook_id?: string | null,
+	lifecycle: LifecycleFilter | null,
+	cursor: string | null,
+	limit: number | null,
+};
+
+export type ConversationsListRequest_Serialize = {
+	kind: ConversationKind | null,
+	/**  One-to-one chats with this character. */
+	character_id: string | null,
+	/**  Group chats launched from this group. */
+	source_group_id: string | null,
+	/**  Chats whose next turn can read this lorebook. */
+	lorebook_id: string | null,
 	lifecycle: LifecycleFilter | null,
 	cursor: string | null,
 	limit: number | null,
@@ -6557,7 +6574,29 @@ export type LorebookTriggerPreview = {
  *  composer text as its newest user message, and for a group the given
  *  speaker's books), or one book against a text.
  */
-export type LorebookTriggerPreviewRequest = { mode: "conversation"; conversation_id: string; composer_text: string | null; speaker_character_id: string | null } | { mode: "editor"; lorebook_id: string; text: string };
+export type LorebookTriggerPreviewRequest = LorebookTriggerPreviewRequest_Serialize | LorebookTriggerPreviewRequest_Deserialize;
+
+/**
+ *  What the preview evaluates: the next turn of a conversation (with the
+ *  composer text as its newest user message, and for a group the given
+ *  speaker's books), or one book against a text.
+ */
+export type LorebookTriggerPreviewRequest_Deserialize = { mode: "conversation"; conversation_id: string; composer_text: string | null; speaker_character_id: string | null;
+/**  Also reads this book even when the chat does not use it. */
+lorebook_id?: string | null } | { mode: "editor"; lorebook_id: string; text: string;
+/**  Also reads this character's books, as a chat with them would. */
+character_id?: string | null };
+
+/**
+ *  What the preview evaluates: the next turn of a conversation (with the
+ *  composer text as its newest user message, and for a group the given
+ *  speaker's books), or one book against a text.
+ */
+export type LorebookTriggerPreviewRequest_Serialize = { mode: "conversation"; conversation_id: string; composer_text: string | null; speaker_character_id: string | null;
+/**  Also reads this book even when the chat does not use it. */
+lorebook_id: string | null } | { mode: "editor"; lorebook_id: string; text: string;
+/**  Also reads this character's books, as a chat with them would. */
+character_id: string | null };
 
 export type LorebookUpdateMetadataRequest = {
 	client_operation_id: string,

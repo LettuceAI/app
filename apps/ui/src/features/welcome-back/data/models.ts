@@ -14,6 +14,7 @@ async function missingAcrossChats(api: ApiClient): Promise<Set<RequiredModel>> {
       kind: null,
       character_id: null,
       source_group_id: null,
+      lorebook_id: null,
       lifecycle: "all",
       cursor,
       limit: null,

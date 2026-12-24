@@ -162,8 +162,8 @@ const lorebookPreviewRoute = createRoute({
   component: LorebookPreviewPage,
   validateSearch: (
     search: Record<string, unknown>,
-  ): { mode?: "conversation" | "editor"; chat?: string } => ({
-    ...(search.mode === "editor" || search.mode === "conversation" ? { mode: search.mode } : {}),
+  ): { character?: string; chat?: string } => ({
+    ...(typeof search.character === "string" ? { character: search.character } : {}),
     ...(typeof search.chat === "string" ? { chat: search.chat } : {}),
   }),
 });

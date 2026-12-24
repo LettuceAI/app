@@ -35,8 +35,8 @@ export function sourceChatsQuery(api: ApiClient, characterId: string | null, gro
     queryFn: (): Promise<ConversationSummary[]> =>
       allPages((cursor) =>
         api.call("conversationsList", groupId
-          ? { kind: "group", character_id: null, source_group_id: groupId, lifecycle: "all", cursor, limit: null }
-          : { kind: "direct", character_id: characterId, source_group_id: null, lifecycle: "all", cursor, limit: null }),
+          ? { kind: "group", character_id: null, source_group_id: groupId, lorebook_id: null, lifecycle: "all", cursor, limit: null }
+          : { kind: "direct", character_id: characterId, source_group_id: null, lorebook_id: null, lifecycle: "all", cursor, limit: null }),
       ),
     enabled: characterId !== null || groupId !== null,
   });

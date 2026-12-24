@@ -244,10 +244,16 @@ pub enum LorebookTriggerPreviewRequest {
         conversation_id: String,
         composer_text: Option<String>,
         speaker_character_id: Option<String>,
+        /// Also reads this book even when the chat does not use it.
+        #[serde(default)]
+        lorebook_id: Option<String>,
     },
     Editor {
         lorebook_id: String,
         text: String,
+        /// Also reads this character's books, as a chat with them would.
+        #[serde(default)]
+        character_id: Option<String>,
     },
 }
 
