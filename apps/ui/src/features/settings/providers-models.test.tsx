@@ -347,7 +347,7 @@ describe("provider settings", () => {
     await mount("providers", { audioProviderCreate: create });
     await click("Add");
     fireEvent.click(screen.getByRole("button", { name: "Provider type" }));
-    fireEvent.click(await screen.findByRole("button", { name: /ElevenLabs/ }));
+    fireEvent.click(await screen.findByRole("radio", { name: /ElevenLabs/ }));
     fireEvent.change(screen.getByLabelText("API key"), { target: { value: "audio-secret" } });
     fireEvent.click(await submitButton());
     await waitFor(() => expect(create).toHaveBeenCalled());
@@ -936,7 +936,7 @@ describe("local model tools", () => {
     await click(/Get models/);
     await click(/author\/model/);
     await click("Choose a file");
-    await click(/Q4_K_M/);
+    fireEvent.click(await screen.findByRole("radio", { name: /Q4_K_M/ }));
     await click("Download Q4_K_M");
     await waitFor(() => expect(download).toHaveBeenCalled());
     expect(download.mock.calls[0]?.[0]).toMatchObject({

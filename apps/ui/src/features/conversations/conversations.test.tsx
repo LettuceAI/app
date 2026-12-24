@@ -977,13 +977,13 @@ describe("conversation screen", () => {
     if (group) expect(within(panel).getByRole("img", { name: "Cassian" }).querySelector("img")?.getAttribute("src")).toBe("/cassian.png");
     fireEvent.change(within(panel).getByRole("textbox", { name: "Direction" }), { target: { value: "  Keep it brief.  " } });
     fireEvent.click(within(panel).getByRole("button", { name: /Reply model/ }));
-    fireEvent.click(await screen.findByRole("button", { name: /Second model/ }));
+    fireEvent.click(await screen.findByRole("radio", { name: /Second model/ }));
     panel = await screen.findByRole("dialog", { name: "Regeneration options" });
     if (another) {
       fireEvent.click(within(panel).getByRole("button", { name: /Character/ }));
       const chooser = await screen.findByRole("dialog", { name: "Choose character" });
       expect(within(chooser).queryByText("Removed member")).toBeNull();
-      fireEvent.click(within(chooser).getByRole("button", { name: /Bea/ }));
+      fireEvent.click(within(chooser).getByRole("radio", { name: /Bea/ }));
       panel = await screen.findByRole("dialog", { name: "Regeneration options" });
       expect(within(panel).getByRole("img", { name: "Bea" }).querySelector("img")?.getAttribute("src")).toBe("/bea.png");
     } else if (!group) {

@@ -477,13 +477,13 @@ describe("character edit page", () => {
     });
     fireEvent.click(tab("Chat"));
     fireEvent.click(await screen.findByRole("button", { name: /^Voice/ }));
-    fireEvent.click(await screen.findByRole("button", { name: /Adam/ }));
+    fireEvent.click(await screen.findByRole("radio", { name: /Adam/ }));
     fireEvent.click(await screen.findByRole("button", { name: "Save" }));
     await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
     expect(save.mock.calls[0]![0].draft.defaults.voice).toEqual({ kind: "provider", value: { provider_id: "p1", voice_id: "v1", model_id: null, voice_name: "Adam" } });
     await waitFor(() => expect(saveButton()).toBeNull());
     fireEvent.click(screen.getByRole("button", { name: /^Voice/ }));
-    fireEvent.click(await screen.findByRole("button", { name: /^None/ }));
+    fireEvent.click(await screen.findByRole("radio", { name: /^None/ }));
     fireEvent.click(await screen.findByRole("button", { name: "Save" }));
     await waitFor(() => expect(save).toHaveBeenCalledTimes(2));
     expect(save.mock.calls[1]![0].draft.defaults.voice).toBeNull();

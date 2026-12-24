@@ -1,15 +1,22 @@
-import { RowsSkeleton } from "@/shared/ui/skeletons";
 import { useQueries, useQuery } from "@tanstack/react-query";
-import { AudioLines, Check, VolumeX } from "lucide-react";
+import { AudioLines, VolumeX } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { icon, ListGroup, ListRow, ListRowButton, Sheet, Skeleton } from "@lettuceai/crisp";
+import {
+  icon,
+  ListChoiceGroup,
+  ListChoiceRow,
+  ListRow,
+  ListRowButton,
+  Sheet,
+  Skeleton,
+} from "@lettuceai/crisp";
+import { RowsSkeleton } from "@/shared/ui/skeletons";
 import { isApiFailure, type ApiClient } from "@/api/client";
 import type { AudioProviderView, LibraryVoicePreference } from "@/api/generated/bindings";
 import { FailureState } from "@/shared/ui/FailureState";
 import { voiceLabel } from "../data/voice";
 import { audioProvidersQuery, audioVoicesQuery } from "../data/queries";
 
-const mark = <Check size={icon.md} />;
 
 function VoiceGroup({
   api,
@@ -26,7 +33,7 @@ function VoiceGroup({
   const { t: common } = useTranslation("common");
   const voices = useQuery(audioVoicesQuery(api, provider.id));
   return (
-    <ListGroup label={provider.label}>
+    <ListChoiceGroup label={provider.label}>
       {voices.isPending ? (
         <ListRow title={<Skeleton className="h-4 w-32" />} />
       ) : voices.isError ? (
@@ -42,19 +49,12 @@ function VoiceGroup({
         <ListRow title={t("voice.noVoices")} />
       ) : (
         voices.data.map((voice) => (
-          <ListRowButton
+          <ListChoiceRow
             key={voice.voice_id}
+            selected={value?.kind === "provider" && value.value.provider_id === provider.id && value.value.voice_id === voice.voice_id}
             icon={<AudioLines size={icon.lg} />}
             title={voice.name}
             description={Object.values(voice.labels).join(", ") || undefined}
-            chevron={false}
-            trailing={
-              value?.kind === "provider" &&
-              value.value.provider_id === provider.id &&
-              value.value.voice_id === voice.voice_id
-                ? mark
-                : undefined
-            }
             onClick={() =>
               onChoose({
                 kind: "provider",
@@ -69,7 +69,7 @@ function VoiceGroup({
           />
         ))
       )}
-    </ListGroup>
+    </ListChoiceGroup>
   );
 }
 
@@ -111,25 +111,23 @@ export function VoiceChoiceSheet({
         <FailureState error={providers.error} onRetry={() => void providers.refetch()} />
       ) : (
         <div className="space-y-3 pb-1">
-          <ListGroup>
-            <ListRowButton
+          <ListChoiceGroup aria-label={t("voice.title")}>
+            <ListChoiceRow
+              selected={value === null}
               icon={<VolumeX size={icon.lg} />}
               title={t("voice.none")}
               description={t("voice.noneBody")}
-              chevron={false}
-              trailing={value === null ? mark : undefined}
               onClick={() => choose(null)}
             />
             {value && (value.kind !== "provider" || unlisted) && (
-              <ListRowButton
+              <ListChoiceRow
+                selected
                 icon={<AudioLines size={icon.lg} />}
                 title={voiceLabel(value, t("voice.saved"))}
-                chevron={false}
-                trailing={mark}
                 onClick={onClose}
               />
             )}
-          </ListGroup>
+          </ListChoiceGroup>
           {providers.data.length === 0 && (
             <p className="py-2 text-center text-sm text-fg-3">{t("voice.noProviders")}</p>
           )}

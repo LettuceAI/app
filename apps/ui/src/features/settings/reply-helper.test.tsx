@@ -319,13 +319,13 @@ describe("reply helper settings", () => {
     const store = await mount({ value: { model_profile_id: "gone" } });
     expect(await screen.findByText("Selected model is unavailable")).toBeTruthy();
     await open("Reply model");
-    expect(sheet().queryByRole("button", { name: /Image model/ })).toBeNull();
+    expect(sheet().queryByRole("radio", { name: /Image model/ })).toBeNull();
     expect(
       sheet()
-        .getByRole("button", { name: /Disabled chat/ })
+        .getByRole("radio", { name: /Disabled chat/ })
         .hasAttribute("disabled"),
     ).toBe(true);
-    fireEvent.click(sheet().getByRole("button", { name: /Local chat/ }));
+    fireEvent.click(sheet().getByRole("radio", { name: /Local chat/ }));
     await waitFor(() =>
       expect(store.current().global.help_me_reply.model_profile_id).toBe("Local chat"),
     );
@@ -333,10 +333,10 @@ describe("reply helper settings", () => {
     await open("Reply model");
     expect(
       sheet()
-        .getByRole("button", { name: /Local chat/ })
-        .getAttribute("aria-pressed"),
+        .getByRole("radio", { name: /Local chat/ })
+        .getAttribute("aria-checked"),
     ).toBe("true");
-    fireEvent.click(sheet().getByRole("button", { name: /App default/ }));
+    fireEvent.click(sheet().getByRole("radio", { name: /App default/ }));
     await waitFor(() => expect(store.current().global.help_me_reply.model_profile_id).toBeNull());
     expect(await screen.findByText("App default · Default chat")).toBeTruthy();
   });
@@ -351,10 +351,10 @@ describe("reply helper settings", () => {
     const store = await mount({ calls: { promptsList: calls } });
     await open("Roleplay prompt");
     expect(
-      await sheet().findByRole("button", { name: "Custom reply_helper_roleplay" }),
+      await sheet().findByRole("radio", { name: "Custom reply_helper_roleplay" }),
     ).toBeTruthy();
     expect(sheet().queryByText("Custom reply_helper_conversational")).toBeNull();
-    fireEvent.click(sheet().getByRole("button", { name: "Custom reply_helper_roleplay" }));
+    fireEvent.click(sheet().getByRole("radio", { name: "Custom reply_helper_roleplay" }));
     await waitFor(() =>
       expect(store.current().global.help_me_reply.roleplay_prompt_id).toBe(
         "Custom reply_helper_roleplay",
@@ -363,7 +363,7 @@ describe("reply helper settings", () => {
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     await open("Conversational prompt");
     fireEvent.click(
-      await sheet().findByRole("button", { name: "Custom reply_helper_conversational" }),
+      await sheet().findByRole("radio", { name: "Custom reply_helper_conversational" }),
     );
     await waitFor(() =>
       expect(store.current().global.help_me_reply).toMatchObject({

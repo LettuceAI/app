@@ -1,18 +1,8 @@
-import { RowsSkeleton } from "@/shared/ui/skeletons";
 import { useQueries, useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
-import {
-  Avatar,
-  ChoiceCard,
-  icon,
-  IconButton,
-  InlineMarkdown,
-  ListGroup,
-  ListRowButton,
-  Text,
-  toast,
-} from "@lettuceai/crisp";
-import { Check, Copy } from "lucide-react";
+import { Avatar, ChoiceCard, icon, IconButton, InlineMarkdown, ListChoiceGroup, ListChoiceRow, Text, toast } from "@lettuceai/crisp";
+import { RowsSkeleton } from "@/shared/ui/skeletons";
+import { Copy } from "lucide-react";
 import type { CharacterView_Serialize, LibrarySceneDraft_Serialize } from "@/api/generated/bindings";
 import { queryKeys } from "@/api/query-keys";
 import { FailureState } from "@/shared/ui/FailureState";
@@ -34,7 +24,7 @@ export function SceneStep({ api, form, update, autoFocus = true }: StepProps & {
     toast.success(t("scene.copied"));
   };
   return <div className="grid grid-cols-1 gap-6 @4xl:grid-cols-2 @4xl:gap-x-10">
-    <ListGroup label={t("scene.opening")} className="self-start">{(["none", "custom", "member"] as const).map((id) => <ListRowButton key={id} role="radio" aria-checked={form.sceneSource === id} disabled={id === "member" && !loading && !failed && scenes.length === 0} title={t(`scene.${id}`)} description={t(id === "member" && scenes.length === 0 && !loading && !failed ? "scene.noMemberScenes" : `scene.${id}Body`)} chevron={false} trailing={form.sceneSource === id ? <Check size={icon.md} /> : undefined} onClick={() => selectSource(id)} />)}</ListGroup>
+    <ListChoiceGroup label={t("scene.opening")} className="self-start">{(["none", "custom", "member"] as const).map((id) => <ListChoiceRow key={id} selected={form.sceneSource === id} disabled={id === "member" && !loading && !failed && scenes.length === 0} title={t(`scene.${id}`)} description={t(id === "member" && scenes.length === 0 && !loading && !failed ? "scene.noMemberScenes" : `scene.${id}Body`)} onClick={() => selectSource(id)} />)}</ListChoiceGroup>
     <div className="space-y-3">
       {form.sceneSource === "none" && <Text variant="hint" className="px-1 @4xl:pt-8">{t("scene.noneHint")}</Text>}
       {form.sceneSource === "custom" && <GroupSceneEditor api={api} form={form} update={update} autoFocus={autoFocus} assets={queries.flatMap((query) => query.data?.assets ?? [])} names={form.draft.members.flatMap((member) => cast.data?.filter((entry) => entry.id === member.character_id).map((entry) => entry.name) ?? [])} />}

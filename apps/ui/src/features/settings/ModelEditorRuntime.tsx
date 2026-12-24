@@ -1,4 +1,3 @@
-import { RowsSkeleton } from "@/shared/ui/skeletons";
 import { ModelMemoryFit } from "./ModelMemoryFit";
 import { ModelLayerPlacement } from "./ModelLayerPlacement";
 import { useLlamaContext } from "./model-editor-runtime-data";
@@ -7,21 +6,8 @@ import { useState } from "react";
 import { Trash2 } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
-import {
-  Button,
-  fileSize,
-  icon,
-  IconButton,
-  Input,
-  ListGroup,
-  ListRowButton,
-  Sheet,
-  Skeleton,
-  Slider,
-  Switch,
-  Text,
-  useCompactLayout,
-} from "@lettuceai/crisp";
+import { Button, fileSize, icon, IconButton, Input, ListChoiceGroup, ListChoiceRow, ListGroup, ListRowButton, Sheet, Skeleton, Slider, Switch, Text, useCompactLayout } from "@lettuceai/crisp";
+import { RowsSkeleton } from "@/shared/ui/skeletons";
 import type { SettingsModelSettingsLayer } from "@/api/generated/bindings";
 import { FailureState } from "@/shared/ui/FailureState";
 import { EditorRow } from "@/shared/ui/EditorRow";
@@ -135,10 +121,21 @@ export function OpenRouterEndpoints({ externalId, config, defaults, onChange }: 
   const rows = [...(query.data ?? [])].sort((a, b) => sort === "price" ? Number(a.prompt_price) + Number(a.completion_price) - Number(b.prompt_price) - Number(b.completion_price) : sort === "uptime" ? (b.uptime_last_30m ?? -1) - (a.uptime_last_30m ?? -1) : sort === "cache" ? Number(b.supports_prompt_caching) - Number(a.supports_prompt_caching) : a.name.localeCompare(b.name));
   const pinMode = Boolean(pinned) || choosing;
   return <div className="space-y-6">
-    <ListGroup>{([false, true] as const).map((pin) => <button key={String(pin)} type="button" disabled={!pin && Boolean(inheritedPin)} title={!pin && inheritedPin ? t("modelEditor.globalPin", { name: inheritedPin }) : undefined} aria-pressed={pinMode === pin} onClick={() => { setChoosing(pin); if (!pin) onChange(writeField(config, "chat", "openrouter", "pinned_provider", undefined)); }} className="flex w-full items-center gap-3 px-4 py-3 text-left disabled:opacity-50">
-      <span aria-hidden="true" className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2 ${pinMode === pin ? "border-accent" : "border-fg-4"}`}>{pinMode === pin && <span className="h-2.5 w-2.5 rounded-full bg-accent" />}</span>
-      <span className="min-w-0 flex-1"><span className="block text-sm font-medium">{t(pin ? "modelEditor.pinRouting" : "modelEditor.automaticRouting")}</span><span className="block text-xs text-fg-3">{t(pin ? "modelEditor.pinRoutingHint" : "modelEditor.automaticRoutingHint")}</span></span>
-    </button>)}</ListGroup>
+    <ListChoiceGroup aria-label={t("modelEditor.endpoints")}>
+      {([false, true] as const).map((pin) => (
+        <ListChoiceRow
+          key={String(pin)}
+          selected={pinMode === pin}
+          disabled={!pin && Boolean(inheritedPin)}
+          title={t(pin ? "modelEditor.pinRouting" : "modelEditor.automaticRouting")}
+          description={!pin && inheritedPin ? t("modelEditor.globalPin", { name: inheritedPin }) : t(pin ? "modelEditor.pinRoutingHint" : "modelEditor.automaticRoutingHint")}
+          onClick={() => {
+            setChoosing(pin);
+            if (!pin) onChange(writeField(config, "chat", "openrouter", "pinned_provider", undefined));
+          }}
+        />
+      ))}
+    </ListChoiceGroup>
     {pinMode && <section className="space-y-2">
     <div className="flex items-center justify-between gap-3"><h3 className="px-1 text-sm font-medium text-fg-2">{t("modelEditor.endpoints")}</h3><div className="w-36"><SelectMenuField aria-label={t("modelEditor.sort")} value={sort} onChange={(value) => { if (value) setSort(value); }} options={["price", "uptime", "cache", "providerName"].map((value) => ({ value, label: t(`modelEditor.${value}` as never) }))} /></div></div>
     {query.isFetching && <RowsSkeleton icon={false} />}{query.isError && <FailureState error={query.error} onRetry={() => void query.refetch()} />}

@@ -1,14 +1,14 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Check, Cpu } from "lucide-react";
+import { Cpu } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import {
   Button,
   Collapsible,
   EmptyState,
   icon,
-  ListGroup,
-  ListRowButton,
+  ListChoiceGroup,
+  ListChoiceRow,
   SearchField,
   Sheet,
   Skeleton,
@@ -102,7 +102,6 @@ export function ModelChoiceSheet({
       else next.add(id);
       return next;
     });
-  const mark = <Check size={icon.md} className="text-accent" />;
   const nullSelected = nullChoice?.selected ?? value === null;
   return (
     <Sheet
@@ -132,18 +131,16 @@ export function ModelChoiceSheet({
             />
           )}
           {nullChoice && (
-            <ListGroup>
-              <ListRowButton
+            <ListChoiceGroup aria-label={title}>
+              <ListChoiceRow
+                selected={nullSelected}
                 icon={<Cpu size={icon.lg} />}
                 title={nullChoice.title}
                 {...(nullChoice.description === undefined ? {} : { description: nullChoice.description })}
-                chevron={false}
-                aria-pressed={nullSelected}
-                trailing={nullSelected ? mark : undefined}
                 disabled={busy}
                 onClick={() => void choose(null)}
               />
-            </ListGroup>
+            </ListChoiceGroup>
           )}
           {groups.map(({ account, choices: rows }) => (
             <Collapsible
@@ -155,10 +152,11 @@ export function ModelChoiceSheet({
               title={account.provider_kind === onDeviceKind ? t("model.choice.onDevice") : account.label}
               trailing={<span className="text-sm text-fg-3">{count.format(rows.length)}</span>}
             >
-              <ListGroup>
+              <ListChoiceGroup aria-label={account.provider_kind === onDeviceKind ? t("model.choice.onDevice") : account.label}>
                 {rows.map(({ model }) => (
-                  <ListRowButton
+                  <ListChoiceRow
                     key={model.id}
+                    selected={value === model.id}
                     icon={
                       <ModelMark
                         modelId={model.external_model_id}
@@ -168,14 +166,11 @@ export function ModelChoiceSheet({
                     }
                     title={model.display_name}
                     {...(account.enabled ? {} : { description: t("model.choice.providerOff") })}
-                    chevron={false}
-                    aria-pressed={value === model.id}
-                    trailing={value === model.id ? mark : undefined}
                     disabled={busy || !account.enabled}
                     onClick={() => void choose(model.id)}
                   />
                 ))}
-              </ListGroup>
+              </ListChoiceGroup>
             </Collapsible>
           ))}
           {choices.length === 0 ? (

@@ -538,7 +538,7 @@ describe("memory status card", () => {
       },
     });
     fireEvent.click(await screen.findByRole("button", { name: "Use another model" }));
-    fireEvent.click(await screen.findByRole("button", { name: /Local helper/ }));
+    fireEvent.click(await screen.findByRole("radio", { name: /Local helper/ }));
     await waitFor(() => expect(called("memoryRetry")).toHaveLength(1));
     expect(called("memoryRetry")[0]?.request).toMatchObject({ model_profile_id: "m9" });
   });

@@ -79,6 +79,7 @@ async function mount(options: { settings?: Partial<SettingsImageGenerationSettin
 }
 
 const clickRow = async (name: string) => fireEvent.click(await screen.findByRole("button", { name: new RegExp(`^${name}`) }));
+const pickRow = async (name: string) => fireEvent.click(await screen.findByRole("radio", { name: new RegExp(`^${name}`) }));
 const openEngineInstall = async () => { await clickRow("Install a build"); return screen.findByRole("dialog", { name: "Install a build" }); };
 
 describe("image settings", () => {
@@ -106,7 +107,7 @@ describe("image settings", () => {
     const { current, history } = await mount({ settings: { scene_enabled: true }, calls: { promptsList: list } });
     await clickRow(title);
     const picker = await screen.findByRole("dialog", { name: title });
-    fireEvent.click(await within(picker).findByRole("button", { name: "My image instructions" }));
+    fireEvent.click(await within(picker).findByRole("radio", { name: "My image instructions" }));
     await waitFor(() => expect(current().global.image_generation[field]).toBe("custom"));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(history.location.search).toBe("");
@@ -114,9 +115,9 @@ describe("image settings", () => {
     expect(list).toHaveBeenCalledWith({ kind, lifecycle: "active", cursor: null, limit: null });
     await clickRow(title);
     const reopened = await screen.findByRole("dialog", { name: title });
-    expect(within(reopened).queryByRole("button", { name: "Wrong prompt kind" })).toBeNull();
-    expect(within(reopened).queryByRole("button", { name: "Archived prompt" })).toBeNull();
-    fireEvent.click(within(reopened).getByRole("button", { name: /^Built-in/ }));
+    expect(within(reopened).queryByRole("radio", { name: "Wrong prompt kind" })).toBeNull();
+    expect(within(reopened).queryByRole("radio", { name: "Archived prompt" })).toBeNull();
+    fireEvent.click(within(reopened).getByRole("radio", { name: /^Built-in/ }));
     await waitFor(() => expect(current().global.image_generation[field]).toBeNull());
   });
 
@@ -129,7 +130,7 @@ describe("image settings", () => {
     } });
     await clickRow("Scene writer system prompt");
     const picker = await screen.findByRole("dialog", { name: "Scene writer system prompt" });
-    fireEvent.click(await within(picker).findByRole("button", { name: "My writer" }));
+    fireEvent.click(await within(picker).findByRole("radio", { name: "My writer" }));
     await screen.findByText("It isn't available right now.");
     expect(current().global.image_generation.scene_writer_prompt_id).toBeNull();
     expect(screen.getByRole("dialog", { name: "Scene writer system prompt" })).toBeTruthy();
@@ -144,8 +145,8 @@ describe("image settings", () => {
     const { runtime, history, current } = await mount({ saveGate, calls: { promptsList: () => ok({ items: [custom], next_cursor: null }) } });
     await clickRow("Scene writer system prompt");
     const picker = await screen.findByRole("dialog", { name: "Scene writer system prompt" });
-    fireEvent.click(await within(picker).findByRole("button", { name: "My writer" }));
-    await waitFor(() => expect(within(picker).getByRole("button", { name: "My writer" }).hasAttribute("disabled")).toBe(true));
+    fireEvent.click(await within(picker).findByRole("radio", { name: "My writer" }));
+    await waitFor(() => expect(within(picker).getByRole("radio", { name: "My writer" }).hasAttribute("disabled")).toBe(true));
     await act(async () => { history.back(); });
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     await act(async () => { await runtime.router.navigate({ to: "/settings/$section", params: { section: "prompts" } }); });
@@ -156,7 +157,7 @@ describe("image settings", () => {
 
   it("opens the page and preserves selections and hidden fields when toggling and changing mode", async () => {
     const { update, current } = await mount({ settings: { scene_enabled: true, scene_model_profile_id: "Cloud image" } });
-    await clickRow("Ask first");
+    await pickRow("Ask first");
     await waitFor(() => expect(current().global.image_generation.scene_mode).toBe("ask_first"));
     fireEvent.click(screen.getByRole("switch", { name: "Scene pictures" }));
     await waitFor(() => expect(current().global.image_generation.scene_enabled).toBe(false));
@@ -173,15 +174,15 @@ describe("image settings", () => {
     const { current } = await mount();
     await clickRow("Avatar model");
     const dialog = await screen.findByRole("dialog");
-    expect(within(dialog).getByRole("button", { name: /Cloud image/ })).toBeTruthy();
-    expect(within(dialog).queryByRole("button", { name: /Local image|Vision writer|Text writer|Draw only/ })).toBeNull();
-    fireEvent.click(within(dialog).getByRole("button", { name: /Cloud image/ }));
+    expect(within(dialog).getByRole("radio", { name: /Cloud image/ })).toBeTruthy();
+    expect(within(dialog).queryByRole("radio", { name: /Local image|Vision writer|Text writer|Draw only/ })).toBeNull();
+    fireEvent.click(within(dialog).getByRole("radio", { name: /Cloud image/ }));
     await waitFor(() => expect(current().global.image_generation.avatar_model_profile_id).toBe("Cloud image"));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     await clickRow("Prompt writer");
     const writer = await screen.findByRole("dialog");
-    expect(within(writer).getByRole("button", { name: /Vision writer/ })).toBeTruthy();
-    expect(within(writer).queryByRole("button", { name: /Text writer|Cloud image/ })).toBeNull();
+    expect(within(writer).getByRole("radio", { name: /Vision writer/ })).toBeTruthy();
+    expect(within(writer).queryByRole("radio", { name: /Text writer|Cloud image/ })).toBeNull();
   });
 
   it("keeps scene pictures available without automatic prompts and retains the mode and choice", async () => {
@@ -201,7 +202,7 @@ describe("image settings", () => {
     expect(automatic.getAttribute("aria-checked")).toBe("false");
     expect(screen.queryByText("Ask first")).toBeNull();
     fireEvent.click(automatic);
-    await waitFor(() => expect(screen.getByRole("button", { name: /^Ask first/ }).getAttribute("aria-pressed")).toBe("true"));
+    await waitFor(() => expect(screen.getByRole("radio", { name: /^Ask first/ }).getAttribute("aria-checked")).toBe("true"));
     expect(current().global.image_generation).toMatchObject({ scene_enabled: true, scene_automatic_enabled: true, scene_mode: "ask_first", scene_model_profile_id: "Cloud image", creation_helper_model_profile_id: "keep-helper", scene_default_size: "768x768" });
     expect(update.mock.calls.map(([request]) => request.expected_revision)).toEqual([7, 8, 9, 10]);
   });
@@ -212,7 +213,7 @@ describe("image settings", () => {
     expect(await screen.findByText("Selected model is unavailable")).toBeTruthy();
     await clickRow("Avatar model");
     const picker = await screen.findByRole("dialog");
-    expect(within(picker).getByRole("button", { name: /Use the first available/ }).getAttribute("aria-pressed")).toBe("false");
+    expect(within(picker).getByRole("radio", { name: /Use the first available/ }).getAttribute("aria-checked")).toBe("false");
     fireEvent.change(within(picker).getByRole("searchbox"), { target: { value: "nothing" } });
     await act(async () => { history.back(); });
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
@@ -220,7 +221,7 @@ describe("image settings", () => {
     await clickRow("Avatar model");
     const reopened = await screen.findByRole("dialog");
     expect((within(reopened).getByRole("searchbox") as HTMLInputElement).value).toBe("");
-    fireEvent.click(within(reopened).getByRole("button", { name: /Use the first available/ }));
+    fireEvent.click(within(reopened).getByRole("radio", { name: /Use the first available/ }));
     await waitFor(() => expect(current().global.image_generation.avatar_model_profile_id).toBeNull());
   });
 
@@ -278,7 +279,7 @@ describe("image settings", () => {
     await mount({ platform: "other" });
     expect(await screen.findByRole("button", { name: /^Engine/ })).toBeTruthy();
     await clickRow("Avatar model");
-    expect(await within(await screen.findByRole("dialog")).findByRole("button", { name: /Local image/ })).toBeTruthy();
+    expect(await within(await screen.findByRole("dialog")).findByRole("radio", { name: /Local image/ })).toBeTruthy();
     cleanup();
     await mount();
     await screen.findByRole("switch", { name: "Avatar generation" });
@@ -355,7 +356,7 @@ describe("image settings", () => {
     const installing = await screen.findByRole("button", { name: "Installing" });
     expect(installing.hasAttribute("disabled")).toBe(true);
     expect(screen.queryByText(/left$/)).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: /^CUDA/ }));
+    fireEvent.click(screen.getByRole("radio", { name: /^CUDA/ }));
     await waitFor(() => expect(screen.queryByRole("button", { name: "Installing" })).toBeNull());
     expect(screen.getAllByRole("button", { name: "Install" }).every((button) => !button.hasAttribute("disabled"))).toBe(true);
     await act(async () => { history.back(); });
@@ -406,11 +407,11 @@ describe("image settings", () => {
     await clickRow("FLUX model");
     await waitFor(() => expect(probe).toHaveBeenCalledTimes(2));
     expect(await screen.findByText("Best fit")).toBeTruthy();
-    expect(screen.getByRole("button", { name: /^Q3.*Fits your GPU/ }).getAttribute("aria-pressed")).toBe("true");
-    expect(screen.getByRole("button", { name: /^Q4.*Uses CPU offload/ }).getAttribute("aria-pressed")).toBe("false");
+    expect(screen.getByRole("radio", { name: /^Q3.*Fits your GPU/ }).getAttribute("aria-checked")).toBe("true");
+    expect(screen.getByRole("radio", { name: /^Q4.*Uses CPU offload/ }).getAttribute("aria-checked")).toBe("false");
     expect(screen.queryByText(/\(recommended\)|\(smaller\)/)).toBeNull();
     expect(screen.getByText("Runs on your GPU")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: /^Q4/ }));
+    fireEvent.click(screen.getByRole("radio", { name: /^Q4/ }));
     expect(await screen.findByText("Partly runs on the CPU")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: /^Download / }));
     const dialogs = await screen.findAllByRole("dialog");
@@ -459,9 +460,9 @@ describe("image settings", () => {
     expect(await screen.findByText("FLUX model · Q4")).toBeTruthy();
     await clickRow("FLUX model");
     expect((await screen.findByRole("button", { name: "Installing" })).hasAttribute("disabled")).toBe(true);
-    await clickRow("Q8");
+    await pickRow("Q8");
     expect((await screen.findByRole("button", { name: /^Download / })).hasAttribute("disabled")).toBe(false);
-    await clickRow("Q4");
+    await pickRow("Q4");
     expect(screen.getByRole("button", { name: "Installing" }).hasAttribute("disabled")).toBe(true);
   });
 
@@ -477,7 +478,7 @@ describe("image settings", () => {
     }, streams: { jobWatch: () => ok(testJob("succeeded", { type: "runnability", verdict: { status: "estimated_runnable", method: "estimate", exact: false, scope: "bundle", placement_policy: "auto", elapsed_ms: null, reason: "diagnostic", estimate: null } })) } });
     await clickRow("Image models");
     await clickRow("Build from Hugging Face files");
-    await clickRow("FLUX architecture");
+    await pickRow("FLUX architecture");
     await clickRow("Diffusion model");
     await clickRow("org/model");
     await clickRow("model.gguf");

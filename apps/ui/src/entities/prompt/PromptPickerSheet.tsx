@@ -1,17 +1,19 @@
-import { RowsSkeleton } from "@/shared/ui/skeletons";
 import { useState } from "react";
 import type { UseQueryResult } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
-import { Check, FileText } from "lucide-react";
+import { FileText } from "lucide-react";
 import {
   CrispStringsProvider,
   EmptyState,
   icon,
+  ListChoiceGroup,
+  ListChoiceRow,
   ListGroup,
   ListRowButton,
   SearchField,
   Sheet,
 } from "@lettuceai/crisp";
+import { RowsSkeleton } from "@/shared/ui/skeletons";
 import type { PromptKind, PromptSummary } from "@/api/generated/bindings";
 import { FailureState } from "@/shared/ui/FailureState";
 
@@ -57,7 +59,6 @@ export function PromptPickerSheet({
     value === null ||
     (!defaultChoice &&
       active.some((prompt) => prompt.id === value && prompt.origin.type === "built_in"));
-  const mark = <Check size={icon.md} className="text-accent" />;
   return (
     <CrispStringsProvider
       locale={i18n.language}
@@ -82,8 +83,9 @@ export function PromptPickerSheet({
             <FailureState error={prompts.error} onRetry={() => void prompts.refetch()} />
           ) : (
             <>
-              <ListGroup>
-                <ListRowButton
+              <ListChoiceGroup aria-label={title}>
+                <ListChoiceRow
+                  selected={defaultSelected}
                   icon={<FileText size={icon.lg} />}
                   title={defaultChoice?.title ?? t("promptPicker.builtIn")}
                   description={
@@ -95,25 +97,20 @@ export function PromptPickerSheet({
                             : "promptPicker.builtInMissing",
                         )
                   }
-                  chevron={false}
-                  aria-pressed={defaultSelected}
-                  trailing={defaultSelected ? mark : undefined}
                   disabled={busy}
                   onClick={() => onChoose(null)}
                 />
                 {found.map((prompt) => (
-                  <ListRowButton
+                  <ListChoiceRow
                     key={prompt.id}
+                    selected={prompt.id === value}
                     icon={<FileText size={icon.lg} />}
                     title={prompt.name}
-                    chevron={false}
-                    aria-pressed={prompt.id === value}
-                    trailing={prompt.id === value ? mark : undefined}
                     disabled={busy}
                     onClick={() => onChoose(prompt.id)}
                   />
                 ))}
-              </ListGroup>
+              </ListChoiceGroup>
               {needle && found.length === 0 && (
                 <EmptyState size="sm" title={t("promptPicker.noMatches")} />
               )}

@@ -273,10 +273,10 @@ describe("Companions settings", () => {
       release = resolve;
     });
     const view = await mount({ gate });
-    fireEvent.click(await screen.findByRole("button", { name: /^XML/ }));
-    expect(screen.getByRole("button", { name: /^XML/ }).getAttribute("aria-pressed")).toBe("true");
+    fireEvent.click(await screen.findByRole("radio", { name: /^XML/ }));
+    expect(screen.getByRole("radio", { name: /^XML/ }).getAttribute("aria-checked")).toBe("true");
     const picker = await open("Backup model");
-    fireEvent.click(picker.getByRole("button", { name: /^Local writer/ }));
+    fireEvent.click(picker.getByRole("radio", { name: /^Local writer/ }));
     await act(async () => release());
     await waitFor(() =>
       expect(view.current().global.companion_soul_writer).toEqual({
@@ -292,9 +292,9 @@ describe("Companions settings", () => {
   it("rolls back a failed choice and retries only that edit", async () => {
     let failed = true;
     const view = await mount({ fail: () => failed });
-    fireEvent.click(await screen.findByRole("button", { name: /^XML/ }));
+    fireEvent.click(await screen.findByRole("radio", { name: /^XML/ }));
     expect(await screen.findByText("It isn't available right now.")).toBeTruthy();
-    expect(screen.getByRole("button", { name: /^JSON/ }).getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByRole("radio", { name: /^JSON/ }).getAttribute("aria-checked")).toBe("true");
     expect(screen.queryByText("private diagnostic")).toBeNull();
     failed = false;
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
@@ -306,9 +306,9 @@ describe("Companions settings", () => {
   it("filters non-text models, disables unavailable providers and keeps picker Back on its tab", async () => {
     const view = await mount();
     const picker = await open("Writer model");
-    expect(picker.queryByRole("button", { name: /^Image model/ })).toBeNull();
+    expect(picker.queryByRole("radio", { name: /^Image model/ })).toBeNull();
     expect(
-      (picker.getByRole("button", { name: /^Disabled model/ }) as HTMLButtonElement).disabled,
+      (picker.getByRole("radio", { name: /^Disabled model/ }) as HTMLButtonElement).disabled,
     ).toBe(true);
     await act(async () => view.history.back());
     await waitFor(() =>
@@ -331,9 +331,9 @@ describe("Companions settings", () => {
     });
     const write = vi.fn(() => old);
     const view = await mount({ calls: { settingsGet: () => ok(source), settingsUpdate: write } });
-    fireEvent.click(await screen.findByRole("button", { name: /^XML/ }));
+    fireEvent.click(await screen.findByRole("radio", { name: /^XML/ }));
     const picker = await open("Backup model");
-    fireEvent.click(picker.getByRole("button", { name: /^Local writer/ }));
+    fireEvent.click(picker.getByRole("radio", { name: /^Local writer/ }));
     await waitFor(() => expect(write).toHaveBeenCalledOnce());
     const stale = {
       ...source,
@@ -352,7 +352,7 @@ describe("Companions settings", () => {
     );
     await act(async () => finish(ok(stale)));
     expect(write).toHaveBeenCalledOnce();
-    expect(screen.getByRole("button", { name: /^JSON/ }).getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByRole("radio", { name: /^JSON/ }).getAttribute("aria-checked")).toBe("true");
     expect(
       view.runtime.queryClient.getQueryData<SettingsView>(["settings", "detail"])?.revision,
     ).toBe(22);
@@ -362,7 +362,7 @@ describe("Companions settings", () => {
     const view = await mount({ value: { prompt_id: "removed" } });
     expect(await screen.findByText("Selected prompt unavailable · Built in")).toBeTruthy();
     const picker = await open("Soul writer prompt");
-    fireEvent.click(picker.getByRole("button", { name: "My writer" }));
+    fireEvent.click(picker.getByRole("radio", { name: "My writer" }));
     await waitFor(() =>
       expect(view.current().global.companion_soul_writer.prompt_id).toBe("My writer"),
     );

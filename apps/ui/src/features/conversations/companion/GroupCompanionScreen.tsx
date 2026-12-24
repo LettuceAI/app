@@ -2,30 +2,9 @@ import { CardsSkeleton, GroupsSkeleton, RowsSkeleton } from "@/shared/ui/skeleto
 import { useMemo, useRef, useState, type ReactNode } from "react";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { Brain, Check, Sprout } from "lucide-react";
+import { Brain, Sprout } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import {
-  AppBar,
-  Avatar,
-  AvatarGroup,
-  Button,
-  CrispStringsProvider,
-  EmptyState,
-  FilterBar,
-  icon,
-  ListGroup,
-  ListRow,
-  ListRowButton,
-  relativeTime,
-  Sheet,
-  Skeleton,
-  Tab,
-  TabList,
-  Tabs,
-  Text,
-  toast,
-  useCompactLayout,
-} from "@lettuceai/crisp";
+import { AppBar, Avatar, AvatarGroup, Button, CrispStringsProvider, EmptyState, FilterBar, icon, ListChoiceGroup, ListChoiceRow, ListGroup, ListRow, ListRowButton, relativeTime, Sheet, Skeleton, Tab, TabList, Tabs, Text, toast, useCompactLayout } from "@lettuceai/crisp";
 import type { ApiClient } from "@/api/client";
 import type { ConversationView, GroupCompanionMemberView, GroupMemberRelationshipView, MemoryCycleView, MemoryItemView } from "@/api/generated/bindings";
 import { useClosingValue } from "@/shared/hooks/useClosingValue";
@@ -191,11 +170,11 @@ export function GroupCompanionScreen({ api, conversationId, view, tab, onTab, on
   ];
   const pickerValue = memoryScope ? (chosen?.character_id ?? SHARED) : (member?.character_id ?? "");
   const showPicker = tab !== "activity" && members.length > 0 && (memoryScope || members.length > 1);
-  const picker = showPicker ? <ListGroup label={t("companion.group.members")} role="radiogroup">{pickerOptions.map((option) => {
+  const picker = showPicker ? <ListChoiceGroup label={t("companion.group.members")}>{pickerOptions.map((option) => {
     const selected = option.value === pickerValue;
     const entry = members.find((item) => item.character_id === option.value);
-    return <ListRowButton key={option.value} role="radio" aria-checked={selected} icon={option.value === SHARED ? <Brain size={icon.lg} /> : <Avatar className="h-full w-full rounded-lg border-0" src={avatarOf(option.value)} name={option.label} size="sm" />} title={option.label} description={entry && !entry.following ? t("companion.group.away") : undefined} chevron={false} trailing={selected ? <Check size={icon.md} /> : undefined} onClick={() => pick(option.value)} />;
-  })}</ListGroup> : null;
+    return <ListChoiceRow key={option.value} selected={selected} icon={option.value === SHARED ? <Brain size={icon.lg} /> : <Avatar className="h-full w-full rounded-lg border-0" src={avatarOf(option.value)} name={option.label} size="sm" />} title={option.label} description={entry && !entry.following ? t("companion.group.away") : undefined} onClick={() => pick(option.value)} />;
+  })}</ListChoiceGroup> : null;
   const counts: Record<GroupCompanionTab, number | undefined> = {
     relationship: undefined,
     memories: memory.data?.items.length,

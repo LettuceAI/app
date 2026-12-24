@@ -1,7 +1,7 @@
 import { useNavigate } from "@tanstack/react-router";
 import { AlertTriangle, Check, Download, Gauge, Trash2, XCircle } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { Alert, Badge, Button, Collapsible, confirm, icon, KeyValue, ListGroup, ListRow, ListRowButton, Sheet, Spinner, Text } from "@lettuceai/crisp";
+import { Alert, Badge, Button, Collapsible, confirm, icon, KeyValue, ListChoiceGroup, ListChoiceRow, ListGroup, ListRow, ListRowButton, Sheet, Spinner, Text } from "@lettuceai/crisp";
 import type { SdCatalogProfile, SdFitEstimate, SdInstalledModel, SdRuntimeRef } from "@/api/generated/bindings";
 import { FailureState } from "@/shared/ui/FailureState";
 import { useSettingsApi } from "../data";
@@ -102,7 +102,7 @@ export function CatalogModelSheet({ open, onClose, profile, runtime, installed, 
           {profile.requires_reference_image && <Text variant="hint">{t("image.local.catalog.reference")}</Text>}
           <Button variant="ghost" size="sm" onClick={() => copy(profile.source_url)}>{t("image.local.catalog.modelCard")}</Button>
         </div>
-        <ListGroup label={t("image.local.catalog.variant")}>
+        <ListChoiceGroup label={t("image.local.catalog.variant")}>
           {profile.variants.map((item) => {
             const isInstalled = installedIds.has(item.id);
             const state = fits.get(item.id);
@@ -111,10 +111,9 @@ export function CatalogModelSheet({ open, onClose, profile, runtime, installed, 
               ? (!isInstalled && item.recommended ? t("image.local.fit.suggested") : null)
               : state?.state === "ready" ? t(`image.local.fit.short.${fitKind(state.verdict)}`) : state?.state === "error" ? t("image.local.fit.rowFailed") : t("image.local.fit.rowChecking");
             const chosen = variant?.id === item.id;
-            return <ListRowButton key={item.id} title={variantName(item.label)} description={[size(item.download_bytes), note, isInstalled ? t("image.local.catalog.downloaded") : null].filter(Boolean).join(" · ")} chevron={false} aria-pressed={chosen}
-              trailing={best || chosen ? <span className="flex items-center gap-2">{best && <Badge tone="accent">{t("image.local.fit.bestFit")}</Badge>}{chosen && <Check size={icon.md} className="text-accent" />}</span> : undefined} onClick={() => onVariant(item.id)} />;
+            return <ListChoiceRow key={item.id} selected={chosen} title={variantName(item.label)} description={[size(item.download_bytes), note, isInstalled ? t("image.local.catalog.downloaded") : null].filter(Boolean).join(" · ")} trailing={best ? <Badge tone="accent">{t("image.local.fit.bestFit")}</Badge> : undefined} onClick={() => onVariant(item.id)} />;
           })}
-        </ListGroup>
+        </ListChoiceGroup>
         {checkable && variant && <ListGroup label={t("image.local.catalog.hardware")}>{hardware()}</ListGroup>}
       </div>
     </Sheet>

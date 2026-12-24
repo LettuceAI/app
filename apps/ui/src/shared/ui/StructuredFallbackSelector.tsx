@@ -1,6 +1,5 @@
 import { useTranslation } from "react-i18next";
-import { Check } from "lucide-react";
-import { icon, ListGroup, ListRowButton, Text } from "@lettuceai/crisp";
+import { ListChoiceGroup, ListChoiceRow, Text } from "@lettuceai/crisp";
 
 type Format = "json" | "xml";
 
@@ -14,22 +13,17 @@ export function StructuredFallbackSelector({
   const { t } = useTranslation("common");
   return (
     <section className="space-y-2">
-      <ListGroup label={t("structuredFallback.title")}>
+      <ListChoiceGroup label={t("structuredFallback.title")}>
         {(["json", "xml"] as const).map((format) => (
-          <ListRowButton
+          <ListChoiceRow
             key={format}
+            selected={format === value}
             title={t(`structuredFallback.formats.${format}.title`)}
             description={t(`structuredFallback.formats.${format}.body`)}
-            tone={format === value ? "accent" : "neutral"}
-            chevron={false}
-            aria-pressed={format === value}
-            trailing={
-              format === value ? <Check size={icon.md} className="text-accent" /> : undefined
-            }
             onClick={() => onChange(format)}
           />
         ))}
-      </ListGroup>
+      </ListChoiceGroup>
       <Text variant="hint" className="px-1">
         {t("structuredFallback.hint")}
       </Text>

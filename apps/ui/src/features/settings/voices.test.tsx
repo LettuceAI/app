@@ -192,7 +192,7 @@ describe("Kokoro studio", () => {
     });
     await click(/Kokoro studio.*Not set up yet/);
     expect(drawer().getByRole("button", { name: /Download engine/ }).hasAttribute("disabled")).toBe(true);
-    fireEvent.click(drawer().getByRole("button", { name: /Fp16/ }));
+    fireEvent.click(drawer().getByRole("radio", { name: /Fp16/ }));
     await waitFor(() => expect(update).toHaveBeenCalledTimes(1));
     expect(update.mock.calls[0]?.[0]).toMatchObject({ provider_id: "kokoro", expected_revision: 1, configuration: { type: "kokoro", variant: "fp16" } });
     await waitFor(() => expect(drawer().getByRole("button", { name: /Download engine/ }).hasAttribute("disabled")).toBe(false));

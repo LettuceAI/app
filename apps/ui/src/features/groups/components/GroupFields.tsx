@@ -1,8 +1,8 @@
 import { useState } from "react";
 import { pickImage } from "@/entities/image-input";
-import { Brain, Check, Drama, Hand, Image, RefreshCw, Scale, Sprout } from "lucide-react";
+import { Brain, Drama, Hand, Image, RefreshCw, Scale, Sprout } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { Button, icon, ListGroup, ListRow, ListRowButton, Segmented, toast } from "@lettuceai/crisp";
+import { Button, icon, ListChoiceGroup, ListChoiceRow, ListGroup, ListRow, Segmented, toast } from "@lettuceai/crisp";
 import { useMissingSoulWarning } from "@/features/conversations";
 import { isApiFailure } from "@/api/client";
 import type { SpeakerSelectionMethod } from "@/api/generated/bindings";
@@ -33,18 +33,18 @@ export function SpeakerGroup({ form, update }: StepProps) {
   const draft = form.draft;
   const setDraft = (patch: Partial<typeof draft>) => update((current) => ({ ...current, draft: { ...current.draft, ...patch } }));
   const director = draft.speaker_selection === "director" || draft.speaker_selection === "director_action";
-  return <ListGroup label={t("setup.speaker")}>{speakers.map((id) => {
+  return <ListChoiceGroup label={t("setup.speaker")}>{speakers.map((id) => {
         const selected = id === "director" ? director : draft.speaker_selection === id;
         const Icon = icons[id];
-        return <ListRowButton key={id} role="radio" aria-checked={selected} icon={<Icon size={icon.lg} />} title={t(`speaker.${id}`)} description={t(`speaker.${id}Body`)} chevron={false} trailing={selected ? <Check size={icon.md} /> : undefined} onClick={() => setDraft({ speaker_selection: id })} />;
-      })}{director && <ListRow title={t("setup.when")} description={t(draft.speaker_selection === "director" ? "setup.beforeBody" : "setup.afterBody")} trailing={<Segmented<SpeakerSelectionMethod> size="sm" aria-label={t("setup.when")} value={draft.speaker_selection} onChange={(speaker_selection) => setDraft({ speaker_selection })} options={[{ value: "director", label: t("setup.before") }, { value: "director_action", label: t("setup.after") }]} />} />}</ListGroup>;
+        return <ListChoiceRow key={id} selected={selected} icon={<Icon size={icon.lg} />} title={t(`speaker.${id}`)} description={t(`speaker.${id}Body`)} onClick={() => setDraft({ speaker_selection: id })} />;
+      })}{director && <ListRow title={t("setup.when")} description={t(draft.speaker_selection === "director" ? "setup.beforeBody" : "setup.afterBody")} trailing={<Segmented<SpeakerSelectionMethod> size="sm" aria-label={t("setup.when")} value={draft.speaker_selection} onChange={(speaker_selection) => setDraft({ speaker_selection })} options={[{ value: "director", label: t("setup.before") }, { value: "director_action", label: t("setup.after") }]} />} />}</ListChoiceGroup>;
 }
 
 export function MemoryGroup({ form, update, dynamicMemory }: StepProps & { dynamicMemory: boolean }) {
   const { t } = useTranslation("groups");
   const draft = form.draft;
   const setDraft = (patch: Partial<typeof draft>) => update((current) => ({ ...current, draft: { ...current.draft, ...patch } }));
-  return <ListGroup label={t("setup.memory")}>{(["dynamic", "manual"] as const).map((policy) => <ListRowButton key={policy} role="radio" aria-checked={draft.memory_policy === policy} disabled={policy === "dynamic" && !dynamicMemory} title={t(`memory.${policy}`)} description={t(policy === "dynamic" && !dynamicMemory ? "memory.unavailable" : `memory.${policy}Body`)} chevron={false} trailing={draft.memory_policy === policy ? <Check size={icon.md} /> : undefined} onClick={() => setDraft({ memory_policy: policy })} />)}</ListGroup>;
+  return <ListChoiceGroup label={t("setup.memory")}>{(["dynamic", "manual"] as const).map((policy) => <ListChoiceRow key={policy} selected={draft.memory_policy === policy} disabled={policy === "dynamic" && !dynamicMemory} title={t(`memory.${policy}`)} description={t(policy === "dynamic" && !dynamicMemory ? "memory.unavailable" : `memory.${policy}Body`)} onClick={() => setDraft({ memory_policy: policy })} />)}</ListChoiceGroup>;
 }
 
 export function ModeGroup({ api, form, update, editable = false }: StepProps & { editable?: boolean }) {
@@ -58,10 +58,10 @@ export function ModeGroup({ api, form, update, editable = false }: StepProps & {
     if (companion_mode) void soulWarning.warn(draft.members.map((member) => member.character_id));
   };
   return <>
-    <ListGroup label={t("setup.mode")}>
-      <ListRowButton role="radio" aria-checked={!draft.companion_mode} icon={<Drama size={icon.lg} />} title={t("mode.roleplay")} description={t("extras.companionModeOff")} chevron={false} trailing={!draft.companion_mode ? <Check size={icon.md} /> : undefined} onClick={() => choose(false)} />
-      <ListRowButton role="radio" aria-checked={draft.companion_mode} icon={<Sprout size={icon.lg} />} title={t("mode.companion")} description={t("extras.companionModeOn")} chevron={false} trailing={draft.companion_mode ? <Check size={icon.md} /> : undefined} onClick={() => choose(true)} />
-    </ListGroup>
+    <ListChoiceGroup label={t("setup.mode")}>
+      <ListChoiceRow selected={!draft.companion_mode} icon={<Drama size={icon.lg} />} title={t("mode.roleplay")} description={t("extras.companionModeOff")} onClick={() => choose(false)} />
+      <ListChoiceRow selected={draft.companion_mode} icon={<Sprout size={icon.lg} />} title={t("mode.companion")} description={t("extras.companionModeOn")} onClick={() => choose(true)} />
+    </ListChoiceGroup>
     {soulWarning.dialog}
   </>;
 }

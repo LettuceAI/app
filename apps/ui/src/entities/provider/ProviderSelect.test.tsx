@@ -74,13 +74,13 @@ describe("ProviderSelect", () => {
     fireEvent.click(trigger);
     const sheet = await screen.findByRole("dialog", { name: "Provider" });
     expect(within(sheet).getByRole("heading", { name: "Local" })).toBeTruthy();
-    expect(within(sheet).getByRole("button", { name: "Unavailable" }).hasAttribute("disabled")).toBe(true);
-    fireEvent.click(within(sheet).getByRole("button", { name: "llama.cpp" }));
+    expect(within(sheet).getByRole("radio", { name: "Unavailable" }).hasAttribute("disabled")).toBe(true);
+    fireEvent.click(within(sheet).getByRole("radio", { name: "llama.cpp" }));
     expect(change).toHaveBeenCalledWith("local");
     expect(trigger.getAttribute("aria-expanded")).toBe("false");
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     fireEvent.click(trigger);
-    expect(within(await screen.findByRole("dialog")).getByRole("button", { name: "llama.cpp" }).getAttribute("aria-pressed")).toBe("true");
+    expect(within(await screen.findByRole("dialog")).getByRole("radio", { name: "llama.cpp" }).getAttribute("aria-checked")).toBe("true");
   });
 
   it("keeps disabled selectors closed and shows a placeholder for stale values", async () => {

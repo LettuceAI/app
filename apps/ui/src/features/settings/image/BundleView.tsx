@@ -1,9 +1,8 @@
-import { RowsSkeleton } from "@/shared/ui/skeletons";
 import { useCallback, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
-import { Check, FileBox } from "lucide-react";
+import { FileBox } from "lucide-react";
 import {
   Alert,
   Button,
@@ -11,6 +10,8 @@ import {
   Field,
   icon,
   Input,
+  ListChoiceGroup,
+  ListChoiceRow,
   ListGroup,
   ListRow,
   ListRowButton,
@@ -18,6 +19,7 @@ import {
   SecretInput,
   Sheet,
 } from "@lettuceai/crisp";
+import { RowsSkeleton } from "@/shared/ui/skeletons";
 import type {
   ImageBundleAsset,
   ImageBundleProfile,
@@ -83,20 +85,17 @@ export function BundleView({
       {!profiles.data ? (
         !profiles.isError && <RowsSkeleton icon={false} />
       ) : (
-        <ListGroup label={t("image.local.bundle.architecture")}>
+        <ListChoiceGroup label={t("image.local.bundle.architecture")}>
           {profiles.data.profiles.map((item) => (
-            <ListRowButton
+            <ListChoiceRow
               key={item.id}
+              selected={profileId === item.id}
               title={item.display_name}
               description={item.description}
-              chevron={false}
-              trailing={
-                profileId === item.id ? <Check size={icon.md} className="text-accent" /> : undefined
-              }
               onClick={() => void chooseProfile(item.id)}
             />
           ))}
-        </ListGroup>
+        </ListChoiceGroup>
       )}
       {profile && (
         <BundleForm

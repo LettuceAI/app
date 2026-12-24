@@ -94,58 +94,58 @@ it("groups on-device models first and hides models the requirement rules out", a
 it("collapses and expands a provider group when its title is tapped", async () => {
   await mount();
   const title = screen.getByRole("button", { name: "Cloud" });
-  expect(screen.getByRole("button", { name: /^Alpha/ })).toBeTruthy();
+  expect(screen.getByRole("radio", { name: /^Alpha/ })).toBeTruthy();
   fireEvent.click(title);
-  await waitFor(() => expect(screen.queryByRole("button", { name: /^Alpha/ })).toBeNull());
+  await waitFor(() => expect(screen.queryByRole("radio", { name: /^Alpha/ })).toBeNull());
   expect(title.getAttribute("aria-expanded")).toBe("false");
-  expect(screen.getByRole("button", { name: /^Gamma local/ })).toBeTruthy();
+  expect(screen.getByRole("radio", { name: /^Gamma local/ })).toBeTruthy();
   fireEvent.click(title);
-  expect(await screen.findByRole("button", { name: /^Alpha/ })).toBeTruthy();
+  expect(await screen.findByRole("radio", { name: /^Alpha/ })).toBeTruthy();
 });
 
 it("searches forgivingly, expands every group and keeps toggles working", async () => {
   await mount();
   fireEvent.click(screen.getByRole("button", { name: "Cloud" }));
-  await waitFor(() => expect(screen.queryByRole("button", { name: /^Alpha/ })).toBeNull());
+  await waitFor(() => expect(screen.queryByRole("radio", { name: /^Alpha/ })).toBeNull());
   fireEvent.change(screen.getByRole("searchbox", { name: "Search models" }), { target: { value: "brvo" } });
-  expect(await screen.findByRole("button", { name: /^Bravo/ })).toBeTruthy();
-  expect(screen.queryByRole("button", { name: /^Alpha/ })).toBeNull();
+  expect(await screen.findByRole("radio", { name: /^Bravo/ })).toBeTruthy();
+  expect(screen.queryByRole("radio", { name: /^Alpha/ })).toBeNull();
   expect(screen.queryByRole("button", { name: "Off" })).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Cloud" }));
-  await waitFor(() => expect(screen.queryByRole("button", { name: /^Bravo/ })).toBeNull());
+  await waitFor(() => expect(screen.queryByRole("radio", { name: /^Bravo/ })).toBeNull());
   fireEvent.change(screen.getByRole("searchbox", { name: "Search models" }), { target: { value: "zzzz" } });
   expect(await screen.findByText("No matching results")).toBeTruthy();
 });
 
 it("marks the null row when nothing is chosen and the model row otherwise", async () => {
   await mount();
-  expect(screen.getByRole("button", { name: /^Use the default/ }).getAttribute("aria-pressed")).toBe("true");
-  expect(screen.getByRole("button", { name: /^Alpha/ }).getAttribute("aria-pressed")).toBe("false");
+  expect(screen.getByRole("radio", { name: /^Use the default/ }).getAttribute("aria-checked")).toBe("true");
+  expect(screen.getByRole("radio", { name: /^Alpha/ }).getAttribute("aria-checked")).toBe("false");
   cleanup();
   await mount({ value: "Alpha" });
-  expect(screen.getByRole("button", { name: /^Use the default/ }).getAttribute("aria-pressed")).toBe("false");
-  expect(screen.getByRole("button", { name: /^Alpha/ }).getAttribute("aria-pressed")).toBe("true");
+  expect(screen.getByRole("radio", { name: /^Use the default/ }).getAttribute("aria-checked")).toBe("false");
+  expect(screen.getByRole("radio", { name: /^Alpha/ }).getAttribute("aria-checked")).toBe("true");
 });
 
 it("lets the caller override the null row check", async () => {
   await mount({ value: "Alpha", nullChoice: { title: "Use the default", selected: true } });
-  expect(screen.getByRole("button", { name: /^Use the default/ }).getAttribute("aria-pressed")).toBe("true");
+  expect(screen.getByRole("radio", { name: /^Use the default/ }).getAttribute("aria-checked")).toBe("true");
 });
 
 it("disables a model of a provider that is turned off", async () => {
   await mount();
-  const row = screen.getByRole("button", { name: /^Sleeper/ });
+  const row = screen.getByRole("radio", { name: /^Sleeper/ });
   expect((row as HTMLButtonElement).disabled).toBe(true);
   expect(row.textContent).toContain("Provider turned off");
 });
 
 it("closes after a choice unless the caller declines it", async () => {
   const { onChange, onClose } = await mount();
-  fireEvent.click(screen.getByRole("button", { name: /^Alpha/ }));
+  fireEvent.click(screen.getByRole("radio", { name: /^Alpha/ }));
   await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
   expect(onChange).toHaveBeenCalledWith("Alpha");
   onChange.mockReturnValue(false);
-  fireEvent.click(screen.getByRole("button", { name: /^Use the default/ }));
+  fireEvent.click(screen.getByRole("radio", { name: /^Use the default/ }));
   await waitFor(() => expect(onChange).toHaveBeenLastCalledWith(null));
   expect(onClose).toHaveBeenCalledTimes(1);
 });

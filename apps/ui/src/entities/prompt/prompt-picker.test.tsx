@@ -107,7 +107,7 @@ it("loads every native page, filters kind and archive state, and resets to built
     }),
   );
   const { choose } = await mount({ calls: { promptsList: list }, value: builtin.id });
-  const last = await screen.findByRole("button", { name: "Last page" });
+  const last = await screen.findByRole("radio", { name: "Last page" });
   expect(list).toHaveBeenCalledWith({
     kind,
     lifecycle: "active",
@@ -116,26 +116,26 @@ it("loads every native page, filters kind and archive state, and resets to built
   });
   expect(screen.queryByText("Other kind")).toBeNull();
   expect(screen.queryByText("Archived")).toBeNull();
-  expect(screen.queryByRole("button", { name: "Bundled summary" })).toBeNull();
-  const reset = screen.getByRole("button", { name: /^Built-in/ });
-  expect(reset.getAttribute("aria-pressed")).toBe("true");
+  expect(screen.queryByRole("radio", { name: "Bundled summary" })).toBeNull();
+  const reset = screen.getByRole("radio", { name: /^Built-in/ });
+  expect(reset.getAttribute("aria-checked")).toBe("true");
   fireEvent.click(last);
   expect(choose).toHaveBeenLastCalledWith("Last page");
-  expect(reset.getAttribute("aria-pressed")).toBe("false");
+  expect(reset.getAttribute("aria-checked")).toBe("false");
   fireEvent.click(reset);
   expect(choose).toHaveBeenLastCalledWith(null);
-  expect(reset.getAttribute("aria-pressed")).toBe("true");
+  expect(reset.getAttribute("aria-checked")).toBe("true");
 });
 
 it("keeps inherited defaults distinct from an explicitly chosen built-in", async () => {
   const { choose } = await mount({ inherited: true });
-  const bundled = await screen.findByRole("button", { name: "Bundled summary" });
-  const inherited = screen.getByRole("button", { name: /^App default/ });
-  expect(inherited.getAttribute("aria-pressed")).toBe("true");
+  const bundled = await screen.findByRole("radio", { name: "Bundled summary" });
+  const inherited = screen.getByRole("radio", { name: /^App default/ });
+  expect(inherited.getAttribute("aria-checked")).toBe("true");
   fireEvent.click(bundled);
   expect(choose).toHaveBeenLastCalledWith(builtin.id);
-  expect(inherited.getAttribute("aria-pressed")).toBe("false");
-  expect(bundled.getAttribute("aria-pressed")).toBe("true");
+  expect(inherited.getAttribute("aria-checked")).toBe("false");
+  expect(bundled.getAttribute("aria-checked")).toBe("true");
 });
 
 it("keeps System prompts last and available while loading and after a typed failure", async () => {
@@ -157,7 +157,7 @@ it("keeps System prompts last and available while loading and after a typed fail
       },
     },
   });
-  expect(screen.queryByRole("button", { name: /^Built-in/ })).toBeNull();
+  expect(screen.queryByRole("radio", { name: /^Built-in/ })).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: /^System prompts/ }));
   expect(manage).toHaveBeenCalledTimes(1);
   await act(async () => {
@@ -169,7 +169,7 @@ it("keeps System prompts last and available while loading and after a typed fail
   expect(screen.getByRole("button", { name: /^System prompts/ })).toBeTruthy();
   fail = false;
   fireEvent.click(screen.getByRole("button", { name: "Try again" }));
-  await screen.findByRole("button", { name: /^Built-in/ });
+  await screen.findByRole("radio", { name: /^Built-in/ });
   expect(screen.getByText("Built-in prompt is unavailable")).toBeTruthy();
   const rows = within(screen.getByRole("dialog")).getAllByRole("button");
   expect(rows.at(-1)?.textContent).toContain("System prompts");
@@ -179,8 +179,8 @@ it("searches large lists and clears search when reopened", async () => {
   await mount({ items: Array.from({ length: 10 }, (_, index) => prompt(`Summary ${index}`)) });
   const search = await screen.findByRole("searchbox", { name: "Search prompts" });
   fireEvent.change(search, { target: { value: "Summary 9" } });
-  expect(screen.getByRole("button", { name: "Summary 9" })).toBeTruthy();
-  expect(screen.queryByRole("button", { name: "Summary 0" })).toBeNull();
+  expect(screen.getByRole("radio", { name: "Summary 9" })).toBeTruthy();
+  expect(screen.queryByRole("radio", { name: "Summary 0" })).toBeNull();
   fireEvent.change(search, { target: { value: "missing" } });
   expect(screen.getByText("No matching prompts")).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "Close" }));
@@ -190,7 +190,7 @@ it("searches large lists and clears search when reopened", async () => {
     "value",
     "",
   );
-  expect(screen.getByRole("button", { name: "Summary 0" })).toBeTruthy();
+  expect(screen.getByRole("radio", { name: "Summary 0" })).toBeTruthy();
 });
 
 it("clears the previous search when changing prompt kinds", async () => {
@@ -214,11 +214,11 @@ it("clears the previous search when changing prompt kinds", async () => {
     "value",
     "",
   );
-  expect(await screen.findByRole("button", { name: "Prompt 0" })).toBeTruthy();
+  expect(await screen.findByRole("radio", { name: "Prompt 0" })).toBeTruthy();
 });
 
 it("localizes the shared controls", async () => {
   await mount({ language: "cimode" });
-  expect(await screen.findByRole("button", { name: /^promptPicker.builtIn/ })).toBeTruthy();
+  expect(await screen.findByRole("radio", { name: /^promptPicker.builtIn/ })).toBeTruthy();
   expect(screen.getByRole("button", { name: /^promptPicker.manage/ })).toBeTruthy();
 });

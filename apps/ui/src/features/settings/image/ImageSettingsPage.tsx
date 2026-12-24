@@ -1,9 +1,9 @@
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useLocation, useNavigate, useRouter, useSearch } from "@tanstack/react-router";
-import { Check, Image, ImagePlus, PenLine, Plus, UserRound } from "lucide-react";
+import { Image, ImagePlus, PenLine, Plus, UserRound } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { icon, ListGroup, ListRow, ListRowButton, Page, Skeleton, Switch } from "@lettuceai/crisp";
+import { icon, ListChoiceGroup, ListChoiceRow, ListGroup, ListRow, ListRowButton, Page, Skeleton, Switch } from "@lettuceai/crisp";
 import type { SettingsImageGenerationSettings } from "@/api/generated/bindings";
 import { appStatusQuery } from "@/api/app-status-query";
 import { queryKeys } from "@/api/query-keys";
@@ -138,9 +138,9 @@ export function ImageSettingsPage() {
                   {promptRow("scene_generation", !value.scene_enabled)}
                   <ListRow icon={<Image size={icon.lg} />} title={t("image.scene.automatic.title")} description={t(value.scene_enabled ? "image.scene.automatic.body" : "image.scene.automatic.disabled")} trailing={<Switch checked={value.scene_automatic_enabled} onChange={(enabled) => { void change({ scene_automatic_enabled: enabled }); }} disabled={busy || !value.scene_enabled} aria-label={t("image.scene.automatic.title")} />} />
                 </ListGroup>
-                {value.scene_enabled && value.scene_automatic_enabled && <ListGroup label={t("image.modes.group")}>
-                  {sceneModes.map((mode) => <ListRowButton key={mode} title={t(`image.modes.${mode}.title`)} description={t(`image.modes.${mode}.body`)} chevron={false} aria-pressed={value.scene_mode === mode} trailing={value.scene_mode === mode ? <Check size={icon.md} /> : undefined} disabled={busy} onClick={() => { void change({ scene_mode: mode }); }} />)}
-                </ListGroup>}
+                {value.scene_enabled && value.scene_automatic_enabled && <ListChoiceGroup label={t("image.modes.group")}>
+                  {sceneModes.map((mode) => <ListChoiceRow key={mode} selected={value.scene_mode === mode} title={t(`image.modes.${mode}.title`)} description={t(`image.modes.${mode}.body`)} disabled={busy} onClick={() => { void change({ scene_mode: mode }); }} />)}
+                </ListChoiceGroup>}
               </div>
             </div>
             {!mobile && <div className="mt-7"><LocalImageSettings /></div>}

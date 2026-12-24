@@ -493,7 +493,7 @@ describe("character creation", () => {
       fireEvent.click(screen.getByRole("button", { name: new RegExp(`^${slot}`) }));
       const dialog = await screen.findByRole("dialog");
       expect(within(dialog).queryByText("Companion Default")).toBeNull();
-      fireEvent.click(within(dialog).getByRole("button", { name: new RegExp(`^${prompt}`) }));
+      fireEvent.click(within(dialog).getByRole("radio", { name: new RegExp(`^${prompt}`) }));
       await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     };
     await choose("One-to-one chats", "Local RP Default");
@@ -509,7 +509,7 @@ describe("character creation", () => {
     fireEvent.click(screen.getByRole("button", { name: /^Companion/ }));
     const dialog = await screen.findByRole("dialog");
     expect(within(dialog).queryByText("Local RP Default")).toBeNull();
-    fireEvent.click(within(dialog).getByRole("button", { name: /^Companion Default/ }));
+    fireEvent.click(within(dialog).getByRole("radio", { name: /^Companion Default/ }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     fireEvent.click(continueButton());
     fireEvent.click(await screen.findByRole("button", { name: "Create character" }));

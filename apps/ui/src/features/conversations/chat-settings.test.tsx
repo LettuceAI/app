@@ -134,16 +134,16 @@ describe("chat settings panel", () => {
     } });
     fireEvent.click(await screen.findByRole("button", { name: /^Cassian.*Vision/ }));
     const model = await screen.findByRole("dialog", { name: "Model" });
-    fireEvent.click(await within(model).findByRole("button", { name: /Vision/ }));
+    fireEvent.click(await within(model).findByRole("radio", { name: /Vision/ }));
     await waitFor(() => expect(participant).toHaveBeenCalledTimes(1));
     expect(screen.getByRole("dialog", { name: "Model" })).toBeTruthy();
     expect(screen.queryByText("Do not display this diagnostic")).toBeNull();
-    await waitFor(() => expect((within(model).getByRole("button", { name: /Vision/ }) as HTMLButtonElement).disabled).toBe(false));
-    fireEvent.click(within(model).getByRole("button", { name: /Vision/ }));
+    await waitFor(() => expect((within(model).getByRole("radio", { name: /Vision/ }) as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(within(model).getByRole("radio", { name: /Vision/ }));
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "Model" })).toBeNull());
     expect(participant.mock.calls[1]![0]).toMatchObject({ conversation_id: "c1", participant_id: "pc", model: { type: "set", id: "m1" } });
     fireEvent.click(screen.getByRole("button", { name: /^Cassian.*Vision/ }));
-    fireEvent.click(await within(await screen.findByRole("dialog", { name: "Model" })).findByRole("button", { name: /^Character's model/ }));
+    fireEvent.click(await within(await screen.findByRole("dialog", { name: "Model" })).findByRole("radio", { name: /^Character's model/ }));
     await waitFor(() => expect(participant).toHaveBeenCalledTimes(3));
     expect(participant.mock.calls[2]![0].model).toEqual({ type: "reset" });
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "Model" })).toBeNull());
@@ -746,14 +746,14 @@ describe("chat settings panel", () => {
     const runtime = await open({ calls: { ...panelCalls, personasList: () => ({ status: "ok", data: { items: [{ id: "p1", title: "Captain", description: "", nickname: null, avatar: null }], next_cursor: null, default_persona: { persona_id: null, revision: 1, created_at: 1, updated_at: 1 } } }) } });
     fireEvent.click(await screen.findByRole("button", { name: "Chat options" }));
     fireEvent.click(await screen.findByRole("button", { name: /^Persona/ }));
-    await screen.findByRole("button", { name: /Captain/ });
+    await screen.findByRole("radio", { name: /Captain/ });
     await act(async () => {
       runtime.router.history.back();
     });
-    await waitFor(() => expect(screen.queryByRole("button", { name: /Captain/ })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole("radio", { name: /Captain/ })).toBeNull());
     fireEvent.click(await screen.findByRole("button", { name: "Chat options" }));
     expect(await screen.findByRole("button", { name: /^Persona/ })).toBeTruthy();
-    expect(screen.queryByRole("button", { name: /Captain/ })).toBeNull();
+    expect(screen.queryByRole("radio", { name: /Captain/ })).toBeNull();
   });
 
   it("deletes the current chat from the history and leaves no way back to it", async () => {

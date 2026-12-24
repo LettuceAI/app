@@ -2,14 +2,18 @@ import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, ty
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { useNavigate, useParams, useRouter, useSearch } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
-import { Check, ChevronDown, ChevronRight, FileText, History, Library, Search } from "lucide-react";
+import { ChevronDown, ChevronRight, FileText, History, Library, Search } from "lucide-react";
 import {
   AppBar,
   Avatar,
   Button,
+  cn,
+  confirm,
   EmptyState,
   icon,
   Input,
+  ListChoiceGroup,
+  ListChoiceRow,
   ListGroup,
   ListRowButton,
   Menu,
@@ -23,8 +27,6 @@ import {
   Sheet,
   Skeleton,
   Text,
-  cn,
-  confirm,
 } from "@lettuceai/crisp";
 import type { CharacterPage, CharacterSummary, LorebookEntryView } from "@/api/generated/bindings";
 import { useApi } from "@/api/use-api";
@@ -133,19 +135,18 @@ function Picker({
             {[{ label: "", choices: needle ? [] : [pinned] }, ...shown]
               .filter((section) => section.choices.length > 0)
               .map((section) => (
-                <ListGroup key={section.label} label={section.label || undefined}>
+                <ListChoiceGroup key={section.label} label={section.label || undefined} {...(section.label ? {} : { "aria-label": label })}>
                   {section.choices.map((choice) => (
-                    <ListRowButton
+                    <ListChoiceRow
                       key={choice.id}
+                      selected={choice.id === selected}
                       icon={choice.icon}
                       title={choice.title}
                       description={choice.description}
-                      chevron={false}
-                      trailing={choice.id === selected ? <Check size={icon.md} className="text-accent" /> : undefined}
                       onClick={() => pick(choice.id)}
                     />
                   ))}
-                </ListGroup>
+                </ListChoiceGroup>
               ))}
           </div>
         </Sheet>

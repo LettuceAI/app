@@ -119,7 +119,7 @@ describe("group home and creator", () => {
     fireEvent.change(screen.getByRole("textbox", { name: "Scene" }), { target: { value: "At the harbor" } });
     fireEvent.click(screen.getByRole("button", { name: "Continue to extras" }));
     fireEvent.click((await screen.findByText("Persona")).closest("button")!);
-    fireEvent.click(within(await screen.findByRole("dialog", { name: "Persona" })).getByRole("button", { name: "No persona" }));
+    fireEvent.click(within(await screen.findByRole("dialog", { name: "Persona" })).getByRole("radio", { name: "No persona" }));
     fireEvent.click(screen.getByRole("button", { name: "Create group" }));
     await waitFor(() => expect(runtime.router.state.location.pathname).toBe("/groups"));
     expect(save.mock.calls[0]![0].draft).toMatchObject({ name: "Crew", speaker_selection: "round_robin", memory_policy: "manual", persona: { kind: "disabled" }, members: [{ character_id: "a", ordinal: 0 }, { character_id: "b", ordinal: 1 }], starting_scene: { scene: { content: { parts: [{ kind: "text", text: "At the harbor" }] } } } });

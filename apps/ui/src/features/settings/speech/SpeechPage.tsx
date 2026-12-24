@@ -3,19 +3,8 @@ import { useCallback, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLocation, useNavigate, useRouter, useSearch } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
-import {
-  AudioLines,
-  BookOpen,
-  Check,
-  Download,
-  Mic,
-  MoreHorizontal,
-  Pencil,
-  Plus,
-  SpellCheck,
-  Upload,
-} from "lucide-react";
-import { Alert, Badge, Button, Collapsible, EmptyState, icon, IconButton, ListGroup, ListRow, ListRowButton, Menu, MenuContent, MenuItem, MenuTrigger, Page, Input, Field, SearchField, Segmented, SelectMenu, Sheet, Skeleton, Tab, TabList, Tabs, Text, toast } from "@lettuceai/crisp";
+import { AudioLines, BookOpen, Download, Mic, MoreHorizontal, Pencil, Plus, SpellCheck, Upload } from "lucide-react";
+import { Alert, Badge, Button, Collapsible, EmptyState, Field, icon, IconButton, Input, ListChoiceGroup, ListChoiceRow, ListGroup, ListRow, ListRowButton, Menu, MenuContent, MenuItem, MenuTrigger, Page, SearchField, Segmented, SelectMenu, Sheet, Skeleton, Tab, TabList, Tabs, Text, toast } from "@lettuceai/crisp";
 import { appStatusQuery } from "@/api/app-status-query";
 import type { AssetRef, AsrCorrectionView, AsrIgnoredSuggestionView, JobView, TranscribeOptions } from "@/api/generated/bindings";
 import { queryKeys } from "@/api/query-keys";
@@ -172,7 +161,7 @@ export function SpeechPage() {
       {loading ? <div className="grid grid-cols-1 gap-7 @4xl:grid-cols-2" role="status" aria-label={t("loading")}>{[1, 4].map((count, index) => <ListGroup key={index} label={<Skeleton className="h-4 w-24" />}>{Array.from({ length: count }, (_, row) => <ListRow key={row} title={<Skeleton className="h-5 w-32" />} description={<Skeleton className="h-4 w-48 max-w-full" />} trailing={<Skeleton className="h-6 w-10" />} />)}</ListGroup>)}</div> : !failure && <>{!active && !(cloudProviderId && cloudModelId) && data.models.isSuccess && tab !== "model" && <Alert tone="warning" title={t("noWhisper")} description={t("noWhisperBody")} action={<Button size="sm" variant="tonal" onClick={() => open("models")}>{t("chooseModel")}</Button>} />}{tab === "model" ? <ModelTab api={api} phone={phone} active={active} cloudAccounts={cloudAccounts} cloudProviderId={cloudProviderId} cloudModelId={cloudModelId} onSelectCloud={selectDictation} gpu={gpuSupported && gpu} gpuSupported={gpuSupported} keepLoaded={keepLoaded} onGpu={setGpu} onKeepLoaded={setKeepLoaded} deviceId={deviceId} devices={devices.data} onDevice={chooseDevice} onChoose={() => open("models")} onMicrophone={() => { void devices.refetch(); open("microphone"); }} onSaveRecording={(recording) => open("example", undefined, recording)} downloads={<div className="space-y-3">{[...tracked.entries()].map(([id, value]) => <SpeechDownload key={id} api={api} id={id} modelId={value.model} onUpdate={updateDownload} />)}</div>} /> : tab === "vocabulary" ? vocabulary : tab === "corrections" ? correctionsTab : examplesTab}</>}
     </Page>
     <ModelPicker api={api} open={panel === "models"} phone={phone} models={models} onClose={close} onDownload={getModel} pending={pending} />
-    <Sheet open={panel === "microphone"} onClose={close} title={t("microphone")} description={t("microphoneBody")}><div className="space-y-3">{devices.isError && <FailureState error={devices.error} onRetry={() => void devices.refetch()} />}{devices.isPending ? <Skeleton className="h-24 w-full" /> : <ListGroup>{microphones.map((value) => <ListRowButton key={value.value} icon={<Mic size={icon.lg} />} title={value.label} chevron={false} disabled={value.disabled || action.isPending || !devices.data?.supported} trailing={value.value === (deviceId ?? "default") ? <Check size={icon.md} className="text-accent" /> : undefined} onClick={() => chooseDevice(value.value === "default" ? null : value.value)} />)}</ListGroup>}<Button variant="ghost" disabled={devices.isFetching} onClick={() => void devices.refetch()}>{t("refresh")}</Button></div></Sheet>
+    <Sheet open={panel === "microphone"} onClose={close} title={t("microphone")} description={t("microphoneBody")}><div className="space-y-3">{devices.isError && <FailureState error={devices.error} onRetry={() => void devices.refetch()} />}{devices.isPending ? <Skeleton className="h-24 w-full" /> : <ListChoiceGroup aria-label={t("microphone")}>{microphones.map((value) => <ListChoiceRow key={value.value} selected={value.value === (deviceId ?? "default")} icon={<Mic size={icon.lg} />} title={value.label} disabled={value.disabled || action.isPending || !devices.data?.supported} onClick={() => chooseDevice(value.value === "default" ? null : value.value)} />)}</ListChoiceGroup>}<Button variant="ghost" disabled={devices.isFetching} onClick={() => void devices.refetch()}>{t("refresh")}</Button></div></Sheet>
     {panel === "word" && (itemId === "new" || selectedWord) && <WordSheet key={`word:${itemId}`} api={api} open onClose={close} initial={selectedWord ?? null} />}
     {panel === "correction" && (itemId === "new" || selectedCorrection) && <CorrectionSheet key={`correction:${itemId}`} api={api} open onClose={close} initial={selectedCorrection ?? null} />}
     {panel === "example" && (itemId === "new" || selectedExample) && <ExampleSheet key={`example:${itemId}`} api={api} open onClose={close} initial={selectedExample ?? null} recordingSeed={testExample} deviceId={deviceId} modelId={active?.id ?? null} options={options} />}

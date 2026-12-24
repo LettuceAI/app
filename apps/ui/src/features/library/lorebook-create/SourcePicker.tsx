@@ -1,14 +1,14 @@
 import { useState } from "react";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
-import { Check, User, UserCircle } from "lucide-react";
+import { User, UserRound } from "lucide-react";
 import {
   Avatar,
   Button,
   EmptyState,
   icon,
-  ListGroup,
-  ListRowButton,
+  ListChoiceGroup,
+  ListChoiceRow,
   SearchField,
   Sheet,
   Skeleton,
@@ -77,7 +77,6 @@ export function SourcePicker({
     getNextPageParam: (page) => page.next,
   });
   const rows = query.data?.pages.flatMap((page) => page.items) ?? [];
-  const mark = <Check size={icon.md} className="text-accent" />;
   return (
     <Sheet open onClose={onClose} title={t(kind)} description={t("sourcePickerBody")}>
       <div className="space-y-4">
@@ -87,17 +86,17 @@ export function SourcePicker({
           placeholder={t("searchLibrary")}
           aria-label={t("searchLibrary")}
         />
-        <ListGroup>
-          <ListRowButton
-            icon={kind === "character" ? <User size={icon.lg} /> : <UserCircle size={icon.lg} />}
+        <ListChoiceGroup aria-label={t(kind)}>
+          <ListChoiceRow
+            selected={current === null}
+            icon={kind === "character" ? <User size={icon.lg} /> : <UserRound size={icon.lg} />}
             title={t("none")}
-            chevron={false}
-            trailing={current === null ? mark : undefined}
             onClick={() => onChoose(null)}
           />
           {rows.map((row) => (
-            <ListRowButton
+            <ListChoiceRow
               key={row.id}
+              selected={current === row.id}
               icon={
                 <Avatar
                   className="h-full w-full rounded-lg border-0"
@@ -108,12 +107,10 @@ export function SourcePicker({
               }
               title={row.name}
               description={row.description}
-              chevron={false}
-              trailing={current === row.id ? mark : undefined}
               onClick={() => onChoose(row.id)}
             />
           ))}
-        </ListGroup>
+        </ListChoiceGroup>
         {query.isPending && <Skeleton className="h-24 w-full" />}
         {query.isError && (
           <FailureState error={query.error} onRetry={() => void query.refetch()} size="sm" />

@@ -183,7 +183,7 @@ describe("Smart creator", () => {
     fireEvent.click(screen.getAllByRole("button", { name: /attach/i })[0]!);
     fireEvent.click(await screen.findByRole("button", { name: /^Character/ }));
     const picker = await screen.findByRole("dialog", { name: "Attach characters" });
-    fireEvent.click(await within(picker).findByRole("button", { name: /Cassian/ }));
+    fireEvent.click(await within(picker).findByRole("checkbox", { name: /Cassian/ }));
     fireEvent.click(within(picker).getByRole("button", { name: "Done" }));
     fireEvent.change(screen.getByPlaceholderText("Describe what you want to create or change"), { target: { value: "Make his brother" } });
     fireEvent.keyDown(screen.getByPlaceholderText("Describe what you want to create or change"), { key: "Enter" });

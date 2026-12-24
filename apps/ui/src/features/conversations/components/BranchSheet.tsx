@@ -2,8 +2,8 @@ import { useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useBlocker } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
-import { Check } from "lucide-react";
-import { Avatar, Button, Checkbox, EmptyState, Field, icon, Input, ListGroup, ListRow, ListRowButton, LoadingState, SearchField, Sheet, Text, toast } from "@lettuceai/crisp";
+import { Avatar, Button, Checkbox, EmptyState, Field, Input, ListChoiceGroup, ListChoiceRow, ListGroup, ListRow, SearchField, Sheet, Text, toast } from "@lettuceai/crisp";
+import { RowsSkeleton } from "@/shared/ui/skeletons";
 import { isApiFailure } from "@/api/client";
 import type { ConversationView } from "@/api/generated/bindings";
 import { queryKeys } from "@/api/query-keys";
@@ -87,6 +87,7 @@ export function BranchSheet({ open, services, view, target, onClose, onCreated }
       setBusy(false);
     }
   };
+  const Members = group ? ListGroup : ListChoiceGroup;
   return <Sheet open={open} onClose={onClose} size="md" title={t(group ? "branchSetup.groupTitle" : "branchSetup.characterTitle")}
     description={t("branchSetup.history")} dismissible={!busy}
     footer={<div className="flex gap-2">
@@ -102,8 +103,8 @@ export function BranchSheet({ open, services, view, target, onClose, onCreated }
         </div>
       </>}
       <SearchField value={query} onChange={setQuery} placeholder={t("branchSetup.search")} aria-label={t("branchSetup.search")} />
-      {cast.isPending ? <LoadingState /> : cast.isError ? <FailureState error={cast.error} onRetry={() => void cast.refetch()} /> : shown.length === 0 ? <EmptyState size="sm" title={t("branchSetup.empty")} /> :
-        <ListGroup>
+      {cast.isPending ? <RowsSkeleton /> : cast.isError ? <FailureState error={cast.error} onRetry={() => void cast.refetch()} /> : shown.length === 0 ? <EmptyState size="sm" title={t("branchSetup.empty")} /> :
+        <Members aria-label={t("branchSetup.search")}>
           {shown.map((character) => {
             const on = selected.includes(character.id);
             const avatar = <Avatar className="h-full w-full rounded-lg border-0" src={character.avatar?.url ?? null} name={character.name} size="sm" />;
@@ -111,10 +112,9 @@ export function BranchSheet({ open, services, view, target, onClose, onCreated }
             return group
               ? <ListRow key={character.id} icon={avatar} title={character.name} description={description}
                 trailing={<Checkbox checked={on} disabled={busy || character.id === ownerId} aria-label={character.name} onChange={() => pick(character.id)} />} />
-              : <ListRowButton key={character.id} role="radio" aria-checked={on} tone={on ? "accent" : "neutral"} icon={avatar} title={character.name}
-                description={description} chevron={false} disabled={busy} trailing={on ? <Check size={icon.md} className="text-accent" /> : undefined} onClick={() => pick(character.id)} />;
+              : <ListChoiceRow key={character.id} selected={on} icon={avatar} title={character.name} description={description} disabled={busy} onClick={() => pick(character.id)} />;
           })}
-        </ListGroup>}
+        </Members>}
       {group && <Text variant="hint">{t("branchSetup.memberCount", { count: selected.length })}</Text>}
       {view.revision !== target.revision && <div className="space-y-2">
         <Text variant="hint">{t("branchSetup.changed")}</Text>

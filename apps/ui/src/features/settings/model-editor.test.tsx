@@ -29,6 +29,7 @@ async function mount(path = "/settings/models/model", calls: MockCallHandlers = 
   await act(async () => { render(<App runtime={runtime} />); });
   return runtime;
 }
+async function pick(name: string | RegExp) { fireEvent.click(await screen.findByRole("radio", { name }, { timeout: 3000 })); }
 async function click(name: string | RegExp) { fireEvent.click(await screen.findByRole("button", { name }, { timeout: 3000 })); }
 afterEach(cleanup);
 
@@ -575,7 +576,7 @@ describe("model editor page", () => {
     });
     await click(/^Routing/);
     expect(screen.queryByText("Endpoint one")).toBeNull();
-    await click(/^Always use one provider/);
+    await pick(/^Always use one provider/);
     await click(/^Endpoint one/);
     await click("Save");
     await waitFor(() => expect(saved?.model.config).toMatchObject({ chat_parameters: { openrouter: { pinned_provider: "endpoint-one" } } }));
@@ -587,8 +588,8 @@ describe("model editor page", () => {
       providerOpenrouterEndpoints: () => ({ status: "ok", data: [] }),
     });
     await click(/^Routing/);
-    expect((await screen.findByRole("button", { name: /^Let OpenRouter choose/ }) as HTMLButtonElement).disabled).toBe(true);
-    expect(screen.getByRole("button", { name: /^Always use one provider/ }).getAttribute("aria-pressed")).toBe("true");
+    expect((await screen.findByRole("radio", { name: /^Let OpenRouter choose/ }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByRole("radio", { name: /^Always use one provider/ }).getAttribute("aria-checked")).toBe("true");
   });
   it("saves LoRA strength without losing its keywords or noise flag", async () => {
     let saved: ModelSaveRequest | undefined;

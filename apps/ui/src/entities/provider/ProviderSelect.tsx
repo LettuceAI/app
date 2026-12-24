@@ -1,7 +1,7 @@
 import { useId, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { Check, ChevronDown, Globe } from "lucide-react";
-import { cn, icon, ListGroup, ListRowButton, SelectMenu, Sheet, Text, useCompactLayout, useFieldContext } from "@lettuceai/crisp";
+import { ChevronDown, Globe } from "lucide-react";
+import { cn, icon, ListChoiceGroup, ListChoiceRow, SelectMenu, Sheet, Text, useCompactLayout, useFieldContext } from "@lettuceai/crisp";
 import { ProviderMark } from "./ProviderMark";
 
 export interface ProviderOption {
@@ -90,19 +90,17 @@ export function ProviderSelect({ providers, value, onChange, placeholder, footer
     </button>
     <Sheet open={open && !disabled} onClose={() => setOpen(false)} title={label ?? t("providerSelect.title")} detents={[0.6, 0.92]}>
       <div className="space-y-5">
-        {[...groups].map(([group, members]) => <ListGroup key={group} label={group || undefined}>
-          {members.map((provider) => <ListRowButton
+        {[...groups].map(([group, members]) => <ListChoiceGroup key={group} label={group || undefined}>
+          {members.map((provider) => <ListChoiceRow
             key={provider.id}
+            selected={provider.id === value}
             icon={mark(provider)}
             title={provider.name}
             description={provider.meta}
             disabled={provider.disabled}
-            aria-pressed={provider.id === value}
-            chevron={false}
-            trailing={provider.id === value ? <Check size={icon.md} className="text-accent" /> : undefined}
             onClick={() => { onChange(provider.id); setOpen(false); }}
           />)}
-        </ListGroup>)}
+        </ListChoiceGroup>)}
         {providers.length === 0 && <Text variant="hint">{t("providerSelect.empty")}</Text>}
         {footer}
       </div>

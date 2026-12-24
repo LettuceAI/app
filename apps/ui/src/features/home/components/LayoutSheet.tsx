@@ -1,6 +1,5 @@
-import { Check } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { icon, ListGroup, ListRowButton, Sheet } from "@lettuceai/crisp";
+import { ListChoiceGroup, ListChoiceRow, Sheet } from "@lettuceai/crisp";
 import { phoneLayouts, type PhoneLayout } from "../data/layout";
 import { layoutIcons } from "./layout-icons";
 
@@ -8,24 +7,21 @@ export function LayoutSheet({ open, value, onClose, onChange }: { open: boolean;
   const { t } = useTranslation("home");
   return (
     <Sheet open={open} onClose={onClose} size="sm" title={t("layout.title")} description={t("layout.body")}>
-      <ListGroup className="mb-1">
+      <ListChoiceGroup aria-label={t("layout.title")} className="mb-1">
         {phoneLayouts.map((option) => (
-          <ListRowButton
+          <ListChoiceRow
             key={option}
+            selected={option === value}
             icon={layoutIcons[option]}
-            tone={option === value ? "accent" : "neutral"}
             title={t(`layout.${option}.title`)}
             description={t(`layout.${option}.body`)}
-            chevron={false}
-            aria-pressed={option === value}
-            trailing={option === value ? <Check size={icon.md} className="text-accent" /> : undefined}
             onClick={() => {
               onChange(option);
               onClose();
             }}
           />
         ))}
-      </ListGroup>
+      </ListChoiceGroup>
     </Sheet>
   );
 }

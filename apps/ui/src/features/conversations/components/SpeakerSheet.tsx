@@ -1,7 +1,7 @@
 import { useState } from "react";
-import { Check, Users } from "lucide-react";
+import { Users } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { Avatar, icon, ListGroup, ListRowButton, SearchField, Sheet, Text } from "@lettuceai/crisp";
+import { Avatar, icon, ListChoiceGroup, ListChoiceRow, SearchField, Sheet, Text } from "@lettuceai/crisp";
 
 export interface Speaker {
   id: string;
@@ -40,29 +40,27 @@ export function SpeakerSheet({ open, purpose = "speak", speakers, selectedId, or
     <Sheet open={open} onClose={onClose} size="sm" title={t(`speaker.${purpose}.title`)} description={t(`speaker.${purpose}.body`)}>
       <div className="space-y-3">
       {purpose === "regenerate" && speakers.length > 8 && <SearchField value={query} onChange={setQuery} placeholder={t("speaker.regenerate.search")} aria-label={t("speaker.regenerate.search")} />}
-      <ListGroup className="mb-1">
+      <ListChoiceGroup aria-label={t(`speaker.${purpose}.title`)} className="mb-1">
         {purpose !== "branch" && (
-          <ListRowButton
+          <ListChoiceRow
+            selected={selectedId === null}
             icon={<Users size={icon.lg} />}
             title={t(purpose === "regenerate" ? "speaker.regenerate.same" : "speaker.auto")}
             description={purpose === "regenerate" ? originalName : t("speaker.autoBody")}
-            trailing={selectedId === null ? <Check size={icon.md} /> : undefined}
-            chevron={false}
             onClick={() => pick(null)}
           />
         )}
         {shown.map((speaker) => (
-          <ListRowButton
+          <ListChoiceRow
             key={speaker.id}
+            selected={selectedId === speaker.id}
             icon={<Avatar className="h-full w-full rounded-lg border-0" src={speaker.avatar} name={speaker.name} size="sm" />}
             title={speaker.name}
             {...(speaker.muted && purpose !== "branch" ? { description: t("speaker.muted") } : {})}
-            trailing={selectedId === speaker.id ? <Check size={icon.md} /> : undefined}
-            chevron={false}
             onClick={() => pick(speaker)}
           />
         ))}
-      </ListGroup>
+      </ListChoiceGroup>
       {query && shown.length === 0 && <Text variant="hint">{t("speaker.regenerate.noMatches")}</Text>}
       </div>
     </Sheet>

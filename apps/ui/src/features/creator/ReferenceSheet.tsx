@@ -1,18 +1,8 @@
-import { RowsSkeleton } from "@/shared/ui/skeletons";
 import { useState } from "react";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
-import { Check } from "lucide-react";
-import {
-  Avatar,
-  Button,
-  EmptyState,
-  icon,
-  ListGroup,
-  ListRowButton,
-  SearchField,
-  Sheet,
-} from "@lettuceai/crisp";
+import { Avatar, Button, EmptyState, ListGroup, ListChoiceRow, SearchField, Sheet } from "@lettuceai/crisp";
+import { RowsSkeleton } from "@/shared/ui/skeletons";
 import type { ApiClient } from "@/api/client";
 import type { CreatorKind } from "@/api/generated/bindings";
 import { FailureState } from "@/shared/ui/FailureState";
@@ -81,14 +71,13 @@ export function ReferenceSheet({ api, kind, value, onChange, onClose }: {
         ) : (
           <ListGroup>
             {items.map((row) => (
-              <ListRowButton
+              <ListChoiceRow
                 key={row.id}
+                indicator="checkbox"
+                selected={picked(row.id)}
                 icon={<Avatar className="h-full w-full rounded-lg border-0" src={row.avatar} name={row.name || "?"} size="sm" />}
                 title={row.name}
                 description={row.detail ? <span className="line-clamp-2">{row.detail}</span> : undefined}
-                aria-pressed={picked(row.id)}
-                chevron={false}
-                trailing={picked(row.id) ? <Check size={icon.md} className="text-accent" /> : undefined}
                 onClick={() => toggle(row)}
               />
             ))}

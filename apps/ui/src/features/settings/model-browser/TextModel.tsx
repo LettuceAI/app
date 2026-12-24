@@ -4,7 +4,6 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import {
   ArrowDownToLine,
-  Check,
   ExternalLink,
   FileText,
   Heart,
@@ -24,9 +23,9 @@ import {
   icon,
   Input,
   KeyValue,
+  ListChoiceRow,
   ListGroup,
   ListRow,
-  ListRowButton,
   PartitionBar,
   relativeTime,
   SearchField,
@@ -783,11 +782,10 @@ function DownloadPlan({
           const suggested = recommendedFilename === item.filename;
           const sizeText = item.size > 0 ? size(item.size) : t("hf.sizeUnavailable");
           return (
-            <ListRowButton
+            <ListChoiceRow
               key={item.filename}
-              chevron={false}
-              aria-pressed={on}
-              className={cn(phone ? "" : "min-h-10 py-2", on && "bg-accent/10")}
+              selected={on}
+              className={phone ? undefined : "min-h-10 py-2"}
               title={
                 phone ? (
                   <span className="flex items-center gap-2">
@@ -832,9 +830,6 @@ function DownloadPlan({
                       {t(`hf.${score.label}`)}
                     </Badge>
                   )}
-                  <span className="flex w-4 shrink-0">
-                    {on && <Check size={icon.md} className="text-accent" />}
-                  </span>
                 </span>
               }
               onClick={() => {

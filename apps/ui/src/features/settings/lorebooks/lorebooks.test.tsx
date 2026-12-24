@@ -200,8 +200,8 @@ it.each([
   ["entry", "lorebook_entry_generator"],
 ])("saves the shared format selection to the %s writer", async (tab, section) => {
   const { write } = await mount(tab);
-  const xml = await screen.findByRole("button", { name: /^XML/ });
-  expect(screen.getByRole("button", { name: /^JSON/ }).getAttribute("aria-pressed")).toBe("true");
+  const xml = await screen.findByRole("radio", { name: /^XML/ });
+  expect(screen.getByRole("radio", { name: /^JSON/ }).getAttribute("aria-checked")).toBe("true");
   fireEvent.click(xml);
   await waitFor(() => expect(write).toHaveBeenCalledTimes(1));
   const patch = write.mock.calls[0]![0].patch;
@@ -210,8 +210,8 @@ it.each([
     (patch.section === "lorebook_generator" || patch.section === "lorebook_entry_generator") &&
       patch.value.structured_fallback_format,
   ).toBe("xml");
-  expect(screen.getByRole("button", { name: /^XML/ }).getAttribute("aria-pressed")).toBe("true");
-  expect(screen.getByRole("button", { name: /^JSON/ }).getAttribute("aria-pressed")).toBe("false");
+  expect(screen.getByRole("radio", { name: /^XML/ }).getAttribute("aria-checked")).toBe("true");
+  expect(screen.getByRole("radio", { name: /^JSON/ }).getAttribute("aria-checked")).toBe("false");
 });
 
 it("cancels a typed value with Escape and bounds committed values", async () => {
@@ -240,7 +240,7 @@ it("does not navigate back twice when a selection saves after dismissal", async 
     (await screen.findByText("Model", { exact: true, selector: "span" })).closest("button")!,
   );
   const dialog = within(await screen.findByRole("dialog"));
-  fireEvent.click(dialog.getByRole("button", { name: "Automatic" }));
+  fireEvent.click(dialog.getByRole("radio", { name: "Automatic" }));
   await waitFor(() => expect(write).toHaveBeenCalledTimes(1));
   await act(async () => history.back());
   await act(async () => {

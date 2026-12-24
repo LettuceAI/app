@@ -10,6 +10,8 @@ import {
   Collapsible,
   EmptyState,
   icon,
+  ListChoiceGroup,
+  ListChoiceRow,
   ListGroup,
   ListRow,
   ListRowButton,
@@ -469,19 +471,16 @@ export function SaveProject({
         ) : books.data.length === 0 ? (
           <EmptyState title={t("noLorebooks")} />
         ) : (
-          <ListGroup label={t("yourLorebooks")}>
+          <ListChoiceGroup label={t("yourLorebooks")}>
             {books.data.map((book) => (
-              <ListRowButton
+              <ListChoiceRow
                 key={book.id}
+                selected={book.id === target}
                 title={book.name}
-                chevron={false}
-                trailing={
-                  book.id === target ? <Check size={icon.md} className="text-accent" /> : undefined
-                }
                 onClick={() => onTarget(book.id)}
               />
             ))}
-          </ListGroup>
+          </ListChoiceGroup>
         ))}
       <Text variant="hint">{t("savedEntryHint")}</Text>
     </div>

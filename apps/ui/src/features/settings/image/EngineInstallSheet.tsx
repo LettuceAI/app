@@ -1,8 +1,7 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Check } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { Button, EmptyState, icon, ListGroup, ListRow, ListRowButton, Select, Sheet, Skeleton, Text } from "@lettuceai/crisp";
+import { Button, EmptyState, ListChoiceGroup, ListChoiceRow, ListGroup, ListRow, Select, Sheet, Skeleton, Text } from "@lettuceai/crisp";
 import { appStatusQuery } from "@/api/app-status-query";
 import type { SdInstalledRuntime, SdRuntimeAsset, SdRuntimeRelease } from "@/api/generated/bindings";
 import { FailureState } from "@/shared/ui/FailureState";
@@ -90,14 +89,14 @@ export function EngineInstallSheet({ open, installed, activeInstalls, downloadsR
                 trailing={<Select aria-label={t("image.local.engine.version")} className="w-40 max-w-full" value={release.tag} options={list.map((item) => ({ value: item.tag, label: releaseLabel(item) }))} onChange={(event) => { setRelease(event.target.value); setAsset(null); }} />}
               />
             </ListGroup>
-            <ListGroup label={t("image.local.engine.build")}>
+            <ListChoiceGroup label={t("image.local.engine.build")}>
               {builds.length === 0 && <ListRow title={t("image.local.engine.noBuilds")} />}
               {builds.map((item) => {
                 const extra = supportingBytes(item);
                 const notes = [size(assetBytes(item)), extra > 0 ? t("image.local.engine.supporting", { size: size(extra) }) : null, item.name === recommended?.name && devices.data ? t("image.local.engine.recommended") : null, isInstalled(item) ? t("image.local.engine.alreadyInstalled") : null].filter(Boolean).join(" · ");
-                return <ListRowButton key={item.name} title={item.backend} description={notes} chevron={false} aria-pressed={item.name === asset?.name} trailing={item.name === asset?.name ? <Check size={icon.md} /> : undefined} onClick={() => setAsset(item.name)} />;
+                return <ListChoiceRow key={item.name} selected={item.name === asset?.name} title={item.backend} description={notes} onClick={() => setAsset(item.name)} />;
               })}
-            </ListGroup>
+            </ListChoiceGroup>
             {asset && <Text variant="hint"><span className="break-all font-mono">{asset.name}</span></Text>}
           </>
         )}

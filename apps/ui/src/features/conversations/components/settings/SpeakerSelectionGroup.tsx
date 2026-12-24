@@ -1,6 +1,5 @@
-import { Check } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { Button, icon, ListGroup, ListRow, ListRowButton, Segmented } from "@lettuceai/crisp";
+import { Button, ListChoiceGroup, ListChoiceRow, ListRow, Segmented } from "@lettuceai/crisp";
 import type { SpeakerSelectionMethod } from "@/api/generated/bindings";
 import type { PanelCtx } from "./context";
 import { ControlRow } from "./SettingRow";
@@ -14,18 +13,16 @@ export function SpeakerSelectionGroup({ ctx }: { ctx: PanelCtx }) {
   const director = current.method === "director" || current.method === "director_action";
   const choose = (method: SpeakerSelectionMethod) => void ctx.save({ speaker_selection: { type: "set", method } });
   return (
-    <ListGroup label={t("settings.sections.speaker")}>
+    <ListChoiceGroup label={t("settings.sections.speaker")}>
       {choices.map((choice) => {
         const selected = choice === "director" ? director : current.method === choice;
         return (
-          <ListRowButton
+          <ListChoiceRow
             key={choice}
+            selected={selected}
             title={t(`settings.speaker.${choice}`)}
             description={t(`settings.speaker.${choice}Hint`)}
-            chevron={false}
             disabled={ctx.busy}
-            aria-pressed={selected}
-            trailing={selected ? <Check size={icon.md} className="text-accent" /> : undefined}
             onClick={() => choose(choice === "director" && director ? current.method : choice)}
           />
         );
@@ -58,6 +55,6 @@ export function SpeakerSelectionGroup({ ctx }: { ctx: PanelCtx }) {
           }
         />
       )}
-    </ListGroup>
+    </ListChoiceGroup>
   );
 }

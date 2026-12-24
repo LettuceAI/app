@@ -275,8 +275,8 @@ describe("Hugging Face browser", () => {
     const ram = screen.getByText("System RAM");
     expect(gpu.compareDocumentPosition(ram) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0);
     expect(screen.getAllByText(/777/).length).toBeGreaterThan(0);
-    const row = screen.getByRole("button", { name: /real-Q4_K_M.gguf/ });
-    expect(row.getAttribute("aria-pressed")).toBe("true");
+    const row = screen.getByRole("radio", { name: /real-Q4_K_M.gguf/ });
+    expect(row.getAttribute("aria-checked")).toBe("true");
     const offload = screen.getByRole("radiogroup", { name: "Model offload" });
     expect(within(offload).getAllByRole("radio").length).toBe(4);
     expect(screen.getByRole("radiogroup", { name: "KV cache location" })).toBeTruthy();
@@ -477,7 +477,7 @@ describe("Hugging Face browser", () => {
     expect(screen.queryByRole("switch", { name: "Image support" })).toBeNull();
     expect(screen.queryByText("KV cache type")).toBeNull();
     expect(screen.queryByRole("tab", { name: "Image models" })).toBeNull();
-    fireEvent.click(await screen.findByRole("button", { name: /Q4_K_M/ }));
+    fireEvent.click(await screen.findByRole("radio", { name: /Q4_K_M/ }));
     fireEvent.click((await screen.findAllByRole("button", { name: "Pull to Desk PC" })).at(-1)!);
     await waitFor(() =>
       expect(pull).toHaveBeenCalledWith(
@@ -616,7 +616,7 @@ describe("Hugging Face browser", () => {
         expect.objectContaining({ mtp_bundled: true, mtp_file: null }),
       ),
     );
-    fireEvent.click(screen.getByRole("button", { name: /Q5_K_M/ }));
+    fireEvent.click(screen.getByRole("radio", { name: /Q5_K_M/ }));
     await waitFor(() =>
       expect(
         recommendation.mock.calls.some(
@@ -956,7 +956,7 @@ describe("Hugging Face browser", () => {
     );
     await waitFor(() => expect(screen.queryByText("Q6_K runs well too")).toBeNull());
     expect(
-      screen.getByRole("button", { name: /real-Q6_K.gguf/ }).getAttribute("aria-pressed"),
+      screen.getByRole("radio", { name: /real-Q6_K.gguf/ }).getAttribute("aria-checked"),
     ).toBe("true");
   });
 

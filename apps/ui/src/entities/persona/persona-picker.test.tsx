@@ -22,10 +22,10 @@ async function mount(patch: Partial<PersonaSheetProps> = {}) {
 it("keeps inherited and disabled persona choices separate even with an empty library", async () => {
   const { props } = await mount();
   const dialog = await screen.findByRole("dialog", { name: "Persona" });
-  const inherited = within(dialog).getByRole("button", { name: /^Use the default/ });
-  const none = within(dialog).getByRole("button", { name: "No persona" });
-  expect(inherited.getAttribute("aria-pressed")).toBe("true");
-  expect(none.getAttribute("aria-pressed")).toBe("false");
+  const inherited = within(dialog).getByRole("radio", { name: /^Use the default/ });
+  const none = within(dialog).getByRole("radio", { name: "No persona" });
+  expect(inherited.getAttribute("aria-checked")).toBe("true");
+  expect(none.getAttribute("aria-checked")).toBe("false");
   fireEvent.click(none);
   expect(props.onSelect).toHaveBeenCalledWith(null);
   fireEvent.click(inherited);
@@ -34,12 +34,12 @@ it("keeps inherited and disabled persona choices separate even with an empty lib
 
 it("waits for personas before offering a selection and retries a failed load", async () => {
   const { props, update } = await mount({ status: "pending", personas: undefined });
-  expect(screen.queryByRole("button", { name: "No persona" })).toBeNull();
+  expect(screen.queryByRole("radio", { name: "No persona" })).toBeNull();
   update({ status: "error" });
   fireEvent.click(await screen.findByRole("button", { name: "Try again" }));
   expect(props.onRetry).toHaveBeenCalledTimes(1);
   update({ status: "success", personas: { items: [], defaultId: null } });
-  expect(await screen.findByRole("button", { name: "No persona" })).toBeTruthy();
+  expect(await screen.findByRole("radio", { name: "No persona" })).toBeTruthy();
 });
 
 it("selects an explicit persona and clears the search when reopened", async () => {

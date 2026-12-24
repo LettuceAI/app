@@ -162,7 +162,7 @@ describe("chat plus menu and microphone", () => {
     await openPlus();
     fireEvent.click(await screen.findByRole("button", { name: /^Persona/ }));
     expect(await screen.findByText("Runs the ship")).toBeTruthy();
-    fireEvent.click(await screen.findByRole("button", { name: /Captain/ }));
+    fireEvent.click(await screen.findByRole("radio", { name: /Captain/ }));
     await waitFor(() => expect(update).toHaveBeenCalled());
     expect(update.mock.calls[0]?.[0]).toMatchObject({ patch: { persona: { type: "set", id: "p1" } } });
   });

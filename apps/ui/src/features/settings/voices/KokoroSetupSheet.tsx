@@ -1,8 +1,8 @@
 import { useCallback, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
-import { Check, Download } from "lucide-react";
-import { Badge, Button, icon, ListGroup, ListRowButton, Sheet } from "@lettuceai/crisp";
+import { Download } from "lucide-react";
+import { Badge, Button, icon, ListChoiceGroup, ListChoiceRow, Sheet } from "@lettuceai/crisp";
 import { appStatusQuery } from "@/api/app-status-query";
 import type { ApiClient } from "@/api/client";
 import type { AudioProviderView, JobView, KokoroVariantView } from "@/api/generated/bindings";
@@ -51,9 +51,9 @@ export function KokoroSetupSheet({ api, provider, open, phone, onClose }: { api:
         : <Button variant="primary" size="lg" block leading={<Download size={icon.md} />} loading={busy} disabled={variant === null || busy} onClick={() => start.mutate()}>{t(downloading ? "voices.kokoro.downloading" : "voices.kokoro.download")}</Button>}>
       <div className="space-y-5">
         {variants.isError && <FailureState error={variants.error} size="sm" onRetry={() => void variants.refetch()} />}
-        <ListGroup label={t("voices.kokoro.variant")}>
+        <ListChoiceGroup label={t("voices.kokoro.variant")}>
           <VariantRows variants={list} selected={variant} recommended={mobile ? "int8" : "fp16"} busy={busy} onSelect={(id) => select.mutate(id)} />
-        </ListGroup>
+        </ListChoiceGroup>
         {download && <DownloadJob api={api} id={download.id} name={download.name} onUpdate={update} onDone={settled} />}
         {failure !== null && <FailureState error={failure} size="sm" />}
       </div>
@@ -70,9 +70,7 @@ function VariantRows({ variants, selected, recommended, busy, onSelect }: { vari
   return (
     <>
       {variants.map((entry) => (
-        <ListRowButton key={entry.id} title={entry.label} description={describe(entry)} chevron={false} aria-pressed={entry.id === selected} disabled={busy}
-          trailing={entry.id === recommended || entry.id === selected ? <span className="flex items-center gap-2">{entry.id === recommended && <Badge>{t("voices.kokoro.recommended")}</Badge>}{entry.id === selected && <Check size={icon.md} className="text-accent" />}</span> : undefined}
-          onClick={() => onSelect(entry.id)} />
+        <ListChoiceRow key={entry.id} selected={entry.id === selected} title={entry.label} description={describe(entry)} disabled={busy} trailing={entry.id === recommended ? <Badge>{t("voices.kokoro.recommended")}</Badge> : undefined} onClick={() => onSelect(entry.id)} />
       ))}
     </>
   );
