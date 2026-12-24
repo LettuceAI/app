@@ -25,7 +25,7 @@
     "exportWarnings_one": "{{count}} uyarıyla dışa aktarıldı",
     "exportWarnings_other": "{{count}} uyarıyla dışa aktarıldı",
     "deleteTitle": "{{name}} silinsin mi?",
-    "deleteBody": "Bu personayı silmek istediğinden emin misin? Tüm sohbetleri, ilişkileri ve ona ait diğer her şey de silinir. Bu geri alınamaz.",
+    "deleteBody": "Tüm sohbetleri, ilişkileri ve ona ait diğer her şey de silinir. Bu geri alınamaz.",
     "deleteConfirm": "Sil",
     "deleteCancel": "İptal",
     "deleted": "{{name}} silindi",

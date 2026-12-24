@@ -382,9 +382,9 @@
     }
   },
   "groups": {
-    "intelligence": "Intelligenz",
-    "experience": "Erlebnis",
-    "connectivity": "Konnektivität",
+    "intelligence": "Modelle und Chat",
+    "experience": "Aussehen und Ton",
+    "connectivity": "Sync und Backup",
     "security": "Sicherheit & Datenschutz",
     "support": "Support & Info",
     "danger": "Gefahrenzone"
@@ -412,7 +412,7 @@
     },
     "prompts": {
       "title": "System-Prompts",
-      "subtitle": "KI-Persönlichkeit gestalten"
+      "subtitle": "Anweisungen, die mit jedem Chat gesendet werden"
     },
     "performance": {
       "title": "Lokale LLM-Leistung",
@@ -440,7 +440,7 @@
     },
     "security": {
       "title": "Sicherheit",
-      "subtitle": "Verschlüsselung & Datenschutz"
+      "subtitle": "Inhaltsfilter, Datenschutz und Zertifikate"
     },
     "usage": {
       "title": "Nutzungsanalysen",
@@ -460,7 +460,7 @@
     },
     "changelog": {
       "title": "Änderungsprotokoll",
-      "subtitle": "Was ist neu"
+      "subtitle": "Änderungen in jeder Version"
     },
     "docs": {
       "title": "Dokumentation",

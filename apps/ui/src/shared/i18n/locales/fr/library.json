@@ -73,7 +73,7 @@
     "title": "Supprimer {{name}} ?",
     "confirm": "Supprimer",
     "character": "Ses discussions et souvenirs sont supprimés avec lui.",
-    "persona": "Voulez-vous vraiment supprimer ce persona ? Toutes ses discussions, ses relations et tout ce qui lui appartient seront aussi supprimés. Cette action est irréversible.",
+    "persona": "Toutes ses discussions, ses relations et tout ce qui lui appartient seront aussi supprimés. Cette action est irréversible.",
     "lorebook": "Les personnages et discussions qui l'utilisent perdent l'accès à ses entrées.",
     "image": "L'image est retirée de cet appareil. Les images encore utilisées ne peuvent pas être supprimées.",
     "audio": "L'enregistrement est retiré de cet appareil. Les enregistrements encore utilisés ne peuvent pas être supprimés."

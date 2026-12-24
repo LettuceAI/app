@@ -72,7 +72,7 @@
     "title": "Slette {{name}}?",
     "confirm": "Slett",
     "character": "Samtalene og minnene slettes sammen med den.",
-    "persona": "Er du sikker på at du vil slette denne personaen? Alle samtalene, relasjonene og alt annet som hører til den, slettes også. Dette kan ikke angres.",
+    "persona": "Alle samtalene, relasjonene og alt annet som hører til den, slettes også. Dette kan ikke angres.",
     "lorebook": "Karakterer og samtaler som bruker den, mister tilgang til oppføringene.",
     "image": "Bildet fjernes fra denne enheten. Bilder som fortsatt er i bruk, kan ikke slettes.",
     "audio": "Opptaket fjernes fra denne enheten. Opptak som fortsatt er i bruk, kan ikke slettes."

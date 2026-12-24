@@ -164,7 +164,7 @@ describe("playground feed", () => {
       },
     });
     await screen.findByText("Sampling 2/4");
-    expect(((await generateButton()).textContent)).toBe("Generating...");
+    expect(((await generateButton()).textContent)).toBe("Generating…");
     expect((await generateButton()).disabled).toBe(true);
     fireEvent.click(screen.getByRole("button", { name: "Cancel generation" }));
     await waitFor(() => expect(cancel).toHaveBeenCalledWith({ job_id: "job-1" }));

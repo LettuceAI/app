@@ -23,7 +23,7 @@
     "exported": "已匯出人設",
     "exportWarnings_other": "已匯出，但有 {{count}} 個警告",
     "deleteTitle": "要刪除 {{name}} 嗎？",
-    "deleteBody": "確定要刪除此人設嗎？它的所有對話、關係以及與它相關的一切也會一併刪除。此動作無法復原。",
+    "deleteBody": "它的所有對話、關係以及與它相關的一切也會一併刪除。此動作無法復原。",
     "deleteConfirm": "刪除",
     "deleteCancel": "取消",
     "deleted": "已刪除 {{name}}",

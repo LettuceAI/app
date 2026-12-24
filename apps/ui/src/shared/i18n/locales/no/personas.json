@@ -25,7 +25,7 @@
     "exportWarnings_one": "Eksportert med {{count}} advarsel",
     "exportWarnings_other": "Eksportert med {{count}} advarsler",
     "deleteTitle": "Slette {{name}}?",
-    "deleteBody": "Er du sikker på at du vil slette denne personaen? Alle samtalene, relasjonene og alt annet som hører til den, slettes også. Dette kan ikke angres.",
+    "deleteBody": "Alle samtalene, relasjonene og alt annet som hører til den, slettes også. Dette kan ikke angres.",
     "deleteConfirm": "Slett",
     "deleteCancel": "Avbryt",
     "deleted": "{{name}} slettet",

@@ -52,7 +52,7 @@
     "negativeLabel": "Negatieve prompt",
     "negativePlaceholder": "Wat te vermijden",
     "generate": "Genereren",
-    "generating": "Genereren...",
+    "generating": "Genereren…",
     "shortcutHint": "Ctrl+Enter om te genereren",
     "initImageLabel": "Afbeelding naar afbeelding",
     "pickInitImageFile": "Uit bestand",

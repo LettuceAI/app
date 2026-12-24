@@ -23,7 +23,7 @@
     "exported": "Persona diekspor",
     "exportWarnings_other": "Diekspor dengan {{count}} peringatan",
     "deleteTitle": "Hapus {{name}}?",
-    "deleteBody": "Yakin ingin menghapus persona ini? Semua obrolan, hubungan, dan hal lain yang terkait dengannya juga akan dihapus. Tindakan ini tidak dapat dibatalkan.",
+    "deleteBody": "Semua obrolan, hubungan, dan hal lain yang terkait dengannya juga akan dihapus. Tindakan ini tidak dapat dibatalkan.",
     "deleteConfirm": "Hapus",
     "deleteCancel": "Batal",
     "deleted": "{{name}} dihapus",

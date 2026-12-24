@@ -382,9 +382,9 @@
     }
   },
   "groups": {
-    "intelligence": "Intelligens",
-    "experience": "Opplevelse",
-    "connectivity": "Tilkobling",
+    "intelligence": "Modeller og chat",
+    "experience": "Utseende og lyd",
+    "connectivity": "Synkronisering og sikkerhetskopi",
     "security": "Sikkerhet og personvern",
     "support": "Støtte og info",
     "danger": "Faresone"
@@ -412,7 +412,7 @@
     },
     "prompts": {
       "title": "Systemprompter",
-      "subtitle": "Form AI-personlighet"
+      "subtitle": "Instruksjoner som sendes med hver samtale"
     },
     "performance": {
       "title": "Lokal LLM-ytelse",
@@ -440,7 +440,7 @@
     },
     "security": {
       "title": "Sikkerhet",
-      "subtitle": "Kryptering og personvern"
+      "subtitle": "Innholdsfilter, personvern og sertifikater"
     },
     "usage": {
       "title": "Bruksanalyse",
@@ -460,7 +460,7 @@
     },
     "changelog": {
       "title": "Endringslogg",
-      "subtitle": "Hva er nytt"
+      "subtitle": "Endringer i hver utgivelse"
     },
     "docs": {
       "title": "Dokumentasjon",

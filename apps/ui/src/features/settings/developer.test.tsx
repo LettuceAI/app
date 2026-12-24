@@ -67,7 +67,7 @@ describe("developer mode", () => {
 
   it("hides the Developer section while developer mode is off", async () => {
     await mount("/settings", false);
-    await screen.findByText("Intelligence");
+    await screen.findByText("Models and chat");
     expect(screen.queryByRole("button", { name: /Developer tools/ })).toBeNull();
     expect(screen.getByRole("button", { name: /Reset/ })).toBeTruthy();
   });

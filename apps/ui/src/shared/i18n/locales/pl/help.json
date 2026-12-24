@@ -21,7 +21,7 @@
     },
     "whatIsApiKey": {
       "question": "Czym jest klucz API i po co mi on? (BYOK wyjaśnione)",
-      "answer": "BYOK oznacza Bring Your Own Key — użyj własnego klucza. Klucz API pozwala LettuceAI wysyłać żądania do dostawcy za pomocą twojego konta. Utwórz klucz u dostawcy, a następnie dodaj go w Ustawienia > Dostawcy. Żądania trafiają z twojego urządzenia do tego dostawcy, który stosuje własne rozliczenia i limity. Obsługiwane modele lokalne nie wymagają klucza API chmury. Traktuj klucz jak hasło i nie udostępniaj go."
+      "answer": "BYOK oznacza Bring Your Own Key: użyj własnego klucza. Klucz API pozwala LettuceAI wysyłać żądania do dostawcy za pomocą twojego konta. Utwórz klucz u dostawcy, a następnie dodaj go w Ustawienia > Dostawcy. Żądania trafiają z twojego urządzenia do tego dostawcy, który stosuje własne rozliczenia i limity. Obsługiwane modele lokalne nie wymagają klucza API chmury. Traktuj klucz jak hasło i nie udostępniaj go."
     },
     "cheapestStart": {
       "question": "Jaki jest najtańszy lub najłatwiejszy sposób na start?",

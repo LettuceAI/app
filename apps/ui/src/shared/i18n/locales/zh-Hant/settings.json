@@ -378,9 +378,9 @@
     }
   },
   "groups": {
-    "intelligence": "智慧",
-    "experience": "體驗",
-    "connectivity": "連線",
+    "intelligence": "模型與聊天",
+    "experience": "外觀與聲音",
+    "connectivity": "同步與備份",
     "security": "安全與隱私",
     "support": "支援與資訊",
     "danger": "危險區域"
@@ -408,7 +408,7 @@
     },
     "prompts": {
       "title": "系統提示",
-      "subtitle": "塑造 AI 個性"
+      "subtitle": "隨每次聊天傳送的指示"
     },
     "performance": {
       "title": "本機 LLM 效能",
@@ -436,7 +436,7 @@
     },
     "security": {
       "title": "安全性",
-      "subtitle": "加密與隱私"
+      "subtitle": "內容過濾、隱私與憑證"
     },
     "usage": {
       "title": "使用分析",
@@ -456,7 +456,7 @@
     },
     "changelog": {
       "title": "更新日誌",
-      "subtitle": "新功能"
+      "subtitle": "每個版本的變更"
     },
     "docs": {
       "title": "文件",
@@ -633,7 +633,7 @@
     "type": "供應商類型",
     "language": "語言模型",
     "audio": "音訊",
-    "needsSetup": "尚未設定 — 新增 API 金鑰",
+    "needsSetup": "尚未設定。新增 API 金鑰",
     "empty": "尚無供應商。新增一個以開始使用。",
     "voicesHint": "這些供應商的語音位於「設定 → 語音」。",
     "edit": "編輯供應商",
@@ -955,7 +955,7 @@
     },
     "hints": {
       "messageContextWindow": "每次回覆會傳送的近期訊息。已標記的訊息一律會傳送。這會覆蓋「記憶」中的設定。",
-      "reasoningPrefill": "很少需要——請先用關閉。Gemma 適用於早期 Gemma 4 模型，<think> 適用於較舊的推理模型（如 Qwen 3.5）；較新的模型會自行開啟推理。",
+      "reasoningPrefill": "很少需要。請先用關閉。Gemma 適用於早期 Gemma 4 模型，<think> 適用於較舊的推理模型（如 Qwen 3.5）；較新的模型會自行開啟推理。",
       "temperature": "數值越高變化越大",
       "llamaSamplerProfile": "下方欄位會依此起始值調整",
       "llamaTopNSigma": "Logit 標準差閾值；-1 表示關閉",

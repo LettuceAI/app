@@ -25,7 +25,7 @@
     "exportWarnings_one": "Geëxporteerd met {{count}} waarschuwing",
     "exportWarnings_other": "Geëxporteerd met {{count}} waarschuwingen",
     "deleteTitle": "{{name}} verwijderen?",
-    "deleteBody": "Weet je zeker dat je deze persona wilt verwijderen? Ook alle bijbehorende chats, relaties en al het andere dat erbij hoort worden verwijderd. Dit kan niet ongedaan worden gemaakt.",
+    "deleteBody": "Ook alle bijbehorende chats, relaties en al het andere dat erbij hoort worden verwijderd. Dit kan niet ongedaan worden gemaakt.",
     "deleteConfirm": "Verwijderen",
     "deleteCancel": "Annuleren",
     "deleted": "{{name}} verwijderd",

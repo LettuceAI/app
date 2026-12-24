@@ -23,7 +23,7 @@
     "exported": "페르소나를 내보냈어요",
     "exportWarnings_other": "{{count}}건의 경고와 함께 내보냈어요",
     "deleteTitle": "{{name}} 삭제할까요?",
-    "deleteBody": "이 페르소나를 정말 삭제할까요? 이 페르소나의 모든 채팅과 관계, 그 밖에 연결된 모든 것이 함께 삭제돼요. 되돌릴 수 없어요.",
+    "deleteBody": "이 페르소나의 모든 채팅과 관계, 그 밖에 연결된 모든 것이 함께 삭제돼요. 되돌릴 수 없어요.",
     "deleteConfirm": "삭제",
     "deleteCancel": "취소",
     "deleted": "{{name}} 삭제됨",

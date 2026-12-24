@@ -130,8 +130,8 @@
     "models": "Character models in this chat",
     "followModels": "Follow group models",
     "followModelsHint": "Remove all character model overrides in this chat",
-    "characterModel": "Character’s model",
-    "characterModelHint": "Use the character’s own model setting"
+    "characterModel": "Character's model",
+    "characterModelHint": "Use the character's own model setting"
   },
   "mention": {
     "title": "Mention a character",
@@ -226,7 +226,7 @@
       "usage": "{{used}} / {{limit}} ({{percent}}%)",
       "overReserved": "Warning: The reservation needs more room than the context allows. Either raise the context or reduce the reservations.",
       "breakdown": "Breakdown",
-      "estimateNote": "Estimated — the breakdown is approximate; the model's own tokenizer will differ.",
+      "estimateNote": "Estimated. The breakdown is approximate; the model's own tokenizer will differ.",
       "totalPrompt": "Total prompt",
       "system": "System",
       "character": "Character",
@@ -454,7 +454,7 @@
     "inlineField": "Inline author's note",
     "inlineEdit": "Edit inline author's note",
     "inlinePlaceholder": "Add an author's note",
-    "saving": "Saving...",
+    "saving": "Saving…",
     "hint": "A private direction the model follows in this chat",
     "placeholder": "Write an author's note that steers the model",
     "save": "Save",
@@ -485,8 +485,8 @@
     "resultTitle": "Suggested reply",
     "regenerate": "Try again",
     "use": "Use this",
-    "writing": "Writing your reply...",
-    "thinking": "Thinking before writing...",
+    "writing": "Writing your reply…",
+    "thinking": "Thinking before writing…",
     "callError": {
       "model_required": "Pick a model for Help me reply in settings.",
       "model_unavailable": "The Help me reply model couldn't be loaded.",

@@ -72,7 +72,7 @@
     "title": "{{name}} löschen?",
     "confirm": "Löschen",
     "character": "Die zugehörigen Chats und Erinnerungen werden mitgelöscht.",
-    "persona": "Bist du sicher, dass du diese Persona löschen möchtest? Damit werden auch alle ihre Chats, Beziehungen und alles andere gelöscht, was an ihr hängt. Das kann nicht rückgängig gemacht werden.",
+    "persona": "Damit werden auch alle ihre Chats, Beziehungen und alles andere gelöscht, was an ihr hängt. Das kann nicht rückgängig gemacht werden.",
     "lorebook": "Charaktere und Chats, die es verwenden, verlieren den Zugriff auf seine Einträge.",
     "image": "Das Bild wird von diesem Gerät entfernt. Bilder, die noch verwendet werden, können nicht gelöscht werden.",
     "audio": "Die Aufnahme wird von diesem Gerät entfernt. Aufnahmen, die noch verwendet werden, können nicht gelöscht werden."

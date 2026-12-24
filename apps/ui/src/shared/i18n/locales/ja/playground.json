@@ -52,7 +52,7 @@
     "negativeLabel": "ネガティブプロンプト",
     "negativePlaceholder": "避けたい要素",
     "generate": "生成",
-    "generating": "生成中...",
+    "generating": "生成中…",
     "shortcutHint": "Ctrl+Enter で生成",
     "initImageLabel": "画像から画像",
     "pickInitImageFile": "ファイルから",

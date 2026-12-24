@@ -390,9 +390,9 @@
     }
   },
   "groups": {
-    "intelligence": "Inteligencja",
-    "experience": "Doświadczenie",
-    "connectivity": "Łączność",
+    "intelligence": "Modele i czat",
+    "experience": "Wygląd i dźwięk",
+    "connectivity": "Synchronizacja i kopie zapasowe",
     "security": "Bezpieczeństwo i prywatność",
     "support": "Wsparcie i informacje",
     "danger": "Strefa zagrożenia"
@@ -420,7 +420,7 @@
     },
     "prompts": {
       "title": "Prompty systemowe",
-      "subtitle": "Kształtuj osobowość AI"
+      "subtitle": "Instrukcje wysyłane z każdym czatem"
     },
     "performance": {
       "title": "Wydajność lokalnych LLM",
@@ -448,7 +448,7 @@
     },
     "security": {
       "title": "Bezpieczeństwo",
-      "subtitle": "Szyfrowanie i prywatność"
+      "subtitle": "Filtr treści, prywatność i certyfikaty"
     },
     "usage": {
       "title": "Analityka użycia",
@@ -468,7 +468,7 @@
     },
     "changelog": {
       "title": "Lista zmian",
-      "subtitle": "Co nowego"
+      "subtitle": "Zmiany w każdym wydaniu"
     },
     "docs": {
       "title": "Dokumentacja",
@@ -645,7 +645,7 @@
     "type": "Typ dostawcy",
     "language": "Modele językowe",
     "audio": "Dźwięk",
-    "needsSetup": "Nieskonfigurowany — dodaj klucz API",
+    "needsSetup": "Nieskonfigurowany. Dodaj klucz API",
     "empty": "Nie ma jeszcze dostawców. Dodaj jednego, aby zacząć.",
     "voicesHint": "Głosy tych dostawców znajdują się w Ustawienia → Głosy.",
     "edit": "Edytuj dostawcę",
@@ -991,7 +991,7 @@
     },
     "hints": {
       "messageContextWindow": "Ostatnie wiadomości wysyłane z każdą odpowiedzią. Przypięte zawsze idą. Zastępuje ustawienie w sekcji Pamięć.",
-      "reasoningPrefill": "Rzadko potrzebne — najpierw wypróbuj Wył. Gemma jest dla wczesnych modeli Gemma 4, a <think> dla starszych modeli rozumujących (np. Qwen 3.5); nowsze modele robią to same.",
+      "reasoningPrefill": "Rzadko potrzebne. Najpierw wypróbuj Wył. Gemma jest dla wczesnych modeli Gemma 4, a <think> dla starszych modeli rozumujących (np. Qwen 3.5); nowsze modele robią to same.",
       "temperature": "Wyższa daje więcej różnorodności",
       "llamaSamplerProfile": "Punkt wyjścia, który dostosowują pola poniżej",
       "llamaTopNSigma": "Próg odchylenia standardowego logitów; -1 wyłącza",

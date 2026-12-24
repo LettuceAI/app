@@ -386,9 +386,9 @@
     }
   },
   "groups": {
-    "intelligence": "Intelligenza",
-    "experience": "Esperienza",
-    "connectivity": "Connettività",
+    "intelligence": "Modelli e chat",
+    "experience": "Aspetto e suono",
+    "connectivity": "Sincronizzazione e backup",
     "security": "Sicurezza e privacy",
     "support": "Supporto e info",
     "danger": "Zona pericolosa"
@@ -416,7 +416,7 @@
     },
     "prompts": {
       "title": "Prompt di sistema",
-      "subtitle": "Dai forma alla personalità dell'AI"
+      "subtitle": "Istruzioni inviate con ogni chat"
     },
     "performance": {
       "title": "Prestazioni LLM locali",
@@ -444,7 +444,7 @@
     },
     "security": {
       "title": "Sicurezza",
-      "subtitle": "Crittografia e privacy"
+      "subtitle": "Filtro dei contenuti, privacy e certificati"
     },
     "usage": {
       "title": "Analisi utilizzo",
@@ -464,7 +464,7 @@
     },
     "changelog": {
       "title": "Registro modifiche",
-      "subtitle": "Novità"
+      "subtitle": "Modifiche di ogni versione"
     },
     "docs": {
       "title": "Documentazione",
@@ -641,7 +641,7 @@
     "type": "Tipo di provider",
     "language": "Modelli linguistici",
     "audio": "Audio",
-    "needsSetup": "Non configurato — aggiungi una chiave API",
+    "needsSetup": "Non configurato. Aggiungi una chiave API",
     "empty": "Nessun provider ancora. Aggiungine uno per iniziare.",
     "voicesHint": "Le voci di questi provider sono in Impostazioni → Voci.",
     "edit": "Modifica provider",

@@ -386,9 +386,9 @@
     }
   },
   "groups": {
-    "intelligence": "Inteligência",
-    "experience": "Experiência",
-    "connectivity": "Conectividade",
+    "intelligence": "Modelos e chat",
+    "experience": "Aparência e som",
+    "connectivity": "Sincronização e backup",
     "security": "Segurança e privacidade",
     "support": "Suporte e informações",
     "danger": "Zona de perigo"
@@ -416,7 +416,7 @@
     },
     "prompts": {
       "title": "Prompts de sistema",
-      "subtitle": "Moldar a personalidade da IA"
+      "subtitle": "Instruções enviadas com cada conversa"
     },
     "performance": {
       "title": "Desempenho do LLM local",
@@ -444,7 +444,7 @@
     },
     "security": {
       "title": "Segurança",
-      "subtitle": "Criptografia e privacidade"
+      "subtitle": "Filtro de conteúdo, privacidade e certificados"
     },
     "usage": {
       "title": "Análise de uso",
@@ -464,7 +464,7 @@
     },
     "changelog": {
       "title": "Registro de alterações",
-      "subtitle": "O que há de novo"
+      "subtitle": "Mudanças de cada versão"
     },
     "docs": {
       "title": "Documentação",
@@ -641,7 +641,7 @@
     "type": "Tipo de provedor",
     "language": "Modelos de linguagem",
     "audio": "Áudio",
-    "needsSetup": "Não configurado — adicione uma chave de API",
+    "needsSetup": "Não configurado. Adicione uma chave de API",
     "empty": "Nenhum provedor ainda. Adicione um para começar.",
     "voicesHint": "As vozes destes provedores ficam em Configurações → Vozes.",
     "edit": "Editar provedor",
@@ -979,7 +979,7 @@
     },
     "hints": {
       "messageContextWindow": "Mensagens recentes enviadas com cada resposta. As fixadas sempre vão. Substitui a definição em Memória.",
-      "reasoningPrefill": "Raramente necessário — experimente Desativado primeiro. Gemma é para os primeiros modelos Gemma 4 e <think> para modelos de raciocínio antigos (ex.: Qwen 3.5); modelos novos fazem isso sozinhos.",
+      "reasoningPrefill": "Raramente necessário. Experimente Desativado primeiro. Gemma é para os primeiros modelos Gemma 4 e <think> para modelos de raciocínio antigos (ex.: Qwen 3.5); modelos novos fazem isso sozinhos.",
       "temperature": "Mais alto é mais variado",
       "llamaSamplerProfile": "Um ponto de partida que os campos abaixo ajustam",
       "llamaTopNSigma": "Limite de desvio padrão do logit; -1 desativa",

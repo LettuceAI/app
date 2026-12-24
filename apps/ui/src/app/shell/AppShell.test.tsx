@@ -85,10 +85,10 @@ describe("primary navigation", () => {
       appUiStateUpdate: update,
     } });
 
-    const tour = await screen.findByRole("dialog", { name: "This is where your chats live" });
+    const tour = await screen.findByRole("dialog", { name: "Your chats" });
     expect(within(tour).getByText("Step 1 of 7")).toBeTruthy();
     fireEvent.click(within(tour).getByRole("button", { name: "Next" }));
-    expect(within(tour).getByText("Hang out in group chats")).toBeTruthy();
+    expect(within(tour).getByText("Group chats")).toBeTruthy();
     act(() => backButton.press?.(false));
     expect(runtime.router.state.location.pathname).toBe("/");
     expect(backButton.exit).not.toHaveBeenCalled();

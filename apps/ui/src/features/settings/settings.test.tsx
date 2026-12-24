@@ -89,7 +89,7 @@ describe("settings routes", () => {
 
   it("lists every group and opens About", async () => {
     const runtime = await renderAt("/settings", "android");
-    expect(await screen.findByText("Intelligence")).toBeTruthy();
+    expect(await screen.findByText("Models and chat")).toBeTruthy();
     expect(screen.getByText("Danger zone")).toBeTruthy();
     expect(screen.getByRole("button", { name: /Providers/ }).hasAttribute("disabled")).toBe(false);
     fireEvent.click(screen.getByRole("button", { name: /About/ }));
@@ -101,7 +101,7 @@ describe("settings routes", () => {
     const runtime = await renderAt("/settings/about", "android");
     expect(await screen.findByText(/^9\.9\.9 · Standard build · /)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Back" }));
-    expect(await screen.findByText("Intelligence")).toBeTruthy();
+    expect(await screen.findByText("Models and chat")).toBeTruthy();
     expect(runtime.router.state.location.pathname).toBe("/settings");
   });
 
@@ -143,7 +143,7 @@ describe("settings routes", () => {
 
   it("hides local LLM performance on mobile", async () => {
     await renderAt("/settings", "android");
-    expect(await screen.findByText("Intelligence")).toBeTruthy();
+    expect(await screen.findByText("Models and chat")).toBeTruthy();
     expect(screen.queryByText("Local LLM performance")).toBeNull();
     cleanup();
     await renderAt("/settings/performance", "android");
@@ -165,7 +165,7 @@ describe("settings routes", () => {
 
   it("swaps the desktop sidebar for the settings groups", async () => {
     const runtime = await renderAt("/settings/about");
-    expect(await screen.findByRole("region", { name: "Intelligence" })).toBeTruthy();
+    expect(await screen.findByRole("region", { name: "Models and chat" })).toBeTruthy();
     expect(screen.getByRole("region", { name: "Danger zone" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Home" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Groups" })).toBeNull();

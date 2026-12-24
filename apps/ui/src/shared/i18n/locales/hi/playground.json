@@ -52,7 +52,7 @@
     "negativeLabel": "नेगेटिव प्रॉम्प्ट",
     "negativePlaceholder": "किन चीज़ों से बचना है",
     "generate": "जनरेट करें",
-    "generating": "जनरेट हो रहा है...",
+    "generating": "जनरेट हो रहा है…",
     "shortcutHint": "जनरेट करने के लिए Ctrl+Enter",
     "initImageLabel": "इमेज से इमेज",
     "pickInitImageFile": "फ़ाइल से",

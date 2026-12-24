@@ -25,7 +25,7 @@
     "exportWarnings_one": "Na-export na may {{count}} warning",
     "exportWarnings_other": "Na-export na may {{count}} warning",
     "deleteTitle": "Tanggalin ang {{name}}?",
-    "deleteBody": "Sigurado ka bang gusto mong tanggalin ang persona na ito? Matatanggal din ang lahat ng chat, relasyon, at iba pang nakakabit dito. Hindi na ito maibabalik.",
+    "deleteBody": "Matatanggal din ang lahat ng chat, relasyon, at iba pang nakakabit dito. Hindi na ito maibabalik.",
     "deleteConfirm": "Tanggalin",
     "deleteCancel": "Kanselahin",
     "deleted": "Tinanggal ang {{name}}",

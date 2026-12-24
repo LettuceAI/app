@@ -378,9 +378,9 @@
     }
   },
   "groups": {
-    "intelligence": "知能",
-    "experience": "体験",
-    "connectivity": "接続",
+    "intelligence": "モデルとチャット",
+    "experience": "外観とサウンド",
+    "connectivity": "同期とバックアップ",
     "security": "セキュリティとプライバシー",
     "support": "サポートと情報",
     "danger": "危険な操作"
@@ -408,7 +408,7 @@
     },
     "prompts": {
       "title": "システムプロンプト",
-      "subtitle": "AIの個性を形作る"
+      "subtitle": "各チャットと一緒に送られる指示"
     },
     "performance": {
       "title": "ローカルLLMのパフォーマンス",
@@ -436,7 +436,7 @@
     },
     "security": {
       "title": "セキュリティ",
-      "subtitle": "暗号化とプライバシー"
+      "subtitle": "コンテンツフィルター、プライバシー、証明書"
     },
     "usage": {
       "title": "利用分析",
@@ -456,7 +456,7 @@
     },
     "changelog": {
       "title": "変更履歴",
-      "subtitle": "新着情報"
+      "subtitle": "各リリースの変更点"
     },
     "docs": {
       "title": "ドキュメント",
@@ -633,7 +633,7 @@
     "type": "プロバイダーの種類",
     "language": "言語モデル",
     "audio": "音声",
-    "needsSetup": "未設定 — APIキーを追加してください",
+    "needsSetup": "未設定。APIキーを追加してください",
     "empty": "プロバイダーはまだありません。追加して始めてください。",
     "voicesHint": "これらのプロバイダーの音声は設定 → 音声にあります。",
     "edit": "プロバイダーを編集",
@@ -955,7 +955,7 @@
     },
     "hints": {
       "messageContextWindow": "各返信に送る最近のメッセージ。固定したものは常に含まれます。メモリの設定を上書きします。",
-      "reasoningPrefill": "ほとんど不要 — まずオフで試してください。Gemma は初期の Gemma 4 モデル、<think> は古い推論モデル（例: Qwen 3.5）向けで、新しいモデルは自分で推論を開始します。",
+      "reasoningPrefill": "ほとんど不要。まずオフで試してください。Gemma は初期の Gemma 4 モデル、<think> は古い推論モデル（例: Qwen 3.5）向けで、新しいモデルは自分で推論を開始します。",
       "temperature": "高いほど多様",
       "llamaSamplerProfile": "以下のフィールドで調整する出発点",
       "llamaTopNSigma": "Logit標準偏差のしきい値。-1でオフ",

@@ -378,9 +378,9 @@
     }
   },
   "groups": {
-    "intelligence": "Kecerdasan",
-    "experience": "Pengalaman",
-    "connectivity": "Konektivitas",
+    "intelligence": "Model dan obrolan",
+    "experience": "Tampilan dan suara",
+    "connectivity": "Sinkronisasi dan cadangan",
     "security": "Keamanan & privasi",
     "support": "Dukungan & info",
     "danger": "Zona bahaya"
@@ -408,7 +408,7 @@
     },
     "prompts": {
       "title": "Prompt sistem",
-      "subtitle": "Bentuk kepribadian AI"
+      "subtitle": "Instruksi yang dikirim bersama setiap obrolan"
     },
     "performance": {
       "title": "Performa LLM lokal",
@@ -436,7 +436,7 @@
     },
     "security": {
       "title": "Keamanan",
-      "subtitle": "Enkripsi & privasi"
+      "subtitle": "Filter konten, privasi, dan sertifikat"
     },
     "usage": {
       "title": "Analitik penggunaan",
@@ -456,7 +456,7 @@
     },
     "changelog": {
       "title": "Catatan perubahan",
-      "subtitle": "Yang baru"
+      "subtitle": "Perubahan di setiap rilis"
     },
     "docs": {
       "title": "Dokumentasi",
@@ -633,7 +633,7 @@
     "type": "Jenis penyedia",
     "language": "Model bahasa",
     "audio": "Audio",
-    "needsSetup": "Belum disiapkan — tambahkan kunci API",
+    "needsSetup": "Belum disiapkan. Tambahkan kunci API",
     "empty": "Belum ada penyedia. Tambahkan satu untuk memulai.",
     "voicesHint": "Suara untuk penyedia ini ada di Pengaturan → Suara.",
     "edit": "Edit penyedia",
@@ -955,7 +955,7 @@
     },
     "hints": {
       "messageContextWindow": "Pesan terbaru yang dikirim dengan setiap balasan. Yang disematkan selalu ikut. Ini menggantikan pengaturan di Memori.",
-      "reasoningPrefill": "Jarang diperlukan — coba Nonaktif dulu. Gemma untuk model Gemma 4 awal dan <think> untuk model penalaran lama (mis. Qwen 3.5); model baru melakukannya sendiri.",
+      "reasoningPrefill": "Jarang diperlukan. Coba Nonaktif dulu. Gemma untuk model Gemma 4 awal dan <think> untuk model penalaran lama (mis. Qwen 3.5); model baru melakukannya sendiri.",
       "temperature": "Semakin tinggi semakin bervariasi",
       "llamaSamplerProfile": "Titik awal yang disesuaikan kolom di bawah",
       "llamaTopNSigma": "Ambang simpangan baku logit; -1 mematikannya",

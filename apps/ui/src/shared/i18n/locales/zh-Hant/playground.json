@@ -52,7 +52,7 @@
     "negativeLabel": "負面提示詞",
     "negativePlaceholder": "想要避免的內容",
     "generate": "生成",
-    "generating": "生成中...",
+    "generating": "生成中…",
     "shortcutHint": "按 Ctrl+Enter 生成",
     "initImageLabel": "以圖生圖",
     "pickInitImageFile": "從檔案",

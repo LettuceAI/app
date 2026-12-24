@@ -52,7 +52,7 @@
     "negativeLabel": "Негативний промпт",
     "negativePlaceholder": "Чого уникати",
     "generate": "Згенерувати",
-    "generating": "Генерація...",
+    "generating": "Генерація…",
     "shortcutHint": "Ctrl+Enter для генерації",
     "initImageLabel": "Зображення в зображення",
     "pickInitImageFile": "З файлу",

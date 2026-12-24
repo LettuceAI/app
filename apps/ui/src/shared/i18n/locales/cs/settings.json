@@ -390,9 +390,9 @@
     }
   },
   "groups": {
-    "intelligence": "Inteligence",
-    "experience": "Zážitek",
-    "connectivity": "Připojení",
+    "intelligence": "Modely a chat",
+    "experience": "Vzhled a zvuk",
+    "connectivity": "Synchronizace a záloha",
     "security": "Bezpečnost a soukromí",
     "support": "Podpora a informace",
     "danger": "Nebezpečná zóna"
@@ -420,7 +420,7 @@
     },
     "prompts": {
       "title": "Systémové prompty",
-      "subtitle": "Formování povahy AI"
+      "subtitle": "Pokyny posílané s každým chatem"
     },
     "performance": {
       "title": "Výkon lokálního LLM",
@@ -448,7 +448,7 @@
     },
     "security": {
       "title": "Bezpečnost",
-      "subtitle": "Šifrování a soukromí"
+      "subtitle": "Filtr obsahu, soukromí a certifikáty"
     },
     "usage": {
       "title": "Přehled využití",
@@ -468,7 +468,7 @@
     },
     "changelog": {
       "title": "Seznam změn",
-      "subtitle": "Co je nového"
+      "subtitle": "Změny v každém vydání"
     },
     "docs": {
       "title": "Dokumentace",
@@ -645,7 +645,7 @@
     "type": "Typ poskytovatele",
     "language": "Jazykové modely",
     "audio": "Zvuk",
-    "needsSetup": "Není nastaveno — přidej API klíč",
+    "needsSetup": "Není nastaveno. Přidej API klíč",
     "empty": "Zatím žádní poskytovatelé. Přidej nějakého, ať můžeš začít.",
     "voicesHint": "Hlasy těchto poskytovatelů najdeš v Nastavení → Hlasy.",
     "edit": "Upravit poskytovatele",

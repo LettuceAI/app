@@ -382,9 +382,9 @@
     }
   },
   "groups": {
-    "intelligence": "Intelligencia",
-    "experience": "Élmény",
-    "connectivity": "Kapcsolódás",
+    "intelligence": "Modellek és csevegés",
+    "experience": "Megjelenés és hang",
+    "connectivity": "Szinkronizálás és mentés",
     "security": "Biztonság és adatvédelem",
     "support": "Támogatás és információ",
     "danger": "Veszélyzóna"
@@ -412,7 +412,7 @@
     },
     "prompts": {
       "title": "Rendszerpromptok",
-      "subtitle": "Az AI személyiségének formálása"
+      "subtitle": "Minden csevegéssel elküldött utasítások"
     },
     "performance": {
       "title": "Helyi LLM teljesítmény",
@@ -440,7 +440,7 @@
     },
     "security": {
       "title": "Biztonság",
-      "subtitle": "Titkosítás és adatvédelem"
+      "subtitle": "Tartalomszűrő, adatvédelem és tanúsítványok"
     },
     "usage": {
       "title": "Használati statisztikák",
@@ -460,7 +460,7 @@
     },
     "changelog": {
       "title": "Változásnapló",
-      "subtitle": "Újdonságok"
+      "subtitle": "Az egyes kiadások változásai"
     },
     "docs": {
       "title": "Dokumentáció",
@@ -637,7 +637,7 @@
     "type": "Szolgáltató típusa",
     "language": "Nyelvi modellek",
     "audio": "Hang",
-    "needsSetup": "Nincs beállítva — adj hozzá API-kulcsot",
+    "needsSetup": "Nincs beállítva. Adj hozzá API-kulcsot",
     "empty": "Még nincsenek szolgáltatók. Adj hozzá egyet a kezdéshez.",
     "voicesHint": "Ezeknek a szolgáltatóknak a hangjai a Beállítások → Hangok alatt vannak.",
     "edit": "Szolgáltató szerkesztése",

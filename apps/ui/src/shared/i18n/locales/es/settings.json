@@ -386,9 +386,9 @@
     }
   },
   "groups": {
-    "intelligence": "Inteligencia",
-    "experience": "Experiencia",
-    "connectivity": "Conectividad",
+    "intelligence": "Modelos y chat",
+    "experience": "Aspecto y sonido",
+    "connectivity": "Sincronización y copias",
     "security": "Seguridad y privacidad",
     "support": "Ayuda e información",
     "danger": "Zona de peligro"
@@ -416,7 +416,7 @@
     },
     "prompts": {
       "title": "Prompts de sistema",
-      "subtitle": "Da forma a la personalidad de la IA"
+      "subtitle": "Instrucciones que se envían con cada chat"
     },
     "performance": {
       "title": "Rendimiento del LLM local",
@@ -444,7 +444,7 @@
     },
     "security": {
       "title": "Seguridad",
-      "subtitle": "Cifrado y privacidad"
+      "subtitle": "Filtro de contenido, privacidad y certificados"
     },
     "usage": {
       "title": "Análisis de uso",
@@ -464,7 +464,7 @@
     },
     "changelog": {
       "title": "Registro de cambios",
-      "subtitle": "Novedades"
+      "subtitle": "Cambios de cada versión"
     },
     "docs": {
       "title": "Documentación",

@@ -52,7 +52,7 @@
     "negativeLabel": "Negative prompt",
     "negativePlaceholder": "Kung ano ang iiwasan",
     "generate": "I-generate",
-    "generating": "Ginagawa...",
+    "generating": "Ginagawa…",
     "shortcutHint": "Ctrl+Enter para gumawa",
     "initImageLabel": "Image to image",
     "pickInitImageFile": "Mula sa file",

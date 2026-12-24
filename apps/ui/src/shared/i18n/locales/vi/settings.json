@@ -378,9 +378,9 @@
     }
   },
   "groups": {
-    "intelligence": "Trí tuệ",
-    "experience": "Trải nghiệm",
-    "connectivity": "Kết nối",
+    "intelligence": "Mô hình và trò chuyện",
+    "experience": "Giao diện và âm thanh",
+    "connectivity": "Đồng bộ và sao lưu",
     "security": "Bảo mật & quyền riêng tư",
     "support": "Hỗ trợ & thông tin",
     "danger": "Vùng nguy hiểm"
@@ -408,7 +408,7 @@
     },
     "prompts": {
       "title": "Lời nhắc hệ thống",
-      "subtitle": "Định hình tính cách AI"
+      "subtitle": "Chỉ dẫn được gửi cùng mỗi cuộc trò chuyện"
     },
     "performance": {
       "title": "Hiệu suất LLM cục bộ",
@@ -436,7 +436,7 @@
     },
     "security": {
       "title": "Bảo mật",
-      "subtitle": "Mã hóa & quyền riêng tư"
+      "subtitle": "Bộ lọc nội dung, quyền riêng tư và chứng chỉ"
     },
     "usage": {
       "title": "Phân tích sử dụng",
@@ -456,7 +456,7 @@
     },
     "changelog": {
       "title": "Nhật ký thay đổi",
-      "subtitle": "Có gì mới"
+      "subtitle": "Thay đổi trong từng bản phát hành"
     },
     "docs": {
       "title": "Tài liệu",
@@ -633,7 +633,7 @@
     "type": "Loại nhà cung cấp",
     "language": "Mô hình ngôn ngữ",
     "audio": "Âm thanh",
-    "needsSetup": "Chưa thiết lập — thêm API key",
+    "needsSetup": "Chưa thiết lập. Thêm API key",
     "empty": "Chưa có nhà cung cấp. Thêm một cái để bắt đầu.",
     "voicesHint": "Giọng nói của các nhà cung cấp này nằm trong Cài đặt → Giọng nói.",
     "edit": "Sửa nhà cung cấp",
@@ -955,7 +955,7 @@
     },
     "hints": {
       "messageContextWindow": "Các tin nhắn gần đây được gửi kèm mỗi câu trả lời. Tin nhắn đã ghim luôn được gửi. Ghi đè thiết lập trong Bộ nhớ.",
-      "reasoningPrefill": "Hiếm khi cần — hãy thử Tắt trước. Gemma dành cho model Gemma 4 đời đầu và <think> cho model suy luận cũ (vd. Qwen 3.5); model mới tự xử lý.",
+      "reasoningPrefill": "Hiếm khi cần. Hãy thử Tắt trước. Gemma dành cho model Gemma 4 đời đầu và <think> cho model suy luận cũ (vd. Qwen 3.5); model mới tự xử lý.",
       "temperature": "Cao hơn thì đa dạng hơn",
       "llamaSamplerProfile": "Điểm khởi đầu để các trường bên dưới điều chỉnh",
       "llamaTopNSigma": "Ngưỡng độ lệch chuẩn logit; -1 để tắt",

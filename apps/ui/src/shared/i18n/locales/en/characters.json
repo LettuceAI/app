@@ -100,7 +100,7 @@
     "directPrompt": "One-to-one chats",
     "groupRoleplayPrompt": "Group chat prompt",
     "companionPrompt": "Companion",
-    "promptUnavailable": "Couldn’t load prompts"
+    "promptUnavailable": "Couldn't load prompts"
   },
   "scenes": {
     "title": "Where it starts",

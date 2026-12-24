@@ -52,7 +52,7 @@
     "negativeLabel": "Negatív prompt",
     "negativePlaceholder": "Mit kerüljön",
     "generate": "Generálás",
-    "generating": "Generálás...",
+    "generating": "Generálás…",
     "shortcutHint": "Ctrl+Enter a generáláshoz",
     "initImageLabel": "Kép képből",
     "pickInitImageFile": "Fájlból",

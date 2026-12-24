@@ -52,7 +52,7 @@
     "negativeLabel": "Negativ prompt",
     "negativePlaceholder": "Hva som skal unngås",
     "generate": "Generer",
-    "generating": "Genererer...",
+    "generating": "Genererer…",
     "shortcutHint": "Ctrl+Enter for å generere",
     "initImageLabel": "Bilde til bilde",
     "pickInitImageFile": "Fra fil",

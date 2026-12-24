@@ -52,7 +52,7 @@
     "negativeLabel": "Negativer Prompt",
     "negativePlaceholder": "Was vermieden werden soll",
     "generate": "Generieren",
-    "generating": "Wird generiert...",
+    "generating": "Wird generiert…",
     "shortcutHint": "Ctrl+Enter zum Generieren",
     "initImageLabel": "Bild zu Bild",
     "pickInitImageFile": "Aus Datei",

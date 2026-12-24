@@ -386,9 +386,9 @@
     }
   },
   "groups": {
-    "intelligence": "Intelligence",
-    "experience": "Expérience",
-    "connectivity": "Connectivité",
+    "intelligence": "Modèles et discussions",
+    "experience": "Apparence et son",
+    "connectivity": "Synchronisation et sauvegarde",
     "security": "Sécurité et confidentialité",
     "support": "Support et infos",
     "danger": "Zone de danger"
@@ -416,7 +416,7 @@
     },
     "prompts": {
       "title": "Prompts système",
-      "subtitle": "Façonner la personnalité de l'IA"
+      "subtitle": "Instructions envoyées avec chaque discussion"
     },
     "performance": {
       "title": "Performances du LLM local",
@@ -444,7 +444,7 @@
     },
     "security": {
       "title": "Sécurité",
-      "subtitle": "Chiffrement et confidentialité"
+      "subtitle": "Filtre de contenu, confidentialité et certificats"
     },
     "usage": {
       "title": "Statistiques d'utilisation",
@@ -464,7 +464,7 @@
     },
     "changelog": {
       "title": "Journal des modifications",
-      "subtitle": "Nouveautés"
+      "subtitle": "Changements de chaque version"
     },
     "docs": {
       "title": "Documentation",
@@ -641,7 +641,7 @@
     "type": "Type de fournisseur",
     "language": "Modèles de langage",
     "audio": "Audio",
-    "needsSetup": "Non configuré — ajoutez une clé API",
+    "needsSetup": "Non configuré. Ajoutez une clé API",
     "empty": "Aucun fournisseur pour l'instant. Ajoutez-en un pour commencer.",
     "voicesHint": "Les voix de ces fournisseurs se trouvent dans Paramètres → Voix.",
     "edit": "Modifier le fournisseur",
@@ -979,7 +979,7 @@
     },
     "hints": {
       "messageContextWindow": "Messages récents envoyés avec chaque réponse. Les messages épinglés sont toujours inclus. Remplace le réglage dans Mémoire.",
-      "reasoningPrefill": "Rarement nécessaire — essayez d'abord Désactivé. Gemma convient aux premiers modèles Gemma 4 et <think> aux anciens modèles de raisonnement (p. ex. Qwen 3.5) ; les modèles récents s'en chargent seuls.",
+      "reasoningPrefill": "Rarement nécessaire. Essayez d'abord Désactivé. Gemma convient aux premiers modèles Gemma 4 et <think> aux anciens modèles de raisonnement (p. ex. Qwen 3.5) ; les modèles récents s'en chargent seuls.",
       "temperature": "Plus élevé = plus varié",
       "llamaSamplerProfile": "Un point de départ que les champs ci-dessous ajustent",
       "llamaTopNSigma": "Seuil d'écart-type des logits ; -1 le désactive",

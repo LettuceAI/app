@@ -52,7 +52,7 @@
     "negativeLabel": "พรอมต์เชิงลบ",
     "negativePlaceholder": "สิ่งที่ต้องการหลีกเลี่ยง",
     "generate": "สร้าง",
-    "generating": "กำลังสร้าง...",
+    "generating": "กำลังสร้าง…",
     "shortcutHint": "กด Ctrl+Enter เพื่อสร้าง",
     "initImageLabel": "ภาพเป็นภาพ",
     "pickInitImageFile": "จากไฟล์",

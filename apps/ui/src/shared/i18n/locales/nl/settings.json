@@ -382,9 +382,9 @@
     }
   },
   "groups": {
-    "intelligence": "Intelligentie",
-    "experience": "Ervaring",
-    "connectivity": "Connectiviteit",
+    "intelligence": "Modellen en chat",
+    "experience": "Uiterlijk en geluid",
+    "connectivity": "Synchronisatie en back-up",
     "security": "Beveiliging & privacy",
     "support": "Ondersteuning & info",
     "danger": "Gevarenzone"
@@ -412,7 +412,7 @@
     },
     "prompts": {
       "title": "Systeemprompts",
-      "subtitle": "AI-persoonlijkheid vormgeven"
+      "subtitle": "Instructies die met elke chat worden meegestuurd"
     },
     "performance": {
       "title": "Lokale LLM-prestaties",
@@ -440,7 +440,7 @@
     },
     "security": {
       "title": "Beveiliging",
-      "subtitle": "Versleuteling & privacy"
+      "subtitle": "Inhoudsfilter, privacy en certificaten"
     },
     "usage": {
       "title": "Gebruiksanalyse",
@@ -460,7 +460,7 @@
     },
     "changelog": {
       "title": "Wijzigingslogboek",
-      "subtitle": "Wat is er nieuw"
+      "subtitle": "Wijzigingen per release"
     },
     "docs": {
       "title": "Documentatie",
@@ -637,7 +637,7 @@
     "type": "Providertype",
     "language": "Taalmodellen",
     "audio": "Audio",
-    "needsSetup": "Niet ingesteld — voeg een API-sleutel toe",
+    "needsSetup": "Niet ingesteld. Voeg een API-sleutel toe",
     "empty": "Nog geen providers. Voeg er een toe om te beginnen.",
     "voicesHint": "Stemmen voor deze providers staan onder Instellingen → Stemmen.",
     "edit": "Provider bewerken",
@@ -967,7 +967,7 @@
     },
     "hints": {
       "messageContextWindow": "Recente berichten die met elk antwoord worden meegestuurd. Vastgezette berichten gaan altijd mee. Dit overschrijft de instelling in Geheugen.",
-      "reasoningPrefill": "Zelden nodig — probeer eerst Uit. Gemma is voor vroege Gemma 4-modellen en <think> voor oudere redeneermodellen (bijv. Qwen 3.5); nieuwere modellen doen dit zelf.",
+      "reasoningPrefill": "Zelden nodig. Probeer eerst Uit. Gemma is voor vroege Gemma 4-modellen en <think> voor oudere redeneermodellen (bijv. Qwen 3.5); nieuwere modellen doen dit zelf.",
       "temperature": "Hoger is gevarieerder",
       "llamaSamplerProfile": "Een startpunt dat de velden hieronder aanpassen",
       "llamaTopNSigma": "Drempel voor standaardafwijking van logits; -1 schakelt het uit",

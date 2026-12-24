@@ -382,9 +382,9 @@
     }
   },
   "groups": {
-    "intelligence": "Intelligence",
-    "experience": "Experience",
-    "connectivity": "Connectivity",
+    "intelligence": "Models and chat",
+    "experience": "Look and sound",
+    "connectivity": "Sync and backup",
     "security": "Security & privacy",
     "support": "Support & info",
     "danger": "Danger zone"
@@ -412,11 +412,11 @@
     },
     "prompts": {
       "title": "System prompts",
-      "subtitle": "Shape AI personality"
+      "subtitle": "Instructions sent with each chat"
     },
     "performance": {
       "title": "Local LLM performance",
-      "subtitle": "Speed & context graphs"
+      "subtitle": "Speed and context use on this device"
     },
     "voices": {
       "title": "Voices",
@@ -440,7 +440,7 @@
     },
     "security": {
       "title": "Security",
-      "subtitle": "Encryption & privacy"
+      "subtitle": "Content filter, privacy and certificates"
     },
     "usage": {
       "title": "Usage analytics",
@@ -460,7 +460,7 @@
     },
     "changelog": {
       "title": "Changelog",
-      "subtitle": "What's new"
+      "subtitle": "Changes in every release"
     },
     "docs": {
       "title": "Documentation",
@@ -632,12 +632,12 @@
     "comfyWorkflowHint": "Export the workflow in API format from ComfyUI. Replace changing inputs with the tokens below.",
     "comfyInvalidWorkflow": "Use an API-format JSON object with class_type and inputs for each node (up to 4 MiB).",
     "comfyTokens": "Text: %PROMPT%, %NEGATIVE%, %CKPT%, %SAMPLER%, %IMAGE% or %IMAGE0%. Numbers: %WIDTH%, %HEIGHT%, %STEPS%, %CFG%, %SEED%, %DENOISE%, %IMAGE_COUNT%, %BATCH_SIZE%. Keep text tokens in JSON quotes.",
-    "webUiHint": "Start WebUI with --api. After saving, add an image model from the server’s checkpoint list in Models.",
-    "imageModelHint": "After saving, add an image model from the server’s checkpoint list in Models.",
+    "webUiHint": "Start WebUI with --api. After saving, add an image model from the server's checkpoint list in Models.",
+    "imageModelHint": "After saving, add an image model from the server's checkpoint list in Models.",
     "type": "Provider type",
     "language": "Language models",
     "audio": "Audio",
-    "needsSetup": "Not set up — add an API key",
+    "needsSetup": "Not set up. Add an API key",
     "empty": "No providers yet. Add one to get started.",
     "voicesHint": "Voices for these providers live under Settings → Voices.",
     "edit": "Edit provider",
@@ -650,14 +650,14 @@
     "keyPlaceholder": "sk-…",
     "sprout": {
       "enabled": "Use Sprout for Runnability",
-      "description": "Check which models fit the Ollama server’s GPU and memory.",
+      "description": "Check which models fit the Ollama server's GPU and memory.",
       "url": "Sprout URL",
       "key": "Sprout API key (optional)",
       "keyPlaceholder": "Bearer token from the Sprout console",
       "clearKey": "Remove the saved Sprout key"
     },
     "url": "Base URL",
-    "urlHint": "Leave empty for the provider’s own",
+    "urlHint": "Leave empty for the provider's own",
     "stream": "Stream responses",
     "streamHint": "Words arrive as they are written",
     "project": "Project ID",
@@ -838,7 +838,7 @@
     "supportsStreaming": "Supports streaming",
     "mergeMessages": "Merge consecutive messages with the same role",
     "templateKwargs": "Sync reasoning state",
-    "templateHint": "Send chat_template_kwargs so the server can apply the model’s reasoning setting.",
+    "templateHint": "Send chat_template_kwargs so the server can apply the model's reasoning setting.",
     "allowInvalidTls": "Allow invalid TLS certificates",
     "tlsHint": "Accept self-signed or invalid certificates for this provider.",
     "urlRequired": "Required. The base URL of your custom server."
@@ -968,7 +968,7 @@
     },
     "hints": {
       "messageContextWindow": "Recent messages sent with each reply. Pinned ones always go. This overrides the setting in Memory.",
-      "reasoningPrefill": "Rarely needed — try Off first. Gemma is for early Gemma 4 models and <think> for older reasoning models (e.g. Qwen 3.5-era); newer models open reasoning on their own.",
+      "reasoningPrefill": "Rarely needed. Try Off first. Gemma is for early Gemma 4 models and <think> for older reasoning models (e.g. Qwen 3.5-era); newer models open reasoning on their own.",
       "temperature": "Higher is more varied",
       "llamaSamplerProfile": "A starting point the fields below adjust",
       "llamaTopNSigma": "Logit standard deviation threshold; -1 turns it off",
@@ -1708,7 +1708,7 @@
     "noDefault": "No app default selected",
     "defaultUnavailable": "App default is unavailable",
     "modelUnavailable": "Selected model is unavailable",
-    "modelDisabled": "Selected model’s provider is disabled",
+    "modelDisabled": "Selected model's provider is disabled",
     "modelIdentity": "{{provider}} · {{name}}",
     "builtIn": "Built in",
     "app": "App",
@@ -1748,7 +1748,7 @@
     "cpuBody": "This build runs speech recognition on the CPU.",
     "cpuRuntimeHint": "Keep-loaded applies to tests and loading here. Chat uses its default runtime options.",
     "keepLoaded": "Keep model loaded",
-    "keepLoadedBody": "Keep this test’s model in memory so the next test starts sooner.",
+    "keepLoadedBody": "Keep this test's model in memory so the next test starts sooner.",
     "runtimeHint": "GPU and keep-loaded options apply to tests and loading here. Chat uses its default runtime options.",
     "loadedModel": "Loaded model",
     "pickFirst": "Pick a model first",
@@ -1825,7 +1825,7 @@
     "ignored": "Ignored",
     "approvedHint": "Fixed after Whisper finishes, in every transcription they match.",
     "suggestedHint": "Found in dictated messages you fixed before sending. Approve the ones that are right.",
-    "ignoredHint": "Suggestions you turned down. They won’t come back unless you approve them.",
+    "ignoredHint": "Suggestions you turned down. They won't come back unless you approve them.",
     "addCorrection": "Add correction",
     "searchCorrections": "Search corrections",
     "approve": "Approve",
@@ -1870,7 +1870,7 @@
     "addExampleTitle": "Add a voice example",
     "editExample": "Edit voice example",
     "exampleBody": "A recording and the text it should become. Shows what Whisper gets wrong in your voice.",
-    "savedAudio": "Saved with the app’s media",
+    "savedAudio": "Saved with the app's media",
     "removeRecording": "Remove recording",
     "chooseFile": "Choose a file",
     "expected": "It should say",
@@ -1883,7 +1883,7 @@
     "saveCorrection": "Add as a correction",
     "noDiff": "No correction suggested for this pair.",
     "deleteTitle": "Delete {{name}}?",
-    "deleteBody": "This removes the saved item from this device’s speech library.",
+    "deleteBody": "This removes the saved item from this device's speech library.",
     "deleteModelBody": "The model file will be removed from this device.",
     "seconds": "{{seconds}} s",
     "permission": "Allow microphone access to record.",
@@ -1898,7 +1898,7 @@
     "discard": "Discard",
     "keepEditing": "Keep editing",
     "downloading": "Downloading",
-    "retryStop": "Retry",
+    "retryStop": "Try again",
     "pair": "{{left}} → {{right}}",
     "metadata": "{{left}} · {{right}}",
     "range": "{{start}}–{{end}}",
@@ -1976,7 +1976,7 @@
     "imageSupport": "Image support",
     "imageSupportBody": "Lets the model read images you send. Adds {{size}}.",
     "mtp": "Multi-token prediction",
-    "mtpBody": "Uses the model’s draft head to generate tokens.",
+    "mtpBody": "Uses the model's draft head to generate tokens.",
     "memory": "Memory",
     "kvType": "KV cache type",
     "offload": "Model offload",

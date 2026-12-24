@@ -382,9 +382,9 @@
     }
   },
   "groups": {
-    "intelligence": "Katalinuhan",
-    "experience": "Karanasan",
-    "connectivity": "Konektibidad",
+    "intelligence": "Mga modelo at chat",
+    "experience": "Hitsura at tunog",
+    "connectivity": "Sync at backup",
     "security": "Seguridad at privacy",
     "support": "Suporta at impormasyon",
     "danger": "Mapanganib na zona"
@@ -412,7 +412,7 @@
     },
     "prompts": {
       "title": "Mga System prompt",
-      "subtitle": "Hubugin ang personalidad ng AI"
+      "subtitle": "Mga tagubiling ipinapadala sa bawat chat"
     },
     "performance": {
       "title": "Performance ng local LLM",
@@ -440,7 +440,7 @@
     },
     "security": {
       "title": "Seguridad",
-      "subtitle": "Encryption at privacy"
+      "subtitle": "Filter ng content, privacy at mga certificate"
     },
     "usage": {
       "title": "Usage analytics",
@@ -460,7 +460,7 @@
     },
     "changelog": {
       "title": "Changelog",
-      "subtitle": "Ano'ng bago"
+      "subtitle": "Mga pagbabago sa bawat release"
     },
     "docs": {
       "title": "Dokumentasyon",
@@ -637,7 +637,7 @@
     "type": "Uri ng provider",
     "language": "Mga language model",
     "audio": "Audio",
-    "needsSetup": "Hindi pa naka-set up — magdagdag ng API key",
+    "needsSetup": "Hindi pa naka-set up. Magdagdag ng API key",
     "empty": "Wala pang provider. Magdagdag ng isa para makapagsimula.",
     "voicesHint": "Nasa Settings → Voices ang mga boses para sa mga provider na ito.",
     "edit": "I-edit ang provider",
@@ -967,7 +967,7 @@
     },
     "hints": {
       "messageContextWindow": "Mga kamakailang mensahe na ipinapadala sa bawat tugon. Laging kasama ang mga naka-pin. Ina-override nito ang setting sa Memory.",
-      "reasoningPrefill": "Bihirang kailanganin — subukan muna ang Naka-off. Ang Gemma ay para sa maagang Gemma 4 na modelo at ang <think> para sa mas lumang reasoning na modelo (hal. Qwen 3.5); kaya na ito ng mga bagong modelo.",
+      "reasoningPrefill": "Bihirang kailanganin. Subukan muna ang Naka-off. Ang Gemma ay para sa maagang Gemma 4 na modelo at ang <think> para sa mas lumang reasoning na modelo (hal. Qwen 3.5); kaya na ito ng mga bagong modelo.",
       "temperature": "Mas mataas, mas iba-iba",
       "llamaSamplerProfile": "Panimulang punto na inaayos ng mga field sa ibaba",
       "llamaTopNSigma": "Threshold ng logit standard deviation; -1 ang nagpapatay nito",

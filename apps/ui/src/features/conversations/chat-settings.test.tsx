@@ -143,7 +143,7 @@ describe("chat settings panel", () => {
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "Model" })).toBeNull());
     expect(participant.mock.calls[1]![0]).toMatchObject({ conversation_id: "c1", participant_id: "pc", model: { type: "set", id: "m1" } });
     fireEvent.click(screen.getByRole("button", { name: /^Cassian.*Vision/ }));
-    fireEvent.click(await within(await screen.findByRole("dialog", { name: "Model" })).findByRole("button", { name: /^Character’s model/ }));
+    fireEvent.click(await within(await screen.findByRole("dialog", { name: "Model" })).findByRole("button", { name: /^Character's model/ }));
     await waitFor(() => expect(participant).toHaveBeenCalledTimes(3));
     expect(participant.mock.calls[2]![0].model).toEqual({ type: "reset" });
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "Model" })).toBeNull());

@@ -27,7 +27,7 @@
     "exportWarnings_many": "Esportata con {{count}} avvisi",
     "exportWarnings_other": "Esportata con {{count}} avvisi",
     "deleteTitle": "Eliminare {{name}}?",
-    "deleteBody": "Vuoi davvero eliminare questa persona? Verranno eliminate anche tutte le sue chat, le sue relazioni e tutto ciò che le appartiene. Non è possibile annullare.",
+    "deleteBody": "Verranno eliminate anche tutte le sue chat, le sue relazioni e tutto ciò che le appartiene. Non è possibile annullare.",
     "deleteConfirm": "Elimina",
     "deleteCancel": "Annulla",
     "deleted": "{{name}} eliminata",

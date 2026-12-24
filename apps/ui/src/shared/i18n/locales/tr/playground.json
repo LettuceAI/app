@@ -52,7 +52,7 @@
     "negativeLabel": "Negatif prompt",
     "negativePlaceholder": "Kaçınılacaklar",
     "generate": "Oluştur",
-    "generating": "Oluşturuluyor...",
+    "generating": "Oluşturuluyor…",
     "shortcutHint": "Oluşturmak için Ctrl+Enter",
     "initImageLabel": "Görüntüden görüntüye",
     "pickInitImageFile": "Dosyadan",

@@ -52,7 +52,7 @@
     "negativeLabel": "Negativní prompt",
     "negativePlaceholder": "Čemu se vyhnout",
     "generate": "Generovat",
-    "generating": "Generuje se...",
+    "generating": "Generuje se…",
     "shortcutHint": "Ctrl+Enter pro generování",
     "initImageLabel": "Obrázek na obrázek",
     "pickInitImageFile": "Ze souboru",

@@ -72,7 +72,7 @@
     "title": "{{name}} silinsin mi?",
     "confirm": "Sil",
     "character": "Sohbetleri ve anıları da onunla birlikte silinir.",
-    "persona": "Bu personayı silmek istediğinden emin misin? Tüm sohbetleri, ilişkileri ve ona ait diğer her şey de silinir. Bu geri alınamaz.",
+    "persona": "Tüm sohbetleri, ilişkileri ve ona ait diğer her şey de silinir. Bu geri alınamaz.",
     "lorebook": "Onu kullanan karakterler ve sohbetler girdilerine erişimi kaybeder.",
     "image": "Görsel bu cihazdan kaldırılır. Hâlâ kullanımda olan görseller silinemez.",
     "audio": "Kayıt bu cihazdan kaldırılır. Hâlâ kullanımda olan kayıtlar silinemez."

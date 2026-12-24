@@ -224,7 +224,7 @@
       "usage": "{{used}} / {{limit}} ({{percent}}%)",
       "overReserved": "警告：预留所需空间超过了上下文允许的范围。请增大上下文或减少预留。",
       "breakdown": "明细",
-      "estimateNote": "估算值——明细为近似值，模型自身的分词器会有差异。",
+      "estimateNote": "估算值。明细为近似值，模型自身的分词器会有差异。",
       "totalPrompt": "提示词总计",
       "system": "系统",
       "persona": "人设",

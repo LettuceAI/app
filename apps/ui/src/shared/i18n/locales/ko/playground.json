@@ -52,7 +52,7 @@
     "negativeLabel": "네거티브 프롬프트",
     "negativePlaceholder": "피하고 싶은 요소",
     "generate": "생성",
-    "generating": "생성 중...",
+    "generating": "생성 중…",
     "shortcutHint": "Ctrl+Enter로 생성",
     "initImageLabel": "이미지에서 이미지",
     "pickInitImageFile": "파일에서",

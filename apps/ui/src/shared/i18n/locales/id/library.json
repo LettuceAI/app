@@ -71,7 +71,7 @@
     "title": "Hapus {{name}}?",
     "confirm": "Hapus",
     "character": "Obrolan dan memorinya ikut dihapus.",
-    "persona": "Yakin ingin menghapus persona ini? Semua obrolan, hubungan, dan hal lain yang terkait dengannya juga akan dihapus. Tindakan ini tidak dapat dibatalkan.",
+    "persona": "Semua obrolan, hubungan, dan hal lain yang terkait dengannya juga akan dihapus. Tindakan ini tidak dapat dibatalkan.",
     "lorebook": "Karakter dan obrolan yang menggunakannya kehilangan akses ke entrinya.",
     "image": "Gambar dihapus dari perangkat ini. Gambar yang masih digunakan tidak dapat dihapus.",
     "audio": "Rekaman dihapus dari perangkat ini. Rekaman yang masih digunakan tidak dapat dihapus."

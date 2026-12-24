@@ -52,7 +52,7 @@
     "negativeLabel": "Prompt negatif",
     "negativePlaceholder": "Hal yang ingin dihindari",
     "generate": "Hasilkan",
-    "generating": "Menghasilkan...",
+    "generating": "Menghasilkan…",
     "shortcutHint": "Ctrl+Enter untuk menghasilkan",
     "initImageLabel": "Gambar ke gambar",
     "pickInitImageFile": "Dari file",

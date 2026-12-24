@@ -52,7 +52,7 @@
     "negativeLabel": "Prompt phủ định",
     "negativePlaceholder": "Những gì cần tránh",
     "generate": "Tạo",
-    "generating": "Đang tạo...",
+    "generating": "Đang tạo…",
     "shortcutHint": "Ctrl+Enter để tạo",
     "initImageLabel": "Hình ảnh sang hình ảnh",
     "pickInitImageFile": "Từ tệp",

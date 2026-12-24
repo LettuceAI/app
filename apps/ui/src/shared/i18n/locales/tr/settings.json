@@ -382,9 +382,9 @@
     }
   },
   "groups": {
-    "intelligence": "Zekâ",
-    "experience": "Deneyim",
-    "connectivity": "Bağlantı",
+    "intelligence": "Modeller ve sohbet",
+    "experience": "Görünüm ve ses",
+    "connectivity": "Eşitleme ve yedekleme",
     "security": "Güvenlik ve gizlilik",
     "support": "Destek ve bilgi",
     "danger": "Tehlike bölgesi"
@@ -412,7 +412,7 @@
     },
     "prompts": {
       "title": "Sistem promptları",
-      "subtitle": "Yapay zekâ kişiliğini şekillendirin"
+      "subtitle": "Her sohbetle gönderilen talimatlar"
     },
     "performance": {
       "title": "Yerel LLM performansı",
@@ -440,7 +440,7 @@
     },
     "security": {
       "title": "Güvenlik",
-      "subtitle": "Şifreleme ve gizlilik"
+      "subtitle": "İçerik filtresi, gizlilik ve sertifikalar"
     },
     "usage": {
       "title": "Kullanım analizi",
@@ -460,7 +460,7 @@
     },
     "changelog": {
       "title": "Değişiklik günlüğü",
-      "subtitle": "Yenilikler"
+      "subtitle": "Her sürümdeki değişiklikler"
     },
     "docs": {
       "title": "Belgeler",
@@ -637,7 +637,7 @@
     "type": "Sağlayıcı türü",
     "language": "Dil modelleri",
     "audio": "Ses",
-    "needsSetup": "Ayarlanmadı — bir API anahtarı ekleyin",
+    "needsSetup": "Ayarlanmadı. Bir API anahtarı ekleyin",
     "empty": "Henüz sağlayıcı yok. Başlamak için bir tane ekleyin.",
     "voicesHint": "Bu sağlayıcıların sesleri Ayarlar → Sesler bölümünde bulunur.",
     "edit": "Sağlayıcıyı düzenle",
@@ -968,7 +968,7 @@
     },
     "hints": {
       "messageContextWindow": "Her yanıtla gönderilen son mesajlar. Sabitlenenler her zaman gider. Hafıza bölümündeki ayarı geçersiz kılar.",
-      "reasoningPrefill": "Nadiren gerekir — önce Kapalı'yı deneyin. Gemma erken Gemma 4 modelleri, <think> eski akıl yürütme modelleri (ör. Qwen 3.5) içindir; yeni modeller bunu kendisi yapar.",
+      "reasoningPrefill": "Nadiren gerekir. Önce Kapalı'yı deneyin. Gemma erken Gemma 4 modelleri, <think> eski akıl yürütme modelleri (ör. Qwen 3.5) içindir; yeni modeller bunu kendisi yapar.",
       "temperature": "Yüksek değer daha çeşitli",
       "llamaSamplerProfile": "Aşağıdaki alanların ayarladığı bir başlangıç noktası",
       "llamaTopNSigma": "Logit standart sapma eşiği; -1 kapatır",

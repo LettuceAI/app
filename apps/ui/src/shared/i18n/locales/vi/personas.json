@@ -23,7 +23,7 @@
     "exported": "Đã xuất persona",
     "exportWarnings_other": "Đã xuất kèm {{count}} cảnh báo",
     "deleteTitle": "Xóa {{name}}?",
-    "deleteBody": "Bạn có chắc muốn xóa persona này không? Mọi cuộc trò chuyện, mối quan hệ và tất cả những gì thuộc về persona này cũng sẽ bị xóa. Không thể hoàn tác.",
+    "deleteBody": "Mọi cuộc trò chuyện, mối quan hệ và tất cả những gì thuộc về persona này cũng sẽ bị xóa. Không thể hoàn tác.",
     "deleteConfirm": "Xóa",
     "deleteCancel": "Hủy",
     "deleted": "Đã xóa {{name}}",
