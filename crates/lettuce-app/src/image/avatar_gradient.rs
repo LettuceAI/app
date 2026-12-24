@@ -122,7 +122,7 @@ fn sample_pixels(
 fn gradient_from_samples(samples: &[(u8, u8, u8)]) -> AvatarGradient {
     let Some(dominant) = find_dominant_colors(samples, 8).filter(|colors| !colors.is_empty())
     else {
-        return default_gradient();
+        return empty_gradient();
     };
     let dominant_hue = average_hue(&dominant);
     let colors = gradient_colors(&dominant);
@@ -229,9 +229,8 @@ fn find_dominant_colors(samples: &[(u8, u8, u8)], k: usize) -> Option<Vec<Cluste
             break;
         };
         let vbox = boxes.remove(index);
-        let (left, right) = split_vbox(vbox, &histogram)?;
-        boxes.push(left);
-        boxes.push(right);
+        let (left, right) = split_vbox(vbox, &histogram);
+        boxes.extend([left, right].into_iter().filter(|half| half.count > 0));
     }
     let mut result: Vec<ClusterColor> = boxes
         .into_iter()
@@ -350,7 +349,7 @@ fn average_color(vbox: &VBox, histogram: &[usize]) -> Option<ClusterColor> {
     })
 }
 
-fn split_vbox(vbox: VBox, histogram: &[usize]) -> Option<(VBox, VBox)> {
+fn split_vbox(vbox: VBox, histogram: &[usize]) -> (VBox, VBox) {
     let r_range = vbox.r2 - vbox.r1;
     let g_range = vbox.g2 - vbox.g1;
     let b_range = vbox.b2 - vbox.b1;
@@ -396,9 +395,6 @@ fn split_vbox(vbox: VBox, histogram: &[usize]) -> Option<(VBox, VBox)> {
         total += sum;
         partial_sum.push((i, total));
     }
-    if total == 0 {
-        return None;
-    }
     let mid = total / 2;
     let split_at = partial_sum
         .iter()
@@ -422,10 +418,7 @@ fn split_vbox(vbox: VBox, histogram: &[usize]) -> Option<(VBox, VBox)> {
     }
     left.count = vbox_population(&left, histogram);
     right.count = vbox_population(&right, histogram);
-    if left.count == 0 || right.count == 0 {
-        return None;
-    }
-    Some((left, right))
+    (left, right)
 }
 
 fn text_colors(colors: &[GradientColor]) -> (String, String) {
@@ -581,9 +574,6 @@ fn gradient_colors(colors: &[ClusterColor]) -> Vec<GradientColor> {
     reason = "a gradient has at most three stops"
 )]
 fn css_gradient(colors: &[GradientColor]) -> String {
-    if colors.is_empty() {
-        return "linear-gradient(135deg, #6366f1, #8b5cf6)".to_owned();
-    }
     if let [color] = colors {
         return format!("linear-gradient(135deg, {0} 0%, {0} 100%)", color.hex);
     }
@@ -598,20 +588,10 @@ fn css_gradient(colors: &[GradientColor]) -> String {
     format!("linear-gradient(135deg, {})", stops.join(", "))
 }
 
-fn default_gradient() -> AvatarGradient {
-    let color = |r, g, b, hex: &str| GradientColor {
-        r,
-        g,
-        b,
-        hex: hex.to_owned(),
-    };
+fn empty_gradient() -> AvatarGradient {
     AvatarGradient {
-        colors: vec![
-            color(99, 102, 241, "#6366f1"),
-            color(139, 92, 246, "#8b5cf6"),
-            color(236, 72, 153, "#ec4899"),
-        ],
-        gradient_css: "linear-gradient(135deg, #6366f1 0%, #8b5cf6 50%, #ec4899 100%)".to_owned(),
+        colors: Vec::new(),
+        gradient_css: String::new(),
         dominant_hue: 0.0,
         text_color: "#F9FAFB".into(),
         text_secondary: "#D1D5DB".into(),
@@ -660,7 +640,17 @@ mod tests {
         for line in include_str!("../../tests/fixtures/legacy_avatar_gradients.tsv").lines() {
             let fields: Vec<&str> = line.split('\t').collect();
             let seed: u64 = fields[0].parse().expect("seed");
-            let gradient = gradient_from_samples(&samples(seed));
+            let samples = samples(seed);
+            let gradient = gradient_from_samples(&samples);
+            if fields[1] == "#6366f1,#8b5cf6,#ec4899" {
+                assert_eq!(
+                    gradient.colors.is_empty(),
+                    samples.is_empty(),
+                    "seed {seed}"
+                );
+                assert_ne!(gradient.gradient_css, fields[2], "seed {seed}");
+                continue;
+            }
             let hexes: Vec<&str> = gradient
                 .colors
                 .iter()
