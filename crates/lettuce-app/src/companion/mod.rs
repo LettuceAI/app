@@ -27,6 +27,7 @@ pub(crate) mod companion_soul_writer_execution;
 pub(crate) mod companion_soul_writer_job;
 pub(crate) mod companion_turn;
 pub(crate) mod group_companion_turn;
+pub(crate) mod memory_cast;
 // Parked with the booking of social events.
 #[cfg(any())]
 pub(crate) mod social_event_catalog;
@@ -56,4 +57,5 @@ pub use companion_soul_writer_dispatch::*;
 pub use companion_soul_writer_execution::*;
 pub use companion_soul_writer_job::*;
 pub use companion_turn::*;
+pub use memory_cast::MemoryCast;
 pub use soul_growth_edit::*;

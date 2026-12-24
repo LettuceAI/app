@@ -180,6 +180,7 @@ pub trait CompanionMemoryHostSources:
     + CompanionStateRepository
     + lettuce_characters::CharacterRepository
     + lettuce_characters::GroupRepository
+    + lettuce_characters::PersonaRepository
     + lettuce_companions::GroupCompanionRepository
     + lettuce_companions::GroupCompanionMemoryRoundWriter
     + GlobalSettingsStore
@@ -211,6 +212,7 @@ impl<T> CompanionMemoryHostSources for T where
         + CompanionStateRepository
         + lettuce_characters::CharacterRepository
         + lettuce_characters::GroupRepository
+        + lettuce_characters::PersonaRepository
         + lettuce_companions::GroupCompanionRepository
         + lettuce_companions::GroupCompanionMemoryRoundWriter
         + GlobalSettingsStore

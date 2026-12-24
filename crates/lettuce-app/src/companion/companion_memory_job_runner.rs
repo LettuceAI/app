@@ -67,6 +67,7 @@ impl<
         + MemoryEmbeddingRepository
         + lettuce_characters::CharacterRepository
         + lettuce_characters::GroupRepository
+        + lettuce_characters::PersonaRepository
         + lettuce_companions::GroupCompanionRepository
         + lettuce_companions::GroupCompanionMemoryRoundWriter
         + lettuce_conversations::ConversationReader
@@ -102,13 +103,20 @@ impl<
     where
         F: FnMut(&DynamicMemoryInferenceRound) -> Vec<MemoryCreateSeed>,
     {
-        let group = self
+        let conversation = self
             .conversations
             .get(admission.batch.conversation_id)
             .map_err(CompanionMemoryJobRunError::Conversation)?
-            .conversation
-            .kind
-            .is_group();
+            .conversation;
+        let group = conversation.kind.is_group();
+        let cast = crate::MemoryCast::resolve(self.repository, &conversation).map_err(|error| {
+            tracing::warn!(%error, "the characters and persona of a memory cycle could not be read");
+            CompanionMemoryJobRunError::RuntimeInputs(
+                crate::CompanionMemoryRuntimeInputError::Storage {
+                    reason: "the characters and persona could not be read",
+                },
+            )
+        })?;
         let settings = GlobalSettingsStore::load(self.repository)
             .map_err(CompanionMemoryJobRunError::Settings)?
             .settings;
@@ -161,6 +169,7 @@ impl<
             admission.batch.window_selection,
             summary_prompt,
             summary_mode,
+            &cast,
             handle,
             stream_sink,
             now,
@@ -192,6 +201,7 @@ impl<
             memory_prompt,
             &summary.checkpoint.summary.text,
             policy,
+            &cast,
             handle,
             stream_sink,
             now,

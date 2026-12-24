@@ -1520,6 +1520,8 @@ mod tests {
             "memory_skip_duplicate_semantic",
             "memory_skip_duplicate_overlap",
             "memory_transcript_heard",
+            "memory_people",
+            "memory_people_member",
             "summary_cycle_system",
             "summary_cycle_time_rules",
             "summary_cycle_earlier_label",

@@ -140,6 +140,7 @@ impl<
         window_selection: crate::CompanionMemoryWindowSelection,
         prompt: &PromptDocument,
         mode: SummaryMode,
+        cast: &crate::MemoryCast,
         handle: &JobHandle,
         stream_sink: Option<RequestId>,
         now: TimestampMillis,
@@ -184,9 +185,6 @@ impl<
             .conversations
             .get(run.conversation_id)
             .map_err(CompanionMemoryInferenceError::Conversation)?;
-        let persona_name = crate::companion::companion_memory_inference::transcript_persona_name(
-            &aggregate.conversation,
-        );
         let memory = self
             .repository
             .get(run.space_id)
@@ -231,7 +229,7 @@ impl<
                     previous.as_ref(),
                     &sources,
                     &runtime_text,
-                    persona_name.as_deref(),
+                    cast,
                     is_group,
                     token_budget,
                     chapter_size,
@@ -253,7 +251,7 @@ impl<
             &runtime_text,
             previous.as_ref().map(|summary| summary.text.as_str()),
             &sources,
-            persona_name.as_deref(),
+            cast,
             is_group,
             aggregate.conversation.participants.len(),
             handle,
@@ -307,7 +305,7 @@ impl<
         previous: Option<&lettuce_memory::MemorySummary>,
         sources: &[crate::companion::companion_memory_inference::MaterializedSource],
         runtime_text: &crate::generation::runtime_text::RuntimeText,
-        persona_name: Option<&str>,
+        cast: &crate::MemoryCast,
         is_group: bool,
         token_budget: u32,
         chapter_size: u32,
@@ -471,7 +469,7 @@ impl<
             runtime_text,
             (!earlier.trim().is_empty()).then_some(earlier.as_str()),
             sources,
-            persona_name,
+            cast,
             is_group,
             handle,
             stream_sink,
@@ -593,6 +591,7 @@ impl<
                 window_start,
                 window_end,
                 word_limit,
+                cast,
                 is_group,
                 handle,
                 stream_sink,
@@ -847,29 +846,9 @@ fn summary_tool_request(description: String, parameter: String) -> ToolRequest {
     }
 }
 
-/// The speaker name for a summarizer transcript line: the active persona for
-/// the user's own messages (so the summary names them instead of "the user"),
-/// otherwise the structural user label or the character side.
-fn summary_speaker_name<'a>(
-    role: MessageRole,
-    persona_name: Option<&'a str>,
-    user_label: &'a str,
-    character_label: &'a str,
-) -> &'a str {
-    match role {
-        MessageRole::User => persona_name.unwrap_or(user_label),
-        _ => character_label,
-    }
-}
-
-/// The content line for a direct-chat summarizer message: the user's own
-/// messages are prefixed with the active persona name so the summary names them
-/// instead of "the user". Other roles pass through unchanged.
-fn summary_direct_content(role: MessageRole, persona_name: Option<&str>, body: &str) -> String {
-    match (role, persona_name) {
-        (MessageRole::User, Some(name)) => format!("{name}: {body}"),
-        _ => body.to_owned(),
-    }
+/// A direct-chat summarizer line, opened by its speaker's name when known.
+fn summary_direct_content(speaker: Option<String>, body: &str) -> String {
+    speaker.map_or_else(|| body.to_owned(), |name| format!("{name}: {body}"))
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -880,7 +859,7 @@ fn build_summary_request(
     text: &crate::generation::runtime_text::RuntimeText,
     previous_summary: Option<&str>,
     sources: &[crate::companion::companion_memory_inference::MaterializedSource],
-    persona_name: Option<&str>,
+    cast: &crate::MemoryCast,
     is_group: bool,
     participant_count: usize,
     handle: &JobHandle,
@@ -936,7 +915,15 @@ fn build_summary_request(
         })
         .collect::<Vec<_>>()
         .join("\n");
-    let mut values = PromptRenderValues::default();
+    let identity_error = |error: crate::generation::runtime_text::RuntimeTextError| {
+        CompanionMemoryInferenceError::InvalidPrompt {
+            reason: format!("summary people text could not be rendered: {error}"),
+        }
+    };
+    let mut values = cast.render_values(text).map_err(identity_error)?;
+    values
+        .purpose_values
+        .insert(PromptVariable::Character, values.character_name.clone());
     values
         .purpose_values
         .insert(PromptVariable::PreviousSummary, previous.to_owned());
@@ -985,6 +972,20 @@ fn build_summary_request(
         .iter()
         .map(rendered_message)
         .collect::<Result<Vec<_>, _>>()?;
+    if crate::companion::memory_cast::lacks_identity(
+        prompt,
+        rendered
+            .relative
+            .iter()
+            .chain(&rendered.in_chat)
+            .map(|entry| entry.entry_id),
+    ) && let Some(people) = cast.people_text(text).map_err(identity_error)?
+    {
+        messages.push(ProviderNeutralMessage {
+            role: MessageRole::System,
+            parts: vec![ProviderContextPart::Text { text: people }],
+        });
+    }
     let user_label = fragment("summary_group_user_label", Vec::new())?;
     let character_label = fragment("summary_group_character_label", Vec::new())?;
     for source in sources {
@@ -994,13 +995,13 @@ fn build_summary_request(
                 vec![
                     (
                         PromptVariable::SpeakerName,
-                        summary_speaker_name(
-                            source.role,
-                            persona_name,
-                            &user_label,
-                            &character_label,
-                        )
-                        .to_owned(),
+                        cast.speaker(source).unwrap_or_else(|| {
+                            if source.role == MessageRole::User {
+                                user_label.clone()
+                            } else {
+                                character_label.clone()
+                            }
+                        }),
                     ),
                     (PromptVariable::MessageText, source.text.clone()),
                 ],
@@ -1012,9 +1013,9 @@ fn build_summary_request(
             } else {
                 format!("{timestamp} {}", source.text)
             };
-            summary_direct_content(source.role, persona_name, &body)
+            summary_direct_content(cast.speaker(source), &body)
         } else {
-            summary_direct_content(source.role, persona_name, &source.text)
+            summary_direct_content(cast.speaker(source), &source.text)
         };
         messages.push(ProviderNeutralMessage {
             role: source.role,
@@ -1189,6 +1190,23 @@ fn select_compaction_group_skipping(
     None
 }
 
+fn push_people(
+    system: &mut String,
+    cast: &crate::MemoryCast,
+    text: &crate::generation::runtime_text::RuntimeText,
+) -> Result<(), CompanionMemoryInferenceError> {
+    let people =
+        cast.people_text(text)
+            .map_err(|error| CompanionMemoryInferenceError::InvalidPrompt {
+                reason: format!("summary people text could not be rendered: {error}"),
+            })?;
+    if let Some(people) = people {
+        system.push_str("\n\n");
+        system.push_str(&people);
+    }
+    Ok(())
+}
+
 #[allow(clippy::too_many_arguments)]
 fn build_cycle_request(
     run: &lettuce_memory::DynamicMemoryRun,
@@ -1196,7 +1214,7 @@ fn build_cycle_request(
     text: &crate::generation::runtime_text::RuntimeText,
     earlier_summary: Option<&str>,
     sources: &[crate::companion::companion_memory_inference::MaterializedSource],
-    persona_name: Option<&str>,
+    cast: &crate::MemoryCast,
     is_group: bool,
     handle: &JobHandle,
     stream_sink: Option<RequestId>,
@@ -1219,6 +1237,7 @@ fn build_cycle_request(
     };
 
     let mut system = fragment("summary_cycle_system", Vec::new())?;
+    push_people(&mut system, cast, text)?;
     if run.time_awareness_enabled {
         let mut time_values = PromptRenderValues::default();
         insert_time_values(&mut time_values, now);
@@ -1265,13 +1284,13 @@ fn build_cycle_request(
                 vec![
                     (
                         PromptVariable::SpeakerName,
-                        summary_speaker_name(
-                            source.role,
-                            persona_name,
-                            &user_label,
-                            &character_label,
-                        )
-                        .to_owned(),
+                        cast.speaker(source).unwrap_or_else(|| {
+                            if source.role == MessageRole::User {
+                                user_label.clone()
+                            } else {
+                                character_label.clone()
+                            }
+                        }),
                     ),
                     (PromptVariable::MessageText, source.text.clone()),
                 ],
@@ -1283,9 +1302,9 @@ fn build_cycle_request(
             } else {
                 format!("{timestamp} {}", source.text)
             };
-            summary_direct_content(source.role, persona_name, &body)
+            summary_direct_content(cast.speaker(source), &body)
         } else {
-            summary_direct_content(source.role, persona_name, &source.text)
+            summary_direct_content(cast.speaker(source), &source.text)
         };
         messages.push(ProviderNeutralMessage {
             role: source.role,
@@ -1328,6 +1347,7 @@ fn build_chapter_request(
     window_start: u64,
     window_end: u64,
     word_limit: u64,
+    cast: &crate::MemoryCast,
     is_group: bool,
     handle: &JobHandle,
     stream_sink: Option<RequestId>,
@@ -1344,6 +1364,7 @@ fn build_chapter_request(
     };
 
     let mut system = fragment("summary_chapter_system")?;
+    push_people(&mut system, cast, text)?;
     if run.time_awareness_enabled {
         let mut time_values = PromptRenderValues::default();
         insert_time_values(&mut time_values, now);
@@ -1698,8 +1719,7 @@ mod tests {
     use serde_json::json;
 
     use super::{
-        chapter_word_limit, select_compaction_group, summary_direct_content, summary_from_outcome,
-        summary_speaker_name, validate_summary_text,
+        chapter_word_limit, select_compaction_group, summary_from_outcome, validate_summary_text,
     };
 
     fn unit(
@@ -1777,46 +1797,6 @@ mod tests {
         assert_eq!(chapter_word_limit(400, 1536), 150);
         assert_eq!(chapter_word_limit(4000, 1536), 576);
         assert_eq!(chapter_word_limit(1, 1536), 1);
-    }
-
-    #[test]
-    fn summary_speaker_name_uses_persona_for_the_user_side() {
-        use lettuce_conversations::MessageRole;
-        // The user's own messages are labeled with the active persona so the
-        // summary says "Mia and Jake" instead of "Mia and the user".
-        assert_eq!(
-            summary_speaker_name(MessageRole::User, Some("Jake"), "User", "Character"),
-            "Jake"
-        );
-        // No persona falls back to the structural label.
-        assert_eq!(
-            summary_speaker_name(MessageRole::User, None, "User", "Character"),
-            "User"
-        );
-        // The character side is never renamed by the persona.
-        assert_eq!(
-            summary_speaker_name(MessageRole::Assistant, Some("Jake"), "User", "Character"),
-            "Character"
-        );
-    }
-
-    #[test]
-    fn summary_direct_content_prefixes_the_user_persona() {
-        use lettuce_conversations::MessageRole;
-        // Direct chats have no speaker label, so the persona name is prefixed
-        // onto the user's own line; everything else passes through unchanged.
-        assert_eq!(
-            summary_direct_content(MessageRole::User, Some("Jake"), "Hello"),
-            "Jake: Hello"
-        );
-        assert_eq!(
-            summary_direct_content(MessageRole::User, None, "Hello"),
-            "Hello"
-        );
-        assert_eq!(
-            summary_direct_content(MessageRole::Assistant, Some("Jake"), "Hi"),
-            "Hi"
-        );
     }
 
     #[test]
@@ -2133,6 +2113,14 @@ mod tests {
                 self.api.context.backend().database()
             }
 
+            fn cast(&self) -> crate::MemoryCast {
+                let database = self.database();
+                let conversation = ConversationReader::get(database, self.conversation_id)
+                    .expect("conversation")
+                    .conversation;
+                crate::MemoryCast::resolve(database, &conversation).expect("memory cast")
+            }
+
             fn scope(&self) -> MemorySummaryUnitScope {
                 MemorySummaryUnitScope {
                     space_id: self.space_id,
@@ -2314,10 +2302,7 @@ mod tests {
             .expect("runtime text");
             let aggregate =
                 ConversationReader::get(database, harness.conversation_id).expect("conversation");
-            let persona_name =
-                crate::companion::companion_memory_inference::transcript_persona_name(
-                    &aggregate.conversation,
-                );
+            let cast = harness.cast();
             let expected = build_summary_request(
                 &run,
                 &attempt,
@@ -2325,7 +2310,7 @@ mod tests {
                 &runtime_text,
                 None,
                 &sources,
-                persona_name.as_deref(),
+                &cast,
                 aggregate.conversation.kind.is_group(),
                 aggregate.conversation.participants.len(),
                 &handle,
@@ -2349,6 +2334,7 @@ mod tests {
                 CompanionMemoryWindowSelection::Automatic,
                 &harness.summary_prompt,
                 SummaryMode::Cumulative,
+                &cast,
                 &handle,
                 None,
                 now,
@@ -2359,6 +2345,24 @@ mod tests {
             let requests = inference.requests();
             assert_eq!(requests.len(), 1);
             assert_eq!(requests[0], expected);
+            let character = ConversationReader::get(database, harness.conversation_id)
+                .expect("conversation")
+                .conversation;
+            let lettuce_conversations::ConversationKind::Direct(details) = character.kind else {
+                panic!("direct chat");
+            };
+            let name = details.character.name;
+            let texts = request_texts(&requests[0]);
+            assert!(
+                texts
+                    .iter()
+                    .any(|text| text.contains(&format!("Character: {name}\n")))
+            );
+            assert!(
+                texts
+                    .iter()
+                    .any(|text| text.starts_with(&format!("{name}: ")))
+            );
         }
 
         #[tokio::test]
@@ -2388,6 +2392,7 @@ mod tests {
                     token_budget: 100,
                     chapter_size: 2,
                 },
+                &crate::MemoryCast::default(),
                 &handle,
                 None,
                 now,
@@ -2449,6 +2454,7 @@ mod tests {
                 CompanionMemoryWindowSelection::Automatic,
                 &harness.summary_prompt,
                 mode,
+                &crate::MemoryCast::default(),
                 &h1,
                 None,
                 now1,
@@ -2491,6 +2497,7 @@ mod tests {
                     token_budget: 50,
                     chapter_size: 2,
                 },
+                &crate::MemoryCast::default(),
                 &handle1,
                 None,
                 now1,
@@ -2516,6 +2523,7 @@ mod tests {
                     token_budget: 50,
                     chapter_size: 2,
                 },
+                &crate::MemoryCast::default(),
                 &handle2,
                 None,
                 now2,
@@ -2562,6 +2570,7 @@ mod tests {
                     CompanionMemoryWindowSelection::Automatic,
                     &harness.summary_prompt,
                     mode,
+                    &crate::MemoryCast::default(),
                     &handle,
                     None,
                     now,
@@ -2627,6 +2636,7 @@ mod tests {
                 CompanionMemoryWindowSelection::Automatic,
                 &harness.summary_prompt,
                 mode,
+                &crate::MemoryCast::default(),
                 &h1,
                 None,
                 now1,
@@ -2649,6 +2659,7 @@ mod tests {
                 CompanionMemoryWindowSelection::Automatic,
                 &harness.summary_prompt,
                 mode,
+                &crate::MemoryCast::default(),
                 &h2,
                 None,
                 now2,
@@ -2691,6 +2702,7 @@ mod tests {
                 CompanionMemoryWindowSelection::Automatic,
                 &harness.summary_prompt,
                 mode,
+                &crate::MemoryCast::default(),
                 &h1,
                 None,
                 now1,
@@ -2713,6 +2725,7 @@ mod tests {
                 CompanionMemoryWindowSelection::Automatic,
                 &harness.summary_prompt,
                 mode,
+                &crate::MemoryCast::default(),
                 &h2,
                 None,
                 now2,
@@ -2735,6 +2748,7 @@ mod tests {
                 CompanionMemoryWindowSelection::Automatic,
                 &harness.summary_prompt,
                 mode,
+                &crate::MemoryCast::default(),
                 &h2,
                 None,
                 now3,
@@ -2774,6 +2788,7 @@ mod tests {
                     CompanionMemoryWindowSelection::Automatic,
                     &harness.summary_prompt,
                     mode,
+                    &crate::MemoryCast::default(),
                     &handle,
                     None,
                     now,
@@ -2801,6 +2816,7 @@ mod tests {
                 CompanionMemoryWindowSelection::Automatic,
                 &harness.summary_prompt,
                 mode,
+                &crate::MemoryCast::default(),
                 &handle3,
                 None,
                 now3,
@@ -2870,6 +2886,7 @@ mod tests {
                 CompanionMemoryWindowSelection::Automatic,
                 &harness.summary_prompt,
                 mode,
+                &crate::MemoryCast::default(),
                 &h1,
                 None,
                 now1,
@@ -2901,6 +2918,7 @@ mod tests {
                 CompanionMemoryWindowSelection::Automatic,
                 &harness.summary_prompt,
                 mode,
+                &crate::MemoryCast::default(),
                 &h2,
                 None,
                 now2,
@@ -2959,6 +2977,7 @@ mod tests {
                 CompanionMemoryWindowSelection::Automatic,
                 &harness.summary_prompt,
                 mode,
+                &crate::MemoryCast::default(),
                 &h1,
                 None,
                 now1,
@@ -2981,6 +3000,7 @@ mod tests {
                 CompanionMemoryWindowSelection::Automatic,
                 &harness.summary_prompt,
                 mode,
+                &crate::MemoryCast::default(),
                 &h2,
                 None,
                 now2,
@@ -3031,6 +3051,7 @@ mod tests {
                     token_budget: 100,
                     chapter_size: 2,
                 },
+                &crate::MemoryCast::default(),
                 &handle,
                 None,
                 now,
@@ -3081,6 +3102,7 @@ mod tests {
                 CompanionMemoryWindowSelection::Automatic,
                 &harness.summary_prompt,
                 mode,
+                &crate::MemoryCast::default(),
                 &h1,
                 None,
                 now1,
@@ -3108,6 +3130,7 @@ mod tests {
                 CompanionMemoryWindowSelection::Automatic,
                 &harness.summary_prompt,
                 mode,
+                &crate::MemoryCast::default(),
                 &h2,
                 None,
                 now2,
@@ -3206,6 +3229,7 @@ mod tests {
                 CompanionMemoryWindowSelection::Automatic,
                 &harness.summary_prompt,
                 mode,
+                &crate::MemoryCast::default(),
                 &h2,
                 None,
                 now2,
@@ -3271,6 +3295,7 @@ mod tests {
                 0,
                 18,
                 120,
+                &crate::MemoryCast::default(),
                 false,
                 &handle,
                 None,
@@ -3310,7 +3335,7 @@ mod tests {
         }
 
         #[tokio::test]
-        async fn chapters_chapter_request_without_time_awareness_is_unchanged() {
+        async fn chapters_chapter_request_without_time_awareness_names_people_and_hides_times() {
             let mut harness = Harness::new("chapter-no-time-aware").await;
             harness.time_awareness_enabled = false;
             let count = u64::try_from(harness.sources.len()).expect("len");
@@ -3337,6 +3362,10 @@ mod tests {
             u2.time_start = Some(TimestampMillis::new(1_700_010_000_000));
             u2.time_end = Some(TimestampMillis::new(1_700_010_600_000));
 
+            let cast = crate::MemoryCast::for_test(
+                &[(None, "Mia", "Runs a bakery.")],
+                ("Jake", "A courier."),
+            );
             let request = super::super::build_chapter_request(
                 &run,
                 &attempt,
@@ -3347,6 +3376,7 @@ mod tests {
                 0,
                 12,
                 120,
+                &cast,
                 false,
                 &handle,
                 None,
@@ -3355,9 +3385,18 @@ mod tests {
             .expect("chapter request");
 
             let texts = request_texts(&request);
-            let expected_system = runtime_text
-                .render_with("summary_chapter_system", [])
-                .expect("system");
+            let people = cast
+                .people_text(&runtime_text)
+                .expect("people")
+                .expect("people text");
+            assert!(people.contains("Character: Mia\nRuns a bakery."));
+            assert!(people.contains("the user: Jake\nA courier."));
+            let expected_system = format!(
+                "{}\n\n{people}",
+                runtime_text
+                    .render_with("summary_chapter_system", [])
+                    .expect("system")
+            );
             let entries_label = runtime_text
                 .render_with("summary_chapter_entries_label", [])
                 .expect("entries label");

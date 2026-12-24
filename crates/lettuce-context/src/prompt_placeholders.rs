@@ -52,8 +52,20 @@ const GROUP_CHAT_ROLEPLAY: &[&str] = &[
     "{{scheduled_notes}}",
     "{{author_note}}",
 ];
-const MEMORY_SUMMARIZER: &[&str] = &["{{prev_summary}}", "{{character}}", "{{persona}}"];
+const MEMORY_SUMMARIZER: &[&str] = &[
+    "{{prev_summary}}",
+    "{{char.name}}",
+    "{{char.desc}}",
+    "{{persona.name}}",
+    "{{persona.desc}}",
+    "{{character}}",
+    "{{persona}}",
+];
 const MEMORY_MANAGER: &[&str] = &[
+    "{{char.name}}",
+    "{{char.desc}}",
+    "{{persona.name}}",
+    "{{persona.desc}}",
     "{{max_entries}}",
     "{{current_memory_tokens}}",
     "{{hot_token_budget}}",
@@ -238,8 +250,20 @@ fn required(purpose: PromptPurpose) -> &'static [&'static str] {
             "{{context_summary}}",
             "{{key_memories}}",
         ],
-        Purpose::DynamicMemorySummarizer => &["{{prev_summary}}"],
-        Purpose::DynamicMemoryManager => &["{{max_entries}}"],
+        Purpose::DynamicMemorySummarizer => &[
+            "{{prev_summary}}",
+            "{{char.name}}",
+            "{{char.desc}}",
+            "{{persona.name}}",
+            "{{persona.desc}}",
+        ],
+        Purpose::DynamicMemoryManager => &[
+            "{{max_entries}}",
+            "{{char.name}}",
+            "{{char.desc}}",
+            "{{persona.name}}",
+            "{{persona.desc}}",
+        ],
         Purpose::ReplyHelperRoleplay | Purpose::ReplyHelperConversational => &[
             "{{char.name}}",
             "{{char.desc}}",
