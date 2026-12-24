@@ -177,7 +177,7 @@ async function mount(
 const sheet = () => within(screen.getAllByRole("dialog").at(-1)!);
 const open = async (name: string) => {
   fireEvent.click(
-    await screen.findByRole("button", {
+    await screen.findByRole(name === "Conversational" ? "radio" : "button", {
       name: new RegExp(`^${name}${name === "Conversational" ? "(?! prompt)" : ""}`),
     }),
   );

@@ -6,11 +6,11 @@ import {
   FileText,
   Globe,
   Hash,
+  ListChecks,
   ListOrdered,
+  PencilLine,
   PenLine,
   ScanSearch,
-  Sparkles,
-  Wand2,
 } from "lucide-react";
 import {
   CrispStringsProvider,
@@ -34,6 +34,8 @@ import { ModelMark } from "@/entities/provider";
 import { PromptPickerSheet, promptsQuery } from "@/entities/prompt";
 import { generatorDefaultsQuery } from "@/entities/lorebook";
 import { FailureState } from "@/shared/ui/FailureState";
+import { SettingsColumns } from "@/shared/ui/SettingsColumns";
+import { SettingsColumnsSkeleton } from "@/shared/ui/skeletons";
 import { StructuredFallbackSelector } from "@/shared/ui/StructuredFallbackSelector";
 import { SliderValue } from "@/shared/ui/SliderValue";
 import { SettingsControlRow } from "@/shared/ui/SettingsControlRow";
@@ -197,9 +199,9 @@ export function LorebooksPage() {
           ) : key === "writer" ? (
             <PenLine size={icon.lg} />
           ) : key === "refine" ? (
-            <Wand2 size={icon.lg} />
+            <PencilLine size={icon.lg} />
           ) : key === "coherence" ? (
-            <Sparkles size={icon.lg} />
+            <ListChecks size={icon.lg} />
           ) : (
             <FileText size={icon.lg} />
           )
@@ -219,7 +221,7 @@ export function LorebooksPage() {
         title={t("settings.title")}
         meta={phone ? undefined : t("settings.meta")}
         {...back}
-        contentClassName="max-w-3xl space-y-7"
+        contentClassName="space-y-7"
         filters={
           <Tabs
             value={tab}
@@ -246,10 +248,7 @@ export function LorebooksPage() {
           <FailureState error={state.error} onRetry={state.retry} size="sm" />
         )}
         {!settings ? (
-          <div role="status" aria-label={t("settings.loading")} className="space-y-5">
-            <Skeleton className="h-32 w-full" />
-            <Skeleton className="h-44 w-full" />
-          </div>
+          <SettingsColumnsSkeleton label={t("settings.loading")} start={[1, 2]} end={[4]} />
         ) : tab === "scanning" ? (
           <section className="space-y-2">
             <ListGroup label={t("settings.matching")}>
@@ -282,150 +281,158 @@ export function LorebooksPage() {
                 }
               />
             </ListGroup>
-            <Text variant="hint">{t("settings.matchingHint")}</Text>
+            <Text variant="hint" className="px-1">{t("settings.matchingHint")}</Text>
           </section>
         ) : (
           <>
             <Text variant="secondary">
               {t(tab === "entry" ? "settings.entryBody" : "settings.writerBody")}
             </Text>
-            <ListGroup label={t("model")}>{modelRow}</ListGroup>
-            {[models, accounts].map(
-              (query, index) =>
-                query.isError && (
-                  <FailureState
-                    key={index}
-                    error={query.error}
-                    onRetry={() => void query.refetch()}
-                    size="sm"
-                  />
-                ),
-            )}
-            {tab === "lorebook" && (
-              <section className="space-y-2">
-                <ListGroup label={t("size")}>
-                  <SettingsControlRow
-                    phone={phone}
-                    icon={<ListOrdered size={icon.lg} />}
-                    title={t("entriesToPlan")}
-                    description={
-                      defaults.data
-                        ? t("settings.targetDefault", {
-                            count:
-                              settings.lorebook_generator.default_target_count ??
-                              defaults.data.target_count,
-                          })
-                        : undefined
-                    }
-                    control={
-                      defaults.data ? (
-                        <div className={`flex items-center gap-3 ${phone ? "w-full" : "w-64"}`}>
-                          <Slider
-                            value={
-                              settings.lorebook_generator.default_target_count ??
-                              defaults.data.target_count
-                            }
-                            min={defaults.data.min_target_count}
-                            max={defaults.data.max_target_count}
-                            className="min-w-0 flex-1"
-                            onChange={(default_target_count) =>
-                              void state.update({
-                                type: "generator",
-                                patch: { default_target_count },
-                              })
-                            }
-                            aria-label={t("entriesToPlan")}
-                          />
-                          <SliderValue
-                            value={
-                              settings.lorebook_generator.default_target_count ??
-                              defaults.data.target_count
-                            }
-                            text={String(
-                              settings.lorebook_generator.default_target_count ??
-                                defaults.data.target_count,
-                            )}
-                            overridden
-                            min={defaults.data.min_target_count}
-                            max={defaults.data.max_target_count}
-                            step={1}
-                            label={t("entriesToPlan")}
-                            onCommit={(default_target_count) =>
-                              void state.update({
-                                type: "generator",
-                                patch: { default_target_count },
-                              })
-                            }
-                          />
-                        </div>
-                      ) : (
-                        <Skeleton className={`h-8 ${phone ? "w-full" : "w-64"}`} />
-                      )
-                    }
-                  />
-                  <ListRow
-                    icon={<Hash size={icon.lg} />}
-                    title={t("settings.replyLimit")}
-                    description={t("settings.replyLimitBody")}
-                    trailing={
-                      defaults.data ? (
-                        <NumberInput
-                          className="w-32"
-                          min={256}
-                          max={262144}
-                          step={128}
-                          value={
-                            settings.lorebook_generator.max_output_tokens ??
-                            defaults.data.output_tokens
-                          }
-                          onChange={(max_output_tokens) => {
-                            if (
-                              max_output_tokens !==
-                              (settings.lorebook_generator.max_output_tokens ??
-                                defaults.data?.output_tokens)
-                            )
-                              void state.update({
-                                type: "generator",
-                                patch: { max_output_tokens },
-                              });
-                          }}
-                          aria-label={t("settings.replyLimit")}
+            <SettingsColumns
+              start={
+                <>
+                  <ListGroup label={t("model")}>{modelRow}</ListGroup>
+                  {[models, accounts].map(
+                    (query, index) =>
+                      query.isError && (
+                        <FailureState
+                          key={index}
+                          error={query.error}
+                          onRetry={() => void query.refetch()}
+                          size="sm"
                         />
-                      ) : (
-                        <Skeleton className="h-10 w-32" />
+                      ),
+                  )}
+                  {tab === "lorebook" && (
+                    <section className="space-y-2">
+                      <ListGroup label={t("size")}>
+                        <SettingsControlRow
+                          phone={phone}
+                          icon={<ListOrdered size={icon.lg} />}
+                          title={t("entriesToPlan")}
+                          description={
+                            defaults.data
+                              ? t("settings.targetDefault", {
+                                  count:
+                                    settings.lorebook_generator.default_target_count ??
+                                    defaults.data.target_count,
+                                })
+                              : undefined
+                          }
+                          control={
+                            defaults.data ? (
+                              <div className={`flex items-center gap-3 ${phone ? "w-full" : "w-64"}`}>
+                                <Slider
+                                  value={
+                                    settings.lorebook_generator.default_target_count ??
+                                    defaults.data.target_count
+                                  }
+                                  min={defaults.data.min_target_count}
+                                  max={defaults.data.max_target_count}
+                                  className="min-w-0 flex-1"
+                                  onChange={(default_target_count) =>
+                                    void state.update({
+                                      type: "generator",
+                                      patch: { default_target_count },
+                                    })
+                                  }
+                                  aria-label={t("entriesToPlan")}
+                                />
+                                <SliderValue
+                                  value={
+                                    settings.lorebook_generator.default_target_count ??
+                                    defaults.data.target_count
+                                  }
+                                  text={String(
+                                    settings.lorebook_generator.default_target_count ??
+                                      defaults.data.target_count,
+                                  )}
+                                  overridden
+                                  min={defaults.data.min_target_count}
+                                  max={defaults.data.max_target_count}
+                                  step={1}
+                                  label={t("entriesToPlan")}
+                                  onCommit={(default_target_count) =>
+                                    void state.update({
+                                      type: "generator",
+                                      patch: { default_target_count },
+                                    })
+                                  }
+                                />
+                              </div>
+                            ) : (
+                              <Skeleton className={`h-8 ${phone ? "w-full" : "w-64"}`} />
+                            )
+                          }
+                        />
+                        <ListRow
+                          icon={<Hash size={icon.lg} />}
+                          title={t("settings.replyLimit")}
+                          description={t("settings.replyLimitBody")}
+                          trailing={
+                            defaults.data ? (
+                              <NumberInput
+                                className="w-32"
+                                min={256}
+                                max={262144}
+                                step={128}
+                                value={
+                                  settings.lorebook_generator.max_output_tokens ??
+                                  defaults.data.output_tokens
+                                }
+                                onChange={(max_output_tokens) => {
+                                  if (
+                                    max_output_tokens !==
+                                    (settings.lorebook_generator.max_output_tokens ??
+                                      defaults.data?.output_tokens)
+                                  )
+                                    void state.update({
+                                      type: "generator",
+                                      patch: { max_output_tokens },
+                                    });
+                                }}
+                                aria-label={t("settings.replyLimit")}
+                              />
+                            ) : (
+                              <Skeleton className="h-10 w-32" />
+                            )
+                          }
+                        />
+                      </ListGroup>
+                      <Text variant="hint" className="px-1">{t("settings.replyLimitHint")}</Text>
+                      {defaults.isError && (
+                        <FailureState error={defaults.error} onRetry={() => void defaults.refetch()} />
+                      )}
+                    </section>
+                  )}
+                  <StructuredFallbackSelector
+                    value={
+                      tab === "entry"
+                        ? settings.lorebook_entry_generator.structured_fallback_format
+                        : settings.lorebook_generator.structured_fallback_format
+                    }
+                    onChange={(structured_fallback_format) =>
+                      void state.update(
+                        tab === "entry"
+                          ? { type: "entry", patch: { structured_fallback_format } }
+                          : { type: "generator", patch: { structured_fallback_format } },
                       )
                     }
                   />
-                </ListGroup>
-                <Text variant="hint">{t("settings.replyLimitHint")}</Text>
-                {defaults.isError && (
-                  <FailureState error={defaults.error} onRetry={() => void defaults.refetch()} />
-                )}
-              </section>
-            )}
-            <StructuredFallbackSelector
-              value={
-                tab === "entry"
-                  ? settings.lorebook_entry_generator.structured_fallback_format
-                  : settings.lorebook_generator.structured_fallback_format
+                </>
               }
-              onChange={(structured_fallback_format) =>
-                void state.update(
-                  tab === "entry"
-                    ? { type: "entry", patch: { structured_fallback_format } }
-                    : { type: "generator", patch: { structured_fallback_format } },
-                )
+              end={
+                <section className="space-y-2">
+                  <ListGroup label={t(tab === "entry" ? "settings.prompts" : "settings.stepPrompts")}>
+                    {(tab === "entry"
+                      ? (["entry", "keyword"] as const)
+                      : (["planner", "writer", "refine", "coherence"] as const)
+                    ).map(promptRow)}
+                  </ListGroup>
+                  <Text variant="hint" className="px-1">{t("settings.promptsHint")}</Text>
+                </section>
               }
             />
-            <section className="space-y-2">
-              <ListGroup label={t(tab === "entry" ? "settings.prompts" : "settings.stepPrompts")}>
-                {(tab === "entry"
-                  ? (["entry", "keyword"] as const)
-                  : (["planner", "writer", "refine", "coherence"] as const)
-                ).map(promptRow)}
-              </ListGroup>
-              <Text variant="hint">{t("settings.promptsHint")}</Text>
-            </section>
           </>
         )}
         <ModelChoiceSheet

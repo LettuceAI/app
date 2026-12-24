@@ -15,6 +15,7 @@ export const entryGrid =
   "relative grid grid-cols-2 gap-3 @xl:grid-cols-3 @3xl:grid-cols-4 @5xl:grid-cols-5 @6xl:grid-cols-6";
 export const imageGrid =
   "relative grid grid-cols-3 gap-2 @xl:grid-cols-4 @3xl:grid-cols-5 @5xl:grid-cols-7 @6xl:grid-cols-8";
+export const audioGrid = "grid grid-cols-1 gap-2 @4xl:grid-cols-2";
 export function LoadingBody({ filter }: { filter: Filter }) {
   if (filter === "images")
     return (
@@ -26,7 +27,7 @@ export function LoadingBody({ filter }: { filter: Filter }) {
     );
   if (filter === "audio")
     return (
-      <div className="max-w-3xl space-y-2" aria-busy="true">
+      <div className={audioGrid} aria-busy="true">
         {Array.from({ length: 3 }, (_, i) => (
           <div key={i} className="flex items-center gap-3 rounded-xl border border-line p-3">
             <Skeleton shape="circle" className="h-10 w-10" />

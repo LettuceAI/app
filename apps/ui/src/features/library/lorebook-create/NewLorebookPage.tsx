@@ -340,7 +340,7 @@ export function NewLorebookPage() {
   const actions = (
     <ActionBar
       pinned={phone}
-      className={phone ? "" : "px-8 pb-6 pt-2"}
+      className={phone ? "" : "px-6 pb-6 pt-2"}
       primary={
         <Button
           variant="primary"
@@ -407,7 +407,7 @@ export function NewLorebookPage() {
           else void navigate({ to: "/library", replace: true });
         }}
         backLabel={t(draft.step === "brief" ? "newLorebook" : "library")}
-        contentClassName="max-w-3xl space-y-7"
+        contentClassName="space-y-7"
         footer={actions}
       >
         {draft.step === "brief" && (

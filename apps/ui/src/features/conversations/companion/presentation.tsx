@@ -18,7 +18,7 @@ export function BondTile({ axis, value, reference, compact = false, narrow = fal
   return (
     <Panel className="gap-0">
       <div className="flex items-center justify-between gap-2">
-        <Text as="span" variant="caption" className="text-xs font-medium uppercase tracking-wide text-fg-3">{t(`companion.axes.${axis}.label`)}</Text>
+        <Text as="span" variant="caption" className="text-sm font-medium text-fg-2">{t(`companion.axes.${axis}.label`)}</Text>
         {delta !== null && delta !== 0 && <Tooltip content={t(delta > 0 ? "companion.aboveDefault" : "companion.belowDefault", { count: Math.abs(delta) })}>
           <Text as="span" variant="caption" className={cn("inline-flex items-center gap-0.5 text-xs tabular-nums", good ? "text-accent" : "text-danger")}>
             {delta > 0 ? <TrendingUp size={icon.xs} /> : <TrendingDown size={icon.xs} />}{signed(value - (reference ?? 0), i18n.language)}

@@ -445,7 +445,7 @@ function ProjectContent({ projectId }: { projectId: string }) {
   const actions = !done ? (
     <ActionBar
       pinned={phone}
-      className={phone ? "" : "px-8 pb-6 pt-2"}
+      className={phone ? "" : "px-6 pb-6 pt-2"}
       primary={primary}
       secondary={secondary}
     />
@@ -463,7 +463,7 @@ function ProjectContent({ projectId }: { projectId: string }) {
           else void navigate({ to: "/library", state: { libraryKind: "lorebook" }, replace: true });
         }}
         backLabel={t("library")}
-        contentClassName="max-w-3xl space-y-6"
+        contentClassName="space-y-6"
         actions={
           project && !done ? (
             <IconButton label={t("discard")} disabled={busy} onClick={() => void discard()}>

@@ -130,7 +130,7 @@ export function WhatsNewSheet() {
           return (
             items.length > 0 && (
               <section key={type} className="space-y-3">
-                <h3 className="text-2xs font-medium uppercase tracking-[0.18em] text-fg-3">
+                <h3 className="px-1 text-sm font-medium text-fg-2">
                   {t(`types.${type}`)}
                 </h3>
                 <ul className="list-disc space-y-3 pl-4 text-sm leading-relaxed text-fg-2">

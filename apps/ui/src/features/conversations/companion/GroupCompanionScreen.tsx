@@ -1,10 +1,10 @@
-import { CardsSkeleton, GroupsSkeleton, RowsSkeleton } from "@/shared/ui/skeletons";
 import { useMemo, useRef, useState, type ReactNode } from "react";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { Brain, Sprout } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { AppBar, Avatar, AvatarGroup, Button, CrispStringsProvider, EmptyState, FilterBar, icon, ListChoiceGroup, ListChoiceRow, ListGroup, ListRow, ListRowButton, relativeTime, Sheet, Skeleton, Tab, TabList, Tabs, Text, toast, useCompactLayout } from "@lettuceai/crisp";
+import { CardsSkeleton, GroupsSkeleton, RowsSkeleton } from "@/shared/ui/skeletons";
 import type { ApiClient } from "@/api/client";
 import type { ConversationView, GroupCompanionMemberView, GroupMemberRelationshipView, MemoryCycleView, MemoryItemView } from "@/api/generated/bindings";
 import { useClosingValue } from "@/shared/hooks/useClosingValue";
@@ -192,7 +192,7 @@ export function GroupCompanionScreen({ api, conversationId, view, tab, onTab, on
     <div className="relative flex h-full flex-col overflow-clip">
       <main ref={main} className="min-h-0 flex-1 overflow-y-auto">
         <AppBar title={<span className="flex min-w-0 items-center gap-3"><AvatarGroup people={members.map((entry) => ({ name: entry.display_name, src: avatarOf(entry.character_id) }))} max={3} size={phone ? "xs" : "sm"} /><Text as="span" variant="title" className="min-w-0 truncate">{view.title}</Text>{!phone && <span className="shrink-0 text-sm font-normal tracking-normal text-fg-3">{t("companion.title")}</span>}</span>} onBack={onBack} backLabel={t("companion.back")} scrollRef={main} filters={<Tabs value={tab} onChange={changeTab}><TabList>{(["relationship", "memories", "soul", "activity"] as const).map((id) => <Tab key={id} value={id} {...(!phone && counts[id] !== undefined ? { count: counts[id] } : {})}>{t(phone && id === "relationship" ? "companion.tabs.bond" : `companion.tabs.${id}`)}</Tab>)}</TabList></Tabs>} />
-        <div className="@container space-y-6 px-4 pb-10 pt-4 @xl:px-8">
+        <div className="@container space-y-6 px-4 pb-10 pt-4 @xl:px-6">
           {phone && showPicker && <FilterBar aria-label={t("companion.group.members")} value={pickerValue} onChange={pick} options={pickerOptions} />}
           {side && !phone ? <div className="grid gap-6 @4xl:grid-cols-[21rem_minmax(0,1fr)]"><aside className="hidden space-y-4 @4xl:sticky @4xl:top-24 @4xl:block @4xl:self-start">{side}</aside><div className="min-w-0">{body}</div></div> : body}
         </div>

@@ -1,4 +1,3 @@
-import { SettingsColumnsSkeleton } from "@/shared/ui/skeletons";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate, useRouter, useSearch } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
@@ -27,6 +26,7 @@ import {
   type ChatLook,
 } from "@/entities/preferences";
 import { FailureState } from "@/shared/ui/FailureState";
+import { SettingsColumnsSkeleton } from "@/shared/ui/skeletons";
 import { useSettingsLayout } from "../data";
 import { ChatPreview, ChatSettings, PreviewBackground } from "./ChatTab";
 import { GeneralTab } from "./GeneralTab";
@@ -172,7 +172,6 @@ export function CustomizationPage() {
                 </TabList>
               </Tabs>
             }
-            contentClassName={tab === "chat" ? "max-w-6xl" : "max-w-3xl"}
           >
             {preferences.error !== null && (
               <FailureState error={preferences.error} onRetry={preferences.retry} size="sm" />

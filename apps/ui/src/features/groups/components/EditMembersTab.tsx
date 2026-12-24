@@ -63,7 +63,7 @@ export function EditMembersTab({ api, form, update, cast, phone }: StepProps & {
       action: { label: t("edit.undo"), onClick: () => update((current) => ({ ...current, draft: { ...current.draft, members: before } })) },
     });
   };
-  return <div className="max-w-3xl space-y-4">
+  return <div className="space-y-4">
     {members.length < 2 && <Alert tone="warning" title={t(members.length ? "edit.oneLeft" : "edit.noneLeft")} description={t("edit.membersLost")} />}
     <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
       <Text variant="hint" className="tabular-nums" aria-live="polite">{t("memberCount", { count: members.length, formatted: count(members.length) })}{skipped > 0 && t("edit.skippedCount", { count: skipped, formatted: count(skipped) })}</Text>

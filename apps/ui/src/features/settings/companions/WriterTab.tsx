@@ -9,6 +9,7 @@ import { modelsQuery } from "@/features/conversations";
 import { meetsRequirement, ModelChoiceSheet, modelChoices, type ModelChoice, type ModelRequirement } from "@/entities/model";
 import { PromptPickerSheet, promptsQuery } from "@/entities/prompt";
 import { FailureState } from "@/shared/ui/FailureState";
+import { SettingsColumns } from "@/shared/ui/SettingsColumns";
 import { StructuredFallbackSelector } from "@/shared/ui/StructuredFallbackSelector";
 import { useClosingValue } from "@/shared/hooks/useClosingValue";
 import { useSettingsApi } from "../data";
@@ -86,85 +87,93 @@ export function WriterTab({
         <Text variant="secondary" className="px-1">
           {t("writerIntro")}
         </Text>
-        <section className="space-y-2">
-          <ListGroup label={t("models")}>
-            <ListRowButton
-              icon={
-                (primary ?? (value.model_profile_id === null ? defaultChoice : undefined))?.account
-                  .provider_kind === "llamacpp" ? (
-                  <Cpu size={icon.lg} />
-                ) : (
-                  <Globe size={icon.lg} />
-                )
-              }
-              title={t("writerModel")}
-              description={
-                loading && !modelFailure ? (
-                  <Skeleton className="h-4 w-40" />
-                ) : value.model_profile_id === null ? (
-                  t("appDefaultModel", { name: defaultName })
-                ) : (
-                  modelLine(primary)
-                )
-              }
-              disabled={choices.length === 0}
-              onClick={() => onOpen("primary")}
+        <SettingsColumns
+          start={
+            <>
+              <section className="space-y-2">
+                <ListGroup label={t("models")}>
+                  <ListRowButton
+                    icon={
+                      (primary ?? (value.model_profile_id === null ? defaultChoice : undefined))?.account
+                        .provider_kind === "llamacpp" ? (
+                        <Cpu size={icon.lg} />
+                      ) : (
+                        <Globe size={icon.lg} />
+                      )
+                    }
+                    title={t("writerModel")}
+                    description={
+                      loading && !modelFailure ? (
+                        <Skeleton className="h-4 w-40" />
+                      ) : value.model_profile_id === null ? (
+                        t("appDefaultModel", { name: defaultName })
+                      ) : (
+                        modelLine(primary)
+                      )
+                    }
+                    disabled={choices.length === 0}
+                    onClick={() => onOpen("primary")}
+                  />
+                  <ListRowButton
+                    icon={<LifeBuoy size={icon.lg} />}
+                    title={t("backupModel")}
+                    description={
+                      loading && !modelFailure ? (
+                        <Skeleton className="h-4 w-40" />
+                      ) : value.fallback_model_profile_id === null ? (
+                        t("none")
+                      ) : (
+                        modelLine(fallback)
+                      )
+                    }
+                    disabled={choices.length === 0}
+                    onClick={() => onOpen("fallback")}
+                  />
+                </ListGroup>
+                <Text variant="hint" className="px-1">
+                  {t("backupHint")}
+                </Text>
+                {modelFailure && (
+                  <FailureState
+                    error={modelFailure.error}
+                    onRetry={() => void modelFailure.refetch()}
+                    size="sm"
+                  />
+                )}
+              </section>
+              <section className="space-y-2">
+                <ListGroup label={t("promptGroup")}>
+                  <ListRowButton
+                    icon={<FileText size={icon.lg} />}
+                    title={t("writerPrompt")}
+                    description={
+                      prompts.isPending ? (
+                        <Skeleton className="h-4 w-32" />
+                      ) : value.prompt_id === null || prompt?.origin.type === "built_in" ? (
+                        t("builtIn")
+                      ) : (
+                        (prompt?.name ?? t("promptUnavailable"))
+                      )
+                    }
+                    onClick={() => onOpen("prompt")}
+                  />
+                </ListGroup>
+                <Text variant="hint" className="px-1">
+                  {t("promptHint")}
+                </Text>
+                {prompts.isError && (
+                  <FailureState error={prompts.error} onRetry={() => void prompts.refetch()} size="sm" />
+                )}
+              </section>
+            </>
+          }
+          end={
+            <StructuredFallbackSelector
+              value={value.structured_fallback_format}
+              onChange={(format) => void onChange({ structured_fallback_format: format })}
             />
-            <ListRowButton
-              icon={<LifeBuoy size={icon.lg} />}
-              title={t("backupModel")}
-              description={
-                loading && !modelFailure ? (
-                  <Skeleton className="h-4 w-40" />
-                ) : value.fallback_model_profile_id === null ? (
-                  t("none")
-                ) : (
-                  modelLine(fallback)
-                )
-              }
-              disabled={choices.length === 0}
-              onClick={() => onOpen("fallback")}
-            />
-          </ListGroup>
-          <Text variant="hint" className="px-1">
-            {t("backupHint")}
-          </Text>
-          {modelFailure && (
-            <FailureState
-              error={modelFailure.error}
-              onRetry={() => void modelFailure.refetch()}
-              size="sm"
-            />
-          )}
-        </section>
-        <StructuredFallbackSelector
-          value={value.structured_fallback_format}
-          onChange={(format) => void onChange({ structured_fallback_format: format })}
+          }
         />
-        <section className="space-y-2">
-          <ListGroup label={t("promptGroup")}>
-            <ListRowButton
-              icon={<FileText size={icon.lg} />}
-              title={t("writerPrompt")}
-              description={
-                prompts.isPending ? (
-                  <Skeleton className="h-4 w-32" />
-                ) : value.prompt_id === null || prompt?.origin.type === "built_in" ? (
-                  t("builtIn")
-                ) : (
-                  (prompt?.name ?? t("promptUnavailable"))
-                )
-              }
-              onClick={() => onOpen("prompt")}
-            />
-          </ListGroup>
-          <Text variant="hint" className="px-1">
-            {t("promptHint")}
-          </Text>
-          {prompts.isError && (
-            <FailureState error={prompts.error} onRetry={() => void prompts.refetch()} size="sm" />
-          )}
-        </section>
         <Alert tone="info" title={t("whereTitle")} description={t("whereBody")} />
       </div>
       <ModelChoiceSheet

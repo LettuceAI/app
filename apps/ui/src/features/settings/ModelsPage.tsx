@@ -324,7 +324,7 @@ export function ModelsPage() {
           )
         }
         padding="none"
-        contentClassName={`pt-1 space-y-6 ${phone ? "px-4 pb-[calc(6rem+var(--safe-bottom,0px))]" : "px-8 pb-10"}`}
+        contentClassName={`pt-1 space-y-6 ${phone ? "px-4 pb-[calc(6rem+var(--safe-bottom,0px))]" : "px-6 pb-10"}`}
         actions={
           <div className="flex items-center gap-1">
             {tools.map((tool) =>
@@ -514,7 +514,6 @@ export function ModelsPage() {
                           <span className="text-xs tabular-nums text-fg-3" aria-hidden>
                             {list.length}
                           </span>
-                          <span className="h-px flex-1 bg-line" aria-hidden />
                         </button>
                       </h3>
                       <div id={listId} hidden={collapsed}>

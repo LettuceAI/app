@@ -1,10 +1,10 @@
-import { CardsSkeleton, GroupsSkeleton, RowsSkeleton } from "@/shared/ui/skeletons";
 import { useMemo, useRef, useState, type ReactNode } from "react";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { useNavigate, useParams, useRouteContext, useSearch } from "@tanstack/react-router";
 import { Brain, Sprout } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { AppBar, Avatar, Button, CrispStringsProvider, EmptyState, icon, ListGroup, relativeTime, Sheet, Skeleton, Tab, TabList, Tabs, Text, toast, Tooltip, useCompactLayout } from "@lettuceai/crisp";
+import { CardsSkeleton, GroupsSkeleton, RowsSkeleton } from "@/shared/ui/skeletons";
 import type { MemoryCycleView, MemoryItemView, SoulFactView, TimelineMessage } from "@/api/generated/bindings";
 import { useClosingValue } from "@/shared/hooks/useClosingValue";
 import { FailureState } from "@/shared/ui/FailureState";
@@ -175,7 +175,7 @@ function CompanionScreen({ conversationId }: { conversationId: string }) {
     <div className="relative flex h-full flex-col overflow-clip">
       <main ref={main} className="min-h-0 flex-1 overflow-y-auto">
         <AppBar title={<span className="flex min-w-0 items-center gap-3"><Avatar src={avatar} name={name} size={phone ? "sm" : "md"} /><Text as="span" variant="title" className="min-w-0 truncate">{name}</Text>{!phone && <span className="shrink-0 text-sm font-normal tracking-normal text-fg-3">{t("companion.title")}</span>}</span>} onBack={openChat} backLabel={t("companion.back")} scrollRef={main} actions={companion && latestReply ? <Tooltip placement="left" content={t("companion.replyHint")}><Button size="sm" variant="ghost" onClick={() => setEffectMessage(latestReply)}>{t("companion.lastReply")}</Button></Tooltip> : undefined} filters={<Tabs value={tab} onChange={changeTab}><TabList>{(["relationship", "memories", "soul", "activity"] as const).map((id) => <Tab key={id} value={id} {...(!phone && counts[id] !== undefined ? { count: counts[id] } : {})}>{t(phone && id === "relationship" ? "companion.tabs.bond" : `companion.tabs.${id}`)}</Tab>)}</TabList></Tabs>} />
-        <div className="@container px-4 pb-10 pt-4 @xl:px-8">
+        <div className="@container px-4 pb-10 pt-4 @xl:px-6">
           {[character, settings, state, soul, emotion, memory].filter((query) => query.isError && query.data !== undefined).map((query, index) => <FailureState key={index} error={query.error} onRetry={() => void query.refetch()} size="sm" />)}
           {side && !phone ? <div className="grid gap-6 @4xl:grid-cols-[21rem_minmax(0,1fr)]"><aside className="hidden space-y-4 @4xl:sticky @4xl:top-24 @4xl:block @4xl:self-start">{side}</aside><div className="min-w-0">{body}</div></div> : body}
         </div>

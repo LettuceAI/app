@@ -137,11 +137,11 @@ export function CreatePersonaPage() {
       backLabel={t("create.back")}
       mainRef={mainRef}
       padding="none"
-      contentClassName={phone ? "space-y-6 px-4 pb-10 pt-1" : "space-y-6 px-8 pb-10 pt-1"}
+      contentClassName={phone ? "space-y-6 px-4 pb-10 pt-1" : "space-y-6 px-6 pb-10 pt-1"}
       footer={
         <ActionBar
           pinned={phone}
-          className={phone ? "" : "px-8 pb-6 pt-2"}
+          className={phone ? "" : "px-6 pb-6 pt-2"}
           primary={<Button variant="primary" block={phone} disabled={!canLeave(step, form) || saving} loading={saving} trailing={last ? <Check size={icon.md} /> : <ArrowRight size={icon.md} />} onClick={() => { if (last) void create(); else go(index + 1); }}>
             {last || !next ? t("create.create") : t("create.continueTo", { step: t(`steps.${next}`).toLocaleLowerCase() })}
           </Button>}

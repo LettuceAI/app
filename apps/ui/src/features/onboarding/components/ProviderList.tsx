@@ -20,7 +20,7 @@ export function ProviderList({ descriptors }: { descriptors: readonly ProviderDe
         if (items.length === 0) return null;
         return (
           <div key={group}>
-            <p className="mb-2 px-2 text-xs font-medium uppercase tracking-wider text-fg-3">{t(`connect.groups.${group}`)}</p>
+            <p className="mb-2 px-2 text-sm font-medium text-fg-2">{t(`connect.groups.${group}`)}</p>
             <div className={cn("grid gap-x-2 gap-y-0.5", !phone && "grid-cols-2")}>
               {items.map((descriptor) => (
                 <button

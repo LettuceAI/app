@@ -32,7 +32,7 @@ export function RelationshipTab({ api, state, soul, emotion, items, name, phone,
         <Button variant="ghost" onClick={() => onOpen(item)} className="block h-full w-full whitespace-normal rounded-xl border border-line bg-surface-1 px-3.5 py-3 text-left font-normal hover:bg-fill">
           <span className="block min-w-0 w-full">
           <span className="flex flex-wrap items-center gap-x-2 text-xs text-fg-3">
-            <Text as="span" variant="caption" className="font-medium uppercase tracking-wide text-fg-2">{item.category ? t(`memory.categories.${item.category}`) : null}</Text>
+            <Text as="span" variant="caption" className="text-sm font-medium text-fg-2">{item.category ? t(`memory.categories.${item.category}`) : null}</Text>
             {item.observed_at !== null && <Text as="span" variant="caption">{relativeTime(item.observed_at, undefined, i18n.language)}</Text>}
             <Text as="span" variant="caption" className="inline-flex items-center gap-1">{item.origin === "model" ? <Bot size={icon.xs} /> : <User size={icon.xs} />}{t(`memory.origins.${item.origin}`)}</Text>
           </span>

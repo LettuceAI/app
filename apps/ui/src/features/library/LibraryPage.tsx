@@ -41,7 +41,7 @@ import { EntryMenu } from "./EntryMenu";
 import { EntryEditor } from "./EntryEditor";
 import { MediaMenu } from "./MediaMenu";
 import { LibraryCreateSheet } from "./LibraryCreateSheet";
-import { EmptyBody, entryGrid, imageGrid, LoadingBody } from "./LibraryBody";
+import { audioGrid, EmptyBody, entryGrid, imageGrid, LoadingBody } from "./LibraryBody";
 import { LibraryViewport } from "./LibraryViewport";
 
 const tones = { character: "info", persona: "secondary", lorebook: "warning" } as const;
@@ -387,7 +387,7 @@ export function LibraryPage() {
         items={pictures}
         itemKey={(item) => item.asset.asset_id}
         scrollRef={mainRef}
-        gridClass="grid max-w-3xl grid-cols-1 gap-2"
+        gridClass={audioGrid}
       >
         {(item) => (
           <AssetAudio

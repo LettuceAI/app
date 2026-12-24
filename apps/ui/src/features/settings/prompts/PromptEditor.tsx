@@ -152,5 +152,5 @@ function PromptEditorForm({ initial, stored, summary, onBack, onDuplicate, onDel
 
 function PromptSaveBar({ phone, children }: { phone: boolean; children: ReactNode }) {
   const present = useIsPresent();
-  return <motion.div inert={!present} aria-hidden={!present} initial={{ y: 24, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: 24, opacity: 0 }} transition={m.quick} className={`absolute inset-x-0 bottom-0 z-10 border-t border-line bg-surface/90 backdrop-blur ${phone ? "px-4 pb-[calc(0.75rem+var(--safe-bottom,0px))] pt-3" : "px-8 py-3"}`}>{children}</motion.div>;
+  return <motion.div inert={!present} aria-hidden={!present} initial={{ y: 24, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: 24, opacity: 0 }} transition={m.quick} className={`absolute inset-x-0 bottom-0 z-10 border-t border-line bg-surface/90 backdrop-blur ${phone ? "px-4 pb-[calc(0.75rem+var(--safe-bottom,0px))] pt-3" : "px-6 py-3"}`}>{children}</motion.div>;
 }

@@ -2,33 +2,20 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useLocation, useNavigate, useRouter, useSearch } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
-import { Check, Globe, Radio, Wand2 } from "lucide-react";
-import { icon, ListGroup, ListRow, ListRowButton, Page, Skeleton, Switch, Text } from "@lettuceai/crisp";
+import { Globe, Radio, Wand2 } from "lucide-react";
+import { icon, ListChoiceGroup, ListChoiceRow, ListGroup, ListRow, ListRowButton, Page, Skeleton, Switch, Text } from "@lettuceai/crisp";
 import type { SettingsCreationHelperSettings } from "@/api/generated/bindings";
 import { queryKeys } from "@/api/query-keys";
 import { ModelChoiceSheet } from "@/entities/model";
 import { ModelMark } from "@/entities/provider";
 import { FailureState } from "@/shared/ui/FailureState";
+import { SettingsColumns } from "@/shared/ui/SettingsColumns";
+import { SettingsColumnsSkeleton } from "@/shared/ui/skeletons";
 import { useSettingsApi, useSettingsLayout } from "../data";
 import { useSettingsWrite } from "../use-settings-write";
 
 type ToolFormat = SettingsCreationHelperSettings["tool_fallback"];
 const formats: readonly ToolFormat[] = ["native", "json", "xml"];
-
-function LoadingRows() {
-  const { t } = useTranslation("creator");
-  return (
-    <div className="space-y-7" role="status" aria-label={t("settingsPage.loading")}>
-      {[1, 2, 1, 3].map((count, index) => (
-        <ListGroup key={index}>
-          {Array.from({ length: count }, (_, row) => (
-            <ListRow key={row} title={<Skeleton className="h-5 w-32" />} description={<Skeleton className="h-4 w-56 max-w-full" />} />
-          ))}
-        </ListGroup>
-      ))}
-    </div>
-  );
-}
 
 export function CreatorSettingsPage() {
   const { t } = useTranslation("creator");
@@ -68,65 +55,70 @@ export function CreatorSettingsPage() {
   const native = value?.tool_fallback === "native";
 
   return (
-    <Page title={settingsText("sections.smartCreator.title")} meta={phone ? undefined : settingsText("sections.smartCreator.subtitle")} {...back} contentClassName="max-w-3xl space-y-7">
+    <Page title={settingsText("sections.smartCreator.title")} meta={phone ? undefined : settingsText("sections.smartCreator.subtitle")} {...back} contentClassName="space-y-7">
       {settings.isError && <FailureState error={settings.error} onRetry={() => void settings.refetch()} />}
       {!value ? (
-        settings.isError ? null : <LoadingRows />
+        settings.isError ? null : <SettingsColumnsSkeleton lead label={t("settingsPage.loading")} start={[1, 1]} end={[3]} />
       ) : (
         <>
           <ListGroup>
             <ListRowButton icon={<Wand2 size={icon.lg} />} title={t("openCreator")} description={t("openCreatorBody")} onClick={() => void navigate({ to: "/creator" })} />
           </ListGroup>
 
-          <ListGroup label={t("settingsPage.modelGroup")}>
-            <ListRowButton
-              icon={model && account ? <ModelMark name={model.display_name} modelId={model.external_model_id} providerKind={account.provider_kind} /> : <Globe size={icon.lg} />}
-              title={t("model")}
-              description={
-                models.isPending || accounts.isPending ? (
-                  <Skeleton className="h-4 w-32" />
-                ) : model && account ? (
-                  `${account.label} · ${model.display_name}`
-                ) : modelId ? (
-                  t("modelUnavailable")
-                ) : (
-                  t("appDefault")
-                )
-              }
-              disabled={busy}
-              onClick={openModel}
-            />
-          </ListGroup>
+          <SettingsColumns
+            start={
+              <>
+                <ListGroup label={t("settingsPage.modelGroup")}>
+                  <ListRowButton
+                    icon={model && account ? <ModelMark name={model.display_name} modelId={model.external_model_id} providerKind={account.provider_kind} /> : <Globe size={icon.lg} />}
+                    title={t("model")}
+                    description={
+                      models.isPending || accounts.isPending ? (
+                        <Skeleton className="h-4 w-32" />
+                      ) : model && account ? (
+                        `${account.label} · ${model.display_name}`
+                      ) : modelId ? (
+                        t("modelUnavailable")
+                      ) : (
+                        t("appDefault")
+                      )
+                    }
+                    disabled={busy}
+                    onClick={openModel}
+                  />
+                </ListGroup>
 
-          <ListGroup label={t("settingsPage.repliesGroup")}>
-            <ListRow
-              icon={<Radio size={icon.lg} />}
-              title={t("streaming")}
-              description={native ? t("streamingBody") : t("settingsPage.streamingNeedsNative")}
-              trailing={<Switch checked={native && value.streaming} disabled={busy || !native} aria-label={t("streaming")} onChange={(streaming) => void change({ streaming })} />}
-            />
-          </ListGroup>
+                <ListGroup label={t("settingsPage.repliesGroup")}>
+                  <ListRow
+                    icon={<Radio size={icon.lg} />}
+                    title={t("streaming")}
+                    description={native ? t("streamingBody") : t("settingsPage.streamingNeedsNative")}
+                    trailing={<Switch checked={native && value.streaming} disabled={busy || !native} aria-label={t("streaming")} onChange={(streaming) => void change({ streaming })} />}
+                  />
+                </ListGroup>
 
-          <section className="space-y-2">
-            <ListGroup label={t("toolFormat")}>
-              {formats.map((format) => (
-                <ListRowButton
-                  key={format}
-                  title={format === "native" ? t("settingsPage.nativeTitle") : common(`structuredFallback.formats.${format}.title`)}
-                  description={format === "native" ? t("settingsPage.nativeBody") : common(`structuredFallback.formats.${format}.body`)}
-                  tone={format === value.tool_fallback ? "accent" : "neutral"}
-                  chevron={false}
-                  aria-pressed={format === value.tool_fallback}
-                  disabled={busy}
-                  trailing={format === value.tool_fallback ? <Check size={icon.md} className="text-accent" /> : undefined}
-                  onClick={() => void change({ tool_fallback: format })}
-                />
-              ))}
-            </ListGroup>
-            <Text variant="hint" className="px-1">
-              {t("settingsPage.toolFormatHint")}
-            </Text>
-          </section>
+              </>
+            }
+            end={
+              <section className="space-y-2">
+                <ListChoiceGroup label={t("toolFormat")}>
+                  {formats.map((format) => (
+                    <ListChoiceRow
+                      key={format}
+                      selected={format === value.tool_fallback}
+                      title={format === "native" ? t("settingsPage.nativeTitle") : common(`structuredFallback.formats.${format}.title`)}
+                      description={format === "native" ? t("settingsPage.nativeBody") : common(`structuredFallback.formats.${format}.body`)}
+                      disabled={busy}
+                      onClick={() => void change({ tool_fallback: format })}
+                    />
+                  ))}
+                </ListChoiceGroup>
+                <Text variant="hint" className="px-1">
+                  {t("settingsPage.toolFormatHint")}
+                </Text>
+              </section>
+            }
+          />
         </>
       )}
       <ModelChoiceSheet

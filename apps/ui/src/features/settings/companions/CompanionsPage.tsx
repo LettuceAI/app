@@ -1,4 +1,3 @@
-import { SettingsColumnsSkeleton } from "@/shared/ui/skeletons";
 import { useRef } from "react";
 import { useLocation, useNavigate, useRouter, useSearch } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
@@ -12,6 +11,7 @@ import {
   Tabs,
 } from "@lettuceai/crisp";
 import { FailureState } from "@/shared/ui/FailureState";
+import { SettingsColumnsSkeleton } from "@/shared/ui/skeletons";
 import { useSettingsApi, useSettingsLayout } from "../data";
 import { useCompanionSettings } from "./use-companion-settings";
 import { WriterTab, type CompanionPickerId } from "./WriterTab";
@@ -59,7 +59,7 @@ export function CompanionsPage() {
         title={t("title")}
         meta={phone ? undefined : t("meta")}
         {...back}
-        contentClassName="max-w-3xl space-y-7"
+        contentClassName="space-y-7"
         filters={
           <Tabs
             value={tab}

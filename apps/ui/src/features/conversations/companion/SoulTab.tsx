@@ -57,7 +57,7 @@ export function SoulTab({ api, conversationId, soul, onSources }: { api: ApiClie
         const text = categoryText(category);
         const core = category === "essence" || category === "traits" || category === "backstory";
         return <Panel key={category} className="gap-0">
-          <Text variant="caption" className="flex items-center gap-1.5 text-xs font-medium uppercase tracking-wide text-fg-3">{t(`companion.soul.categories.${category}`)}{core && <Tooltip content={t("companion.soul.core")}><Lock size={icon.xs} aria-label={t("companion.soul.core")} /></Tooltip>}</Text>
+          <Text variant="caption" className="flex items-center gap-1.5 text-sm font-medium text-fg-2">{t(`companion.soul.categories.${category}`)}{core && <Tooltip content={t("companion.soul.core")}><Lock size={icon.xs} aria-label={t("companion.soul.core")} /></Tooltip>}</Text>
           <Text variant="body" className={cn("mt-1 whitespace-pre-line text-sm leading-relaxed", text ? "text-fg" : "italic text-fg-4")}>{text || t("companion.soul.notWritten")}</Text>
         </Panel>;
       })}</div>
@@ -74,7 +74,7 @@ export function SoulTab({ api, conversationId, soul, onSources }: { api: ApiClie
           <div className="flex items-start gap-2">
             <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5 text-xs text-fg-3">
               <Sprout size={icon.xs} className="text-accent" />
-              <Text as="span" variant="caption" className="font-medium uppercase tracking-wide text-fg-2">{t(`companion.soul.categories.${fact.category}`)}</Text>
+              <Text as="span" variant="caption" className="text-sm font-medium text-fg-2">{t(`companion.soul.categories.${fact.category}`)}</Text>
               <Badge>{t(fact.kind === "adjust" ? "companion.soul.adjusted" : "companion.soul.added")}</Badge>
               <Tooltip content={t(`companion.soul.policy.${fact.policy}.hint`)}><span><Badge>{t(`companion.soul.policy.${fact.policy}.label`)}</Badge></span></Tooltip>
               <Text as="span" variant="caption">{relativeTime(fact.created_at, undefined, i18n.language)}</Text>

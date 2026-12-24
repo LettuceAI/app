@@ -343,7 +343,7 @@ function RuleList({
                         {t(rule.join)}
                       </Chip>
                     )}
-                    {!joins && i > 0 && <span className="shrink-0 text-2xs font-medium uppercase tracking-wide text-fg-3">{t("or")}</span>}
+                    {!joins && i > 0 && <span className="shrink-0 text-xs font-medium text-fg-3">{t("or")}</span>}
                     <span className="truncate">{t(def.label)}</span>
                   </span>
                 }

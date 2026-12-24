@@ -1,4 +1,3 @@
-import { SettingsColumnsSkeleton } from "@/shared/ui/skeletons";
 import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLocation, useNavigate, useRouter, useSearch } from "@tanstack/react-router";
@@ -18,6 +17,7 @@ import {
   Switch,
   toast,
 } from "@lettuceai/crisp";
+import { SettingsColumnsSkeleton } from "@/shared/ui/skeletons";
 import { appStatusQuery } from "@/api/app-status-query";
 import { isApiFailure, type ApiClient } from "@/api/client";
 import type {
@@ -144,7 +144,6 @@ export function MemoryPage() {
     <Page
       title={navigation.view ? t(`memory.pages.${navigation.view}.title`) : t("memory.title")}
       {...(navigation.view ? { onBack: navigation.close, backLabel: t("memory.title") } : back)}
-      contentClassName="max-w-6xl"
     >
       {body}
     </Page>

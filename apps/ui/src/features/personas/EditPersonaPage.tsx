@@ -1,4 +1,3 @@
-import { EditorSkeleton } from "@/shared/ui/skeletons";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useBlocker, useCanGoBack, useNavigate, useParams, useRouteContext, useRouter } from "@tanstack/react-router";
@@ -10,6 +9,7 @@ import type { PersonaDefaultView, PersonaView_Serialize } from "@/api/generated/
 import { AvatarOwnerProvider, staysOnPage, useAvatarDraft, type AvatarDraft } from "@/entities/image-input";
 import { exportEntry, refreshLibrary } from "@/features/library";
 import { EditSaveBar } from "@/shared/ui/EditSaveBar";
+import { EditorSkeleton } from "@/shared/ui/skeletons";
 import { FailureState } from "@/shared/ui/FailureState";
 import { deletePersona, loadPersona, readDefaultSlot, savePersonaEdits, setPersonaDefault, type EditBaseline } from "./data/actions";
 import { formFromView, isDirty, rebase } from "./data/edit";
@@ -193,7 +193,7 @@ function EditFlow({ personaId, view, lorebooks, defaultSlot }: { personaId: stri
       onBack={leave}
       backLabel={t("edit.back")}
       padding="none"
-      contentClassName={phone ? "px-4 pb-10 pt-5" : "px-8 pb-10 pt-5"}
+      contentClassName={phone ? "px-4 pb-10 pt-5" : "px-6 pb-10 pt-5"}
       actions={<PersonaActions busy={acting || saving} onExport={exportPersona} onDelete={remove} />}
       footer={
         <EditSaveBar

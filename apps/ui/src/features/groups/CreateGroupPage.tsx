@@ -1,4 +1,3 @@
-import { EditorSkeleton } from "@/shared/ui/skeletons";
 import { useLayoutEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useBlocker, useCanGoBack, useNavigate, useRouteContext, useRouter } from "@tanstack/react-router";
@@ -8,6 +7,7 @@ import { ActionBar, Alert, Button, confirm, dismissTopLayer, icon, Page, Stepper
 import { appStatusQuery } from "@/api/app-status-query";
 import { isApiFailure } from "@/api/client";
 import { queryKeys } from "@/api/query-keys";
+import { EditorSkeleton } from "@/shared/ui/skeletons";
 import { FailureState } from "@/shared/ui/FailureState";
 import { MembersStep } from "./components/MembersStep";
 import { SetupStep } from "./components/SetupStep";
@@ -98,7 +98,7 @@ function GroupFlow({ start, dynamicMemory }: { start: GroupForm; dynamicMemory: 
   const props = { api, form, update: setForm };
   const chatButton = <Button variant="secondary" className={phone ? "min-w-0 flex-1 px-2 text-sm" : ""} disabled={saving || !ready} onClick={() => void create(true)} leading={<MessageSquare size={icon.md} />}>{t("create.andChat")}</Button>;
   const nextButton = <Button variant="primary" className={phone && last ? "min-w-0 flex-1 px-2 text-sm" : ""} block={phone && !last} disabled={saving || !ready} loading={saving} trailing={last ? <Check size={icon.md} /> : <ArrowRight size={icon.md} />} onClick={() => last ? void create(false) : go(index + 1)}>{last ? t("create.submit") : t("create.continueTo", { step: t(`steps.${steps[index + 1]!}`).toLocaleLowerCase() })}</Button>;
-  return <Page title={t("create.title")} onBack={back} backLabel={t("create.back")} mainRef={mainRef} padding="none" contentClassName={phone ? "space-y-6 px-4 pb-10 pt-1" : "space-y-6 px-8 pb-10 pt-1"} footer={<ActionBar pinned={phone} className={phone ? "" : "px-8 pb-6 pt-2"} leading={!ready ? <span className="text-sm text-fg-3">{t(step === "members" ? "create.pickTwo" : "create.completeScene")}</span> : undefined} secondary={!phone && last ? chatButton : undefined} primary={phone && last ? <div className="flex w-full min-w-0 gap-2">{chatButton}{nextButton}</div> : nextButton} />}>
+  return <Page title={t("create.title")} onBack={back} backLabel={t("create.back")} mainRef={mainRef} padding="none" contentClassName={phone ? "space-y-6 px-4 pb-10 pt-1" : "space-y-6 px-6 pb-10 pt-1"} footer={<ActionBar pinned={phone} className={phone ? "" : "px-6 pb-6 pt-2"} leading={!ready ? <span className="text-sm text-fg-3">{t(step === "members" ? "create.pickTwo" : "create.completeScene")}</span> : undefined} secondary={!phone && last ? chatButton : undefined} primary={phone && last ? <div className="flex w-full min-w-0 gap-2">{chatButton}{nextButton}</div> : nextButton} />}>
     <div className="@container"><Stepper steps={stepsMeta} current={index} onStepClick={(target) => { if (!saving && target < index) go(target); }} /></div>
     {saveError !== null && <Alert tone="danger" title={common(`errors.code.${isApiFailure(saveError) ? saveError.code : "internal"}`)} description={partiallySaved ? t("create.partial") : t("create.failure")} />}
     <fieldset disabled={saving || partiallySaved} className="@container min-w-0"><Wizard steps={stepsMeta} index={index} progress="none">

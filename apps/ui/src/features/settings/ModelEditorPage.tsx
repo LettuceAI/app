@@ -1,4 +1,3 @@
-import { EditorSkeleton } from "@/shared/ui/skeletons";
 import { AnimatePresence, motion } from "framer-motion";
 import { Fragment, useRef, useState } from "react";
 import { useNavigate, useParams } from "@tanstack/react-router";
@@ -6,6 +5,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { ChevronDown, Copy, Download, Ellipsis, LoaderCircle, RotateCcw, Star, Trash2 } from "lucide-react";
 import { AppBar, Button, confirm, IconButton, Input, ListGroup, ListRowButton, Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger, Switch, Text, icon, inputSurface, motion as m, useCompactLayout } from "@lettuceai/crisp";
+import { EditorSkeleton } from "@/shared/ui/skeletons";
 import type { ModelModality, ModelView, ProviderAccountView, ProviderDescriptorContract, RemoteModelContract, SettingsModelSettingsLayer } from "@/api/generated/bindings";
 import { queryKeys } from "@/api/query-keys";
 import { defaultModelName, ProviderMark, ProviderSelect, providerGroup } from "@/entities/provider";
@@ -319,7 +319,7 @@ function ModelEditor({ model, accounts, catalog, defaults, defaultsError, retryD
         </div>
       </form>
     </div>
-    <AnimatePresence initial={false}>{(!savedModel || dirty) && <motion.div initial={{ y: 24, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: 24, opacity: 0 }} transition={m.quick} className={`absolute inset-x-0 bottom-0 z-10 border-t border-line bg-transparent px-4 py-3 backdrop-blur ${phone ? "pb-[calc(0.75rem+var(--safe-bottom,0px))]" : "px-8"}`}>
+    <AnimatePresence initial={false}>{(!savedModel || dirty) && <motion.div initial={{ y: 24, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: 24, opacity: 0 }} transition={m.quick} className={`absolute inset-x-0 bottom-0 z-10 border-t border-line bg-transparent px-4 py-3 backdrop-blur ${phone ? "pb-[calc(0.75rem+var(--safe-bottom,0px))]" : "px-6"}`}>
       <div className="flex items-center gap-2">
         <span className={phone ? "sr-only" : "mr-auto text-sm text-fg-3"} role="status">{t("modelEditor.unsaved")}</span>
         <Button variant="ghost" className={phone ? "flex-1" : undefined} disabled={!dirty || action.isPending} onClick={() => { setDraft(structuredClone(baseline)); setInvalid({}); setResetVersion((value) => value + 1); }}>{t("modelEditor.discard")}</Button>

@@ -1,4 +1,3 @@
-import { EditorSkeleton } from "@/shared/ui/skeletons";
 import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -14,6 +13,7 @@ import { usePreferences } from "@/entities/preferences";
 import { AppearanceEditor, appearanceLook, AppearancePreviewOverlay, AppearancePreviewPanel, characterAppearance, useAppearancePreviewChrome, withCharacterAppearance } from "@/features/groups";
 import { exportEntry, refreshLibrary } from "@/features/library";
 import { EditSaveBar } from "@/shared/ui/EditSaveBar";
+import { EditorSkeleton } from "@/shared/ui/skeletons";
 import { FailureState } from "@/shared/ui/FailureState";
 import { archiveCharacter, duplicateCharacter, restoreCharacter, saveCharacterEdits, type EditBaseline } from "./data/actions";
 import { editTabs, formFromView, isDirty, lorebookIds, type EditTab } from "./data/edit";
@@ -263,7 +263,7 @@ function EditFlow({ characterId, view, lorebooks }: { characterId: string; view:
       backLabel={t(mobileSceneEditor ? "scenes.back" : "edit.back")}
       mainRef={mainRef}
       padding="none"
-      contentClassName={phone ? "px-4 pb-10 pt-5" : "px-8 pb-10 pt-5"}
+      contentClassName={phone ? "px-4 pb-10 pt-5" : "px-6 pb-10 pt-5"}
       {...(mobileSceneEditor ? {} : { actions: <CharacterActions phone={phone} {...(phone && tab === "appearance" ? { onPreview: openPreview } : {})} archived={stored.archived} busy={acting || saving} onStartChat={startChat} onExport={exportCharacter} onDuplicate={duplicate} onToggleArchive={toggleArchive} />, filters: tabs })}
       footer={saveBar}
     >

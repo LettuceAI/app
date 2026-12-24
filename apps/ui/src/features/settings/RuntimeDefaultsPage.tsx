@@ -118,7 +118,7 @@ export function RuntimeDefaultsPage() {
       onBack={back}
       backLabel={t("sections.models.title")}
       padding="none"
-      contentClassName={`pt-1 ${phone ? "px-4 pb-[calc(6rem+var(--safe-bottom,0px))]" : "px-8 pb-10"}`}
+      contentClassName={`pt-1 ${phone ? "px-4 pb-[calc(6rem+var(--safe-bottom,0px))]" : "px-6 pb-10"}`}
     >
       {settings.isPending ? (
         <div className="space-y-6" role="status" aria-label={crisp.loadingState}>
@@ -528,11 +528,8 @@ function TokensSection() {
 function Section({ label, hint, children, tourTarget }: { label: string; hint: string; children: ReactNode; tourTarget?: string }) {
   return (
     <section className="space-y-2" data-tour-id={tourTarget}>
-      <div className="space-y-0.5 px-1">
-        <Text variant="section">{label}</Text>
-        <Text variant="hint">{hint}</Text>
-      </div>
-      <ListGroup>{children}</ListGroup>
+      <ListGroup label={label}>{children}</ListGroup>
+      <Text variant="hint" className="px-1">{hint}</Text>
     </section>
   );
 }

@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
-import { ArrowLeftRight, CircleCheck, CircleX, Globe, PanelLeft, Send, Sparkles, Vibrate } from "lucide-react";
+import { ArrowLeftRight, Carrot, CircleCheck, CircleX, Globe, PanelLeft, Send, Vibrate } from "lucide-react";
 import {
   Button,
   Field,
@@ -26,6 +26,7 @@ import {
   type SoundKey,
 } from "@/entities/preferences";
 import { FailureState } from "@/shared/ui/FailureState";
+import { SettingsColumns } from "@/shared/ui/SettingsColumns";
 import { useSidebarOnDetailPages } from "@/shared/hooks/useSidebarOnDetailPages";
 import { useSettingsApi } from "../data";
 import { Row } from "./ChatTab";
@@ -102,6 +103,8 @@ export function GeneralTab({ phone }: { phone: boolean }) {
   return (
     <div className="space-y-7">
       {error !== null && <FailureState error={error} size="sm" />}
+      <SettingsColumns
+        start={<>
       <ListGroup label={t("language")}>
         <Row
           phone={phone}
@@ -149,47 +152,6 @@ export function GeneralTab({ phone }: { phone: boolean }) {
           />
         </ListGroup>
       )}
-      <section className="space-y-2">
-        <ListGroup label={t("soundCues")}>
-          {(["send", "success", "failure"] as const).map((key) => {
-            const state = soundSettings(preferences.value, key);
-            return (
-              <div key={key}>
-                <ListRow
-                  icon={soundIcons[key]}
-                  title={t(`sounds.${key}`)}
-                  description={t(`sounds.${key}Body`)}
-                  trailing={
-                    <span className="flex items-center gap-1">
-                      <Button size="sm" variant="ghost" onClick={() => void preview(key)}>
-                        {t("play")}
-                      </Button>
-                      <Switch
-                        checked={state.enabled}
-                        onChange={(enabled) => void updateSound(key, { enabled })}
-                        aria-label={t(`sounds.${key}`)}
-                      />
-                    </span>
-                  }
-                />
-                {state.enabled && (
-                  <div className="px-4 pb-3 pl-16">
-                    <Slider
-                      value={Math.round(state.volume * 100)}
-                      onChange={(volume) => void updateSound(key, { volume: volume / 100 })}
-                      showValue={(value) => t("percent", { value })}
-                      aria-label={t("soundVolume", { sound: t(`sounds.${key}`) })}
-                    />
-                  </div>
-                )}
-              </div>
-            );
-          })}
-        </ListGroup>
-        <Text variant="hint" className="px-1">
-          {t("soundsHint")}
-        </Text>
-      </section>
       {mobile && (
         <ListGroup label={t("motion")}>
           <ListRow
@@ -252,7 +214,7 @@ export function GeneralTab({ phone }: { phone: boolean }) {
       )}
       <ListGroup label={t("extras")}>
         <ListRow
-          icon={<Sparkles size={icon.lg} />}
+          icon={<Carrot size={icon.lg} />}
           title={t("beetrootRain")}
           description={t("beetrootBody")}
           trailing={
@@ -264,6 +226,51 @@ export function GeneralTab({ phone }: { phone: boolean }) {
           }
         />
       </ListGroup>
+        </>}
+        end={
+      <section className="space-y-2">
+        <ListGroup label={t("soundCues")}>
+          {(["send", "success", "failure"] as const).map((key) => {
+            const state = soundSettings(preferences.value, key);
+            return (
+              <div key={key}>
+                <ListRow
+                  icon={soundIcons[key]}
+                  title={t(`sounds.${key}`)}
+                  description={t(`sounds.${key}Body`)}
+                  trailing={
+                    <span className="flex items-center gap-1">
+                      <Button size="sm" variant="ghost" onClick={() => void preview(key)}>
+                        {t("play")}
+                      </Button>
+                      <Switch
+                        checked={state.enabled}
+                        onChange={(enabled) => void updateSound(key, { enabled })}
+                        aria-label={t(`sounds.${key}`)}
+                      />
+                    </span>
+                  }
+                />
+                {state.enabled && (
+                  <div className="px-4 pb-3 pl-16">
+                    <Slider
+                      value={Math.round(state.volume * 100)}
+                      onChange={(volume) => void updateSound(key, { volume: volume / 100 })}
+                      showValue={(value) => t("percent", { value })}
+                      aria-label={t("soundVolume", { sound: t(`sounds.${key}`) })}
+                    />
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </ListGroup>
+        <Text variant="hint" className="px-1">
+          {t("soundsHint")}
+        </Text>
+      </section>
+        }
+      />
     </div>
   );
 }

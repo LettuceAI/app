@@ -1,10 +1,10 @@
-import { CardsSkeleton } from "@/shared/ui/skeletons";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { motion } from "framer-motion";
 import { useTranslation } from "react-i18next";
 import { ImagePlus, Square } from "lucide-react";
 import { Button, cn, Dialog, EmptyState, icon, IconButton, ImageViewer, Panel, Progress, Skeleton, Spinner, motion as m, toast } from "@lettuceai/crisp";
+import { CardsSkeleton } from "@/shared/ui/skeletons";
 import type { ApiClient } from "@/api/client";
 import type { ImageProgress } from "@/api/generated/bindings";
 import { watchJob } from "@/entities/job";
@@ -102,7 +102,7 @@ function LiveCard({ api, entry }: { api: ApiClient; entry: PlaygroundEntry }) {
   const status = `${phase}${queued}${step ? ` ${step.step}/${step.total}` : ""}`;
 
   return (
-    <div className="flex h-full w-full flex-col items-center gap-3 px-4 pb-4 pt-3 @xl:px-8">
+    <div className="flex h-full w-full flex-col items-center gap-3 px-4 pb-4 pt-3 @xl:px-6">
       <div className="relative min-h-0 w-full flex-1">
         {shape.count > 1 ? (
           <div className={cn("absolute inset-0 grid auto-rows-fr gap-3", shape.count === 2 ? "grid-cols-2" : "grid-cols-2 @xl:grid-cols-3")}>

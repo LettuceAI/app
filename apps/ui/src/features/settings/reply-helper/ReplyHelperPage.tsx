@@ -2,7 +2,6 @@ import { useCallback, useRef } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useLocation, useNavigate, useRouter, useSearch } from "@tanstack/react-router";
 import {
-  Check,
   Cpu,
   FileText,
   Globe,
@@ -16,6 +15,8 @@ import { useTranslation } from "react-i18next";
 import {
   Badge,
   icon,
+  ListChoiceGroup,
+  ListChoiceRow,
   ListGroup,
   ListRow,
   ListRowButton,
@@ -30,6 +31,8 @@ import { meetsRequirement, ModelChoiceSheet, modelChoices, type ModelRequirement
 import { PromptPickerSheet, promptsQuery } from "@/entities/prompt";
 import { modelsQuery } from "@/features/conversations";
 import { FailureState } from "@/shared/ui/FailureState";
+import { SettingsColumns } from "@/shared/ui/SettingsColumns";
+import { SettingsColumnsSkeleton } from "@/shared/ui/skeletons";
 import { useClosingValue } from "@/shared/hooks/useClosingValue";
 import { useSettingsApi, useSettingsLayout } from "../data";
 import { useSettingsWrite } from "../use-settings-write";
@@ -175,27 +178,14 @@ export function ReplyHelperPage() {
         title={t("sections.replyHelper.title")}
         meta={phone ? undefined : t("replyHelper.meta")}
         {...back}
-        contentClassName="max-w-3xl space-y-7"
+        contentClassName="space-y-7"
       >
         {settings.isError && (
           <FailureState error={settings.error} onRetry={() => void settings.refetch()} />
         )}
         {!value ? (
           settings.isError ? null : (
-            <div className="space-y-7" role="status" aria-label={t("replyHelper.loading")}>
-              {[1, 2, 2, 2, 2].map((count, index) => (
-                <ListGroup key={index}>
-                  {Array.from({ length: count }, (_, row) => (
-                    <ListRow
-                      key={row}
-                      title={<Skeleton className="h-5 w-32" />}
-                      description={<Skeleton className="h-4 w-56 max-w-full" />}
-                      trailing={<Skeleton className="h-6 w-10" />}
-                    />
-                  ))}
-                </ListGroup>
-              ))}
-            </div>
+            <SettingsColumnsSkeleton lead label={t("replyHelper.loading")} start={[2, 2]} end={[1, 2]} />
           )
         ) : (
           <>
@@ -215,111 +205,114 @@ export function ReplyHelperPage() {
             </ListGroup>
             {value.enabled && (
               <>
-                <section className="space-y-2">
-                  <ListGroup label={t("replyHelper.style")}>
-                    {styles.map((style) => (
-                      <ListRowButton
-                        key={style}
-                        icon={
-                          style === "roleplay" ? (
-                            <Theater size={icon.lg} />
-                          ) : (
-                            <MessageCircle size={icon.lg} />
-                          )
-                        }
-                        tone={style === value.style ? "accent" : "neutral"}
-                        title={t(`replyHelper.${style}`)}
-                        description={t(`replyHelper.${style}Hint`)}
-                        chevron={false}
-                        aria-pressed={style === value.style}
-                        trailing={
-                          style === value.style ? (
-                            <Check size={icon.md} className="text-accent" />
-                          ) : undefined
-                        }
-                        onClick={() => void change({ style })}
-                      />
-                    ))}
-                  </ListGroup>
-                  <Text variant="hint">
-                    {t("replyHelper.example", { text: t(`replyHelper.${value.style}Example`) })}
-                  </Text>
-                </section>
-                <ListGroup label={t("replyHelper.modelGroup")}>
-                  <ListRowButton
-                    icon={
-                      selectedModel?.account.provider_kind === "llamacpp" ||
-                      (value.model_profile_id === null &&
-                        defaultModel?.account.provider_kind === "llamacpp") ? (
-                        <Cpu size={icon.lg} />
-                      ) : (
-                        <Globe size={icon.lg} />
-                      )
-                    }
-                    title={t("replyHelper.model")}
-                    description={
-                      modelLoading && !modelFailure ? (
-                        <Skeleton className="h-4 w-40" />
-                      ) : (
-                        modelDescription
-                      )
-                    }
-                    disabled={choices.length === 0}
-                    onClick={() => open("model")}
-                  />
-                  <ListRow
-                    icon={<Zap size={icon.lg} />}
-                    title={t("replyHelper.streaming")}
-                    description={t("replyHelper.streamingBody")}
-                    trailing={
-                      <Switch
-                        checked={value.streaming}
-                        onChange={(next) => void change({ streaming: next })}
-                        aria-label={t("replyHelper.streaming")}
-                      />
-                    }
-                  />
-                </ListGroup>
-                {modelFailure && (
-                  <FailureState
-                    error={modelFailure.error}
-                    onRetry={() => void modelFailure.refetch()}
-                  />
-                )}
-                <ListGroup label={t("replyHelper.lengthGroup")}>
-                  <ListRow
-                    icon={<History size={icon.lg} />}
-                    title={t("replyHelper.history")}
-                    description={t(
-                      value.history_count === 0
-                        ? "replyHelper.historyDefault"
-                        : "replyHelper.historyBody",
-                    )}
-                    trailing={
-                      <ReplyHelperNumber
-                        value={value.history_count}
-                        label={t("replyHelper.history")}
-                        min={0}
-                        onCommit={(next) => change({ history_count: next })}
-                      />
-                    }
-                  />
-                </ListGroup>
-                <section className="space-y-2">
-                  <ListGroup label={t("replyHelper.prompts")}>{styles.map(promptRow)}</ListGroup>
-                  <Text variant="hint">{t("replyHelper.promptsHint")}</Text>
-                  {styles.map(
-                    (style) =>
-                      prompts[style].isError && (
-                        <FailureState
-                          key={style}
-                          error={prompts[style].error}
-                          onRetry={() => void prompts[style].refetch()}
+                <SettingsColumns
+                  start={
+                    <>
+                      <section className="space-y-2">
+                        <ListChoiceGroup label={t("replyHelper.style")}>
+                          {styles.map((style) => (
+                            <ListChoiceRow
+                              key={style}
+                              selected={style === value.style}
+                              icon={
+                                style === "roleplay" ? (
+                                  <Theater size={icon.lg} />
+                                ) : (
+                                  <MessageCircle size={icon.lg} />
+                                )
+                              }
+                              title={t(`replyHelper.${style}`)}
+                              description={t(`replyHelper.${style}Hint`)}
+                              onClick={() => void change({ style })}
+                            />
+                          ))}
+                        </ListChoiceGroup>
+                        <Text variant="hint" className="px-1">
+                          {t("replyHelper.example", { text: t(`replyHelper.${value.style}Example`) })}
+                        </Text>
+                      </section>
+                      <ListGroup label={t("replyHelper.modelGroup")}>
+                        <ListRowButton
+                          icon={
+                            selectedModel?.account.provider_kind === "llamacpp" ||
+                            (value.model_profile_id === null &&
+                              defaultModel?.account.provider_kind === "llamacpp") ? (
+                              <Cpu size={icon.lg} />
+                            ) : (
+                              <Globe size={icon.lg} />
+                            )
+                          }
+                          title={t("replyHelper.model")}
+                          description={
+                            modelLoading && !modelFailure ? (
+                              <Skeleton className="h-4 w-40" />
+                            ) : (
+                              modelDescription
+                            )
+                          }
+                          disabled={choices.length === 0}
+                          onClick={() => open("model")}
                         />
-                      ),
-                  )}
-                </section>
-                <Text variant="hint">{t("replyHelper.globalHint")}</Text>
+                        <ListRow
+                          icon={<Zap size={icon.lg} />}
+                          title={t("replyHelper.streaming")}
+                          description={t("replyHelper.streamingBody")}
+                          trailing={
+                            <Switch
+                              checked={value.streaming}
+                              onChange={(next) => void change({ streaming: next })}
+                              aria-label={t("replyHelper.streaming")}
+                            />
+                          }
+                        />
+                      </ListGroup>
+                      {modelFailure && (
+                        <FailureState
+                          error={modelFailure.error}
+                          onRetry={() => void modelFailure.refetch()}
+                        />
+                      )}
+                    </>
+                  }
+                  end={
+                    <>
+                      <ListGroup label={t("replyHelper.lengthGroup")}>
+                        <ListRow
+                          icon={<History size={icon.lg} />}
+                          title={t("replyHelper.history")}
+                          description={t(
+                            value.history_count === 0
+                              ? "replyHelper.historyDefault"
+                              : "replyHelper.historyBody",
+                          )}
+                          trailing={
+                            <ReplyHelperNumber
+                              value={value.history_count}
+                              label={t("replyHelper.history")}
+                              min={0}
+                              onCommit={(next) => change({ history_count: next })}
+                            />
+                          }
+                        />
+                      </ListGroup>
+                      <section className="space-y-2">
+                        <ListGroup label={t("replyHelper.prompts")}>{styles.map(promptRow)}</ListGroup>
+                        <Text variant="hint" className="px-1">{t("replyHelper.promptsHint")}</Text>
+                        {styles.map(
+                          (style) =>
+                            prompts[style].isError && (
+                              <FailureState
+                                key={style}
+                                error={prompts[style].error}
+                                onRetry={() => void prompts[style].refetch()}
+                              />
+                            ),
+                        )}
+                      </section>
+                    </>
+                  }
+                />
+                <Text variant="hint" className="px-1">{t("replyHelper.globalHint")}</Text>
               </>
             )}
           </>

@@ -1,4 +1,3 @@
-import { EditorSkeleton } from "@/shared/ui/skeletons";
 import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useBlocker, useCanGoBack, useNavigate, useRouteContext, useRouter } from "@tanstack/react-router";
@@ -10,6 +9,7 @@ import { isApiFailure } from "@/api/client";
 import { startDirectChat } from "@/features/conversations";
 import { AvatarOwnerProvider, staysOnPage, useAvatarDraft, type AvatarDraft } from "@/entities/image-input";
 import { importCharacterCard } from "@/features/home";
+import { EditorSkeleton } from "@/shared/ui/skeletons";
 import { FailureState } from "@/shared/ui/FailureState";
 import { createCharacter } from "./data/actions";
 import { canLeave, createSteps, draftToSave, isTouched, newForm, withAddedScene, type CharacterDraft, type CharacterForm } from "./data/form";
@@ -170,11 +170,11 @@ function CreateFlow({ start }: { start: CharacterDraft }) {
       backLabel={t(mobileSceneEditor ? "scenes.back" : "create.back")}
       mainRef={mainRef}
       padding="none"
-      contentClassName={phone ? "space-y-6 px-4 pb-10 pt-1" : "space-y-6 px-8 pb-10 pt-1"}
+      contentClassName={phone ? "space-y-6 px-4 pb-10 pt-1" : "space-y-6 px-6 pb-10 pt-1"}
       footer={mobileSceneEditor ? undefined :
         <ActionBar
           pinned={phone}
-          className={phone ? "" : "px-8 pb-6 pt-2"}
+          className={phone ? "" : "px-6 pb-6 pt-2"}
           secondary={!phone && last ? chatButton : undefined}
           primary={phone && last ? <div className="flex w-full min-w-0 gap-2">{chatButton}{nextButton}</div> : nextButton}
         />

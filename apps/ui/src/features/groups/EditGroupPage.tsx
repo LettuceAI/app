@@ -163,7 +163,7 @@ function EditFlow({ loaded, dynamicMemory }: { loaded: LoadedGroup; dynamicMemor
     </Menu>
   </div>;
   return <>
-  <Page title={<span className="block truncate">{form.draft.name.trim() || fallbackName}</span>} onBack={leave} backLabel={t("create.back")} mainRef={mainRef} padding="none" contentClassName={phone ? "space-y-5 px-4 pb-10 pt-5" : "space-y-5 px-8 pb-10 pt-5"} actions={actions} filters={tabs} footer={<>
+  <Page title={<span className="block truncate">{form.draft.name.trim() || fallbackName}</span>} onBack={leave} backLabel={t("create.back")} mainRef={mainRef} padding="none" contentClassName={phone ? "space-y-5 px-4 pb-10 pt-5" : "space-y-5 px-6 pb-10 pt-5"} actions={actions} filters={tabs} footer={<>
     {phone && dirty && blocker && <p className="px-4 pt-3 text-sm text-fg-3" role="status">{blocker}</p>}
     <EditSaveBar visible={dirty} phone={phone} saving={busy === "save"} canSave={dirty && busy === null && !blocker} discardDisabled={busy !== null} status={blocker ?? t(busy === "save" ? "edit.saving" : "edit.unsaved")} discardLabel={t("create.discard")} saveLabel={t("edit.save")} onDiscard={discard} onSave={() => void save()} />
   </>}>
@@ -195,7 +195,7 @@ export function EditGroupPage() {
   const cast = useQuery(castQuery(api));
   const settings = useQuery({ queryKey: queryKeys.settings.detail(), queryFn: () => api.call("settingsGet") });
   const failed = [loaded, cast, settings].find((query) => query.isError && !query.data);
-  if (failed || !loaded.data || !cast.data || !settings.data) return <Page title={t("create.editTitle")} onBack={() => void navigate({ to: "/groups" })} backLabel={t("create.back")} padding="none" contentClassName="space-y-6 px-4 pb-10 pt-5 @4xl:px-8">
+  if (failed || !loaded.data || !cast.data || !settings.data) return <Page title={t("create.editTitle")} onBack={() => void navigate({ to: "/groups" })} backLabel={t("create.back")} padding="none" contentClassName="space-y-6 px-4 pb-10 pt-5 @4xl:px-6">
     {failed ? <FailureState error={failed.error} onRetry={() => void failed.refetch()} /> : <div className="space-y-6" aria-busy="true"><Skeleton className="h-10 w-full" /><div className="grid gap-6 @4xl:grid-cols-2"><div className="space-y-6"><Skeleton className="h-16 w-full" /><Skeleton className="h-16 w-full" /></div><Skeleton className="h-20 w-full" /></div></div>}
   </Page>;
   return <EditFlow key={groupId} loaded={loaded.data} dynamicMemory={settings.data.global.dynamic_memory.enabled} />;

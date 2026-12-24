@@ -135,7 +135,7 @@ export function GenerationCard({ entry, actions }: { entry: PlaygroundEntry; act
   );
 
   return (
-    <div className="flex h-full min-h-0 w-full flex-col items-center gap-3 px-4 pb-4 pt-3 @xl:px-8">
+    <div className="flex h-full min-h-0 w-full flex-col items-center gap-3 px-4 pb-4 pt-3 @xl:px-6">
       <div className="flex min-h-0 w-full flex-1 items-center justify-center">
         {images.length > 1 ? (
           <div className={cn("grid h-full w-full auto-rows-fr gap-3", images.length === 2 ? "grid-cols-2" : "grid-cols-2 @xl:grid-cols-3")}>

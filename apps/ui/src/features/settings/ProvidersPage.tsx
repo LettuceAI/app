@@ -74,7 +74,7 @@ export function ProvidersPage() {
           )
         }
         padding="none"
-        contentClassName={`pt-1 space-y-4 ${phone ? "px-4 pb-[calc(6rem+var(--safe-bottom,0px))]" : "px-8 pb-10"}`}
+        contentClassName={`pt-1 space-y-4 ${phone ? "px-4 pb-[calc(6rem+var(--safe-bottom,0px))]" : "px-6 pb-10"}`}
         actions={
           phone ? undefined : (
             <Button
@@ -114,10 +114,9 @@ export function ProvidersPage() {
               if (members.length === 0) return null;
               return (
                 <section key={group} aria-label={common(`providerSelect.groups.${group}`)} className="space-y-3">
-                  <h3 className="flex items-center gap-2.5 px-1 text-fg-2">
+                  <h3 className="flex items-baseline gap-2 px-1 text-fg-2">
                     <span className="text-sm font-medium">{common(`providerSelect.groups.${group}`)}</span>
-                    <span className="text-xs tabular-nums text-fg-4" aria-hidden>{members.length}</span>
-                    <span className="h-px flex-1 bg-line" aria-hidden />
+                    <span className="text-xs tabular-nums text-fg-3" aria-hidden>{members.length}</span>
                   </h3>
                   <div className="grid grid-cols-1 gap-2 @min-[53rem]:grid-cols-2">
                     {members.map((p) => {
@@ -160,10 +159,9 @@ export function ProvidersPage() {
             })}
             {visibleAudio.length > 0 && (
               <section aria-label={t("providers.audio")} className="space-y-3">
-                <h3 className="flex items-center gap-2.5 px-1 text-fg-2">
+                <h3 className="flex items-baseline gap-2 px-1 text-fg-2">
                   <span className="text-sm font-medium">{t("providers.audio")}</span>
-                  <span className="text-xs tabular-nums text-fg-4" aria-hidden>{visibleAudio.length}</span>
-                  <span className="h-px flex-1 bg-line" aria-hidden />
+                  <span className="text-xs tabular-nums text-fg-3" aria-hidden>{visibleAudio.length}</span>
                 </h3>
                 <div className="grid grid-cols-1 gap-2 @min-[53rem]:grid-cols-2">
                   {[...visibleAudio].sort((a, b) => a.label.localeCompare(b.label)).map((p) => (

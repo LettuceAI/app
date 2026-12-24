@@ -1,10 +1,10 @@
-import { RowsSkeleton } from "@/shared/ui/skeletons";
 import { useMemo, useState } from "react";
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCanGoBack, useNavigate, useParams, useRouteContext, useRouter, useSearch } from "@tanstack/react-router";
 import { Brain, Plus, Search } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Avatar, Button, Chip, EmptyState, FilterBar, icon, ListGroup, Page, SearchField, Tab, TabList, Tabs, Text, toast, useCompactLayout } from "@lettuceai/crisp";
+import { RowsSkeleton } from "@/shared/ui/skeletons";
 import { isApiFailure } from "@/api/client";
 import type { MemoryCycleView, MemoryItemView, MemoryView, TimelineMessage } from "@/api/generated/bindings";
 import { queryKeys } from "@/api/query-keys";
@@ -210,7 +210,7 @@ function MemoryScreen({ conversationId }: { conversationId: string }) {
   else if (current.isError) body = <FailureState error={current.error} onRetry={() => void current.refetch()} />;
   else if (data && member !== null) {
     body = (
-      <div className="@container px-4 pb-10 pt-4 @xl:px-8">
+      <div className="@container px-4 pb-10 pt-4 @xl:px-6">
         <MemoriesTab
           key={`${member.character_id}:${active}`}
           items={active === "pinned" ? data.items.filter((entry) => entry.pinned) : data.items}
@@ -265,7 +265,7 @@ function MemoryScreen({ conversationId }: { conversationId: string }) {
         />
       );
     body = (
-      <div className="@container px-4 pb-10 pt-4 @xl:px-8">
+      <div className="@container px-4 pb-10 pt-4 @xl:px-6">
         <div className="grid grid-cols-1 gap-6 @4xl:grid-cols-[minmax(0,1fr)_21rem]">
           <aside className="order-1 space-y-4 @4xl:sticky @4xl:top-[calc(var(--page-bar-height)+1rem)] @4xl:order-2 @4xl:self-start">
             {dynamic && <StatusCard api={api} conversationId={conversationId} status={data.status} />}
@@ -380,7 +380,7 @@ export function MemoriesTab({ items, dynamic, onOpen, onAdd, companion = false, 
         </Button>
       </div>
       {categories.length > 0 && (
-        <div className={`-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none] @xl:-mx-8 @xl:px-8 @4xl:mx-0 @4xl:px-0 ${companion ? "@4xl:flex-wrap" : ""}`}>
+        <div className={`-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none] @xl:-mx-6 @xl:px-6 @4xl:mx-0 @4xl:px-0 ${companion ? "@4xl:flex-wrap" : ""}`}>
           <Chip className="shrink-0 whitespace-nowrap" selected={category === null} onClick={() => setPicked(null)}>
             {t("memory.all")}
           </Chip>
