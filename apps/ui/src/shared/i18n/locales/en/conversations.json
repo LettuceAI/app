@@ -1325,6 +1325,7 @@
       "stepsHint": "Steps per feeling. One step is 10 points, scaled by the character's emotionality.",
       "resolvedBy": "Resolved by {{label}}, moved nothing",
       "nothingRecognised": "Nothing was recognised in this message, so the feelings fade.",
+      "nothingRecognisedCalm": "Nothing was recognised in this message.",
       "paused": "Relationship and emotions were paused for this message.",
       "remembered": "Remembered",
       "memoryPending": "What they remember from this follows with the next memory update.",

@@ -1325,6 +1325,7 @@
       "stepsHint": "Lépések érzésenként. Egy lépés 10 pont, a karakter érzelmességéhez igazítva.",
       "resolvedBy": "Feloldotta: {{label}}, semmit sem mozdított",
       "nothingRecognised": "Ebben az üzenetben semmit sem ismert fel, ezért az érzések halványulnak.",
+      "nothingRecognisedCalm": "Ebben az üzenetben semmit sem ismert fel.",
       "paused": "A kapcsolat és az érzelmek ennél az üzenetnél szüneteltek.",
       "remembered": "Megjegyzett",
       "memoryPending": "Hogy mire emlékszik ebből, az a következő memóriafrissítéssel érkezik.",

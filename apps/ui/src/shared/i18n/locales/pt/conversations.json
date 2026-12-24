@@ -1365,6 +1365,7 @@
       "stepsHint": "Passos por sentimento. Um passo vale 10 pontos, ajustados pela emotividade do personagem.",
       "resolvedBy": "Resolvido por {{label}}, não alterou nada",
       "nothingRecognised": "Nada foi reconhecido nesta mensagem, por isso os sentimentos se atenuam.",
+      "nothingRecognisedCalm": "Nada foi reconhecido nesta mensagem.",
       "paused": "Relação e emoções estavam pausadas nesta mensagem.",
       "remembered": "Lembrou",
       "memoryPending": "O que ele lembra disso virá com a próxima atualização da memória.",

@@ -1405,6 +1405,7 @@
       "stepsHint": "Kroky pro každý pocit. Jeden krok je 10 bodů, upravených podle emocionality postavy.",
       "resolvedBy": "Vyřešeno štítkem {{label}}, nic nezměnilo",
       "nothingRecognised": "V této zprávě nebylo nic rozpoznáno, proto pocity slábnou.",
+      "nothingRecognisedCalm": "V této zprávě nebylo nic rozpoznáno.",
       "paused": "Vztah a emoce byly u této zprávy pozastaveny.",
       "remembered": "Zapamatovali si",
       "memoryPending": "Co si z toho zapamatuje, přijde s další aktualizací paměti.",

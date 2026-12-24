@@ -1365,6 +1365,7 @@
       "stepsHint": "Pas par émotion. Un pas vaut 10 points, ajustés selon l'émotivité du personnage.",
       "resolvedBy": "Résolu par {{label}}, n'a rien modifié",
       "nothingRecognised": "Rien n'a été reconnu dans ce message, les émotions s'estompent donc.",
+      "nothingRecognisedCalm": "Rien n'a été reconnu dans ce message.",
       "paused": "La relation et les émotions étaient en pause pour ce message.",
       "remembered": "Mémorisé",
       "memoryPending": "Ce qu'il en retient suivra avec la prochaine mise à jour de la mémoire.",

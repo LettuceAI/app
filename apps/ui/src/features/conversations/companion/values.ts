@@ -15,6 +15,11 @@ export function signed(value: number, locale: string): string {
   return new Intl.NumberFormat(locale, { signDisplay: "exceptZero", maximumFractionDigits: 0 }).format(points(value));
 }
 
+/** Where a bond axis stands; tension has no negative side and carries no sign. */
+export function axisLevel(axis: Axis, value: number, locale: string): string {
+  return axis === "tension" ? new Intl.NumberFormat(locale, { maximumFractionDigits: 0 }).format(points(value)) : signed(value, locale);
+}
+
 /** A change of a feeling, which already counts in points of a hundred. */
 export function signedLevel(value: number, locale: string): string {
   return new Intl.NumberFormat(locale, { signDisplay: "exceptZero", maximumFractionDigits: 0 }).format(Math.round(value));

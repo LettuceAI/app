@@ -438,6 +438,8 @@ pub struct CompanionMessageSheet {
     pub fired: Vec<String>,
     /// How full the feelings were after this message.
     pub levels: Option<crate::FeelingLevels>,
+    /// Where the relationship stood after this message.
+    pub relationship: Option<crate::RelationshipState>,
     /// Relationship and emotions were paused for this message: the state after it is the state before it.
     pub paused: bool,
     /// The message was deleted.

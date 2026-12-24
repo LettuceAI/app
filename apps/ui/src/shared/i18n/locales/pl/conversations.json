@@ -1405,6 +1405,7 @@
       "stepsHint": "Kroki dla każdego uczucia. Jeden krok to 10 punktów, skalowanych emocjonalnością postaci.",
       "resolvedBy": "Rozwiązane przez {{label}}, niczego nie zmieniło",
       "nothingRecognised": "W tej wiadomości niczego nie rozpoznano, dlatego uczucia słabną.",
+      "nothingRecognisedCalm": "W tej wiadomości niczego nie rozpoznano.",
       "paused": "Relacja i emocje były wstrzymane przy tej wiadomości.",
       "remembered": "Zapamiętano",
       "memoryPending": "To, co z tego zapamięta, pojawi się przy następnej aktualizacji pamięci.",

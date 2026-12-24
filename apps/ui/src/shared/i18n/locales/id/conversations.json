@@ -1285,6 +1285,7 @@
       "stepsHint": "Langkah per perasaan. Satu langkah bernilai 10 poin, disesuaikan dengan emosionalitas karakter.",
       "resolvedBy": "Diselesaikan oleh {{label}}, tidak mengubah apa pun",
       "nothingRecognised": "Tidak ada yang dikenali dalam pesan ini, jadi perasaan memudar.",
+      "nothingRecognisedCalm": "Tidak ada yang dikenali dalam pesan ini.",
       "paused": "Hubungan dan emosi sedang dijeda pada pesan ini.",
       "remembered": "Mengingat",
       "memoryPending": "Apa yang mereka ingat dari ini menyusul pada pembaruan memori berikutnya.",

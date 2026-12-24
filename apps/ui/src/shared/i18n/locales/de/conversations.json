@@ -1325,6 +1325,7 @@
       "stepsHint": "Schritte je Gefühl. Ein Schritt sind 10 Punkte, skaliert mit der Emotionalität des Charakters.",
       "resolvedBy": "Aufgelöst durch {{label}}, hat nichts bewegt",
       "nothingRecognised": "In dieser Nachricht wurde nichts erkannt, deshalb klingen die Gefühle ab.",
+      "nothingRecognisedCalm": "In dieser Nachricht wurde nichts erkannt.",
       "paused": "Beziehung und Emotionen waren bei dieser Nachricht pausiert.",
       "remembered": "Erinnert",
       "memoryPending": "Was sie sich davon merken, folgt mit der nächsten Gedächtnis-Aktualisierung.",

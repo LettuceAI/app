@@ -518,6 +518,13 @@ fn effect_view(
             tension: sheet.relationship_delta.tension,
             stability: sheet.relationship_delta.stability,
         },
+        relationship_levels: sheet.relationship.as_ref().map(|state| dto::RelationshipChange {
+            closeness: state.closeness,
+            trust: state.trust,
+            affection: state.affection,
+            tension: state.tension,
+            stability: state.stability,
+        }),
         feelings: crate::api::companion::feeling_change(&sheet.emotion_delta),
         feeling_levels: sheet.levels.as_ref().map(crate::api::companion::feelings_view),
         labels: sheet

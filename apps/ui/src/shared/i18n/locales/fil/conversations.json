@@ -1325,6 +1325,7 @@
       "stepsHint": "Mga hakbang bawat damdamin. Ang isang hakbang ay 10 puntos, na inaayon sa pagiging emosyonal ng karakter.",
       "resolvedBy": "Nalutas ng {{label}}, walang binago",
       "nothingRecognised": "Walang nakilala sa mensaheng ito, kaya humuhupa ang mga damdamin.",
+      "nothingRecognisedCalm": "Walang nakilala sa mensaheng ito.",
       "paused": "Naka-pause ang relasyon at emosyon sa mensaheng ito.",
       "remembered": "Naalala",
       "memoryPending": "Ang maaalala nila mula rito ay susunod sa susunod na update ng alaala.",

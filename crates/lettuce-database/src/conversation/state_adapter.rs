@@ -1561,19 +1561,21 @@ impl CompanionTurnEffectRepository for Database {
         let state = |json: Option<String>| {
             json.and_then(|json| serde_json::from_str::<CompanionRuntimeState>(&json).ok())
         };
-        let (fired, paused, levels) = match (state(before), state(after)) {
+        let (fired, paused, levels, relationship) = match (state(before), state(after)) {
             (Some(before), Some(after)) => (
                 lettuce_companions::fired_between(&before, &after),
                 before == after,
                 Some(after.emotional_state.levels),
+                Some(after.relationship_state),
             ),
-            _ => (Vec::new(), false, None),
+            _ => (Vec::new(), false, None, None),
         };
         let seed: CompanionTurnEffectSeed = serde_json::from_str(&draft).map_err(effect_corrupt)?;
         Ok(Some(lettuce_companions::CompanionMessageSheet {
             fired,
             paused,
             levels,
+            relationship,
             relationship_delta: seed.relationship_delta,
             emotion_delta: seed.emotion_delta,
             signal_changes: seed.signal_changes,

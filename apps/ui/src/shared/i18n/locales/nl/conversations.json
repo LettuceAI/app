@@ -1325,6 +1325,7 @@
       "stepsHint": "Stappen per gevoel. Eén stap is 10 punten, geschaald met de emotionaliteit van het personage.",
       "resolvedBy": "Opgelost door {{label}}, heeft niets veranderd",
       "nothingRecognised": "In dit bericht is niets herkend, daarom nemen de gevoelens af.",
+      "nothingRecognisedCalm": "In dit bericht is niets herkend.",
       "paused": "Relatie en emoties waren bij dit bericht gepauzeerd.",
       "remembered": "Onthouden",
       "memoryPending": "Wat ze hiervan onthouden, volgt bij de volgende geheugenupdate.",

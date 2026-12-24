@@ -1285,6 +1285,7 @@
       "stepsHint": "每种感受的步数。一步为 10 点，并按角色的情绪强度缩放。",
       "resolvedBy": "已被{{label}}化解，未产生变化",
       "nothingRecognised": "这条消息中没有识别到任何内容，因此感受会逐渐淡去。",
+      "nothingRecognisedCalm": "这条消息中没有识别到任何内容。",
       "paused": "这条消息期间，关系与情绪处于暂停状态。",
       "remembered": "记住",
       "memoryPending": "他们从中记住的内容将在下次记忆更新时出现。",

@@ -7145,6 +7145,8 @@ export type MessageCompanionEffect = {
 	status: CompanionEffectStatus,
 	summary: string | null,
 	relationship: RelationshipChange,
+	/**  Where the relationship stood after the message; none for a row that holds no state. */
+	relationship_levels: RelationshipChange | null,
 	feelings: FeelingChange,
 	/**  How full the feelings were after the message; none for a row that holds no state. */
 	feeling_levels: CompanionFeelings | null,

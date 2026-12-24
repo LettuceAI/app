@@ -294,6 +294,8 @@ pub struct MessageCompanionEffect {
     pub status: CompanionEffectStatus,
     pub summary: Option<String>,
     pub relationship: RelationshipChange,
+    /// Where the relationship stood after the message; none for a row that holds no state.
+    pub relationship_levels: Option<RelationshipChange>,
     pub feelings: FeelingChange,
     /// How full the feelings were after the message; none for a row that holds no state.
     pub feeling_levels: Option<crate::companion::CompanionFeelings>,

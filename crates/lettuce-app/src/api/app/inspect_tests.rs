@@ -705,6 +705,8 @@ async fn settled_companion_effect(retry: bool) {
     assert_eq!(processing.labels[0].steps.warmth, 2.0);
     assert!(!processing.paused);
     assert_eq!(processing.feeling_levels.as_ref().map(|levels| levels.warmth), Some(20.0));
+    let stood = processing.relationship_levels.as_ref().expect("where the bond stands");
+    assert!(stood.closeness.is_finite() && stood.tension >= 0.0);
 
     let mut feed = crate::api::conversations::feed::ConversationFeed::start(&harness.context)
         .await

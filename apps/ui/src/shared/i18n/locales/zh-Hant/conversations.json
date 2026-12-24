@@ -1285,6 +1285,7 @@
       "stepsHint": "每種感受的步數。一步為 10 點，並依角色的情緒強度縮放。",
       "resolvedBy": "已被{{label}}化解，未產生變化",
       "nothingRecognised": "這則訊息中沒有辨識到任何內容，因此感受會逐漸淡去。",
+      "nothingRecognisedCalm": "這則訊息中沒有辨識到任何內容。",
       "paused": "這則訊息期間，關係與情感處於暫停狀態。",
       "remembered": "記住",
       "memoryPending": "他們從中記住的內容將在下次記憶更新時出現。",
