@@ -5,32 +5,32 @@
   "gotIt": "Got it",
   "appShell": {
     "chats": {
-      "title": "This is where your chats live",
-      "body": "All your one-on-one conversations with characters hang out here. Jump back in anytime and we'll keep your place."
+      "title": "Your chats",
+      "body": "One-on-one chats with your characters. Each one opens where you left it."
     },
     "groups": {
-      "title": "Hang out in group chats",
-      "body": "Bring multiple characters into the same room and watch them talk to each other, or jump in yourself whenever you feel like it."
+      "title": "Group chats",
+      "body": "Put several characters in one chat. They can talk to each other and to you."
     },
     "discover": {
-      "title": "Find new characters to meet",
-      "body": "Browse what the community has shared and pull in any character that catches your eye. New favorites are one tap away."
+      "title": "Discover",
+      "body": "Characters shared by the community will appear here. It isn't open yet."
     },
     "library": {
-      "title": "Your personal library",
-      "body": "Everything you've made or saved lives here: characters, personas, prompts, the works. Think of it as your stash."
+      "title": "Library",
+      "body": "Your characters, personas, lorebooks, images and recordings."
     },
     "settings": {
-      "title": "Make it yours",
-      "body": "Swap providers, pick different models, tweak how the app looks. Pretty much everything is adjustable from settings."
+      "title": "Settings",
+      "body": "Add providers, choose models and change how the app looks."
     },
     "search": {
-      "title": "Find a chat or character",
-      "body": "Use search to filter the list you’re viewing."
+      "title": "Search",
+      "body": "Filters the list you're viewing."
     },
     "create": {
-      "title": "And finally, create!",
-      "body": "Tap the plus whenever inspiration strikes. Spin up a new character, persona, or start something from scratch."
+      "title": "Create something new",
+      "body": "Make a character, persona, group or lorebook, or import a file."
     }
   },
   "speechRecognition": {
@@ -39,36 +39,36 @@
       "body": "Open the model picker to download a model, then select it for dictation."
     },
     "library": {
-      "title": "Shape what Whisper hears",
+      "title": "Your speech library",
       "body": "Use Vocabulary for names and uncommon words. Corrections and Examples help it recognize recurring phrases."
     },
     "micTest": {
-      "title": "Try it before you commit",
-      "body": "Record a short clip and run it through the active model with your vocabulary and corrections applied. Great for sanity-checking changes."
+      "title": "Test the microphone",
+      "body": "Record a short clip and transcribe it with the active model, your vocabulary and your corrections."
     },
     "runtime": {
-      "title": "Runtime and library tools",
-      "body": "Toggle GPU acceleration, keep the model warm between runs, and import or export your full library as JSON."
+      "title": "Speed and library files",
+      "body": "Use the GPU, keep the model loaded between recordings, and import or export your speech library as JSON."
     }
   },
   "editModelLlama": {
     "context": {
-      "title": "Pick how much context to use",
-      "body": "Bigger context means longer memory in the conversation, but it eats VRAM fast. Auto sizes it from your hardware, and you can always dial it in yourself."
+      "title": "Context size",
+      "body": "A bigger context lets the model see more of the chat but uses more VRAM. Auto picks a size for your hardware. You can also set it yourself."
     },
     "gpu": {
-      "title": "This is where GPU offload lives",
-      "body": "Auto plans layers from your free VRAM. With more than one GPU you can split the model across cards here, or follow the global default from settings."
+      "title": "GPU offload",
+      "body": "Auto decides how many layers fit in your free VRAM. With more than one GPU you can split the model here or follow the default from settings."
     },
     "report": {
-      "title": "Check the memory estimate",
+      "title": "Memory estimate",
       "body": "See how much RAM and VRAM this model and its context are expected to use. The estimate updates when you change the settings."
     }
   },
   "runtimeDefaults": {
     "storage": {
-      "title": "Your models live here",
-      "body": "This folder holds every downloaded model file. You can move it to another drive whenever you're running out of space."
+      "title": "Models folder",
+      "body": "Downloaded model files are stored in this folder. You can move it to another drive."
     },
     "llama": {
       "title": "Defaults for every local model",
@@ -79,14 +79,14 @@
       "body": "With two or more graphics cards, turn this on to spread layers across them. Models set to Inherit follow this switch automatically."
     },
     "civitai": {
-      "title": "Your CivitAI token lives here",
-      "body": "Save an API token to unlock restricted and early-access downloads in the LoRA browser. You can replace or remove it anytime."
+      "title": "CivitAI token",
+      "body": "Needed for restricted and early-access downloads in the LoRA browser. You can replace or remove it at any time."
     }
   },
   "hfBrowser": {
     "panel": {
-      "title": "Your personal fit report",
-      "body": "Everything here is sized to this machine: the verdict up top says whether the model will run, and how comfortably. Change any setting and the verdict updates live."
+      "title": "Will it run here?",
+      "body": "Shows whether the model fits this device and how much room is left. It updates when you change a setting."
     },
     "tabs": {
       "title": "Model info and downloads",
@@ -94,77 +94,77 @@
     },
     "quant": {
       "title": "Pick a quantization",
-      "body": "Smaller quants use less memory but lose a little quality. The score next to each file tells you how well it fits your hardware."
+      "body": "Smaller files use less memory but lose some quality. The score next to each file shows how well it fits your hardware."
     },
     "context": {
-      "title": "Context costs memory too",
-      "body": "The model file isn't the whole story: every token of context needs room as well. This slider shows how far you can push it on your machine."
+      "title": "Context uses memory too",
+      "body": "Context takes memory on top of the model file. The slider shows how much fits on this device."
     },
     "offload": {
-      "title": "Where should the model run?",
-      "body": "Auto picks for you. GPU is fastest if it fits, CPU is the slow-but-safe route, and Mixed splits the difference. You can change this later in the model editor."
+      "title": "Where the model runs",
+      "body": "GPU is fastest if the model fits. CPU is slower but needs no VRAM. Mixed uses both. You can change this later in the model editor."
     },
     "kvLocation": {
-      "title": "Where the conversation cache lives",
-      "body": "Keeping the KV cache in VRAM is fastest. Pushing it to RAM frees your GPU for more layers when things get tight."
+      "title": "KV cache location",
+      "body": "VRAM is fastest. RAM leaves more room on the GPU for model layers."
     }
   },
   "groupChatDetail": {
     "title": {
-      "title": "Group settings live behind the name",
-      "body": "Tap the group name to manage participants, choose how the next speaker is picked, and mute characters you want to sit out."
+      "title": "Group settings",
+      "body": "Tap the group name to manage members, choose who speaks next and mute characters."
     },
     "participants": {
-      "title": "Everyone in the room",
-      "body": "These are the characters in this group. Tap to add, remove, or reorder who's part of the conversation."
+      "title": "Members",
+      "body": "The characters in this group. Tap to add, remove or reorder them."
     },
     "memory": {
-      "title": "The group remembers together",
-      "body": "Group memories are shared across the whole conversation. Tap the brain to see, pin, or clean up what the group knows."
+      "title": "Group memory",
+      "body": "Memories are shared across the whole group. Tap the brain to see, pin or delete them."
     },
     "composer": {
-      "title": "Say something",
-      "body": "Type your message here. Who answers next depends on the speaker selection you picked in group settings."
+      "title": "Write a message",
+      "body": "Who answers next depends on the speaker selection in group settings."
     }
   },
   "dynamicMemory": {
     "enable": {
       "title": "Turn on dynamic memory",
-      "body": "When enabled, the app quietly extracts important facts from your chats and recalls them later, so characters remember what matters."
+      "body": "The app saves important facts from your chats and brings them back when they matter."
     },
     "mode": {
-      "title": "Choose how much control you want",
-      "body": "Auto runs memory updates in the background, Ask First checks with you before saving, and Manual leaves it all to you."
+      "title": "When memory updates",
+      "body": "Auto updates in the background, Ask first checks with you before each update, and Manual waits for you to start it."
     },
     "preset": {
-      "title": "Profiles set the tuning",
-      "body": "Pick a profile to set decay, budgets, and thresholds in one go. You can fine-tune everything under advanced settings."
+      "title": "Memory profiles",
+      "body": "A profile sets decay, budgets and thresholds together. You can change each one under advanced settings."
     },
     "embedding": {
-      "title": "Powered by a small local model",
-      "body": "Recall works through embeddings computed on your device. This section manages the embedding model version and its settings."
+      "title": "Embedding model",
+      "body": "A small model on this device finds the memories that fit the chat. Manage its version and settings here."
     }
   },
   "imageGeneration": {
     "playground": {
-      "title": "Experiment in the Playground",
-      "body": "Generate images freely with prompts, model settings, and LoRAs. It's the best place to test a model before wiring it into chats."
+      "title": "Playground",
+      "body": "Generate images outside a chat. Useful for testing a model before you use it in chats."
     },
     "engine": {
-      "title": "Local images run on this engine",
+      "title": "Local image engine",
       "body": "Open the engine page to install or switch builds, or check which backend is active."
     },
     "avatar": {
-      "title": "Avatars come from this model",
-      "body": "Generating a profile image from the avatar picker uses the model set here. Turn the toggle off to hide avatar generation everywhere."
+      "title": "Avatar model",
+      "body": "Used when you generate an avatar. Turn it off to hide avatar generation everywhere."
     },
     "scene": {
-      "title": "Scenes come from this one",
-      "body": "Scene images built from conversation context use this model. It doesn't have to match your avatar model."
+      "title": "Scene model",
+      "body": "Used for scene images in chats. It can be different from the avatar model."
     },
     "prompting": {
-      "title": "How scene prompts get written",
-      "body": "The scene writer turns the conversation into an image prompt. Pick whether scenes generate automatically, ask you first, or wait for a manual request."
+      "title": "Scene prompts",
+      "body": "The scene writer turns the conversation into an image prompt. Scenes can generate automatically, ask first or wait for you."
     }
   },
   "playground": {
@@ -173,19 +173,19 @@
       "body": "Write what you want to see in the prompt editor. When the model supports it, you can also add a negative prompt or a starting image."
     },
     "generate": {
-      "title": "Generate when ready",
-      "body": "One tap starts the generation. Pressing Ctrl+Enter from the prompt box works too."
+      "title": "Generate",
+      "body": "Starts the generation. Ctrl+Enter in the prompt box does the same."
     },
     "feed": {
-      "title": "Results land in the feed",
+      "title": "Results",
       "body": "Every generation appears here with its settings. Reuse a seed, regenerate, upscale, or send an image back as a starting point."
     },
     "model": {
-      "title": "Pick the model first",
+      "title": "Choose a model",
       "body": "Choose any image model you've set up, local or cloud. The settings below adapt to what the model supports."
     },
     "loras": {
-      "title": "Stack LoRAs on top",
+      "title": "Add LoRAs",
       "body": "LoRAs add styles and characters to a local model. Add one or more and tune each one's strength."
     }
   },
@@ -195,52 +195,52 @@
       "body": "Library shows the LoRAs installed on this device. Browse searches CivitAI when you want more."
     },
     "import": {
-      "title": "Bring your own files",
-      "body": "Already have LoRA files on disk? Import them here and they'll join your library."
+      "title": "Import files",
+      "body": "Add LoRA files you already have on this device."
     },
     "installed": {
-      "title": "Manage what's installed",
-      "body": "Each LoRA keeps its trigger keywords here. Fetch them from CivitAI, edit them, or delete files you no longer need."
+      "title": "Installed LoRAs",
+      "body": "Each LoRA keeps its trigger keywords here. You can fetch them from CivitAI, edit them or delete the file."
     },
     "browse": {
-      "title": "Discover more on CivitAI",
-      "body": "Switch to Browse to search CivitAI and download LoRAs straight into your library."
+      "title": "Browse CivitAI",
+      "body": "Search CivitAI and download LoRAs into your library."
     }
   },
   "civitaiBrowse": {
     "search": {
-      "title": "Search all of CivitAI",
-      "body": "Type to find LoRAs by name or keyword. Results update as you search."
+      "title": "Search CivitAI",
+      "body": "Find LoRAs by name or keyword. Results update as you type."
     },
     "sort": {
       "title": "Sort the results",
-      "body": "Order by rating, downloads, or newest, and pick the time period that matters."
+      "body": "Order by rating, downloads or newest, and pick a time period."
     },
     "filters": {
       "title": "Match your base model",
-      "body": "A LoRA only works with the model family it was trained for. Filter by base model so downloads actually fit your setup."
+      "body": "A LoRA only works with the model family it was trained for. Filter by base model to see the ones you can use."
     },
     "token": {
       "title": "Some files need a token",
-      "body": "Restricted and early-access files only download with a CivitAI API token. Add yours here; creating one on civitai.com is free."
+      "body": "Restricted and early-access files need a CivitAI API token. You can create one for free on civitai.com."
     },
     "results": {
-      "title": "Download into your library",
-      "body": "Open a result to pick a version and file. Downloads land straight in your library, ready to use in the Playground."
+      "title": "Download",
+      "body": "Open a result to pick a version and file. Downloads go to your library and can be used in the Playground."
     }
   },
   "sdEngine": {
     "installed": {
-      "title": "Engine builds live here",
-      "body": "Each installed build shows its version and backend. You can keep several around and switch the active one anytime."
+      "title": "Installed builds",
+      "body": "Shows the version and backend of each build. You can keep several and switch between them."
     },
     "install": {
-      "title": "Install a build for your hardware",
-      "body": "Pick a version and variant. Your GPU is detected and the best compatible build gets preselected, so the default is usually right."
+      "title": "Install a build",
+      "body": "Your GPU is detected and the best matching build is already selected. You can pick another version or variant."
     },
     "upscaler": {
-      "title": "One small model for upscaling",
-      "body": "This ESRGAN model powers the Upscale action and the high-resolution pass. Install it once and forget about it."
+      "title": "Upscaler",
+      "body": "This ESRGAN model is used by Upscale and the high-resolution pass. It only has to be installed once."
     }
   },
   "reset": "Reset guided tours",
