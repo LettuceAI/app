@@ -204,7 +204,7 @@ fn read_companion_effects(
         let invalidated_effect_ids = row
             .11
             .as_deref()
-            .map(|json| serde_json::from_str::<Vec<String>>(json))
+            .map(serde_json::from_str::<Vec<String>>)
             .transpose()
             .map_err(|error| {
                 tracing::warn!(%error, "read companion effects failed");

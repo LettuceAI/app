@@ -488,9 +488,8 @@ impl Work {
         detail.target = format!("reset-{attempt}.sqlite3");
         detail.kept = format!("kept-{attempt}.sqlite3");
         let shell = host(context)?;
-        shell.preflight().await.map_err(|error| {
+        shell.preflight().await.inspect_err(|error| {
             tracing::warn!(code = ?error.code, message = %error.message, "app data reset preflight failed");
-            error
         })?;
         self.stopped
             .store(true, std::sync::atomic::Ordering::Release);
@@ -498,9 +497,8 @@ impl Work {
             tracing::warn!(code = ?error.code, message = %error.message, "app data reset stop_workers failed");
             reset_error(dto::AppDataResetStage::Workers, None)
         })?;
-        context.flush_app_usage_for_reset().map_err(|error| {
+        context.flush_app_usage_for_reset().inspect_err(|error| {
             tracing::warn!(code = ?error.code, message = %error.message, "app data reset flush_app_usage failed");
-            error
         })?;
         context.begin_shutdown();
         let fence = Database::lock_file_writes(&files.active).map_err(|error| {

@@ -630,7 +630,7 @@ fn group_effect_view(row: &GroupLogRow) -> Option<dto::GroupCompanionEffectView>
                 character_id: character_id.to_string(),
             },
         }),
-        relationship: row.event.relationship.then(|| dto::RelationshipChange {
+        relationship: row.event.relationship.then_some(dto::RelationshipChange {
             closeness: delta.closeness,
             trust: delta.trust,
             affection: delta.affection,

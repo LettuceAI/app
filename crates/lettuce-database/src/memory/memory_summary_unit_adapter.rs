@@ -47,17 +47,17 @@ fn parse_unit_row(row: &Row<'_>) -> Result<MemorySummaryUnit, MemoryRepositoryEr
         created_by_run_id: created_by_run_id
             .parse::<DynamicMemoryRunId>()
             .map_err(storage)?,
-        kind: MemorySummaryUnitKind::parse(&kind).ok_or_else(|| {
-            MemoryRepositoryError::Invalid(MemoryValidationError::InvalidSummaryUnit {
+        kind: MemorySummaryUnitKind::parse(&kind).ok_or(MemoryRepositoryError::Invalid(
+            MemoryValidationError::InvalidSummaryUnit {
                 reason: "unknown summary unit kind",
-            })
-        })?,
+            },
+        ))?,
         level: u32::try_from(level).map_err(storage)?,
-        origin: MemoryOrigin::parse(&origin).ok_or_else(|| {
-            MemoryRepositoryError::Invalid(MemoryValidationError::InvalidSummaryUnit {
+        origin: MemoryOrigin::parse(&origin).ok_or(MemoryRepositoryError::Invalid(
+            MemoryValidationError::InvalidSummaryUnit {
                 reason: "unknown summary unit origin",
-            })
-        })?,
+            },
+        ))?,
         window_start: u64::try_from(window_start).map_err(storage)?,
         window_end: u64::try_from(window_end).map_err(storage)?,
         time_start: time_start.map(TimestampMillis::new),
@@ -1737,7 +1737,7 @@ mod tests {
                 unit.id,
                 "rev-b",
                 EmbeddingDimensions::D128,
-                &[v2.clone()],
+                std::slice::from_ref(&v2),
                 TimestampMillis::new(200),
             )
             .expect("put rev-b");

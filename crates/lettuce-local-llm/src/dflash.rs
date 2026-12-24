@@ -373,10 +373,6 @@ impl<'m> DflashRuntime<'m> {
     /// token inside its vocabulary, whose DFlash2 selector does not fit its
     /// output rows, for a DSpark drafter asked to truncate at `p_min` without
     /// a confidence head, or when the target batch cannot verify a draft.
-    #[expect(
-        clippy::too_many_arguments,
-        reason = "the target, drafter and request inputs"
-    )]
     pub fn new(
         target_model: &LlamaModel,
         draft_model: &'m LlamaModel,

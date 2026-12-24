@@ -480,6 +480,7 @@ struct RowPlace {
 
 impl RowPlace {
     /// A row that leaves the state as it stands.
+    #[expect(clippy::too_many_arguments, reason = "the columns of one log row")]
     fn row(
         &self,
         state: &GroupCompanionMemberState,

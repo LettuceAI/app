@@ -279,6 +279,7 @@ fn load_drafts(
     transaction: &Transaction<'_>,
     conversation: ConversationId,
 ) -> Result<HashMap<String, Vec<BackfillDraft>>, DatabaseError> {
+    #[expect(clippy::type_complexity, reason = "one row of the query below")]
     let raw: Vec<(String, String, String, f64, f64, f64, f64, f64, i64)> = {
         let mut statement = transaction
             .prepare(
@@ -685,6 +686,7 @@ fn read_relationship(
 /// Mirrors the settlement of already-settled legacy effects onto the log, so the
 /// upgraded install keeps its memory settlement instead of re-settling every turn.
 fn reconstruct_settlement(transaction: &Transaction<'_>) -> Result<(), DatabaseError> {
+    #[expect(clippy::type_complexity, reason = "one row of the query below")]
     let heads: Vec<(String, String, String, Option<String>, Option<i64>)> = {
         let mut statement = transaction
             .prepare(

@@ -904,11 +904,7 @@ impl crate::ApiOperationTransaction<'_, '_> {
                     | lettuce_characters::RepositoryError::Invalid(_) => invalid("copy.group"),
                 })?;
         }
-        let memory = if !matches!(draft.kind, SelectedConversationCopyKind::Duplicate) {
-            super::conversation_creator::MemoryBinding::PerConversation
-        } else {
-            super::conversation_creator::MemoryBinding::PerConversation
-        };
+        let memory = super::conversation_creator::MemoryBinding::PerConversation;
         let companion = draft.companion;
         let initialize = draft.initialize_companion;
         let mut commit = super::conversation_creator::create_on_transaction(

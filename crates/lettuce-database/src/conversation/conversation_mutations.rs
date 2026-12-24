@@ -6266,6 +6266,10 @@ impl ConversationRepository for Database {
 }
 
 impl Database {
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "the finalization inputs plus the hook"
+    )]
     pub(crate) fn finalize_generation_with_hook<F>(
         &self,
         turn_id: GenerationTurnId,

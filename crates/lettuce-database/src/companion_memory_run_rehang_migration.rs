@@ -1321,6 +1321,7 @@ mod tests {
         let mut fixture = direct_fixture_for(database.clone(), character);
         let key = fixture.conversation_id.to_string();
         conversation_with_two_exchanges(&mut fixture, &key);
+        #[expect(clippy::type_complexity, reason = "one row of the query below")]
         let rows: Vec<(String, String, Option<String>, Option<String>, i64)> = {
             let connection = database.connection().expect("connection");
             let mut statement = connection
@@ -3604,8 +3605,7 @@ mod tests {
                 .apply_remaining_migrations()
                 .expect("the start is never blocked");
         });
-        let logged = warnings.0.lock().expect("warnings").clone();
-        logged
+        warnings.0.lock().expect("warnings").clone()
     }
 
     fn run_count(database: &Database, run: DynamicMemoryRunId) -> i64 {

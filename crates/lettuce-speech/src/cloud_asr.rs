@@ -710,8 +710,14 @@ mod tests {
         assert_eq!(&wav[12..16], b"fmt ");
         assert_eq!(&wav[36..40], b"data");
         assert_eq!(wav.len(), 44 + 8);
-        assert_eq!(u32::from_le_bytes(wav[24..28].try_into().unwrap()), 16_000);
-        assert_eq!(u32::from_le_bytes(wav[40..44].try_into().unwrap()), 8);
+        assert_eq!(
+            u32::from_le_bytes(wav[24..28].try_into().expect("four bytes")),
+            16_000
+        );
+        assert_eq!(
+            u32::from_le_bytes(wav[40..44].try_into().expect("four bytes")),
+            8
+        );
     }
 
     #[test]

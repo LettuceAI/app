@@ -517,6 +517,8 @@ pub(crate) fn older_relationship_turn(
     (after, delta)
 }
 
+type AcceptedSocialEvent<'a> = (usize, usize, &'a GroupSocialEvent, &'a OlderSocialKind);
+
 /// The events that count, in the order they take effect, and why the others do not.
 fn accept_social_events<'a>(
     member_ids: &HashSet<CharacterId>,
@@ -526,7 +528,7 @@ fn accept_social_events<'a>(
     events: &'a [GroupSocialEvent],
     catalog: &'a OlderSocialCatalog,
 ) -> (
-    Vec<(usize, usize, &'a GroupSocialEvent, &'a OlderSocialKind)>,
+    Vec<AcceptedSocialEvent<'a>>,
     Vec<(GroupSocialEvent, GroupSocialDropReason)>,
 ) {
     let path_position: BTreeMap<MessageId, usize> = path

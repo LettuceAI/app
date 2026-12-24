@@ -52,10 +52,12 @@ pub struct CloudTtsModel {
     pub has_default_voice: bool,
 }
 
+type CatalogCache = HashMap<(String, AudioProviderKind), Vec<CloudTtsModel>>;
+
 #[derive(Debug, Clone)]
 pub struct CloudTtsRuntime {
     network: Arc<JsonClient>,
-    catalog_cache: Arc<RwLock<HashMap<(String, AudioProviderKind), Vec<CloudTtsModel>>>>,
+    catalog_cache: Arc<RwLock<CatalogCache>>,
 }
 
 impl CloudTtsRuntime {
@@ -916,7 +918,7 @@ mod tests {
                 "https://openrouter.ai/api/v1",
                 AudioProviderKind::OpenRouterTts
             )
-            .unwrap(),
+            .expect("catalog path"),
             "/audio/speech/models"
         );
         assert_eq!(
@@ -924,7 +926,7 @@ mod tests {
                 "https://api.nano-gpt.com/api/v1",
                 AudioProviderKind::NanoGptTts
             )
-            .unwrap(),
+            .expect("catalog path"),
             "/audio-models?type=tts&detailed=true"
         );
         assert_eq!(
@@ -932,7 +934,7 @@ mod tests {
                 "https://api.nano-gpt.com/api",
                 AudioProviderKind::NanoGptTts
             )
-            .unwrap(),
+            .expect("catalog path"),
             "/v1/audio-models?type=tts&detailed=true"
         );
     }

@@ -3543,7 +3543,7 @@ mod tests {
                        (effect_id, ordinal, message_id) VALUES (?1, ?2, ?3)",
                     params![
                         effect_id,
-                        i64::try_from(ordinal).unwrap(),
+                        i64::try_from(ordinal).expect("ordinal"),
                         message.to_string()
                     ],
                 )

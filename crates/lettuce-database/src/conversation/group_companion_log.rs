@@ -1061,7 +1061,7 @@ pub(crate) fn apply_audience_correction_in(
         row.character_id == character_id && row.source == EffectSource::Audience
     };
     if origin == AudienceCorrectionOrigin::Model
-        && at_message.iter().filter(stored).any(|row| set_by_user(row))
+        && at_message.iter().filter(stored).any(set_by_user)
     {
         return Ok(AudienceCorrectionOutcome::UserSet);
     }

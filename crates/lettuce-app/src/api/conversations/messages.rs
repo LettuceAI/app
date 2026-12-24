@@ -425,12 +425,12 @@ pub async fn message_delete(
         let operation = operation.clone();
         context
             .blocking(move |context| {
-                Ok(replayed(
+                replayed(
                     context,
                     conversation_id,
                     OperationKind::Tombstone,
                     &operation,
-                )?)
+                )
             })
             .await?
     };
