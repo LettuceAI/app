@@ -30,7 +30,6 @@ pub fn specta_builder<R: Runtime>() -> tauri_specta::Builder<R> {
             commands::creator::creator_apply,
             commands::creator::creator_send,
             commands::creator::creator_regenerate,
-
             commands::sync::sync_share_start::<tauri::DynRuntime>,
             commands::sync::sync_share_approve,
             commands::sync::sync_share_begin,

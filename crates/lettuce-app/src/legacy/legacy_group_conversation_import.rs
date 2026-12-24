@@ -22,8 +22,9 @@ use lettuce_types::{
 use crate::launch::documents;
 use crate::legacy::legacy_direct_conversation_import::{
     ImportContext, LegacyConversationSource, SessionSettingsSource, TimelineMessage, TimelineSpeed,
-    TimelineVariant, committed_stage, companion_souls, conversation_record, import_context, launch_key, legacy_user,
-    memory_owner, parse, persona_selection, selected_model, session_settings,
+    TimelineVariant, committed_stage, companion_souls, conversation_record, import_context,
+    launch_key, legacy_user, memory_owner, parse, persona_selection, selected_model,
+    session_settings,
 };
 use crate::{
     ConversationLaunchPlanner, DirectLaunchSources, GROUP_LAUNCH_REQUEST_FORMAT_V1,

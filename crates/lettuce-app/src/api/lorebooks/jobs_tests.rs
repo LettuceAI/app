@@ -51,15 +51,30 @@ async fn keyword_draft_standard_runner_publishes_the_terminal_watch_event() {
         r#"{"tool":"write_lorebook_keywords","arguments":{"keywords":["Coast","City"]}}"#,
     ));
     let book = book(&harness).await;
-    let mut feed = crate::api::jobs::JobFeed::start(&harness.context).await.expect("feed");
-    let accepted = lorebook_keywords_draft(&harness.context, request(&book)).await.expect("admit");
+    let mut feed = crate::api::jobs::JobFeed::start(&harness.context)
+        .await
+        .expect("feed");
+    let accepted = lorebook_keywords_draft(&harness.context, request(&book))
+        .await
+        .expect("admit");
     let events = Arc::new(Events::default());
-    job_watch(&harness.context, dto::JobWatchRequest { job_id: accepted.job_id.clone() }, events.clone())
-        .await.expect("watch");
+    job_watch(
+        &harness.context,
+        dto::JobWatchRequest {
+            job_id: accepted.job_id.clone(),
+        },
+        events.clone(),
+    )
+    .await
+    .expect("watch");
     let runner = JobRunner::new(harness.context.clone(), JobHandlers::standard());
     assert!(runner.run_once().await.expect("start runner"));
-    tokio::time::timeout(std::time::Duration::from_secs(5), runner.wait_idle()).await.expect("keyword job completes");
-    feed.publish(&harness.context).await.expect("publish result");
+    tokio::time::timeout(std::time::Duration::from_secs(5), runner.wait_idle())
+        .await
+        .expect("keyword job completes");
+    feed.publish(&harness.context)
+        .await
+        .expect("publish result");
     let events = events.0.lock().expect("events");
     assert!(events.iter().any(|event| matches!(event,
         dto::JobEvent::Completed { job } if job.id == accepted.job_id && matches!(&job.result,
@@ -84,43 +99,83 @@ async fn keyword_draft_stops_retrying_transient_failures_and_publishes_failure()
     }
     let harness = harness(Reply::Text("ignored"));
     let book = book(&harness).await;
-    let mut feed = crate::api::jobs::JobFeed::start(&harness.context).await.expect("feed");
-    let accepted = lorebook_keywords_draft(&harness.context, request(&book)).await.expect("admit");
+    let mut feed = crate::api::jobs::JobFeed::start(&harness.context)
+        .await
+        .expect("feed");
+    let accepted = lorebook_keywords_draft(&harness.context, request(&book))
+        .await
+        .expect("admit");
     let events = Arc::new(Events::default());
-    job_watch(&harness.context, dto::JobWatchRequest { job_id: accepted.job_id.clone() }, events.clone())
-        .await.expect("watch");
+    job_watch(
+        &harness.context,
+        dto::JobWatchRequest {
+            job_id: accepted.job_id.clone(),
+        },
+        events.clone(),
+    )
+    .await
+    .expect("watch");
     let db = harness.context.backend().database();
-    let request_id = super::jobs::request_id("lorebook_keywords_draft", "keywords", &request(&book))
-        .expect("request id");
+    let request_id =
+        super::jobs::request_id("lorebook_keywords_draft", "keywords", &request(&book))
+            .expect("request id");
     let dispatcher = harness.context.backend().lorebook_keyword_dispatcher();
     for attempt in 1..=3 {
-        let work = dispatcher.claim(
-            request_id,
-            WorkerId::new(),
-            TimestampMillis::now().expect("now"),
-            std::time::Duration::from_secs(60),
-            &lettuce_jobs::ResourceAvailability::all(),
-        ).expect("claim").expect("work");
+        let work = dispatcher
+            .claim(
+                request_id,
+                WorkerId::new(),
+                TimestampMillis::now().expect("now"),
+                std::time::Duration::from_secs(60),
+                &lettuce_jobs::ResourceAvailability::all(),
+            )
+            .expect("claim")
+            .expect("work");
         assert_eq!(work.claim.claim.attempt.get(), attempt);
-        let settled = dispatcher.settle(
-            work,
-            Err(crate::LorebookKeywordExecutionError::Inference(lettuce_conversations::PortError::Unavailable)),
-            CancellationReason::User,
-            TimestampMillis::now().expect("now"),
-        ).expect("settle");
+        let settled = dispatcher
+            .settle(
+                work,
+                Err(crate::LorebookKeywordExecutionError::Inference(
+                    lettuce_conversations::PortError::Unavailable,
+                )),
+                CancellationReason::User,
+                TimestampMillis::now().expect("now"),
+            )
+            .expect("settle");
         if attempt < 3 {
-            assert!(matches!(settled, crate::LorebookKeywordSettledWork::RetryScheduled { .. }));
+            assert!(matches!(
+                settled,
+                crate::LorebookKeywordSettledWork::RetryScheduled { .. }
+            ));
         } else {
-            assert!(matches!(settled, crate::LorebookKeywordSettledWork::Failed { .. }));
+            assert!(matches!(
+                settled,
+                crate::LorebookKeywordSettledWork::Failed { .. }
+            ));
         }
     }
-    assert!(dispatcher.claim(
-        request_id, WorkerId::new(), TimestampMillis::now().expect("now"),
-        std::time::Duration::from_secs(60), &lettuce_jobs::ResourceAvailability::all(),
-    ).expect("claim after failure").is_none());
-    assert_eq!(JobStore::get(db, accepted.job_id.parse().expect("job id")).expect("job").expect("exists").state,
-        lettuce_jobs::JobState::Failed);
-    feed.publish(&harness.context).await.expect("publish failure");
+    assert!(
+        dispatcher
+            .claim(
+                request_id,
+                WorkerId::new(),
+                TimestampMillis::now().expect("now"),
+                std::time::Duration::from_secs(60),
+                &lettuce_jobs::ResourceAvailability::all(),
+            )
+            .expect("claim after failure")
+            .is_none()
+    );
+    assert_eq!(
+        JobStore::get(db, accepted.job_id.parse().expect("job id"))
+            .expect("job")
+            .expect("exists")
+            .state,
+        lettuce_jobs::JobState::Failed
+    );
+    feed.publish(&harness.context)
+        .await
+        .expect("publish failure");
     assert!(events.0.lock().expect("events").iter().any(|event| matches!(event,
         dto::JobEvent::Failed { job } if job.id == accepted.job_id
             && job.failure.as_ref().is_some_and(|failure| failure.code == dto::JobFailureCode::WorkerFailed)
@@ -133,25 +188,34 @@ async fn keyword_draft_times_out_native_and_fallback_requests() {
         let harness = harness(Reply::UntilCancelled);
         let book = book(&harness).await;
         let accepted = lorebook_keywords_draft(&harness.context, request(&book))
-            .await.expect("admit");
+            .await
+            .expect("admit");
         let job_id = accepted.job_id.parse().expect("job id");
         let db = harness.context.backend().database();
         let job = JobStore::get(db, job_id).expect("job").expect("exists");
-        let work = LorebookHandler.claim(&harness.context, &job, WorkerId::new())
-            .await.expect("claim").expect("work");
+        let work = LorebookHandler
+            .claim(&harness.context, &job, WorkerId::new())
+            .await
+            .expect("claim")
+            .expect("work");
         if fallback {
-            let request_id = super::jobs::request_id("lorebook_keywords_draft", "keywords", &request(&book))
-                .expect("request id");
-            db.commit_lorebook_keyword_attempt(request_id, lettuce_creation::LorebookKeywordAttemptCheckpoint {
-                ordinal: 0,
-                attempt_kind: lettuce_creation::LorebookKeywordAttemptKind::Native,
-                calls: vec![],
-                decision: lettuce_creation::LorebookKeywordAttemptDecision::StructuredFallback,
-                usage: None,
-                provider_finish_reason: None,
-                provider_request_id: None,
-                completed_at: TimestampMillis::now().expect("now"),
-            }).expect("native checkpoint");
+            let request_id =
+                super::jobs::request_id("lorebook_keywords_draft", "keywords", &request(&book))
+                    .expect("request id");
+            db.commit_lorebook_keyword_attempt(
+                request_id,
+                lettuce_creation::LorebookKeywordAttemptCheckpoint {
+                    ordinal: 0,
+                    attempt_kind: lettuce_creation::LorebookKeywordAttemptKind::Native,
+                    calls: vec![],
+                    decision: lettuce_creation::LorebookKeywordAttemptDecision::StructuredFallback,
+                    usage: None,
+                    provider_finish_reason: None,
+                    provider_request_id: None,
+                    completed_at: TimestampMillis::now().expect("now"),
+                },
+            )
+            .expect("native checkpoint");
         }
         let cancellation = work.cancellation();
         let runtime = harness.context.backend().inference_runtime();
@@ -165,20 +229,35 @@ async fn keyword_draft_times_out_native_and_fallback_requests() {
             "running lorebook job must register its cancellation token with the inference runtime"
         );
         tokio::time::advance(std::time::Duration::from_secs(121)).await;
-        running.await.expect("join").expect("timeout settles the job");
+        running
+            .await
+            .expect("join")
+            .expect("timeout settles the job");
         assert!(cancellation.is_cancelled(), "the provider must be stopped");
         assert!(
             !runtime.request_cancel(job_id).expect("cancel check"),
             "finished lorebook job must unregister its cancellation token"
         );
-        let view = job_get(&harness.context, dto::JobGetRequest { job_id: accepted.job_id })
-            .await.expect("job view");
+        let view = job_get(
+            &harness.context,
+            dto::JobGetRequest {
+                job_id: accepted.job_id,
+            },
+        )
+        .await
+        .expect("job view");
         assert_eq!(view.state, dto::JobStateDto::Failed);
-        assert_eq!(view.failure.expect("timeout failure").code, dto::JobFailureCode::TimedOut);
+        assert_eq!(
+            view.failure.expect("timeout failure").code,
+            dto::JobFailureCode::TimedOut
+        );
         assert_eq!(harness.provider.requests.lock().expect("requests").len(), 1);
         let usage = lettuce_usage::JobUsageLedger::job_usage(db, job_id).expect("usage");
         assert_eq!(usage.len(), 1);
-        assert!(usage[0].result.is_some(), "timed out inference usage must be settled");
+        assert!(
+            usage[0].result.is_some(),
+            "timed out inference usage must be settled"
+        );
     }
 }
 
@@ -998,7 +1077,10 @@ async fn project_get(harness: &crate::api::tests::Harness, id: &str) -> dto::Lor
 
 #[tokio::test(flavor = "multi_thread")]
 async fn staged_api_batches_replay_refuse_overlap_and_commit_unapproved_drafts() {
-    let root = std::env::temp_dir().join(format!("lettuce-project-cover-{}", lettuce_types::AssetId::new()));
+    let root = std::env::temp_dir().join(format!(
+        "lettuce-project-cover-{}",
+        lettuce_types::AssetId::new()
+    ));
     std::fs::create_dir_all(&root).expect("media root");
     let harness = crate::api::tests::media_harness(Reply::LorebookTools, &root);
     let path = root.join("cover.png");
@@ -1006,7 +1088,9 @@ async fn staged_api_batches_replay_refuse_overlap_and_commit_unapproved_drafts()
     let cover = assets_ingest(
         &harness.context,
         dto::AssetsIngestRequest {
-            source: dto::FileSource { uri: path.display().to_string() },
+            source: dto::FileSource {
+                uri: path.display().to_string(),
+            },
             role: dto::AssetIngestRole::Avatar,
         },
     )
@@ -1032,7 +1116,10 @@ async fn staged_api_batches_replay_refuse_overlap_and_commit_unapproved_drafts()
     )
     .await
     .expect("project");
-    assert_eq!(created.cover.as_ref().map(|asset| &asset.asset_id), Some(&cover.asset_id));
+    assert_eq!(
+        created.cover.as_ref().map(|asset| &asset.asset_id),
+        Some(&cover.asset_id)
+    );
     let plan_request = dto::LorebookProjectJobRequest {
         client_operation_id: "plan-staged".into(),
         project_id: created.project_id.clone(),

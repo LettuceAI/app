@@ -1,7 +1,7 @@
 mod generation_runner;
-mod initial_inference;
 mod group_companion_log;
 mod group_companion_prompt;
+mod initial_inference;
 
 use std::time::Duration;
 
@@ -17,8 +17,7 @@ use lettuce_companions::{
     CompanionScheduledNoteRepository, CompanionSoulWriterRunRepository, CompanionStateOwner,
     CompanionStateReplacement, CompanionStateRepository, CompanionTurnEffectRepository,
     CompanionTurnEffectStatus, CompanionTurnInput, EffectActor, EmotionClassification,
-    EmotionLabelScore,
-    GroupCompanionRepository, GroupScheduledNoteRepository,
+    EmotionLabelScore, GroupCompanionRepository, GroupScheduledNoteRepository,
     PreparedCompanionSend, SoulRepository, apply_turn,
 };
 use lettuce_context::{
@@ -1227,12 +1226,21 @@ fn companion_character_launch_seeds_normalized_runtime_state() {
     .expect("load state")
     .expect("companion state");
     assert_eq!(state.state.relationship_state.trust, 0.6);
-    assert_eq!(state.state.emotional_state.levels, lettuce_companions::FeelingLevels::default());
+    assert_eq!(
+        state.state.emotional_state.levels,
+        lettuce_companions::FeelingLevels::default()
+    );
 
     let mut evolved = state.state.clone();
     evolved.relationship_state.trust = 0.9;
     evolved.emotional_state.levels.warmth = 40.0;
-    send_with_companion_state(&database, state.owner, evolved, "evolve-a", TimestampMillis::new(NOW.get() + 1));
+    send_with_companion_state(
+        &database,
+        state.owner,
+        evolved,
+        "evolve-a",
+        TimestampMillis::new(NOW.get() + 1),
+    );
 
     let mut next_request = request(character_id, "companion-next");
     next_request.persona = LaunchSelection::Explicit(persona_id);
@@ -1250,7 +1258,10 @@ fn companion_character_launch_seeds_normalized_runtime_state() {
     .expect("load next state")
     .expect("next companion state");
     assert_eq!(next_state.state.relationship_state.trust, 0.6);
-    assert_eq!(next_state.state.emotional_state.levels, lettuce_companions::FeelingLevels::default());
+    assert_eq!(
+        next_state.state.emotional_state.levels,
+        lettuce_companions::FeelingLevels::default()
+    );
 }
 
 #[test]
@@ -1582,7 +1593,11 @@ async fn companion_effect_appears_once_with_the_finalized_assistant_message() {
     assert_eq!(soul_writer.run.primary_profile, profile);
     assert_eq!(soul_writer.run.fallback_profile, Some(profile.clone()));
     assert_eq!(soul_writer.run.starting_draft["soul"]["traits"], "Careful");
-    assert!(soul_writer.run.starting_draft["soul"].get("baselineAffect").is_none());
+    assert!(
+        soul_writer.run.starting_draft["soul"]
+            .get("baselineAffect")
+            .is_none()
+    );
     assert!(soul_writer.run.rounds.is_empty());
     let soul_writer_replay =
         crate::CompanionSoulWriterAdmissionCoordinator::new(&database, &database)
@@ -3716,13 +3731,19 @@ fn a_paused_companion_chat_keeps_its_state_and_classifies_nothing() {
                 TimestampMillis::new(NOW.get() + 1),
             )
             .expect("pause");
-        ConversationReader::get(&database, conversation_id).expect("conversation").conversation
+        ConversationReader::get(&database, conversation_id)
+            .expect("conversation")
+            .conversation
     };
     let conversation = pause(true, "companion-pause-on");
     let owner = crate::companion::companion_clock::companion_state_owner(&conversation)
         .expect("companion owner");
     let angry = ScenarioEmotionEngine::new(Ok(Some(EmotionClassification {
-        windows: vec![vec![EmotionLabelScore { label: "anger".into(), score: 1.0, threshold: 0.0 }]],
+        windows: vec![vec![EmotionLabelScore {
+            label: "anger".into(),
+            score: 1.0,
+            threshold: 0.0,
+        }]],
     })));
     let sent = CompanionTurnCoordinator::new(&database, Some(&angry))
         .begin_send(
@@ -3731,15 +3752,16 @@ fn a_paused_companion_chat_keeps_its_state_and_classifies_nothing() {
             &CancellationToken::new(),
         )
         .expect("send while paused");
-    let lettuce_conversations::GenerationInput::UserMessage { message_id: sent_message } =
-        sent.value.turn.input
+    let lettuce_conversations::GenerationInput::UserMessage {
+        message_id: sent_message,
+    } = sent.value.turn.input
     else {
         panic!("a send starts from a user message");
     };
     let sheet =
         CompanionTurnEffectRepository::sheet_for_message(&database, conversation_id, sent_message)
-    .expect("sheet")
-    .expect("a log row under the pause");
+            .expect("sheet")
+            .expect("a log row under the pause");
     assert!(sheet.paused);
     assert!(sheet.fired.is_empty());
     let started = lettuce_companions::initial_runtime_state(
@@ -3750,7 +3772,10 @@ fn a_paused_companion_chat_keeps_its_state_and_classifies_nothing() {
         .expect("companion state")
         .state;
     assert_eq!(after_send.relationship_state, started.relationship_state);
-    assert_eq!(after_send.emotional_state.levels, started.emotional_state.levels);
+    assert_eq!(
+        after_send.emotional_state.levels,
+        started.emotional_state.levels
+    );
     let reply = |conversation: &lettuce_conversations::Conversation| {
         crate::companion::companion_turn::prepare_companion_reply(
             &database,
@@ -3768,7 +3793,9 @@ fn a_paused_companion_chat_keeps_its_state_and_classifies_nothing() {
         .1
         .state
     };
-    let conversation = ConversationReader::get(&database, conversation_id).expect("conversation").conversation;
+    let conversation = ConversationReader::get(&database, conversation_id)
+        .expect("conversation")
+        .conversation;
     assert_eq!(reply(&conversation), after_send);
     assert_eq!(angry.calls(), 0);
     let conversation = pause(false, "companion-pause-off");
@@ -3781,7 +3808,11 @@ fn a_paused_companion_chat_keeps_its_state_and_classifies_nothing() {
 async fn a_finalized_companion_reply_commits_its_own_effect_and_advances_the_state() {
     use lettuce_companions::CompanionConversationFinalizer;
     let database = database_with_builtins();
-    let model_id = seed_model(&database, ProviderProtocol::Ollama, "companion-reply-effect");
+    let model_id = seed_model(
+        &database,
+        ProviderProtocol::Ollama,
+        "companion-reply-effect",
+    );
     set_application_default_model(&database, model_id);
     let character_id = seed_character(&database, Vec::new(), Vec::new(), Vec::new(), |defaults| {
         defaults.interaction_mode = InteractionMode::Companion;
@@ -3880,8 +3911,7 @@ async fn a_finalized_companion_reply_commits_its_own_effect_and_advances_the_sta
         TimestampMillis::new(NOW.get() + 6),
     )
     .expect("companion transition");
-    let mut effect_seed =
-        lettuce_companions::CompanionTurnEffectSeed::from_transition(&transition);
+    let mut effect_seed = lettuce_companions::CompanionTurnEffectSeed::from_transition(&transition);
     effect_seed.actor = EffectActor::Companion;
     let expected_state = transition.current.clone();
     let prepared = lettuce_companions::PreparedCompanionReply::new(
@@ -3964,7 +3994,11 @@ async fn editing_the_companion_tail_recomputes_its_effect_from_the_pre_state() {
     };
     let sent = CompanionTurnCoordinator::new(&database, Some(&love()))
         .begin_send(
-            &direct_send_command(&launched.value.conversation, "companion-edit-send", "I missed you."),
+            &direct_send_command(
+                &launched.value.conversation,
+                "companion-edit-send",
+                "I missed you.",
+            ),
             TimestampMillis::new(NOW.get() + 1),
             &CancellationToken::new(),
         )
@@ -4068,13 +4102,14 @@ async fn editing_the_companion_tail_recomputes_its_effect_from_the_pre_state() {
     let post_reply = CompanionStateRepository::get(&database, owner)
         .expect("state")
         .expect("companion state");
-    let pre_state = lettuce_companions::CompanionTurnEffectRepository::companion_pre_state_for_message(
-        &database,
-        owner,
-        assistant_message_id,
-    )
-    .expect("pre-state lookup")
-    .expect("the reply has a log row");
+    let pre_state =
+        lettuce_companions::CompanionTurnEffectRepository::companion_pre_state_for_message(
+            &database,
+            owner,
+            assistant_message_id,
+        )
+        .expect("pre-state lookup")
+        .expect("the reply has a log row");
     assert_eq!(
         pre_state, post_user.state,
         "the companion draft's pre-state is the post-user checkpoint"
@@ -4125,13 +4160,15 @@ async fn editing_the_companion_tail_recomputes_its_effect_from_the_pre_state() {
         .expect("companion state");
     // Recomputed from S1 with the angry text — not stacked on the love reply.
     let expected = crate::companion::companion_turn::companion_turn_transition(
-        Some(&ScenarioEmotionEngine::new(Ok(Some(EmotionClassification {
-            windows: vec![vec![EmotionLabelScore {
-                label: "anger".into(),
-                score: 1.0,
-                threshold: 0.0,
-            }]],
-        })))),
+        Some(&ScenarioEmotionEngine::new(Ok(Some(
+            EmotionClassification {
+                windows: vec![vec![EmotionLabelScore {
+                    label: "anger".into(),
+                    score: 1.0,
+                    threshold: 0.0,
+                }]],
+            },
+        )))),
         false,
         new_text,
         lettuce_companions::MessageAuthor::Companion,
@@ -4162,7 +4199,11 @@ async fn editing_the_companion_tail_recomputes_its_effect_from_the_pre_state() {
 async fn regenerating_a_companion_reply_recomputes_from_the_pre_state_not_the_live_state() {
     use lettuce_companions::CompanionConversationFinalizer;
     let database = database_with_builtins();
-    let model_id = seed_model(&database, ProviderProtocol::Ollama, "companion-swipe-effect");
+    let model_id = seed_model(
+        &database,
+        ProviderProtocol::Ollama,
+        "companion-swipe-effect",
+    );
     set_application_default_model(&database, model_id);
     let character_id = seed_character(&database, Vec::new(), Vec::new(), Vec::new(), |defaults| {
         defaults.interaction_mode = InteractionMode::Companion;
@@ -4183,7 +4224,11 @@ async fn regenerating_a_companion_reply_recomputes_from_the_pre_state_not_the_li
     };
     let sent = CompanionTurnCoordinator::new(&database, Some(&love()))
         .begin_send(
-            &direct_send_command(&launched.value.conversation, "companion-swipe-send", "I missed you."),
+            &direct_send_command(
+                &launched.value.conversation,
+                "companion-swipe-send",
+                "I missed you.",
+            ),
             TimestampMillis::new(NOW.get() + 1),
             &CancellationToken::new(),
         )
@@ -4312,13 +4357,15 @@ async fn regenerating_a_companion_reply_recomputes_from_the_pre_state_not_the_li
     .expect("companion swipe recomputes");
     let (_owner, replacement, _seed) = prepared.into_parts();
     let expected = crate::companion::companion_turn::companion_turn_transition(
-        Some(&ScenarioEmotionEngine::new(Ok(Some(EmotionClassification {
-            windows: vec![vec![EmotionLabelScore {
-                label: "anger".into(),
-                score: 1.0,
-                threshold: 0.0,
-            }]],
-        })))),
+        Some(&ScenarioEmotionEngine::new(Ok(Some(
+            EmotionClassification {
+                windows: vec![vec![EmotionLabelScore {
+                    label: "anger".into(),
+                    score: 1.0,
+                    threshold: 0.0,
+                }]],
+            },
+        )))),
         false,
         "Leave me alone.",
         lettuce_companions::MessageAuthor::Companion,
@@ -4349,7 +4396,11 @@ async fn regenerating_a_companion_reply_recomputes_from_the_pre_state_not_the_li
 async fn switching_a_companion_candidate_recomputes_its_effect_from_the_pre_state() {
     use lettuce_companions::{CompanionConversationEditor, CompanionConversationFinalizer};
     let database = database_with_builtins();
-    let model_id = seed_model(&database, ProviderProtocol::Ollama, "companion-choose-effect");
+    let model_id = seed_model(
+        &database,
+        ProviderProtocol::Ollama,
+        "companion-choose-effect",
+    );
     set_application_default_model(&database, model_id);
     let character_id = seed_character(&database, Vec::new(), Vec::new(), Vec::new(), |defaults| {
         defaults.interaction_mode = InteractionMode::Companion;
@@ -4370,7 +4421,11 @@ async fn switching_a_companion_candidate_recomputes_its_effect_from_the_pre_stat
     };
     let sent = CompanionTurnCoordinator::new(&database, Some(&love()))
         .begin_send(
-            &direct_send_command(&launched.value.conversation, "companion-choose-send", "I missed you."),
+            &direct_send_command(
+                &launched.value.conversation,
+                "companion-choose-send",
+                "I missed you.",
+            ),
             TimestampMillis::new(NOW.get() + 1),
             &CancellationToken::new(),
         )
@@ -4513,13 +4568,15 @@ async fn switching_a_companion_candidate_recomputes_its_effect_from_the_pre_stat
         .expect("state")
         .expect("companion state");
     let expected = crate::companion::companion_turn::companion_turn_transition(
-        Some(&ScenarioEmotionEngine::new(Ok(Some(EmotionClassification {
-            windows: vec![vec![EmotionLabelScore {
-                label: "anger".into(),
-                score: 1.0,
-                threshold: 0.0,
-            }]],
-        })))),
+        Some(&ScenarioEmotionEngine::new(Ok(Some(
+            EmotionClassification {
+                windows: vec![vec![EmotionLabelScore {
+                    label: "anger".into(),
+                    score: 1.0,
+                    threshold: 0.0,
+                }]],
+            },
+        )))),
         false,
         new_text,
         lettuce_companions::MessageAuthor::Companion,
@@ -4546,7 +4603,11 @@ async fn switching_a_companion_candidate_recomputes_its_effect_from_the_pre_stat
 async fn deleting_the_companion_tail_reverts_to_its_pre_state() {
     use lettuce_companions::CompanionConversationFinalizer;
     let database = database_with_builtins();
-    let model_id = seed_model(&database, ProviderProtocol::Ollama, "companion-delete-effect");
+    let model_id = seed_model(
+        &database,
+        ProviderProtocol::Ollama,
+        "companion-delete-effect",
+    );
     set_application_default_model(&database, model_id);
     let character_id = seed_character(&database, Vec::new(), Vec::new(), Vec::new(), |defaults| {
         defaults.interaction_mode = InteractionMode::Companion;
@@ -4567,7 +4628,11 @@ async fn deleting_the_companion_tail_reverts_to_its_pre_state() {
     };
     let sent = CompanionTurnCoordinator::new(&database, Some(&love()))
         .begin_send(
-            &direct_send_command(&launched.value.conversation, "companion-delete-send", "I missed you."),
+            &direct_send_command(
+                &launched.value.conversation,
+                "companion-delete-send",
+                "I missed you.",
+            ),
             TimestampMillis::new(NOW.get() + 1),
             &CancellationToken::new(),
         )
@@ -4794,7 +4859,11 @@ async fn editing_a_companion_tail_without_a_checkpoint_tracks_from_the_current_s
     })));
     let sent = CompanionTurnCoordinator::new(&database, Some(&love))
         .begin_send(
-            &direct_send_command(&launched.value.conversation, "companion-nocp-send", "I missed you."),
+            &direct_send_command(
+                &launched.value.conversation,
+                "companion-nocp-send",
+                "I missed you.",
+            ),
             TimestampMillis::new(NOW.get() + 1),
             &CancellationToken::new(),
         )
@@ -4877,7 +4946,10 @@ async fn editing_a_companion_tail_without_a_checkpoint_tracks_from_the_current_s
         assistant_message_id,
     )
     .expect("lookup");
-    assert!(checkpoint.is_none(), "a plain-finalized reply has no log row");
+    assert!(
+        checkpoint.is_none(),
+        "a plain-finalized reply has no log row"
+    );
     // Edit the tail: with no checkpoint it bases on the current state and tracks.
     let after = ConversationReader::get(&database, conversation.id)
         .expect("conversation")
@@ -4923,13 +4995,15 @@ async fn editing_a_companion_tail_without_a_checkpoint_tracks_from_the_current_s
         .expect("state")
         .expect("companion state");
     let expected = crate::companion::companion_turn::companion_turn_transition(
-        Some(&ScenarioEmotionEngine::new(Ok(Some(EmotionClassification {
-            windows: vec![vec![EmotionLabelScore {
-                label: "anger".into(),
-                score: 1.0,
-                threshold: 0.0,
-            }]],
-        })))),
+        Some(&ScenarioEmotionEngine::new(Ok(Some(
+            EmotionClassification {
+                windows: vec![vec![EmotionLabelScore {
+                    label: "anger".into(),
+                    score: 1.0,
+                    threshold: 0.0,
+                }]],
+            },
+        )))),
         false,
         new_text,
         lettuce_companions::MessageAuthor::Companion,
@@ -4963,7 +5037,11 @@ async fn editing_a_companion_tail_without_a_checkpoint_tracks_from_the_current_s
 async fn rewinding_past_the_companion_reply_reverts_the_state_to_the_anchor() {
     use lettuce_companions::CompanionConversationFinalizer;
     let database = database_with_builtins();
-    let model_id = seed_model(&database, ProviderProtocol::Ollama, "companion-rewind-effect");
+    let model_id = seed_model(
+        &database,
+        ProviderProtocol::Ollama,
+        "companion-rewind-effect",
+    );
     set_application_default_model(&database, model_id);
     let character_id = seed_character(&database, Vec::new(), Vec::new(), Vec::new(), |defaults| {
         defaults.interaction_mode = InteractionMode::Companion;
@@ -4984,7 +5062,11 @@ async fn rewinding_past_the_companion_reply_reverts_the_state_to_the_anchor() {
     };
     let sent = CompanionTurnCoordinator::new(&database, Some(&love()))
         .begin_send(
-            &direct_send_command(&launched.value.conversation, "companion-rewind-send", "I missed you."),
+            &direct_send_command(
+                &launched.value.conversation,
+                "companion-rewind-send",
+                "I missed you.",
+            ),
             TimestampMillis::new(NOW.get() + 1),
             &CancellationToken::new(),
         )
@@ -5090,7 +5172,10 @@ async fn rewinding_past_the_companion_reply_reverts_the_state_to_the_anchor() {
     let post_reply = CompanionStateRepository::get(&database, owner)
         .expect("state")
         .expect("companion state");
-    assert_ne!(post_reply.state, post_user.state, "the reply advanced the state");
+    assert_ne!(
+        post_reply.state, post_user.state,
+        "the reply advanced the state"
+    );
     // Rewind past the companion reply (anchor = the user message): the reply is
     // removed and the companion state returns to how it stood right after the user
     // message (the reply's pre-state).
@@ -5125,7 +5210,11 @@ async fn rewinding_past_the_companion_reply_reverts_the_state_to_the_anchor() {
 async fn selecting_and_forking_branches_restores_the_companion_state_to_each_branch_tail() {
     use lettuce_companions::CompanionConversationFinalizer;
     let database = database_with_builtins();
-    let model_id = seed_model(&database, ProviderProtocol::Ollama, "companion-branch-effect");
+    let model_id = seed_model(
+        &database,
+        ProviderProtocol::Ollama,
+        "companion-branch-effect",
+    );
     set_application_default_model(&database, model_id);
     let character_id = seed_character(&database, Vec::new(), Vec::new(), Vec::new(), |defaults| {
         defaults.interaction_mode = InteractionMode::Companion;
@@ -5146,7 +5235,11 @@ async fn selecting_and_forking_branches_restores_the_companion_state_to_each_bra
     };
     let sent = CompanionTurnCoordinator::new(&database, Some(&love()))
         .begin_send(
-            &direct_send_command(&launched.value.conversation, "companion-branch-send", "I missed you."),
+            &direct_send_command(
+                &launched.value.conversation,
+                "companion-branch-send",
+                "I missed you.",
+            ),
             TimestampMillis::new(NOW.get() + 1),
             &CancellationToken::new(),
         )
@@ -5252,7 +5345,10 @@ async fn selecting_and_forking_branches_restores_the_companion_state_to_each_bra
     let post_reply = CompanionStateRepository::get(&database, owner)
         .expect("state")
         .expect("companion state");
-    assert_ne!(post_reply.state, post_user.state, "the reply advanced the state");
+    assert_ne!(
+        post_reply.state, post_user.state,
+        "the reply advanced the state"
+    );
 
     // Fork at the user message: the new branch's tail is that message, so the
     // per-conversation companion state must follow it back to the post-user
@@ -5630,7 +5726,10 @@ async fn companion_cancellation_keeps_the_state_and_a_tail_edit_recomputes_it() 
     let edited_state = CompanionStateRepository::get(&database, owner)
         .expect("state")
         .expect("companion state");
-    assert_ne!(edited_state.state.active_signals, sent_state.state.active_signals);
+    assert_ne!(
+        edited_state.state.active_signals,
+        sent_state.state.active_signals
+    );
     assert_eq!(edited_state.state.relationship_state.interaction_count, 1);
 }
 
@@ -5790,7 +5889,10 @@ fn companion_turn_coordinator_uses_neutral_fallback_and_bypasses_roleplay() {
     )
     .expect("state")
     .expect("companion state");
-    assert_eq!(state.state.emotional_state.levels, lettuce_companions::FeelingLevels::default());
+    assert_eq!(
+        state.state.emotional_state.levels,
+        lettuce_companions::FeelingLevels::default()
+    );
     assert!(state.state.active_signals.is_empty());
 
     let cancelled_id = seed_character(&database, Vec::new(), Vec::new(), Vec::new(), |defaults| {
@@ -7127,9 +7229,7 @@ async fn group_notes_reach_the_members_they_are_visible_to_with_the_speakers_own
         .expect("note for everyone");
     let mut debt = group_note(group_id, vec![ada], "Ada owes a debt.");
     debt.id = uuid::Uuid::from_u128(2);
-    database
-        .upsert_group_note(debt)
-        .expect("note for Ada");
+    database.upsert_group_note(debt).expect("note for Ada");
     database
         .upsert_scheduled_note(character_note(ada, "Ada keeps a diary."))
         .expect("Ada's own note");
@@ -7497,8 +7597,10 @@ async fn recalled_summaries_runtime_placement_time_awareness_and_no_op_when_empt
         });
         req
     };
-    let (_, baseline_a) = assembled_prompt_with_text(&database, base_request(Vec::new(), false)).await;
-    let (_, baseline_b) = assembled_prompt_with_text(&database, base_request(Vec::new(), false)).await;
+    let (_, baseline_a) =
+        assembled_prompt_with_text(&database, base_request(Vec::new(), false)).await;
+    let (_, baseline_b) =
+        assembled_prompt_with_text(&database, base_request(Vec::new(), false)).await;
     assert_eq!(baseline_a, baseline_b);
     assert!(!baseline_a.contains("# Recalled Earlier Events"));
 
@@ -7516,7 +7618,8 @@ async fn recalled_summaries_runtime_placement_time_awareness_and_no_op_when_empt
             time_end: Some(t2),
         },
     ];
-    let (_, plain_text) = assembled_prompt_with_text(&database, base_request(lines.clone(), false)).await;
+    let (_, plain_text) =
+        assembled_prompt_with_text(&database, base_request(lines.clone(), false)).await;
     let summary_pos = plain_text
         .find("Current overview.")
         .expect("summary present");
@@ -7530,7 +7633,8 @@ async fn recalled_summaries_runtime_placement_time_awareness_and_no_op_when_empt
     );
     assert!(!plain_text.contains("<time>"), "{plain_text}");
 
-    let (_, timed_text) = assembled_prompt_with_text(&database, base_request(lines.clone(), true)).await;
+    let (_, timed_text) =
+        assembled_prompt_with_text(&database, base_request(lines.clone(), true)).await;
     let t1_label = crate::companion::companion_memory_inference::format_message_timestamp(t1);
     let t2_label = crate::companion::companion_memory_inference::format_message_timestamp(t2);
     assert!(
@@ -7587,7 +7691,10 @@ async fn recalled_summaries_runtime_placement_time_awareness_and_no_op_when_empt
         custom_text.contains("Custom archive:\nWe crossed the stone bridge."),
         "{custom_text}"
     );
-    assert!(!custom_text.contains("# Recalled Earlier Events"), "{custom_text}");
+    assert!(
+        !custom_text.contains("# Recalled Earlier Events"),
+        "{custom_text}"
+    );
 }
 
 #[tokio::test]
@@ -8859,27 +8966,52 @@ fn scene_message_keeps_inline_images_where_the_scene_places_them() {
     let mut scene = text_scene(character_id, 0, "unused");
     let link_id = lettuce_types::SceneAssetLinkId::new();
     let asset_id = lettuce_types::AssetId::new();
-    scene.assets = vec![SceneAssetLink { id: link_id, asset_id, slot: SceneAssetSlot::Inline, ordinal: 0 }];
+    scene.assets = vec![SceneAssetLink {
+        id: link_id,
+        asset_id,
+        slot: SceneAssetSlot::Inline,
+        ordinal: 0,
+    }];
     scene.content = SceneDocumentV1::new(vec![
         ScenePart::InlineAsset { link_id },
-        ScenePart::Text { text: " The ER is loud. ".into() },
+        ScenePart::Text {
+            text: " The ER is loud. ".into(),
+        },
         ScenePart::InlineAsset { link_id },
     ])
     .expect("scene document");
-    let image = MessagePart::MediaAsset { asset_id, role: MediaAssetRole::Inline };
+    let image = MessagePart::MediaAsset {
+        asset_id,
+        role: MediaAssetRole::Inline,
+    };
     assert_eq!(
         policy::resolve_scene_parts(&scene, &[]),
-        Some(vec![image.clone(), MessagePart::Text { text: " The ER is loud. ".into() }, image.clone()])
+        Some(vec![
+            image.clone(),
+            MessagePart::Text {
+                text: " The ER is loud. ".into()
+            },
+            image.clone()
+        ])
     );
-    assert_eq!(policy::resolve_group_scene_parts(&scene, &[]), policy::resolve_scene_parts(&scene, &[]));
+    assert_eq!(
+        policy::resolve_group_scene_parts(&scene, &[]),
+        policy::resolve_scene_parts(&scene, &[])
+    );
 
-    scene.content = SceneDocumentV1::new(vec![ScenePart::InlineAsset { link_id }]).expect("scene document");
+    scene.content =
+        SceneDocumentV1::new(vec![ScenePart::InlineAsset { link_id }]).expect("scene document");
     scene.direction = Some("Slow.".into());
     assert_eq!(policy::resolve_scene_parts(&scene, &[]), Some(vec![image]));
 
     let mut blank = text_scene(character_id, 0, "  ");
     blank.direction = Some(" Slow. ".into());
-    assert_eq!(policy::resolve_scene_parts(&blank, &[]), Some(vec![MessagePart::Text { text: "Slow.".into() }]));
+    assert_eq!(
+        policy::resolve_scene_parts(&blank, &[]),
+        Some(vec![MessagePart::Text {
+            text: "Slow.".into()
+        }])
+    );
     assert_eq!(policy::resolve_group_scene_parts(&blank, &[]), None);
 }
 
@@ -16901,7 +17033,13 @@ fn companion_state_soul_and_notes_sync_with_the_conversation() {
     evolved.relationship_state.trust = 0.9;
     evolved.emotional_state.levels.warmth = 20.0;
     evolved.active_signals = vec!["love".into()];
-    send_with_companion_state(&a, owner, evolved.clone(), "evolve-b", TimestampMillis::new(NOW.get() + 1));
+    send_with_companion_state(
+        &a,
+        owner,
+        evolved.clone(),
+        "evolve-b",
+        TimestampMillis::new(NOW.get() + 1),
+    );
     let note = CompanionScheduledNoteRepository::upsert_scheduled_note(
         &a,
         lettuce_companions::CompanionScheduledNote {
@@ -16984,7 +17122,13 @@ fn companion_state_soul_and_notes_sync_with_the_conversation() {
 
     let mut on_b_evolved = on_b.state.clone();
     on_b_evolved.relationship_state.trust = 0.3;
-    send_with_companion_state(&b, owner, on_b_evolved.clone(), "evolve-c", TimestampMillis::new(NOW.get() + 2_000));
+    send_with_companion_state(
+        &b,
+        owner,
+        on_b_evolved.clone(),
+        "evolve-c",
+        TimestampMillis::new(NOW.get() + 2_000),
+    );
     CompanionScheduledNoteRepository::delete_scheduled_note(&b, note_id(&b, character_id))
         .expect("delete note on b");
     sync_prompts(&b, &a, NOW.get() + 3_000);
@@ -17231,7 +17375,8 @@ fn audio_providers_voices_and_asr_learning_sync_row_by_row() {
         );
     }
 
-    TtsConfigurationRepository::delete_user_voice(&b, voice.id, TimestampMillis::new(2)).expect("delete on b");
+    TtsConfigurationRepository::delete_user_voice(&b, voice.id, TimestampMillis::new(2))
+        .expect("delete on b");
     sync_prompts(&b, &a, 400);
     assert_eq!(
         TtsConfigurationRepository::get_user_voice(&a, voice.id).expect("a voice"),
@@ -17701,7 +17846,11 @@ fn a_group_chat_keeps_its_launch_persona_until_it_is_missing_or_archived() {
         .expect("group")
         .expect("exists")
         .group;
-    for later in [Selection::Explicit(fallback), Selection::Inherit, Selection::Disabled] {
+    for later in [
+        Selection::Explicit(fallback),
+        Selection::Inherit,
+        Selection::Disabled,
+    ] {
         group.persona = later;
         let kept =
             crate::generation::live_sources::live_persona(database, &conversation, Some(&group))
@@ -17956,8 +18105,11 @@ fn group_companion_persona_relationship(
     let states = database
         .group_member_states(conversation_id, conversation.active_branch_id)
         .expect("member states");
-    lettuce_companions::group_persona_relationship(&states[&character_id].persona_relationships, None)
-        .cloned()
+    lettuce_companions::group_persona_relationship(
+        &states[&character_id].persona_relationships,
+        None,
+    )
+    .cloned()
 }
 
 fn group_companion_user_message_id(result: &lettuce_conversations::BeginGeneration) -> MessageId {
@@ -18091,8 +18243,7 @@ fn group_companion_chats_keep_their_own_persona_relationship() {
 
 #[test]
 fn group_companion_deleting_the_last_message_restores_the_previous_persona_relationship() {
-    let (database, conversation, first, _) =
-        launch_group_companion("group-companion-delete", true);
+    let (database, conversation, first, _) = launch_group_companion("group-companion-delete", true);
     let database = &database;
     let engine = group_companion_engine();
     let coordinator = CompanionTurnCoordinator::new(database, Some(&engine));

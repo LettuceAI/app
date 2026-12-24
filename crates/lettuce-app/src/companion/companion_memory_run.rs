@@ -582,7 +582,6 @@ fn stable_attempt_id(
 pub(crate) mod tests {
     use std::sync::Mutex;
 
-    
     use lettuce_conversations::{
         CharacterLaunchSnapshot, Conversation, ConversationAggregate, ConversationKind,
         ConversationLifecycle, ConversationQuery, ConversationSummary, DirectConversationDetails,

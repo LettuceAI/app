@@ -736,16 +736,29 @@ where
                 _ => (character.clone(), false, false),
             };
             let source_parts = match &message.active_render_source {
-                MessageRenderSource::Candidate(_) => item.active_candidate.as_ref().map(|candidate| candidate.parts.as_slice()),
-                MessageRenderSource::Revision(_) => item.active_revision.as_ref().map(|revision| revision.parts.as_slice()),
+                MessageRenderSource::Candidate(_) => item
+                    .active_candidate
+                    .as_ref()
+                    .map(|candidate| candidate.parts.as_slice()),
+                MessageRenderSource::Revision(_) => item
+                    .active_revision
+                    .as_ref()
+                    .map(|revision| revision.parts.as_slice()),
             };
-            let name = source_parts.and_then(|parts| parts.iter().find_map(|part| match part {
-                MessagePart::Annotation { annotation } => match &annotation.payload {
-                    lettuce_conversations::AnnotationPayload::HistoricalSpeaker { name, .. } => Some(name.clone()),
-                    _ => None,
-                },
-                _ => None,
-            })).unwrap_or(name);
+            let name = source_parts
+                .and_then(|parts| {
+                    parts.iter().find_map(|part| match part {
+                        MessagePart::Annotation { annotation } => match &annotation.payload {
+                            lettuce_conversations::AnnotationPayload::HistoricalSpeaker {
+                                name,
+                                ..
+                            } => Some(name.clone()),
+                            _ => None,
+                        },
+                        _ => None,
+                    })
+                })
+                .unwrap_or(name);
             lines.push(lettuce_transfer::ChatJsonlLine {
                 name,
                 is_user,
@@ -838,10 +851,23 @@ mod tests {
         let prepared = prepared?;
         let id = prepared.record.history.aggregate.conversation.id;
         let key = id.to_string();
-        database.commit_api_operation::<(), lettuce_database::ApiOperationError>("import_chat_apply", &key, &key, now, |scope| {
-            scope.import_chat(prepared.group, prepared.record, prepared.companion, now)
-                .map_err(|_| lettuce_database::ApiOperationError::Storage { reason: "simulated failure" })
-        }).map_err(|_| ChatImportRepositoryError::Storage { reason: "simulated failure" })?;
+        database
+            .commit_api_operation::<(), lettuce_database::ApiOperationError>(
+                "import_chat_apply",
+                &key,
+                &key,
+                now,
+                |scope| {
+                    scope
+                        .import_chat(prepared.group, prepared.record, prepared.companion, now)
+                        .map_err(|_| lettuce_database::ApiOperationError::Storage {
+                            reason: "simulated failure",
+                        })
+                },
+            )
+            .map_err(|_| ChatImportRepositoryError::Storage {
+                reason: "simulated failure",
+            })?;
         Ok(id)
     }
 
@@ -858,15 +884,17 @@ mod tests {
         let blank = r#"{"user_name":"You","character_name":"  ","chat_metadata":{}}"#.to_owned()
             + "\n"
             + r#"{"name":"You","is_user":true,"mes":"Hi"}"#;
-        let untitled = apply(backend.database(), backend
-            .chat_files()
-            .prepare_direct(
+        let untitled = apply(
+            backend.database(),
+            backend.chat_files().prepare_direct(
                 lettuce_transfer::parse_chat_jsonl(&blank, 40).expect("parse transcript"),
                 Some("night"),
                 Some(character_id),
                 TimestampMillis::new(40),
-            ), TimestampMillis::new(40))
-            .expect("blank header");
+            ),
+            TimestampMillis::new(40),
+        )
+        .expect("blank header");
         assert_eq!(
             ConversationReader::get(backend.database(), untitled)
                 .expect("untitled")
@@ -883,17 +911,29 @@ mod tests {
         .join("\n");
         let files = backend.chat_files();
         assert!(matches!(
-            apply(backend.database(), files.prepare_direct(lettuce_transfer::parse_chat_jsonl(&raw, 50).expect("parse transcript"), None, None, TimestampMillis::new(50)), TimestampMillis::new(50)),
+            apply(
+                backend.database(),
+                files.prepare_direct(
+                    lettuce_transfer::parse_chat_jsonl(&raw, 50).expect("parse transcript"),
+                    None,
+                    None,
+                    TimestampMillis::new(50)
+                ),
+                TimestampMillis::new(50)
+            ),
             Err(ChatFileError::TargetCharacterRequired)
         ));
-        let conversation_id = apply(backend.database(), files
-            .prepare_direct(
+        let conversation_id = apply(
+            backend.database(),
+            files.prepare_direct(
                 lettuce_transfer::parse_chat_jsonl(&raw, 50).expect("parse transcript"),
                 Some("file"),
                 Some(character_id),
                 TimestampMillis::new(50),
-            ), TimestampMillis::new(50))
-            .expect("import");
+            ),
+            TimestampMillis::new(50),
+        )
+        .expect("import");
         let stored = ConversationReader::get(backend.database(), conversation_id)
             .expect("conversation")
             .conversation;
@@ -944,12 +984,28 @@ mod tests {
         let character_id = character(&backend, true);
         let raw = r#"{"name":"You","is_user":true,"mes":"Hello"}"#;
         let files = backend.chat_files();
-        let first = apply(backend.database(), files
-            .prepare_direct(lettuce_transfer::parse_chat_jsonl(raw, 50).expect("parse transcript"), None, Some(character_id), TimestampMillis::new(50)), TimestampMillis::new(50))
-            .expect("first");
-        let second = apply(backend.database(), files
-            .prepare_direct(lettuce_transfer::parse_chat_jsonl(raw, 60).expect("parse transcript"), None, Some(character_id), TimestampMillis::new(60)), TimestampMillis::new(60))
-            .expect("second");
+        let first = apply(
+            backend.database(),
+            files.prepare_direct(
+                lettuce_transfer::parse_chat_jsonl(raw, 50).expect("parse transcript"),
+                None,
+                Some(character_id),
+                TimestampMillis::new(50),
+            ),
+            TimestampMillis::new(50),
+        )
+        .expect("first");
+        let second = apply(
+            backend.database(),
+            files.prepare_direct(
+                lettuce_transfer::parse_chat_jsonl(raw, 60).expect("parse transcript"),
+                None,
+                Some(character_id),
+                TimestampMillis::new(60),
+            ),
+            TimestampMillis::new(60),
+        )
+        .expect("second");
         let episodes = [first, second].map(|conversation_id| {
             lettuce_companions::CompanionStateRepository::get_continuity_episode(
                 backend.database(),
@@ -964,7 +1020,8 @@ mod tests {
     /// A chat file imported for a companion with memory on gets its own space and nothing shared with the companion's other chats.
     #[test]
     fn companion_transcripts_get_their_own_memory_and_no_pool() {
-        let root = std::env::temp_dir().join(format!("chat-import-{}", lettuce_types::OperationId::new()));
+        let root =
+            std::env::temp_dir().join(format!("chat-import-{}", lettuce_types::OperationId::new()));
         std::fs::create_dir_all(&root).expect("fixture root");
         let path = root.join("app.sqlite3");
         let backend = crate::AppBackend::open(&path, TimestampMillis::new(1)).expect("backend");
@@ -981,12 +1038,24 @@ mod tests {
             apply(backend.database(), prepared, now).expect("import");
         }
         let connection = rusqlite::Connection::open(&path).expect("raw database");
-        let count = |sql: &str| -> i64 { connection.query_row(sql, [], |row| row.get(0)).expect(sql) };
+        let count =
+            |sql: &str| -> i64 { connection.query_row(sql, [], |row| row.get(0)).expect(sql) };
         assert_eq!(count("SELECT count(*) FROM conversation_memory_spaces"), 2);
-        assert_eq!(count("SELECT count(DISTINCT space_id) FROM conversation_memory_spaces WHERE pooled = 0"), 2);
+        assert_eq!(
+            count(
+                "SELECT count(DISTINCT space_id) FROM conversation_memory_spaces WHERE pooled = 0"
+            ),
+            2
+        );
         assert_eq!(count("SELECT count(*) FROM memory_spaces"), 2);
-        assert_eq!(count("SELECT count(*) FROM sqlite_master WHERE name LIKE '%companion_memory_pools%'"), 0);
-        assert_eq!(count("SELECT count(*) FROM companion_soul_states WHERE scope = ''"), 0);
+        assert_eq!(
+            count("SELECT count(*) FROM sqlite_master WHERE name LIKE '%companion_memory_pools%'"),
+            0
+        );
+        assert_eq!(
+            count("SELECT count(*) FROM companion_soul_states WHERE scope = ''"),
+            0
+        );
         drop(connection);
         drop(backend);
         std::fs::remove_dir_all(root).expect("remove fixture root");
@@ -1006,9 +1075,16 @@ mod tests {
         .join("\n");
         let speakers = std::collections::BTreeMap::from([("Ada".into(), ada), ("Ben".into(), ben)]);
         assert!(
-            apply(&database, ChatFileCoordinator::new(&database)
-                .prepare_group(lettuce_transfer::parse_chat_jsonl(&raw, 50).expect("parse transcript"), &speakers, TimestampMillis::new(50)), TimestampMillis::new(50))
-                .is_err()
+            apply(
+                &database,
+                ChatFileCoordinator::new(&database).prepare_group(
+                    lettuce_transfer::parse_chat_jsonl(&raw, 50).expect("parse transcript"),
+                    &speakers,
+                    TimestampMillis::new(50)
+                ),
+                TimestampMillis::new(50)
+            )
+            .is_err()
         );
         let groups = GroupRepository::search(
             &database,
@@ -1052,9 +1128,16 @@ mod tests {
         ));
         let alone =
             std::collections::BTreeMap::from([("Ada".to_owned(), ada), ("Ben".to_owned(), ada)]);
-        let direct = apply(backend.database(), files
-            .prepare_group(lettuce_transfer::parse_chat_jsonl(&raw, 50).expect("parse transcript"), &alone, TimestampMillis::new(50)), TimestampMillis::new(50))
-            .expect("one character");
+        let direct = apply(
+            backend.database(),
+            files.prepare_group(
+                lettuce_transfer::parse_chat_jsonl(&raw, 50).expect("parse transcript"),
+                &alone,
+                TimestampMillis::new(50),
+            ),
+            TimestampMillis::new(50),
+        )
+        .expect("one character");
         assert!(matches!(
             ConversationReader::get(backend.database(), direct)
                 .expect("direct")
@@ -1064,9 +1147,16 @@ mod tests {
         ));
         let map =
             std::collections::BTreeMap::from([("Ada".to_owned(), ada), ("Ben".to_owned(), ben)]);
-        let conversation_id = apply(backend.database(), files
-            .prepare_group(lettuce_transfer::parse_chat_jsonl(&raw, 50).expect("parse transcript"), &map, TimestampMillis::new(50)), TimestampMillis::new(50))
-            .expect("import group");
+        let conversation_id = apply(
+            backend.database(),
+            files.prepare_group(
+                lettuce_transfer::parse_chat_jsonl(&raw, 50).expect("parse transcript"),
+                &map,
+                TimestampMillis::new(50),
+            ),
+            TimestampMillis::new(50),
+        )
+        .expect("import group");
         let conversation = ConversationReader::get(backend.database(), conversation_id)
             .expect("conversation")
             .conversation;

@@ -10,9 +10,8 @@ use std::collections::HashMap;
 
 use lettuce_contracts::{self as dto, ApiError, ApiErrorCode};
 use lettuce_conversations::{
-    ConversationReader, MessageRole, MessageVisibility, SceneFollowUp,
-    SceneFollowUpChange, SceneFollowUpMode, SceneFollowUpRepository, SceneFollowUpState,
-    SceneFollowUpTarget,
+    ConversationReader, MessageRole, MessageVisibility, SceneFollowUp, SceneFollowUpChange,
+    SceneFollowUpMode, SceneFollowUpRepository, SceneFollowUpState, SceneFollowUpTarget,
 };
 use lettuce_types::{CharacterId, ConversationId, JobId, MessageId};
 
@@ -477,8 +476,8 @@ pub async fn message_scene_cast(
             .map_err(|error| {
                 image_error(SceneImageFollowUpError::Image(SceneImageError::from(error)))
             })?;
-            let everyone = crate::image::scene_cast::chat_cast(database, &conversation)
-                .map_err(|error| {
+            let everyone =
+                crate::image::scene_cast::chat_cast(database, &conversation).map_err(|error| {
                     image_error(SceneImageFollowUpError::Image(SceneImageError::from(error)))
                 })?;
             let avatar = |subject: &crate::image::scene_cast::CastSubject| {
@@ -492,7 +491,10 @@ pub async fn message_scene_cast(
                 persona: None,
             };
             for subject in &everyone {
-                let selected = chosen.subjects.iter().any(|chosen| chosen.kind == subject.kind);
+                let selected = chosen
+                    .subjects
+                    .iter()
+                    .any(|chosen| chosen.kind == subject.kind);
                 match subject.kind {
                     crate::image::scene_cast::CastSubjectKind::Character(id) => {
                         view.characters.push(dto::SceneCastCharacter {

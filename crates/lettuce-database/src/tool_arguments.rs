@@ -28,8 +28,9 @@ mod tests {
     #[test]
     fn raw_tool_arguments_satisfy_the_existing_sqlite_check_without_losing_wire_text() {
         let connection = rusqlite::Connection::open_in_memory().expect("connection");
-        connection.execute_batch(
-            "CREATE TABLE tool_arguments (
+        connection
+            .execute_batch(
+                "CREATE TABLE tool_arguments (
                 arguments_json TEXT NOT NULL,
                 raw_arguments TEXT CHECK (
                     raw_arguments IS NULL OR (
@@ -39,7 +40,8 @@ mod tests {
                     )
                 )
             ) STRICT;",
-        ).expect("existing raw arguments constraint");
+            )
+            .expect("existing raw arguments constraint");
         for raw in [
             r#"{"text":"tea","category":"preference"}"#,
             r#" { "z": {"y":2,"b":3}, "a":[{"z":1,"a":2}] } "#,
@@ -55,26 +57,38 @@ mod tests {
                 provider_replay: None,
             };
             let encoded = encode_tool_arguments(&call, 1).expect("encode arguments");
-            connection.execute("INSERT INTO tool_arguments VALUES (?1,?2)",
-                rusqlite::params![encoded, raw]).expect("lexically matching JSON passes CHECK");
-            let decoded: serde_json::Value = crate::decode_versioned(&encoded, 1).expect("decode arguments");
+            connection
+                .execute(
+                    "INSERT INTO tool_arguments VALUES (?1,?2)",
+                    rusqlite::params![encoded, raw],
+                )
+                .expect("lexically matching JSON passes CHECK");
+            let decoded: serde_json::Value =
+                crate::decode_versioned(&encoded, 1).expect("decode arguments");
             assert_eq!(decoded, call.arguments);
             assert_eq!(call.raw_arguments.as_deref(), Some(raw));
         }
         let call = ProposedToolCall {
-            provider_call_id: None, name: "done".into(), arguments: json!({}),
-            raw_arguments: None, provider_replay: None,
+            provider_call_id: None,
+            name: "done".into(),
+            arguments: json!({}),
+            raw_arguments: None,
+            provider_replay: None,
         };
         let encoded = encode_tool_arguments(&call, 1).expect("arguments without raw text");
-        connection.execute("INSERT INTO tool_arguments VALUES (?1,NULL)", [encoded]).expect("no raw text");
+        connection
+            .execute("INSERT INTO tool_arguments VALUES (?1,NULL)", [encoded])
+            .expect("no raw text");
     }
 
     #[test]
     fn tool_arguments_reject_malformed_or_semantically_different_raw_json() {
         for raw in ["{", "[]", r#"{"text":"coffee"}"#] {
             let call = ProposedToolCall {
-                provider_call_id: None, name: "create_memory".into(),
-                arguments: json!({"text":"tea"}), raw_arguments: Some(raw.into()),
+                provider_call_id: None,
+                name: "create_memory".into(),
+                arguments: json!({"text":"tea"}),
+                raw_arguments: Some(raw.into()),
                 provider_replay: None,
             };
             assert!(encode_tool_arguments(&call, 1).is_err(), "{raw}");

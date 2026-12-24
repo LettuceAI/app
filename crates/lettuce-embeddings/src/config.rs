@@ -90,7 +90,9 @@ impl EmbeddingConfig {
             });
         }
         if let Some(dim) = file.dedup_dimension
-            && family.dedup_dimensions().is_some_and(|expected| dim != expected)
+            && family
+                .dedup_dimensions()
+                .is_some_and(|expected| dim != expected)
         {
             return Err(EmbeddingConfigError::Invalid {
                 reason: "dedup_dimension does not match the model family",
@@ -123,9 +125,9 @@ impl EmbeddingConfig {
     pub fn effective_dedup_threshold(&self, family: EmbeddingModelFamily) -> Option<f32> {
         match family {
             EmbeddingModelFamily::LettuceEmbV4 | EmbeddingModelFamily::LettuceEidosV5 => None,
-            EmbeddingModelFamily::LettuceEidosV6 => {
-                self.dedup_threshold.or(Some(EIDOS_V6_DEFAULT_DEDUP_THRESHOLD))
-            }
+            EmbeddingModelFamily::LettuceEidosV6 => self
+                .dedup_threshold
+                .or(Some(EIDOS_V6_DEFAULT_DEDUP_THRESHOLD)),
             EmbeddingModelFamily::LettuceEidosV6Pro => self
                 .dedup_threshold
                 .or(Some(EIDOS_V6_PRO_DEFAULT_DEDUP_THRESHOLD)),

@@ -783,7 +783,12 @@ pub async fn conversation_add_system_message(
     context
         .blocking(move |context| {
             let database = context.backend().database();
-            if replayed(context, conversation_id, OperationKind::AppendMessage, &operation)? {
+            if replayed(
+                context,
+                conversation_id,
+                OperationKind::AppendMessage,
+                &operation,
+            )? {
                 let record = ConversationReader::operation_record(
                     database,
                     conversation_id,
@@ -791,9 +796,15 @@ pub async fn conversation_add_system_message(
                     &operation,
                 )
                 .map_err(IntoApiError::into_api_error)?
-                .ok_or_else(|| api_error(ApiErrorCode::Internal, "the recorded operation is missing"))?;
-                let lettuce_conversations::OperationResultRef::Message(message_id) = record.result else {
-                    return Err(api_error(ApiErrorCode::Internal, "the recorded operation is not a message"));
+                .ok_or_else(|| {
+                    api_error(ApiErrorCode::Internal, "the recorded operation is missing")
+                })?;
+                let lettuce_conversations::OperationResultRef::Message(message_id) = record.result
+                else {
+                    return Err(api_error(
+                        ApiErrorCode::Internal,
+                        "the recorded operation is not a message",
+                    ));
                 };
                 return current_message(context, conversation_id, message_id);
             }

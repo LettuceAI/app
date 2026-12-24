@@ -51,39 +51,115 @@ fn locations(root: &TempDir, resources: bool) -> OnnxRuntimeLocations {
 #[test]
 fn managed_runtimes_provide_the_selected_c_api() {
     assert!(runtime_version_supported(ONNX_RUNTIME_VERSION, "1.22.0"));
-    assert!(runtime_version_supported(MAC_COMPAT_RUNTIME_VERSION, "1.22.0"));
+    assert!(runtime_version_supported(
+        MAC_COMPAT_RUNTIME_VERSION,
+        "1.22.0"
+    ));
     assert!(!runtime_version_supported("1.22.0", ONNX_RUNTIME_VERSION));
-    assert!(!runtime_version_supported("1.22.0", MAC_COMPAT_RUNTIME_VERSION));
-    assert!(!runtime_version_supported("1.28.0-preview", ONNX_RUNTIME_VERSION));
+    assert!(!runtime_version_supported(
+        "1.22.0",
+        MAC_COMPAT_RUNTIME_VERSION
+    ));
+    assert!(!runtime_version_supported(
+        "1.28.0-preview",
+        ONNX_RUNTIME_VERSION
+    ));
 }
 
 #[test]
 fn archives_are_pinned_wheels_with_native_libraries_for_each_desktop_target() {
     for (os, arch, version, platform, library) in [
-        (OnnxRuntimeHostOs::Windows, "x86_64", ONNX_RUNTIME_VERSION, "win_amd64", "onnxruntime.dll"),
-        (OnnxRuntimeHostOs::Linux, "x86_64", ONNX_RUNTIME_VERSION, "manylinux_2_28_x86_64", "libonnxruntime.so.1.28.0"),
-        (OnnxRuntimeHostOs::MacOs, "aarch64", mac_runtime_version("aarch64", Some(14)), "macosx_14_0_arm64", "libonnxruntime.1.28.0.dylib"),
-        (OnnxRuntimeHostOs::MacOs, "aarch64", mac_runtime_version("aarch64", Some(13)), "macosx_13_0_arm64", "libonnxruntime.1.23.2.dylib"),
-        (OnnxRuntimeHostOs::MacOs, "x86_64", mac_runtime_version("x86_64", Some(14)), "macosx_13_0_x86_64", "libonnxruntime.1.23.2.dylib"),
+        (
+            OnnxRuntimeHostOs::Windows,
+            "x86_64",
+            ONNX_RUNTIME_VERSION,
+            "win_amd64",
+            "onnxruntime.dll",
+        ),
+        (
+            OnnxRuntimeHostOs::Linux,
+            "x86_64",
+            ONNX_RUNTIME_VERSION,
+            "manylinux_2_28_x86_64",
+            "libonnxruntime.so.1.28.0",
+        ),
+        (
+            OnnxRuntimeHostOs::MacOs,
+            "aarch64",
+            mac_runtime_version("aarch64", Some(14)),
+            "macosx_14_0_arm64",
+            "libonnxruntime.1.28.0.dylib",
+        ),
+        (
+            OnnxRuntimeHostOs::MacOs,
+            "aarch64",
+            mac_runtime_version("aarch64", Some(13)),
+            "macosx_13_0_arm64",
+            "libonnxruntime.1.23.2.dylib",
+        ),
+        (
+            OnnxRuntimeHostOs::MacOs,
+            "x86_64",
+            mac_runtime_version("x86_64", Some(14)),
+            "macosx_13_0_x86_64",
+            "libonnxruntime.1.23.2.dylib",
+        ),
     ] {
-        let [mirror, upstream]: [OnnxRuntimeArchive; 2] =
-            runtime_archives(os, arch, version).expect("archives").try_into().expect("mirror and upstream");
-        assert!(mirror.url.starts_with("https://github.com/LettuceAI/app/releases/download/onnxruntime-1.28.0/"));
-        assert!(upstream.url.starts_with("https://files.pythonhosted.org/packages/"));
+        let [mirror, upstream]: [OnnxRuntimeArchive; 2] = runtime_archives(os, arch, version)
+            .expect("archives")
+            .try_into()
+            .expect("mirror and upstream");
+        assert!(
+            mirror.url.starts_with(
+                "https://github.com/LettuceAI/app/releases/download/onnxruntime-1.28.0/"
+            )
+        );
+        assert!(
+            upstream
+                .url
+                .starts_with("https://files.pythonhosted.org/packages/")
+        );
         assert!(upstream.file_name.ends_with(&format!("{platform}.whl")));
-        assert_eq!(upstream.library_entry, format!("onnxruntime/capi/{library}"));
+        assert_eq!(
+            upstream.library_entry,
+            format!("onnxruntime/capi/{library}")
+        );
         assert_eq!(upstream.format, OnnxRuntimeArchiveFormat::Zip);
         assert_eq!(upstream.sha256.expect("pinned digest").len(), 64);
-        assert_eq!(OnnxRuntimeArchive { url: upstream.url.clone(), ..mirror }, upstream);
+        assert_eq!(
+            OnnxRuntimeArchive {
+                url: upstream.url.clone(),
+                ..mirror
+            },
+            upstream
+        );
     }
     assert!(onnx_runtime_archives(OnnxRuntimeHostOs::Linux, "aarch64").is_err());
 }
 
 fn fixture_archive(os: OnnxRuntimeHostOs) -> OnnxRuntimeArchive {
     let (format, directory, file, name, siblings) = match os {
-        OnnxRuntimeHostOs::Windows => (OnnxRuntimeArchiveFormat::Zip, "onnxruntime-win-x64-1.22.0", "onnxruntime.dll", "onnxruntime.dll", Some("dll")),
-        OnnxRuntimeHostOs::Linux => (OnnxRuntimeArchiveFormat::TarGz, "onnxruntime-linux-x64-1.22.0", "libonnxruntime.so.1.22.0", "libonnxruntime.so", None),
-        OnnxRuntimeHostOs::MacOs => (OnnxRuntimeArchiveFormat::TarGz, "onnxruntime-osx-arm64-1.22.0", "libonnxruntime.1.22.0.dylib", "libonnxruntime.1.22.0.dylib", Some("dylib")),
+        OnnxRuntimeHostOs::Windows => (
+            OnnxRuntimeArchiveFormat::Zip,
+            "onnxruntime-win-x64-1.22.0",
+            "onnxruntime.dll",
+            "onnxruntime.dll",
+            Some("dll"),
+        ),
+        OnnxRuntimeHostOs::Linux => (
+            OnnxRuntimeArchiveFormat::TarGz,
+            "onnxruntime-linux-x64-1.22.0",
+            "libonnxruntime.so.1.22.0",
+            "libonnxruntime.so",
+            None,
+        ),
+        OnnxRuntimeHostOs::MacOs => (
+            OnnxRuntimeArchiveFormat::TarGz,
+            "onnxruntime-osx-arm64-1.22.0",
+            "libonnxruntime.1.22.0.dylib",
+            "libonnxruntime.1.22.0.dylib",
+            Some("dylib"),
+        ),
     };
     OnnxRuntimeArchive {
         url: String::new(),
@@ -114,9 +190,12 @@ fn outdated_external_runtimes_fall_through_to_the_managed_install() {
         write(library, b"fixture");
     }
     let resolved = resolve_installed_with_version_check(
-        OnnxRuntimeHostOs::Linux, Some(custom.as_os_str()), &locations(&root, true),
+        OnnxRuntimeHostOs::Linux,
+        Some(custom.as_os_str()),
+        &locations(&root, true),
         |_| runtime_version_supported("1.22.0", ONNX_RUNTIME_VERSION),
-    ).expect("managed runtime");
+    )
+    .expect("managed runtime");
     assert_eq!(resolved.library, downloaded);
     assert_eq!(resolved.source, OnnxRuntimeSource::Downloaded);
     assert!(custom.exists());
@@ -144,8 +223,7 @@ fn override_wins_over_bundled_and_downloaded_runtimes() {
     assert_eq!(resolved.source, OnnxRuntimeSource::Override);
     assert_eq!(resolved.library, custom);
 
-    let resolved = resolve_fixture(OnnxRuntimeHostOs::Linux, None, &locations)
-        .expect("bundled");
+    let resolved = resolve_fixture(OnnxRuntimeHostOs::Linux, None, &locations).expect("bundled");
     assert_eq!(resolved.source, OnnxRuntimeSource::Bundled);
     assert_eq!(
         resolved.library,
@@ -153,8 +231,7 @@ fn override_wins_over_bundled_and_downloaded_runtimes() {
     );
 
     std::fs::remove_file(root.join("resources/onnxruntime/libonnxruntime.so")).expect("remove");
-    let resolved = resolve_fixture(OnnxRuntimeHostOs::Linux, None, &locations)
-        .expect("downloaded");
+    let resolved = resolve_fixture(OnnxRuntimeHostOs::Linux, None, &locations).expect("downloaded");
     assert_eq!(resolved.source, OnnxRuntimeSource::Downloaded);
     assert_eq!(resolved.library, root.join("onnxruntime/libonnxruntime.so"));
 }
@@ -172,8 +249,7 @@ fn blank_empty_or_missing_overrides_fall_through() {
         OsStr::new("/definitely/missing/libonnxruntime.so"),
     ] {
         let resolved =
-            resolve_fixture(OnnxRuntimeHostOs::Linux, Some(value), &locations)
-                .expect("downloaded");
+            resolve_fixture(OnnxRuntimeHostOs::Linux, Some(value), &locations).expect("downloaded");
         assert_eq!(resolved.source, OnnxRuntimeSource::Downloaded);
     }
     assert!(empty.exists(), "an override file is never deleted");
@@ -240,8 +316,7 @@ fn bundled_candidates_follow_the_legacy_order() {
     write(&root.join("resources/libonnxruntime.so"), b"flat");
     write(&root.join("resources/onnxruntime/libonnxruntime.so"), b"");
     let resolved =
-        resolve_fixture(OnnxRuntimeHostOs::Linux, None, &locations(&root, true))
-            .expect("bundled");
+        resolve_fixture(OnnxRuntimeHostOs::Linux, None, &locations(&root, true)).expect("bundled");
     assert_eq!(resolved.library, root.join("resources/libonnxruntime.so"));
     assert!(
         root.join("resources/onnxruntime/libonnxruntime.so")
@@ -255,10 +330,7 @@ fn a_zero_byte_downloaded_library_is_deleted_for_redownload() {
     let root = TempDir::new("heal");
     let library = root.join("onnxruntime/libonnxruntime.so");
     write(&library, b"");
-    assert!(
-        resolve_fixture(OnnxRuntimeHostOs::Linux, None, &locations(&root, false))
-            .is_none()
-    );
+    assert!(resolve_fixture(OnnxRuntimeHostOs::Linux, None, &locations(&root, false)).is_none());
     assert!(
         std::fs::symlink_metadata(&library).is_err(),
         "the zero-byte library is gone"

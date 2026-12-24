@@ -86,7 +86,9 @@ pub(super) async fn admit(
             for id in ids {
                 lettuce_characters::CharacterRepository::get(context.backend().database(), id)
                     .map_err(IntoApiError::into_api_error)?
-                    .filter(|details| details.character.status == lettuce_characters::LifecycleStatus::Active)
+                    .filter(|details| {
+                        details.character.status == lettuce_characters::LifecycleStatus::Active
+                    })
                     .ok_or_else(|| invalid_field("options", "target character is not active"))?;
             }
             let database = context.backend().database();

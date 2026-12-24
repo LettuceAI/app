@@ -408,11 +408,15 @@ async fn a_missing_whisper_model_fails_terminally_with_a_typed_failure() {
 async fn a_transient_provider_failure_retries_with_backoff_and_stops_at_the_cap() {
     for (runtime_error, cause) in [
         (
-            TtsRuntimeError::Unavailable { reason: "simulated failure" },
+            TtsRuntimeError::Unavailable {
+                reason: "simulated failure",
+            },
             dto::SpeechTransientFailure::Unavailable,
         ),
         (
-            TtsRuntimeError::NetworkUnavailable { reason: "simulated failure" },
+            TtsRuntimeError::NetworkUnavailable {
+                reason: "simulated failure",
+            },
             dto::SpeechTransientFailure::NetworkUnavailable,
         ),
         (
@@ -1010,7 +1014,9 @@ async fn the_default_speech_host_has_no_microphone_and_no_runtime() {
 async fn local_runtime_unavailability_and_missing_credentials_are_terminal() {
     for local in [true, false] {
         let env = env(
-            TtsMode::Fail(TtsRuntimeError::Unavailable { reason: "simulated failure" }),
+            TtsMode::Fail(TtsRuntimeError::Unavailable {
+                reason: "simulated failure",
+            }),
             AsrMode::Text("unused"),
             None,
         );
@@ -1647,7 +1653,12 @@ async fn asr_library_api_filters_exports_and_keeps_audio_as_an_asset_reference()
         .expect("vocabulary");
     assert_eq!(vocabulary.len(), 1);
     assert_eq!(vocabulary[0].id, term.id.to_string());
-    assert_eq!(super::asr_prompt_preview(&env.context, filter()).await.expect("prompt"), "Ford.");
+    assert_eq!(
+        super::asr_prompt_preview(&env.context, filter())
+            .await
+            .expect("prompt"),
+        "Ford."
+    );
     let asset = ingest_wav(&env.context, tone());
     let mut example = lettuce_speech::AsrVoiceExample::new(
         asset,
@@ -1746,7 +1757,9 @@ fn installed_speech_runtime_follows_the_retained_kokoro_root() {
     let mut device = database.load_device_settings().expect("device settings");
     device.retained_model_roots.kokoro =
         Some(env.root.join("moved-kokoro").to_string_lossy().into_owned());
-    database.update_device_settings(&|current| current.clone_from(&device)).expect("moved root");
+    database
+        .update_device_settings(&|current| current.clone_from(&device))
+        .expect("moved root");
     let moved = host.tts_runtime(&env.context).expect("moved runtime");
     assert!(!Arc::ptr_eq(&initial, &moved));
 }
@@ -1920,7 +1933,8 @@ async fn message_playback_resolves_live_provider_voice_and_reuses_frozen_audio()
         .expect("voice");
     };
     set_voice("voice-a");
-    let (chat, message_id) = crate::api::conversations::turns_tests::replied_chat(&env.harness, "speak").await;
+    let (chat, message_id) =
+        crate::api::conversations::turns_tests::replied_chat(&env.harness, "speak").await;
     let request = || dto::MessageSpeakRequest {
         request_id: RequestId::new().to_string(),
         message_id: message_id.clone(),
@@ -3398,7 +3412,9 @@ async fn failed_transcription_retains_retry_audio_until_expiry() {
     use lettuce_speech::TranscriptionRepository;
     let env = env(
         TtsMode::Speak,
-        AsrMode::Fail(AsrRuntimeError::Rejected { reason: "simulated failure" }),
+        AsrMode::Fail(AsrRuntimeError::Rejected {
+            reason: "simulated failure",
+        }),
         None,
     );
     let (id, input) = temporary_transcription(&env).await;
@@ -3608,36 +3624,123 @@ async fn cancelled_transcription_releases_input_but_retains_blob_until_expiry() 
 async fn dictation_blocks_database_cutover_before_admission_and_keeps_audio() {
     let (root, location, harness) = crate::api::app::reset_tests::harness();
     let context = harness.context.clone().with_speech(Arc::new(FakeSpeech {
-        tts: Arc::new(FakeTts { mode: TtsMode::Speak, calls: AtomicUsize::new(0) }),
-        asr: Arc::new(FakeAsr { mode: AsrMode::Text("recording"), calls: AtomicUsize::new(0) }),
-        microphone: Some(Arc::new(FakeMic { outcome: Ok(vec![0.25; 8000]) })),
+        tts: Arc::new(FakeTts {
+            mode: TtsMode::Speak,
+            calls: AtomicUsize::new(0),
+        }),
+        asr: Arc::new(FakeAsr {
+            mode: AsrMode::Text("recording"),
+            calls: AtomicUsize::new(0),
+        }),
+        microphone: Some(Arc::new(FakeMic {
+            outcome: Ok(vec![0.25; 8000]),
+        })),
     }));
     install_whisper_file(&root);
     let active = location.active_path().expect("active");
-    let capture = super::dictation_start(&context, dto::DictationStartRequest { device_id: None, conversation_id: None }).await.expect("capture");
-    let reset = crate::api::app_data_reset(&context, dto::AppDataResetRequest { client_operation_id: RequestId::new().to_string() }).await.expect_err("recording prevents reset");
+    let capture = super::dictation_start(
+        &context,
+        dto::DictationStartRequest {
+            device_id: None,
+            conversation_id: None,
+        },
+    )
+    .await
+    .expect("capture");
+    let reset = crate::api::app_data_reset(
+        &context,
+        dto::AppDataResetRequest {
+            client_operation_id: RequestId::new().to_string(),
+        },
+    )
+    .await
+    .expect_err("recording prevents reset");
     assert_eq!(reset.code, ApiErrorCode::Busy);
-    assert_eq!(serde_json::to_value(reset.details).expect("details"), serde_json::json!({"type": "dictation_active"}));
-    let restore = crate::api::backup_restore(&context, dto::BackupRestoreRequest { source: dto::FileSource { uri: root.join("missing.lettuce").display().to_string() }, password: "password".into(), client_operation_id: "recording-restore".into() }).await.expect_err("recording prevents restore");
+    assert_eq!(
+        serde_json::to_value(reset.details).expect("details"),
+        serde_json::json!({"type": "dictation_active"})
+    );
+    let restore = crate::api::backup_restore(
+        &context,
+        dto::BackupRestoreRequest {
+            source: dto::FileSource {
+                uri: root.join("missing.lettuce").display().to_string(),
+            },
+            password: "password".into(),
+            client_operation_id: "recording-restore".into(),
+        },
+    )
+    .await
+    .expect_err("recording prevents restore");
     assert_eq!(restore.code, ApiErrorCode::Busy);
     assert_eq!(location.active_path().expect("active"), active);
-    assert!(context.backend().database().job_operation("backup_restore:recording-restore").expect("receipt").is_none());
-    super::dictation_cancel(&context, dto::DictationCancelRequest { capture_id: capture.capture_id }).await.expect("capture still exists");
+    assert!(
+        context
+            .backend()
+            .database()
+            .job_operation("backup_restore:recording-restore")
+            .expect("receipt")
+            .is_none()
+    );
+    super::dictation_cancel(
+        &context,
+        dto::DictationCancelRequest {
+            capture_id: capture.capture_id,
+        },
+    )
+    .await
+    .expect("capture still exists");
     context.begin_shutdown();
     std::fs::remove_dir_all(root).expect("cleanup");
 }
 
 #[tokio::test]
 async fn dictation_start_refuses_a_held_database_maintenance_lease() {
-    let env = env(TtsMode::Speak, AsrMode::Text("recording"), Some(Arc::new(FakeMic { outcome: Ok(vec![0.25; 8000]) })));
+    let env = env(
+        TtsMode::Speak,
+        AsrMode::Text("recording"),
+        Some(Arc::new(FakeMic {
+            outcome: Ok(vec![0.25; 8000]),
+        })),
+    );
     install_whisper_file(&env.root);
     let token = lettuce_jobs::handle::CancellationToken::new();
-    let lease = env.context.maintenance().maintenance(&token).await.expect("maintenance");
-    let result = super::dictation_start(&env.context, dto::DictationStartRequest { device_id: None, conversation_id: None }).await;
-    assert_eq!(result.expect_err("cutover prevents capture").code, ApiErrorCode::Busy);
+    let lease = env
+        .context
+        .maintenance()
+        .maintenance(&token)
+        .await
+        .expect("maintenance");
+    let result = super::dictation_start(
+        &env.context,
+        dto::DictationStartRequest {
+            device_id: None,
+            conversation_id: None,
+        },
+    )
+    .await;
+    assert_eq!(
+        result.expect_err("cutover prevents capture").code,
+        ApiErrorCode::Busy
+    );
     drop(lease);
-    let capture = super::dictation_start(&env.context, dto::DictationStartRequest { device_id: None, conversation_id: None }).await.expect("capture after lease");
-    super::dictation_cancel(&env.context, dto::DictationCancelRequest { capture_id: capture.capture_id }).await.expect("cancel");
+    let capture = super::dictation_start(
+        &env.context,
+        dto::DictationStartRequest {
+            device_id: None,
+            conversation_id: None,
+        },
+    )
+    .await
+    .expect("capture after lease");
+    super::dictation_cancel(
+        &env.context,
+        dto::DictationCancelRequest {
+            capture_id: capture.capture_id,
+        },
+    )
+    .await
+    .expect("cancel");
 }
 
 #[tokio::test]
@@ -3645,76 +3748,278 @@ async fn dictation_started_after_restore_admission_fails_the_job_without_cutover
     use lettuce_jobs::JobStore;
     let (root, location, harness) = crate::api::app::reset_tests::harness();
     let context = harness.context.clone().with_speech(Arc::new(FakeSpeech {
-        tts: Arc::new(FakeTts { mode: TtsMode::Speak, calls: AtomicUsize::new(0) }),
-        asr: Arc::new(FakeAsr { mode: AsrMode::Text("recording"), calls: AtomicUsize::new(0) }),
-        microphone: Some(Arc::new(FakeMic { outcome: Ok(vec![0.25; 8000]) })),
+        tts: Arc::new(FakeTts {
+            mode: TtsMode::Speak,
+            calls: AtomicUsize::new(0),
+        }),
+        asr: Arc::new(FakeAsr {
+            mode: AsrMode::Text("recording"),
+            calls: AtomicUsize::new(0),
+        }),
+        microphone: Some(Arc::new(FakeMic {
+            outcome: Ok(vec![0.25; 8000]),
+        })),
     }));
     install_whisper_file(&root);
     let active = location.active_path().expect("active");
-    let request = dto::BackupRestoreRequest { source: dto::FileSource { uri: root.join("missing.lettuce").display().to_string() }, password: "password".into(), client_operation_id: "admitted-before-capture".into() };
-    let accepted = crate::api::backup_restore(&context, request.clone()).await.expect("admission");
-    context.attach_reset_host(Arc::new(crate::api::app::reset_tests::Host::default())).expect("host");
-    let reset_request = dto::AppDataResetRequest { client_operation_id: RequestId::new().to_string() };
-    let reset = crate::api::app_data_reset(&context, reset_request.clone()).await.expect("reset admission");
-    let capture = super::dictation_start(&context, dto::DictationStartRequest { device_id: None, conversation_id: None }).await.expect("capture");
-    assert_eq!(crate::api::backup_restore(&context, request.clone()).await.expect("replay while recording"), accepted);
-    assert_eq!(crate::api::backup_restore(&context, dto::BackupRestoreRequest { password: "different".into(), ..request.clone() }).await.expect("password-only replay while recording"), accepted);
-    let changed = dto::BackupRestoreRequest { source: dto::FileSource { uri: "changed.lettuce".into() }, ..request };
-    assert_eq!(crate::api::backup_restore(&context, changed).await.expect_err("conflict precedes busy").code, ApiErrorCode::Conflict);
-    assert_eq!(crate::api::app_data_reset(&context, reset_request).await.expect("reset replay while recording"), reset);
-    let runner = crate::api::jobs::JobRunner::new(context.clone(), crate::api::jobs::JobHandlers::new(vec![Arc::new(crate::api::backup::jobs::RestoreHandler), Arc::new(crate::api::app::reset::AppResetHandler)]));
+    let request = dto::BackupRestoreRequest {
+        source: dto::FileSource {
+            uri: root.join("missing.lettuce").display().to_string(),
+        },
+        password: "password".into(),
+        client_operation_id: "admitted-before-capture".into(),
+    };
+    let accepted = crate::api::backup_restore(&context, request.clone())
+        .await
+        .expect("admission");
+    context
+        .attach_reset_host(Arc::new(crate::api::app::reset_tests::Host::default()))
+        .expect("host");
+    let reset_request = dto::AppDataResetRequest {
+        client_operation_id: RequestId::new().to_string(),
+    };
+    let reset = crate::api::app_data_reset(&context, reset_request.clone())
+        .await
+        .expect("reset admission");
+    let capture = super::dictation_start(
+        &context,
+        dto::DictationStartRequest {
+            device_id: None,
+            conversation_id: None,
+        },
+    )
+    .await
+    .expect("capture");
+    assert_eq!(
+        crate::api::backup_restore(&context, request.clone())
+            .await
+            .expect("replay while recording"),
+        accepted
+    );
+    assert_eq!(
+        crate::api::backup_restore(
+            &context,
+            dto::BackupRestoreRequest {
+                password: "different".into(),
+                ..request.clone()
+            }
+        )
+        .await
+        .expect("password-only replay while recording"),
+        accepted
+    );
+    let changed = dto::BackupRestoreRequest {
+        source: dto::FileSource {
+            uri: "changed.lettuce".into(),
+        },
+        ..request
+    };
+    assert_eq!(
+        crate::api::backup_restore(&context, changed)
+            .await
+            .expect_err("conflict precedes busy")
+            .code,
+        ApiErrorCode::Conflict
+    );
+    assert_eq!(
+        crate::api::app_data_reset(&context, reset_request)
+            .await
+            .expect("reset replay while recording"),
+        reset
+    );
+    let runner = crate::api::jobs::JobRunner::new(
+        context.clone(),
+        crate::api::jobs::JobHandlers::new(vec![
+            Arc::new(crate::api::backup::jobs::RestoreHandler),
+            Arc::new(crate::api::app::reset::AppResetHandler),
+        ]),
+    );
     assert!(runner.run_once().await.expect("run"));
     runner.wait_idle().await;
     assert!(runner.run_once().await.expect("second cutover"));
     runner.wait_idle().await;
-    let reset_job = context.backend().database().get(reset.job_id.parse().expect("reset id")).expect("reset job").expect("exists");
+    let reset_job = context
+        .backend()
+        .database()
+        .get(reset.job_id.parse().expect("reset id"))
+        .expect("reset job")
+        .expect("exists");
     assert_eq!(reset_job.state, lettuce_jobs::JobState::Failed);
-    assert_eq!(reset_job.error.expect("reset failure").message.as_str(), "dictation-active");
-    let job = context.backend().database().get(accepted.job_id.parse().expect("id")).expect("job").expect("exists");
+    assert_eq!(
+        reset_job.error.expect("reset failure").message.as_str(),
+        "dictation-active"
+    );
+    let job = context
+        .backend()
+        .database()
+        .get(accepted.job_id.parse().expect("id"))
+        .expect("job")
+        .expect("exists");
     assert_eq!(job.state, lettuce_jobs::JobState::Failed);
-    assert_eq!(job.error.expect("failure").message.as_str(), "dictation-active");
+    assert_eq!(
+        job.error.expect("failure").message.as_str(),
+        "dictation-active"
+    );
     assert_eq!(location.active_path().expect("active"), active);
-    super::dictation_cancel(&context, dto::DictationCancelRequest { capture_id: capture.capture_id }).await.expect("recording retained");
+    super::dictation_cancel(
+        &context,
+        dto::DictationCancelRequest {
+            capture_id: capture.capture_id,
+        },
+    )
+    .await
+    .expect("recording retained");
     context.begin_shutdown();
     std::fs::remove_dir_all(root).expect("cleanup");
 }
 
 #[tokio::test]
 async fn capture_only_records_without_a_whisper_model_and_releases_the_microphone() {
-    let env = env(TtsMode::Speak, AsrMode::Text("unused"), Some(Arc::new(FakeMic { outcome: Ok(vec![0.25; 8000]) })));
-    let devices = super::microphone_devices(&env.context).await.expect("devices");
+    let env = env(
+        TtsMode::Speak,
+        AsrMode::Text("unused"),
+        Some(Arc::new(FakeMic {
+            outcome: Ok(vec![0.25; 8000]),
+        })),
+    );
+    let devices = super::microphone_devices(&env.context)
+        .await
+        .expect("devices");
     assert!(devices.supported);
-    let capture = super::audio_capture_start(&env.context, dto::AudioCaptureStartRequest { device_id: None }).await.expect("capture without model");
-    let busy = super::audio_capture_start(&env.context, dto::AudioCaptureStartRequest { device_id: None }).await.expect_err("exclusive microphone");
+    let capture = super::audio_capture_start(
+        &env.context,
+        dto::AudioCaptureStartRequest { device_id: None },
+    )
+    .await
+    .expect("capture without model");
+    let busy = super::audio_capture_start(
+        &env.context,
+        dto::AudioCaptureStartRequest { device_id: None },
+    )
+    .await
+    .expect_err("exclusive microphone");
     assert_eq!(busy.code, ApiErrorCode::Conflict);
-    let audio = super::audio_capture_stop(&env.context, dto::DictationCancelRequest { capture_id: capture.capture_id.clone() }).await.expect("audio");
+    let audio = super::audio_capture_stop(
+        &env.context,
+        dto::DictationCancelRequest {
+            capture_id: capture.capture_id.clone(),
+        },
+    )
+    .await
+    .expect("audio");
     let input = audio.asset_id.parse().expect("asset id");
-    env.context.media().expect("media").open_ready(input).expect("playable audio");
-    assert_eq!(std::fs::read_dir(crate::dictation_scratch_root(&env.root)).expect("scratch").count(), 0);
-    assert_eq!(super::audio_capture_stop(&env.context, dto::DictationCancelRequest { capture_id: capture.capture_id }).await.expect_err("already stopped").code, ApiErrorCode::Conflict);
-    let capture = super::audio_capture_start(&env.context, dto::AudioCaptureStartRequest { device_id: None }).await.expect("capture again");
-    super::dictation_cancel(&env.context, dto::DictationCancelRequest { capture_id: capture.capture_id }).await.expect("cancel");
-    let unavailable = super::audio_capture_start(&env.context, dto::AudioCaptureStartRequest { device_id: Some("missing".into()) }).await.expect_err("never silently switch input");
-    assert!(matches!(unavailable.details, Some(ApiErrorDetails::Speech { failure: SpeechFailure::NoMicrophone })));
+    env.context
+        .media()
+        .expect("media")
+        .open_ready(input)
+        .expect("playable audio");
+    assert_eq!(
+        std::fs::read_dir(crate::dictation_scratch_root(&env.root))
+            .expect("scratch")
+            .count(),
+        0
+    );
+    assert_eq!(
+        super::audio_capture_stop(
+            &env.context,
+            dto::DictationCancelRequest {
+                capture_id: capture.capture_id
+            }
+        )
+        .await
+        .expect_err("already stopped")
+        .code,
+        ApiErrorCode::Conflict
+    );
+    let capture = super::audio_capture_start(
+        &env.context,
+        dto::AudioCaptureStartRequest { device_id: None },
+    )
+    .await
+    .expect("capture again");
+    super::dictation_cancel(
+        &env.context,
+        dto::DictationCancelRequest {
+            capture_id: capture.capture_id,
+        },
+    )
+    .await
+    .expect("cancel");
+    let unavailable = super::audio_capture_start(
+        &env.context,
+        dto::AudioCaptureStartRequest {
+            device_id: Some("missing".into()),
+        },
+    )
+    .await
+    .expect_err("never silently switch input");
+    assert!(matches!(
+        unavailable.details,
+        Some(ApiErrorDetails::Speech {
+            failure: SpeechFailure::NoMicrophone
+        })
+    ));
 }
 
 #[tokio::test(flavor = "multi_thread")]
 async fn retained_test_transcription_releases_job_reference_but_keeps_audio_until_expiry() {
     use lettuce_speech::TranscriptionRepository;
-    let env = env(TtsMode::Speak, AsrMode::Text("test recording"), Some(Arc::new(FakeMic { outcome: Ok(vec![0.25; 8000]) })));
-    let capture = super::audio_capture_start(&env.context, dto::AudioCaptureStartRequest { device_id: None }).await.expect("capture");
-    let audio = super::audio_capture_stop(&env.context, dto::DictationCancelRequest { capture_id: capture.capture_id }).await.expect("audio");
+    let env = env(
+        TtsMode::Speak,
+        AsrMode::Text("test recording"),
+        Some(Arc::new(FakeMic {
+            outcome: Ok(vec![0.25; 8000]),
+        })),
+    );
+    let capture = super::audio_capture_start(
+        &env.context,
+        dto::AudioCaptureStartRequest { device_id: None },
+    )
+    .await
+    .expect("capture");
+    let audio = super::audio_capture_stop(
+        &env.context,
+        dto::DictationCancelRequest {
+            capture_id: capture.capture_id,
+        },
+    )
+    .await
+    .expect("audio");
     let input = audio.asset_id.parse().expect("asset id");
     let object = recording_object(&env, input);
     install_whisper_file(&env.root);
-    let accepted = super::transcribe_file(&env.context, dto::TranscribeFileRequest { retain_audio: true, request_id: RequestId::new().to_string(), source: dto::FileSource { uri: audio.url }, model_id: None, options: dto::TranscribeOptions::default() }).await.expect("transcribe");
+    let accepted = super::transcribe_file(
+        &env.context,
+        dto::TranscribeFileRequest {
+            retain_audio: true,
+            request_id: RequestId::new().to_string(),
+            source: dto::FileSource { uri: audio.url },
+            model_id: None,
+            options: dto::TranscribeOptions::default(),
+        },
+    )
+    .await
+    .expect("transcribe");
     assert!(run_to_idle(&runner(&env.context)).await);
     let id = accepted.job_id.parse().expect("job id");
-    assert_eq!(job(&env.context, id).await.state, dto::JobStateDto::Succeeded);
-    assert!(TranscriptionRepository::get(env.context.backend().database(), id).expect("record").request.audio_asset_id.is_none());
+    assert_eq!(
+        job(&env.context, id).await.state,
+        dto::JobStateDto::Succeeded
+    );
+    assert!(
+        TranscriptionRepository::get(env.context.backend().database(), id)
+            .expect("record")
+            .request
+            .audio_asset_id
+            .is_none()
+    );
     super::collect_recordings(&env.context).expect("GC");
     assert!(object.exists());
-    env.context.media().expect("media").open_ready(input).expect("test playback");
+    env.context
+        .media()
+        .expect("media")
+        .open_ready(input)
+        .expect("test playback");
     env.clock.advance(Duration::from_secs(25 * 60 * 60));
     super::collect_recordings(&env.context).expect("expiry GC");
     assert!(!object.exists());
@@ -3734,35 +4039,59 @@ async fn microphone_permission_denials_are_retried_for_dictation_and_settings_ca
     }
     for dictation in [true, false] {
         let microphone = Arc::new(PermissionMic(AtomicUsize::new(0)));
-        let env = env(TtsMode::Speak, AsrMode::Text("unused"), Some(microphone.clone()));
+        let env = env(
+            TtsMode::Speak,
+            AsrMode::Text("unused"),
+            Some(microphone.clone()),
+        );
         if dictation {
             install_whisper_file(&env.root);
-            env.context.speech_state().legacy_whisper_admitted().store(false, Ordering::Release);
+            env.context
+                .speech_state()
+                .legacy_whisper_admitted()
+                .store(false, Ordering::Release);
         }
         let start = || async {
             if dictation {
-                super::dictation_start(&env.context, dto::DictationStartRequest {
-                    device_id: None, conversation_id: None,
-                }).await
+                super::dictation_start(
+                    &env.context,
+                    dto::DictationStartRequest {
+                        device_id: None,
+                        conversation_id: None,
+                    },
+                )
+                .await
             } else {
-                super::audio_capture_start(&env.context, dto::AudioCaptureStartRequest {
-                    device_id: None,
-                }).await
+                super::audio_capture_start(
+                    &env.context,
+                    dto::AudioCaptureStartRequest { device_id: None },
+                )
+                .await
             }
         };
         for attempt in 1..=2 {
             let denied = start().await.expect_err("permission denied");
-            assert_eq!(denied.details, Some(ApiErrorDetails::Speech {
-                failure: SpeechFailure::MicrophonePermissionDenied,
-            }));
+            assert_eq!(
+                denied.details,
+                Some(ApiErrorDetails::Speech {
+                    failure: SpeechFailure::MicrophonePermissionDenied,
+                })
+            );
             assert_eq!(microphone.0.load(Ordering::Acquire), attempt);
             assert!(!crate::dictation_scratch_root(&env.root).exists());
         }
-        let capture = start().await.expect("permission granted on a later recording attempt");
+        let capture = start()
+            .await
+            .expect("permission granted on a later recording attempt");
         assert_eq!(microphone.0.load(Ordering::Acquire), 3);
-        super::dictation_cancel(&env.context, dto::DictationCancelRequest {
-            capture_id: capture.capture_id,
-        }).await.expect("cancel successful recording");
+        super::dictation_cancel(
+            &env.context,
+            dto::DictationCancelRequest {
+                capture_id: capture.capture_id,
+            },
+        )
+        .await
+        .expect("cancel successful recording");
     }
 }
 

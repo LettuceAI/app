@@ -14,8 +14,13 @@ pub struct ApiContextSlot {
 }
 
 fn recovery_error() -> ApiError {
-    let mut error = api_error(ApiErrorCode::Unavailable, "database reload requires reopening the application");
-    error.details = Some(ApiErrorDetails::Backup { reason: BackupFailureReason::RecoveryRequired });
+    let mut error = api_error(
+        ApiErrorCode::Unavailable,
+        "database reload requires reopening the application",
+    );
+    error.details = Some(ApiErrorDetails::Backup {
+        reason: BackupFailureReason::RecoveryRequired,
+    });
     error
 }
 
@@ -38,15 +43,24 @@ impl ApiContextSlot {
         Ok(Arc::clone(&current))
     }
 
-    pub async fn start_reloaded(&self, context: Arc<ApiContext>, job: &str) -> Result<(Arc<ApiContext>, super::ApiWorkers), ApiError> {
+    pub async fn start_reloaded(
+        &self,
+        context: Arc<ApiContext>,
+        job: &str,
+    ) -> Result<(Arc<ApiContext>, super::ApiWorkers), ApiError> {
         let mut pending = None;
         let result: Result<_, ApiError> = async {
             context.bind_reloaded_job(job)?;
             pending = Some(super::startup(&context).await?);
-            pending.as_ref().ok_or_else(recovery_error)?.started_result().await?;
+            pending
+                .as_ref()
+                .ok_or_else(recovery_error)?
+                .started_result()
+                .await?;
             let old = self.swap(context.clone())?;
             Ok((old, pending.take().ok_or_else(recovery_error)?))
-        }.await;
+        }
+        .await;
         if result.is_err() {
             self.require_recovery();
             let _ = Self::retire(&context, pending).await;
@@ -54,9 +68,13 @@ impl ApiContextSlot {
         result.map_err(|_| recovery_error())
     }
 
-    pub async fn retire(context: &ApiContext, workers: Option<super::ApiWorkers>) -> Result<(), ApiError> {
-        if let Some(workers) = workers { workers.stop_for_restore().await }
-        else {
+    pub async fn retire(
+        context: &ApiContext,
+        workers: Option<super::ApiWorkers>,
+    ) -> Result<(), ApiError> {
+        if let Some(workers) = workers {
+            workers.stop_for_restore().await
+        } else {
             context.retire_database_listeners();
             context.begin_shutdown();
             context.stop_sync_session().await;

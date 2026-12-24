@@ -9,8 +9,8 @@ use lettuce_contracts::{self as dto, ApiError, ApiErrorCode};
 use lettuce_conversations::{
     ArchiveConversation, Conversation, ConversationBackground, ConversationKind,
     ConversationLifecycle, ConversationReader, ConversationRepository, ConversationTimeOverride,
-    GroupSpeakerSelectionSnapshot, MemoryModeSnapshot, ParticipantRole,
-    ParticipantSource, RenameConversation, RestoreConversation, SettingProvenance, SnapshotSelection,
+    GroupSpeakerSelectionSnapshot, MemoryModeSnapshot, ParticipantRole, ParticipantSource,
+    RenameConversation, RestoreConversation, SettingProvenance, SnapshotSelection,
 };
 use lettuce_types::{
     AssetId, CharacterId, ConversationId, ConversationParticipantId, LorebookId, ModelProfileId,
@@ -66,19 +66,22 @@ pub(crate) fn settings_view(
     let persona = live_sources::live_persona(database, &conversation, profile)
         .map_err(source_error)?
         .map(|persona| persona.id);
-    let with_persona_lorebooks = |mut selected: dto::SettingChoices| -> Result<dto::SettingChoices, ApiError> {
-        if let Some(persona) = persona {
-            for id in policy::enabled_lorebooks(
-                &database.list_persona_bindings(persona).map_err(source_error)?,
-            ) {
-                let id = id.to_string();
-                if !selected.ids.contains(&id) {
-                    selected.ids.push(id);
+    let with_persona_lorebooks =
+        |mut selected: dto::SettingChoices| -> Result<dto::SettingChoices, ApiError> {
+            if let Some(persona) = persona {
+                for id in policy::enabled_lorebooks(
+                    &database
+                        .list_persona_bindings(persona)
+                        .map_err(source_error)?,
+                ) {
+                    let id = id.to_string();
+                    if !selected.ids.contains(&id) {
+                        selected.ids.push(id);
+                    }
                 }
             }
-        }
-        Ok(selected)
-    };
+            Ok(selected)
+        };
     let memory = live_sources::live_memory(database, &conversation, &global)
         .map_err(source_error)?
         .map_or(dto::MemoryMode::Disabled, |memory| memory_mode(memory.mode));
@@ -191,7 +194,12 @@ pub(crate) fn settings_view(
                 ),
             };
             dto::ConversationSettingsView {
-                appearance: resolved_appearance(&global, character.as_ref().map(|record| &record.character.presentation))?,
+                appearance: resolved_appearance(
+                    &global,
+                    character
+                        .as_ref()
+                        .map(|record| &record.character.presentation),
+                )?,
                 conversation_id: conversation.id.to_string(),
                 kind: dto::ConversationKind::Direct,
                 title: conversation.title.clone(),
@@ -392,22 +400,46 @@ fn time_view(
     ))
 }
 
-pub(crate) fn resolved_group_appearance(global: &lettuce_settings::GlobalSettings, group: Option<&GroupProfile>) -> Result<serde_json::Value, ApiError> {
+pub(crate) fn resolved_group_appearance(
+    global: &lettuce_settings::GlobalSettings,
+    group: Option<&GroupProfile>,
+) -> Result<serde_json::Value, ApiError> {
     let mut global = global.clone();
-    if let Some(group_appearance) = global.ui_preferences.0.get("groupChatAppearance").filter(|value| value.is_object()).cloned() {
+    if let Some(group_appearance) = global
+        .ui_preferences
+        .0
+        .get("groupChatAppearance")
+        .filter(|value| value.is_object())
+        .cloned()
+    {
         let preferences = &mut global.ui_preferences.0;
-        let normal = preferences.get("chatAppearance").cloned().unwrap_or_else(|| serde_json::json!({}));
-        preferences.entry("appearanceInheritanceBaseline".to_owned()).or_insert(normal);
+        let normal = preferences
+            .get("chatAppearance")
+            .cloned()
+            .unwrap_or_else(|| serde_json::json!({}));
+        preferences
+            .entry("appearanceInheritanceBaseline".to_owned())
+            .or_insert(normal);
         preferences.insert("chatAppearance".to_owned(), group_appearance);
     }
     for key in ["chatAppearance", "appearanceInheritanceBaseline"] {
-        if let Some(placement) = global.ui_preferences.0.get_mut(key).and_then(|value| value.get_mut("messageInfoPlacement"))
-            && let Some(value) = placement.as_str() {
-                let name = value.chars().fold(String::new(), |mut name, character| {
-                    if character.is_uppercase() { name.push('_'); name.extend(character.to_lowercase()); } else { name.push(character); }
-                    name
-                });
-                *placement = serde_json::Value::String(name);
+        if let Some(placement) = global
+            .ui_preferences
+            .0
+            .get_mut(key)
+            .and_then(|value| value.get_mut("messageInfoPlacement"))
+            && let Some(value) = placement.as_str()
+        {
+            let name = value.chars().fold(String::new(), |mut name, character| {
+                if character.is_uppercase() {
+                    name.push('_');
+                    name.extend(character.to_lowercase());
+                } else {
+                    name.push(character);
+                }
+                name
+            });
+            *placement = serde_json::Value::String(name);
         }
     }
     let presentation = group.map(|group| lettuce_characters::CharacterPresentationV1 {
@@ -417,53 +449,89 @@ pub(crate) fn resolved_group_appearance(global: &lettuce_settings::GlobalSetting
     });
     let mut value = resolved_appearance(&global, presentation.as_ref())?;
     if let Some(placement) = value.get_mut("messageInfoPlacement")
-        && let Some(name) = placement.as_str() {
-            let mut parts = name.split('_');
-            let mut camel = parts.next().unwrap_or_default().to_owned();
-            for part in parts {
-                let mut chars = part.chars();
-                if let Some(first) = chars.next() { camel.extend(first.to_uppercase()); camel.extend(chars); }
+        && let Some(name) = placement.as_str()
+    {
+        let mut parts = name.split('_');
+        let mut camel = parts.next().unwrap_or_default().to_owned();
+        for part in parts {
+            let mut chars = part.chars();
+            if let Some(first) = chars.next() {
+                camel.extend(first.to_uppercase());
+                camel.extend(chars);
             }
-            *placement = serde_json::Value::String(camel);
+        }
+        *placement = serde_json::Value::String(camel);
     }
     Ok(value)
 }
 
-pub(crate) fn resolved_appearance(global: &lettuce_settings::GlobalSettings, presentation: Option<&lettuce_characters::CharacterPresentationV1>) -> Result<serde_json::Value, ApiError> {
-    let defaults = serde_json::to_value(lettuce_characters::ChatAppearanceV1::default()).map_err(source_error)?;
+pub(crate) fn resolved_appearance(
+    global: &lettuce_settings::GlobalSettings,
+    presentation: Option<&lettuce_characters::CharacterPresentationV1>,
+) -> Result<serde_json::Value, ApiError> {
+    let defaults = serde_json::to_value(lettuce_characters::ChatAppearanceV1::default())
+        .map_err(source_error)?;
     let camel = |key: &str| {
         let mut parts = key.split('_');
         let mut value = parts.next().unwrap_or_default().to_owned();
         for part in parts {
             let mut chars = part.chars();
-            if let Some(first) = chars.next() { value.extend(first.to_uppercase()); value.extend(chars); }
+            if let Some(first) = chars.next() {
+                value.extend(first.to_uppercase());
+                value.extend(chars);
+            }
         }
         value
     };
     let mut value = serde_json::Map::new();
     for (key, field) in defaults.as_object().into_iter().flatten() {
-        if key != "format_version" { value.insert(camel(key), field.clone()); }
+        if key != "format_version" {
+            value.insert(camel(key), field.clone());
+        }
     }
-    let historical = serde_json::to_value(lettuce_characters::ChatAppearanceV1::historical_default()).map_err(source_error)?;
+    let historical =
+        serde_json::to_value(lettuce_characters::ChatAppearanceV1::historical_default())
+            .map_err(source_error)?;
     let mut baseline = serde_json::Map::new();
     for (key, field) in historical.as_object().into_iter().flatten() {
-        if key != "format_version" { baseline.insert(camel(key), field.clone()); }
+        if key != "format_version" {
+            baseline.insert(camel(key), field.clone());
+        }
     }
     let preferences = &global.ui_preferences.0;
-    let previous = preferences.get("appearanceInheritanceBaseline").or_else(|| preferences.get("chatAppearance"));
-    if let Some(previous) = previous.and_then(serde_json::Value::as_object) { baseline.extend(previous.clone()); }
-    if let Some(current) = preferences.get("chatAppearance").and_then(serde_json::Value::as_object) { value.extend(current.clone()); }
+    let previous = preferences
+        .get("appearanceInheritanceBaseline")
+        .or_else(|| preferences.get("chatAppearance"));
+    if let Some(previous) = previous.and_then(serde_json::Value::as_object) {
+        baseline.extend(previous.clone());
+    }
+    if let Some(current) = preferences
+        .get("chatAppearance")
+        .and_then(serde_json::Value::as_object)
+    {
+        value.extend(current.clone());
+    }
     if let Some(presentation) = presentation {
-        let appearance = serde_json::to_value(&presentation.chat_appearance).map_err(source_error)?;
+        let appearance =
+            serde_json::to_value(&presentation.chat_appearance).map_err(source_error)?;
         for (key, field) in appearance.as_object().into_iter().flatten() {
-            if key == "format_version" { continue; }
+            if key == "format_version" {
+                continue;
+            }
             let name = camel(key);
             let same = match (baseline.get(&name), field) {
-                (Some(serde_json::Value::Number(left)), serde_json::Value::Number(right)) => left.as_f64() == right.as_f64(),
+                (Some(serde_json::Value::Number(left)), serde_json::Value::Number(right)) => {
+                    left.as_f64() == right.as_f64()
+                }
                 (left, right) => left == Some(right),
             };
-            let overrides = presentation.chat_appearance_overrides.as_ref().map_or(!same, |fields| fields.contains(key));
-            if overrides { value.insert(name, field.clone()); }
+            let overrides = presentation
+                .chat_appearance_overrides
+                .as_ref()
+                .map_or(!same, |fields| fields.contains(key));
+            if overrides {
+                value.insert(name, field.clone());
+            }
         }
     }
     Ok(serde_json::Value::Object(value))
@@ -877,12 +945,10 @@ fn settings_change(
                 dto::FlagChange::Set { value } => Change::Set(value),
                 dto::FlagChange::Reset => Change::Reset,
             }),
-        disable_character_notes: patch
-            .disable_character_notes
-            .map(|change| match change {
-                dto::FlagChange::Set { value } => Change::Set(value),
-                dto::FlagChange::Reset => Change::Reset,
-            }),
+        disable_character_notes: patch.disable_character_notes.map(|change| match change {
+            dto::FlagChange::Set { value } => Change::Set(value),
+            dto::FlagChange::Reset => Change::Reset,
+        }),
         companion_mode: patch.companion_mode.map(|change| match change {
             dto::FlagChange::Set { value } => Change::Set(value),
             dto::FlagChange::Reset => Change::Reset,

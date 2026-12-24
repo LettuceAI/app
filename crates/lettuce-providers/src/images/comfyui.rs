@@ -96,12 +96,19 @@ pub(super) fn substitute_tokens(
         ("IMAGE_COUNT", uploaded.len().to_string()),
         ("BATCH_SIZE", request.count.to_string()),
         ("IMAGE", escape(uploaded.first().map_or("", String::as_str))),
-        ("PROMPT", escape(&request.prompt)), ("NEGATIVE", escape(negative)),
-        ("SAMPLER", escape(sampler)), ("CKPT", escape(&request.external_model_id)),
-        ("WIDTH", width.to_string()), ("HEIGHT", height.to_string()),
-        ("STEPS", steps.to_string()), ("CFG", cfg.to_string()),
-        ("SEED", seed.to_string()), ("DENOISE", denoise.to_string()),
-    ] { tokens.insert(name.to_owned(), value); }
+        ("PROMPT", escape(&request.prompt)),
+        ("NEGATIVE", escape(negative)),
+        ("SAMPLER", escape(sampler)),
+        ("CKPT", escape(&request.external_model_id)),
+        ("WIDTH", width.to_string()),
+        ("HEIGHT", height.to_string()),
+        ("STEPS", steps.to_string()),
+        ("CFG", cfg.to_string()),
+        ("SEED", seed.to_string()),
+        ("DENOISE", denoise.to_string()),
+    ] {
+        tokens.insert(name.to_owned(), value);
+    }
     // Scan only the template so user text containing tokens stays literal.
     let mut output = String::with_capacity(template.len());
     let mut rest = template;
@@ -265,7 +272,10 @@ async fn poll_outputs(
             .await
             .map_err(|error| failed(format!("ComfyUI history request failed: {error}")))?;
         if !(200..300).contains(&response.status) {
-            return Err(failed(format!("ComfyUI history error {}", lettuce_network::status_text(response.status))));
+            return Err(failed(format!(
+                "ComfyUI history error {}",
+                lettuce_network::status_text(response.status)
+            )));
         }
         {
             let body = serde_json::from_slice::<Value>(&response.body)
@@ -291,7 +301,8 @@ async fn poll_outputs(
                     }
                 }
                 if entry.pointer("/status/completed").and_then(Value::as_bool) == Some(true)
-                    || entry.pointer("/status/status_str").and_then(Value::as_str) == Some("success")
+                    || entry.pointer("/status/status_str").and_then(Value::as_str)
+                        == Some("success")
                 {
                     return Err(failed("ComfyUI returned no images"));
                 }

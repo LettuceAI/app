@@ -858,7 +858,8 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_soul_of_an_older_version_loads_without_its_baseline_emotions_and_with_translated_sliders() {
+    fn a_soul_of_an_older_version_loads_without_its_baseline_emotions_and_with_translated_sliders()
+    {
         let stored = r#"{
             "soul": {
                 "essence": "Quiet",
@@ -881,7 +882,10 @@ mod tests {
         assert_eq!(config.relationship_defaults.closeness, 0.4);
         let json = serde_json::to_value(&config).expect("json");
         assert_eq!(json["soul"].get("baselineAffect"), None);
-        assert_eq!(serde_json::from_value::<CompanionSoulConfig>(json).expect("round trip"), config);
+        assert_eq!(
+            serde_json::from_value::<CompanionSoulConfig>(json).expect("round trip"),
+            config
+        );
         assert!(serde_json::from_str::<CompanionSoulIdentity>(r#"{"mood":"x"}"#).is_err());
     }
 
@@ -978,7 +982,10 @@ mod tests {
             serde_json::json!({"shareMemoryAcrossChats": true}),
             serde_json::json!({"shareSoulGrowthAcrossChats": false, "prompting": {"styleNotes": "dry"}}),
         ] {
-            let notes = stored["prompting"]["styleNotes"].as_str().unwrap_or_default().to_owned();
+            let notes = stored["prompting"]["styleNotes"]
+                .as_str()
+                .unwrap_or_default()
+                .to_owned();
             let config: CompanionSoulConfig = serde_json::from_value(stored).expect("old config");
             assert_eq!(config.prompting.style_notes, notes);
             let written = serde_json::to_value(&config).expect("serialize");
@@ -988,12 +995,16 @@ mod tests {
             assert_eq!(again, config);
         }
         assert!(
-            serde_json::from_value::<CompanionSoulConfig>(serde_json::json!({"shareMemoryAcrossChats": "no"}))
-                .is_err()
+            serde_json::from_value::<CompanionSoulConfig>(
+                serde_json::json!({"shareMemoryAcrossChats": "no"})
+            )
+            .is_err()
         );
         assert!(
-            serde_json::from_value::<CompanionSoulConfig>(serde_json::json!({"shareEverything": true}))
-                .is_err()
+            serde_json::from_value::<CompanionSoulConfig>(
+                serde_json::json!({"shareEverything": true})
+            )
+            .is_err()
         );
     }
 

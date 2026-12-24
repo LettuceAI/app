@@ -401,11 +401,9 @@ pub fn zip_has_legacy_backup_manifest(
 pub fn read_legacy_backup_header(
     mut input: impl crate::BackupSource + 'static,
 ) -> Result<crate::BackupHeader, LegacyBackupInventoryError> {
-    input
-        .seek(SeekFrom::Start(0))
-        .map_err(read_error)?;
-    let mut archive = ZipArchive::new(Box::new(input) as Box<dyn crate::BackupSource>)
-        .map_err(archive_error)?;
+    input.seek(SeekFrom::Start(0)).map_err(read_error)?;
+    let mut archive =
+        ZipArchive::new(Box::new(input) as Box<dyn crate::BackupSource>).map_err(archive_error)?;
     let manifest = read_manifest(&mut archive)?;
     Ok(crate::BackupHeader {
         version: 1,
@@ -431,29 +429,21 @@ pub fn decode_legacy_backup_inventory(
 ) -> Result<LegacyBackupInventory, LegacyBackupInventoryError> {
     let password = password.trim();
     validate_password(password)?;
-    input
-        .seek(SeekFrom::Start(0))
-        .map_err(read_error)?;
+    input.seek(SeekFrom::Start(0)).map_err(read_error)?;
     let mut prefix = [0u8; 4];
-    input
-        .read_exact(&mut prefix)
-        .map_err(read_error)?;
+    input.read_exact(&mut prefix).map_err(read_error)?;
     if prefix != *b"PK\x03\x04" {
         return Err(LegacyBackupInventoryError::InvalidArchive {
             reason: "file does not start with a zip signature".to_owned(),
         });
     }
-    input
-        .seek(SeekFrom::Start(0))
-        .map_err(read_error)?;
+    input.seek(SeekFrom::Start(0)).map_err(read_error)?;
     let mut hasher = blake3::Hasher::new();
-    hasher
-        .update_reader(&mut input)
-        .map_err(read_error)?;
+    hasher.update_reader(&mut input).map_err(read_error)?;
     let source_hash = ContentHash::parse(hasher.finalize().to_hex().to_string())
         .expect("BLAKE3 produces a valid content hash");
-    let mut archive = ZipArchive::new(Box::new(input) as Box<dyn crate::BackupSource>)
-        .map_err(archive_error)?;
+    let mut archive =
+        ZipArchive::new(Box::new(input) as Box<dyn crate::BackupSource>).map_err(archive_error)?;
     if archive.is_empty() || archive.len() > MAX_BACKUP_ENTRIES {
         return Err(LegacyBackupInventoryError::LimitExceeded {
             reason: "archive is empty or has too many entries",
@@ -473,9 +463,7 @@ pub fn decode_legacy_backup_inventory(
     let mut entries = Vec::new();
     let mut warnings = Vec::new();
     for index in 0..archive.len() {
-        let file = archive
-            .by_index(index)
-            .map_err(archive_error)?;
+        let file = archive.by_index(index).map_err(archive_error)?;
         if file.is_dir() {
             let name = normalize_archive_name(file.name())?;
             if !known_directory(&name) {
@@ -551,9 +539,7 @@ fn validate_archive_metadata(
     let mut names = BTreeSet::new();
     let mut total = 0_u64;
     for index in 0..archive.len() {
-        let file = archive
-            .by_index(index)
-            .map_err(archive_error)?;
+        let file = archive.by_index(index).map_err(archive_error)?;
         let name = normalize_archive_name(file.name())?;
         if !names.insert(name.clone()) {
             return Err(LegacyBackupInventoryError::InvalidInventory {
@@ -870,7 +856,11 @@ mod tests {
     #[test]
     fn review_nonempty_passwords_preserve_legacy_bytes() {
         for password in ["foo\tbar".to_owned(), "a".repeat(1025)] {
-            let bytes = archive_with_password(LEGACY_MANIFEST_VERSION, &[("data/settings.json.enc", b"{}")], &password);
+            let bytes = archive_with_password(
+                LEGACY_MANIFEST_VERSION,
+                &[("data/settings.json.enc", b"{}")],
+                &password,
+            );
             let inventory = decode(bytes, &password).expect("legacy password accepted");
             assert_eq!(inventory.documents.len(), 1);
         }

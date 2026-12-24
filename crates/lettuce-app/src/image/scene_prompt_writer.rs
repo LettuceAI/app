@@ -13,11 +13,11 @@ use lettuce_context::{
     PromptRepository, PromptVariable as Variable, SceneImageProtocolKind,
 };
 use lettuce_conversations::{
-    ConversationReader, ConversationRepositoryError, GenerationOperation,
-    InferenceOutcome, InferencePort, InferenceRequest, MediaAssetRole, MessagePart,
-    MessageRenderSource, MessageRole, OutputPolicy, PortError, ProviderContextPart,
-    ProviderFailureKind, ProviderNeutralContext, ProviderNeutralMessage,
-    ProviderReplayArtifactPort, ResolvedInferenceProfile, SafetyContext, TimelineItem, ToolPolicy,
+    ConversationReader, ConversationRepositoryError, GenerationOperation, InferenceOutcome,
+    InferencePort, InferenceRequest, MediaAssetRole, MessagePart, MessageRenderSource, MessageRole,
+    OutputPolicy, PortError, ProviderContextPart, ProviderFailureKind, ProviderNeutralContext,
+    ProviderNeutralMessage, ProviderReplayArtifactPort, ResolvedInferenceProfile, SafetyContext,
+    TimelineItem, ToolPolicy,
 };
 use lettuce_image_generation::ImageMedia;
 use lettuce_image_generation::sd_runtime::lora_library::LoraLibraryRepository;
@@ -558,10 +558,11 @@ where
             .find(|item| item.message.id == request.message_id)
             .filter(|_| cast.group)
             .and_then(|item| item.message.author_participant_id);
-        let effective = lettuce_conversations::resolve_effective_settings(conversation, selected_speaker)
-            .map_err(|error| ScenePromptError::Storage {
-                reason: error.to_string(),
-            })?;
+        let effective =
+            lettuce_conversations::resolve_effective_settings(conversation, selected_speaker)
+                .map_err(|error| ScenePromptError::Storage {
+                    reason: error.to_string(),
+                })?;
         let primary = cast.primary();
         let primary_character = match primary.map(|subject| subject.kind) {
             Some(crate::image::scene_cast::CastSubjectKind::Character(id)) => {
@@ -573,12 +574,14 @@ where
             }
             _ => None,
         };
-        let scene_id = effective.scene.as_ref().map(|scene| scene.source_id).or(
-            primary_character
+        let scene_id = effective
+            .scene
+            .as_ref()
+            .map(|scene| scene.source_id)
+            .or(primary_character
                 .as_ref()
                 .filter(|_| !cast.group)
-                .and_then(|character| character.character.defaults.default_scene_id),
-        );
+                .and_then(|character| character.character.defaults.default_scene_id));
         let primary_references = references.primary(&cast);
         let persona_references = references.persona();
         let capabilities = &writer.profile.config.capabilities;
@@ -933,7 +936,10 @@ pub(crate) fn render_values(
         (Variable::RecentMessages, recent),
         (Variable::SceneRequest, scene_request),
         (Variable::SceneCast, cast_text(text, cast, references)),
-        (Variable::SceneCastLoraKeywords, cast_lora_text(text, cast, loras)),
+        (
+            Variable::SceneCastLoraKeywords,
+            cast_lora_text(text, cast, loras),
+        ),
         (Variable::CharacterReferenceText, reference(primary)),
         (Variable::PersonaReferenceText, reference(persona)),
         (Variable::CharacterLoraKeywords, lora(primary)),
@@ -1001,8 +1007,7 @@ impl SpeakerNames {
         match item.message.role {
             MessageRole::User => self.persona.clone(),
             MessageRole::Assistant => {
-                let character =
-                    crate::image::scene_cast::author_character(conversation, item);
+                let character = crate::image::scene_cast::author_character(conversation, item);
                 character
                     .and_then(|id| {
                         self.characters
@@ -1085,11 +1090,12 @@ fn recent_messages(
         }
         let label = match names.of_item(item) {
             Some(name) => name,
-            None => text
-                .render_with(label, [])
-                .map_err(|error| ScenePromptError::MissingPrompt {
-                    reason: error.to_string(),
-                })?,
+            None => {
+                text.render_with(label, [])
+                    .map_err(|error| ScenePromptError::MissingPrompt {
+                        reason: error.to_string(),
+                    })?
+            }
         };
         lines.push(
             text.render_with(
@@ -1375,7 +1381,12 @@ mod tests {
         }
     }
 
-    fn cast_subject(name: &str, description: &str, notes: Option<&str>, persona: bool) -> CastSubject {
+    fn cast_subject(
+        name: &str,
+        description: &str,
+        notes: Option<&str>,
+        persona: bool,
+    ) -> CastSubject {
         CastSubject {
             kind: if persona {
                 CastSubjectKind::Persona(lettuce_types::PersonaId::new())
@@ -1451,7 +1462,11 @@ mod tests {
                 references,
                 loras,
                 recent: recent.into(),
-                image_model_instructions: if local { String::new() } else { "Use tags.".into() },
+                image_model_instructions: if local {
+                    String::new()
+                } else {
+                    "Use tags.".into()
+                },
             },
         )
         .expect("values");
@@ -1493,11 +1508,24 @@ mod tests {
                     Some(ReferenceSource::Design),
                     false,
                 ),
-                subject("Sol", None, vec![avatar], Some(ReferenceSource::Avatar), true),
+                subject(
+                    "Sol",
+                    None,
+                    vec![avatar],
+                    Some(ReferenceSource::Avatar),
+                    true,
+                ),
             ],
             background: Some(background),
         };
-        let messages = rendered(&cast, &references, &[], "Sol: Hello\n\nMira: Hi", false, false);
+        let messages = rendered(
+            &cast,
+            &references,
+            &[],
+            "Sol: Hello\n\nMira: Hi",
+            false,
+            false,
+        );
         let roles = messages
             .iter()
             .map(|message| message.role)
@@ -1578,7 +1606,10 @@ mod tests {
             .flat_map(texts)
             .find(|text| text.starts_with("# Scene Request"))
             .expect("request");
-        assert!(request.contains("involving Mira, Tom and Sol. Keep Mira, Tom and Sol visually distinct"));
+        assert!(
+            request
+                .contains("involving Mira, Tom and Sol. Keep Mira, Tom and Sol visually distinct")
+        );
         assert!(messages.iter().all(|message| images(message).is_empty()));
     }
 

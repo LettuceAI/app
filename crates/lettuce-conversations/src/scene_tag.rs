@@ -50,7 +50,11 @@ fn subjects_of(attributes: &str) -> Vec<String> {
         return Vec::new();
     };
     let rest = rest.trim_start();
-    let Some(quote) = rest.chars().next().filter(|quote| matches!(quote, '"' | '\'')) else {
+    let Some(quote) = rest
+        .chars()
+        .next()
+        .filter(|quote| matches!(quote, '"' | '\''))
+    else {
         return Vec::new();
     };
     let value = &rest[1..];

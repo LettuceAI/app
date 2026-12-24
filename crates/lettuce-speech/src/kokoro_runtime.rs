@@ -70,7 +70,10 @@ impl OnnxKokoroRuntime {
             .with_optimization_level(GraphOptimizationLevel::Level3)
             .map_err(ort::Error::<()>::from)
             .and_then(|builder| {
-                if cfg!(any(target_os = "ios", all(target_os = "macos", target_arch = "x86_64"))) {
+                if cfg!(any(
+                    target_os = "ios",
+                    all(target_os = "macos", target_arch = "x86_64")
+                )) {
                     return Ok(builder);
                 }
                 builder
@@ -92,11 +95,10 @@ impl OnnxKokoroRuntime {
                     reason: "loading the kokoro model file failed",
                 }
             })?;
-        let tokens_input_name = detect_tokens_input_name(session.inputs()).ok_or(
-            KokoroRuntimeError::InvalidModel {
+        let tokens_input_name =
+            detect_tokens_input_name(session.inputs()).ok_or(KokoroRuntimeError::InvalidModel {
                 reason: "model has no tokens input",
-            },
-        )?;
+            })?;
         if !session.inputs().iter().any(|input| input.name() == "style")
             || !session.inputs().iter().any(|input| input.name() == "speed")
             || session.outputs().is_empty()
@@ -310,8 +312,7 @@ fn append_with_crossfade(dst: &mut Vec<f32>, src: &[f32]) -> Result<(), KokoroRu
     let dst_start = dst.len() - overlap;
     for index in 0..overlap {
         let fraction = (index + 1) as f32 / (overlap as f32 + 1.0);
-        dst[dst_start + index] =
-            dst[dst_start + index] * (1.0 - fraction) + src[index] * fraction;
+        dst[dst_start + index] = dst[dst_start + index] * (1.0 - fraction) + src[index] * fraction;
     }
     dst.reserve(final_len - dst.len());
     dst.extend_from_slice(&src[overlap..]);

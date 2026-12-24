@@ -71,12 +71,9 @@ pub async fn group_notes_list(
     let group_id: GroupId = parse_id(&request.group_id, "group_id")?;
     context
         .blocking(move |context| {
-            GroupScheduledNoteRepository::list_group_notes(
-                context.backend().database(),
-                group_id,
-            )
-            .map(|notes| notes.iter().map(note_view).collect())
-            .map_err(note_error)
+            GroupScheduledNoteRepository::list_group_notes(context.backend().database(), group_id)
+                .map(|notes| notes.iter().map(note_view).collect())
+                .map_err(note_error)
         })
         .await
 }

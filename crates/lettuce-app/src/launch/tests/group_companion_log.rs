@@ -4,9 +4,7 @@ use lettuce_companions::{
     EffectSource, GroupCompanionMemberState, GroupCompanionRepository, GroupCompanionTurnWriter,
     GroupHearing, GroupLogEventKind, GroupLogRow,
 };
-use lettuce_conversations::{
-    BeginGeneration, ConversationRepositoryError, GenerationFinalization,
-};
+use lettuce_conversations::{BeginGeneration, ConversationRepositoryError, GenerationFinalization};
 
 use crate::companion::companion_turn::{CompanionLogWrite, prepare_reply_log, prepare_tail_log};
 use crate::companion::group_companion_turn::prepare_group_message;
@@ -307,7 +305,11 @@ fn every_message_books_every_member_once_and_moves_only_the_feelings_of_its_spea
     let user = chat.send("Hello Ada.", "love", 10);
     let first = chat.reply(chat.ada, "Bea, look at this.", "anger", 20);
     let second = chat.reply(chat.bea, "I see it.", "sadness", 30);
-    let messages = [user, first.assistant_message.id, second.assistant_message.id];
+    let messages = [
+        user,
+        first.assistant_message.id,
+        second.assistant_message.id,
+    ];
     for member in [chat.ada, chat.bea] {
         let rows = messages.map(|message_id| chat.row(message_id, member));
         assert_eq!(
@@ -323,8 +325,10 @@ fn every_message_books_every_member_once_and_moves_only_the_feelings_of_its_spea
             rows[2].calculated_state.emotional_state
         );
         for row in &rows {
-            let spoke =
-                row.event.kind == GroupLogEventKind::Message { hearing: GroupHearing::Spoke };
+            let spoke = row.event.kind
+                == GroupLogEventKind::Message {
+                    hearing: GroupHearing::Spoke,
+                };
             assert_eq!(
                 row.pre_state.emotional_state.levels != row.calculated_state.emotional_state.levels,
                 spoke
@@ -358,13 +362,21 @@ fn a_swipe_and_a_candidate_switch_replace_the_reply_from_the_same_state() {
         before,
         "a started swipe changes nothing"
     );
-    chat.finish(&started, chat.ada, Some((message_id, 0)), "Go away.", "anger", 31);
+    chat.finish(
+        &started,
+        chat.ada,
+        Some((message_id, 0)),
+        "Go away.",
+        "anger",
+        31,
+    );
     let swiped = members.map(|member| chat.row(message_id, member));
     for (old, new) in before.iter().zip(&swiped) {
         assert_eq!(new.pre_state, old.pre_state);
         // Only the speaker's own feelings follow the new text.
         assert_eq!(
-            new.calculated_state.emotional_state.levels != old.calculated_state.emotional_state.levels,
+            new.calculated_state.emotional_state.levels
+                != old.calculated_state.emotional_state.levels,
             new.character_id == chat.ada
         );
         assert_eq!(
@@ -420,12 +432,21 @@ fn a_regenerate_by_another_speaker_books_the_new_speaker() {
     let first = chat.reply(chat.ada, "I am Ada.", "love", 20);
     let message_id = first.assistant_message.id;
     let started = chat.begin_regenerate(&first, Some(chat.bea), 30);
-    let second = chat.finish(&started, chat.bea, Some((message_id, 0)), "I am Bea.", "joy", 31);
+    let second = chat.finish(
+        &started,
+        chat.bea,
+        Some((message_id, 0)),
+        "I am Bea.",
+        "joy",
+        31,
+    );
     assert_eq!(second.assistant_message.id, message_id);
     assert_eq!(chat.rows(message_id).len(), 2);
     let spoke = |member| {
         chat.row(message_id, member).event.kind
-            == GroupLogEventKind::Message { hearing: GroupHearing::Spoke }
+            == GroupLogEventKind::Message {
+                hearing: GroupHearing::Spoke,
+            }
     };
     assert!(spoke(chat.bea));
     assert!(!spoke(chat.ada));
@@ -447,10 +468,20 @@ fn a_cancelled_and_a_repeated_generation_never_stack() {
         .expect("repeated send");
     assert_eq!(group_companion_user_message_id(&replayed.value), user);
     assert_eq!(chat.rows(user), rows);
-    cancel_started_group_turn(&chat.database, &sent.value, "log-repeat-send", NOW.get() + 12);
+    cancel_started_group_turn(
+        &chat.database,
+        &sent.value,
+        "log-repeat-send",
+        NOW.get() + 12,
+    );
 
     let cancelled = chat.begin_reply(chat.ada, 20);
-    cancel_started_group_turn(&chat.database, &cancelled, "log-repeat-reply", NOW.get() + 21);
+    cancel_started_group_turn(
+        &chat.database,
+        &cancelled,
+        "log-repeat-reply",
+        NOW.get() + 21,
+    );
     assert_eq!(chat.rows(user), rows);
     let state = chat.state(chat.ada);
     assert_eq!(
@@ -471,7 +502,10 @@ fn only_the_last_message_of_a_companion_group_can_be_edited_or_deleted() {
     let chat = Chat::new("group-log-tail", true);
     let user = chat.send("Hello Ada.", "love", 10);
     let after_user = [chat.ada, chat.bea].map(|member| chat.state(member));
-    let reply = chat.reply(chat.ada, "Hello.", "love", 20).assistant_message.id;
+    let reply = chat
+        .reply(chat.ada, "Hello.", "love", 20)
+        .assistant_message
+        .id;
     let stood = chat.rows(reply);
 
     assert_eq!(
@@ -489,14 +523,21 @@ fn only_the_last_message_of_a_companion_group_can_be_edited_or_deleted() {
     );
     assert_eq!(chat.rows(reply), stood);
 
-    chat.edit(reply, MessageRole::Assistant, "Leave me alone.", "anger", 40)
-        .expect("edit the last message");
+    chat.edit(
+        reply,
+        MessageRole::Assistant,
+        "Leave me alone.",
+        "anger",
+        40,
+    )
+    .expect("edit the last message");
     for old in &stood {
         let new = chat.row(reply, old.character_id);
         assert_eq!(new.pre_state, old.pre_state);
         // Only the speaker's own feelings follow the new text.
         assert_eq!(
-            new.calculated_state.emotional_state.levels != old.calculated_state.emotional_state.levels,
+            new.calculated_state.emotional_state.levels
+                != old.calculated_state.emotional_state.levels,
             new.character_id == chat.ada
         );
         assert_eq!(new.event.kind, old.event.kind);
@@ -510,7 +551,9 @@ fn only_the_last_message_of_a_companion_group_can_be_edited_or_deleted() {
         .expect("the user message is last again");
     assert_eq!(
         chat.row(user, chat.bea).event.kind,
-        GroupLogEventKind::Message { hearing: GroupHearing::Addressed }
+        GroupLogEventKind::Message {
+            hearing: GroupHearing::Addressed
+        }
     );
     assert_eq!(
         group_companion_persona_relationship(&chat.database, chat.id, chat.bea)
@@ -634,7 +677,10 @@ fn a_new_persona_starts_its_own_relationship_and_leaves_the_old_one_standing() {
     );
 
     // The answer to Robin belongs to Robin, though the chat shows the default persona again.
-    let reply = chat.reply(chat.ada, "Hello Robin.", "love", 30).assistant_message.id;
+    let reply = chat
+        .reply(chat.ada, "Hello Robin.", "love", 30)
+        .assistant_message
+        .id;
     assert_eq!(chat.row(reply, chat.ada).persona_id, Some(persona));
     assert_eq!(
         group_companion_persona_relationship(&chat.database, chat.id, chat.ada),
@@ -647,17 +693,29 @@ fn a_reply_naming_the_persona_is_about_the_persona_even_after_another_member_spo
     let chat = Chat::new("group-log-names-persona", true);
     chat.send("Hello both.", "love", 10);
     chat.reply(chat.bea, "Nice weather.", "joy", 20);
-    let unnamed = chat.reply(chat.ada, "It is.", "joy", 30).assistant_message.id;
+    let unnamed = chat
+        .reply(chat.ada, "It is.", "joy", 30)
+        .assistant_message
+        .id;
     assert_eq!(chat.row(unnamed, chat.ada).counterpart, Some(chat.bea));
-    let without_persona = chat.reply(chat.ada, "Tell me, Robin.", "joy", 40).assistant_message.id;
-    assert_eq!(chat.row(without_persona, chat.ada).counterpart, Some(chat.bea));
+    let without_persona = chat
+        .reply(chat.ada, "Tell me, Robin.", "joy", 40)
+        .assistant_message
+        .id;
+    assert_eq!(
+        chat.row(without_persona, chat.ada).counterpart,
+        Some(chat.bea)
+    );
     let persona = seed_persona(&chat.database, "Robin");
     let revision = PersonaRepository::get_default_snapshot(&chat.database)
         .expect("default")
         .state
         .revision;
     PersonaRepository::set_default(&chat.database, persona, revision, NOW).expect("set default");
-    let named = chat.reply(chat.ada, "Tell me, Robin.", "joy", 50).assistant_message.id;
+    let named = chat
+        .reply(chat.ada, "Tell me, Robin.", "joy", 50)
+        .assistant_message
+        .id;
     let row = chat.row(named, chat.ada);
     assert_eq!(row.counterpart, None);
     assert!(
@@ -666,7 +724,9 @@ fn a_reply_naming_the_persona_is_about_the_persona_even_after_another_member_spo
     );
     assert_eq!(
         chat.row(named, chat.bea).event.kind,
-        GroupLogEventKind::Message { hearing: GroupHearing::Witnessed }
+        GroupLogEventKind::Message {
+            hearing: GroupHearing::Witnessed
+        }
     );
 }
 
@@ -676,20 +736,27 @@ fn a_message_naming_only_an_absent_member_addresses_nobody() {
     let user = chat.send("Hello both.", "love", 10);
     let branch_id = chat.current().active_branch_id;
     chat.database
-        .commit_api_operation("group_message_audience_set", "log-away", "digest", at(20), |scope| {
-            scope.apply_group_audience_correction(
-                chat.id,
-                branch_id,
-                &lettuce_companions::GroupAudienceCorrection {
-                    message_id: user,
-                    character_id: chat.bea,
-                    heard: false,
-                    scope: lettuce_memory::AudienceScope::Onward,
-                },
-                at(20),
-            )
-            .map(|_| ())
-        })
+        .commit_api_operation(
+            "group_message_audience_set",
+            "log-away",
+            "digest",
+            at(20),
+            |scope| {
+                scope
+                    .apply_group_audience_correction(
+                        chat.id,
+                        branch_id,
+                        &lettuce_companions::GroupAudienceCorrection {
+                            message_id: user,
+                            character_id: chat.bea,
+                            heard: false,
+                            scope: lettuce_memory::AudienceScope::Onward,
+                        },
+                        at(20),
+                    )
+                    .map(|_| ())
+            },
+        )
         .expect("Bea leaves");
     let message_id = chat.send("Bea, where are you?", "love", 30);
     let rows = chat.rows(message_id);
@@ -697,7 +764,9 @@ fn a_message_naming_only_an_absent_member_addresses_nobody() {
     assert_eq!(rows[0].character_id, chat.ada);
     assert_eq!(
         rows[0].event.kind,
-        GroupLogEventKind::Message { hearing: GroupHearing::Witnessed }
+        GroupLogEventKind::Message {
+            hearing: GroupHearing::Witnessed
+        }
     );
 }
 
@@ -705,12 +774,16 @@ fn a_message_naming_only_an_absent_member_addresses_nobody() {
 fn a_group_without_companion_mode_keeps_no_log_and_no_lock() {
     let chat = Chat::new("group-log-plain", false);
     let user = chat.send("Hello Ada.", "love", 10);
-    let reply = chat.reply(chat.ada, "Hello.", "love", 20).assistant_message.id;
+    let reply = chat
+        .reply(chat.ada, "Hello.", "love", 20)
+        .assistant_message
+        .id;
     assert!(chat.rows(user).is_empty());
     assert!(chat.rows(reply).is_empty());
     chat.edit(user, MessageRole::User, "Hello again.", "love", 30)
         .expect("an older message stays editable");
-    chat.delete(user, 40).expect("an older message stays deletable");
+    chat.delete(user, 40)
+        .expect("an older message stays deletable");
     assert!(chat.rows(user).is_empty());
 }
 
@@ -719,7 +792,13 @@ fn messages_sent_while_companion_mode_was_off_are_heard_but_never_booked() {
     let chat = Chat::new("group-log-mode", true);
     chat.send("Hello Ada.", "love", 10);
     let stood = chat.state(chat.ada);
-    set_group_companion_mode(&chat.database, chat.id, false, "log-mode-off", NOW.get() + 20);
+    set_group_companion_mode(
+        &chat.database,
+        chat.id,
+        false,
+        "log-mode-off",
+        NOW.get() + 20,
+    );
     let unbooked = chat.send("Hello Ada.", "anger", 30);
     set_group_companion_mode(&chat.database, chat.id, true, "log-mode-on", NOW.get() + 40);
     let next = chat.send("Hello Ada.", "joy", 50);

@@ -153,7 +153,9 @@ impl JobHostState {
     }
 
     pub(crate) fn deliver(&self, job_id: JobId, event: JobEvent, terminal: bool) {
-        if terminal { self.take_backup_password(job_id); }
+        if terminal {
+            self.take_backup_password(job_id);
+        }
         let watches = {
             let mut registry = lock(&self.watches);
             if terminal {

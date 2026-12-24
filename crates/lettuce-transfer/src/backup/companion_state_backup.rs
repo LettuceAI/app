@@ -102,7 +102,9 @@ impl CompanionStateBackup {
         authored: &crate::AuthoredProfileBackup,
         history: &crate::ConversationHistoryBackup,
     ) -> Result<(), CompanionStateBackupError> {
-        if !(COMPANION_STATE_BACKUP_MIN_VERSION..=COMPANION_STATE_BACKUP_VERSION).contains(&self.version) {
+        if !(COMPANION_STATE_BACKUP_MIN_VERSION..=COMPANION_STATE_BACKUP_VERSION)
+            .contains(&self.version)
+        {
             return Err(CompanionStateBackupError::InvalidData {
                 reason: "backup version is not the supported version",
             });

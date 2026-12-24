@@ -330,9 +330,7 @@ pub(crate) fn live_persona<S: PersonaRepository + ?Sized>(
         Chosen::Explicit(Some(id)) => {
             let persona = sources.get(id)?;
             match persona {
-                Some(persona) if persona.status == LifecycleStatus::Active => {
-                    Ok(Some(persona))
-                }
+                Some(persona) if persona.status == LifecycleStatus::Active => Ok(Some(persona)),
                 _ => default_persona(sources),
             }
         }

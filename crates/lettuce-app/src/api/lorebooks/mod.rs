@@ -67,7 +67,9 @@ fn summary(context: &ApiContext, book: &Lorebook) -> dto::LorebookSummary {
             DetectionPolicy::RecentMessageWindow => dto::LorebookDetection::RecentMessages,
             DetectionPolicy::LatestUserMessage => dto::LorebookDetection::LatestUserMessage,
         },
-        icon: book.icon_asset_id.map(|asset| context.image_asset_ref(asset)),
+        icon: book
+            .icon_asset_id
+            .map(|asset| context.image_asset_ref(asset)),
         revision: book.revision.get(),
         created_at: book.created_at.get(),
         updated_at: book.updated_at.get(),
@@ -318,18 +320,12 @@ pub async fn lorebook_duplicate(
             context
                 .backend()
                 .database()
-                .commit_api_operation(
-                    "lorebook_duplicate",
-                    &key,
-                    &digest,
-                    now,
-                    |scope| {
-                        let details = scope
-                            .create_lorebook(metadata, entries, now)
-                            .map_err(|error| Failure(error.into_api_error()))?;
-                        Ok::<_, Failure>(view(context, &details))
-                    },
-                )
+                .commit_api_operation("lorebook_duplicate", &key, &digest, now, |scope| {
+                    let details = scope
+                        .create_lorebook(metadata, entries, now)
+                        .map_err(|error| Failure(error.into_api_error()))?;
+                    Ok::<_, Failure>(view(context, &details))
+                })
                 .map_err(|failure| failure.0)
         })
         .await

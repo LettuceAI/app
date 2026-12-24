@@ -67,15 +67,19 @@ pub(crate) fn from_row(
         enabled: match row.get::<_, i64>(8).map_err(corrupt)? {
             0 => false,
             1 => true,
-            _ => return Err(CompanionScheduledNoteError::Corrupt {
-                reason: "from row: a stored value is not recognised".to_owned(),
-            }),
+            _ => {
+                return Err(CompanionScheduledNoteError::Corrupt {
+                    reason: "from row: a stored value is not recognised".to_owned(),
+                });
+            }
         },
         created_at: TimestampMillis::new(row.get(9).map_err(corrupt)?),
         updated_at: TimestampMillis::new(row.get(10).map_err(corrupt)?),
     };
     note.validate()
-        .map_err(|error| CompanionScheduledNoteError::Corrupt { reason: error.to_string() })?;
+        .map_err(|error| CompanionScheduledNoteError::Corrupt {
+            reason: error.to_string(),
+        })?;
     Ok(note)
 }
 
@@ -104,9 +108,12 @@ pub(crate) fn insert_note_in(
         .recurrence_window_ms
         .map(i64::try_from)
         .transpose()
-        .map_err(|error| { tracing::warn!(%error, "insert note in failed"); CompanionScheduledNoteError::Invalid {
-            reason: "insert note in: a value could not be read or converted",
-        } })?;
+        .map_err(|error| {
+            tracing::warn!(%error, "insert note in failed");
+            CompanionScheduledNoteError::Invalid {
+                reason: "insert note in: a value could not be read or converted",
+            }
+        })?;
     ensure_character(tx, note.character_id)?;
     tx.execute(
         "INSERT INTO companion_scheduled_notes (
@@ -152,9 +159,12 @@ pub(crate) fn insert_restored_note_in(
             note.recurrence_window_ms
                 .map(i64::try_from)
                 .transpose()
-                .map_err(|error| { tracing::warn!(%error, "insert restored note in failed"); CompanionScheduledNoteError::Invalid {
-                    reason: "insert restored note in: a value could not be read or converted",
-                } })?,
+                .map_err(|error| {
+                    tracing::warn!(%error, "insert restored note in failed");
+                    CompanionScheduledNoteError::Invalid {
+                        reason: "insert restored note in: a value could not be read or converted",
+                    }
+                })?,
             i64::from(note.enabled),
             note.created_at.get(),
             note.updated_at.get(),
@@ -215,7 +225,9 @@ impl CompanionScheduledNoteRepository for Database {
         note: CompanionScheduledNote,
     ) -> Result<CompanionScheduledNote, CompanionScheduledNoteError> {
         let mut connection = self.connection().map_err(failure)?;
-        let tx = connection.transaction_with_behavior(TransactionBehavior::Immediate).map_err(failure)?;
+        let tx = connection
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(failure)?;
         let stored = upsert_in(&tx, note)?;
         tx.commit().map_err(failure)?;
         Ok(stored)
@@ -240,13 +252,20 @@ impl CompanionScheduledNoteRepository for Database {
 }
 
 pub(crate) fn upsert_in(
-    tx: &Transaction<'_>, note: CompanionScheduledNote,
+    tx: &Transaction<'_>,
+    note: CompanionScheduledNote,
 ) -> Result<CompanionScheduledNote, CompanionScheduledNoteError> {
     let note = note.normalize()?;
-    let window = note.recurrence_window_ms.map(i64::try_from).transpose()
-        .map_err(|error| { tracing::warn!(%error, "upsert in failed"); CompanionScheduledNoteError::Invalid {
-            reason: "upsert in: a value could not be read or converted",
-        } })?;
+    let window = note
+        .recurrence_window_ms
+        .map(i64::try_from)
+        .transpose()
+        .map_err(|error| {
+            tracing::warn!(%error, "upsert in failed");
+            CompanionScheduledNoteError::Invalid {
+                reason: "upsert in: a value could not be read or converted",
+            }
+        })?;
     ensure_character(tx, note.character_id)?;
     tx.execute(
         "INSERT INTO companion_scheduled_notes (
@@ -287,7 +306,11 @@ pub(crate) fn upsert_in(
 pub(crate) fn delete_in(tx: &Transaction<'_>, id: Uuid) -> Result<(), CompanionScheduledNoteError> {
     if let Some(note) = load_in(tx, id)? {
         ensure_character(tx, note.character_id)?;
-        tx.execute("DELETE FROM companion_scheduled_notes WHERE id = ?1", [id.to_string()]).map_err(failure)?;
+        tx.execute(
+            "DELETE FROM companion_scheduled_notes WHERE id = ?1",
+            [id.to_string()],
+        )
+        .map_err(failure)?;
     }
     Ok(())
 }

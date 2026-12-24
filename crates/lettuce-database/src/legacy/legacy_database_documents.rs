@@ -849,7 +849,9 @@ fn normalized_soul_facts(
                 Ok(serde_json::from_str(&r.get::<_, String>(index)?).unwrap_or_default())
             };
             let finite = |index| -> rusqlite::Result<f64> {
-                Ok(Some(r.get::<_, f64>(index)?).filter(|value| value.is_finite()).unwrap_or(1.0))
+                Ok(Some(r.get::<_, f64>(index)?)
+                    .filter(|value| value.is_finite())
+                    .unwrap_or(1.0))
             };
             Ok(json!({
                 "id": r.get::<_, String>(0)?,
@@ -1946,9 +1948,14 @@ mod tests {
         let documents = read_legacy_database_documents(&path).expect("legacy documents");
         let owners = document_value(&documents, LegacyBackupDocumentKind::MemoryEmbeddings);
         let sessions = document_value(&documents, LegacyBackupDocumentKind::Sessions);
-        assert_eq!(owners[0]["memory_embeddings"], sessions[0]["memory_embeddings"]);
+        assert_eq!(
+            owners[0]["memory_embeddings"],
+            sessions[0]["memory_embeddings"]
+        );
         let memories: Value = serde_json::from_str(
-            owners[0]["memory_embeddings"].as_str().expect("memory text"),
+            owners[0]["memory_embeddings"]
+                .as_str()
+                .expect("memory text"),
         )
         .expect("memory JSON");
         for (field, expected) in [

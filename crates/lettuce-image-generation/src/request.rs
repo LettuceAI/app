@@ -288,7 +288,10 @@ mod tests {
             input_images: (0..257).map(|_| AssetId::new()).collect(),
             ..request
         };
-        assert_eq!(too_many.validate(), Err(ImageRequestValidationError::TooManyInputImages));
+        assert_eq!(
+            too_many.validate(),
+            Err(ImageRequestValidationError::TooManyInputImages)
+        );
     }
 
     #[test]

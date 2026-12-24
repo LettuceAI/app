@@ -402,7 +402,10 @@ impl<
                     &request.context,
                     &calls,
                     round,
-                    ReplayImages { known: &images, made: &made },
+                    ReplayImages {
+                        known: &images,
+                        made: &made,
+                    },
                 ),
             )?;
             request.context = replayed.context;
@@ -543,7 +546,10 @@ impl<
                     &request.context,
                     &calls,
                     &round,
-                    ReplayImages { known: &images, made: &made },
+                    ReplayImages {
+                        known: &images,
+                        made: &made,
+                    },
                 ),
             )?;
             request.context = replayed.context;
@@ -1760,14 +1766,18 @@ mod tests {
             let runtime_text = crate::generation::runtime_text::RuntimeText::from_seed(
                 crate::BuiltInPromptId::CreationRuntime,
             );
-            let definition_description =
-                runtime_text.render_with("creation_write_definition_tool", []).expect("definition");
-            let generate_description =
-                runtime_text.render_with("creation_generate_image_tool", []).expect("generate image");
-            let edit_description =
-                runtime_text.render_with("creation_edit_avatar_image_tool", []).expect("edit avatar");
-            let uploaded_description =
-                runtime_text.render_with("creation_use_uploaded_image_tool", []).expect("use image");
+            let definition_description = runtime_text
+                .render_with("creation_write_definition_tool", [])
+                .expect("definition");
+            let generate_description = runtime_text
+                .render_with("creation_generate_image_tool", [])
+                .expect("generate image");
+            let edit_description = runtime_text
+                .render_with("creation_edit_avatar_image_tool", [])
+                .expect("edit avatar");
+            let uploaded_description = runtime_text
+                .render_with("creation_use_uploaded_image_tool", [])
+                .expect("use image");
             assert_eq!(
                 tools
                     .definitions
@@ -1790,7 +1800,10 @@ mod tests {
                     ),
                 ]
             );
-            let preview = tools.definitions.iter().find(|tool| tool.name == "show_preview")
+            let preview = tools
+                .definitions
+                .iter()
+                .find(|tool| tool.name == "show_preview")
                 .expect("preview tool");
             assert_eq!(
                 preview.parameters["properties"]["message"]["description"],

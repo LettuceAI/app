@@ -280,15 +280,29 @@ pub fn undo_manual_memory_edit_preserving(
     retained: &[MemoryManualHistory],
 ) -> Result<(), MemoryRepositoryError> {
     history.validate()?;
-    let later = retained.iter().filter(|edit| {
-        edit.space_id == history.space_id
-            && edit.resulting_revision > history.resulting_revision
-    }).collect::<Vec<_>>();
-    let target = history.before_item.as_ref().or(history.after_item.as_ref()).map(|item| item.id);
-    let item_edits = later.iter().filter(|edit| {
-        edit.before_item.as_ref().or(edit.after_item.as_ref()).map(|item| item.id) == target
-            && target.is_some()
-    }).collect::<Vec<_>>();
+    let later = retained
+        .iter()
+        .filter(|edit| {
+            edit.space_id == history.space_id
+                && edit.resulting_revision > history.resulting_revision
+        })
+        .collect::<Vec<_>>();
+    let target = history
+        .before_item
+        .as_ref()
+        .or(history.after_item.as_ref())
+        .map(|item| item.id);
+    let item_edits = later
+        .iter()
+        .filter(|edit| {
+            edit.before_item
+                .as_ref()
+                .or(edit.after_item.as_ref())
+                .map(|item| item.id)
+                == target
+                && target.is_some()
+        })
+        .collect::<Vec<_>>();
     if let MemoryManualMutation::Summary { .. } = &history.edit.mutation {
         let same = |left: &Option<MemorySummary>, right: &Option<MemorySummary>| match (left, right)
         {
@@ -296,7 +310,9 @@ pub fn undo_manual_memory_edit_preserving(
             (Some(left), Some(right)) => left.text == right.text && left.origin == right.origin,
             _ => false,
         };
-        let overwritten = later.iter().any(|edit| matches!(edit.edit.mutation, MemoryManualMutation::Summary { .. }));
+        let overwritten = later
+            .iter()
+            .any(|edit| matches!(edit.edit.mutation, MemoryManualMutation::Summary { .. }));
         if !overwritten && same(summary, &history.after_summary) {
             summary.clone_from(&history.before_summary);
         }
@@ -338,20 +354,46 @@ pub fn undo_manual_memory_edit_preserving(
             observed_at,
             ..
         } => {
-            let text_owned = item_edits.iter().any(|edit| matches!(&edit.edit.mutation,
-                MemoryManualMutation::Update { text: Some(_), .. } | MemoryManualMutation::Add { .. } | MemoryManualMutation::Delete { .. }));
-            let category_owned = item_edits.iter().any(|edit| matches!(&edit.edit.mutation,
-                MemoryManualMutation::Update { category: MemoryFieldChange::Set(_), .. } | MemoryManualMutation::Add { .. } | MemoryManualMutation::Delete { .. }));
-            let observed_owned = item_edits.iter().any(|edit| matches!(&edit.edit.mutation,
-                MemoryManualMutation::Update { observed_at: MemoryFieldChange::Set(_), .. } | MemoryManualMutation::Add { .. } | MemoryManualMutation::Delete { .. }));
+            let text_owned = item_edits.iter().any(|edit| {
+                matches!(
+                    &edit.edit.mutation,
+                    MemoryManualMutation::Update { text: Some(_), .. }
+                        | MemoryManualMutation::Add { .. }
+                        | MemoryManualMutation::Delete { .. }
+                )
+            });
+            let category_owned = item_edits.iter().any(|edit| {
+                matches!(
+                    &edit.edit.mutation,
+                    MemoryManualMutation::Update {
+                        category: MemoryFieldChange::Set(_),
+                        ..
+                    } | MemoryManualMutation::Add { .. }
+                        | MemoryManualMutation::Delete { .. }
+                )
+            });
+            let observed_owned = item_edits.iter().any(|edit| {
+                matches!(
+                    &edit.edit.mutation,
+                    MemoryManualMutation::Update {
+                        observed_at: MemoryFieldChange::Set(_),
+                        ..
+                    } | MemoryManualMutation::Add { .. }
+                        | MemoryManualMutation::Delete { .. }
+                )
+            });
             if !text_owned && text.is_some() && item.text == after.text {
                 item.text.clone_from(&before.text);
                 item.token_count = before.token_count;
             }
-            if !category_owned && matches!(category, MemoryFieldChange::Set(_)) && item.category == after.category {
+            if !category_owned
+                && matches!(category, MemoryFieldChange::Set(_))
+                && item.category == after.category
+            {
                 item.category = before.category;
             }
-            if !observed_owned && matches!(observed_at, MemoryFieldChange::Set(_))
+            if !observed_owned
+                && matches!(observed_at, MemoryFieldChange::Set(_))
                 && item.observed_at == after.observed_at
                 && item.observed_time_precision == after.observed_time_precision
             {
@@ -361,9 +403,15 @@ pub fn undo_manual_memory_edit_preserving(
             }
         }
         MemoryManualMutation::Pin { .. } => {
-            let owned = item_edits.iter().any(|edit| matches!(edit.edit.mutation,
-                MemoryManualMutation::Pin { .. } | MemoryManualMutation::Temperature { cold: true, .. }
-                    | MemoryManualMutation::Add { .. } | MemoryManualMutation::Delete { .. }));
+            let owned = item_edits.iter().any(|edit| {
+                matches!(
+                    edit.edit.mutation,
+                    MemoryManualMutation::Pin { .. }
+                        | MemoryManualMutation::Temperature { cold: true, .. }
+                        | MemoryManualMutation::Add { .. }
+                        | MemoryManualMutation::Delete { .. }
+                )
+            });
             if !owned && item.is_pinned == after.is_pinned {
                 item.is_pinned = before.is_pinned;
                 if item.is_pinned && item.is_cold {
@@ -373,9 +421,15 @@ pub fn undo_manual_memory_edit_preserving(
             }
         }
         MemoryManualMutation::Temperature { .. } => {
-            let owned = item_edits.iter().any(|edit| matches!(edit.edit.mutation,
-                MemoryManualMutation::Temperature { .. } | MemoryManualMutation::Pin { pinned: true, .. }
-                    | MemoryManualMutation::Add { .. } | MemoryManualMutation::Delete { .. }));
+            let owned = item_edits.iter().any(|edit| {
+                matches!(
+                    edit.edit.mutation,
+                    MemoryManualMutation::Temperature { .. }
+                        | MemoryManualMutation::Pin { pinned: true, .. }
+                        | MemoryManualMutation::Add { .. }
+                        | MemoryManualMutation::Delete { .. }
+                )
+            });
             if !owned && !(before.is_cold && item.is_pinned) && item.is_cold == after.is_cold {
                 item.is_cold = before.is_cold;
                 item.importance = if before.is_cold {

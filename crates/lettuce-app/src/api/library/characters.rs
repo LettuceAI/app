@@ -16,7 +16,10 @@ fn mapping_error() -> ApiError {
     )
 }
 
-pub(in crate::api) fn view(context: &ApiContext, details: CharacterDetails) -> Result<dto::CharacterView, ApiError> {
+pub(in crate::api) fn view(
+    context: &ApiContext,
+    details: CharacterDetails,
+) -> Result<dto::CharacterView, ApiError> {
     let character = &details.character;
     let mut assets = std::collections::BTreeSet::new();
     assets.extend(character.media.links.iter().map(|link| link.asset_id));

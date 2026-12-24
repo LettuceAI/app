@@ -1451,7 +1451,9 @@ fn duplicate_id(
 ) -> Option<(MemoryId, DuplicateKind)> {
     let normalized_candidate = normalize_text(candidate);
     items.iter().find_map(|item| {
-        if item.superseded_by.is_some() { return None; }
+        if item.superseded_by.is_some() {
+            return None;
+        }
         let normalized_existing = normalize_text(&item.text);
         if !normalized_candidate.is_empty() && normalized_candidate == normalized_existing {
             return Some((item.id, DuplicateKind::NormalizedText));
@@ -1723,10 +1725,18 @@ mod tests {
     #[test]
     fn superseded_history_cannot_reject_a_new_create_as_a_duplicate() {
         let id = lettuce_types::MemoryId::new();
-        let mut item = crate::MemoryItem::written(id, crate::MemoryShortId::derived(id), "Mara works nights.".into(), lettuce_types::TimestampMillis::new(1));
+        let mut item = crate::MemoryItem::written(
+            id,
+            crate::MemoryShortId::derived(id),
+            "Mara works nights.".into(),
+            lettuce_types::TimestampMillis::new(1),
+        );
         item.superseded_by = Some(lettuce_types::MemoryId::new());
         item.superseded_at = Some(lettuce_types::TimestampMillis::new(2));
-        assert_eq!(super::duplicate_id("Mara works nights.", &[], &[], &[item]), None);
+        assert_eq!(
+            super::duplicate_id("Mara works nights.", &[], &[], &[item]),
+            None
+        );
     }
 
     use std::collections::HashSet;
@@ -1744,8 +1754,7 @@ mod tests {
         without_model_pinning,
     };
     use crate::{
-        MemoryCategory, MemoryItem, MemoryPolicy, MemoryShortId, MemorySpaceSnapshot,
-        Score,
+        MemoryCategory, MemoryItem, MemoryPolicy, MemoryShortId, MemorySpaceSnapshot, Score,
     };
 
     fn tool_request(
@@ -3249,7 +3258,9 @@ mod tests {
         assert!(!names.contains(&"pin_memory") && !names.contains(&"unpin_memory"));
         assert!(names.contains(&"create_memory") && names.contains(&"done"));
         assert!(request.definitions.iter().all(|definition| {
-            definition.parameters["properties"].get("important").is_none()
+            definition.parameters["properties"]
+                .get("important")
+                .is_none()
         }));
 
         let target = reference(MemoryId::new());
@@ -3279,7 +3290,10 @@ mod tests {
         }
         assert!(matches!(
             calls[2].arguments,
-            MemoryToolArguments::CreateMemory { important: false, .. }
+            MemoryToolArguments::CreateMemory {
+                important: false,
+                ..
+            }
         ));
     }
 

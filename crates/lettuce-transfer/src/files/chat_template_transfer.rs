@@ -130,7 +130,9 @@ mod tests {
                 .name,
             long
         );
-        let json = serde_json::json!({ "name": "n".repeat(super::MAX_NAME_BYTES + 1), "messages": [] }).to_string();
+        let json =
+            serde_json::json!({ "name": "n".repeat(super::MAX_NAME_BYTES + 1), "messages": [] })
+                .to_string();
         assert_eq!(
             parse_chat_template_import(&json),
             Err(ChatTemplateTransferError::NameTooLong)

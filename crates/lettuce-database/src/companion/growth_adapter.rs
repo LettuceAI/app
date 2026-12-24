@@ -146,7 +146,9 @@ impl CompanionGrowthRunRepository for Database {
         run: CompanionGrowthRun,
     ) -> Result<CompanionGrowthRun, CompanionGrowthRunRepositoryError> {
         run.validate()?;
-        if run.proposal_checkpoint.is_some() || run.soul_conversation_id != Some(run.conversation_id) {
+        if run.proposal_checkpoint.is_some()
+            || run.soul_conversation_id != Some(run.conversation_id)
+        {
             return Err(CompanionGrowthRunRepositoryError::Invalid {
                 reason: "admit companion growth run: a value failed validation",
             });

@@ -20,9 +20,9 @@ mod file_lock;
 mod install;
 mod keys;
 mod managed;
-mod model;
 mod memory;
 mod memory_pressure;
+mod model;
 mod recovery;
 mod trash;
 

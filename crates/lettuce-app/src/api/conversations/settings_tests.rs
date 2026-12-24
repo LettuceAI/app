@@ -229,7 +229,10 @@ async fn direct_background_follows_character_and_scene_until_overridden_then_res
         id(character_image)
     );
     assert_eq!(inherited.background.source, dto::SettingSource::Character);
-    assert_eq!(listed_background(&harness, &chat).await, id(character_image));
+    assert_eq!(
+        listed_background(&harness, &chat).await,
+        id(character_image)
+    );
 
     let character = CharacterRepository::get(database, character_id)
         .expect("character")
@@ -254,26 +257,36 @@ async fn direct_background_follows_character_and_scene_until_overridden_then_res
         &chat,
         inherited.settings_revision,
         dto::ConversationSettingsPatch {
-            scene: Some(dto::IdChange::Set { id: scene_id.to_string() }),
+            scene: Some(dto::IdChange::Set {
+                id: scene_id.to_string(),
+            }),
             ..Default::default()
         },
     )
     .await
     .expect("select scene");
-    assert_eq!(selected.background.asset.map(|asset| asset.asset_id), id(scene_image));
+    assert_eq!(
+        selected.background.asset.map(|asset| asset.asset_id),
+        id(scene_image)
+    );
     assert_eq!(listed_background(&harness, &chat).await, id(scene_image));
     let own = update(
         &harness,
         &chat,
         selected.settings_revision,
         dto::ConversationSettingsPatch {
-            background: Some(dto::BackgroundChange::Image { asset_id: own_image.to_string() }),
+            background: Some(dto::BackgroundChange::Image {
+                asset_id: own_image.to_string(),
+            }),
             ..Default::default()
         },
     )
     .await
     .expect("own background");
-    assert_eq!(own.background.asset.map(|asset| asset.asset_id), id(own_image));
+    assert_eq!(
+        own.background.asset.map(|asset| asset.asset_id),
+        id(own_image)
+    );
     assert_eq!(own.background.source, dto::SettingSource::Conversation);
     let hidden = update(
         &harness,
@@ -301,7 +314,10 @@ async fn direct_background_follows_character_and_scene_until_overridden_then_res
     .await
     .expect("reset background");
     assert!(!reset.background.hidden);
-    assert_eq!(reset.background.asset.map(|asset| asset.asset_id), id(scene_image));
+    assert_eq!(
+        reset.background.asset.map(|asset| asset.asset_id),
+        id(scene_image)
+    );
     assert_eq!(reset.background.source, dto::SettingSource::Character);
     assert_eq!(listed_background(&harness, &chat).await, id(scene_image));
 }
@@ -454,7 +470,13 @@ async fn a_group_chat_follows_each_group_setting_until_it_sets_the_key_itself() 
             .map(|flag| (flag.value, flag.source)),
         Some((true, group))
     );
-    assert_eq!(live.prompt, dto::SettingChoice { id: None, source: dto::SettingSource::Character });
+    assert_eq!(
+        live.prompt,
+        dto::SettingChoice {
+            id: None,
+            source: dto::SettingSource::Character
+        }
+    );
     assert_eq!(
         live.background
             .asset
@@ -582,7 +604,13 @@ async fn a_group_chat_follows_each_group_setting_until_it_sets_the_key_itself() 
             source: conversation
         }
     );
-    assert_eq!(kept.prompt, dto::SettingChoice { id: None, source: dto::SettingSource::Character });
+    assert_eq!(
+        kept.prompt,
+        dto::SettingChoice {
+            id: None,
+            source: dto::SettingSource::Character
+        }
+    );
     assert_eq!(
         (kept.lorebooks.ids.len(), kept.lorebooks.source),
         (0, conversation)
@@ -639,7 +667,13 @@ async fn a_group_chat_follows_each_group_setting_until_it_sets_the_key_itself() 
             source: group
         }
     );
-    assert_eq!(reset.prompt, dto::SettingChoice { id: None, source: dto::SettingSource::Character });
+    assert_eq!(
+        reset.prompt,
+        dto::SettingChoice {
+            id: None,
+            source: dto::SettingSource::Character
+        }
+    );
     assert_eq!(reset.lorebooks.ids, vec![book.to_string()]);
     assert_eq!(reset.background.source, group);
     assert_eq!(reset.scene.source, group);
@@ -1722,8 +1756,10 @@ fn customization_sparse_appearance_inherits_each_unselected_field() {
     global.ui_preferences.0.insert("chatAppearance".to_owned(), serde_json::json!({"fontSize":"large","bubbleRadius":"sharp","composerFontSize":"xlarge","footerInputColorHex":"#123456"}));
     let mut presentation = lettuce_characters::CharacterPresentationV1::default();
     presentation.chat_appearance.bubble_radius = lettuce_characters::BubbleRadius::Pill;
-    presentation.chat_appearance_overrides = Some(["bubble_radius".to_owned()].into_iter().collect());
-    let value = super::settings::resolved_appearance(&global, Some(&presentation)).expect("appearance");
+    presentation.chat_appearance_overrides =
+        Some(["bubble_radius".to_owned()].into_iter().collect());
+    let value =
+        super::settings::resolved_appearance(&global, Some(&presentation)).expect("appearance");
     assert_eq!(value["fontSize"], "large");
     assert_eq!(value["bubbleRadius"], "pill");
     assert_eq!(value["composerFontSize"], "xlarge");
@@ -1733,28 +1769,60 @@ fn customization_sparse_appearance_inherits_each_unselected_field() {
 #[test]
 fn group_appearance_preserves_explicit_defaults_and_follows_unselected_fields() {
     let mut global = lettuce_settings::GlobalSettings::default();
-    global.ui_preferences.0.insert("chatAppearance".into(), serde_json::json!({"fontSize":"large","bubbleRadius":"pill"}));
-    let mut group = lettuce_characters::GroupProfile::new(lettuce_types::GroupId::new(), "Crew".into(), vec![
-        lettuce_characters::GroupMember { character_id: lettuce_types::CharacterId::new(), ordinal: 0, muted: false, model_profile_override: None },
-        lettuce_characters::GroupMember { character_id: lettuce_types::CharacterId::new(), ordinal: 1, muted: false, model_profile_override: None },
-    ], TimestampMillis::new(1)).expect("group");
+    global.ui_preferences.0.insert(
+        "chatAppearance".into(),
+        serde_json::json!({"fontSize":"large","bubbleRadius":"pill"}),
+    );
+    let mut group = lettuce_characters::GroupProfile::new(
+        lettuce_types::GroupId::new(),
+        "Crew".into(),
+        vec![
+            lettuce_characters::GroupMember {
+                character_id: lettuce_types::CharacterId::new(),
+                ordinal: 0,
+                muted: false,
+                model_profile_override: None,
+            },
+            lettuce_characters::GroupMember {
+                character_id: lettuce_types::CharacterId::new(),
+                ordinal: 1,
+                muted: false,
+                model_profile_override: None,
+            },
+        ],
+        TimestampMillis::new(1),
+    )
+    .expect("group");
     group.presentation_overrides = Some(["bubble_radius".to_owned()].into_iter().collect());
-    let value = super::settings::resolved_group_appearance(&global, Some(&group)).expect("appearance");
+    let value =
+        super::settings::resolved_group_appearance(&global, Some(&group)).expect("appearance");
     assert_eq!(value["fontSize"], "large");
     assert_eq!(value["bubbleRadius"], "rounded");
     group.presentation_overrides = Some(Default::default());
     let value = super::settings::resolved_group_appearance(&global, Some(&group)).expect("reset");
     assert_eq!(value["bubbleRadius"], "pill");
     assert_eq!(value["messageInfoPlacement"], "belowBubble");
-    global.ui_preferences.0.insert("appearanceInheritanceBaseline".into(), serde_json::json!({"messageInfoPlacement":"belowBubble"}));
-    global.ui_preferences.0.insert("chatAppearance".into(), serde_json::json!({"messageInfoPlacement":"insideBubble"}));
+    global.ui_preferences.0.insert(
+        "appearanceInheritanceBaseline".into(),
+        serde_json::json!({"messageInfoPlacement":"belowBubble"}),
+    );
+    global.ui_preferences.0.insert(
+        "chatAppearance".into(),
+        serde_json::json!({"messageInfoPlacement":"insideBubble"}),
+    );
     group.presentation_overrides = None;
-    let value = super::settings::resolved_group_appearance(&global, Some(&group)).expect("historical inheritance");
+    let value = super::settings::resolved_group_appearance(&global, Some(&group))
+        .expect("historical inheritance");
     assert_eq!(value["messageInfoPlacement"], "insideBubble");
-    global.ui_preferences.0.get_mut("chatAppearance").expect("normal preferences")["userBubbleColorHex"] = serde_json::json!("#123456");
+    global
+        .ui_preferences
+        .0
+        .get_mut("chatAppearance")
+        .expect("normal preferences")["userBubbleColorHex"] = serde_json::json!("#123456");
     global.ui_preferences.0.insert("groupChatAppearance".into(), serde_json::json!({"fontSize":"small","composerFontSize":"large","bubbleRadius":"sharp","messageInfoPlacement":"belowHeaderOutside","participantsBarAvatarShape":"boxed","userBubbleColor":"info"}));
     group.presentation_overrides = Some(["bubble_radius".to_owned()].into_iter().collect());
-    let value = super::settings::resolved_group_appearance(&global, Some(&group)).expect("group defaults");
+    let value =
+        super::settings::resolved_group_appearance(&global, Some(&group)).expect("group defaults");
     assert_eq!(value["fontSize"], "small");
     assert_eq!(value["composerFontSize"], "large");
     assert_eq!(value["bubbleRadius"], "rounded");
@@ -1765,11 +1833,16 @@ fn group_appearance_preserves_explicit_defaults_and_follows_unselected_fields() 
     let normal = super::settings::resolved_appearance(&global, None).expect("normal defaults");
     assert_eq!(normal["messageInfoPlacement"], "insideBubble");
     group.presentation_overrides = Some(Default::default());
-    let inherited = super::settings::resolved_group_appearance(&global, Some(&group)).expect("reset group overrides");
+    let inherited = super::settings::resolved_group_appearance(&global, Some(&group))
+        .expect("reset group overrides");
     assert_eq!(inherited["bubbleRadius"], "sharp");
     assert_eq!(inherited["fontSize"], "small");
-    global.ui_preferences.0.insert("groupChatAppearance".into(), serde_json::json!({}));
-    let defaults = super::settings::resolved_group_appearance(&global, Some(&group)).expect("empty group appearance");
+    global
+        .ui_preferences
+        .0
+        .insert("groupChatAppearance".into(), serde_json::json!({}));
+    let defaults = super::settings::resolved_group_appearance(&global, Some(&group))
+        .expect("empty group appearance");
     assert_ne!(defaults["messageInfoPlacement"], "insideBubble");
     assert!(defaults["userBubbleColorHex"].is_null());
 }
@@ -1777,13 +1850,24 @@ fn group_appearance_preserves_explicit_defaults_and_follows_unselected_fields() 
 #[test]
 fn customization_legacy_snapshots_keep_differences_and_inherit_old_global_matches() {
     let mut global = lettuce_settings::GlobalSettings::default();
-    global.ui_preferences.0.insert("appearanceInheritanceBaseline".to_owned(), serde_json::json!({"fontSize":"medium","bubbleOpacity":35}));
-    global.ui_preferences.0.insert("chatAppearance".to_owned(), serde_json::json!({"fontSize":"xlarge","bubbleOpacity":80}));
-    let mut presentation = lettuce_characters::CharacterPresentationV1 { chat_appearance_overrides: None, ..Default::default() };
-    let value = super::settings::resolved_appearance(&global, Some(&presentation)).expect("appearance");
+    global.ui_preferences.0.insert(
+        "appearanceInheritanceBaseline".to_owned(),
+        serde_json::json!({"fontSize":"medium","bubbleOpacity":35}),
+    );
+    global.ui_preferences.0.insert(
+        "chatAppearance".to_owned(),
+        serde_json::json!({"fontSize":"xlarge","bubbleOpacity":80}),
+    );
+    let mut presentation = lettuce_characters::CharacterPresentationV1 {
+        chat_appearance_overrides: None,
+        ..Default::default()
+    };
+    let value =
+        super::settings::resolved_appearance(&global, Some(&presentation)).expect("appearance");
     assert_eq!(value["fontSize"], "xlarge");
     assert_eq!(value["bubbleOpacity"], 80);
     presentation.chat_appearance.font_size = lettuce_characters::FontSize::Large;
-    let value = super::settings::resolved_appearance(&global, Some(&presentation)).expect("appearance");
+    let value =
+        super::settings::resolved_appearance(&global, Some(&presentation)).expect("appearance");
     assert_eq!(value["fontSize"], "large");
 }

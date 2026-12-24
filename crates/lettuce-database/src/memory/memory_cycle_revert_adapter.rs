@@ -1,8 +1,8 @@
+use crate::companion_pool_retirement::PARKED_SPACES;
 use lettuce_memory::{
     MemoryCycleRevert, MemoryCycleRevertError, MemoryCycleRevertRecord, MemoryOrigin,
     MemoryRepositoryError,
 };
-use crate::companion_pool_retirement::PARKED_SPACES;
 use lettuce_types::{
     ConversationId, DynamicMemoryRunId, JobId, MemorySpaceId, Revision, TimestampMillis,
 };
@@ -307,8 +307,8 @@ impl ApiOperationTransaction<'_, '_> {
                 later_run_id: later.parse().map_err(storage)?,
             });
         }
-        let changed = dynamic_memory_run_adapter::changed_items_in(transaction, run.id)
-            .map_err(storage)?;
+        let changed =
+            dynamic_memory_run_adapter::changed_items_in(transaction, run.id).map_err(storage)?;
         let edited = memory_adapter::manual_edited_items_in(
             transaction,
             space_id,
@@ -335,13 +335,14 @@ impl ApiOperationTransaction<'_, '_> {
         .map_err(rewind_error)?;
         let mut restored_summary_run_id: Option<DynamicMemoryRunId> = None;
         if let Some(checkpoint) =
-                dynamic_memory_run_adapter::load_summary_checkpoint_in(transaction, run.id)
-                    .map_err(|error| {
-                        tracing::warn!(%error, "revert memory cycle failed");
-                        MemoryCycleRevertError::Storage {
-                            reason: "revert memory cycle: a storage step failed",
-                        }
-                    })?
+            dynamic_memory_run_adapter::load_summary_checkpoint_in(transaction, run.id).map_err(
+                |error| {
+                    tracing::warn!(%error, "revert memory cycle failed");
+                    MemoryCycleRevertError::Storage {
+                        reason: "revert memory cycle: a storage step failed",
+                    }
+                },
+            )?
             && let Some(published) = &summary
             && published.origin == MemoryOrigin::Model
             && published.text == checkpoint.summary.text
@@ -440,7 +441,17 @@ mod tests {
         at: i64,
         start: u64,
     ) -> Cycle {
-        cycle_with_supersedes(database, conversation_id, space_id, messages, summary, text, at, start, None)
+        cycle_with_supersedes(
+            database,
+            conversation_id,
+            space_id,
+            messages,
+            summary,
+            text,
+            at,
+            start,
+            None,
+        )
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -510,7 +521,10 @@ mod tests {
         let mut items = memory.items.clone();
         if let Some(target) = supersedes {
             item.supersedes.push(target);
-            let previous = items.iter_mut().find(|item| item.id == target).expect("superseded target");
+            let previous = items
+                .iter_mut()
+                .find(|item| item.id == target)
+                .expect("superseded target");
             previous.superseded_by = Some(id);
             previous.superseded_at = Some(TimestampMillis::new(at + 3));
         }
@@ -843,28 +857,58 @@ mod tests {
     fn a_user_edit_of_a_superseded_item_refuses_the_cycle_revert() {
         let database = Database::open_in_memory().expect("database");
         let (conversation_id, space_id, first, second) = two_cycles(&database);
-        let run = database.load_dynamic_memory_run(second.run_id).expect("run");
-        let third = cycle_with_supersedes(&database, conversation_id, space_id,
-            &run.source_messages, "Third summary", "Superseding item", 300, 2, Some(first.item));
+        let run = database
+            .load_dynamic_memory_run(second.run_id)
+            .expect("run");
+        let third = cycle_with_supersedes(
+            &database,
+            conversation_id,
+            space_id,
+            &run.source_messages,
+            "Third summary",
+            "Superseding item",
+            300,
+            2,
+            Some(first.item),
+        );
         let before = database.get(space_id).expect("memory").expect("space");
         let edit = MemoryManualEdit {
-            id: OperationId::new(), conversation_id,
+            id: OperationId::new(),
+            conversation_id,
             branch_id: fixture_branch(&database, conversation_id),
             conversation_revision: Revision::INITIAL,
-            expected_revision: before.revision, space_id, context_revisions: vec![],
-            mutation: MemoryManualMutation::Pin { memory_id: first.item, pinned: true },
+            expected_revision: before.revision,
+            space_id,
+            context_revisions: vec![],
+            mutation: MemoryManualMutation::Pin {
+                memory_id: first.item,
+                pinned: true,
+            },
             at: TimestampMillis::new(350),
         };
-        database.commit_api_operation::<MemoryManualHistory, Failure>(
-            "memory_pin", "pin-superseded", "digest", edit.at,
-            |scope| scope.apply_memory_manual_edit(&edit, None).map_err(Failure::from),
-        ).expect("user edit");
+        database
+            .commit_api_operation::<MemoryManualHistory, Failure>(
+                "memory_pin",
+                "pin-superseded",
+                "digest",
+                edit.at,
+                |scope| {
+                    scope
+                        .apply_memory_manual_edit(&edit, None)
+                        .map_err(Failure::from)
+                },
+            )
+            .expect("user edit");
         let before = database.get(space_id).expect("memory").expect("space");
         match revert(&database, conversation_id, third.run_id, "superseded", 400) {
-            Err(Failure::Revert(MemoryCycleRevertError::UserEdited { memory_id })) => assert_eq!(memory_id, first.item),
+            Err(Failure::Revert(MemoryCycleRevertError::UserEdited { memory_id })) => {
+                assert_eq!(memory_id, first.item)
+            }
             other => panic!("expected superseded item dependency, got {other:?}"),
         }
-        assert_eq!(database.get(space_id).expect("memory").expect("space"), before);
+        assert_eq!(
+            database.get(space_id).expect("memory").expect("space"),
+            before
+        );
     }
-
 }

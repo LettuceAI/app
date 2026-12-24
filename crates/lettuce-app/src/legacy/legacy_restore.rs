@@ -91,7 +91,17 @@ impl<S: ?Sized> fmt::Debug for LegacyRestoreCoordinator<'_, S> {
     }
 }
 
-type LegacyRestoreCheck<'a> = dyn Fn(&str, Option<(&lettuce_database::Database, &Path, &[lettuce_transfer::LegacyBackupWarning])>) -> Result<(), LegacyRestoreError> + Send + Sync + 'a;
+type LegacyRestoreCheck<'a> = dyn Fn(
+        &str,
+        Option<(
+            &lettuce_database::Database,
+            &Path,
+            &[lettuce_transfer::LegacyBackupWarning],
+        )>,
+    ) -> Result<(), LegacyRestoreError>
+    + Send
+    + Sync
+    + 'a;
 
 impl<'a, S: SecretStore + ?Sized> LegacyRestoreCoordinator<'a, S> {
     #[must_use]
@@ -110,13 +120,18 @@ impl<'a, S: SecretStore + ?Sized> LegacyRestoreCoordinator<'a, S> {
         }
     }
 
-    pub(crate) fn with_progress(mut self, progress: &'a (dyn Fn(u64, u64) -> Result<(), LegacyRestoreError> + Send + Sync)) -> Self {
+    pub(crate) fn with_progress(
+        mut self,
+        progress: &'a (dyn Fn(u64, u64) -> Result<(), LegacyRestoreError> + Send + Sync),
+    ) -> Self {
         self.progress = Some(progress);
         self
     }
 
     fn report_progress(&self, completed: u64) -> Result<(), LegacyRestoreError> {
-        if let Some(progress) = self.progress { progress(completed, 20)?; }
+        if let Some(progress) = self.progress {
+            progress(completed, 20)?;
+        }
         Ok(())
     }
 
@@ -128,7 +143,8 @@ impl<'a, S: SecretStore + ?Sized> LegacyRestoreCoordinator<'a, S> {
         password: &str,
         restored_at: TimestampMillis,
     ) -> Result<LegacyRestoreReceipt, LegacyRestoreError> {
-        self.restore_backup_controlled(restore_id, backup, password, restored_at, &|_, _| Ok(())).await
+        self.restore_backup_controlled(restore_id, backup, password, restored_at, &|_, _| Ok(()))
+            .await
     }
 
     pub async fn restore_backup_controlled(
@@ -178,7 +194,8 @@ impl<'a, S: SecretStore + ?Sized> LegacyRestoreCoordinator<'a, S> {
         app_data_dir: &Path,
         restored_at: TimestampMillis,
     ) -> Result<LegacyRestoreReceipt, LegacyRestoreError> {
-        self.restore_database_controlled(app_data_dir, restored_at, &|_, _| Ok(())).await
+        self.restore_database_controlled(app_data_dir, restored_at, &|_, _| Ok(()))
+            .await
     }
 
     pub async fn restore_database_controlled(
@@ -209,7 +226,8 @@ impl<'a, S: SecretStore + ?Sized> LegacyRestoreCoordinator<'a, S> {
         admission: Option<BackupRestoreAdmissionRequest>,
         restored_at: TimestampMillis,
     ) -> Result<LegacyRestoreReceipt, LegacyRestoreError> {
-        self.replace_controlled(import, storage_root, admission, restored_at, &|_, _| Ok(())).await
+        self.replace_controlled(import, storage_root, admission, restored_at, &|_, _| Ok(()))
+            .await
     }
 
     async fn replace_controlled(
@@ -266,10 +284,15 @@ impl<'a, S: SecretStore + ?Sized> LegacyRestoreCoordinator<'a, S> {
             )
             .await?;
             check("verify", None)?;
-            let mut verified = lettuce_transfer::ProviderBackupSource::read_provider_backup_graph(backend.database()).map_err(stage("verify"))?;
+            let mut verified = lettuce_transfer::ProviderBackupSource::read_provider_backup_graph(
+                backend.database(),
+            )
+            .map_err(stage("verify"))?;
             lettuce_transfer::canonicalize_and_validate(&mut verified).map_err(stage("verify"))?;
             check("switch", None)?;
-            lifecycle.prepare_cutover(&name, restored_at).map_err(LegacyRestoreError::Location)?;
+            lifecycle
+                .prepare_cutover(&name, restored_at)
+                .map_err(LegacyRestoreError::Location)?;
             if previous_database_path
                 .try_exists()
                 .map_err(|_| LegacyRestoreError::TargetDirectory)?
@@ -283,7 +306,14 @@ impl<'a, S: SecretStore + ?Sized> LegacyRestoreCoordinator<'a, S> {
                 .map(|request| backend.database().admit_backup_restore(request))
                 .transpose()
                 .map_err(LegacyRestoreError::Admission)?;
-            check("switch", Some((backend.database(), &database_path, import.compatibility.warnings())))?;
+            check(
+                "switch",
+                Some((
+                    backend.database(),
+                    &database_path,
+                    import.compatibility.warnings(),
+                )),
+            )?;
             lifecycle
                 .finish_cutover(&name)
                 .map_err(LegacyRestoreError::Location)?;
@@ -294,7 +324,9 @@ impl<'a, S: SecretStore + ?Sized> LegacyRestoreCoordinator<'a, S> {
         let admission = match outcome {
             Ok(admission) => admission,
             Err(error) => {
-                lifecycle.recover_reset_preparation().map_err(LegacyRestoreError::Location)?;
+                lifecycle
+                    .recover_reset_preparation()
+                    .map_err(LegacyRestoreError::Location)?;
                 if self
                     .location
                     .active_path()
@@ -493,7 +525,10 @@ impl<'a, S: SecretStore + ?Sized> LegacyRestoreCoordinator<'a, S> {
             .complete_legacy_import(run_id, at)
             .map_err(stage("completion"))?
         {
-            LegacyImportRunStatus::Completed => { self.report_progress(20)?; Ok(()) },
+            LegacyImportRunStatus::Completed => {
+                self.report_progress(20)?;
+                Ok(())
+            }
             _ => Err(LegacyRestoreError::Incomplete),
         }
     }
@@ -714,7 +749,8 @@ mod tests {
 
     /// A chat with its persona off showed the relationship without a persona, not the one of the persona it names.
     #[tokio::test]
-    async fn companion_legacy_restore_reads_a_chat_without_persona_under_the_default_relationship() {
+    async fn companion_legacy_restore_reads_a_chat_without_persona_under_the_default_relationship()
+    {
         restore_legacy_source("companion", Some(true), None).await;
     }
 
@@ -1026,15 +1062,16 @@ mod tests {
             let left: i64 = connection.query_row(sql, [], |row| row.get(0)).expect(sql);
             assert_eq!(left, 0, "{sql}");
         }
-        let declared = |connection: &rusqlite::Connection| -> Vec<(String, String, Option<String>)> {
-            connection
-                .prepare("SELECT type, name, sql FROM sqlite_master ORDER BY type, name")
-                .expect("schema")
-                .query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))
-                .expect("rows")
-                .collect::<Result<_, _>>()
-                .expect("schema")
-        };
+        let declared =
+            |connection: &rusqlite::Connection| -> Vec<(String, String, Option<String>)> {
+                connection
+                    .prepare("SELECT type, name, sql FROM sqlite_master ORDER BY type, name")
+                    .expect("schema")
+                    .query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))
+                    .expect("rows")
+                    .collect::<Result<_, _>>()
+                    .expect("schema")
+            };
         let fresh = root.join("fresh.sqlite3");
         drop(Database::open(&fresh).expect("fresh database"));
         assert_eq!(
@@ -1050,7 +1087,14 @@ mod tests {
                 .flat_map(|space| &space.snapshot.items)
                 .map(|item| item.text.as_str())
                 .collect::<Vec<_>>();
-            assert_eq!(memories, if shared { vec!["Mira keeps the lighthouse"] } else { Vec::new() });
+            assert_eq!(
+                memories,
+                if shared {
+                    vec!["Mira keeps the lighthouse"]
+                } else {
+                    Vec::new()
+                }
+            );
         }
         assert_eq!(graph.authored.media_assets.len(), 5);
         let playground = &graph.playground_history;
@@ -1295,8 +1339,11 @@ mod tests {
                 "embeddingDimensions": 64, "embeddingSourceVersion": "v4",
                 "createdAt": 1, "lastAccessedAt": 20,
                 "category": "plot_event"
-            }]).to_string()
-        } else { "[]".to_owned() };
+            }])
+            .to_string()
+        } else {
+            "[]".to_owned()
+        };
         let source = |title: &str| {
             lettuce_transfer::plan_legacy_backup_compatibility(LegacyBackupInventory {
                 warnings: Vec::new(),
@@ -1571,120 +1618,137 @@ mod tests {
             changed.plan.source_fingerprint
         );
         assert_eq!(scope, changed_scope);
-        let check = |database: &Database, scope: lettuce_transfer::LegacyIdScope| {
-            let graph = database
-                .read_provider_backup_graph()
-                .expect("restored graph");
-            if deleted_member {
-                let memory_id = lettuce_types::MemoryId::from_uuid(scope.derived(
-                    "memory", &session, "memory-item:123456",
-                ));
-                assert!(graph.memory.spaces.iter().any(|space| {
-                    space.snapshot.items.iter().any(|item| {
-                        item.id == memory_id && item.text == "A retained legacy memory"
-                    })
-                }));
-                assert!(graph.memory_projections.projections.iter().any(|projection| {
-                    projection.memory_id == memory_id
-                }));
-                let restored_group = graph.conversation_history.conversations.iter().find(|value| {
-                    value.aggregate.conversation.id
-                        == lettuce_types::ConversationId::from_uuid(scope.source("conversation", &group_session))
-                }).expect("history of the undersized group");
-                assert_eq!(restored_group.messages.len(), 2);
-                let deleted = restored_group.aggregate.conversation.participants.iter().find(|participant| {
-                    participant.display_name == "Unknown"
-                }).expect("deleted speaker retained");
-                assert!(!deleted.enabled);
-                assert!(deleted.muted);
-                let reply_id = lettuce_types::MessageId::from_uuid(scope.source("message", &group_reply));
-                let reply = restored_group.messages.iter().find(|value| value.message.id == reply_id)
-                    .expect("deleted speaker reply");
-                assert_eq!(reply.message.author_participant_id, Some(deleted.id));
-                assert_eq!(reply.candidates.len(), 1);
-            }
-            let found = |legacy: &str| {
-                let message_id =
-                    lettuce_types::MessageId::from_uuid(scope.source("message", legacy));
-                let conversation = graph
-                    .conversation_history
-                    .conversations
-                    .iter()
-                    .find(|conversation| {
-                        conversation
-                            .messages
+        let check =
+            |database: &Database, scope: lettuce_transfer::LegacyIdScope| {
+                let graph = database
+                    .read_provider_backup_graph()
+                    .expect("restored graph");
+                if deleted_member {
+                    let memory_id = lettuce_types::MemoryId::from_uuid(scope.derived(
+                        "memory",
+                        &session,
+                        "memory-item:123456",
+                    ));
+                    assert!(graph.memory.spaces.iter().any(|space| {
+                        space.snapshot.items.iter().any(|item| {
+                            item.id == memory_id && item.text == "A retained legacy memory"
+                        })
+                    }));
+                    assert!(
+                        graph
+                            .memory_projections
+                            .projections
                             .iter()
-                            .any(|message| message.message.id == message_id)
-                    })
-                    .expect("imported message");
-                let message = conversation
-                    .messages
-                    .iter()
-                    .find(|message| message.message.id == message_id)
-                    .expect("imported message");
-                let attempt = match message.message.active_render_source {
-                    lettuce_conversations::MessageRenderSource::Candidate(active) => message
-                        .candidates
+                            .any(|projection| { projection.memory_id == memory_id })
+                    );
+                    let restored_group = graph
+                        .conversation_history
+                        .conversations
                         .iter()
-                        .find(|candidate| candidate.id == active)
-                        .map(|candidate| candidate.attempt_id.to_string()),
-                    lettuce_conversations::MessageRenderSource::Revision(_) => None,
-                };
-                let metric = database
-                    .llm_generation_metric_for_message(
-                        &conversation.aggregate.conversation.id.to_string(),
-                        &message_id.to_string(),
-                    )
-                    .expect("metric by message");
-                if let Some(metric) = &metric {
-                    assert_eq!(Some(&metric.id), attempt.as_ref());
+                        .find(|value| {
+                            value.aggregate.conversation.id
+                                == lettuce_types::ConversationId::from_uuid(
+                                    scope.source("conversation", &group_session),
+                                )
+                        })
+                        .expect("history of the undersized group");
+                    assert_eq!(restored_group.messages.len(), 2);
+                    let deleted = restored_group
+                        .aggregate
+                        .conversation
+                        .participants
+                        .iter()
+                        .find(|participant| participant.display_name == "Unknown")
+                        .expect("deleted speaker retained");
+                    assert!(!deleted.enabled);
+                    assert!(deleted.muted);
+                    let reply_id =
+                        lettuce_types::MessageId::from_uuid(scope.source("message", &group_reply));
+                    let reply = restored_group
+                        .messages
+                        .iter()
+                        .find(|value| value.message.id == reply_id)
+                        .expect("deleted speaker reply");
+                    assert_eq!(reply.message.author_participant_id, Some(deleted.id));
+                    assert_eq!(reply.candidates.len(), 1);
                 }
-                metric
+                let found = |legacy: &str| {
+                    let message_id =
+                        lettuce_types::MessageId::from_uuid(scope.source("message", legacy));
+                    let conversation = graph
+                        .conversation_history
+                        .conversations
+                        .iter()
+                        .find(|conversation| {
+                            conversation
+                                .messages
+                                .iter()
+                                .any(|message| message.message.id == message_id)
+                        })
+                        .expect("imported message");
+                    let message = conversation
+                        .messages
+                        .iter()
+                        .find(|message| message.message.id == message_id)
+                        .expect("imported message");
+                    let attempt = match message.message.active_render_source {
+                        lettuce_conversations::MessageRenderSource::Candidate(active) => message
+                            .candidates
+                            .iter()
+                            .find(|candidate| candidate.id == active)
+                            .map(|candidate| candidate.attempt_id.to_string()),
+                        lettuce_conversations::MessageRenderSource::Revision(_) => None,
+                    };
+                    let metric = database
+                        .llm_generation_metric_for_message(
+                            &conversation.aggregate.conversation.id.to_string(),
+                            &message_id.to_string(),
+                        )
+                        .expect("metric by message");
+                    if let Some(metric) = &metric {
+                        assert_eq!(Some(&metric.id), attempt.as_ref());
+                    }
+                    metric
+                };
+                let reply_metric = found(&reply).expect("the reply's metric");
+                assert_eq!(reply_metric.created_at, 31);
+                assert_eq!(
+                    reply_metric.summary,
+                    serde_json::json!({"completionTokens": 31})
+                );
+                assert_eq!(
+                    reply_metric.id,
+                    lettuce_types::GenerationAttemptId::from_uuid(scope.derived(
+                        "generation_attempt",
+                        "variant-a",
+                        "attempt"
+                    ))
+                    .to_string()
+                );
+                let group_metric = found(&group_reply).expect("the group reply's metric");
+                assert_eq!(group_metric.created_at, 32);
+                assert_ne!(group_metric.id, "group-reply");
+                assert_eq!(found(&greeting), None);
+                let mut ids = database
+                    .llm_generation_metrics(None)
+                    .expect("metrics")
+                    .into_iter()
+                    .map(|metric| metric.id)
+                    .collect::<Vec<_>>();
+                ids.sort();
+                let mut expected = vec![
+                    "free".to_owned(),
+                    "gone".to_owned(),
+                    "greeting".to_owned(),
+                    "reply-old".to_owned(),
+                    reply_metric.id,
+                    group_metric.id,
+                ];
+                expected.sort();
+                assert_eq!(ids, expected);
             };
-            let reply_metric = found(&reply).expect("the reply's metric");
-            assert_eq!(reply_metric.created_at, 31);
-            assert_eq!(
-                reply_metric.summary,
-                serde_json::json!({"completionTokens": 31})
-            );
-            assert_eq!(
-                reply_metric.id,
-                lettuce_types::GenerationAttemptId::from_uuid(scope.derived(
-                    "generation_attempt",
-                    "variant-a",
-                    "attempt"
-                ))
-                .to_string()
-            );
-            let group_metric = found(&group_reply).expect("the group reply's metric");
-            assert_eq!(group_metric.created_at, 32);
-            assert_ne!(group_metric.id, "group-reply");
-            assert_eq!(found(&greeting), None);
-            let mut ids = database
-                .llm_generation_metrics(None)
-                .expect("metrics")
-                .into_iter()
-                .map(|metric| metric.id)
-                .collect::<Vec<_>>();
-            ids.sort();
-            let mut expected = vec![
-                "free".to_owned(),
-                "gone".to_owned(),
-                "greeting".to_owned(),
-                "reply-old".to_owned(),
-                reply_metric.id,
-                group_metric.id,
-            ];
-            expected.sort();
-            assert_eq!(ids, expected);
-        };
         let first = coordinator
-            .replace(
-                &import,
-                None,
-                None,
-                TimestampMillis::new(1_700_000_000_100),
-            )
+            .replace(&import, None, None, TimestampMillis::new(1_700_000_000_100))
             .await
             .expect("replace with legacy source");
         let restored = Database::open(&first.database_path).expect("restored database");
@@ -1754,7 +1818,10 @@ mod tests {
                 row.conversation_id == conversation_id && row.draft.relationship_delta.trust == 0.1
             })
             .expect("the turn's delta is in the log");
-        assert_eq!(effect.draft.signal_changes.added, vec!["curious".to_owned()]);
+        assert_eq!(
+            effect.draft.signal_changes.added,
+            vec!["curious".to_owned()]
+        );
         let backend = AppBackend::open(
             &first.database_path,
             TimestampMillis::new(1_700_000_000_200),
@@ -1784,12 +1851,7 @@ mod tests {
         check(&restored, scope);
         drop(restored);
         let second = coordinator
-            .replace(
-                &import,
-                None,
-                None,
-                TimestampMillis::new(1_700_000_000_300),
-            )
+            .replace(&import, None, None, TimestampMillis::new(1_700_000_000_300))
             .await
             .expect("second replace carries the first database's metrics");
         assert_eq!(second.previous_database_path, first.database_path);
@@ -1824,9 +1886,13 @@ mod tests {
         let secrets = InMemorySecretStore::new();
         let workspace = root.join("legacy-restore-workspace");
         let measured = std::sync::Mutex::new(Vec::new());
-        let progress = |completed, total| { measured.lock().expect("progress").push((completed, total)); Ok(()) };
+        let progress = |completed, total| {
+            measured.lock().expect("progress").push((completed, total));
+            Ok(())
+        };
         let coordinator =
-            LegacyRestoreCoordinator::new(&location, &authority, &workspace, &secrets).with_progress(&progress);
+            LegacyRestoreCoordinator::new(&location, &authority, &workspace, &secrets)
+                .with_progress(&progress);
         let compatibility =
             lettuce_transfer::plan_legacy_backup_compatibility(LegacyBackupInventory {
                 warnings: Vec::new(),
@@ -1857,7 +1923,12 @@ mod tests {
             location.active_path().expect("active database"),
             receipt.database_path
         );
-        assert_eq!(*measured.lock().expect("progress"), (1..=20).map(|completed| (completed, 20)).collect::<Vec<_>>());
+        assert_eq!(
+            *measured.lock().expect("progress"),
+            (1..=20)
+                .map(|completed| (completed, 20))
+                .collect::<Vec<_>>()
+        );
         let restored = Database::open(&receipt.database_path).expect("restored database");
         let graph = restored
             .read_provider_backup_graph()

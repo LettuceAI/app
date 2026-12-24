@@ -381,14 +381,17 @@ fn generation_request(
             enable_thinking,
             chat_template_kwargs,
             parallel_tool_calls: tools.is_some(),
-            reasoning_prefill: llama.settings.reasoning_prefill.map(|prefill| match prefill {
-                lettuce_models::ForcedReasoningPrefill::Gemma => {
-                    lettuce_local_llm::prompt::ReasoningPrefill::Gemma
-                }
-                lettuce_models::ForcedReasoningPrefill::Think => {
-                    lettuce_local_llm::prompt::ReasoningPrefill::Think
-                }
-            }),
+            reasoning_prefill: llama
+                .settings
+                .reasoning_prefill
+                .map(|prefill| match prefill {
+                    lettuce_models::ForcedReasoningPrefill::Gemma => {
+                        lettuce_local_llm::prompt::ReasoningPrefill::Gemma
+                    }
+                    lettuce_models::ForcedReasoningPrefill::Think => {
+                        lettuce_local_llm::prompt::ReasoningPrefill::Think
+                    }
+                }),
         },
         sampling: sampling(parameters, llama),
         runtime: runtime_input(settings),
@@ -986,7 +989,10 @@ mod tests {
         let effort = generation_request(&inference, &Attachments::new(), &llama, false).unwrap();
         assert_eq!(
             effort.reasoning.chat_template_kwargs,
-            Some(Map::from_iter([("reasoning_effort".to_owned(), json!("xhigh"))]))
+            Some(Map::from_iter([(
+                "reasoning_effort".to_owned(),
+                json!("xhigh")
+            )]))
         );
     }
 

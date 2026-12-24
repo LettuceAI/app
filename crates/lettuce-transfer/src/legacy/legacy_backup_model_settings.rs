@@ -2,13 +2,12 @@ use std::collections::BTreeSet;
 
 use lettuce_models::{
     ChatParameterOverrides, ChatParameterProfile, FeatureGenerationParameters, FeatureParameters,
-    LlamaCppSettings, LlamaFlashAttention, LlamaGpuDistributionMode, LlamaGpuLayerAssignment,
-    LlamaKvPlacement, LlamaKvType, LlamaMtpPlacement, LlamaSamplerProfile, LlamaSamplerSettings,
-    LlamaSamplerStage, OllamaOptionOverrides, OllamaOptions, OpenRouterOptions, ParameterOverride,
-    ForcedReasoningPrefill, PromptCacheRetention, PromptCaching, ReasoningEffort, ReasoningMode,
-    StableDiffusionCacheMode,
-    StableDiffusionCppBinding, StableDiffusionLora, StableDiffusionOffloadMode,
-    StableDiffusionSettings,
+    ForcedReasoningPrefill, LlamaCppSettings, LlamaFlashAttention, LlamaGpuDistributionMode,
+    LlamaGpuLayerAssignment, LlamaKvPlacement, LlamaKvType, LlamaMtpPlacement, LlamaSamplerProfile,
+    LlamaSamplerSettings, LlamaSamplerStage, OllamaOptionOverrides, OllamaOptions,
+    OpenRouterOptions, ParameterOverride, PromptCacheRetention, PromptCaching, ReasoningEffort,
+    ReasoningMode, StableDiffusionCacheMode, StableDiffusionCppBinding, StableDiffusionLora,
+    StableDiffusionOffloadMode, StableDiffusionSettings,
 };
 use serde_json::{Map, Value};
 

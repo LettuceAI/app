@@ -4,14 +4,13 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use lettuce_characters::{
-    CharacterDetails, CreateCharacterPlan, MAX_LOCALE_SCALARS,
-};
+use lettuce_characters::{CharacterDetails, CreateCharacterPlan, MAX_LOCALE_SCALARS};
 use lettuce_companions::{CompanionScheduledNote, ScheduledNoteRecurrence};
 use lettuce_context::{LorebookBinding, LorebookDetails, PromptPurpose};
 use lettuce_types::{
-    AssetId, CharacterId, ConversationStarterId, LorebookId, ModelProfileId, PersonaId, PromptDocumentId, Revision, SceneId, SceneVariantId,
-    StarterMessageId, TimestampMillis, VoiceProfileId,
+    AssetId, CharacterId, ConversationStarterId, LorebookId, ModelProfileId, PersonaId,
+    PromptDocumentId, Revision, SceneId, SceneVariantId, StarterMessageId, TimestampMillis,
+    VoiceProfileId,
 };
 use serde_json::{Value, json};
 use uuid::Uuid;
@@ -23,9 +22,9 @@ use crate::legacy::legacy_backup_authored::{
 use crate::legacy::legacy_backup_json_values::LegacyJsonContext;
 use crate::{
     CharacterPackage, CompanionScheduledNotePackage, LegacyBackupCharacterCandidate,
-    LegacyBackupChatTemplateCandidate,
-    LegacyBackupChatTemplateMessage, LegacyBackupConversionNotice, LegacyImportSkip,
-    LegacyLorebookCandidate, PackagedKeywordDetectionMode, PackagedKeywordMatchMode,
+    LegacyBackupChatTemplateCandidate, LegacyBackupChatTemplateMessage,
+    LegacyBackupConversionNotice, LegacyImportSkip, LegacyLorebookCandidate,
+    PackagedKeywordDetectionMode, PackagedKeywordMatchMode,
 };
 use crate::{
     CharacterPlanError, CharacterPlanResolver, LegacyMediaUse, character_plan_from_candidate,

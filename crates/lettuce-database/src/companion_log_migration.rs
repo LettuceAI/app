@@ -20,8 +20,8 @@ use std::str::FromStr;
 use lettuce_companions::{
     CompanionEffectSourceWindow, CompanionEmotionDelta, CompanionMemoryChanges,
     CompanionRuntimeState, CompanionSignalChanges, CompanionStateOwner, CompanionTurnEffectSeed,
-    EffectActor, EmotionalState, RelationshipDelta, RelationshipState,
-    initial_runtime_state, replay_stored_turn,
+    EffectActor, EmotionalState, RelationshipDelta, RelationshipState, initial_runtime_state,
+    replay_stored_turn,
 };
 use lettuce_types::{CharacterId, ConversationId, MemoryId, MessageId, PersonaId, TimestampMillis};
 use rusqlite::{OptionalExtension, Transaction, params};
@@ -147,7 +147,11 @@ fn backfill_conversation(
                     "the companion state references a missing character".to_owned(),
                 )
             })?;
-    let config = details.character.defaults.companion_soul.unwrap_or_default();
+    let config = details
+        .character
+        .defaults
+        .companion_soul
+        .unwrap_or_default();
     let defaults = config.relationship_defaults.clone();
     let state_0 = initial_runtime_state(&defaults);
 
@@ -541,7 +545,9 @@ fn anchor_relationship_to_live(
             )
             .map_err(data_error)?;
         statement
-            .query_map([&conversation], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))
+            .query_map([&conversation], |row| {
+                Ok((row.get(0)?, row.get(1)?, row.get(2)?))
+            })
             .map_err(data_error)?
             .collect::<Result<Vec<_>, _>>()
             .map_err(data_error)?
@@ -746,7 +752,9 @@ fn reconstruct_settlement(transaction: &Transaction<'_>) -> Result<(), DatabaseE
             let source_window = CompanionEffectSourceWindow {
                 message_ids,
                 enqueued_at: TimestampMillis::new(enqueued_at.ok_or_else(|| {
-                    DatabaseError::DataMigration("a ready legacy effect has no enqueued_at".to_owned())
+                    DatabaseError::DataMigration(
+                        "a ready legacy effect has no enqueued_at".to_owned(),
+                    )
                 })?),
             };
             (
@@ -788,7 +796,9 @@ fn reconstruct_memory_invalidation(transaction: &Transaction<'_>) -> Result<(), 
             )
             .map_err(data_error)?;
         statement
-            .query_map([], |row| Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)?)))
+            .query_map([], |row| {
+                Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)?))
+            })
             .map_err(data_error)?
             .collect::<Result<Vec<_>, _>>()
             .map_err(data_error)?

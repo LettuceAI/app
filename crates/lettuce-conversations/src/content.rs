@@ -149,9 +149,15 @@ impl Annotation {
             });
         }
         match (&self.kind, &self.payload) {
-            (AnnotationKind::HistoricalSpeaker, AnnotationPayload::HistoricalSpeaker { name, .. }) => {
-                validate_text("message.annotation.speaker", name, crate::validation::MAX_DISPLAY_CHARS, false)
-            }
+            (
+                AnnotationKind::HistoricalSpeaker,
+                AnnotationPayload::HistoricalSpeaker { name, .. },
+            ) => validate_text(
+                "message.annotation.speaker",
+                name,
+                crate::validation::MAX_DISPLAY_CHARS,
+                false,
+            ),
             (AnnotationKind::SceneEdited, AnnotationPayload::SceneEdited { direction, .. }) => {
                 if let Some(direction) = direction {
                     validate_text(

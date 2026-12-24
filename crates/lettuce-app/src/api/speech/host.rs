@@ -40,7 +40,13 @@ impl AppLinkedProviderCredentials {
     pub(crate) async fn resolve_account(
         &self,
         account_id: ProviderAccountId,
-    ) -> Result<(lettuce_models::ProviderAccount, lettuce_settings::SecretValue), TtsRuntimeError> {
+    ) -> Result<
+        (
+            lettuce_models::ProviderAccount,
+            lettuce_settings::SecretValue,
+        ),
+        TtsRuntimeError,
+    > {
         let account = lettuce_models::ProviderAccountRepository::get(
             self.context.backend().database(),
             account_id,
@@ -195,13 +201,11 @@ impl AsrRuntime for BackendWhisper {
         } = model.source()
         {
             let resolver = AppLinkedProviderCredentials::new(self.0.clone());
-            let client = self
-                .0
-                .backend()
-                .speech_json_client()
-                .map_err(|_| AsrRuntimeError::Unavailable {
+            let client = self.0.backend().speech_json_client().map_err(|_| {
+                AsrRuntimeError::Unavailable {
                     reason: "http client is unavailable",
-                })?;
+                }
+            })?;
             let language = options
                 .language
                 .as_deref()
@@ -223,10 +227,8 @@ impl AsrRuntime for BackendWhisper {
             let kind = *kind;
             let model_id = model_id.as_str().to_owned();
             return tokio::runtime::Handle::current().block_on(async move {
-                let resolved = resolver
-                    .resolve_linked_provider(account_id)
-                    .await
-                    .map_err(|error| match error {
+                let resolved = resolver.resolve_linked_provider(account_id).await.map_err(
+                    |error| match error {
                         TtsRuntimeError::Unauthorized { reason } => {
                             AsrRuntimeError::Unauthorized { reason }
                         }
@@ -236,7 +238,8 @@ impl AsrRuntime for BackendWhisper {
                         _ => AsrRuntimeError::Unavailable {
                             reason: "linked provider account is unavailable",
                         },
-                    })?;
+                    },
+                )?;
                 runtime
                     .transcribe(
                         resolved.endpoint.as_deref(),

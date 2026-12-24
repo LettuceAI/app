@@ -407,12 +407,18 @@ mod tests {
         let plan = plan_legacy_backup_scheduled_notes(source(Some(rows), &character_id, false))
             .expect("damaged notes do not abort the import");
         assert_eq!(
-            plan.notes.iter().map(|note| note.note.id.to_string()).collect::<Vec<_>>(),
+            plan.notes
+                .iter()
+                .map(|note| note.note.id.to_string())
+                .collect::<Vec<_>>(),
             [note_id, id(23)]
         );
         assert_eq!(plan.notes[1].note.updated_at, plan.notes[1].note.created_at);
         assert_eq!(
-            plan.skipped.iter().map(|skip| skip.source_key.as_str()).collect::<Vec<_>>(),
+            plan.skipped
+                .iter()
+                .map(|skip| skip.source_key.as_str())
+                .collect::<Vec<_>>(),
             [
                 "companion_scheduled_notes:[1].id",
                 "companion_scheduled_notes:[2].character_id",

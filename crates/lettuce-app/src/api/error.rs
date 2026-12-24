@@ -392,7 +392,10 @@ pub(crate) fn missing_placeholders(placeholders: Vec<String>) -> ApiError {
 
 #[cfg(test)]
 mod tests {
-    use std::{io::{self, Write}, sync::{Arc, Mutex}};
+    use std::{
+        io::{self, Write},
+        sync::{Arc, Mutex},
+    };
     use tracing_subscriber::{fmt::MakeWriter, layer::SubscriberExt};
 
     #[derive(Clone, Default)]
@@ -404,12 +407,16 @@ mod tests {
             Ok(bytes.len())
         }
 
-        fn flush(&mut self) -> io::Result<()> { Ok(()) }
+        fn flush(&mut self) -> io::Result<()> {
+            Ok(())
+        }
     }
 
     impl<'a> MakeWriter<'a> for Capture {
         type Writer = Self;
-        fn make_writer(&'a self) -> Self::Writer { self.clone() }
+        fn make_writer(&'a self) -> Self::Writer {
+            self.clone()
+        }
     }
 
     #[test]
@@ -418,7 +425,10 @@ mod tests {
         let subscriber = tracing_subscriber::registry()
             .with(lettuce_observability::LineLayer::new(capture.clone()));
         let error = tracing::subscriber::with_default(subscriber, || {
-            super::api_error(super::ApiErrorCode::Internal, "scene storage failed api_key=private-canary")
+            super::api_error(
+                super::ApiErrorCode::Internal,
+                "scene storage failed api_key=private-canary",
+            )
         });
         assert_eq!(error.code, super::ApiErrorCode::Internal);
         let output = String::from_utf8(capture.0.lock().expect("capture").clone()).expect("UTF-8");

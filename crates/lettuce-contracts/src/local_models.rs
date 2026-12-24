@@ -361,7 +361,8 @@ mod memory_fit_tests {
     fn existing_context_requests_remain_valid() {
         let request: LlamaContextInfoRequest = serde_json::from_value(serde_json::json!({
             "target": { "type": "draft", "model": { "uri": "/model.gguf" }, "settings": {} }
-        })).expect("existing request");
+        }))
+        .expect("existing request");
         assert_eq!(request.context_length, None);
         assert_eq!(request.batch_size, None);
         assert_eq!(request.swa_full, None);
@@ -369,8 +370,19 @@ mod memory_fit_tests {
 
     #[test]
     fn memory_fit_preserves_byte_counts_above_u32() {
-        let fit = LlamaMemoryFit { gpu: true, devices: vec!["GPU".into()], capacity_bytes: 24 << 30, available_bytes: 20 << 30, model_bytes: 5 << 30, context_bytes: 2 << 30, working_bytes: 1 << 30 };
+        let fit = LlamaMemoryFit {
+            gpu: true,
+            devices: vec!["GPU".into()],
+            capacity_bytes: 24 << 30,
+            available_bytes: 20 << 30,
+            model_bytes: 5 << 30,
+            context_bytes: 2 << 30,
+            working_bytes: 1 << 30,
+        };
         let json = serde_json::to_value(&fit).expect("serialize fit");
-        assert_eq!(serde_json::from_value::<LlamaMemoryFit>(json).expect("deserialize fit"), fit);
+        assert_eq!(
+            serde_json::from_value::<LlamaMemoryFit>(json).expect("deserialize fit"),
+            fit
+        );
     }
 }

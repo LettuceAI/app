@@ -152,10 +152,7 @@ pub fn prepend_reasoning_system_prefix(messages: &[Value], opener: &str) -> Vec<
                 system["content"] = Value::String(format!("{opener}{text}"));
             }
             Some(Value::Array(mut parts)) => {
-                parts.insert(
-                    0,
-                    serde_json::json!({ "type": "text", "text": opener }),
-                );
+                parts.insert(0, serde_json::json!({ "type": "text", "text": opener }));
                 system["content"] = Value::Array(parts);
             }
             _ => system["content"] = Value::String(opener.to_string()),
@@ -744,7 +741,9 @@ mod tests {
 
     #[test]
     fn the_think_marker_opens_the_first_system_message() {
-        let opener = ReasoningPrefill::Gemma.system_opener().expect("gemma opener");
+        let opener = ReasoningPrefill::Gemma
+            .system_opener()
+            .expect("gemma opener");
         let text = prepend_reasoning_system_prefix(
             &[
                 json!({"role": "user", "content": "hi"}),

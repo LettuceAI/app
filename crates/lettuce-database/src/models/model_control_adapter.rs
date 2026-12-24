@@ -16,7 +16,10 @@ impl ApiOperationTransaction<'_, '_> {
             return Err(ModelRepositoryError::AccountMissing);
         }
         if crate::sync_load_provider_account(self.transaction, &account.id.to_string())?.is_none() {
-            if !matches!(account.protocol, ProviderProtocol::LlamaCpp | ProviderProtocol::StableDiffusion) {
+            if !matches!(
+                account.protocol,
+                ProviderProtocol::LlamaCpp | ProviderProtocol::StableDiffusion
+            ) {
                 return Err(ModelRepositoryError::AccountMissing);
             }
             // Another import may have created the managed account since this
@@ -138,9 +141,11 @@ impl ModelImportRepository for Database {
         profile: ModelProfile,
         account: ProviderAccount,
     ) -> Result<ModelProfile, ModelRepositoryError> {
-        let mut connection = self.connection().map_err(|error| ModelRepositoryError::Storage {
-            reason: error.to_string(),
-        })?;
+        let mut connection = self
+            .connection()
+            .map_err(|error| ModelRepositoryError::Storage {
+                reason: error.to_string(),
+            })?;
         let transaction = connection
             .transaction_with_behavior(TransactionBehavior::Immediate)
             .map_err(crate::model_error)?;
@@ -149,7 +154,8 @@ impl ModelImportRepository for Database {
             usage_delete_allowed: &self.usage_delete_allowed,
             changes: &self.changes,
             transaction: &transaction,
-        }.import_model_profile(profile, account)?;
+        }
+        .import_model_profile(profile, account)?;
         transaction.commit().map_err(crate::model_error)?;
         Ok(result)
     }

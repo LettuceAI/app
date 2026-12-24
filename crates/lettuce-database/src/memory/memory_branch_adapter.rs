@@ -517,8 +517,7 @@ pub(crate) fn seed_new_conversation_space_in(
     message_ids: &HashMap<MessageId, MessageId>,
 ) -> Result<HashMap<MemoryId, MemoryId>, ConversationRepositoryError> {
     let (conversation_id, branch_id) = target;
-    let Some(source_space) =
-        own_space_in(transaction, source_conversation_id, source_branch_id)?
+    let Some(source_space) = own_space_in(transaction, source_conversation_id, source_branch_id)?
     else {
         seed_new_perspective_spaces_in(
             transaction,
@@ -649,7 +648,13 @@ pub(crate) fn seed_new_conversation_space_in(
     memory_adapter::replace_summary_in(transaction, space_id, summary.as_ref()).map_err(storage)?;
     if let Some(summary) = &summary {
         if branch_has_parent(transaction, conversation_id, branch_id)? {
-            store_materialised_summary_in(transaction, conversation_id, branch_id, space_id, summary)?;
+            store_materialised_summary_in(
+                transaction,
+                conversation_id,
+                branch_id,
+                space_id,
+                summary,
+            )?;
         }
         transaction.execute(
             "INSERT INTO memory_synced_cursors (conversation_id,branch_id,window_end) VALUES (?1,?2,?3) ON CONFLICT (conversation_id,branch_id) DO UPDATE SET window_end = excluded.window_end",

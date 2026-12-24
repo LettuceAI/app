@@ -375,9 +375,10 @@ impl<
         {
             return Ok(soul);
         }
-        let initial = lettuce_companions::initial_soul_state(Some(config), now).map_err(|error| {
-            CompanionGrowthJobAdmissionError::Soul(SoulRepositoryError::Invalid(error))
-        })?;
+        let initial =
+            lettuce_companions::initial_soul_state(Some(config), now).map_err(|error| {
+                CompanionGrowthJobAdmissionError::Soul(SoulRepositoryError::Invalid(error))
+            })?;
         match SoulRepository::create(self.sources, owner, initial, now) {
             Ok(soul) => Ok(soul),
             Err(SoulRepositoryError::AlreadyExists) => SoulRepository::get(self.sources, owner)

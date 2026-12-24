@@ -156,9 +156,14 @@ impl ConversationUsageBackup {
             }
         }
 
-        let conversation_ids = runtime.conversations.iter().map(|conversation| conversation.conversation_id).collect::<BTreeSet<_>>();
+        let conversation_ids = runtime
+            .conversations
+            .iter()
+            .map(|conversation| conversation.conversation_id)
+            .collect::<BTreeSet<_>>();
         for entry in &mut self.events {
-            let owner = runtime_owners.get(&(entry.event.record.turn_id, entry.event.record.attempt_id));
+            let owner =
+                runtime_owners.get(&(entry.event.record.turn_id, entry.event.record.attempt_id));
             if self.version < CONVERSATION_USAGE_BACKUP_VERSION && entry.conversation_id.is_none() {
                 entry.conversation_id = owner.map(|owner| owner.0);
             }
@@ -170,7 +175,10 @@ impl ConversationUsageBackup {
                     })?;
             let linked = match owner {
                 Some((id, usage, _)) => *id == conversation_id && *usage == Some(entry.event.id),
-                None => self.version == CONVERSATION_USAGE_BACKUP_VERSION && !conversation_ids.contains(&conversation_id),
+                None => {
+                    self.version == CONVERSATION_USAGE_BACKUP_VERSION
+                        && !conversation_ids.contains(&conversation_id)
+                }
             };
             entry.overlapping_job_inference_ids.sort();
             if !ids.insert(entry.event.id)

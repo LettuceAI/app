@@ -121,10 +121,9 @@ fn load_strings(
     );
     let mut statement = tx.prepare(&sql).map_err(corrupt)?;
     statement
-        .query_map(
-            params![character_id.to_string(), scope, fact_id],
-            |row| row.get(0),
-        )
+        .query_map(params![character_id.to_string(), scope, fact_id], |row| {
+            row.get(0)
+        })
         .map_err(corrupt)?
         .collect::<Result<Vec<_>, _>>()
         .map_err(corrupt)
@@ -767,7 +766,9 @@ impl SoulRepository for Database {
         change_set: SoulChangeSet,
     ) -> Result<SoulApplyReceipt, SoulRepositoryError> {
         let mut connection = self.connection().map_err(failure)?;
-        let tx = connection.transaction_with_behavior(TransactionBehavior::Immediate).map_err(failure)?;
+        let tx = connection
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(failure)?;
         let receipt = apply_in(&tx, owner, operation_id, change_set)?;
         tx.commit().map_err(failure)?;
         Ok(receipt)
@@ -775,7 +776,10 @@ impl SoulRepository for Database {
 }
 
 pub(crate) fn apply_in(
-    tx: &Transaction<'_>, owner: SoulOwner, operation_id: OperationRecordId, change_set: SoulChangeSet,
+    tx: &Transaction<'_>,
+    owner: SoulOwner,
+    operation_id: OperationRecordId,
+    change_set: SoulChangeSet,
 ) -> Result<SoulApplyReceipt, SoulRepositoryError> {
     let hash = change_hash(&change_set);
     if let Some((receipt, stored_hash)) = load_receipt(tx, operation_id)? {

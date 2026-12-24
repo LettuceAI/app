@@ -1,6 +1,6 @@
 use lettuce_characters::{
-    Character, CharacterDefaults, ConversationStarter, GroupMember, InteractionMode,
-    MemoryPolicy, Scene, ScenePart, SceneVariant, Selection, SpeakerSelection,
+    Character, CharacterDefaults, ConversationStarter, GroupMember, InteractionMode, MemoryPolicy,
+    Scene, ScenePart, SceneVariant, Selection, SpeakerSelection,
 };
 use lettuce_companions::CompanionSoulConfig;
 use lettuce_context::{
@@ -232,7 +232,11 @@ pub(crate) fn direct_app_default_prompt<S: PromptRepository + ?Sized>(
 }
 
 pub(crate) const fn memory_mode(defaults: &CharacterDefaults) -> MemoryModeSnapshot {
-    memory_mode_of(defaults.interaction_mode.memory_policy(defaults.memory_policy))
+    memory_mode_of(
+        defaults
+            .interaction_mode
+            .memory_policy(defaults.memory_policy),
+    )
 }
 
 pub(crate) const fn memory_mode_of(policy: MemoryPolicy) -> MemoryModeSnapshot {
@@ -513,7 +517,10 @@ fn scene_text(scene: &Scene, variants: &[SceneVariant], with_direction: bool) ->
 
 /// The scene message a direct chat opens with: the scene text with its inline
 /// images in place, chosen with the precedence of `resolve_scene_text`.
-pub(crate) fn resolve_scene_parts(scene: &Scene, variants: &[SceneVariant]) -> Option<Vec<MessagePart>> {
+pub(crate) fn resolve_scene_parts(
+    scene: &Scene,
+    variants: &[SceneVariant],
+) -> Option<Vec<MessagePart>> {
     scene_message_parts(scene, variants, true)
 }
 
@@ -540,7 +547,11 @@ fn scene_message_parts(
         .flatten()
         .map(str::trim)
         .filter(|text| !text.is_empty())
-        .map(|text| vec![MessagePart::Text { text: text.to_owned() }]);
+        .map(|text| {
+            vec![MessagePart::Text {
+                text: text.to_owned(),
+            }]
+        });
     variant
         .map(|variant| document_parts(scene, &variant.content.parts))
         .into_iter()
@@ -578,7 +589,9 @@ fn document_parts(scene: &Scene, parts: &[ScenePart]) -> Vec<MessagePart> {
                     (false, true) => text.trim_end(),
                     (false, false) => text.as_str(),
                 };
-                (!text.trim().is_empty()).then(|| MessagePart::Text { text: text.to_owned() })
+                (!text.trim().is_empty()).then(|| MessagePart::Text {
+                    text: text.to_owned(),
+                })
             }
             other => Some(other),
         })

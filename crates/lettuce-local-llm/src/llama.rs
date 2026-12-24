@@ -51,9 +51,11 @@ pub fn gguf_tensor_storage(kind: u32) -> Option<(u64, u64)> {
 /// The process-wide llama.cpp backend; llama.cpp allows one.
 pub fn shared_backend() -> Result<Arc<LlamaBackend>, LlamaRuntimeError> {
     SHARED_BACKEND
-        .get_or_init(|| LlamaBackend::init()
-            .map(Arc::new)
-            .map_err(|error| LlamaRuntimeError::Backend(error.to_string())))
+        .get_or_init(|| {
+            LlamaBackend::init()
+                .map(Arc::new)
+                .map_err(|error| LlamaRuntimeError::Backend(error.to_string()))
+        })
         .clone()
 }
 
@@ -524,15 +526,24 @@ mod tensor_storage_tests {
     fn concurrent_callers_share_one_backend() {
         use std::sync::Arc;
         let barrier = Arc::new(std::sync::Barrier::new(8));
-        let handles: Vec<_> = (0..8).map(|_| {
-            let barrier = Arc::clone(&barrier);
-            std::thread::spawn(move || {
-                barrier.wait();
-                super::shared_backend().expect("shared backend")
+        let handles: Vec<_> = (0..8)
+            .map(|_| {
+                let barrier = Arc::clone(&barrier);
+                std::thread::spawn(move || {
+                    barrier.wait();
+                    super::shared_backend().expect("shared backend")
+                })
             })
-        }).collect();
-        let instances: Vec<_> = handles.into_iter().map(|handle| handle.join().expect("caller")).collect();
-        assert!(instances.iter().all(|instance| Arc::ptr_eq(instance, &instances[0])));
+            .collect();
+        let instances: Vec<_> = handles
+            .into_iter()
+            .map(|handle| handle.join().expect("caller"))
+            .collect();
+        assert!(
+            instances
+                .iter()
+                .all(|instance| Arc::ptr_eq(instance, &instances[0]))
+        );
     }
 
     #[test]
@@ -545,8 +556,8 @@ mod tensor_storage_tests {
 
     #[test]
     fn tensor_storage_rejects_out_of_range_types() {
-        let count = u32::try_from(i64::from(llama_cpp_sys_2::GGML_TYPE_COUNT))
-            .expect("GGML type count");
+        let count =
+            u32::try_from(i64::from(llama_cpp_sys_2::GGML_TYPE_COUNT)).expect("GGML type count");
         for kind in [
             count,
             count + 1,

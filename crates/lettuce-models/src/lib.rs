@@ -452,12 +452,16 @@ pub fn validate_provider_connection(
         }
         validate_path(chat_path)?;
         validate_path(&image.generation_path)?;
-        if let Some(path) = &image.edit_path { validate_path(path)?; }
+        if let Some(path) = &image.edit_path {
+            validate_path(path)?;
+        }
         if image.url_path.is_none() && image.b64_path.is_none() {
             return Err(ProviderConnectionValidationError::Path);
         }
-        if image.extra_body.len() > 4096 || serde_json::to_vec(&image.extra_body)
-            .map_or(true, |bytes| bytes.len() > lettuce_types::limits::MAX_TEXT_BYTES)
+        if image.extra_body.len() > 4096
+            || serde_json::to_vec(&image.extra_body).map_or(true, |bytes| {
+                bytes.len() > lettuce_types::limits::MAX_TEXT_BYTES
+            })
         {
             return Err(ProviderConnectionValidationError::Path);
         }

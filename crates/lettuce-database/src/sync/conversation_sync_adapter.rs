@@ -10,13 +10,12 @@
 use lettuce_conversations::{
     BranchStatus, Conversation, ConversationAggregate, ConversationBackground, ConversationBranch,
     ConversationRepositoryError, GenerationInput, GenerationTarget, GenerationTurn,
-    GenerationTurnStatus, IdempotencyKey, InitialMessageOrigin, Message, MessageRenderSource,
-    MessagePart, MessageRevision, MessageVisibility, OperationToken, ProtectedSnapshotRef,
+    GenerationTurnStatus, IdempotencyKey, InitialMessageOrigin, Message, MessagePart,
+    MessageRenderSource, MessageRevision, MessageVisibility, OperationToken, ProtectedSnapshotRef,
 };
 use lettuce_transfer::{BackupConversation, BackupMessage};
 use lettuce_types::{
-    AssetId, ConversationBranchId, ConversationId, MessageId, Revision,
-    TimestampMillis,
+    AssetId, ConversationBranchId, ConversationId, MessageId, Revision, TimestampMillis,
 };
 use lettuce_usage::UsageEvent;
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
@@ -123,7 +122,11 @@ fn memory_binding(
             |row| row.get(0),
         )
         .map_err(storage)?;
-    Ok(if owns_space { SyncMemoryBinding::Conversation } else { SyncMemoryBinding::None })
+    Ok(if owns_space {
+        SyncMemoryBinding::Conversation
+    } else {
+        SyncMemoryBinding::None
+    })
 }
 
 pub(crate) fn sync_load_conversation_root(
@@ -1807,7 +1810,8 @@ mod tests {
 
         branch.status = BranchStatus::Tombstoned;
         branch.updated_at = TimestampMillis::new(50);
-        sync_insert_branch(&tx, &branch).expect("tombstone unlabeled branch without NULL updated_at");
+        sync_insert_branch(&tx, &branch)
+            .expect("tombstone unlabeled branch without NULL updated_at");
 
         let (status, updated_at): (String, i64) = tx
             .query_row(

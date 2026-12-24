@@ -100,7 +100,13 @@ fn verified(value: lettuce_providers::KeyVerification) -> Result<dto::ProviderVe
         message: "provider verification failed".into(),
         details: Some(dto::ApiErrorDetails::ProviderVerification {
             status: value.status,
-            reason: provider_message.is_none().then_some(if value.status.is_none() { dto::ProviderVerificationReason::MissingApiKey } else { dto::ProviderVerificationReason::InvalidApiKey }),
+            reason: provider_message
+                .is_none()
+                .then_some(if value.status.is_none() {
+                    dto::ProviderVerificationReason::MissingApiKey
+                } else {
+                    dto::ProviderVerificationReason::InvalidApiKey
+                }),
             provider_message,
         }),
     })
@@ -238,14 +244,18 @@ pub(super) fn certificate_view(
         certificates: certificates
             .into_iter()
             .map(|certificate| {
-                let valid = lettuce_network::validate_tls_policy(&lettuce_network::TlsPolicy { trusted_roots_pem: vec![certificate.pem.clone()] }).is_ok();
+                let valid = lettuce_network::validate_tls_policy(&lettuce_network::TlsPolicy {
+                    trusted_roots_pem: vec![certificate.pem.clone()],
+                })
+                .is_ok();
                 dto::TrustedCertificateView {
-                valid,
-                reason: (!valid).then_some(dto::CertificateInvalidReason::InvalidPem),
-                id: certificate.id.to_string(),
-                name: certificate.name,
-                imported_at: certificate.imported_at,
-            }})
+                    valid,
+                    reason: (!valid).then_some(dto::CertificateInvalidReason::InvalidPem),
+                    id: certificate.id.to_string(),
+                    name: certificate.name,
+                    imported_at: certificate.imported_at,
+                }
+            })
             .collect(),
         revision: revision.get(),
     }
@@ -345,16 +355,23 @@ pub(super) async fn credential_status(
         context,
         account.api_key_ref,
         SecretPurpose::ProviderApiKey { owner },
-    ).await?;
+    )
+    .await?;
     let sprout_api_key_set = match &account.config {
-        ProviderConfig::Ollama(config) => credential_present(
-            context,
-            config.sprout.as_ref().and_then(|sprout| sprout.api_key_ref),
-            SecretPurpose::SproutApiKey { owner },
-        ).await?,
+        ProviderConfig::Ollama(config) => {
+            credential_present(
+                context,
+                config.sprout.as_ref().and_then(|sprout| sprout.api_key_ref),
+                SecretPurpose::SproutApiKey { owner },
+            )
+            .await?
+        }
         _ => false,
     };
-    Ok(ProviderCredentialStatus { api_key_set, sprout_api_key_set })
+    Ok(ProviderCredentialStatus {
+        api_key_set,
+        sprout_api_key_set,
+    })
 }
 
 async fn credential_present(
@@ -428,7 +445,12 @@ mod verification_reason_tests {
     #[test]
     fn verification_without_provider_text_has_a_typed_reason() {
         for (status, reason) in [(None, "missing_api_key"), (Some(401), "invalid_api_key")] {
-            let error = super::verified(lettuce_providers::KeyVerification { valid: false, status, error: None }).expect_err("invalid");
+            let error = super::verified(lettuce_providers::KeyVerification {
+                valid: false,
+                status,
+                error: None,
+            })
+            .expect_err("invalid");
             let details = serde_json::to_value(error.details).expect("details");
             assert_eq!(details["reason"], reason);
             assert_eq!(details["provider_message"], serde_json::Value::Null);

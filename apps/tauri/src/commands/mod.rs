@@ -2,16 +2,16 @@
 
 pub mod app;
 pub mod character_notes;
-pub mod group_notes;
 pub mod characters;
-pub mod library;
 pub mod companion;
 pub mod conversations;
 pub mod developer;
 pub mod files;
+pub mod group_notes;
 pub mod hugging_face;
 pub mod image;
 pub mod jobs;
+pub mod library;
 pub mod local_models;
 pub mod memory;
 pub mod memory_models;

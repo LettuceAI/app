@@ -1202,7 +1202,9 @@ impl Run<'_> {
             None
         };
         let resolved_offload_kqv = resolve_kv_offload(rt.kv_placement.as_deref(), rt.offload_kqv)
-            .or_else(|| ((rt.mtp_enabled && !media_requested) || using_rocm_backend()).then_some(false));
+            .or_else(|| {
+                ((rt.mtp_enabled && !media_requested) || using_rocm_backend()).then_some(false)
+            });
         let flash_policy = if let Some(policy) = rt.flash_attention {
             policy
         } else if using_rocm_backend() {

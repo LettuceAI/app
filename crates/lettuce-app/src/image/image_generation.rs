@@ -1,5 +1,6 @@
 use std::time::Duration;
 
+use lettuce_characters::CharacterRepository;
 use lettuce_image_generation::sd_runtime::lora_library::{
     LoraLibraryRepository, LoraLibraryRepositoryError, hydrate_lora_keywords,
 };
@@ -17,7 +18,6 @@ use lettuce_jobs::{
     OutcomeRef, RecoveryPolicy, ResourceAvailability, ResourceClass, StageSnapshot, StoreError,
     SubjectKind, WorkerId, handle::JobHandle,
 };
-use lettuce_characters::CharacterRepository;
 use lettuce_models::{ModelProfileRepository, ModelRepositoryError, ProviderAccountRepository};
 use lettuce_types::{GenerationAttemptId, JobId, TimestampMillis, UsageEventId};
 use lettuce_usage::{JobInferenceUsage, JobInferenceUsageResult, JobUsageLedger};
@@ -125,9 +125,11 @@ impl ImageGenerationError {
                 ImageFailureKind::LocalUnsupported
             }
             Self::Provider(ImageProviderError::Cancelled) => ImageFailureKind::Cancelled,
-            Self::Usage { .. } | Self::CharacterStorage { .. } | Self::LoraLibrary(_) | Self::Repository(_) | Self::Jobs(_) => {
-                ImageFailureKind::StorageFailed
-            }
+            Self::Usage { .. }
+            | Self::CharacterStorage { .. }
+            | Self::LoraLibrary(_)
+            | Self::Repository(_)
+            | Self::Jobs(_) => ImageFailureKind::StorageFailed,
             Self::InvalidWork { .. } => ImageFailureKind::Other,
         }
     }
@@ -175,7 +177,8 @@ impl<
         request: ImageGenerationRequest,
         models: &M,
     ) -> Result<(ImageGenerationRequest, lettuce_jobs::NewJob), ImageGenerationError>
-    where M: ModelProfileRepository + ProviderAccountRepository + ?Sized,
+    where
+        M: ModelProfileRepository + ProviderAccountRepository + ?Sized,
     {
         request.validate()?;
         let profile = resolve(models, &request)?;
@@ -186,10 +189,17 @@ impl<
         {
             request.settings.seed = Some(playground_seed(request.id));
         }
-        let subject = JobSubject::new(SubjectKind::ImageRequest, request.id.to_string())
-            .map_err(|_| ImageGenerationError::InvalidWork { reason: "the image request id is not a valid job subject" })?;
-        let key = IdempotencyKey::new(format!("image-generate-{}", request.id))
-            .map_err(|_| ImageGenerationError::InvalidWork { reason: "the image request id does not make a valid idempotency key" })?;
+        let subject =
+            JobSubject::new(SubjectKind::ImageRequest, request.id.to_string()).map_err(|_| {
+                ImageGenerationError::InvalidWork {
+                    reason: "the image request id is not a valid job subject",
+                }
+            })?;
+        let key = IdempotencyKey::new(format!("image-generate-{}", request.id)).map_err(|_| {
+            ImageGenerationError::InvalidWork {
+                reason: "the image request id does not make a valid idempotency key",
+            }
+        })?;
         let resources = if profile.is_local_diffusion() {
             vec![
                 ResourceClass::ModelLoad,
@@ -201,17 +211,17 @@ impl<
             vec![ResourceClass::Network, ResourceClass::DiskWrite]
         };
         let spec = JobSpec::new(
-                JobKind::ImageGenerate,
-                subject,
-                OutcomeRef::Request(request.id),
-            )
-            .with_idempotency_key(key)
-            .with_priority(JobPriority::Interactive)
-            .with_resources(resources)
-            .with_policies(
-                RecoveryPolicy::MarkInterrupted,
-                CancellationPolicy::Cooperative,
-            );
+            JobKind::ImageGenerate,
+            subject,
+            OutcomeRef::Request(request.id),
+        )
+        .with_idempotency_key(key)
+        .with_priority(JobPriority::Interactive)
+        .with_resources(resources)
+        .with_policies(
+            RecoveryPolicy::MarkInterrupted,
+            CancellationPolicy::Cooperative,
+        );
         Ok((request, spec))
     }
 
@@ -227,7 +237,9 @@ impl<
         let job = self
             .jobs
             .get(job_id)?
-            .ok_or(ImageGenerationError::InvalidWork { reason: "the job is missing from the store" })?;
+            .ok_or(ImageGenerationError::InvalidWork {
+                reason: "the job is missing from the store",
+            })?;
         validate_job_record(&job, &record)?;
         if job.state.is_terminal() {
             self.reconcile(&job, record)?;
@@ -238,7 +250,9 @@ impl<
             return Ok(None);
         };
         if claim.input_ref != OutcomeRef::Request(record.request.id) {
-            return Err(ImageGenerationError::InvalidWork { reason: "claim input differs from the request" });
+            return Err(ImageGenerationError::InvalidWork {
+                reason: "claim input differs from the request",
+            });
         }
         self.jobs.append_and_transition(JobMutation::Start {
             claim: claim.claim.clone(),
@@ -280,7 +294,9 @@ impl<
             || work.claim.claim.job_id != work.job.id
             || work.handle.id() != work.job.id
         {
-            return Err(ImageGenerationError::InvalidWork { reason: "claim or handle belongs to another job than the work" });
+            return Err(ImageGenerationError::InvalidWork {
+                reason: "claim or handle belongs to another job than the work",
+            });
         }
         if work.record.state != ImageGenerationState::Pending {
             return self.finish(work, cancellation_reason, now, None);
@@ -373,12 +389,18 @@ impl<
             settings.extra_prompt.as_deref(),
             &lora_keywords(&loras),
         );
-        let character_name = request.attribution.character_id.map(|id| {
-            CharacterRepository::get(models, id)
-                .map_err(|error| ImageGenerationError::CharacterStorage { reason: error.to_string() })?
-                .map(|details| details.character.profile.name)
-                .ok_or(ImageGenerationError::CharacterMissing)
-        }).transpose()?;
+        let character_name = request
+            .attribution
+            .character_id
+            .map(|id| {
+                CharacterRepository::get(models, id)
+                    .map_err(|error| ImageGenerationError::CharacterStorage {
+                        reason: error.to_string(),
+                    })?
+                    .map(|details| details.character.profile.name)
+                    .ok_or(ImageGenerationError::CharacterMissing)
+            })
+            .transpose()?;
         let snapshot = lettuce_conversations::UsageRecordSnapshot {
             character_id: request.attribution.character_id,
             character_name,
@@ -402,7 +424,9 @@ impl<
                 admitted_at: now,
                 result: None,
             })
-            .map_err(|error| ImageGenerationError::Usage { reason: error.to_string() })?;
+            .map_err(|error| ImageGenerationError::Usage {
+                reason: error.to_string(),
+            })?;
         let inputs = load_inputs(&work.handle, request, media);
         let output = match inputs {
             Ok((input_images, mask_image)) => provider
@@ -431,22 +455,33 @@ impl<
         };
         let settled = match &output {
             Ok(output) => JobInferenceUsageResult::Response {
-                snapshot: Some(Box::new(lettuce_conversations::UsageRecordSnapshot { finish_reason: Some("stop".into()), ..snapshot })),
+                snapshot: Some(Box::new(lettuce_conversations::UsageRecordSnapshot {
+                    finish_reason: Some("stop".into()),
+                    ..snapshot
+                })),
                 usage: output.usage.clone(),
                 provider_response_id: None,
             },
             Err(error) => {
-                let cancelled = matches!(error, ImageGenerationError::Provider(ImageProviderError::Cancelled));
-                JobInferenceUsageResult::Failure { cancelled, snapshot: Box::new(lettuce_conversations::UsageRecordSnapshot {
-                    finish_reason: Some(if cancelled { "aborted" } else { "error" }.into()),
-                    error_message: Some(error.to_string()),
-                    ..snapshot
-                }) }
+                let cancelled = matches!(
+                    error,
+                    ImageGenerationError::Provider(ImageProviderError::Cancelled)
+                );
+                JobInferenceUsageResult::Failure {
+                    cancelled,
+                    snapshot: Box::new(lettuce_conversations::UsageRecordSnapshot {
+                        finish_reason: Some(if cancelled { "aborted" } else { "error" }.into()),
+                        error_message: Some(error.to_string()),
+                        ..snapshot
+                    }),
+                }
             }
         };
         self.generations
             .settle_job_usage(usage_id, settled)
-            .map_err(|error| ImageGenerationError::Usage { reason: error.to_string() })?;
+            .map_err(|error| ImageGenerationError::Usage {
+                reason: error.to_string(),
+            })?;
         let output = output?;
         check_cancelled(&work.handle)?;
         let mut images = Vec::with_capacity(output.images.len());
@@ -494,7 +529,9 @@ impl<
         let job = self
             .jobs
             .get(job_id)?
-            .ok_or(ImageGenerationError::InvalidWork { reason: "the job is missing from the store" })?;
+            .ok_or(ImageGenerationError::InvalidWork {
+                reason: "the job is missing from the store",
+            })?;
         validate_job_record(&job, &record)?;
         if !job.state.is_terminal() {
             return Ok(None);
@@ -513,15 +550,19 @@ impl<
         if !job.state.is_terminal() || record.state != ImageGenerationState::Pending {
             return Ok(record);
         }
-        for usage in self
-            .generations
-            .job_usage(job.id)
-            .map_err(|error| ImageGenerationError::Usage { reason: error.to_string() })?
+        for usage in
+            self.generations
+                .job_usage(job.id)
+                .map_err(|error| ImageGenerationError::Usage {
+                    reason: error.to_string(),
+                })?
         {
             if usage.result.is_none() {
                 self.generations
                     .settle_job_usage(usage.id, JobInferenceUsageResult::InferenceFailed)
-                    .map_err(|error| ImageGenerationError::Usage { reason: error.to_string() })?;
+                    .map_err(|error| ImageGenerationError::Usage {
+                        reason: error.to_string(),
+                    })?;
             }
         }
         let completed_at = job.updated_at.max(record.request.created_at);
@@ -550,7 +591,9 @@ impl<
         let at = now.max(current.updated_at);
         let claim = work.claim.claim;
         match &work.record.state {
-            ImageGenerationState::Pending => Err(ImageGenerationError::InvalidWork { reason: "the generation record is still pending" }),
+            ImageGenerationState::Pending => Err(ImageGenerationError::InvalidWork {
+                reason: "the generation record is still pending",
+            }),
             ImageGenerationState::Succeeded { .. } => {
                 let job = self.jobs.append_and_transition(JobMutation::Succeed {
                     claim,
@@ -650,12 +693,16 @@ fn validate_job_record(
         || job.subject.kind != SubjectKind::ImageRequest
         || job.subject.id.as_str() != record.request.id.to_string()
     {
-        return Err(ImageGenerationError::InvalidWork { reason: "job differs from the record in id, kind or subject" });
+        return Err(ImageGenerationError::InvalidWork {
+            reason: "job differs from the record in id, kind or subject",
+        });
     }
     if job.state == JobState::Succeeded
         && !matches!(record.state, ImageGenerationState::Succeeded { .. })
     {
-        return Err(ImageGenerationError::InvalidWork { reason: "job already succeeded but the record did not" });
+        return Err(ImageGenerationError::InvalidWork {
+            reason: "job already succeeded but the record did not",
+        });
     }
     Ok(())
 }
@@ -943,7 +990,13 @@ mod tests {
             .expect("input image");
         let mut request = request(&fixture);
         request.input_images = vec![input.asset.id];
-        let character = crate::launch::tests::seed_character(&fixture.database, Vec::new(), Vec::new(), Vec::new(), |_| {});
+        let character = crate::launch::tests::seed_character(
+            &fixture.database,
+            Vec::new(),
+            Vec::new(),
+            Vec::new(),
+            |_| {},
+        );
         request.attribution.character_id = Some(character);
         let provider = Provider {
             outcome: Some(Ok(vec![
@@ -989,7 +1042,10 @@ mod tests {
         assert_eq!(snapshot.operation_kind.as_deref(), Some("image_generation"));
         assert_eq!(snapshot.character_id, Some(character));
         assert_eq!(snapshot.character_name.as_deref(), Some("Ada"));
-        assert_eq!(snapshot.model_name.as_deref(), Some(fixture.profile.display_name.as_str()));
+        assert_eq!(
+            snapshot.model_name.as_deref(),
+            Some(fixture.profile.display_name.as_str())
+        );
         assert_eq!(snapshot.provider_kind.as_deref(), Some("openai"));
         assert!(matches!(
             &usage[0].result,
@@ -1101,7 +1157,10 @@ mod tests {
         let result = run(&fixture, request, &provider).await;
         assert!(matches!(result, ImageGenerationRunResult::Succeeded { .. }));
         let sent = provider.requests.lock().expect("requests");
-        assert_eq!(sent[0].settings.seed, Some(super::playground_seed(request_id)));
+        assert_eq!(
+            sent[0].settings.seed,
+            Some(super::playground_seed(request_id))
+        );
         assert!(super::playground_seed(request_id) <= 2_147_483_647);
         assert_eq!(sent[0].prompt, "high detail, LibraryTrigger, a lighthouse");
         assert_eq!(sent[0].loras[0].keywords, vec!["LibraryTrigger"]);
@@ -1133,7 +1192,9 @@ mod tests {
             }
         );
         let usage = fixture.database.job_usage(job.id).expect("usage");
-        assert!(matches!(&usage[0].result, Some(JobInferenceUsageResult::Failure { cancelled: false, snapshot }) if snapshot.error_message.as_deref() == Some("API error 400: bad size") && snapshot.finish_reason.as_deref() == Some("error")));
+        assert!(
+            matches!(&usage[0].result, Some(JobInferenceUsageResult::Failure { cancelled: false, snapshot }) if snapshot.error_message.as_deref() == Some("API error 400: bad size") && snapshot.finish_reason.as_deref() == Some("error"))
+        );
         let history =
             lettuce_image_generation::PlaygroundHistoryRepository::list_playground_history(
                 &fixture.database,
@@ -1287,49 +1348,171 @@ mod tests {
         ));
     }
 
-
     struct FailedUsageSettlement<'a>(&'a Database);
 
     impl ImageGenerationRepository for FailedUsageSettlement<'_> {
-        fn admit(&self, record: ImageGenerationRecord) -> Result<ImageGenerationRecord, ImageGenerationRepositoryError> { self.0.admit(record) }
-        fn get(&self, id: JobId) -> Result<ImageGenerationRecord, ImageGenerationRepositoryError> { ImageGenerationRepository::get(self.0,id) }
-        fn settle(&self, id: JobId, state: ImageGenerationState) -> Result<ImageGenerationRecord, ImageGenerationRepositoryError> { self.0.settle(id,state) }
+        fn admit(
+            &self,
+            record: ImageGenerationRecord,
+        ) -> Result<ImageGenerationRecord, ImageGenerationRepositoryError> {
+            self.0.admit(record)
+        }
+        fn get(&self, id: JobId) -> Result<ImageGenerationRecord, ImageGenerationRepositoryError> {
+            ImageGenerationRepository::get(self.0, id)
+        }
+        fn settle(
+            &self,
+            id: JobId,
+            state: ImageGenerationState,
+        ) -> Result<ImageGenerationRecord, ImageGenerationRepositoryError> {
+            self.0.settle(id, state)
+        }
     }
 
     impl JobUsageLedger for FailedUsageSettlement<'_> {
-        fn admit_job_usage(&self, record: JobInferenceUsage) -> Result<(), lettuce_usage::UsageLedgerError> { self.0.admit_job_usage(record) }
-        fn settle_job_usage(&self, _: UsageEventId, _: JobInferenceUsageResult) -> Result<(), lettuce_usage::UsageLedgerError> { Err(lettuce_usage::UsageLedgerError::Storage { reason: "simulated failure" }) }
-        fn job_usage(&self, id: JobId) -> Result<Vec<JobInferenceUsage>, lettuce_usage::UsageLedgerError> { self.0.job_usage(id) }
+        fn admit_job_usage(
+            &self,
+            record: JobInferenceUsage,
+        ) -> Result<(), lettuce_usage::UsageLedgerError> {
+            self.0.admit_job_usage(record)
+        }
+        fn settle_job_usage(
+            &self,
+            _: UsageEventId,
+            _: JobInferenceUsageResult,
+        ) -> Result<(), lettuce_usage::UsageLedgerError> {
+            Err(lettuce_usage::UsageLedgerError::Storage {
+                reason: "simulated failure",
+            })
+        }
+        fn job_usage(
+            &self,
+            id: JobId,
+        ) -> Result<Vec<JobInferenceUsage>, lettuce_usage::UsageLedgerError> {
+            self.0.job_usage(id)
+        }
     }
 
     impl LoraLibraryRepository for FailedUsageSettlement<'_> {
-        fn lora(&self, path: &str) -> Result<Option<lettuce_image_generation::sd_runtime::lora_library::LoraRecord>, LoraLibraryRepositoryError> { self.0.lora(path) }
-        fn lora_file_by_sha256(&self, hash: &str) -> Result<Option<lettuce_image_generation::sd_runtime::lora_library::LoraRecord>, LoraLibraryRepositoryError> { self.0.lora_file_by_sha256(hash) }
-        fn lora_by_filename(&self, filename: &str) -> Result<Option<lettuce_image_generation::sd_runtime::lora_library::LoraRecord>, LoraLibraryRepositoryError> { self.0.lora_by_filename(filename) }
-        fn lora_by_hash(&self, hash: &str) -> Result<Option<lettuce_image_generation::sd_runtime::lora_library::LoraRecord>, LoraLibraryRepositoryError> { self.0.lora_by_hash(hash) }
-        fn record_lora_file(&self, path: &str, filename: &str, bytes: u64, modified: u64, at: TimestampMillis) -> Result<lettuce_image_generation::sd_runtime::lora_library::LoraRecord, LoraLibraryRepositoryError> { self.0.record_lora_file(path,filename,bytes,modified,at) }
-        fn save_lora(&self, record: &lettuce_image_generation::sd_runtime::lora_library::LoraRecord, at: TimestampMillis) -> Result<(), LoraLibraryRepositoryError> { self.0.save_lora(record,at) }
-        fn delete_lora(&self, path: &str) -> Result<(), LoraLibraryRepositoryError> { self.0.delete_lora(path) }
-        fn lora_model_references(&self, path: &str) -> Result<u64, LoraLibraryRepositoryError> { self.0.lora_model_references(path) }
+        fn lora(
+            &self,
+            path: &str,
+        ) -> Result<
+            Option<lettuce_image_generation::sd_runtime::lora_library::LoraRecord>,
+            LoraLibraryRepositoryError,
+        > {
+            self.0.lora(path)
+        }
+        fn lora_file_by_sha256(
+            &self,
+            hash: &str,
+        ) -> Result<
+            Option<lettuce_image_generation::sd_runtime::lora_library::LoraRecord>,
+            LoraLibraryRepositoryError,
+        > {
+            self.0.lora_file_by_sha256(hash)
+        }
+        fn lora_by_filename(
+            &self,
+            filename: &str,
+        ) -> Result<
+            Option<lettuce_image_generation::sd_runtime::lora_library::LoraRecord>,
+            LoraLibraryRepositoryError,
+        > {
+            self.0.lora_by_filename(filename)
+        }
+        fn lora_by_hash(
+            &self,
+            hash: &str,
+        ) -> Result<
+            Option<lettuce_image_generation::sd_runtime::lora_library::LoraRecord>,
+            LoraLibraryRepositoryError,
+        > {
+            self.0.lora_by_hash(hash)
+        }
+        fn record_lora_file(
+            &self,
+            path: &str,
+            filename: &str,
+            bytes: u64,
+            modified: u64,
+            at: TimestampMillis,
+        ) -> Result<
+            lettuce_image_generation::sd_runtime::lora_library::LoraRecord,
+            LoraLibraryRepositoryError,
+        > {
+            self.0.record_lora_file(path, filename, bytes, modified, at)
+        }
+        fn save_lora(
+            &self,
+            record: &lettuce_image_generation::sd_runtime::lora_library::LoraRecord,
+            at: TimestampMillis,
+        ) -> Result<(), LoraLibraryRepositoryError> {
+            self.0.save_lora(record, at)
+        }
+        fn delete_lora(&self, path: &str) -> Result<(), LoraLibraryRepositoryError> {
+            self.0.delete_lora(path)
+        }
+        fn lora_model_references(&self, path: &str) -> Result<u64, LoraLibraryRepositoryError> {
+            self.0.lora_model_references(path)
+        }
     }
 
     #[tokio::test]
     async fn failed_image_usage_settlement_never_returns_success_or_persists_outputs() {
-        let fixture = fixture("openai", ProviderProtocol::OpenAiCompatible, CapabilityStatus::Supported);
+        let fixture = fixture(
+            "openai",
+            ProviderProtocol::OpenAiCompatible,
+            CapabilityStatus::Supported,
+        );
         let fault = FailedUsageSettlement(&fixture.database);
         let coordinator = ImageGenerationCoordinator::new(&fault, &fixture.database);
-        let admitted = coordinator.admit(request(&fixture), &fixture.database).expect("admit");
-        let work = coordinator.claim(admitted.job.id, WorkerId::new(), NOW, Duration::from_secs(30), &ResourceAvailability::all()).expect("claim").expect("work");
+        let admitted = coordinator
+            .admit(request(&fixture), &fixture.database)
+            .expect("admit");
+        let work = coordinator
+            .claim(
+                admitted.job.id,
+                WorkerId::new(),
+                NOW,
+                Duration::from_secs(30),
+                &ResourceAvailability::all(),
+            )
+            .expect("claim")
+            .expect("work");
         let provider = Provider::default();
-        let result = coordinator.run(work, &fixture.database, &fixture.media, &provider, ImageRun { progress: None, cancellation_reason: CancellationReason::User, now: TimestampMillis::new(2_000) }).await.expect("typed failure settlement");
-        let ImageGenerationRunResult::Failed { record, job } = result else { panic!("usage persistence failure must fail: {result:?}"); };
+        let result = coordinator
+            .run(
+                work,
+                &fixture.database,
+                &fixture.media,
+                &provider,
+                ImageRun {
+                    progress: None,
+                    cancellation_reason: CancellationReason::User,
+                    now: TimestampMillis::new(2_000),
+                },
+            )
+            .await
+            .expect("typed failure settlement");
+        let ImageGenerationRunResult::Failed { record, job } = result else {
+            panic!("usage persistence failure must fail: {result:?}");
+        };
         assert_eq!(job.state, JobState::Failed);
-        assert!(matches!(record.state, ImageGenerationState::Failed { message, .. } if message.starts_with("image generation usage could not be recorded")));
+        assert!(
+            matches!(record.state, ImageGenerationState::Failed { message, .. } if message.starts_with("image generation usage could not be recorded"))
+        );
         assert_eq!(provider.requests.lock().expect("requests").len(), 1);
         let evidence = fixture.database.job_usage(job.id).expect("evidence");
         assert_eq!(evidence.len(), 1);
         assert!(evidence[0].result.is_none());
-        let history = lettuce_image_generation::PlaygroundHistoryRepository::list_playground_history(&fixture.database, 30, None).expect("history");
+        let history =
+            lettuce_image_generation::PlaygroundHistoryRepository::list_playground_history(
+                &fixture.database,
+                30,
+                None,
+            )
+            .expect("history");
         assert!(history[0].images.is_empty());
     }
     #[test]

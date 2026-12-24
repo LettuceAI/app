@@ -18,7 +18,11 @@ pub(crate) fn prepare_group_message<S, E>(
     cancellation: &CancellationToken,
 ) -> Result<Option<PreparedGroupMessage>, CompanionTurnError>
 where
-    S: CharacterRepository + GroupRepository + PersonaRepository + CompanionStateRepository + ?Sized,
+    S: CharacterRepository
+        + GroupRepository
+        + PersonaRepository
+        + CompanionStateRepository
+        + ?Sized,
     E: CompanionEmotionEngine + ?Sized,
 {
     let ConversationKind::Group(details) = &conversation.kind else {
@@ -31,12 +35,17 @@ where
         return Err(CompanionTurnError::Cancelled);
     }
     let group = GroupRepository::get(sources, details.group.source_id)?;
-    let mut participants =
-        live_sources::effective_participants(conversation, group.as_ref().map(|group| &group.group));
+    let mut participants = live_sources::effective_participants(
+        conversation,
+        group.as_ref().map(|group| &group.group),
+    );
     participants.sort_by_key(|participant| participant.ordinal);
     let mut members = Vec::new();
     let mut named = Vec::new();
-    for participant in participants.iter().filter(|participant| participant.enabled) {
+    for participant in participants
+        .iter()
+        .filter(|participant| participant.enabled)
+    {
         let ParticipantSource::Character(character_id) = participant.source else {
             continue;
         };
@@ -52,7 +61,9 @@ where
     )?
     .is_some_and(|persona| {
         mentions_name(text, &persona.title)
-            || persona.nickname.is_some_and(|nickname| mentions_name(text, &nickname))
+            || persona
+                .nickname
+                .is_some_and(|nickname| mentions_name(text, &nickname))
     });
     let at = crate::companion::companion_clock::conversation_clock_context(sources, conversation)
         .map_err(|_| CompanionTurnError::CharacterMissing)?

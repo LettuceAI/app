@@ -18,8 +18,8 @@ use lettuce_types::{ConversationId, MemoryId, TimestampMillis};
 use crate::{
     BuiltInPromptId, CompanionMemoryClaimedWork, CompanionMemoryDispatchCoordinator,
     CompanionMemoryDispatchError, CompanionMemoryJobRunError, CompanionMemoryJobRunner,
-    CompanionMemorySettledWork, CompanionPostTurnMemoryAdmission,
-    MemoryCreateSeed, MemoryEmbeddingEngine,
+    CompanionMemorySettledWork, CompanionPostTurnMemoryAdmission, MemoryCreateSeed,
+    MemoryEmbeddingEngine,
 };
 
 /// Whether a conversation runs dynamic memory now: its memory mode is
@@ -832,16 +832,14 @@ where
             Some(output) => match output.open(work.handle.id(), work.handle.cancellation_token()) {
                 Ok(sink) => Some(sink),
                 Err(error) => {
-                    let settled = CompanionMemoryDispatchCoordinator::new(
-                        self.repository,
-                        self.repository,
-                    )
-                    .settle_run(
-                        work,
-                        Err(CompanionMemoryJobRunError::Output(error)),
-                        cancellation_reason,
-                        now,
-                    )?;
+                    let settled =
+                        CompanionMemoryDispatchCoordinator::new(self.repository, self.repository)
+                            .settle_run(
+                            work,
+                            Err(CompanionMemoryJobRunError::Output(error)),
+                            cancellation_reason,
+                            now,
+                        )?;
                     log_unsuccessful_settlement(job_id, &settled);
                     return Ok(settled);
                 }
@@ -1193,7 +1191,11 @@ where
                 }
             }
         }
-        if progressed { MemoryPass::Progressed } else { MemoryPass::Idle }
+        if progressed {
+            MemoryPass::Progressed
+        } else {
+            MemoryPass::Idle
+        }
     }
 
     fn queued_memory_jobs(

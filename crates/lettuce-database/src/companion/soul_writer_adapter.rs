@@ -117,7 +117,9 @@ impl CompanionSoulWriterRunRepository for Database {
         run: CompanionSoulWriterRun,
     ) -> Result<CompanionSoulWriterRun, CompanionSoulWriterRunRepositoryError> {
         let mut connection = self.connection().map_err(failure)?;
-        let tx = connection.transaction_with_behavior(TransactionBehavior::Immediate).map_err(failure)?;
+        let tx = connection
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(failure)?;
         let stored = admit_run_in(&tx, run)?;
         tx.commit().map_err(failure)?;
         Ok(stored)
@@ -207,7 +209,8 @@ impl Database {
 }
 
 pub(crate) fn admit_run_in(
-    tx: &Transaction<'_>, run: CompanionSoulWriterRun,
+    tx: &Transaction<'_>,
+    run: CompanionSoulWriterRun,
 ) -> Result<CompanionSoulWriterRun, CompanionSoulWriterRunRepositoryError> {
     run.validate()?;
     if !run.rounds.is_empty() {
@@ -286,7 +289,9 @@ mod tests {
         };
         {
             let mut connection = database.connection().expect("connection");
-            connection.execute_batch("PRAGMA foreign_keys = OFF").expect("no job row in this test");
+            connection
+                .execute_batch("PRAGMA foreign_keys = OFF")
+                .expect("no job row in this test");
             let tx = connection
                 .transaction_with_behavior(TransactionBehavior::Immediate)
                 .expect("transaction");
@@ -314,7 +319,9 @@ mod tests {
             );
             tx.commit().expect("commit");
         }
-        let graph = database.read_provider_backup_graph().expect("the backup reads the older run");
+        let graph = database
+            .read_provider_backup_graph()
+            .expect("the backup reads the older run");
         assert_eq!(graph.companion_state.soul_writer_runs.len(), 1);
     }
 }

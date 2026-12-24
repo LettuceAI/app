@@ -113,10 +113,11 @@ impl CloudTtsRuntime {
                 reason: "provider returned an unsuccessful catalog status",
             });
         }
-        let body: serde_json::Value =
-            serde_json::from_slice(&response.body).map_err(|_| VoiceDiscoveryError::InvalidData {
+        let body: serde_json::Value = serde_json::from_slice(&response.body).map_err(|_| {
+            VoiceDiscoveryError::InvalidData {
                 reason: "provider returned malformed catalog json",
-            })?;
+            }
+        })?;
         let models = match kind {
             AudioProviderKind::OpenRouterTts => parse_openrouter_tts_catalog(&body),
             AudioProviderKind::NanoGptTts => parse_nanogpt_tts_catalog(&body),
@@ -139,7 +140,12 @@ impl CloudTtsRuntime {
         credential: &SecretValue,
     ) -> Option<Vec<CloudTtsModel>> {
         let base = resolved_endpoint(endpoint, kind).ok()?;
-        if let Some(models) = self.catalog_cache.read().await.get(&(base.to_owned(), kind)) {
+        if let Some(models) = self
+            .catalog_cache
+            .read()
+            .await
+            .get(&(base.to_owned(), kind))
+        {
             return Some(models.clone());
         }
         self.fetch_catalog(endpoint, kind, credential).await.ok()
@@ -175,7 +181,9 @@ impl CloudTtsRuntime {
             let trimmed = request.voice_id.trim();
             (!trimmed.is_empty() && trimmed != "default").then_some(trimmed)
         };
-        let catalog = self.cached_or_fetch_catalog(endpoint, kind, credential).await;
+        let catalog = self
+            .cached_or_fetch_catalog(endpoint, kind, credential)
+            .await;
         let validated_voice = if let Some(models) = catalog.as_deref() {
             validate_model_voice(models, &request.model_id, requested_voice)?
         } else {
@@ -408,7 +416,10 @@ pub fn flatten_catalog_voices(models: &[CloudTtsModel]) -> Vec<DiscoveredVoiceDr
                     .labels
                     .entry("model_name".into())
                     .or_insert_with(|| model.name.clone());
-                by_id.insert(voice.voice_id.clone(), (order, draft, vec![model.id.clone()]));
+                by_id.insert(
+                    voice.voice_id.clone(),
+                    (order, draft, vec![model.id.clone()]),
+                );
                 order += 1;
             }
         }
@@ -716,11 +727,13 @@ fn catalog_path(base: &str, kind: AudioProviderKind) -> Result<&'static str, Voi
         } else {
             "/v1/audio-models?type=tts&detailed=true"
         }),
-        AudioProviderKind::GeminiAudio => Ok(if base.ends_with("/v1beta") || base.ends_with("/v1") {
-            "/models"
-        } else {
-            "/v1beta/models"
-        }),
+        AudioProviderKind::GeminiAudio => {
+            Ok(if base.ends_with("/v1beta") || base.ends_with("/v1") {
+                "/models"
+            } else {
+                "/v1beta/models"
+            })
+        }
         _ => Err(VoiceDiscoveryError::InvalidData {
             reason: "unsupported cloud tts provider kind",
         }),
@@ -825,7 +838,10 @@ mod tests {
         let models = parse_openrouter_tts_catalog(&body);
         assert_eq!(models.len(), 3);
         assert_eq!(models[0].response_formats, vec!["pcm"]);
-        assert_eq!(select_openrouter_response_format(&models[0].response_formats), "pcm");
+        assert_eq!(
+            select_openrouter_response_format(&models[0].response_formats),
+            "pcm"
+        );
         assert_eq!(
             select_openrouter_response_format(&["pcm".into(), "wav".into()]),
             "wav"
@@ -887,19 +903,36 @@ mod tests {
     fn resolves_paths_with_and_without_v1_suffix_and_uses_documented_nanogpt_endpoint() {
         assert_eq!(NANOGPT_DEFAULT_ENDPOINT, "https://api.nano-gpt.com/api/v1");
         assert_eq!(speech_path("https://openrouter.ai/api/v1"), "/audio/speech");
-        assert_eq!(speech_path("https://api.nano-gpt.com/api/v1"), "/audio/speech");
-        assert_eq!(speech_path("https://api.nano-gpt.com/api"), "/v1/audio/speech");
         assert_eq!(
-            catalog_path("https://openrouter.ai/api/v1", AudioProviderKind::OpenRouterTts)
-                .unwrap(),
+            speech_path("https://api.nano-gpt.com/api/v1"),
+            "/audio/speech"
+        );
+        assert_eq!(
+            speech_path("https://api.nano-gpt.com/api"),
+            "/v1/audio/speech"
+        );
+        assert_eq!(
+            catalog_path(
+                "https://openrouter.ai/api/v1",
+                AudioProviderKind::OpenRouterTts
+            )
+            .unwrap(),
             "/audio/speech/models"
         );
         assert_eq!(
-            catalog_path("https://api.nano-gpt.com/api/v1", AudioProviderKind::NanoGptTts).unwrap(),
+            catalog_path(
+                "https://api.nano-gpt.com/api/v1",
+                AudioProviderKind::NanoGptTts
+            )
+            .unwrap(),
             "/audio-models?type=tts&detailed=true"
         );
         assert_eq!(
-            catalog_path("https://api.nano-gpt.com/api", AudioProviderKind::NanoGptTts).unwrap(),
+            catalog_path(
+                "https://api.nano-gpt.com/api",
+                AudioProviderKind::NanoGptTts
+            )
+            .unwrap(),
             "/v1/audio-models?type=tts&detailed=true"
         );
     }

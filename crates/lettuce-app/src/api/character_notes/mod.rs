@@ -12,8 +12,8 @@ use uuid::Uuid;
 use super::ApiContext;
 use super::error::{api_error, invalid_field, parse_id};
 use super::jobs::local::stable_uuid;
-use super::memory::control::controlled_atomic;
 use super::memory::EditFailure;
+use super::memory::control::controlled_atomic;
 
 fn note_error(error: CompanionScheduledNoteError) -> ApiError {
     api_error(
@@ -22,9 +22,8 @@ fn note_error(error: CompanionScheduledNoteError) -> ApiError {
             | CompanionScheduledNoteError::CharacterNotFound => ApiErrorCode::NotFound,
             CompanionScheduledNoteError::Invalid { .. } => ApiErrorCode::InvalidInput,
             CompanionScheduledNoteError::Conflict => ApiErrorCode::Conflict,
-            CompanionScheduledNoteError::Failure { .. } | CompanionScheduledNoteError::Corrupt { .. } => {
-                ApiErrorCode::Internal
-            }
+            CompanionScheduledNoteError::Failure { .. }
+            | CompanionScheduledNoteError::Corrupt { .. } => ApiErrorCode::Internal,
         },
         error.to_string(),
     )
@@ -134,21 +133,23 @@ pub async fn character_notes_upsert(
                 .find(|note| note.id == id)
                 .map_or(now, |note| note.created_at);
             Ok(CompanionScheduledNote {
-                    id,
-                    character_id,
-                    label: request.label,
-                    content: request.content,
-                    available_at: TimestampMillis::new(request.available_at),
-                    expires_at: request.expires_at.map(TimestampMillis::new),
-                    recurrence: recurrence(request.recurrence),
-                    recurrence_window_ms: request.recurrence_window_ms,
-                    enabled: request.enabled,
-                    created_at,
-                    updated_at: now,
+                id,
+                character_id,
+                label: request.label,
+                content: request.content,
+                available_at: TimestampMillis::new(request.available_at),
+                expires_at: request.expires_at.map(TimestampMillis::new),
+                recurrence: recurrence(request.recurrence),
+                recurrence_window_ms: request.recurrence_window_ms,
+                enabled: request.enabled,
+                created_at,
+                updated_at: now,
             })
         },
         move |scope, note| {
-            scope.upsert_companion_note(note).map(|stored| note_view(&stored))
+            scope
+                .upsert_companion_note(note)
+                .map(|stored| note_view(&stored))
                 .map_err(|error| EditFailure(note_error(error)))
         },
     )
@@ -163,9 +164,16 @@ pub async fn character_notes_delete(
     let note_id: Uuid = parse_id(&request.note_id, "note_id")?;
     let key = request.client_operation_id.clone();
     controlled_atomic(
-        context, "character_notes_delete", &key, &request,
+        context,
+        "character_notes_delete",
+        &key,
+        &request,
         |_| Ok(()),
-        move |scope, ()| scope.delete_companion_note(note_id).map_err(|error| EditFailure(note_error(error))),
+        move |scope, ()| {
+            scope
+                .delete_companion_note(note_id)
+                .map_err(|error| EditFailure(note_error(error)))
+        },
     )
     .await
 }

@@ -938,7 +938,10 @@ mod tests {
         );
         assert_eq!(group.operation.top_k, ParameterOverride::Clear);
         assert_eq!(group.operation.prompt_caching, ParameterOverride::Clear);
-        assert_eq!(group.operation.max_output_tokens, ParameterOverride::Set(64));
+        assert_eq!(
+            group.operation.max_output_tokens,
+            ParameterOverride::Set(64)
+        );
         for group in [false, true] {
             for value in [ParameterOverride::Inherit, ParameterOverride::Clear] {
                 slot.parameters.max_output_tokens = value.clone();

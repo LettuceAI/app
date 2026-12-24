@@ -111,7 +111,8 @@ where
         created_at: TimestampMillis,
         password: &str,
     ) -> Result<ProviderBackupExport<W>, ProviderBackupError> {
-        self.export_to_controlled(out, app_version, created_at, password, &|| Ok(())).await
+        self.export_to_controlled(out, app_version, created_at, password, &|| Ok(()))
+            .await
     }
 
     pub async fn export_to_controlled<W: std::io::Write>(
@@ -132,27 +133,58 @@ where
                 .map(|blob| blob.content_hash.clone())
                 .collect();
             Ok::<_, ProviderBackupError>((graph, hashes))
-        }).inspect_err(|error| tracing::warn!(?error, "backup export: reading the backup graph failed"))?;
+        })
+        .inspect_err(|error| {
+            tracing::warn!(?error, "backup export: reading the backup graph failed")
+        })?;
         tracing::info!("backup export: graph read");
-        let requirements = provider_backup_secret_requirements(&graph).inspect_err(|error| tracing::warn!(?error, "backup export: listing the required secrets failed"))?;
+        let requirements = provider_backup_secret_requirements(&graph).inspect_err(|error| {
+            tracing::warn!(?error, "backup export: listing the required secrets failed")
+        })?;
         let mut secret_set = ProviderBackupSecretSet::default();
         let mut missing_secrets = Vec::new();
         for (reference, purpose) in requirements {
-            let before = self.secrets.status(&reference, &purpose).await.inspect_err(|error| tracing::warn!(?error, ?purpose, "backup export: an account secret status could not be read"))?;
+            let before = self
+                .secrets
+                .status(&reference, &purpose)
+                .await
+                .inspect_err(|error| {
+                    tracing::warn!(
+                        ?error,
+                        ?purpose,
+                        "backup export: an account secret status could not be read"
+                    )
+                })?;
             if before.reference != reference || before.purpose != purpose {
-                tracing::warn!(?purpose, "backup export: the secret store answered for a different secret");
+                tracing::warn!(
+                    ?purpose,
+                    "backup export: the secret store answered for a different secret"
+                );
                 return Err(ProviderBackupError::SecretChanged);
             }
             if before.state == SecretState::Missing {
-                let owner = provider_backup_secret_owner(&graph, reference)
-                    .ok_or(ProviderBackupGraphError::InvalidGraph { reason: "secret owner is missing from the provider backup graph" })?;
+                let owner = provider_backup_secret_owner(&graph, reference).ok_or(
+                    ProviderBackupGraphError::InvalidGraph {
+                        reason: "secret owner is missing from the provider backup graph",
+                    },
+                )?;
                 missing_secrets.push(ProviderBackupMissingSecret { owner, purpose });
                 secret_set.missing.push(reference);
                 continue;
             }
             secret_set
                 .secrets
-                .push(self.read_present_secret(before).await.inspect_err(|error| tracing::warn!(?error, ?purpose, "backup export: an account secret could not be read"))?);
+                .push(
+                    self.read_present_secret(before)
+                        .await
+                        .inspect_err(|error| {
+                            tracing::warn!(
+                                ?error,
+                                ?purpose,
+                                "backup export: an account secret could not be read"
+                            )
+                        })?,
+                );
         }
         for purpose in [
             SecretPurpose::HuggingFaceAccessToken,
@@ -161,11 +193,31 @@ where
             let Some(reference) = purpose.app_secret_ref() else {
                 continue;
             };
-            let before = self.secrets.status(&reference, &purpose).await.inspect_err(|error| tracing::warn!(?error, ?purpose, "backup export: an app secret status could not be read"))?;
+            let before = self
+                .secrets
+                .status(&reference, &purpose)
+                .await
+                .inspect_err(|error| {
+                    tracing::warn!(
+                        ?error,
+                        ?purpose,
+                        "backup export: an app secret status could not be read"
+                    )
+                })?;
             if before.state != SecretState::Present || before.generation == 0 {
                 continue;
             }
-            secret_set.app.push(self.read_present_secret(before).await.inspect_err(|error| tracing::warn!(?error, ?purpose, "backup export: an app secret could not be read"))?);
+            secret_set.app.push(
+                self.read_present_secret(before)
+                    .await
+                    .inspect_err(|error| {
+                        tracing::warn!(
+                            ?error,
+                            ?purpose,
+                            "backup export: an app secret could not be read"
+                        )
+                    })?,
+            );
         }
         if !missing_secrets.is_empty() {
             tracing::warn!(
@@ -173,8 +225,16 @@ where
                 "backup leaves out account secrets the store no longer holds"
             );
         }
-        let plan = plan_provider_backup_export(graph, secret_set).inspect_err(|error| tracing::warn!(?error, "backup export: the backup graph failed validation"))?;
-        tracing::info!(sections = plan.data_sections.len(), media = plan.media.len(), artifacts = plan.artifacts.len(), missing_secrets = missing_secrets.len(), "backup export: plan ready");
+        let plan = plan_provider_backup_export(graph, secret_set).inspect_err(|error| {
+            tracing::warn!(?error, "backup export: the backup graph failed validation")
+        })?;
+        tracing::info!(
+            sections = plan.data_sections.len(),
+            media = plan.media.len(),
+            artifacts = plan.artifacts.len(),
+            missing_secrets = missing_secrets.len(),
+            "backup export: plan ready"
+        );
         if plan
             .media
             .len()
@@ -182,9 +242,18 @@ where
             .and_then(|count| count.checked_add(plan.data_sections.len()))
             .is_none_or(|count| count > MAX_BACKUP_ENTRIES)
         {
-            return Err(ProviderBackupGraphError::LimitExceeded { reason: "backup has more entries than the limit" }.into());
+            return Err(ProviderBackupGraphError::LimitExceeded {
+                reason: "backup has more entries than the limit",
+            }
+            .into());
         }
-        let mut writer = BackupWriter::new(out, app_version, created_at, password).inspect_err(|error| tracing::warn!(?error, "backup export: the encrypted writer could not start"))?;
+        let mut writer =
+            BackupWriter::new(out, app_version, created_at, password).inspect_err(|error| {
+                tracing::warn!(
+                    ?error,
+                    "backup export: the encrypted writer could not start"
+                )
+            })?;
         for section in plan.data_sections {
             check()?;
             writer.append_bytes(&section.name, &section.schema, &section.bytes).inspect_err(|error| tracing::warn!(?error, section = %section.name, "backup export: a data section could not be written"))?;
@@ -212,14 +281,40 @@ where
                     .artifacts
                     .export_replay(reference.artifact_id, &mut sink).inspect_err(|error| tracing::warn!(?error, artifact = %reference.artifact_id, "backup export: a conversation replay could not be read"))?,
             }
-            let artifact = sink.complete().inspect_err(|error| tracing::warn!(?error, ?descriptor, "backup export: a conversation artifact was incomplete"))?;
-            let (name, schema) = verify_backup_artifact(descriptor, &artifact.bytes).inspect_err(|error| tracing::warn!(?error, ?descriptor, "backup export: a conversation artifact failed its check"))?;
-            writer.append_bytes(&name, &schema, &artifact.bytes).inspect_err(|error| tracing::warn!(?error, ?descriptor, "backup export: a conversation artifact could not be written"))?;
+            let artifact = sink.complete().inspect_err(|error| {
+                tracing::warn!(
+                    ?error,
+                    ?descriptor,
+                    "backup export: a conversation artifact was incomplete"
+                )
+            })?;
+            let (name, schema) =
+                verify_backup_artifact(descriptor, &artifact.bytes).inspect_err(|error| {
+                    tracing::warn!(
+                        ?error,
+                        ?descriptor,
+                        "backup export: a conversation artifact failed its check"
+                    )
+                })?;
+            writer
+                .append_bytes(&name, &schema, &artifact.bytes)
+                .inspect_err(|error| {
+                    tracing::warn!(
+                        ?error,
+                        ?descriptor,
+                        "backup export: a conversation artifact could not be written"
+                    )
+                })?;
         }
         tracing::info!("backup export: artifacts written");
         check()?;
         Ok(ProviderBackupExport {
-            output: writer.finish().inspect_err(|error| tracing::warn!(?error, "backup export: the encrypted writer could not finish"))?,
+            output: writer.finish().inspect_err(|error| {
+                tracing::warn!(
+                    ?error,
+                    "backup export: the encrypted writer could not finish"
+                )
+            })?,
             missing_secrets,
         })
     }
@@ -255,14 +350,19 @@ where
         content_hash: &ContentHash,
         byte_size: u64,
     ) -> Result<Zeroizing<Vec<u8>>, ProviderBackupError> {
-        let capacity = usize::try_from(byte_size)
-            .map_err(|_| ProviderBackupError::Graph(ProviderBackupGraphError::LimitExceeded { reason: "media size does not fit in usize" }))?;
+        let capacity = usize::try_from(byte_size).map_err(|_| {
+            ProviderBackupError::Graph(ProviderBackupGraphError::LimitExceeded {
+                reason: "media size does not fit in usize",
+            })
+        })?;
         let mut bytes = Zeroizing::new(Vec::with_capacity(capacity));
         while bytes.len() < capacity {
             let chunk = self.media.read_backup_chunk(
                 content_hash,
                 u64::try_from(bytes.len()).map_err(|_| {
-                    ProviderBackupError::Graph(ProviderBackupGraphError::LimitExceeded { reason: "media read offset does not fit in u64" })
+                    ProviderBackupError::Graph(ProviderBackupGraphError::LimitExceeded {
+                        reason: "media read offset does not fit in u64",
+                    })
                 })?,
                 lettuce_media::MAX_SYNC_MEDIA_CHUNK_BYTES.min(capacity - bytes.len()),
             )?;
@@ -294,7 +394,9 @@ impl BackupArtifactSink {
 
     fn complete(self) -> Result<BackupConversationArtifact, ArtifactTransferError> {
         if !self.finished {
-            return Err(ArtifactTransferError::SinkRejected { reason: "artifact was not fully received" });
+            return Err(ArtifactTransferError::SinkRejected {
+                reason: "artifact was not fully received",
+            });
         }
         Ok(BackupConversationArtifact {
             descriptor: self.expected,
@@ -307,7 +409,9 @@ impl BackupArtifactSink {
             TrustedArtifactDescriptor::Snapshot(reference) => reference.byte_size,
             TrustedArtifactDescriptor::Replay(reference) => reference.byte_size,
         };
-        usize::try_from(size).map_err(|_| ArtifactTransferError::SinkRejected { reason: "artifact size does not fit in usize" })
+        usize::try_from(size).map_err(|_| ArtifactTransferError::SinkRejected {
+            reason: "artifact size does not fit in usize",
+        })
     }
 }
 
@@ -317,7 +421,9 @@ impl TrustedArtifactSink for BackupArtifactSink {
         descriptor: &TrustedArtifactDescriptor,
     ) -> Result<(), ArtifactTransferError> {
         if self.began || descriptor != &self.expected {
-            return Err(ArtifactTransferError::SinkRejected { reason: "artifact began twice or differs from the expected descriptor" });
+            return Err(ArtifactTransferError::SinkRejected {
+                reason: "artifact began twice or differs from the expected descriptor",
+            });
         }
         self.began = true;
         Ok(())
@@ -333,7 +439,9 @@ impl TrustedArtifactSink for BackupArtifactSink {
                 .checked_add(bytes.len())
                 .is_none_or(|size| size > expected_size)
         {
-            return Err(ArtifactTransferError::SinkRejected { reason: "chunk exceeds the expected artifact size" });
+            return Err(ArtifactTransferError::SinkRejected {
+                reason: "chunk exceeds the expected artifact size",
+            });
         }
         self.bytes.extend_from_slice(bytes);
         Ok(())
@@ -350,7 +458,9 @@ impl TrustedArtifactSink for BackupArtifactSink {
             || ContentHash::parse(blake3::hash(&self.bytes).to_hex().to_string()).as_ref()
                 != Ok(expected_digest)
         {
-            return Err(ArtifactTransferError::SinkRejected { reason: "artifact is incomplete, finished twice or fails its digest check" });
+            return Err(ArtifactTransferError::SinkRejected {
+                reason: "artifact is incomplete, finished twice or fails its digest check",
+            });
         }
         self.finished = true;
         Ok(())
@@ -397,10 +507,9 @@ mod tests {
         PersonaRepository, SpeakerSelection, StarterMessage, StarterRole,
     };
     use lettuce_companions::{
-        CompanionConversationFinalizer, CompanionConversationSender, CompanionStateOwner, CompanionStateReplacement,
-        CompanionStateRepository, CompanionTurnEffectRepository,
-        CompanionTurnEffectSeed, EffectActor, PreparedCompanionReply,
-        PreparedCompanionSend,
+        CompanionConversationFinalizer, CompanionConversationSender, CompanionStateOwner,
+        CompanionStateReplacement, CompanionStateRepository, CompanionTurnEffectRepository,
+        CompanionTurnEffectSeed, EffectActor, PreparedCompanionReply, PreparedCompanionSend,
     };
     use lettuce_context::{
         DetectionPolicy, LorebookBehaviorVersion, LorebookMetadataDraft, LorebookRepository,
@@ -481,7 +590,9 @@ mod tests {
             _: SecretValue,
             _: Option<u64>,
         ) -> Result<SecretStatus, SecretStoreError> {
-            Err(SecretStoreError::Backend(SecretBackendError::Unavailable { reason: "simulated failure" }))
+            Err(SecretStoreError::Backend(SecretBackendError::Unavailable {
+                reason: "simulated failure",
+            }))
         }
 
         async fn load(
@@ -490,8 +601,11 @@ mod tests {
             purpose: &SecretPurpose,
         ) -> Result<SecretValue, SecretStoreError> {
             let _ = (reference, purpose);
-            SecretValue::new("changing-secret")
-                .map_err(|_| SecretStoreError::Backend(SecretBackendError::Corrupt { reason: "simulated failure" }))
+            SecretValue::new("changing-secret").map_err(|_| {
+                SecretStoreError::Backend(SecretBackendError::Corrupt {
+                    reason: "simulated failure",
+                })
+            })
         }
 
         async fn status(
@@ -518,7 +632,9 @@ mod tests {
             _: &SecretPurpose,
             _: Option<u64>,
         ) -> Result<SecretStatus, SecretStoreError> {
-            Err(SecretStoreError::Backend(SecretBackendError::Unavailable { reason: "simulated failure" }))
+            Err(SecretStoreError::Backend(SecretBackendError::Unavailable {
+                reason: "simulated failure",
+            }))
         }
     }
 
@@ -2194,17 +2310,11 @@ mod tests {
         assert_eq!(round_trip.user_voices, restore_plan.graph.user_voices);
         assert_eq!(round_trip.authored, restore_plan.graph.authored);
         assert_eq!(round_trip.companion_state.group_scheduled_notes.len(), 1);
-        assert!(
-            round_trip
-                .authored
-                .groups
-                .iter()
-                .any(|details| {
-                    details.group.time_awareness
-                        && details.group.disable_character_notes
-                        && details.group.companion_mode
-                })
-        );
+        assert!(round_trip.authored.groups.iter().any(|details| {
+            details.group.time_awareness
+                && details.group.disable_character_notes
+                && details.group.companion_mode
+        }));
         assert_eq!(round_trip.asr_learning, restore_plan.graph.asr_learning);
         assert_eq!(
             round_trip.conversation_history,
@@ -2632,7 +2742,11 @@ mod tests {
                 .iter()
                 .any(|row| row.message_id == effect.assistant_message_id)
         );
-        assert!(companion_effects.rewinds[0].invalidated_effect_ids.is_empty());
+        assert!(
+            companion_effects.rewinds[0]
+                .invalidated_effect_ids
+                .is_empty()
+        );
         assert_eq!(companion_effects.rewinds[0].resulting_memory, rewind.memory);
         let mut corrupt_effects = companion_effects.clone();
         corrupt_effects.effects.push(effect.clone());
@@ -2935,7 +3049,9 @@ mod tests {
             expected: Option<u64>,
         ) -> Result<SecretStatus, SecretStoreError> {
             if record.purpose.app_secret_ref().is_some() {
-                return Err(SecretStoreError::Backend(SecretBackendError::Unavailable { reason: "simulated failure" }));
+                return Err(SecretStoreError::Backend(SecretBackendError::Unavailable {
+                    reason: "simulated failure",
+                }));
             }
             self.inner.put(record, value, expected).await
         }
@@ -2954,7 +3070,9 @@ mod tests {
             purpose: &SecretPurpose,
         ) -> Result<SecretStatus, SecretStoreError> {
             if self.fail_status && purpose.app_secret_ref().is_some() {
-                return Err(SecretStoreError::Backend(SecretBackendError::Unavailable { reason: "simulated failure" }));
+                return Err(SecretStoreError::Backend(SecretBackendError::Unavailable {
+                    reason: "simulated failure",
+                }));
             }
             self.inner.status(reference, purpose).await
         }
@@ -3133,7 +3251,9 @@ mod tests {
                 vec![crate::BackupAppSecretFailure {
                     purpose: hugging_face.clone(),
                     stage,
-                    error: SecretStoreError::Backend(SecretBackendError::Unavailable { reason: "simulated failure" }),
+                    error: SecretStoreError::Backend(SecretBackendError::Unavailable {
+                        reason: "simulated failure"
+                    }),
                 }]
             );
         }

@@ -96,10 +96,13 @@ impl KokoroTtsRuntime {
         manager: Arc<crate::onnx_models::OnnxModelManager>,
         settings: Arc<dyn lettuce_settings::DeviceSettingsStore>,
     ) -> Self {
-        self.native = Arc::new(KokoroNativeSynthesisCoordinator::with_cache(self.models.clone(), manager, Some(settings)));
+        self.native = Arc::new(KokoroNativeSynthesisCoordinator::with_cache(
+            self.models.clone(),
+            manager,
+            Some(settings),
+        ));
         self
     }
-
 }
 
 impl fmt::Debug for KokoroTtsRuntime {
@@ -119,15 +122,22 @@ impl TtsRuntime for KokoroTtsRuntime {
         if !matches!(request.provider.config, AudioProviderConfig::Kokoro { .. })
             || credential.is_some()
         {
-            return Err(TtsRuntimeError::Rejected { reason: "request is not a Kokoro request or carries a credential" });
+            return Err(TtsRuntimeError::Rejected {
+                reason: "request is not a Kokoro request or carries a credential",
+            });
         }
         if cancellation.is_cancelled() {
             return Err(TtsRuntimeError::Cancelled);
         }
-        let variant =
-            KokoroModelVariant::parse(&request.model_id).map_err(|_| TtsRuntimeError::Rejected { reason: "model id is not a known Kokoro model variant" })?;
+        let variant = KokoroModelVariant::parse(&request.model_id).map_err(|_| {
+            TtsRuntimeError::Rejected {
+                reason: "model id is not a known Kokoro model variant",
+            }
+        })?;
         if !kokoro_platform_allows_variant(variant) {
-            return Err(TtsRuntimeError::Rejected { reason: "model variant is not allowed on this platform" });
+            return Err(TtsRuntimeError::Rejected {
+                reason: "model variant is not allowed on this platform",
+            });
         }
         let specs = parse_voice_blend(&request.voice_id)?;
         let speed = parse_speed(request.prompt.as_deref());
@@ -158,7 +168,9 @@ impl TtsRuntime for KokoroTtsRuntime {
             let primary_voice = voice
                 .normalized_specs()
                 .first()
-                .ok_or(TtsRuntimeError::Rejected { reason: "voice blend has no voices" })?
+                .ok_or(TtsRuntimeError::Rejected {
+                    reason: "voice blend has no voices",
+                })?
                 .voice_id
                 .clone();
             let lexicon = models
@@ -170,7 +182,9 @@ impl TtsRuntime for KokoroTtsRuntime {
                 .transpose()
                 .map_err(|error| {
                     tracing::warn!(%error, "Kokoro lexicon could not be parsed");
-                    TtsRuntimeError::Rejected { reason: "Kokoro lexicon could not be parsed" }
+                    TtsRuntimeError::Rejected {
+                        reason: "Kokoro lexicon could not be parsed",
+                    }
                 })?
                 .unwrap_or_default();
             let phonemization = KokoroPhonemizationCoordinator::new(models.clone())
@@ -184,7 +198,8 @@ impl TtsRuntime for KokoroTtsRuntime {
                     },
                 )
                 .map_err(map_phonemization_error)?;
-            let bytes = native.synthesize(
+            let bytes = native
+                .synthesize(
                     &model,
                     runtime,
                     &phonemization,
@@ -201,7 +216,9 @@ impl TtsRuntime for KokoroTtsRuntime {
         .await
         .map_err(|error| {
             tracing::warn!(%error, "Kokoro synthesis task failed");
-            TtsRuntimeError::Failed { reason: "Kokoro synthesis task failed" }
+            TtsRuntimeError::Failed {
+                reason: "Kokoro synthesis task failed",
+            }
         })?
     }
 }
@@ -215,11 +232,12 @@ struct PersistedVoiceBlend {
 
 fn parse_voice_blend(value: &str) -> Result<Vec<KokoroVoiceBlendSpec>, TtsRuntimeError> {
     if value.starts_with('[') {
-        let entries = serde_json::from_str::<Vec<PersistedVoiceBlend>>(value)
-            .map_err(|error| {
-                tracing::warn!(%error, "voice blend is not valid JSON");
-                TtsRuntimeError::Rejected { reason: "voice blend is not valid JSON" }
-            })?;
+        let entries = serde_json::from_str::<Vec<PersistedVoiceBlend>>(value).map_err(|error| {
+            tracing::warn!(%error, "voice blend is not valid JSON");
+            TtsRuntimeError::Rejected {
+                reason: "voice blend is not valid JSON",
+            }
+        })?;
         return Ok(entries
             .into_iter()
             .filter(|entry| entry.weight > 0.0)
@@ -251,9 +269,12 @@ fn map_voice_error(error: KokoroVoiceBlendCoordinatorError) -> TtsRuntimeError {
             | KokoroInstallError::InvalidArtifact { reason }
             | KokoroInstallError::Unreadable { reason },
         ) => TtsRuntimeError::Failed { reason },
-        KokoroVoiceBlendCoordinatorError::Install(KokoroInstallError::InvalidManifest { reason })
+        KokoroVoiceBlendCoordinatorError::Install(KokoroInstallError::InvalidManifest {
+            reason,
+        })
         | KokoroVoiceBlendCoordinatorError::Voice(
-            KokoroVoiceError::InvalidBlend { reason } | KokoroVoiceError::InvalidVoiceData { reason },
+            KokoroVoiceError::InvalidBlend { reason }
+            | KokoroVoiceError::InvalidVoiceData { reason },
         ) => TtsRuntimeError::Rejected { reason },
         KokoroVoiceBlendCoordinatorError::Voice(KokoroVoiceError::MissingVoice { .. })
         | KokoroVoiceBlendCoordinatorError::MissingDescriptor
@@ -314,9 +335,13 @@ fn map_phonemization_error(error: KokoroPhonemizationCoordinatorError) -> TtsRun
             | KokoroInstallError::Unreadable { reason }
             | KokoroInstallError::InvalidArtifact { reason },
         ) => TtsRuntimeError::Failed { reason },
-        KokoroPhonemizationCoordinatorError::Phonemization(KokoroPhonemizationError::Process(error)) => {
+        KokoroPhonemizationCoordinatorError::Phonemization(KokoroPhonemizationError::Process(
+            error,
+        )) => {
             tracing::warn!(%error, "eSpeak NG phonemization failed");
-            TtsRuntimeError::Failed { reason: "eSpeak NG phonemization failed" }
+            TtsRuntimeError::Failed {
+                reason: "eSpeak NG phonemization failed",
+            }
         }
     }
 }
@@ -461,7 +486,9 @@ mod tests {
             _cancellation: &CancellationToken,
         ) -> Result<OnnxRuntimeCommitted, TtsRuntimeError> {
             self.0.fetch_add(1, Ordering::Relaxed);
-            Err(TtsRuntimeError::Unavailable { reason: "simulated failure" })
+            Err(TtsRuntimeError::Unavailable {
+                reason: "simulated failure",
+            })
         }
     }
 

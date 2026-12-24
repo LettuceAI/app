@@ -206,18 +206,12 @@ pub async fn persona_duplicate(
             context
                 .backend()
                 .database()
-                .commit_api_operation(
-                    "persona_duplicate",
-                    &key,
-                    &digest,
-                    context.now(),
-                    |scope| {
-                        let persona = scope
-                            .save_persona(None, None, draft, media, context.now())
-                            .map_err(|error| Failure(error.into_api_error()))?;
-                        Ok(view(context, persona))
-                    },
-                )
+                .commit_api_operation("persona_duplicate", &key, &digest, context.now(), |scope| {
+                    let persona = scope
+                        .save_persona(None, None, draft, media, context.now())
+                        .map_err(|error| Failure(error.into_api_error()))?;
+                    Ok(view(context, persona))
+                })
                 .map_err(|failure: Failure| failure.0)
         })
         .await

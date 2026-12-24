@@ -228,9 +228,12 @@ fn storage(error: impl std::fmt::Debug) -> DatabaseError {
 
 pub(crate) fn run(transaction: &Transaction<'_>) -> Result<(), DatabaseError> {
     clear_shared_in(transaction, OnFailure::Leave)?;
-    OnFailure::Leave.attempt(transaction, "the sync records of the pools stay", "", || {
-        transaction.execute_batch(FORGET_POOL_SYNC).map_err(storage)
-    })?;
+    OnFailure::Leave.attempt(
+        transaction,
+        "the sync records of the pools stay",
+        "",
+        || transaction.execute_batch(FORGET_POOL_SYNC).map_err(storage),
+    )?;
     // The switches said what a chat shared; nothing reads them past this point.
     OnFailure::Leave.attempt(transaction, "the former sharing switches stay", "", || {
         transaction
@@ -270,9 +273,13 @@ impl OnFailure {
         if self == Self::Stop {
             return step();
         }
-        transaction.execute_batch("SAVEPOINT pool_retirement").map_err(storage)?;
+        transaction
+            .execute_batch("SAVEPOINT pool_retirement")
+            .map_err(storage)?;
         match step() {
-            Ok(()) => transaction.execute_batch("RELEASE pool_retirement").map_err(storage),
+            Ok(()) => transaction
+                .execute_batch("RELEASE pool_retirement")
+                .map_err(storage),
             Err(error) => {
                 tracing::warn!(?error, ids, "{stays}");
                 transaction
@@ -302,7 +309,10 @@ pub(crate) fn keep_pools_in(
 }
 
 /// Keeps the pool of a character whose memories a group chat could not take along from being deleted in this transaction.
-pub(crate) fn keep_pool_of_in(transaction: &Transaction<'_>, character: &str) -> Result<(), DatabaseError> {
+pub(crate) fn keep_pool_of_in(
+    transaction: &Transaction<'_>,
+    character: &str,
+) -> Result<(), DatabaseError> {
     open_kept_pools(transaction)?;
     transaction
         .execute(
@@ -334,7 +344,11 @@ fn take_kept_pools(transaction: &Transaction<'_>) -> Result<String, DatabaseErro
     if !noted {
         return Ok("[]".to_owned());
     }
-    let kept = json_list(transaction, "SELECT space_id FROM temp.companion_memory_kept_pools ORDER BY space_id", [])?;
+    let kept = json_list(
+        transaction,
+        "SELECT space_id FROM temp.companion_memory_kept_pools ORDER BY space_id",
+        [],
+    )?;
     transaction
         .execute_batch("DROP TABLE temp.companion_memory_kept_pools")
         .map_err(storage)?;
@@ -358,11 +372,16 @@ struct LeftoverRuns {
 }
 
 /// Deletes every pool with all that was recorded in it and every character-wide Soul; needs the table of pools, staged or stored.
-fn clear_shared_in(transaction: &Transaction<'_>, on_failure: OnFailure) -> Result<(), DatabaseError> {
+fn clear_shared_in(
+    transaction: &Transaction<'_>,
+    on_failure: OnFailure,
+) -> Result<(), DatabaseError> {
     let kept = take_kept_pools(transaction)?;
     if kept != "[]" {
         if on_failure == OnFailure::Stop {
-            return Err(storage("a chat could not take its companion's memories along"));
+            return Err(storage(
+                "a chat could not take its companion's memories along",
+            ));
         }
         tracing::warn!(pools = %kept, "companion pools are kept because a chat could not take their memories along");
     }
@@ -381,16 +400,21 @@ fn clear_shared_in(transaction: &Transaction<'_>, on_failure: OnFailure) -> Resu
         Err(error) if on_failure == OnFailure::Stop => return Err(error),
         Err(error) => tracing::warn!(?error, "the companion pools stay: they could not be listed"),
     }
-    on_failure.attempt(transaction, "the Souls shared by a character's chats stay", "", || {
-        authorized(transaction, "[]", || {
-            for table in SHARED_SOUL_TABLES {
-                transaction
-                    .execute(&format!("DELETE FROM {table} WHERE scope = ''"), [])
-                    .map_err(storage)?;
-            }
-            Ok(())
-        })
-    })
+    on_failure.attempt(
+        transaction,
+        "the Souls shared by a character's chats stay",
+        "",
+        || {
+            authorized(transaction, "[]", || {
+                for table in SHARED_SOUL_TABLES {
+                    transaction
+                        .execute(&format!("DELETE FROM {table} WHERE scope = ''"), [])
+                        .map_err(storage)?;
+                }
+                Ok(())
+            })
+        },
+    )
 }
 
 fn clear_pools(
@@ -399,7 +423,9 @@ fn clear_pools(
     kept: &str,
     on_failure: OnFailure,
 ) -> Result<(), DatabaseError> {
-    let about = |sql: &str| json_list(transaction, sql, [pools]).unwrap_or_else(|_| format!("pools {pools}"));
+    let about = |sql: &str| {
+        json_list(transaction, sql, [pools]).unwrap_or_else(|_| format!("pools {pools}"))
+    };
     on_failure.attempt(
         transaction,
         "dismissed memory errors of the pools were not carried over",
@@ -417,9 +443,12 @@ fn clear_pools(
         ),
         || rename_soul_sources(transaction, pools),
     )?;
-    on_failure.attempt(transaction, "the companion pools stay with all that was recorded in them", pools, || {
-        delete_pools(transaction, pools, kept, on_failure)
-    })
+    on_failure.attempt(
+        transaction,
+        "the companion pools stay with all that was recorded in them",
+        pools,
+        || delete_pools(transaction, pools, kept, on_failure),
+    )
 }
 
 fn delete_pools(
@@ -439,7 +468,11 @@ fn delete_pools(
         [&pools],
     )?;
     let leftovers = leftover_runs(transaction, &runs).unwrap_or_else(|error| {
-        tracing::warn!(?error, runs, "memory runs left in a companion's pool could not be told apart");
+        tracing::warn!(
+            ?error,
+            runs,
+            "memory runs left in a companion's pool could not be told apart"
+        );
         Vec::new()
     });
     // With foreign keys off, as in an upgrade that rebuilds tables, a row left without its parent shows only here.
@@ -456,7 +489,10 @@ fn delete_pools(
                     .replace("KEPT", "(SELECT value FROM json_each(?3))")
             );
             // An attempt can retry another one, so those go from the latest back.
-            while transaction.execute(&sql, params![pools, runs, kept]).map_err(storage)? > 0
+            while transaction
+                .execute(&sql, params![pools, runs, kept])
+                .map_err(storage)?
+                > 0
                 && *table == "dynamic_memory_run_attempts"
             {}
         }
@@ -492,12 +528,16 @@ fn authorized(
         )
         .map_err(storage)?;
     delete()?;
-    transaction.execute("DELETE FROM purge_authorizations", []).map_err(storage)?;
+    transaction
+        .execute("DELETE FROM purge_authorizations", [])
+        .map_err(storage)?;
     Ok(())
 }
 
 fn violations(transaction: &Transaction<'_>) -> Result<usize, DatabaseError> {
-    let mut statement = transaction.prepare("PRAGMA foreign_key_check").map_err(storage)?;
+    let mut statement = transaction
+        .prepare("PRAGMA foreign_key_check")
+        .map_err(storage)?;
     let mut rows = statement.query([]).map_err(storage)?;
     let mut count = 0;
     while rows.next().map_err(storage)?.is_some() {
@@ -622,7 +662,11 @@ fn keep_user_summaries(
         .map_err(storage);
     let kept = match kept {
         Err(error) if on_failure == OnFailure::Leave => {
-            tracing::warn!(?error, pools, "summaries written by the user in a pool were not carried over");
+            tracing::warn!(
+                ?error,
+                pools,
+                "summaries written by the user in a pool were not carried over"
+            );
             return Ok(());
         }
         kept => kept?,
@@ -663,12 +707,19 @@ fn keep_user_summary(
                  VALUES (?1, ?2, ?3)
                  ON CONFLICT(conversation_id, branch_id)
                  DO UPDATE SET window_end = max(window_end, excluded.window_end)",
-                params![conversation, branch, i64::try_from(cursor).map_err(storage)?],
+                params![
+                    conversation,
+                    branch,
+                    i64::try_from(cursor).map_err(storage)?
+                ],
             )
             .map_err(storage)?;
     }
     transaction
-        .execute("DELETE FROM memory_summary_source_messages WHERE space_id = ?1", [own])
+        .execute(
+            "DELETE FROM memory_summary_source_messages WHERE space_id = ?1",
+            [own],
+        )
         .map_err(storage)?;
     transaction
         .execute(
@@ -729,7 +780,9 @@ impl PoolStaging {
                     |row| row.get(0),
                 )
                 .map_err(storage)?;
-            transaction.execute_batch(&format!("DROP TRIGGER {name}")).map_err(storage)?;
+            transaction
+                .execute_batch(&format!("DROP TRIGGER {name}"))
+                .map_err(storage)?;
             guards.push(sql);
         }
         transaction.execute_batch(OPEN_STAGING).map_err(storage)?;
@@ -767,7 +820,10 @@ impl PoolStaging {
         transaction
             .execute(
                 "INSERT INTO memory_spaces (id, revision) VALUES (?1, ?2)",
-                params![space, i64::try_from(snapshot.revision.get()).map_err(storage)?],
+                params![
+                    space,
+                    i64::try_from(snapshot.revision.get()).map_err(storage)?
+                ],
             )
             .map_err(storage)?;
         transaction
@@ -803,8 +859,12 @@ impl PoolStaging {
             }
         }
         if let Some(summary) = &shared.summary {
-            crate::memory::memory_adapter::replace_summary_in(transaction, snapshot.id, Some(summary))
-                .map_err(storage)?;
+            crate::memory::memory_adapter::replace_summary_in(
+                transaction,
+                snapshot.id,
+                Some(summary),
+            )
+            .map_err(storage)?;
         }
         Ok(())
     }
@@ -830,7 +890,11 @@ mod tests {
     fn every_table_that_names_a_pool_or_its_runs_is_cleared_before_them() {
         let database = Database::open_in_memory_before_migration(73).expect("database");
         let connection = database.connection().expect("connection");
-        let cleared: Vec<&str> = POOL_ROWS.iter().chain(&POOL_CONTENT).map(|(table, _)| *table).collect();
+        let cleared: Vec<&str> = POOL_ROWS
+            .iter()
+            .chain(&POOL_CONTENT)
+            .map(|(table, _)| *table)
+            .collect();
         let references: Vec<(String, String)> = connection
             .prepare(
                 "SELECT DISTINCT child.name, parent.\"table\" FROM sqlite_master child

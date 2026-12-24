@@ -24,8 +24,8 @@ use lettuce_memory::{
     NewDynamicMemoryInferenceRound, NewDynamicMemoryRunAttempt, Score,
 };
 use lettuce_types::{
-    DynamicMemoryAttemptId, DynamicMemoryRunId, JobId, MemoryId, MessageId,
-    Revision, TimestampMillis, ToolExecutionId,
+    DynamicMemoryAttemptId, DynamicMemoryRunId, JobId, MemoryId, MessageId, Revision,
+    TimestampMillis, ToolExecutionId,
 };
 use rusqlite::{Connection, OptionalExtension, Transaction, TransactionBehavior, params};
 
@@ -892,8 +892,12 @@ pub(crate) fn insert_restored_run_in(
         )
         .map_err(storage)?;
     for id in &backup.changed_item_ids {
-        transaction.execute("INSERT INTO dynamic_memory_changed_items (run_id, memory_id) VALUES (?1, ?2)",
-            params![run.id.to_string(), id.to_string()]).map_err(storage)?;
+        transaction
+            .execute(
+                "INSERT INTO dynamic_memory_changed_items (run_id, memory_id) VALUES (?1, ?2)",
+                params![run.id.to_string(), id.to_string()],
+            )
+            .map_err(storage)?;
     }
     if let Some(phase) = &backup.duplicate_consolidation {
         transaction.execute("INSERT INTO dynamic_memory_duplicate_consolidations (run_id,phase_json) VALUES (?1,?2)",
@@ -1097,7 +1101,9 @@ pub(crate) fn changed_items_in(
     let ids = connection.prepare("SELECT memory_id FROM dynamic_memory_changed_items WHERE run_id = ?1 ORDER BY memory_id")
         .and_then(|mut statement| statement.query_map([run_id.to_string()], |row| row.get::<_, String>(0))?.collect::<rusqlite::Result<Vec<_>>>())
         .map_err(storage)?;
-    ids.into_iter().map(|id| id.parse().map_err(storage)).collect()
+    ids.into_iter()
+        .map(|id| id.parse().map_err(storage))
+        .collect()
 }
 
 pub(crate) fn record_changed_items_in(
@@ -1106,9 +1112,21 @@ pub(crate) fn record_changed_items_in(
     before: &lettuce_memory::MemorySpaceSnapshot,
     after: &lettuce_memory::MemorySpaceSnapshot,
 ) -> Result<(), DynamicMemoryRunRepositoryError> {
-    let before_items = before.items.iter().map(|item| (item.id, item)).collect::<std::collections::BTreeMap<_, _>>();
-    let after_items = after.items.iter().map(|item| (item.id, item)).collect::<std::collections::BTreeMap<_, _>>();
-    for id in before_items.keys().chain(after_items.keys()).collect::<std::collections::BTreeSet<_>>() {
+    let before_items = before
+        .items
+        .iter()
+        .map(|item| (item.id, item))
+        .collect::<std::collections::BTreeMap<_, _>>();
+    let after_items = after
+        .items
+        .iter()
+        .map(|item| (item.id, item))
+        .collect::<std::collections::BTreeMap<_, _>>();
+    for id in before_items
+        .keys()
+        .chain(after_items.keys())
+        .collect::<std::collections::BTreeSet<_>>()
+    {
         if before_items.get(id) != after_items.get(id) {
             transaction.execute("INSERT OR IGNORE INTO dynamic_memory_changed_items (run_id, memory_id) VALUES (?1, ?2)",
                 params![run_id.to_string(), id.to_string()]).map_err(storage)?;
@@ -1355,28 +1373,25 @@ impl GroupCompanionMemoryRoundWriter for Database {
             .map(|(position, result)| (result.execution_id, position))
             .collect::<BTreeMap<_, _>>();
         for (execution_id, correction) in &outputs.audience_corrections {
-            let outcome =
-                crate::conversation::group_companion_log::apply_audience_correction_in(
-                    &transaction,
-                    run.conversation_id,
-                    run.branch_id,
-                    correction,
-                    lettuce_companions::AudienceCorrectionOrigin::Model,
-                    Some(commit.run_id),
-                    now,
-                )
-                .map_err(|error| {
-                    storage_because("a group audience correction could not be applied")(error)
-                })?;
+            let outcome = crate::conversation::group_companion_log::apply_audience_correction_in(
+                &transaction,
+                run.conversation_id,
+                run.branch_id,
+                correction,
+                lettuce_companions::AudienceCorrectionOrigin::Model,
+                Some(commit.run_id),
+                now,
+            )
+            .map_err(|error| {
+                storage_because("a group audience correction could not be applied")(error)
+            })?;
             let result = match outcome {
-                crate::AudienceCorrectionOutcome::Applied => {
-                    MemoryToolOutcome::AudienceCorrected {
-                        character_id: correction.character_id,
-                        message_id: correction.message_id,
-                        heard: correction.heard,
-                        scope: correction.scope,
-                    }
-                }
+                crate::AudienceCorrectionOutcome::Applied => MemoryToolOutcome::AudienceCorrected {
+                    character_id: correction.character_id,
+                    message_id: correction.message_id,
+                    heard: correction.heard,
+                    scope: correction.scope,
+                },
                 crate::AudienceCorrectionOutcome::AlreadyApplied => MemoryToolOutcome::Skipped {
                     reason: MemoryToolSkipReason::AlreadyApplied,
                 },
@@ -1389,15 +1404,12 @@ impl GroupCompanionMemoryRoundWriter for Database {
             };
             set_result_outcome(&mut commit.results, &result_index, *execution_id, result);
         }
-        let branch_audience =
-            crate::conversation::group_companion_log::group_branch_audience_in(
-                &transaction,
-                run.conversation_id,
-                run.branch_id,
-            )
-            .map_err(|error| {
-                storage_because("the group audience could not be read")(error)
-            })?;
+        let branch_audience = crate::conversation::group_companion_log::group_branch_audience_in(
+            &transaction,
+            run.conversation_id,
+            run.branch_id,
+        )
+        .map_err(|error| storage_because("the group audience could not be read")(error))?;
         let audience = &branch_audience.audience;
         let mut spaces = BTreeMap::new();
         for memory in &outputs.perspective_memories {
@@ -1502,7 +1514,9 @@ impl GroupCompanionMemoryRoundWriter for Database {
                         .into_iter()
                         .collect::<Vec<_>>(),
                 )
-                .map_err(|error| storage_because("the group message log could not be read")(error))?;
+                .map_err(|error| {
+                    storage_because("the group message log could not be read")(error)
+                })?;
                 let events = outputs
                     .social_events
                     .iter()
@@ -1576,16 +1590,29 @@ impl GroupCompanionMemoryRoundWriter for Database {
 }
 
 impl DynamicMemoryRunRepository for Database {
-    fn load_duplicate_consolidation(&self, run_id: DynamicMemoryRunId) -> Result<Option<lettuce_memory::ConsolidationPhase>, DynamicMemoryRunRepositoryError> {
+    fn load_duplicate_consolidation(
+        &self,
+        run_id: DynamicMemoryRunId,
+    ) -> Result<Option<lettuce_memory::ConsolidationPhase>, DynamicMemoryRunRepositoryError> {
         let connection = self.connection().map_err(storage)?;
         super::duplicate_consolidation_adapter::load(&connection, run_id)
     }
 
-    fn freeze_duplicate_consolidation(&self, run_id: DynamicMemoryRunId, attempt_id: DynamicMemoryAttemptId, phase: lettuce_memory::ConsolidationPhase, at: TimestampMillis) -> Result<Option<lettuce_memory::ConsolidationPhase>, DynamicMemoryRunRepositoryError> {
+    fn freeze_duplicate_consolidation(
+        &self,
+        run_id: DynamicMemoryRunId,
+        attempt_id: DynamicMemoryAttemptId,
+        phase: lettuce_memory::ConsolidationPhase,
+        at: TimestampMillis,
+    ) -> Result<Option<lettuce_memory::ConsolidationPhase>, DynamicMemoryRunRepositoryError> {
         super::duplicate_consolidation_adapter::freeze(self, run_id, attempt_id, phase, at)
     }
 
-    fn commit_duplicate_consolidation(&self, commit: lettuce_memory::ConsolidationCommit, at: TimestampMillis) -> Result<lettuce_memory::ConsolidationGroup, DynamicMemoryRunRepositoryError> {
+    fn commit_duplicate_consolidation(
+        &self,
+        commit: lettuce_memory::ConsolidationCommit,
+        at: TimestampMillis,
+    ) -> Result<lettuce_memory::ConsolidationGroup, DynamicMemoryRunRepositoryError> {
         super::duplicate_consolidation_adapter::commit(self, commit, at)
     }
 
@@ -1615,18 +1642,27 @@ impl DynamicMemoryRunRepository for Database {
         if run.space_id != change.space_id {
             return Err(lettuce_memory::MemoryRepositoryError::Conflict);
         }
-        let before = memory_adapter::get_in(&tx, change.space_id)?.ok_or(MemoryRepositoryError::NotFound)?;
-        if let Some(phase) = super::duplicate_consolidation_adapter::load(&tx, run.id)
-            .map_err(|_| MemoryRepositoryError::Failure("consolidation receipt could not be read".into()))?
+        let before =
+            memory_adapter::get_in(&tx, change.space_id)?.ok_or(MemoryRepositoryError::NotFound)?;
+        if let Some(phase) =
+            super::duplicate_consolidation_adapter::load(&tx, run.id).map_err(|_| {
+                MemoryRepositoryError::Failure("consolidation receipt could not be read".into())
+            })?
         {
             // A concurrent addition may have changed the trimming choice
             // since consolidation's preflight. Defer automatic trimming
             // rather than discard a part of this cycle's replacement set.
-            for group in phase.groups.iter().filter(|group| group.status == lettuce_memory::ConsolidationStatus::Applied) {
+            for group in phase
+                .groups
+                .iter()
+                .filter(|group| group.status == lettuce_memory::ConsolidationStatus::Applied)
+            {
                 for id in std::iter::once(&group.base_id).chain(&group.replacement_ids) {
                     if before.items.iter().any(|item| item.id == *id)
                         && !change.items.iter().any(|item| item.id == *id)
-                    { return Err(MemoryRepositoryError::Conflict); }
+                    {
+                        return Err(MemoryRepositoryError::Conflict);
+                    }
                 }
             }
         }
@@ -1790,7 +1826,12 @@ impl DynamicMemoryRunRepository for Database {
                 }
                 _ => storage_because("sqlite write failed")(error)
             })?;
-        record_changed_items_in(&transaction, requested_run.id, &cycle_before, &requested_run.starting_memory)?;
+        record_changed_items_in(
+            &transaction,
+            requested_run.id,
+            &cycle_before,
+            &requested_run.starting_memory,
+        )?;
         for (ordinal, source) in requested_run.source_messages.iter().enumerate() {
             let (revision_id, candidate_id) = match source.render_source {
                 MessageRenderSource::Revision(id) => (Some(id.to_string()), None),
@@ -2460,8 +2501,8 @@ pub(crate) mod tests {
     include!("duplicate_consolidation_tests.rs");
 
     use lettuce_conversations::{
-        InferenceUsage, MessagePart, MessageRenderSource, MessageRole, OutputPolicy, ProposedToolCall,
-        ProviderContextPart, ProviderNeutralContext, ProviderNeutralMessage,
+        InferenceUsage, MessagePart, MessageRenderSource, MessageRole, OutputPolicy,
+        ProposedToolCall, ProviderContextPart, ProviderNeutralContext, ProviderNeutralMessage,
         ResolvedInferenceProfile, SafetyContext, ToolPolicy,
     };
     use lettuce_memory::{
@@ -2484,9 +2525,9 @@ pub(crate) mod tests {
     use lettuce_settings::SecretOwnerId;
     use lettuce_types::{
         CharacterId, ConversationBranchId, ConversationId, ConversationParticipantId,
-        DynamicMemoryAttemptId, DynamicMemoryRunId, JobId, MemoryId,
-        MemorySpaceId, MessageId, MessageRevisionId, ModelProfileId, OperationId,
-        ProviderAccountId, Revision, TimestampMillis, ToolExecutionId,
+        DynamicMemoryAttemptId, DynamicMemoryRunId, JobId, MemoryId, MemorySpaceId, MessageId,
+        MessageRevisionId, ModelProfileId, OperationId, ProviderAccountId, Revision,
+        TimestampMillis, ToolExecutionId,
     };
     use rusqlite::{TransactionBehavior, params};
     use serde_json::json;
@@ -4147,7 +4188,12 @@ pub(crate) mod tests {
         let database = Database::open_in_memory().expect("database");
         let (conversation_id, space_id, messages) = conversation_fixture(&database);
         let attempt = checkpointed_run(
-            &database, conversation_id, space_id, &messages, "Summary", 10,
+            &database,
+            conversation_id,
+            space_id,
+            &messages,
+            "Summary",
+            10,
         );
         finish(&database, &attempt, true, 12);
         database
@@ -5001,46 +5047,77 @@ pub(crate) mod tests {
     fn memory_rounds_preserve_raw_arguments_with_provider_key_order_and_escapes() {
         let database = Database::open_in_memory().expect("database");
         let (conversation_id, space_id, messages) = conversation_fixture(&database);
-        let attempt = checkpointed_run(&database, conversation_id, space_id, &messages, "Summary", 10);
+        let attempt = checkpointed_run(
+            &database,
+            conversation_id,
+            space_id,
+            &messages,
+            "Summary",
+            10,
+        );
         for (ordinal, raw) in [
             r#"{"text":"tea","category":"preference"}"#,
             r#" { "text":"tea", "category":"preference", "extra":{"z":1,"a":[{"z":2,"a":3}]} } "#,
             r#"{"text":"\u00e7ay","category":"preference"}"#,
             r#"{"text":"tea","category":"preference","confidence":1e+00}"#,
-        ].into_iter().enumerate() {
+        ]
+        .into_iter()
+        .enumerate()
+        {
             let call = ProposedToolCall {
                 provider_call_id: Some(format!("provider-call-{ordinal}")),
                 name: "create_memory".into(),
                 arguments: serde_json::from_str(raw).expect("provider arguments"),
-                raw_arguments: Some(raw.into()), provider_replay: None,
+                raw_arguments: Some(raw.into()),
+                provider_replay: None,
             };
             // The old encoder can change key order or escape spelling without
             // changing the parsed value. SQLite compares those spellings.
             let old_encoded = crate::encode_versioned(&call.arguments, 1).expect("old envelope");
-            let equal: bool = database.connection().expect("connection").query_row(
-                "SELECT json(?1) = json(json_extract(?2, '$.value'))",
-                params![raw, old_encoded], |row| row.get(0),
-            ).expect("old CHECK comparison");
+            let equal: bool = database
+                .connection()
+                .expect("connection")
+                .query_row(
+                    "SELECT json(?1) = json(json_extract(?2, '$.value'))",
+                    params![raw, old_encoded],
+                    |row| row.get(0),
+                )
+                .expect("old CHECK comparison");
             assert!(!equal, "fixture must reproduce the original CHECK failure");
             let round = NewDynamicMemoryInferenceRound {
                 ordinal: u8::try_from(ordinal).expect("ordinal"),
                 kind: DynamicMemoryRoundKind::Manager,
                 request_context: ProviderNeutralContext {
-                    messages: vec![], attributions: Default::default(), budget: Default::default(),
+                    messages: vec![],
+                    attributions: Default::default(),
+                    budget: Default::default(),
                 },
-                parts: vec![], provider_replay: None, usage: None,
+                parts: vec![],
+                provider_replay: None,
+                usage: None,
                 finish_reason: DynamicMemoryRoundFinishReason::Stop,
                 provider_request_id: Some("openrouter-request".into()),
-                calls: vec![NewDynamicMemoryToolCall { id: ToolExecutionId::new(), definition_version: 1, call }],
+                calls: vec![NewDynamicMemoryToolCall {
+                    id: ToolExecutionId::new(),
+                    definition_version: 1,
+                    call,
+                }],
                 admitted_at: TimestampMillis::new(12 + i64::try_from(ordinal).expect("timestamp")),
             };
-            let admit = || database.admit_dynamic_memory_inference_round(
-                attempt.run_id, attempt.id, round.ordinal,
-                u16::try_from(ordinal).expect("call ordinal"), round.clone(),
-            );
+            let admit = || {
+                database.admit_dynamic_memory_inference_round(
+                    attempt.run_id,
+                    attempt.id,
+                    round.ordinal,
+                    u16::try_from(ordinal).expect("call ordinal"),
+                    round.clone(),
+                )
+            };
             let admitted = admit().expect("provider arguments persist after summary");
             assert_eq!(admit().expect("exact admission replay"), admitted);
-            let stored = database.list_dynamic_memory_tool_calls(attempt.run_id, attempt.id).expect("stored calls");
+            let stored = database
+                .list_dynamic_memory_tool_calls(attempt.run_id, attempt.id)
+                .expect("stored calls");
             assert_eq!(stored[ordinal].call, round.calls[0].call);
             assert_eq!(stored[ordinal].call.raw_arguments.as_deref(), Some(raw));
         }
@@ -5360,12 +5437,17 @@ pub(crate) mod tests {
                  WHERE run_id=?1 AND attempt_id=?2 ORDER BY ordinal",
             )
             .expect("statement")
-            .query_map(params![run_id.to_string(), child_id.to_string()], |row| row.get::<_, i64>(0))
+            .query_map(params![run_id.to_string(), child_id.to_string()], |row| {
+                row.get::<_, i64>(0)
+            })
             .expect("result ordinals")
             .collect::<rusqlite::Result<Vec<_>>>()
             .expect("stored ordinals");
         assert_eq!(result_ordinals, [0, 1, 2, 3]);
-        assert_eq!(database.get(space_id).expect("memory after recovery"), memory_before_recovery);
+        assert_eq!(
+            database.get(space_id).expect("memory after recovery"),
+            memory_before_recovery
+        );
         assert_eq!(
             database
                 .get(space_id)
@@ -5385,14 +5467,30 @@ pub(crate) mod tests {
             .expect("child rounds");
         assert_eq!(child_rounds.len(), 3);
         assert_eq!(child_rounds[0].calls[0].call, admitted_round.calls[0].call);
-        let child_settlements = child_rounds.iter().map(|round| {
-            database.load_dynamic_memory_round_settlement(run_id, child_id, round.ordinal)
-                .expect("settlement").expect("settled")
-        }).collect::<Vec<_>>();
-        let candidates = lettuce_memory::collect_duplicate_candidates(&admitted.run, &child_rounds, &child_settlements);
+        let child_settlements = child_rounds
+            .iter()
+            .map(|round| {
+                database
+                    .load_dynamic_memory_round_settlement(run_id, child_id, round.ordinal)
+                    .expect("settlement")
+                    .expect("settled")
+            })
+            .collect::<Vec<_>>();
+        let candidates = lettuce_memory::collect_duplicate_candidates(
+            &admitted.run,
+            &child_rounds,
+            &child_settlements,
+        );
         assert_eq!(candidates.len(), 1);
-        assert_eq!(candidates[&memory_id].existing_text.as_deref(), Some("The user prefers tea"));
-        assert_eq!(candidates[&memory_id].proposed_texts, vec!["The user prefers tea"; 3], "manager and repair repetitions occur once after recovery");
+        assert_eq!(
+            candidates[&memory_id].existing_text.as_deref(),
+            Some("The user prefers tea")
+        );
+        assert_eq!(
+            candidates[&memory_id].proposed_texts,
+            vec!["The user prefers tea"; 3],
+            "manager and repair repetitions occur once after recovery"
+        );
         let failed = database
             .transition_dynamic_memory_attempt(
                 child_id,

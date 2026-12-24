@@ -590,39 +590,63 @@ impl StreamNormalizer {
     /// without either can only continue a single unambiguous pending call.
     fn append_openai_tool_call(&mut self, value: &Value) -> Result<(), StreamNormalizeError> {
         let function = value.get("function");
-        let id = value.get("id").and_then(Value::as_str).filter(|id| !id.is_empty());
+        let id = value
+            .get("id")
+            .and_then(Value::as_str)
+            .filter(|id| !id.is_empty());
         let index = match value.get("index").filter(|index| !index.is_null()) {
             Some(index) => index.as_u64().ok_or(StreamNormalizeError::MalformedJson {
                 reason: "tool call index is not an unsigned integer",
             })?,
-            None => if let Some((index, _)) = self.openai_tool_calls.iter()
-                .find(|(_, pending)| id.is_some() && pending.id.as_deref() == id)
-            {
-                *index
-            } else if id.is_none() && function.and_then(|f| f.get("name"))
-                .and_then(Value::as_str).is_none_or(|name| name.is_empty()) {
-                if self.openai_tool_calls.len() != 1 {
-                    return Err(StreamNormalizeError::MalformedJson {
-                        reason: "tool fragment has no unambiguous call index or id",
-                    });
+            None => {
+                if let Some((index, _)) = self
+                    .openai_tool_calls
+                    .iter()
+                    .find(|(_, pending)| id.is_some() && pending.id.as_deref() == id)
+                {
+                    *index
+                } else if id.is_none()
+                    && function
+                        .and_then(|f| f.get("name"))
+                        .and_then(Value::as_str)
+                        .is_none_or(|name| name.is_empty())
+                {
+                    if self.openai_tool_calls.len() != 1 {
+                        return Err(StreamNormalizeError::MalformedJson {
+                            reason: "tool fragment has no unambiguous call index or id",
+                        });
+                    }
+                    *self
+                        .openai_tool_calls
+                        .keys()
+                        .next()
+                        .expect("one pending call")
+                } else {
+                    self.openai_tool_calls
+                        .keys()
+                        .next_back()
+                        .copied()
+                        .unwrap_or(999)
+                        .checked_add(1)
+                        .map(|index| index.max(1000))
+                        .ok_or(StreamNormalizeError::MalformedJson {
+                            reason: "tool call index space is exhausted",
+                        })?
                 }
-                *self.openai_tool_calls.keys().next().expect("one pending call")
-            } else {
-                self.openai_tool_calls.keys().next_back().copied().unwrap_or(999)
-                    .checked_add(1).map(|index| index.max(1000))
-                    .ok_or(StreamNormalizeError::MalformedJson {
-                        reason: "tool call index space is exhausted",
-                    })?
-            },
+            }
         };
         let pending = self.openai_tool_calls.entry(index).or_default();
         merge_fragment(&mut pending.id, id)?;
-        if let Some(name) = function.and_then(|f| f.get("name")).and_then(Value::as_str)
+        if let Some(name) = function
+            .and_then(|f| f.get("name"))
+            .and_then(Value::as_str)
             .filter(|name| !name.is_empty())
         {
             let current = pending.name.get_or_insert_with(String::new);
             if current != name {
-                if current.len().saturating_add(name.len()) > lettuce_conversations::MAX_TOOL_NAME_BYTES {
+                if current.len().saturating_add(name.len())
+                    > lettuce_conversations::MAX_TOOL_NAME_BYTES
+                {
                     return Err(StreamNormalizeError::OutputTooLarge { field: "tool_name" });
                 }
                 current.push_str(name);
@@ -635,28 +659,38 @@ impl StreamNormalizer {
                         reason: "tool arguments mix object and string fragments",
                     });
                 }
-                if pending.arguments.len().saturating_add(arguments.len()) > MAX_TOOL_ARGUMENT_BYTES {
-                    return Err(StreamNormalizeError::OutputTooLarge { field: "tool_arguments" });
+                if pending.arguments.len().saturating_add(arguments.len()) > MAX_TOOL_ARGUMENT_BYTES
+                {
+                    return Err(StreamNormalizeError::OutputTooLarge {
+                        field: "tool_arguments",
+                    });
                 }
                 pending.arguments.push_str(arguments);
             }
             Some(arguments @ Value::Object(_)) => {
                 if !pending.arguments.is_empty()
-                    || pending.arguments_object.as_ref().is_some_and(|saved| saved != arguments)
+                    || pending
+                        .arguments_object
+                        .as_ref()
+                        .is_some_and(|saved| saved != arguments)
                 {
                     return Err(StreamNormalizeError::MalformedJson {
                         reason: "tool arguments contain conflicting snapshots",
                     });
                 }
                 if arguments.to_string().len() > MAX_TOOL_ARGUMENT_BYTES {
-                    return Err(StreamNormalizeError::OutputTooLarge { field: "tool_arguments" });
+                    return Err(StreamNormalizeError::OutputTooLarge {
+                        field: "tool_arguments",
+                    });
                 }
                 pending.arguments_object = Some(arguments.clone());
             }
             Some(Value::String(_) | Value::Null) | None => {}
-            Some(_) => return Err(StreamNormalizeError::MalformedJson {
-                reason: "tool arguments are neither an object nor a string",
-            }),
+            Some(_) => {
+                return Err(StreamNormalizeError::MalformedJson {
+                    reason: "tool arguments are neither an object nor a string",
+                });
+            }
         }
         Ok(())
     }
@@ -963,11 +997,13 @@ impl StreamNormalizer {
             return Err(error);
         }
         if self.terminal
-            && (value.get("usageMetadata").is_none_or(|usage| !usage.is_object())
+            && (value
+                .get("usageMetadata")
+                .is_none_or(|usage| !usage.is_object())
                 || value.get("promptFeedback").is_some()
-                || value.get("candidates").is_some_and(|candidates| {
-                    !candidates.as_array().is_some_and(Vec::is_empty)
-                }))
+                || value
+                    .get("candidates")
+                    .is_some_and(|candidates| !candidates.as_array().is_some_and(Vec::is_empty)))
         {
             return Err(StreamNormalizeError::DataAfterTerminal);
         }
@@ -986,8 +1022,8 @@ impl StreamNormalizer {
         }
         if let Some(usage) = value.get("usageMetadata") {
             self.input_tokens = token(usage, &["promptTokenCount"]).or(self.input_tokens);
-            self.cached_input_tokens = token(usage, &["cachedContentTokenCount"])
-                .or(self.cached_input_tokens);
+            self.cached_input_tokens =
+                token(usage, &["cachedContentTokenCount"]).or(self.cached_input_tokens);
             self.reasoning_tokens = token(usage, &["thoughtsTokenCount"]).or(self.reasoning_tokens);
             self.output_tokens = token(usage, &["candidatesTokenCount"]).or(self.output_tokens);
             let (image_tokens, audio_tokens, total_tokens) = usage
@@ -1339,10 +1375,12 @@ fn finish_openai_tool_calls(
         .map(|(position, pending)| {
             let (arguments, raw_arguments) = match pending.arguments_object {
                 Some(arguments) => (arguments, None),
-                None => crate::common::checked_tool_argument_value(Some(Value::String(pending.arguments)))
-                    .map_err(|_| StreamNormalizeError::MalformedJson {
-                        reason: "tool arguments are incomplete or not an object",
-                    })?,
+                None => crate::common::checked_tool_argument_value(Some(Value::String(
+                    pending.arguments,
+                )))
+                .map_err(|_| StreamNormalizeError::MalformedJson {
+                    reason: "tool arguments are incomplete or not an object",
+                })?,
             };
             let call = ProposedToolCall {
                 provider_call_id: Some(
@@ -1783,25 +1821,40 @@ mod tests {
             r#"{"choices":[{"delta":{"tool_calls":[{"index":0,"function":{"name":"memory","arguments":"\"Çay\",\"category\":\"preference\"}"}}]},"finish_reason":"tool_calls"}]}"#,
             "[DONE]",
         ];
-        let wire = records.iter().map(|data| format!("data: {data}\r\n\r\n")).collect::<String>();
+        let wire = records
+            .iter()
+            .map(|data| format!("data: {data}\r\n\r\n"))
+            .collect::<String>();
         for chunk_size in [1, 2, 3, 7, 31, wire.len()] {
             let mut framer = StreamFramer::new(StreamFormat::Sse);
             let mut normalizer = StreamNormalizer::new(StreamProtocol::OpenAi, None);
             for chunk in wire.as_bytes().chunks(chunk_size) {
                 for record in framer.records(chunk) {
-                    normalizer.consume(&record.expect("SSE frame")).expect("tool delta");
+                    normalizer
+                        .consume(&record.expect("SSE frame"))
+                        .expect("tool delta");
                 }
             }
             assert!(framer.finish().expect("complete SSE").is_none());
             let (_, outcome) = normalizer.finish().expect("OpenRouter tool outcome");
             let candidate = &outcome.candidates[0];
             assert!(candidate.provider_replay.is_none());
-            assert_eq!(candidate.parts, vec![
-                MessagePart::ReasoningSummary { text: "Review the facts.".into() },
-                MessagePart::Text { text: "Çayı hatırlayacağım.\n".into() },
-            ]);
+            assert_eq!(
+                candidate.parts,
+                vec![
+                    MessagePart::ReasoningSummary {
+                        text: "Review the facts.".into()
+                    },
+                    MessagePart::Text {
+                        text: "Çayı hatırlayacağım.\n".into()
+                    },
+                ]
+            );
             assert_eq!(candidate.tool_calls[0].name, "create_memory");
-            assert_eq!(candidate.tool_calls[0].arguments, serde_json::json!({"text":"Çay","category":"preference"}));
+            assert_eq!(
+                candidate.tool_calls[0].arguments,
+                serde_json::json!({"text":"Çay","category":"preference"})
+            );
         }
     }
 
@@ -1813,11 +1866,20 @@ mod tests {
         normalizer.consume(&record(r#"{"choices":[{"delta":{"tool_calls":[{"function":{"name":null,"arguments":"\"Complete\"}"}}]},"finish_reason":"tool_calls"}]}"#)).unwrap();
         let (_, outcome) = normalizer.finish().expect("unambiguous call");
         assert_eq!(outcome.candidates[0].tool_calls.len(), 1);
-        assert_eq!(outcome.candidates[0].tool_calls[0].arguments, serde_json::json!({"summary":"Complete"}));
+        assert_eq!(
+            outcome.candidates[0].tool_calls[0].arguments,
+            serde_json::json!({"summary":"Complete"})
+        );
 
         let mut ambiguous = StreamNormalizer::new(StreamProtocol::OpenAi, None);
         ambiguous.consume(&record(r#"{"choices":[{"delta":{"tool_calls":[{"index":0,"id":"a","function":{"name":"one","arguments":"{"}},{"index":1,"id":"b","function":{"name":"two","arguments":"{"}}]}}]}"#)).unwrap();
-        assert!(ambiguous.consume(&record(r#"{"choices":[{"delta":{"tool_calls":[{"function":{"arguments":"}"}}]}}]}"#)).is_err());
+        assert!(
+            ambiguous
+                .consume(&record(
+                    r#"{"choices":[{"delta":{"tool_calls":[{"function":{"arguments":"}"}}]}}]}"#
+                ))
+                .is_err()
+        );
     }
 
     #[test]
@@ -1825,12 +1887,22 @@ mod tests {
         let mut normalizer = StreamNormalizer::new(StreamProtocol::OpenAi, None);
         normalizer.consume(&record(r#"{"choices":[{"delta":{"tool_calls":[{"index":0,"function":{"name":"done","arguments":{"summary":"Complete"}}}]},"finish_reason":"tool_calls"}]}"#)).unwrap();
         let (_, outcome) = normalizer.finish().expect("object arguments");
-        assert_eq!(outcome.candidates[0].tool_calls[0].arguments, serde_json::json!({"summary":"Complete"}));
-        for arguments in [serde_json::json!([]), serde_json::json!(true), serde_json::json!("{\"summary\":")] {
+        assert_eq!(
+            outcome.candidates[0].tool_calls[0].arguments,
+            serde_json::json!({"summary":"Complete"})
+        );
+        for arguments in [
+            serde_json::json!([]),
+            serde_json::json!(true),
+            serde_json::json!("{\"summary\":"),
+        ] {
             let mut normalizer = StreamNormalizer::new(StreamProtocol::OpenAi, None);
             let delta = serde_json::json!({"choices":[{"delta":{"tool_calls":[{"index":0,"function":{"name":"done","arguments":arguments}}]},"finish_reason":"tool_calls"}]}).to_string();
             if normalizer.consume(&record(&delta)).is_ok() {
-                assert!(normalizer.finish().is_err(), "malformed arguments cannot become an empty done");
+                assert!(
+                    normalizer.finish().is_err(),
+                    "malformed arguments cannot become an empty done"
+                );
             }
         }
         let mut mixed = StreamNormalizer::new(StreamProtocol::OpenAi, None);
@@ -2268,8 +2340,17 @@ mod tests {
         let mut normalizer = StreamNormalizer::new(StreamProtocol::Gemini, None);
         normalizer.consume(&record(r#"{"candidates":[{"content":{"parts":[{"text":"answer"}]},"finishReason":"STOP"}],"usageMetadata":{"promptTokenCount":4,"thoughtsTokenCount":3}}"#)).unwrap();
         assert!(!normalizer.can_stop_reading());
-        normalizer.consume(&record(r#"{"usageMetadata":{"candidatesTokenCount":2,"totalTokenCount":9}}"#)).unwrap();
-        assert_eq!(normalizer.consume(&record(r#"{"candidates":[{"content":{"parts":[{"text":"duplicate"}]}}]}"#)), Err(StreamNormalizeError::DataAfterTerminal));
+        normalizer
+            .consume(&record(
+                r#"{"usageMetadata":{"candidatesTokenCount":2,"totalTokenCount":9}}"#,
+            ))
+            .unwrap();
+        assert_eq!(
+            normalizer.consume(&record(
+                r#"{"candidates":[{"content":{"parts":[{"text":"duplicate"}]}}]}"#
+            )),
+            Err(StreamNormalizeError::DataAfterTerminal)
+        );
         let (_, outcome) = normalizer.finish().unwrap();
         let usage = outcome.usage.unwrap();
         assert_eq!(usage.input_tokens, 4);
@@ -2282,7 +2363,13 @@ mod tests {
     fn gemini_usage_trailers_do_not_hide_provider_errors() {
         let mut normalizer = StreamNormalizer::new(StreamProtocol::Gemini, None);
         normalizer.consume(&record(r#"{"candidates":[{"content":{"parts":[{"text":"answer"}]},"finishReason":"STOP"}]}"#)).unwrap();
-        assert!(matches!(normalizer.consume(&record(r#"{"error":{"code":503,"message":"unavailable"}}"#)), Err(StreamNormalizeError::Provider { status: Some(503), .. })));
+        assert!(matches!(
+            normalizer.consume(&record(r#"{"error":{"code":503,"message":"unavailable"}}"#)),
+            Err(StreamNormalizeError::Provider {
+                status: Some(503),
+                ..
+            })
+        ));
     }
 
     #[test]
@@ -2328,9 +2415,13 @@ mod tests {
                     }
                 }
                 assert_eq!(emitted, expected, "{protocol:?}, split {split}");
-                assert_eq!(outcome.candidates[0].parts, vec![MessagePart::Text {
-                    text: expected.to_owned(),
-                }], "{protocol:?}, split {split}");
+                assert_eq!(
+                    outcome.candidates[0].parts,
+                    vec![MessagePart::Text {
+                        text: expected.to_owned(),
+                    }],
+                    "{protocol:?}, split {split}"
+                );
             }
         }
         let mut normalizer = StreamNormalizer::new(StreamProtocol::OpenAi, None);

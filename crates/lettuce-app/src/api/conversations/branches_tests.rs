@@ -399,7 +399,13 @@ async fn direct_group_copy_creates_profile_and_chat_and_replays() {
         copied.conversation_id.parse().expect("target id"),
     )
     .expect("target");
-    assert_eq!(target.conversation.origin_conversation_id.map(|id| id.to_string()), Some(source_id.clone()));
+    assert_eq!(
+        target
+            .conversation
+            .origin_conversation_id
+            .map(|id| id.to_string()),
+        Some(source_id.clone())
+    );
     let lettuce_conversations::ConversationKind::Group(details) = &target.conversation.kind else {
         panic!("group target");
     };

@@ -16,7 +16,10 @@ pub use library::delete::{character_delete, group_delete, persona_delete};
 pub(crate) mod companion;
 mod context;
 pub(crate) mod creator;
-pub use creator::{creator_start, creator_get, creators_list, creator_edit, creator_review, creator_apply, creator_send, creator_regenerate};
+pub use creator::{
+    creator_apply, creator_edit, creator_get, creator_regenerate, creator_review, creator_send,
+    creator_start, creators_list,
+};
 pub(crate) mod conversations;
 mod error;
 pub(crate) mod events;
@@ -44,7 +47,6 @@ pub use app::startup::{ApiWorkers, StartupStep, startup};
 pub use app::{
     app_status, app_ui_state_update, app_usage_days, purge_notice_dismiss, purge_notices_list,
 };
-pub use group_notes::{group_notes_delete, group_notes_list, group_notes_upsert};
 pub use character_notes::{
     character_notes_active_preview, character_notes_delete, character_notes_list,
     character_notes_upsert,
@@ -78,8 +80,8 @@ pub use conversations::settings::{
     conversation_settings_update,
 };
 pub use conversations::turns::{
-    conversation_add_system_message, conversation_add_user_message, conversation_continue, conversation_regenerate,
-    conversation_retry,
+    conversation_add_system_message, conversation_add_user_message, conversation_continue,
+    conversation_regenerate, conversation_retry,
 };
 pub use conversations::{
     conversation_launch_direct, conversation_launch_group, conversation_messages,
@@ -93,31 +95,31 @@ pub use files::{
     ExportProtection, FileAccess, FileAccessError, FileDescription, FileReader, PickFilter,
     assets_ingest, files_inspect, files_pick_directory, files_pick_open, files_pick_save,
 };
+pub use group_notes::{group_notes_delete, group_notes_list, group_notes_upsert};
 pub use image::{
-    avatar_generate, avatar_generation_options, avatar_gradient, avatar_prompt, civitai_auth_clear, civitai_auth_save, civitai_auth_status,
-    civitai_lora_download, civitai_model, civitai_search, hf_image_bundle_files,
-    hf_image_bundle_install, hf_image_bundle_profiles, hf_image_bundle_retry,
-    hf_image_bundle_retry_registration, hf_image_bundle_search, image_capabilities,
-    image_asset_prompt, image_design_reference, image_generate, image_models_downloaded, image_upscale,
-    lora_keywords_discover, loras_delete, loras_import, loras_list, loras_update_keywords,
-    playground_history_delete, playground_history_list, sd_bundle_runnability, sd_catalog,
-    sd_component_library, sd_compute_policy_get, sd_compute_policy_save, sd_detect_model_file,
-    sd_disk_usage, sd_model_install, sd_model_repair, sd_model_uninstall, sd_models_installed,
-    sd_runnability, sd_runtime_delete, sd_runtime_install, sd_runtime_inventory,
-    sd_runtime_releases, sd_runtime_switch, sd_upscalers_install, sd_upscalers_list,
-    sd_upscalers_remove,
+    avatar_generate, avatar_generation_options, avatar_gradient, avatar_prompt, civitai_auth_clear,
+    civitai_auth_save, civitai_auth_status, civitai_lora_download, civitai_model, civitai_search,
+    hf_image_bundle_files, hf_image_bundle_install, hf_image_bundle_profiles,
+    hf_image_bundle_retry, hf_image_bundle_retry_registration, hf_image_bundle_search,
+    image_asset_prompt, image_capabilities, image_design_reference, image_generate,
+    image_models_downloaded, image_upscale, lora_keywords_discover, loras_delete, loras_import,
+    loras_list, loras_update_keywords, playground_history_delete, playground_history_list,
+    sd_bundle_runnability, sd_catalog, sd_component_library, sd_compute_policy_get,
+    sd_compute_policy_save, sd_detect_model_file, sd_disk_usage, sd_model_install, sd_model_repair,
+    sd_model_uninstall, sd_models_installed, sd_runnability, sd_runtime_delete, sd_runtime_install,
+    sd_runtime_inventory, sd_runtime_releases, sd_runtime_switch, sd_upscalers_install,
+    sd_upscalers_list, sd_upscalers_remove,
 };
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 pub use jobs::CatalogVariant;
 pub(crate) use jobs::MemoryJobOutput;
 pub use jobs::{
-    CreatorHandler,
-    ArtifactInstallHandler, ClaimedJob, ImageGenerateHandler, ImageToolHandler, InstallFinish,
-    InstallSources, InstallWork, JobHandler, JobHandlers, JobLane, JobProgressSink, JobRunner,
-    MemoryExtractionHandler, ModelPullHandler, ModelsFolderMoveHandler, NetworkInstallSources,
-    SoulWriterHandler, SpeechSynthesizeHandler, SpeechTranscribeHandler, TextFeatureHandler,
-    VoiceCreationHandler, admit_install, conversation_help_me_reply, job_cancel, job_get,
-    job_watch, jobs_list, voice_design_create,
+    ArtifactInstallHandler, ClaimedJob, CreatorHandler, ImageGenerateHandler, ImageToolHandler,
+    InstallFinish, InstallSources, InstallWork, JobHandler, JobHandlers, JobLane, JobProgressSink,
+    JobRunner, MemoryExtractionHandler, ModelPullHandler, ModelsFolderMoveHandler,
+    NetworkInstallSources, SoulWriterHandler, SpeechSynthesizeHandler, SpeechTranscribeHandler,
+    TextFeatureHandler, VoiceCreationHandler, admit_install, conversation_help_me_reply,
+    job_cancel, job_get, job_watch, jobs_list, voice_design_create,
 };
 pub use library::character_list::characters_list;
 pub use library::counts::library_counts;
@@ -159,11 +161,10 @@ pub use speech::{
     dictation_stop, kokoro_blend, kokoro_install_model, kokoro_install_voices, kokoro_inventory,
     kokoro_phonemize, kokoro_tokenize_preview, kokoro_uninstall_model, kokoro_uninstall_voice,
     kokoro_variants, kokoro_voices_available, kokoro_voices_installed, message_speak,
-    microphone_devices, transcribe_file, tts_cache_clear, tts_cache_stats, tts_models,
-    tts_synthesize, tts_voice_design_models, user_voice_create, user_voice_delete,
+    microphone_devices, speech_cloud_models, transcribe_file, tts_cache_clear, tts_cache_stats,
+    tts_models, tts_synthesize, tts_voice_design_models, user_voice_create, user_voice_delete,
     user_voice_update, user_voices_list, voice_design_preview, whisper_catalog,
-    speech_cloud_models, whisper_clear_cache, whisper_delete, whisper_dictation_model_set,
-    whisper_download,
+    whisper_clear_cache, whisper_delete, whisper_dictation_model_set, whisper_download,
     whisper_models_list, whisper_preload,
 };
 pub use worker::ConversationGenerationWorker;

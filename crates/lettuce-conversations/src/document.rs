@@ -2048,8 +2048,11 @@ mod tests {
                 ScenePartV1::Text { .. } => None,
             })
             .expect("inline image");
-        body.content.push(ScenePartV1::Text { text: "Later.".into() });
-        body.content.push(ScenePartV1::InlineAsset { link_id: repeated });
+        body.content.push(ScenePartV1::Text {
+            text: "Later.".into(),
+        });
+        body.content
+            .push(ScenePartV1::InlineAsset { link_id: repeated });
         assert_eq!(body.validate(), Ok(()));
     }
 

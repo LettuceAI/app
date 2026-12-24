@@ -214,9 +214,10 @@ pub fn finish_embedding_install(
             EmbeddingArtifactRole::Model => model = Some(artifact),
             EmbeddingArtifactRole::Tokenizer => tokenizer = Some(artifact),
             EmbeddingArtifactRole::Calibration => {
-                let bytes = std::fs::read(&path).map_err(|error| EmbeddingInstallError::Storage {
-                    reason: error.to_string(),
-                })?;
+                let bytes =
+                    std::fs::read(&path).map_err(|error| EmbeddingInstallError::Storage {
+                        reason: error.to_string(),
+                    })?;
                 if SimilarityCalibration::from_json(&bytes).is_err() {
                     discard(&path);
                     return Err(EmbeddingModelError::InvalidCalibration);
@@ -224,9 +225,10 @@ pub fn finish_embedding_install(
                 calibration = Some(artifact);
             }
             EmbeddingArtifactRole::Config => {
-                let bytes = std::fs::read(&path).map_err(|error| EmbeddingInstallError::Storage {
-                    reason: error.to_string(),
-                })?;
+                let bytes =
+                    std::fs::read(&path).map_err(|error| EmbeddingInstallError::Storage {
+                        reason: error.to_string(),
+                    })?;
                 if EmbeddingConfig::from_json(pin.family, &bytes).is_err() {
                     discard(&path);
                     return Err(EmbeddingModelError::InvalidConfig);
@@ -302,7 +304,9 @@ impl<'a, S: DeviceSettingsStore + ?Sized> EmbeddingModelCoordinator<'a, S> {
         if self.store.manifest(family)?.is_none() {
             return Err(EmbeddingModelError::NotInstalled);
         }
-        Ok(self.settings.update_device_settings(&|settings| settings.embedding.model_version = Some(embedding_version_for_family(family)))?)
+        Ok(self.settings.update_device_settings(&|settings| {
+            settings.embedding.model_version = Some(embedding_version_for_family(family))
+        })?)
     }
 
     /// Records a succeeded install and chooses it, as a download also made
@@ -344,7 +348,9 @@ impl<'a, S: DeviceSettingsStore + ?Sized> EmbeddingModelCoordinator<'a, S> {
         };
         self.store.record(&manifest)?;
         self.settings.update_device_settings(&|settings| {
-            if settings.embedding.model_version.is_none() { settings.embedding.model_version = Some(EmbeddingModelVersion::V4); }
+            if settings.embedding.model_version.is_none() {
+                settings.embedding.model_version = Some(EmbeddingModelVersion::V4);
+            }
         })?;
         Ok(Some(manifest))
     }
@@ -411,7 +417,10 @@ mod tests {
     struct Settings(Mutex<DeviceSettings>);
 
     impl DeviceSettingsStore for Settings {
-        fn update_device_settings(&self, update: &dyn Fn(&mut DeviceSettings)) -> Result<(), GlobalSettingsStoreError> {
+        fn update_device_settings(
+            &self,
+            update: &dyn Fn(&mut DeviceSettings),
+        ) -> Result<(), GlobalSettingsStoreError> {
             update(&mut self.0.lock().expect("settings"));
             Ok(())
         }
@@ -772,7 +781,10 @@ mod tests {
         let embed = |text: &str| {
             service
                 .embed(
-                    &lettuce_embeddings::EmbeddingRequest::document(text, EmbeddingDimensions::D256),
+                    &lettuce_embeddings::EmbeddingRequest::document(
+                        text,
+                        EmbeddingDimensions::D256,
+                    ),
                     &lettuce_jobs::handle::CancellationToken::new(),
                 )
                 .expect("embedding")

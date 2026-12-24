@@ -48,34 +48,39 @@ pub fn run() {
     let app = app.plugin(tauri_plugin_android_fs::init());
     #[cfg(mobile)]
     let app = app.plugin(tauri_plugin_barcode_scanner::init());
-    let app = app
-        .manage(startup::BackendStartup::default())
-        .plugin(tauri_plugin_opener::Builder::new().open_js_links_on_click(false).build())
-        .plugin(tauri_plugin_haptics::init())
-        .plugin(host::plugin())
-        .invoke_handler(invoke_handler)
-        .register_asynchronous_uri_scheme_protocol(
-            asset_protocol::ASSET_SCHEME,
-            asset_protocol::handle,
-        )
-        .setup(move |app| {
-            builder.mount_events(app);
-            let result = start(app);
-            app.state::<startup::BackendStartup>().finish(
-                result.as_ref().map(|_| ()).map_err(|error| lettuce_contracts::ApiError {
-                    code: lettuce_contracts::ApiErrorCode::Internal,
-                    message: error.to_string(),
-                    details: None,
-                }),
-            );
-            #[cfg(target_os = "android")]
-            {
-                let handle = app.handle().clone();
-                tauri::async_runtime::spawn(async move { host::finish_startup(&handle).await });
-            }
-            result
-        })
-        .build(tauri::generate_context!());
+    let app =
+        app.manage(startup::BackendStartup::default())
+            .plugin(
+                tauri_plugin_opener::Builder::new()
+                    .open_js_links_on_click(false)
+                    .build(),
+            )
+            .plugin(tauri_plugin_haptics::init())
+            .plugin(host::plugin())
+            .invoke_handler(invoke_handler)
+            .register_asynchronous_uri_scheme_protocol(
+                asset_protocol::ASSET_SCHEME,
+                asset_protocol::handle,
+            )
+            .setup(move |app| {
+                builder.mount_events(app);
+                let result = start(app);
+                app.state::<startup::BackendStartup>()
+                    .finish(result.as_ref().map(|_| ()).map_err(|error| {
+                        lettuce_contracts::ApiError {
+                            code: lettuce_contracts::ApiErrorCode::Internal,
+                            message: error.to_string(),
+                            details: None,
+                        }
+                    }));
+                #[cfg(target_os = "android")]
+                {
+                    let handle = app.handle().clone();
+                    tauri::async_runtime::spawn(async move { host::finish_startup(&handle).await });
+                }
+                result
+            })
+            .build(tauri::generate_context!());
     match app {
         Ok(app) => app.run(|handle, event| match event {
             RunEvent::WindowEvent {
@@ -113,7 +118,9 @@ pub fn run() {
             #[cfg(target_os = "macos")]
             RunEvent::Opened { urls } => host::opened_paths(
                 handle,
-                urls.iter().filter_map(|url| url.to_file_path().ok()).collect(),
+                urls.iter()
+                    .filter_map(|url| url.to_file_path().ok())
+                    .collect(),
             ),
             RunEvent::Exit => stop(handle),
             _ => {}
@@ -155,14 +162,21 @@ fn reload_failure() -> lettuce_contracts::ApiError {
     lettuce_contracts::ApiError {
         code: lettuce_contracts::ApiErrorCode::Unavailable,
         message: "database reload requires reopening the application".into(),
-        details: Some(lettuce_contracts::ApiErrorDetails::Backup { reason: lettuce_contracts::BackupFailureReason::RecoveryRequired }),
+        details: Some(lettuce_contracts::ApiErrorDetails::Backup {
+            reason: lettuce_contracts::BackupFailureReason::RecoveryRequired,
+        }),
     }
 }
 
-fn open_context<R: Runtime>(handle: &AppHandle<R>, secrets: Arc<dyn lettuce_settings::SecretStore>) -> Result<ApiContext, lettuce_contracts::ApiError> {
+fn open_context<R: Runtime>(
+    handle: &AppHandle<R>,
+    secrets: Arc<dyn lettuce_settings::SecretStore>,
+) -> Result<ApiContext, lettuce_contracts::ApiError> {
     let app_data = handle.path().app_data_dir().map_err(|_| reload_failure())?;
     let log_directory = handle.path().app_log_dir().map_err(|_| reload_failure())?;
-    let output = handle.try_state::<lettuce_observability::LocalOutput>().ok_or_else(reload_failure)?;
+    let output = handle
+        .try_state::<lettuce_observability::LocalOutput>()
+        .ok_or_else(reload_failure)?;
     let context = ApiContext::open_desktop(
         &app_data,
         handle.path().resource_dir().ok(),
@@ -183,7 +197,9 @@ fn open_context<R: Runtime>(handle: &AppHandle<R>, secrets: Arc<dyn lettuce_sett
 /// server, records the active time and joins the worker threads.
 fn stop<R: Runtime>(handle: &AppHandle<R>) {
     #[cfg(target_os = "macos")]
-    let onnx_context = handle.try_state::<ApiContextSlot>().and_then(|slot| slot.snapshot().ok());
+    let onnx_context = handle
+        .try_state::<ApiContextSlot>()
+        .and_then(|slot| slot.snapshot().ok());
     let workers = handle
         .try_state::<Workers>()
         .and_then(|workers| workers.0.lock().ok()?.take());

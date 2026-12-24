@@ -8,9 +8,7 @@ use crate::constants::{
     validate_contiguous, validate_name, validate_revision_timestamps, validate_unique,
 };
 use crate::presentation::ChatAppearanceV1;
-use crate::{
-    LifecycleStatus, MemoryPolicy, Selection, SpeakerSelection, ValidationError,
-};
+use crate::{LifecycleStatus, MemoryPolicy, Selection, SpeakerSelection, ValidationError};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -170,9 +168,18 @@ impl GroupProfile {
         }
         self.presentation.validate()?;
         if let Some(fields) = &self.presentation_overrides {
-            let value = serde_json::to_value(&self.presentation).map_err(|_| ValidationError::InvalidValue { field: "group.presentation_overrides" })?;
-            if fields.iter().any(|key| key == "format_version" || value.get(key).is_none()) {
-                return Err(ValidationError::InvalidValue { field: "group.presentation_overrides" });
+            let value = serde_json::to_value(&self.presentation).map_err(|_| {
+                ValidationError::InvalidValue {
+                    field: "group.presentation_overrides",
+                }
+            })?;
+            if fields
+                .iter()
+                .any(|key| key == "format_version" || value.get(key).is_none())
+            {
+                return Err(ValidationError::InvalidValue {
+                    field: "group.presentation_overrides",
+                });
             }
         }
         Ok(())
@@ -257,7 +264,10 @@ mod tests {
         assert!(stored.get("companion_memory_write_back").is_none());
         stored["companion_personal_memories"] = false.into();
         stored["companion_memory_write_back"] = true.into();
-        assert_eq!(serde_json::from_value::<GroupProfile>(stored.clone()).expect("old group"), value);
+        assert_eq!(
+            serde_json::from_value::<GroupProfile>(stored.clone()).expect("old group"),
+            value
+        );
         stored["companion_shared_everything"] = true.into();
         assert!(serde_json::from_value::<GroupProfile>(stored).is_err());
     }
@@ -315,13 +325,26 @@ mod tests {
     fn group_appearance_mask_is_optional_and_rejects_unknown_fields() {
         let mut value = group(vec![member(0, false), member(1, true)]);
         let mut historical = serde_json::to_value(&value).expect("serialize");
-        historical.as_object_mut().expect("object").remove("presentation_overrides");
-        assert_eq!(serde_json::from_value::<GroupProfile>(historical).expect("old group").presentation_overrides, None);
+        historical
+            .as_object_mut()
+            .expect("object")
+            .remove("presentation_overrides");
+        assert_eq!(
+            serde_json::from_value::<GroupProfile>(historical)
+                .expect("old group")
+                .presentation_overrides,
+            None
+        );
         value.presentation_overrides = Some(["font_size".to_owned()].into());
         assert!(value.validate().is_ok());
         for field in ["format_version", "composer_font_size", "bogus"] {
             value.presentation_overrides = Some([field.to_owned()].into());
-            assert_eq!(value.validate(), Err(ValidationError::InvalidValue { field: "group.presentation_overrides" }));
+            assert_eq!(
+                value.validate(),
+                Err(ValidationError::InvalidValue {
+                    field: "group.presentation_overrides"
+                })
+            );
         }
     }
 

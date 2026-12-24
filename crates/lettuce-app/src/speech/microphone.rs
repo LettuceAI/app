@@ -55,7 +55,10 @@ pub trait MicrophoneCapture: Send + Sync {
         Ok(Vec::new())
     }
 
-    fn prepare_device(&self, id: Option<&str>) -> Result<Box<dyn PreparedCapture>, MicrophoneError> {
+    fn prepare_device(
+        &self,
+        id: Option<&str>,
+    ) -> Result<Box<dyn PreparedCapture>, MicrophoneError> {
         if id.is_some() {
             return Err(MicrophoneError::NoInputDevice);
         }

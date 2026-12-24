@@ -169,8 +169,15 @@ impl UsageReportEvidence {
                         row.apply_usage(usage);
                     }
                 }
-                Some(crate::JobInferenceUsageResult::Failure { cancelled, snapshot }) => {
-                    row.status = if *cancelled { UsageReportStatus::Cancelled } else { UsageReportStatus::Failed };
+                Some(crate::JobInferenceUsageResult::Failure {
+                    cancelled,
+                    snapshot,
+                }) => {
+                    row.status = if *cancelled {
+                        UsageReportStatus::Cancelled
+                    } else {
+                        UsageReportStatus::Failed
+                    };
                     row.apply_snapshot(Some(snapshot.as_ref()));
                 }
                 Some(crate::JobInferenceUsageResult::InferenceFailed) => {
@@ -184,17 +191,18 @@ impl UsageReportEvidence {
                 None => row.apply_snapshot(event.snapshot.as_ref()),
             }
             if let Some((owner, _)) = terminal
-                && let Some(snapshot) = &owner.snapshot {
-                    if row.character_id.is_none() && row.character_name.is_none() {
-                        row.character_id = snapshot.character_id.map(|id| id.to_string());
-                        row.character_name = snapshot.character_name.clone();
-                    }
-                    if row.error_message.is_none()
-                        && row.status == UsageReportStatus::from(owner.outcome)
-                    {
-                        row.error_message = snapshot.error_message.clone();
-                    }
+                && let Some(snapshot) = &owner.snapshot
+            {
+                if row.character_id.is_none() && row.character_name.is_none() {
+                    row.character_id = snapshot.character_id.map(|id| id.to_string());
+                    row.character_name = snapshot.character_name.clone();
                 }
+                if row.error_message.is_none()
+                    && row.status == UsageReportStatus::from(owner.outcome)
+                {
+                    row.error_message = snapshot.error_message.clone();
+                }
+            }
             if let Some(basis) = basis {
                 row.apply_cost(basis.calculate_job(event).map_err(|_| {
                     UsageReportError::InvalidData {
@@ -483,15 +491,32 @@ mod tests {
         failed.finish_reason = Some("error".into());
         failed.error_message = Some("provider unavailable".into());
         input.dispatches[0].0.snapshot = Some(admitted);
-        input.dispatches[0].0.result = Some(serde_json::from_value(serde_json::json!({"Failure": {"cancelled": false, "snapshot": failed}})).expect("persistent failure snapshot"));
-        let mut corrupt = UsageReportEvidence { events: Vec::new(), dispatches: input.dispatches.clone(), legacy: Vec::new(), tombstones: Vec::new() };
+        input.dispatches[0].0.result = Some(
+            serde_json::from_value(
+                serde_json::json!({"Failure": {"cancelled": false, "snapshot": failed}}),
+            )
+            .expect("persistent failure snapshot"),
+        );
+        let mut corrupt = UsageReportEvidence {
+            events: Vec::new(),
+            dispatches: input.dispatches.clone(),
+            legacy: Vec::new(),
+            tombstones: Vec::new(),
+        };
         let rows = input.charge_rows().expect("failed report");
         assert_eq!(rows.len(), 1);
         assert_eq!(rows[0].character_name.as_deref(), Some("Ada"));
         assert_eq!(rows[0].finish_reason.as_deref(), Some("error"));
-        assert_eq!(rows[0].error_message.as_deref(), Some("provider unavailable"));
+        assert_eq!(
+            rows[0].error_message.as_deref(),
+            Some("provider unavailable")
+        );
         assert_eq!(rows[0].status, UsageReportStatus::Failed);
-        let snapshot = corrupt.dispatches[0].0.snapshot.as_mut().expect("admission");
+        let snapshot = corrupt.dispatches[0]
+            .0
+            .snapshot
+            .as_mut()
+            .expect("admission");
         snapshot.character_name = Some("Renamed".into());
         assert!(matches!(
             corrupt.charge_rows(),

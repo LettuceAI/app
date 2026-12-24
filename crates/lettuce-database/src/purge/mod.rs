@@ -305,9 +305,10 @@ impl<'c, 'conn> Purge<'c, 'conn> {
             .map_err(storage)?;
         self.delete("companion_continuity_episodes", "conversation_id = ?1", one)?;
         // A chat's own Soul goes with the chat; its receipts are released through their character.
-        for owner in
-            self.strings("SELECT character_id FROM companion_soul_states WHERE scope = ?1", one)?
-        {
+        for owner in self.strings(
+            "SELECT character_id FROM companion_soul_states WHERE scope = ?1",
+            one,
+        )? {
             self.authorize(&owner)?;
         }
         for table in [
@@ -474,7 +475,9 @@ impl<'c, 'conn> Purge<'c, 'conn> {
         // What a deleted run told the members stays in their log; only the run is forgotten.
         self.connection
             .execute(
-                &format!("UPDATE companion_message_effects SET run_id = NULL WHERE run_id IN ({RUNS})"),
+                &format!(
+                    "UPDATE companion_message_effects SET run_id = NULL WHERE run_id IN ({RUNS})"
+                ),
                 rusqlite::params_from_iter(values.iter()),
             )
             .map_err(storage)?;
@@ -1606,7 +1609,12 @@ impl Database {
                 Err(PurgeError::Conflict)
             };
         }
-        check_delete_revision(&connection, crate::LibraryKind::Character, &id.to_string(), expected)?;
+        check_delete_revision(
+            &connection,
+            crate::LibraryKind::Character,
+            &id.to_string(),
+            expected,
+        )?;
         let parse = |ids: Vec<String>| {
             ids.into_iter()
                 .map(|id| id.parse().map_err(storage))
@@ -1777,7 +1785,11 @@ fn check_delete_revision(
         crate::LibraryKind::Persona => "personas",
     };
     let actual: Option<i64> = connection
-        .query_row(&format!("SELECT revision FROM {table} WHERE id=?1"), [id], |row| row.get(0))
+        .query_row(
+            &format!("SELECT revision FROM {table} WHERE id=?1"),
+            [id],
+            |row| row.get(0),
+        )
         .optional()
         .map_err(storage)?;
     match actual {

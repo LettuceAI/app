@@ -140,7 +140,12 @@ impl LlamaSamplerSettings {
     pub fn validate(&self) -> Result<(), ParameterValidationError> {
         check_f64("llama_min_p", self.min_p, 0.0, 1.0)?;
         check_f64("llama_typical_p", self.typical_p, 0.0, 1.0)?;
-        check_f64("llama_top_n_sigma", self.top_n_sigma, -1.0, f64::from(f32::MAX))?;
+        check_f64(
+            "llama_top_n_sigma",
+            self.top_n_sigma,
+            -1.0,
+            f64::from(f32::MAX),
+        )?;
         check_f64("llama_repeat_penalty", self.repeat_penalty, 0.0, 2.0)?;
         check_i32("llama_n_pen_range", self.n_pen_range, -1, 262_144)?;
         check_f64("llama_dry_multiplier", self.dry_multiplier, 0.0, 10.0)?;

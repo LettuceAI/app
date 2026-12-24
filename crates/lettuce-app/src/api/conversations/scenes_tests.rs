@@ -277,7 +277,11 @@ fn approve(reply: &str, prompt: Option<&str>) -> dto::MessageSceneImageApproveRe
 #[tokio::test(flavor = "multi_thread")]
 async fn automatic_scene_images_control_reply_instructions_and_follow_ups() {
     for automatic in [false, true] {
-        let scene = scene_harness(Reply::Text(TAGGED), Vec::new(), SceneGenerationMode::AskFirst);
+        let scene = scene_harness(
+            Reply::Text(TAGGED),
+            Vec::new(),
+            SceneGenerationMode::AskFirst,
+        );
         let context = &scene.harness.context;
         let settings = settings_get(context).await.expect("settings");
         let mut images = settings.global.image_generation;
@@ -293,14 +297,23 @@ async fn automatic_scene_images_control_reply_instructions_and_follow_ups() {
         .expect("automatic scenes setting");
         let restarted = context.restarted();
         assert_eq!(
-            settings_get(&restarted).await.expect("persisted settings")
-                .global.image_generation.scene_automatic_enabled,
+            settings_get(&restarted)
+                .await
+                .expect("persisted settings")
+                .global
+                .image_generation
+                .scene_automatic_enabled,
             automatic
         );
         let (chat, reply) = reply_with_scene(&scene.harness, "automatic-setting").await;
         conversation_regenerate(
             context,
-            super::turns_tests::regenerate_request(&scene.harness, &chat, &reply, "automatic-regen"),
+            super::turns_tests::regenerate_request(
+                &scene.harness,
+                &chat,
+                &reply,
+                "automatic-regen",
+            ),
             Arc::new(RecordingStream::default()),
         )
         .await
@@ -316,11 +329,13 @@ async fn automatic_scene_images_control_reply_instructions_and_follow_ups() {
         assert_eq!(requests.len(), 2);
         for request in requests.iter() {
             let has_protocol = request.context.messages.iter().any(|message| {
-                message.parts.iter().any(|part| matches!(
-                    part,
-                    lettuce_conversations::ProviderContextPart::Text { text }
-                        if text.contains("# Scene Image Generation")
-                ))
+                message.parts.iter().any(|part| {
+                    matches!(
+                        part,
+                        lettuce_conversations::ProviderContextPart::Text { text }
+                            if text.contains("# Scene Image Generation")
+                    )
+                })
             });
             assert_eq!(has_protocol, automatic, "{:?}", request.operation);
         }
@@ -365,7 +380,12 @@ async fn an_automatic_scene_image_starts_with_the_reply_and_lands_on_the_message
     );
     let prompts = scene.images.prompts.lock().expect("prompts").clone();
     assert_eq!(prompts.len(), 1);
-    assert_eq!(prompts[0].matches("# Scene Request\na harbor").count(), 1, "{}", prompts[0]);
+    assert_eq!(
+        prompts[0].matches("# Scene Request\na harbor").count(),
+        1,
+        "{}",
+        prompts[0]
+    );
     feed.publish(context).await.expect("publish");
     assert!(api_events(&scene.harness).iter().any(|event| matches!(
         event,
@@ -410,7 +430,12 @@ async fn an_ask_first_follow_up_survives_a_restart_and_its_approval_runs_the_job
     assert_eq!(media_count(&shown), 1);
     let prompts = scene.images.prompts.lock().expect("prompts").clone();
     assert_eq!(prompts.len(), 1);
-    assert_eq!(prompts[0].matches("# Scene Request\na red harbor").count(), 1, "{}", prompts[0]);
+    assert_eq!(
+        prompts[0].matches("# Scene Request\na red harbor").count(),
+        1,
+        "{}",
+        prompts[0]
+    );
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -628,21 +653,43 @@ async fn manual_images(mode: SceneGenerationMode, automatic: bool) {
             .expect("settled replay");
         assert_eq!(image_job.job_id, replayed.job_id);
         let record = lettuce_image_generation::ImageGenerationRepository::get(
-            context.backend().database(), image_job.job_id.parse().expect("job id"),
-        ).expect("generation record");
-        let lettuce_image_generation::ImageGenerationState::Succeeded { result } = &record.state else {
+            context.backend().database(),
+            image_job.job_id.parse().expect("job id"),
+        )
+        .expect("generation record");
+        let lettuce_image_generation::ImageGenerationState::Succeeded { result } = &record.state
+        else {
             panic!("generated image");
         };
-        let saved_prompt = crate::api::image_asset_prompt(context, dto::ImageAssetPromptRequest {
-            asset_id: result.images[0].asset_id.to_string(),
-        }).await.expect("image prompt");
-        assert_eq!(saved_prompt.as_deref(), Some(prompt.trim()), "the viewer shows the scene prompt, not the full image prompt");
+        let saved_prompt = crate::api::image_asset_prompt(
+            context,
+            dto::ImageAssetPromptRequest {
+                asset_id: result.images[0].asset_id.to_string(),
+            },
+        )
+        .await
+        .expect("image prompt");
+        assert_eq!(
+            saved_prompt.as_deref(),
+            Some(prompt.trim()),
+            "the viewer shows the scene prompt, not the full image prompt"
+        );
         assert_ne!(record.request.prompt, prompt.trim());
     }
     assert_eq!(media_count(&reply_of(context, &chat, &reply).await), 2);
     let prompts = scene.images.prompts.lock().expect("prompts").clone();
-    assert_eq!(prompts[0].matches("manual harbor").count(), 1, "{}", prompts[0]);
-    assert_eq!(prompts[1].matches("second harbor").count(), 1, "{}", prompts[1]);
+    assert_eq!(
+        prompts[0].matches("manual harbor").count(),
+        1,
+        "{}",
+        prompts[0]
+    );
+    assert_eq!(
+        prompts[1].matches("second harbor").count(),
+        1,
+        "{}",
+        prompts[1]
+    );
 }
 
 #[derive(Default)]
@@ -770,7 +817,8 @@ fn follow_up_cast(
         .expect("follow-ups")
         .into_iter()
         .find(|follow_up| {
-            follow_up.conversation_id == conversation_id && follow_up.message_id.to_string() == reply
+            follow_up.conversation_id == conversation_id
+                && follow_up.message_id.to_string() == reply
         })
         .and_then(|follow_up| follow_up.cast)
 }
@@ -871,60 +919,131 @@ async fn a_group_reply_names_its_cast_in_the_scene_tag() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn group_scene_prompts_use_the_message_author_even_when_the_cast_changes() {
-    let scene = scene_harness(Reply::Text("Hello Cleo."), Vec::new(), SceneGenerationMode::Manual);
+    let scene = scene_harness(
+        Reply::Text("Hello Cleo."),
+        Vec::new(),
+        SceneGenerationMode::Manual,
+    );
     let cast = super::turns_tests::group_cast(&scene.harness, "group-scene-writer").await;
     let context = &scene.harness.context;
-    let writer = crate::image::prompt_selection::custom_prompt(context.backend().database(), crate::BuiltInPromptId::ScenePromptWriter, "Custom scene writer instructions");
+    let writer = crate::image::prompt_selection::custom_prompt(
+        context.backend().database(),
+        crate::BuiltInPromptId::ScenePromptWriter,
+        "Custom scene writer instructions",
+    );
     let stored = GlobalSettingsStore::load(context.backend().database()).expect("settings");
     let mut settings = stored.settings;
     settings.image_generation.scene_writer_prompt_id = Some(writer.id);
-    GlobalSettingsStore::save(context.backend().database(), settings, stored.default_model_profile_id, stored.revision).expect("save");
+    GlobalSettingsStore::save(
+        context.backend().database(),
+        settings,
+        stored.default_model_profile_id,
+        stored.revision,
+    )
+    .expect("save");
     send(
         &scene.harness,
         &cast.chat,
         "group-scene-writer-send",
         "Show me",
         Arc::new(RecordingStream::default()),
-    ).await.expect("send");
+    )
+    .await
+    .expect("send");
     super::turns_tests::run_generation(&scene.harness).await;
     let chat = open_chat(context, &cast.chat).await;
-    let reply = chat.messages.items.iter()
+    let reply = chat
+        .messages
+        .items
+        .iter()
         .find(|message| message.role == dto::MessageRole::Assistant)
         .expect("reply");
-    for selected in [None, Some(dto::SceneCastSelection {
-        character_ids: vec![cast.cleo_character.to_string()],
-        include_persona: false,
-    })] {
-        let accepted = message_scene_prompt_generate(context, dto::MessageScenePromptGenerateRequest {
-            client_operation_id: uuid::Uuid::new_v4().to_string(),
-            message_id: reply.id.clone(),
-            cast: selected,
-        }).await.expect("prompt job");
+    for selected in [
+        None,
+        Some(dto::SceneCastSelection {
+            character_ids: vec![cast.cleo_character.to_string()],
+            include_persona: false,
+        }),
+    ] {
+        let accepted = message_scene_prompt_generate(
+            context,
+            dto::MessageScenePromptGenerateRequest {
+                client_operation_id: uuid::Uuid::new_v4().to_string(),
+                message_id: reply.id.clone(),
+                cast: selected,
+            },
+        )
+        .await
+        .expect("prompt job");
         run_jobs(context).await;
-        let job = job_get(context, dto::JobGetRequest { job_id: accepted.job_id })
-            .await.expect("job");
+        let job = job_get(
+            context,
+            dto::JobGetRequest {
+                job_id: accepted.job_id,
+            },
+        )
+        .await
+        .expect("job");
         assert_eq!(job.state, dto::JobStateDto::Succeeded, "{job:?}");
-        assert!(matches!(job.result, Some(dto::JobResultDto::GeneratedText { .. })));
+        assert!(matches!(
+            job.result,
+            Some(dto::JobResultDto::GeneratedText { .. })
+        ));
     }
     assert_eq!(scene.images.calls(), 0);
-    assert_eq!(scene.harness.provider.requests.lock().expect("requests").len(), 3);
-    for request in scene.harness.provider.requests.lock().expect("requests").iter().skip(1) {
+    assert_eq!(
+        scene
+            .harness
+            .provider
+            .requests
+            .lock()
+            .expect("requests")
+            .len(),
+        3
+    );
+    for request in scene
+        .harness
+        .provider
+        .requests
+        .lock()
+        .expect("requests")
+        .iter()
+        .skip(1)
+    {
         assert!(request.context.messages.iter().flat_map(|message| &message.parts).any(|part| matches!(part, lettuce_conversations::ProviderContextPart::Text { text } if text.contains("Custom scene writer instructions"))));
     }
 }
 
 #[tokio::test(flavor = "multi_thread")]
 async fn scene_images_keep_large_generated_context_and_prompts() {
-    let scene = scene_harness(Reply::Text(TAGGED), vec![Outcome::Image], SceneGenerationMode::Manual);
+    let scene = scene_harness(
+        Reply::Text(TAGGED),
+        vec![Outcome::Image],
+        SceneGenerationMode::Manual,
+    );
     let context = &scene.harness.context;
     let prompt = "Scene detail. ".repeat(160_000);
     let (_, reply) = reply_with_scene(&scene.harness, "large-scene").await;
-    let accepted = message_scene_image_generate(context, dto::MessageSceneImageGenerateRequest {
-        client_operation_id: uuid::Uuid::new_v4().to_string(), message_id: reply,
-        prompt: prompt.clone(), cast: None,
-    }).await.expect("large scene is admitted");
+    let accepted = message_scene_image_generate(
+        context,
+        dto::MessageSceneImageGenerateRequest {
+            client_operation_id: uuid::Uuid::new_v4().to_string(),
+            message_id: reply,
+            prompt: prompt.clone(),
+            cast: None,
+        },
+    )
+    .await
+    .expect("large scene is admitted");
     run_jobs(context).await;
-    let job = job_get(context, dto::JobGetRequest { job_id: accepted.job_id }).await.expect("job");
+    let job = job_get(
+        context,
+        dto::JobGetRequest {
+            job_id: accepted.job_id,
+        },
+    )
+    .await
+    .expect("job");
     assert_eq!(job.state, dto::JobStateDto::Succeeded, "{job:?}");
     let prompts = scene.images.prompts.lock().expect("prompts");
     assert_eq!(prompts.len(), 1);
@@ -933,18 +1052,39 @@ async fn scene_images_keep_large_generated_context_and_prompts() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn scene_images_use_the_selected_generation_prompt() {
-    let scene = scene_harness(Reply::Text(TAGGED), vec![Outcome::Image], SceneGenerationMode::Manual);
+    let scene = scene_harness(
+        Reply::Text(TAGGED),
+        vec![Outcome::Image],
+        SceneGenerationMode::Manual,
+    );
     let context = &scene.harness.context;
-    let document = crate::image::prompt_selection::custom_prompt(context.backend().database(), crate::BuiltInPromptId::SceneGeneration, "Custom scene generation instructions");
+    let document = crate::image::prompt_selection::custom_prompt(
+        context.backend().database(),
+        crate::BuiltInPromptId::SceneGeneration,
+        "Custom scene generation instructions",
+    );
     let stored = GlobalSettingsStore::load(context.backend().database()).expect("settings");
     let mut settings = stored.settings;
     settings.image_generation.scene_prompt_id = Some(document.id);
-    GlobalSettingsStore::save(context.backend().database(), settings, stored.default_model_profile_id, stored.revision).expect("save");
+    GlobalSettingsStore::save(
+        context.backend().database(),
+        settings,
+        stored.default_model_profile_id,
+        stored.revision,
+    )
+    .expect("save");
     let (_, reply) = reply_with_scene(&scene.harness, "custom-scene-prompt").await;
-    message_scene_image_generate(context, dto::MessageSceneImageGenerateRequest {
-        client_operation_id: uuid::Uuid::new_v4().to_string(), message_id: reply,
-        prompt: "A painted harbor at sunset".into(), cast: None,
-    }).await.expect("image job");
+    message_scene_image_generate(
+        context,
+        dto::MessageSceneImageGenerateRequest {
+            client_operation_id: uuid::Uuid::new_v4().to_string(),
+            message_id: reply,
+            prompt: "A painted harbor at sunset".into(),
+            cast: None,
+        },
+    )
+    .await
+    .expect("image job");
     run_jobs(context).await;
     let prompts = scene.images.prompts.lock().expect("prompts");
     assert_eq!(prompts.len(), 1);

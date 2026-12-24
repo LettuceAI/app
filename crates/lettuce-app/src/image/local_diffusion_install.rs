@@ -12,8 +12,7 @@ use lettuce_image_generation::sd_runtime::releases::{
     pinned_runtime_releases, runtime_backend, runtime_releases,
 };
 use lettuce_image_generation::{
-    DiffusionComponentRole, DiffusionProfile, DiffusionVariant,
-    diffusion_catalog,
+    DiffusionComponentRole, DiffusionProfile, DiffusionVariant, diffusion_catalog,
 };
 use lettuce_model_hub::PinnedArtifact;
 use lettuce_models::{

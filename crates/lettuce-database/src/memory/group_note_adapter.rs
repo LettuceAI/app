@@ -30,8 +30,7 @@ pub(crate) fn from_row(row: &Row<'_>) -> Result<GroupScheduledNote, GroupSchedul
     let window = row.get::<_, Option<i64>>(8).map_err(corrupt)?;
     let note = GroupScheduledNote {
         id: Uuid::parse_str(&row.get::<_, String>(0).map_err(corrupt)?).map_err(corrupt)?,
-        group_id: GroupId::from_str(&row.get::<_, String>(1).map_err(corrupt)?)
-            .map_err(corrupt)?,
+        group_id: GroupId::from_str(&row.get::<_, String>(1).map_err(corrupt)?).map_err(corrupt)?,
         visible_to,
         label: row.get(3).map_err(corrupt)?,
         content: row.get(4).map_err(corrupt)?,
@@ -96,10 +95,7 @@ pub(crate) fn list_in(
         .map_err(corrupt)
 }
 
-fn ensure_group(
-    connection: &Connection,
-    group_id: GroupId,
-) -> Result<(), GroupScheduledNoteError> {
+fn ensure_group(connection: &Connection, group_id: GroupId) -> Result<(), GroupScheduledNoteError> {
     connection
         .query_row(
             "SELECT 1 FROM groups WHERE id = ?1",
@@ -131,15 +127,7 @@ fn ensure_members(
 
 fn note_params(
     note: &GroupScheduledNote,
-) -> Result<
-    (
-        String,
-        String,
-        String,
-        Option<i64>,
-    ),
-    GroupScheduledNoteError,
-> {
+) -> Result<(String, String, String, Option<i64>), GroupScheduledNoteError> {
     let window = note
         .recurrence_window_ms
         .map(i64::try_from)
@@ -266,10 +254,7 @@ impl GroupScheduledNoteRepository for Database {
     }
 }
 
-pub(crate) fn delete_in(
-    connection: &Connection,
-    id: Uuid,
-) -> Result<(), GroupScheduledNoteError> {
+pub(crate) fn delete_in(connection: &Connection, id: Uuid) -> Result<(), GroupScheduledNoteError> {
     connection
         .execute(
             "DELETE FROM group_scheduled_notes WHERE id = ?1",

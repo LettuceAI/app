@@ -6,9 +6,7 @@ use std::{
 use lettuce_characters::{
     CharacterDetails, GroupDetails, Persona, PersonaDefaultState, Selection, VoicePreference,
 };
-use lettuce_context::{
-    LorebookBinding, LorebookDetails, PromptDocument, validate_bindings,
-};
+use lettuce_context::{LorebookBinding, LorebookDetails, PromptDocument, validate_bindings};
 use lettuce_conversations::TrustedArtifactDescriptor;
 use lettuce_media::{BlobState, MAX_MEDIA_BLOB_BYTES, MediaAsset, MediaBlob};
 use lettuce_models::{ModelProfile, ProviderAccount, validate_provider_connection};
@@ -1082,8 +1080,16 @@ pub fn canonicalize_and_validate(
             memory_prompts.manager_prompt_id,
             help_me_reply.roleplay_prompt_id,
             help_me_reply.conversational_prompt_id,
-            graph.settings.value.lorebook_entry_generator.entry_prompt_id,
-            graph.settings.value.lorebook_entry_generator.keyword_prompt_id,
+            graph
+                .settings
+                .value
+                .lorebook_entry_generator
+                .entry_prompt_id,
+            graph
+                .settings
+                .value
+                .lorebook_entry_generator
+                .keyword_prompt_id,
             graph.settings.value.companion_soul_writer.prompt_id,
         ]
         .into_iter()
@@ -1604,9 +1610,7 @@ pub fn rebind_provider_backup_secrets(
             .filter(|row| {
                 matches!(
                     crate::backup_sql_text(row, "source_kind"),
-                    Some(
-                        "provider_api_key" | "provider_secret_header" | "provider_sprout_api_key"
-                    )
+                    Some("provider_api_key" | "provider_secret_header" | "provider_sprout_api_key")
                 )
             })
             .map(|row| (row, "destination_id"))
@@ -1640,7 +1644,10 @@ pub fn rebind_provider_backup_secrets(
 
 /// Whether a database restored from `backup` reads back as that backup; the sections an older backup has rewritten on restore are left out.
 #[must_use]
-pub fn restored_graph_matches(backup: &ProviderBackupGraph, restored: &ProviderBackupGraph) -> bool {
+pub fn restored_graph_matches(
+    backup: &ProviderBackupGraph,
+    restored: &ProviderBackupGraph,
+) -> bool {
     let rewritten = backup.companion_state.version < crate::COMPANION_STATE_BACKUP_VERSION
         || backup.companion_effects.version < crate::COMPANION_EFFECT_BACKUP_VERSION
         || backup.group_companion.version < crate::GROUP_COMPANION_BACKUP_VERSION;
@@ -1918,9 +1925,10 @@ fn validate_device_state(device: &mut BackupDeviceState) -> Result<(), ProviderB
         .app_usage_days
         .windows(2)
         .any(|pair| pair[0].day == pair[1].day)
-        || device.app_usage_days.iter().any(|entry| {
-            !valid_day(&entry.day) || i64::try_from(entry.active_ms).is_err()
-        })
+        || device
+            .app_usage_days
+            .iter()
+            .any(|entry| !valid_day(&entry.day) || i64::try_from(entry.active_ms).is_err())
     {
         return Err(ProviderBackupGraphError::InvalidGraph {
             reason: "app usage days are duplicated or invalid",
@@ -2264,8 +2272,8 @@ mod tests {
     #[test]
     fn restore_plan_reads_an_older_backups_sharing_switches_and_drops_them_from_the_graph() {
         use lettuce_characters::{
-            Character, CharacterDefaults, CharacterMedia, CharacterPresentationV1, CharacterProfile,
-            CharacterProvenance, GroupMember, GroupProfile, InteractionMode,
+            Character, CharacterDefaults, CharacterMedia, CharacterPresentationV1,
+            CharacterProfile, CharacterProvenance, GroupMember, GroupProfile, InteractionMode,
         };
 
         let reference = SecretRef::new();
@@ -2354,8 +2362,13 @@ mod tests {
             .find(|section| section.name == "data/provider-graph.json")
             .expect("provider graph section");
         let mut value: serde_json::Value = serde_json::from_slice(&document.bytes).expect("json");
-        assert!(value["authored"]["groups"][0]["group"].get("companion_personal_memories").is_none());
-        let soul = &mut value["authored"]["characters"][0]["character"]["defaults"]["companion_soul"];
+        assert!(
+            value["authored"]["groups"][0]["group"]
+                .get("companion_personal_memories")
+                .is_none()
+        );
+        let soul =
+            &mut value["authored"]["characters"][0]["character"]["defaults"]["companion_soul"];
         assert!(soul.is_object() && soul.get("shareMemoryAcrossChats").is_none());
         soul["shareMemoryAcrossChats"] = false.into();
         soul["shareSoulGrowthAcrossChats"] = true.into();
@@ -2381,7 +2394,10 @@ mod tests {
             sharing.characters,
             BTreeMap::from([(
                 ada,
-                crate::LegacyCharacterSharing { memory: Some(false), soul_growth: Some(true) }
+                crate::LegacyCharacterSharing {
+                    memory: Some(false),
+                    soul_growth: Some(true)
+                }
             )])
         );
         assert!(!sharing.characters.contains_key(&bea));

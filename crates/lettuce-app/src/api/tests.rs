@@ -24,26 +24,63 @@ use crate::AppBackend;
 pub(crate) struct StdFiles;
 
 impl FileAccess for StdFiles {
-    fn backup_temporary_location(&self, target: Option<&str>, name: &str) -> Result<String, FileAccessError> {
+    fn backup_temporary_location(
+        &self,
+        target: Option<&str>,
+        name: &str,
+    ) -> Result<String, FileAccessError> {
         let target = std::path::Path::new(target.ok_or(FileAccessError::Unsupported)?);
-        let parent = target.parent().filter(|parent| !parent.as_os_str().is_empty()).unwrap_or_else(|| std::path::Path::new("."));
-        Ok(parent.canonicalize().map_err(|_| FileAccessError::Io)?.join(name).display().to_string())
+        let parent = target
+            .parent()
+            .filter(|parent| !parent.as_os_str().is_empty())
+            .unwrap_or_else(|| std::path::Path::new("."));
+        Ok(parent
+            .canonicalize()
+            .map_err(|_| FileAccessError::Io)?
+            .join(name)
+            .display()
+            .to_string())
     }
-    fn create_backup_temporary(&self, intent: &str, protected: ExportProtection<'_>) -> Result<(String, Box<dyn std::io::Write + Send>), FileAccessError> {
-        if protected(intent, None)? { return Err(FileAccessError::SourceIsTarget); }
-        let file = std::fs::OpenOptions::new().write(true).create_new(true).open(intent).map_err(|_| FileAccessError::Io)?;
+    fn create_backup_temporary(
+        &self,
+        intent: &str,
+        protected: ExportProtection<'_>,
+    ) -> Result<(String, Box<dyn std::io::Write + Send>), FileAccessError> {
+        if protected(intent, None)? {
+            return Err(FileAccessError::SourceIsTarget);
+        }
+        let file = std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(intent)
+            .map_err(|_| FileAccessError::Io)?;
         Ok((intent.to_owned(), Box::new(file)))
     }
     fn sync_backup(&self, uri: &str) -> Result<(), FileAccessError> {
-        std::fs::File::open(uri).and_then(|file| file.sync_all()).map_err(|_| FileAccessError::Io)
+        std::fs::File::open(uri)
+            .and_then(|file| file.sync_all())
+            .map_err(|_| FileAccessError::Io)
     }
-    fn publish_backup(&self, temporary: &str, target: Option<&str>, _name: &str, protected: ExportProtection<'_>) -> Result<String, FileAccessError> {
+    fn publish_backup(
+        &self,
+        temporary: &str,
+        target: Option<&str>,
+        _name: &str,
+        protected: ExportProtection<'_>,
+    ) -> Result<String, FileAccessError> {
         let target = target.ok_or(FileAccessError::Unsupported)?;
-        if protected(target, None)? { return Err(FileAccessError::SourceIsTarget); }
+        if protected(target, None)? {
+            return Err(FileAccessError::SourceIsTarget);
+        }
         if let Ok(file) = std::fs::File::open(target)
-            && protected(target, Some(&file))? { return Err(FileAccessError::SourceIsTarget); }
+            && protected(target, Some(&file))?
+        {
+            return Err(FileAccessError::SourceIsTarget);
+        }
         std::fs::rename(temporary, target).map_err(|_| FileAccessError::Io)?;
-        std::fs::File::open(std::path::Path::new(target).parent().expect("parent")).and_then(|file| file.sync_all()).map_err(|_| FileAccessError::Io)?;
+        std::fs::File::open(std::path::Path::new(target).parent().expect("parent"))
+            .and_then(|file| file.sync_all())
+            .map_err(|_| FileAccessError::Io)?;
         Ok(target.to_owned())
     }
 
@@ -268,14 +305,15 @@ impl InferencePort for FakeProvider {
                 if let Reply::LorebookToolsUntil(blocked) = self.reply
                     && request.tools.as_ref().is_some_and(|tools| {
                         tools.definitions.iter().any(|tool| tool.name == blocked)
-                    }) {
-                        let job = request.cancellation.ok_or(PortError::Unavailable)?;
-                        self.runtime
-                            .cancelled(job)
-                            .await
-                            .map_err(|_| PortError::Unavailable)?;
-                        return Err(PortError::Cancelled);
-                    }
+                    })
+                {
+                    let job = request.cancellation.ok_or(PortError::Unavailable)?;
+                    self.runtime
+                        .cancelled(job)
+                        .await
+                        .map_err(|_| PortError::Unavailable)?;
+                    return Err(PortError::Cancelled);
+                }
                 let name = request
                     .tools
                     .as_ref()
@@ -612,7 +650,9 @@ fn text_of(message: &dto::TimelineMessage) -> String {
         .iter()
         .filter_map(|part| match part {
             dto::MessagePartView::Text { text } => Some(text.as_str()),
-            dto::MessagePartView::Media { .. } | dto::MessagePartView::HistoricalSpeaker { .. } => None,
+            dto::MessagePartView::Media { .. } | dto::MessagePartView::HistoricalSpeaker { .. } => {
+                None
+            }
         })
         .collect()
 }
@@ -1016,10 +1056,17 @@ fn domain_errors_map_to_api_codes() {
             ApiErrorCode::Conflict,
         ),
         (
-            ConversationRepositoryError::Unsupported { reason: "simulated failure" },
+            ConversationRepositoryError::Unsupported {
+                reason: "simulated failure",
+            },
             ApiErrorCode::Unsupported,
         ),
-        (ConversationRepositoryError::Storage { reason: "simulated failure".to_owned() }, ApiErrorCode::Internal),
+        (
+            ConversationRepositoryError::Storage {
+                reason: "simulated failure".to_owned(),
+            },
+            ApiErrorCode::Internal,
+        ),
     ] {
         assert_eq!(error.into_api_error().code, code);
     }
@@ -1415,7 +1462,11 @@ async fn a_send_whose_reply_cannot_be_queued_settles_its_turn() {
         &harness.context,
         request.clone(),
         stream.clone(),
-        |_, _, _| Err(crate::ConversationGenerationDispatchError::InvalidWork { reason: "simulated failure" }),
+        |_, _, _| {
+            Err(crate::ConversationGenerationDispatchError::InvalidWork {
+                reason: "simulated failure",
+            })
+        },
     )
     .await
     .expect_err("schedule failed");

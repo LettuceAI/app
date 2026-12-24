@@ -19,10 +19,10 @@ use lettuce_types::{
 
 use super::delete::{DELETE_SETTLE_LIMIT, cancel_memory_work};
 use super::settings::edit_error;
-use crate::companion::companion_turn::CompanionLogWrite;
 use crate::api::ApiContext;
 use crate::api::error::{IntoApiError, api_error, invalid_field, parse_id};
 use crate::api::mapping;
+use crate::companion::companion_turn::CompanionLogWrite;
 use crate::conversation;
 
 /// The timeline page a search or pinned list reads at a time.

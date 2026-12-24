@@ -804,7 +804,8 @@ pub(crate) fn companion_souls(
 ) -> Result<Vec<(CharacterId, Vec<lettuce_companions::SoulFact>)>, Error> {
     let mut souls = Vec::new();
     for state in companions {
-        let character = CharacterId::from_uuid(scope.uuid("character", state.character_id.as_uuid()));
+        let character =
+            CharacterId::from_uuid(scope.uuid("character", state.character_id.as_uuid()));
         if state.soul_materialization == LegacyBackupCompanionMaterialization::ExactInitialSnapshot
             && is_companion(character)?
             && let Some(facts) = state.soul_facts.clone()
@@ -873,11 +874,18 @@ fn companion_pools(
         let anchors = chats
             .iter()
             .map(|index| {
-                (*index, legacy_summary_anchor(scope, tool_events, &mapped[*index].0.history.messages))
+                (
+                    *index,
+                    legacy_summary_anchor(scope, tool_events, &mapped[*index].0.history.messages),
+                )
             })
             .collect::<Vec<_>>();
         let Some((carrier, _)) = anchors.iter().max_by_key(|(index, anchor)| {
-            (anchor.map(|(cycle, _)| cycle), sessions[*index].updated_at, *index)
+            (
+                anchor.map(|(cycle, _)| cycle),
+                sessions[*index].updated_at,
+                *index,
+            )
         }) else {
             continue;
         };
@@ -969,7 +977,9 @@ fn legacy_companion_clock(json: &str) -> Option<lettuce_conversations::Conversat
             ConversationTimeOverride::Frozen { anchor_at }
         }),
         Some("ticking") => match (millis("anchorMs"), millis("setAtMs")) {
-            (Some(anchor_at), Some(set_at)) => ConversationTimeOverride::Ticking { anchor_at, set_at },
+            (Some(anchor_at), Some(set_at)) => {
+                ConversationTimeOverride::Ticking { anchor_at, set_at }
+            }
             _ => ConversationTimeOverride::Live,
         },
         _ => ConversationTimeOverride::Live,
@@ -990,7 +1000,10 @@ fn legacy_companion_state(
     #[derive(serde::Deserialize)]
     #[serde(rename_all = "camelCase")]
     struct Emotional {
-        #[serde(default, deserialize_with = "lettuce_transfer::deserialize_legacy_timestamp")]
+        #[serde(
+            default,
+            deserialize_with = "lettuce_transfer::deserialize_legacy_timestamp"
+        )]
         updated_at: i64,
     }
     #[derive(serde::Deserialize)]
@@ -1003,7 +1016,10 @@ fn legacy_companion_state(
         stability: f64,
         #[serde(default)]
         interaction_count: u32,
-        #[serde(default, deserialize_with = "lettuce_transfer::deserialize_legacy_timestamp")]
+        #[serde(
+            default,
+            deserialize_with = "lettuce_transfer::deserialize_legacy_timestamp"
+        )]
         last_interaction_at: i64,
     }
     #[derive(serde::Deserialize)]
@@ -1011,7 +1027,10 @@ fn legacy_companion_state(
     struct State {
         emotional_state: Emotional,
         relationship_state: Relationship,
-        #[serde(default, deserialize_with = "lettuce_transfer::deserialize_legacy_timestamp")]
+        #[serde(
+            default,
+            deserialize_with = "lettuce_transfer::deserialize_legacy_timestamp"
+        )]
         updated_at: i64,
     }
     let finite = |value: f64, low: f64, high: f64, fallback: f64| {
@@ -1058,7 +1077,9 @@ fn legacy_companion_state(
                 initial.relationship_state.stability,
             ),
             interaction_count: legacy.relationship_state.interaction_count,
-            last_interaction_at: TimestampMillis::new(legacy.relationship_state.last_interaction_at),
+            last_interaction_at: TimestampMillis::new(
+                legacy.relationship_state.last_interaction_at,
+            ),
         },
         active_signals: Vec::new(),
         updated_at: TimestampMillis::new(updated_at),
@@ -1376,8 +1397,11 @@ fn memory_space(
     let summary = summary
         .filter(|text| !text.trim().is_empty() && !dialogue.is_empty())
         .map(|text| {
-            let end = legacy_window_end(legacy_summary_anchor(scope, tool_events, messages), messages)
-                .clamp(1, dialogue.len());
+            let end = legacy_window_end(
+                legacy_summary_anchor(scope, tool_events, messages),
+                messages,
+            )
+            .clamp(1, dialogue.len());
             Ok::<_, Error>(MemorySummary {
                 origin: lettuce_memory::MemoryOrigin::Import,
                 space_id,
@@ -1425,7 +1449,9 @@ fn legacy_window_end(anchor: Option<(usize, MessageId)>, messages: &[BackupMessa
     messages
         .iter()
         .position(|message| anchor.is_some_and(|(_, id)| id == message.message.id))
-        .map_or(0, |anchor| messages[..=anchor].iter().filter(in_dialogue).count())
+        .map_or(0, |anchor| {
+            messages[..=anchor].iter().filter(in_dialogue).count()
+        })
 }
 
 /// Legacy `resolve_last_valid_window_end`: the last message of the newest
@@ -1549,7 +1575,9 @@ fn attach_companion_effects(
             .companion
             .as_ref()
             .and_then(|companion| {
-                pools.iter().find(|pool| pool.character_id == companion.owner.character_id)
+                pools
+                    .iter()
+                    .find(|pool| pool.character_id == companion.owner.character_id)
             })
             .map(|pool| &pool.space);
         if let Some(effect) = legacy_companion_effect(&row, record, pool, session, scope) {
@@ -2504,17 +2532,24 @@ mod tests {
     fn signed_companion_runtime_dates_preserve_state_instead_of_falling_back() {
         let initial = lettuce_companions::initial_runtime_state(&Default::default());
         for date in [i64::MIN, -315_619_200_000, -1, 0, i64::MAX] {
-            for encoded in [serde_json::json!(date), serde_json::json!(u64::from_le_bytes(date.to_le_bytes()))] {
+            for encoded in [
+                serde_json::json!(date),
+                serde_json::json!(u64::from_le_bytes(date.to_le_bytes())),
+            ] {
                 let raw = serde_json::json!({
                     "emotionalState": { "felt": { "warmth": 0.7 }, "confidence": 0.75, "updatedAt": encoded },
                     "relationshipState": { "closeness": -0.4, "trust": -0.3, "affection": 0.2, "tension": 0.1, "stability": 0.6, "interactionCount": 7, "lastInteractionAt": encoded },
                     "activeSignals": ["greeting"], "updatedAt": encoded
                 });
-                let state = legacy_companion_state(&raw.to_string(), &initial).expect("legacy runtime state");
+                let state = legacy_companion_state(&raw.to_string(), &initial)
+                    .expect("legacy runtime state");
                 assert_eq!(state.updated_at.get(), date);
                 assert_eq!(state.emotional_state.updated_at.get(), date);
                 assert_eq!(state.relationship_state.last_interaction_at.get(), date);
-                assert_eq!(state.emotional_state.levels, lettuce_companions::FeelingLevels::default());
+                assert_eq!(
+                    state.emotional_state.levels,
+                    lettuce_companions::FeelingLevels::default()
+                );
                 assert_eq!(state.relationship_state.closeness, -0.4);
                 assert_eq!(state.relationship_state.interaction_count, 7);
                 assert!(state.active_signals.is_empty());
@@ -2531,8 +2566,16 @@ mod tests {
                 "mode": mode, "anchorMs": u64::from_le_bytes(date.to_le_bytes()), "setAtMs": 4
             } } });
             let clock = legacy_companion_clock(&raw.to_string()).expect("legacy clock");
-            let expected = if mode == "frozen" { ConversationTimeOverride::Frozen { anchor_at: TimestampMillis::new(date) } }
-                else { ConversationTimeOverride::Ticking { anchor_at: TimestampMillis::new(date), set_at: TimestampMillis::new(4) } };
+            let expected = if mode == "frozen" {
+                ConversationTimeOverride::Frozen {
+                    anchor_at: TimestampMillis::new(date),
+                }
+            } else {
+                ConversationTimeOverride::Ticking {
+                    anchor_at: TimestampMillis::new(date),
+                    set_at: TimestampMillis::new(4),
+                }
+            };
             assert_eq!(clock.time_override, expected);
             clock.validate().expect("valid clock");
         }

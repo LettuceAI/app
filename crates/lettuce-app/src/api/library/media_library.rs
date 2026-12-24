@@ -300,7 +300,9 @@ pub async fn media_library_list(
                     _ => {
                         return Err(library_error(
                             entry.asset.id.to_string(),
-                            MediaLibraryError::InvalidData { reason: "media kind is neither image nor audio" },
+                            MediaLibraryError::InvalidData {
+                                reason: "media kind is neither image nor audio",
+                            },
                         ));
                     }
                 };
@@ -342,11 +344,16 @@ pub async fn media_references(
     request: dto::MediaReferencesRequest,
 ) -> Result<Vec<dto::MediaReferenceView>, ApiError> {
     let id: AssetId = parse_id(&request.asset_id, "asset_id")?;
-    context.blocking(move |context| {
-        context.backend().database().media_references(id)
-            .map(|references| references.into_iter().map(reference_view).collect())
-            .map_err(|error| library_error(request.asset_id, error))
-    }).await
+    context
+        .blocking(move |context| {
+            context
+                .backend()
+                .database()
+                .media_references(id)
+                .map(|references| references.into_iter().map(reference_view).collect())
+                .map_err(|error| library_error(request.asset_id, error))
+        })
+        .await
 }
 
 pub async fn media_save_to(

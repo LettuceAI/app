@@ -16,11 +16,10 @@ use lettuce_conversations::{
     MemoryAttribution, MemoryContribution, MemoryModeSnapshot, MemoryRetrievalStrategySnapshot,
     MessageRole, OutputPolicy, PromptRuntimeFacts, PromptRuntimeValues, ProviderContextPart,
     ProviderNeutralContext, ProviderNeutralMessage, RecalledSummaryLine, ResolveGroupSpeaker,
-    ResolvedInferenceProfile,
-    SafetyContext, SelectedSpeakerDecision, SpeakerDecisionMethod, SpeakerDecisionReference,
-    SpeakerFallback, SpeakerInferenceBinding, SpeakerInferenceRepository, SpeakerParticipantState,
-    SpeakerPolicyRequest, ToolChoice, ToolDefinition, ToolPolicy, ToolRequest,
-    select_group_speaker,
+    ResolvedInferenceProfile, SafetyContext, SelectedSpeakerDecision, SpeakerDecisionMethod,
+    SpeakerDecisionReference, SpeakerFallback, SpeakerInferenceBinding, SpeakerInferenceRepository,
+    SpeakerParticipantState, SpeakerPolicyRequest, ToolChoice, ToolDefinition, ToolPolicy,
+    ToolRequest, select_group_speaker,
 };
 use lettuce_embeddings::{
     EmbeddingRequest, MemoryEmbeddingRepository, SummaryUnitEmbeddingRepository,
@@ -508,7 +507,9 @@ where
         if _registration.is_some() {
             admission.job = lettuce_jobs::JobStore::get(self.repository, admission.job.id)
                 .map_err(ConversationGenerationDispatchError::Jobs)?
-                .ok_or(ConversationGenerationDispatchError::InvalidWork { reason: "the admission job is missing from the store" })?;
+                .ok_or(ConversationGenerationDispatchError::InvalidWork {
+                    reason: "the admission job is missing from the store",
+                })?;
             if admission.job.state == lettuce_jobs::JobState::Succeeded {
                 let result = ConversationGenerationJobRunner::new(self.repository, self.inference)
                     .with_reply_media(self.reply_media)
@@ -542,7 +543,9 @@ where
         else {
             admission.job = lettuce_jobs::JobStore::get(self.repository, admission.job.id)
                 .map_err(ConversationGenerationDispatchError::Jobs)?
-                .ok_or(ConversationGenerationDispatchError::InvalidWork { reason: "the admission job is missing from the store" })?;
+                .ok_or(ConversationGenerationDispatchError::InvalidWork {
+                    reason: "the admission job is missing from the store",
+                })?;
             if admission.job.state.is_terminal() {
                 return Ok(ConversationGenerationExecutionOutcome::Terminal(admission));
             }
@@ -648,7 +651,9 @@ where
             &aggregate.conversation,
         ) {
             Ok(clock) => clock.time_awareness_enabled(),
-            Err(crate::companion::companion_clock::ConversationClockError::MissingCharacter) => false,
+            Err(crate::companion::companion_clock::ConversationClockError::MissingCharacter) => {
+                false
+            }
             Err(_) => {
                 return Err(ConversationGenerationInputError::Context(
                     ContextAssemblyError::ConversationUnavailable,
@@ -710,7 +715,9 @@ where
         }
         let mut explicit_speaker = if turn.forced_speaker.is_some() {
             self.generation_speaker(&conversation, &turn)?
-        } else { None };
+        } else {
+            None
+        };
         if let GenerationTarget::ExistingCandidate {
             prior_candidate_id, ..
         } = turn.target
@@ -728,11 +735,13 @@ where
                 explicit_speaker = self.generation_speaker(&conversation, &turn)?;
             }
         }
-        if explicit_speaker.is_none() && matches!(
-            speaker_selection,
-            lettuce_conversations::GroupSpeakerSelectionSnapshot::Director
-                | lettuce_conversations::GroupSpeakerSelectionSnapshot::DirectorAction
-        ) {
+        if explicit_speaker.is_none()
+            && matches!(
+                speaker_selection,
+                lettuce_conversations::GroupSpeakerSelectionSnapshot::Director
+                    | lettuce_conversations::GroupSpeakerSelectionSnapshot::DirectorAction
+            )
+        {
             return Ok(());
         }
         let stages = match turn.status {
@@ -818,7 +827,8 @@ where
             prior_speaker,
             timeline: timeline.items,
         };
-        if explicit_speaker.is_none() && mention_source.is_none()
+        if explicit_speaker.is_none()
+            && mention_source.is_none()
             && let Some(events) = &self.live_events
         {
             events.emit(lettuce_contracts::GenerationEvent::SpeakerSelecting {
@@ -1266,10 +1276,15 @@ where
             crate::BuiltInPromptId::GroupSpeakerSelection,
         )
         .map_err(|error| {
-            tracing::warn!(?error, "group speaker selection prompt text could not be loaded");
-            ConversationGenerationInputError::Context(ContextAssemblyError::RuntimeTextUnavailable {
-                reason: "group speaker selection prompt text could not be loaded",
-            })
+            tracing::warn!(
+                ?error,
+                "group speaker selection prompt text could not be loaded"
+            );
+            ConversationGenerationInputError::Context(
+                ContextAssemblyError::RuntimeTextUnavailable {
+                    reason: "group speaker selection prompt text could not be loaded",
+                },
+            )
         })?;
         speaker_selection_prompt(&text, &profiles, &policy, &available)
             .map(Some)
@@ -1403,7 +1418,8 @@ where
             &ChatRequirements {
                 // Unknown support is missing metadata, not a provider rejection.
                 // Let the tool request run and fall back if the provider rejects it.
-                require_tools: model.config.capabilities.tools != lettuce_models::CapabilityStatus::Unknown,
+                require_tools: model.config.capabilities.tools
+                    != lettuce_models::CapabilityStatus::Unknown,
                 ..Default::default()
             },
         ) {
@@ -1513,9 +1529,7 @@ where
             }
             Err(crate::jobs::job_inference_usage::JobInferenceError::Evidence { reason }) => {
                 return Err(ConversationGenerationInputError::Repository(
-                    ConversationRepositoryError::Storage {
-                        reason,
-                    },
+                    ConversationRepositoryError::Storage { reason },
                 ));
             }
         };
@@ -1810,7 +1824,12 @@ where
         let model = if let Some(model) = recorded_model {
             model
         } else if let Some(model) = turn.requested_model_override.clone() {
-            self.live_model_for(aggregate.conversation.id, model.source_id, Some(model), true)?
+            self.live_model_for(
+                aggregate.conversation.id,
+                model.source_id,
+                Some(model),
+                true,
+            )?
         } else {
             self.live_chat_model(
                 &aggregate.conversation,
@@ -2007,9 +2026,11 @@ where
         )
         .map_err(|error| {
             tracing::warn!(?error, "content rules text could not be loaded");
-            ConversationGenerationInputError::Context(ContextAssemblyError::RuntimeTextUnavailable {
-                reason: "content rules text could not be loaded",
-            })
+            ConversationGenerationInputError::Context(
+                ContextAssemblyError::RuntimeTextUnavailable {
+                    reason: "content rules text could not be loaded",
+                },
+            )
         })?;
         crate::companion::companion_clock::fill_time_values(&mut prompt_values, reference_now);
         let context = ConversationContextAssembler::new(self.repository)
@@ -2116,7 +2137,8 @@ where
         }
         let (participant_id, method, reference) = if let Some(participant_id) = turn.forced_speaker
         {
-            let method = if turn.operation == lettuce_conversations::GenerationOperation::Regenerate {
+            let method = if turn.operation == lettuce_conversations::GenerationOperation::Regenerate
+            {
                 SpeakerDecisionMethod::Explicit
             } else {
                 match crate::generation::live_sources::live_group(self.repository, conversation)
@@ -2277,14 +2299,8 @@ where
         };
         let key_memories = lines(&selected);
         let perspective_memories = lines(&perspective_selected);
-        let recalled_summaries = self.recall_archived_summaries(
-            Some(work),
-            timeline,
-            memory.id,
-            settings,
-            shape,
-            now,
-        )?;
+        let recalled_summaries =
+            self.recall_archived_summaries(Some(work), timeline, memory.id, settings, shape, now)?;
         let contribution = (summary.is_some()
             || !recalled_summaries.is_empty()
             || !key_memories.is_empty()
@@ -2465,7 +2481,8 @@ where
         settings: &DynamicMemoryPolicySnapshot,
         shape: MemoryPromptShape,
         now: TimestampMillis,
-    ) -> Result<Vec<(lettuce_memory::MemoryItem, Option<i32>)>, ConversationGenerationInputError> {
+    ) -> Result<Vec<(lettuce_memory::MemoryItem, Option<i32>)>, ConversationGenerationInputError>
+    {
         let active = memory
             .items
             .iter()
@@ -2593,13 +2610,25 @@ where
             shape.companion,
             temporal_range.is_some(),
         );
-        Ok(selected.into_iter().map(|item| {
-            let score = projections.iter().find(|projection| projection.memory_id == item.id)
-                .and_then(|projection| memory_similarity_score(&query_embedding, projection, item, &self.embedding.calibration()))
-                .filter(|score| score.is_finite())
-                .map(|score| (score * 10_000.0).round() as i32);
-            (item.clone(), score)
-        }).collect())
+        Ok(selected
+            .into_iter()
+            .map(|item| {
+                let score = projections
+                    .iter()
+                    .find(|projection| projection.memory_id == item.id)
+                    .and_then(|projection| {
+                        memory_similarity_score(
+                            &query_embedding,
+                            projection,
+                            item,
+                            &self.embedding.calibration(),
+                        )
+                    })
+                    .filter(|score| score.is_finite())
+                    .map(|score| (score * 10_000.0).round() as i32);
+                (item.clone(), score)
+            })
+            .collect())
     }
 
     async fn retrieve_perspective_memories(
@@ -2783,7 +2812,10 @@ fn history_window(
 /// The per-model message-context-window override, honored only for local text
 /// providers; `None` falls back to the app-wide setting.
 fn model_context_window_override(profile: &lettuce_models::ResolvedChatProfile) -> Option<u32> {
-    gated_context_window_override(&profile.provider_kind, profile.parameters.message_context_window)
+    gated_context_window_override(
+        &profile.provider_kind,
+        profile.parameters.message_context_window,
+    )
 }
 
 /// Keeps a model's context-window override only for local text providers.
@@ -2893,7 +2925,9 @@ impl ConversationGenerationInputError {
                 evidence: crate::GenerationUsageEvidence::Dispatch(usage_event_id),
             },
             Self::MemoryInputUnavailable | Self::InvalidTurn => {
-                ConversationGenerationRunError::InvalidInput { reason: "the memory input is unavailable or the turn is invalid" }
+                ConversationGenerationRunError::InvalidInput {
+                    reason: "the memory input is unavailable or the turn is invalid",
+                }
             }
         }
     }
@@ -3336,7 +3370,11 @@ fn memory_similarity_score(
     let raw = legacy_cosine(query, &projection.vector)?;
     let dimensions = lettuce_embeddings::EmbeddingDimensions::from_len(query.values.len());
     let shown = dimensions.map_or(raw, |dimensions| calibration.score(raw, dimensions));
-    Some(if item.is_cold && !item.is_pinned { shown * 0.7 } else { shown })
+    Some(if item.is_cold && !item.is_pinned {
+        shown * 0.7
+    } else {
+        shown
+    })
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -3608,8 +3646,8 @@ fn usage_memory_snapshot(
 #[cfg(test)]
 mod tests {
     use lettuce_conversations::{
-        Message, MessagePart, MessageRenderSource, MessageRevision,
-        MessageRole, MessageVisibility, TimelineItem,
+        Message, MessagePart, MessageRenderSource, MessageRevision, MessageRole, MessageVisibility,
+        TimelineItem,
     };
     use lettuce_types::{
         CharacterId, ConversationBranchId, ConversationId, MessageCandidateId, MessageId,
@@ -4323,7 +4361,10 @@ mod tests {
     #[test]
     fn context_window_override_is_kept_only_for_local_text_providers() {
         use super::gated_context_window_override;
-        assert_eq!(gated_context_window_override("llamacpp", Some(12)), Some(12));
+        assert_eq!(
+            gated_context_window_override("llamacpp", Some(12)),
+            Some(12)
+        );
         assert_eq!(gated_context_window_override("lmstudio", Some(8)), Some(8));
         assert_eq!(gated_context_window_override("custom", Some(5)), Some(5));
         assert_eq!(gated_context_window_override("llamacpp", None), None);

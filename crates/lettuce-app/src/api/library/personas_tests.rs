@@ -204,7 +204,10 @@ async fn duplicate_copies_fields_but_leaves_bindings_and_default_behind() {
     assert_ne!(copy.id, source_id);
     assert_eq!(copy.draft.title, "Writer (Copy)");
     assert_eq!(copy.draft.nickname, source.draft.nickname);
-    assert_eq!(copy.draft.image_recommendation, source.draft.image_recommendation);
+    assert_eq!(
+        copy.draft.image_recommendation,
+        source.draft.image_recommendation
+    );
     assert_eq!(copy.revision, 1);
     assert!(!copy.archived);
 

@@ -81,19 +81,28 @@ pub(crate) fn render_companion_state(
     if !state.feelings.is_empty() {
         line(
             "companion_feelings_drivers",
-            vec![(Variable::EmotionDrivers, feeling_list(text, &state.feelings)?)],
+            vec![(
+                Variable::EmotionDrivers,
+                feeling_list(text, &state.feelings)?,
+            )],
         )?;
     }
     if !state.fainter_feelings.is_empty() {
         line(
             "companion_feelings_also",
-            vec![(Variable::EmotionList, feeling_list(text, &state.fainter_feelings)?)],
+            vec![(
+                Variable::EmotionList,
+                feeling_list(text, &state.fainter_feelings)?,
+            )],
         )?;
     }
     if !state.fading_feelings.is_empty() {
         line(
             "companion_feelings_fading",
-            vec![(Variable::EmotionList, feeling_names(text, &state.fading_feelings)?)],
+            vec![(
+                Variable::EmotionList,
+                feeling_names(text, &state.fading_feelings)?,
+            )],
         )?;
     }
     if let Some(episode) = state.continuity_episode {
@@ -383,7 +392,10 @@ fn percent(value: f64) -> String {
     format!("{:.0}", value * 100.0)
 }
 
-fn feeling_list(text: &RuntimeText, readings: &[FeelingReading]) -> Result<String, RuntimeTextError> {
+fn feeling_list(
+    text: &RuntimeText,
+    readings: &[FeelingReading],
+) -> Result<String, RuntimeTextError> {
     Ok(readings
         .iter()
         .map(|reading| {
@@ -394,7 +406,10 @@ fn feeling_list(text: &RuntimeText, readings: &[FeelingReading]) -> Result<Strin
                         Variable::EmotionStrength,
                         text.render_with(strength_key(reading.strength), [])?,
                     ),
-                    (Variable::EmotionLabel, text.render_with(feeling_key(reading.bucket), [])?),
+                    (
+                        Variable::EmotionLabel,
+                        text.render_with(feeling_key(reading.bucket), [])?,
+                    ),
                 ],
             )
         })
@@ -405,7 +420,10 @@ fn feeling_list(text: &RuntimeText, readings: &[FeelingReading]) -> Result<Strin
         .join(", "))
 }
 
-fn feeling_names(text: &RuntimeText, buckets: &[FeelingBucket]) -> Result<String, RuntimeTextError> {
+fn feeling_names(
+    text: &RuntimeText,
+    buckets: &[FeelingBucket],
+) -> Result<String, RuntimeTextError> {
     Ok(buckets
         .iter()
         .map(|bucket| text.render_with(feeling_key(*bucket), []))
@@ -486,7 +504,8 @@ mod tests {
     use lettuce_types::{CharacterId, TimestampMillis};
 
     use super::{
-        feeling_key, render_companion_state, render_consolidation_values, render_growth_values, render_scheduled_notes, soul_key,
+        feeling_key, render_companion_state, render_consolidation_values, render_growth_values,
+        render_scheduled_notes, soul_key,
     };
     use crate::BuiltInPromptId;
     use crate::generation::runtime_text::RuntimeText;
@@ -715,8 +734,12 @@ mod tests {
         );
         keys.extend(FeelingBucket::ALL.map(|bucket| feeling_key(bucket).to_owned()));
         keys.extend(
-            [FeelingStrength::Slight, FeelingStrength::Clear, FeelingStrength::Strong]
-                .map(|strength| super::strength_key(strength).to_owned()),
+            [
+                FeelingStrength::Slight,
+                FeelingStrength::Clear,
+                FeelingStrength::Strong,
+            ]
+            .map(|strength| super::strength_key(strength).to_owned()),
         );
         keys.extend(
             lettuce_companions::GROWTH_PROMPT_CATEGORIES

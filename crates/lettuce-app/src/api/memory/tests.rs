@@ -10,62 +10,123 @@ async fn memory_categories_match_write_permissions_and_preserve_companion_sessio
     use lettuce_characters::{CharacterDefaults, CharacterRepository, InteractionMode};
     let harness = harness(Reply::Text("reply"));
     let direct = launch(&harness, "category-roleplay").await;
-    let roleplay = memory_get(&harness.context, dto::ConversationRequest { conversation_id: direct.clone() })
-        .await.expect("roleplay memory");
-    assert_eq!(roleplay.allowed_categories, vec![
-        dto::MemoryCategory::CharacterTrait,
-        dto::MemoryCategory::Relationship,
-        dto::MemoryCategory::PlotEvent,
-        dto::MemoryCategory::WorldDetail,
-        dto::MemoryCategory::Preference,
-        dto::MemoryCategory::Other,
-    ]);
-    let error = memory_add(&harness.context, dto::MemoryAddRequest {
-        conversation_id: direct,
-        text: "Morning coffee".into(),
-        category: Some(dto::MemoryCategory::Routine),
-        observed_at: None,
-        expected_revision: roleplay.revision,
-        client_operation_id: "roleplay-routine".into(),
-        perspective_character_id: None,
-    }).await.expect_err("companion category refused");
+    let roleplay = memory_get(
+        &harness.context,
+        dto::ConversationRequest {
+            conversation_id: direct.clone(),
+        },
+    )
+    .await
+    .expect("roleplay memory");
+    assert_eq!(
+        roleplay.allowed_categories,
+        vec![
+            dto::MemoryCategory::CharacterTrait,
+            dto::MemoryCategory::Relationship,
+            dto::MemoryCategory::PlotEvent,
+            dto::MemoryCategory::WorldDetail,
+            dto::MemoryCategory::Preference,
+            dto::MemoryCategory::Other,
+        ]
+    );
+    let error = memory_add(
+        &harness.context,
+        dto::MemoryAddRequest {
+            conversation_id: direct,
+            text: "Morning coffee".into(),
+            category: Some(dto::MemoryCategory::Routine),
+            observed_at: None,
+            expected_revision: roleplay.revision,
+            client_operation_id: "roleplay-routine".into(),
+            perspective_character_id: None,
+        },
+    )
+    .await
+    .expect_err("companion category refused");
     assert_eq!(error.code, ApiErrorCode::InvalidInput);
 
     let database = harness.context.backend().database();
-    let character_id = crate::api::tests::create_character(database, "Companion", CharacterDefaults {
-        interaction_mode: InteractionMode::Companion,
-        companion_soul: Some(lettuce_companions::CompanionSoulConfig::default()),
-        ..CharacterDefaults::default()
-    });
-    let companion = conversation_launch_direct(&harness.context, dto::LaunchDirectRequest {
-        character_id: character_id.to_string(), title: None, scene_id: None, starter_id: None,
-        client_operation_id: "category-companion".into(),
-    }).await.expect("companion chat").conversation_id;
-    let request = dto::ConversationRequest { conversation_id: companion.clone() };
-    let view = memory_get(&harness.context, request.clone()).await.expect("companion memory");
+    let character_id = crate::api::tests::create_character(
+        database,
+        "Companion",
+        CharacterDefaults {
+            interaction_mode: InteractionMode::Companion,
+            companion_soul: Some(lettuce_companions::CompanionSoulConfig::default()),
+            ..CharacterDefaults::default()
+        },
+    );
+    let companion = conversation_launch_direct(
+        &harness.context,
+        dto::LaunchDirectRequest {
+            character_id: character_id.to_string(),
+            title: None,
+            scene_id: None,
+            starter_id: None,
+            client_operation_id: "category-companion".into(),
+        },
+    )
+    .await
+    .expect("companion chat")
+    .conversation_id;
+    let request = dto::ConversationRequest {
+        conversation_id: companion.clone(),
+    };
+    let view = memory_get(&harness.context, request.clone())
+        .await
+        .expect("companion memory");
     assert_eq!(view.allowed_categories.len(), 12);
-    assert!(view.allowed_categories.contains(&dto::MemoryCategory::Routine));
-    memory_add(&harness.context, dto::MemoryAddRequest {
-        conversation_id: companion.clone(), text: "Morning coffee".into(),
-        category: Some(dto::MemoryCategory::Routine), observed_at: None,
-        expected_revision: view.revision, client_operation_id: "companion-routine".into(),
-        perspective_character_id: None,
-    }).await.expect("companion category accepted");
+    assert!(
+        view.allowed_categories
+            .contains(&dto::MemoryCategory::Routine)
+    );
+    memory_add(
+        &harness.context,
+        dto::MemoryAddRequest {
+            conversation_id: companion.clone(),
+            text: "Morning coffee".into(),
+            category: Some(dto::MemoryCategory::Routine),
+            observed_at: None,
+            expected_revision: view.revision,
+            client_operation_id: "companion-routine".into(),
+            perspective_character_id: None,
+        },
+    )
+    .await
+    .expect("companion category accepted");
 
-    let character = CharacterRepository::get(database, character_id).expect("character").expect("exists").character;
+    let character = CharacterRepository::get(database, character_id)
+        .expect("character")
+        .expect("exists")
+        .character;
     let mut defaults = character.defaults;
     defaults.interaction_mode = InteractionMode::Roleplay;
     defaults.companion_soul = None;
-    CharacterRepository::update_defaults(database, character_id, character.revision, defaults, harness.context.now())
-        .expect("change character mode");
-    let preserved = memory_get(&harness.context, request).await.expect("retained companion state");
+    CharacterRepository::update_defaults(
+        database,
+        character_id,
+        character.revision,
+        defaults,
+        harness.context.now(),
+    )
+    .expect("change character mode");
+    let preserved = memory_get(&harness.context, request)
+        .await
+        .expect("retained companion state");
     assert_eq!(preserved.allowed_categories, view.allowed_categories);
-    memory_add(&harness.context, dto::MemoryAddRequest {
-        conversation_id: companion, text: "First trip".into(),
-        category: Some(dto::MemoryCategory::Milestone), observed_at: None,
-        expected_revision: preserved.revision, client_operation_id: "retained-companion-milestone".into(),
-        perspective_character_id: None,
-    }).await.expect("retained companion category accepted");
+    memory_add(
+        &harness.context,
+        dto::MemoryAddRequest {
+            conversation_id: companion,
+            text: "First trip".into(),
+            category: Some(dto::MemoryCategory::Milestone),
+            observed_at: None,
+            expected_revision: preserved.revision,
+            client_operation_id: "retained-companion-milestone".into(),
+            perspective_character_id: None,
+        },
+    )
+    .await
+    .expect("retained companion category accepted");
 }
 
 #[tokio::test]
@@ -912,8 +973,11 @@ async fn memory_status_reports_real_model_and_embedding_failures_and_lease_pause
     use lettuce_types::TimestampMillis;
     for case in ["model", "embedding", "lease"] {
         let harness = harness(Reply::Text("reply"));
-        let (conversation_id, _) =
-            crate::api::conversations::turns_tests::replied_chat(&harness, &format!("status-{case}")).await;
+        let (conversation_id, _) = crate::api::conversations::turns_tests::replied_chat(
+            &harness,
+            &format!("status-{case}"),
+        )
+        .await;
         if case == "embedding" {
             memory_add(
                 &harness.context,
@@ -1593,113 +1657,129 @@ async fn parent_delete_after_never_changes_a_forked_childs_memory() {
 #[tokio::test]
 async fn delete_after_undoes_a_pin_change_made_in_the_removed_suffix() {
     for pinned_before in [false, true] {
-    let harness = crate::api::tests::harness_in(
-        Reply::Text("reply"),
-        std::sync::Arc::new(lettuce_jobs::SystemClock),
-        None,
-        None,
-        std::sync::Arc::new(crate::api::app::inspect_tests::AllModels),
-    );
-    let character = crate::api::tests::create_character(
-        harness.context.backend().database(),
-        "Pooled",
-        lettuce_characters::CharacterDefaults {
-            interaction_mode: lettuce_characters::InteractionMode::Companion,
-            companion_soul: Some(lettuce_companions::CompanionSoulConfig::default()),
-            memory_policy: lettuce_characters::MemoryPolicy::Dynamic,
-            ..lettuce_characters::CharacterDefaults::default()
-        },
-    );
-    let a = conversation_launch_direct(&harness.context, dto::LaunchDirectRequest {
-        character_id: character.to_string(), title: None, scene_id: None, starter_id: None,
-        client_operation_id: "pool-a".into(),
-    }).await.expect("companion").conversation_id;
-    let first = conversation_add_user_message(
-        &harness.context,
-        dto::ConversationAddUserMessageRequest {
-            conversation_id: a.clone(),
-            text: "Keep".into(),
-            expected_revision: 1,
-            client_operation_id: "pool-a-first".into(),
-        },
-    )
-    .await
-    .expect("first message");
-    let revision = |chat: String| {
-        let context = harness.context.clone();
-        async move {
-            memory_get(
-                &context,
-                dto::ConversationRequest {
-                    conversation_id: chat,
+        let harness = crate::api::tests::harness_in(
+            Reply::Text("reply"),
+            std::sync::Arc::new(lettuce_jobs::SystemClock),
+            None,
+            None,
+            std::sync::Arc::new(crate::api::app::inspect_tests::AllModels),
+        );
+        let character = crate::api::tests::create_character(
+            harness.context.backend().database(),
+            "Pooled",
+            lettuce_characters::CharacterDefaults {
+                interaction_mode: lettuce_characters::InteractionMode::Companion,
+                companion_soul: Some(lettuce_companions::CompanionSoulConfig::default()),
+                memory_policy: lettuce_characters::MemoryPolicy::Dynamic,
+                ..lettuce_characters::CharacterDefaults::default()
+            },
+        );
+        let a = conversation_launch_direct(
+            &harness.context,
+            dto::LaunchDirectRequest {
+                character_id: character.to_string(),
+                title: None,
+                scene_id: None,
+                starter_id: None,
+                client_operation_id: "pool-a".into(),
+            },
+        )
+        .await
+        .expect("companion")
+        .conversation_id;
+        let first = conversation_add_user_message(
+            &harness.context,
+            dto::ConversationAddUserMessageRequest {
+                conversation_id: a.clone(),
+                text: "Keep".into(),
+                expected_revision: 1,
+                client_operation_id: "pool-a-first".into(),
+            },
+        )
+        .await
+        .expect("first message");
+        let revision = |chat: String| {
+            let context = harness.context.clone();
+            async move {
+                memory_get(
+                    &context,
+                    dto::ConversationRequest {
+                        conversation_id: chat,
+                    },
+                )
+                .await
+                .expect("memory")
+            }
+        };
+        let added = memory_add(
+            &harness.context,
+            dto::MemoryAddRequest {
+                conversation_id: a.clone(),
+                text: "Tea v1".into(),
+                category: None,
+                observed_at: None,
+                expected_revision: revision(a.clone()).await.revision,
+                client_operation_id: "pool-add".into(),
+                perspective_character_id: None,
+            },
+        )
+        .await
+        .expect("add")
+        .memory_id
+        .expect("id");
+        if pinned_before {
+            memory_pin(
+                &harness.context,
+                dto::MemoryPinRequest {
+                    conversation_id: a.clone(),
+                    memory_id: added.clone(),
+                    pinned: true,
+                    expected_revision: revision(a.clone()).await.revision,
+                    client_operation_id: "pool-initial-pin".into(),
+                    perspective_character_id: None,
                 },
             )
             .await
-            .expect("memory")
+            .expect("initial retained pin");
         }
-    };
-    let added = memory_add(
-        &harness.context,
-        dto::MemoryAddRequest {
-            conversation_id: a.clone(),
-            text: "Tea v1".into(),
-            category: None,
-            observed_at: None,
-            expected_revision: revision(a.clone()).await.revision,
-            client_operation_id: "pool-add".into(),
-            perspective_character_id: None,
-        },
-    )
-    .await
-    .expect("add")
-    .memory_id
-    .expect("id");
-    if pinned_before {
-        memory_pin(&harness.context, dto::MemoryPinRequest {
-            conversation_id: a.clone(), memory_id: added.clone(), pinned: true,
-            expected_revision: revision(a.clone()).await.revision,
-            client_operation_id: "pool-initial-pin".into(),
-            perspective_character_id: None,
-        }).await.expect("initial retained pin");
-    }
-    let later = conversation_add_user_message(
-        &harness.context,
-        dto::ConversationAddUserMessageRequest {
-            conversation_id: a.clone(),
-            text: "Removed".into(),
-            expected_revision: first.revision,
-            client_operation_id: "pool-a-later".into(),
-        },
-    )
-    .await
-    .expect("later message");
-    memory_pin(
-        &harness.context,
-        dto::MemoryPinRequest {
-            conversation_id: a.clone(),
-            memory_id: added.clone(),
-            pinned: !pinned_before,
-            expected_revision: revision(a.clone()).await.revision,
-            client_operation_id: "pool-suffix-pin".into(),
-            perspective_character_id: None,
-        },
-    )
-    .await
-    .expect("pin change in the suffix");
-    messages_delete_after(
-        &harness.context,
-        dto::MessageDeleteRequest {
-            conversation_id: a.clone(),
-            message_id: first.message.id,
-            expected_revision: later.revision,
-            client_operation_id: "pool-a-delete-after".into(),
-        },
-    )
-    .await
-    .expect("delete after in a");
-    let kept = revision(a).await;
-    assert_eq!(kept.items.len(), 1);
-    assert_eq!(kept.items[0].pinned, pinned_before);
+        let later = conversation_add_user_message(
+            &harness.context,
+            dto::ConversationAddUserMessageRequest {
+                conversation_id: a.clone(),
+                text: "Removed".into(),
+                expected_revision: first.revision,
+                client_operation_id: "pool-a-later".into(),
+            },
+        )
+        .await
+        .expect("later message");
+        memory_pin(
+            &harness.context,
+            dto::MemoryPinRequest {
+                conversation_id: a.clone(),
+                memory_id: added.clone(),
+                pinned: !pinned_before,
+                expected_revision: revision(a.clone()).await.revision,
+                client_operation_id: "pool-suffix-pin".into(),
+                perspective_character_id: None,
+            },
+        )
+        .await
+        .expect("pin change in the suffix");
+        messages_delete_after(
+            &harness.context,
+            dto::MessageDeleteRequest {
+                conversation_id: a.clone(),
+                message_id: first.message.id,
+                expected_revision: later.revision,
+                client_operation_id: "pool-a-delete-after".into(),
+            },
+        )
+        .await
+        .expect("delete after in a");
+        let kept = revision(a).await;
+        assert_eq!(kept.items.len(), 1);
+        assert_eq!(kept.items[0].pinned, pinned_before);
     }
 }
 
@@ -1825,4 +1905,3 @@ async fn perspective_memory_api_creates_and_edits_a_members_space() {
     .expect_err("non-member edit");
     assert_eq!(refused.code, ApiErrorCode::InvalidInput);
 }
-

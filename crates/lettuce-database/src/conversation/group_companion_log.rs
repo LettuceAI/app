@@ -7,9 +7,9 @@ use lettuce_companions::{
     AudienceCorrectionOrigin, CompanionSoulConfig, EffectActor, EffectSource, GroupAudienceChange,
     GroupAudienceCorrection, GroupBranchAudience, GroupCompanionMemberState,
     GroupCompanionRepositoryError as Error, GroupHearingMark, GroupLogEvent, GroupLogEventKind,
-    GroupLogMessage, GroupLogNode, GroupLogRow, GroupMessageAudienceMember, PreparedGroupMessage, RelationshipState,
-    advance_group_member_state, group_audience_row, group_log_audience, group_log_order,
-    group_message_rows, group_reply_counterpart, initial_group_member_state,
+    GroupLogMessage, GroupLogNode, GroupLogRow, GroupMessageAudienceMember, PreparedGroupMessage,
+    RelationshipState, advance_group_member_state, group_audience_row, group_log_audience,
+    group_log_order, group_message_rows, group_reply_counterpart, initial_group_member_state,
     initial_group_relationship, settle_group_member_rows, validate_runtime_state,
 };
 use lettuce_types::{
@@ -21,15 +21,21 @@ use rusqlite::{OptionalExtension, Transaction, params};
 use super::group_companion_adapter::AudienceCorrectionOutcome;
 
 fn failure(error: impl std::fmt::Debug) -> Error {
-    Error::Failure { reason: format!("{error:?}") }
+    Error::Failure {
+        reason: format!("{error:?}"),
+    }
 }
 
 fn corrupt(error: impl std::fmt::Debug) -> Error {
-    Error::Corrupt { reason: format!("{error:?}") }
+    Error::Corrupt {
+        reason: format!("{error:?}"),
+    }
 }
 
 fn invalid(reason: impl Into<String>) -> Error {
-    Error::Invalid { reason: reason.into() }
+    Error::Invalid {
+        reason: reason.into(),
+    }
 }
 
 fn parse<T: FromStr>(value: &str) -> Result<T, Error>
@@ -96,7 +102,9 @@ impl ChatTree {
             .map_err(failure)?;
         let mut order = Vec::new();
         let mut messages = HashMap::new();
-        let mut rows = statement.query([conversation_id.to_string()]).map_err(failure)?;
+        let mut rows = statement
+            .query([conversation_id.to_string()])
+            .map_err(failure)?;
         while let Some(row) = rows.next().map_err(failure)? {
             let id: MessageId = parse(&row.get::<_, String>(0).map_err(failure)?)?;
             let visibility: String = row.get(2).map_err(failure)?;
@@ -125,12 +133,19 @@ impl ChatTree {
         let mut children: HashMap<MessageId, Vec<MessageId>> = HashMap::new();
         let mut roots = Vec::new();
         for id in order {
-            match messages[&id].parent.filter(|parent| messages.contains_key(parent)) {
+            match messages[&id]
+                .parent
+                .filter(|parent| messages.contains_key(parent))
+            {
                 Some(parent) => children.entry(parent).or_default().push(id),
                 None => roots.push(id),
             }
         }
-        Ok(Self { messages, children, roots })
+        Ok(Self {
+            messages,
+            children,
+            roots,
+        })
     }
 
     /// The messages from the start of the chat to `end`, oldest first, deleted ones left out.
@@ -139,7 +154,9 @@ impl ChatTree {
         let mut seen = HashSet::new();
         let mut next = end;
         while let Some(id) = next.filter(|id| seen.insert(*id)) {
-            let Some(message) = self.messages.get(&id) else { break };
+            let Some(message) = self.messages.get(&id) else {
+                break;
+            };
             if !message.deleted {
                 path.push(id);
             }
@@ -192,9 +209,17 @@ fn soul_config_in(
     tx: &Transaction<'_>,
     character_id: CharacterId,
 ) -> Result<Option<CompanionSoulConfig>, Error> {
-    Ok(crate::catalog::character_adapter::load_character_details(tx, character_id)
-        .map_err(failure)?
-        .map(|details| details.character.defaults.companion_soul.unwrap_or_default()))
+    Ok(
+        crate::catalog::character_adapter::load_character_details(tx, character_id)
+            .map_err(failure)?
+            .map(|details| {
+                details
+                    .character
+                    .defaults
+                    .companion_soul
+                    .unwrap_or_default()
+            }),
+    )
 }
 
 const ROW_COLUMNS: &str = "message_id, character_id, persona_id, actor, counterpart_character_id,
@@ -230,7 +255,9 @@ fn load_rows_in(
     values: impl rusqlite::Params,
 ) -> Result<Vec<GroupLogRow>, Error> {
     let mut statement = tx
-        .prepare(&format!("SELECT {ROW_COLUMNS} FROM companion_message_effects WHERE {selection}"))
+        .prepare(&format!(
+            "SELECT {ROW_COLUMNS} FROM companion_message_effects WHERE {selection}"
+        ))
         .map_err(failure)?;
     let mut rows = statement.query(values).map_err(failure)?;
     let mut result = Vec::new();
@@ -249,10 +276,16 @@ pub(crate) fn group_log_rows_in(
     let mut rows = load_rows_in(
         tx,
         "conversation_id = ?1 AND message_id IN (SELECT value FROM json_each(?2))",
-        params![conversation_id.to_string(), json_ids(message_ids.iter().copied())?],
+        params![
+            conversation_id.to_string(),
+            json_ids(message_ids.iter().copied())?
+        ],
     )?;
-    let position: HashMap<MessageId, usize> =
-        message_ids.iter().enumerate().map(|(index, id)| (*id, index)).collect();
+    let position: HashMap<MessageId, usize> = message_ids
+        .iter()
+        .enumerate()
+        .map(|(index, id)| (*id, index))
+        .collect();
     rows.sort_by_key(|row| (position[&row.message_id], row.character_id, row.order()));
     Ok(rows)
 }
@@ -323,10 +356,7 @@ fn update_row_in(
 
 /// Takes the relationship to a deleted persona out of every group row. The rows stay: they also
 /// hold the member's mood, and a row about another member has nothing of the persona.
-pub(crate) fn forget_persona_in(
-    tx: &Transaction<'_>,
-    persona_id: PersonaId,
-) -> Result<(), Error> {
+pub(crate) fn forget_persona_in(tx: &Transaction<'_>, persona_id: PersonaId) -> Result<(), Error> {
     let ids: Vec<(i64, String)> = tx
         .prepare(
             "SELECT row.id, row.conversation_id FROM companion_message_effects row
@@ -336,7 +366,9 @@ pub(crate) fn forget_persona_in(
         )
         .and_then(|mut statement| {
             statement
-                .query_map([persona_id.to_string()], |row| Ok((row.get(0)?, row.get(1)?)))?
+                .query_map([persona_id.to_string()], |row| {
+                    Ok((row.get(0)?, row.get(1)?))
+                })?
                 .collect()
         })
         .map_err(failure)?;
@@ -347,7 +379,10 @@ pub(crate) fn forget_persona_in(
             Ok(None) => continue,
             // An unreadable row must not keep the persona alive.
             Err(error) => {
-                tracing::warn!(?error, "an unreadable group log row of a deleted persona was removed");
+                tracing::warn!(
+                    ?error,
+                    "an unreadable group log row of a deleted persona was removed"
+                );
                 tx.execute("DELETE FROM companion_message_effects WHERE id = ?1", [id])
                     .map_err(failure)?;
                 continue;
@@ -373,8 +408,9 @@ fn check_row(row: &GroupLogRow) -> Result<(), Error> {
         return Err(invalid("a group log row's counterpart is its own member"));
     }
     for state in [&row.pre_state, &row.calculated_state] {
-        validate_runtime_state(state)
-            .map_err(|error| invalid(format!("a group log row holds an invalid state: {error:?}")))?;
+        validate_runtime_state(state).map_err(|error| {
+            invalid(format!("a group log row holds an invalid state: {error:?}"))
+        })?;
     }
     row.draft
         .validate()
@@ -394,8 +430,11 @@ fn logged_states_in(
         any: Option<(Place, i64)>,
         relationships: HashMap<(Option<String>, String), (Place, Place, i64)>,
     }
-    let position: HashMap<String, usize> =
-        path.iter().enumerate().map(|(index, id)| (id.to_string(), index)).collect();
+    let position: HashMap<String, usize> = path
+        .iter()
+        .enumerate()
+        .map(|(index, id)| (id.to_string(), index))
+        .collect();
     let mut newest: BTreeMap<String, Newest> = BTreeMap::new();
     {
         let mut statement = tx
@@ -408,7 +447,10 @@ fn logged_states_in(
             )
             .map_err(failure)?;
         let mut rows = statement
-            .query(params![conversation_id.to_string(), only.map(|id| id.to_string())])
+            .query(params![
+                conversation_id.to_string(),
+                only.map(|id| id.to_string())
+            ])
             .map_err(failure)?;
         while let Some(row) = rows.next().map_err(failure)? {
             let Some(index) = position.get(&row.get::<_, String>(1).map_err(failure)?) else {
@@ -417,7 +459,10 @@ fn logged_states_in(
             let source: String = row.get(5).map_err(failure)?;
             let source = EffectSource::from_db_str(&source).ok_or_else(|| corrupt(&source))?;
             let id: i64 = row.get(0).map_err(failure)?;
-            let place = (*index, group_log_order(source, row.get(6).map_err(failure)?));
+            let place = (
+                *index,
+                group_log_order(source, row.get(6).map_err(failure)?),
+            );
             let member = newest.entry(row.get(2).map_err(failure)?).or_default();
             if member.any.is_none_or(|(newest, _)| newest < place) {
                 member.any = Some((place, id));
@@ -442,7 +487,9 @@ fn logged_states_in(
     }
     let mut states = BTreeMap::new();
     for (character, newest) in newest {
-        let Some((_, last)) = newest.any else { continue };
+        let Some((_, last)) = newest.any else {
+            continue;
+        };
         let mut relationships: Vec<_> = newest.relationships.into_values().collect();
         relationships.sort_unstable_by_key(|(first, _, _)| *first);
         let mut state = initial_group_member_state(&CompanionSoulConfig::default());
@@ -546,9 +593,10 @@ pub(crate) fn group_logged_members_in(
         )
         .map_err(failure)?;
     statement
-        .query_map(params![conversation_id.to_string(), json_ids(path)?], |row| {
-            row.get::<_, String>(0)
-        })
+        .query_map(
+            params![conversation_id.to_string(), json_ids(path)?],
+            |row| row.get::<_, String>(0),
+        )
         .map_err(failure)?
         .map(|id| parse(&id.map_err(failure)?))
         .collect()
@@ -666,7 +714,9 @@ pub(crate) fn group_log_audience_in(
               WHERE conversation_id = ?1 AND source IN ('turn', 'audience')",
         )
         .map_err(failure)?;
-    let mut rows = statement.query([conversation_id.to_string()]).map_err(failure)?;
+    let mut rows = statement
+        .query([conversation_id.to_string()])
+        .map_err(failure)?;
     while let Some(row) = rows.next().map_err(failure)? {
         let message_id = parse(&row.get::<_, String>(0).map_err(failure)?)?;
         if !on_path.contains(&message_id) {
@@ -704,7 +754,13 @@ pub(crate) fn group_log_audience_in(
         }
     }
     let (audience, away) = group_log_audience(&path, &authors, marks.iter().copied());
-    Ok(GroupLogAudience { path, authors, audience, away, marks })
+    Ok(GroupLogAudience {
+        path,
+        authors,
+        audience,
+        away,
+        marks,
+    })
 }
 
 fn branch_log_audience_in(
@@ -722,9 +778,19 @@ pub(crate) fn group_branch_audience_in(
     conversation_id: ConversationId,
     branch_id: ConversationBranchId,
 ) -> Result<GroupBranchAudience, Error> {
-    let GroupLogAudience { path, authors, audience, away, .. } =
-        branch_log_audience_in(tx, conversation_id, branch_id)?;
-    Ok(GroupBranchAudience { path, authors, audience, away })
+    let GroupLogAudience {
+        path,
+        authors,
+        audience,
+        away,
+        ..
+    } = branch_log_audience_in(tx, conversation_id, branch_id)?;
+    Ok(GroupBranchAudience {
+        path,
+        authors,
+        audience,
+        away,
+    })
 }
 
 /// Who of the members taking part now heard a message, and who was away after it.
@@ -787,8 +853,9 @@ pub(crate) fn write_group_message_in(
     let before = group_log_audience_in(tx, conversation_id, &tree, message.parent)?;
     let persona_id = match booked.first() {
         Some(row) => row.persona_id,
-        None if message.author.is_some() => last_persona_in(tx, conversation_id, &before.path)?
-            .unwrap_or(prepared.persona_id),
+        None if message.author.is_some() => {
+            last_persona_in(tx, conversation_id, &before.path)?.unwrap_or(prepared.persona_id)
+        }
         None => prepared.persona_id,
     };
     let members: Vec<CharacterId> = if booked.is_empty() {
@@ -817,7 +884,10 @@ pub(crate) fn write_group_message_in(
     };
     let replying_to = message.author.and_then(|speaker| {
         let heard = before.path.iter().rev().filter(|id| {
-            before.audience.get(id).is_some_and(|heard| heard.contains(&speaker))
+            before
+                .audience
+                .get(id)
+                .is_some_and(|heard| heard.contains(&speaker))
         });
         group_reply_counterpart(
             speaker,
@@ -844,7 +914,10 @@ pub(crate) fn write_group_message_in(
     let rewrites = rows
         .into_iter()
         .map(|mut row| {
-            if let Some(old) = booked.iter().find(|old| old.character_id == row.character_id) {
+            if let Some(old) = booked
+                .iter()
+                .find(|old| old.character_id == row.character_id)
+            {
                 row.created_at = old.created_at;
             }
             (row.character_id, vec![row])
@@ -881,7 +954,10 @@ pub(crate) fn forget_group_message_in(
             )
             .map_err(failure)?;
         statement
-            .query_map(params![conversation_id.to_string(), message_id.to_string()], |row| row.get(0))
+            .query_map(
+                params![conversation_id.to_string(), message_id.to_string()],
+                |row| row.get(0),
+            )
             .map_err(failure)?
             .collect::<Result<_, _>>()
             .map_err(failure)?
@@ -892,7 +968,8 @@ pub(crate) fn forget_group_message_in(
     let tree = ChatTree::load_in(tx, conversation_id)?;
     for member in members {
         let character_id: CharacterId = parse(&member)?;
-        tx.execute_batch("SAVEPOINT forget_member").map_err(failure)?;
+        tx.execute_batch("SAVEPOINT forget_member")
+            .map_err(failure)?;
         let outcome = rewrite_member_in(
             tx,
             conversation_id,
@@ -905,7 +982,8 @@ pub(crate) fn forget_group_message_in(
         );
         if let Err(error) = outcome {
             tracing::warn!(%conversation_id, %message_id, %character_id, ?error, "a member's log could not be calculated again; only the row goes");
-            tx.execute_batch("ROLLBACK TO forget_member").map_err(failure)?;
+            tx.execute_batch("ROLLBACK TO forget_member")
+                .map_err(failure)?;
             tx.execute(
                 "DELETE FROM companion_message_effects
                   WHERE conversation_id = ?1 AND message_id = ?2 AND character_id = ?3 AND source = 'turn'",
@@ -935,7 +1013,9 @@ fn last_persona_in(
         )
         .optional()
         .map_err(failure)?;
-    newest.map(|persona| persona.as_deref().map(parse).transpose()).transpose()
+    newest
+        .map(|persona| persona.as_deref().map(parse).transpose())
+        .transpose()
 }
 
 /// Corrects who heard a message. The newest correction counts; one of the user is never overruled by a memory run.
@@ -948,7 +1028,12 @@ pub(crate) fn apply_audience_correction_in(
     run_id: Option<DynamicMemoryRunId>,
     now: TimestampMillis,
 ) -> Result<AudienceCorrectionOutcome, Error> {
-    let GroupAudienceCorrection { character_id, message_id, heard, scope } = *correction;
+    let GroupAudienceCorrection {
+        character_id,
+        message_id,
+        heard,
+        scope,
+    } = *correction;
     let member: bool = tx
         .query_row(
             "SELECT EXISTS(
@@ -966,7 +1051,8 @@ pub(crate) fn apply_audience_correction_in(
     let tree = ChatTree::load_in(tx, conversation_id)?;
     let end = branch_end_in(tx, conversation_id, branch_id)?;
     let branch = group_log_audience_in(tx, conversation_id, &tree, end)?;
-    if !branch.path.contains(&message_id) || branch.authors.get(&message_id) == Some(&character_id) {
+    if !branch.path.contains(&message_id) || branch.authors.get(&message_id) == Some(&character_id)
+    {
         return Ok(AudienceCorrectionOutcome::Invalid);
     }
     let change = GroupAudienceChange::of(heard, scope);
@@ -974,23 +1060,43 @@ pub(crate) fn apply_audience_correction_in(
     let stored = |row: &&GroupLogRow| {
         row.character_id == character_id && row.source == EffectSource::Audience
     };
-    if origin == AudienceCorrectionOrigin::Model && at_message.iter().filter(stored).any(|row| set_by_user(row)) {
+    if origin == AudienceCorrectionOrigin::Model
+        && at_message.iter().filter(stored).any(|row| set_by_user(row))
+    {
         return Ok(AudienceCorrectionOutcome::UserSet);
     }
-    let newest = at_message.iter().filter(stored).max_by_key(|row| row.ordinal);
+    let newest = at_message
+        .iter()
+        .filter(stored)
+        .max_by_key(|row| row.ordinal);
     if newest.is_some_and(|row| {
         matches!(row.event.kind, GroupLogEventKind::Audience { change: set, .. } if set == change)
     }) {
         return Ok(AudienceCorrectionOutcome::AlreadyApplied);
     }
-    let logged = at_message.iter().any(|row| row.source == EffectSource::Turn);
-    if !heard && logged && !at_message.iter().any(|row| row.character_id == character_id) {
+    let logged = at_message
+        .iter()
+        .any(|row| row.source == EffectSource::Turn);
+    if !heard
+        && logged
+        && !at_message
+            .iter()
+            .any(|row| row.character_id == character_id)
+    {
         return Ok(AudienceCorrectionOutcome::Invalid);
     }
     let ordinal = newest.map_or(0, |row| row.ordinal + 1);
-    let mark = GroupHearingMark { message_id, character_id, ordinal, change: Some(change) };
-    let (audience, away) =
-        group_log_audience(&branch.path, &branch.authors, branch.marks.iter().copied().chain([mark]));
+    let mark = GroupHearingMark {
+        message_id,
+        character_id,
+        ordinal,
+        change: Some(change),
+    };
+    let (audience, away) = group_log_audience(
+        &branch.path,
+        &branch.authors,
+        branch.marks.iter().copied().chain([mark]),
+    );
     if audience == branch.audience && away == branch.away {
         return Ok(AudienceCorrectionOutcome::Invalid);
     }
@@ -1001,7 +1107,14 @@ pub(crate) fn apply_audience_correction_in(
     let by_user = origin == AudienceCorrectionOrigin::User;
     let author = branch.authors.get(&message_id).copied();
     let mut row = group_audience_row(
-        message_id, author, character_id, persona_id, change, by_user, run_id, now,
+        message_id,
+        author,
+        character_id,
+        persona_id,
+        change,
+        by_user,
+        run_id,
+        now,
     );
     row.ordinal = ordinal;
     rewrite_member_in(
@@ -1018,7 +1131,10 @@ pub(crate) fn apply_audience_correction_in(
 }
 
 fn set_by_user(row: &GroupLogRow) -> bool {
-    matches!(row.event.kind, GroupLogEventKind::Audience { by_user: true, .. })
+    matches!(
+        row.event.kind,
+        GroupLogEventKind::Audience { by_user: true, .. }
+    )
 }
 
 /// Takes back a correction of a memory run that was stored before rows named their run.
@@ -1080,10 +1196,22 @@ pub(crate) fn add_group_log_rows_in(
     let tree = ChatTree::load_in(tx, conversation_id)?;
     let mut by_place: BTreeMap<(CharacterId, MessageId), Vec<GroupLogRow>> = BTreeMap::new();
     for row in rows {
-        by_place.entry((row.character_id, row.message_id)).or_default().push(row);
+        by_place
+            .entry((row.character_id, row.message_id))
+            .or_default()
+            .push(row);
     }
     for ((character_id, message_id), rows) in by_place {
-        rewrite_member_in(tx, conversation_id, &tree, character_id, message_id, |_| false, rows, now)?;
+        rewrite_member_in(
+            tx,
+            conversation_id,
+            &tree,
+            character_id,
+            message_id,
+            |_| false,
+            rows,
+            now,
+        )?;
     }
     Ok(())
 }
@@ -1141,9 +1269,14 @@ fn rewrite_member_in(
         .messages
         .get(&message_id)
         .ok_or_else(|| invalid("a log row belongs to a message outside the conversation"))?;
-    let before = logged_states_in(tx, conversation_id, &tree.path_to(message.parent), Some(character_id))?
-        .remove(&character_id)
-        .unwrap_or_else(|| initial_group_member_state(&config));
+    let before = logged_states_in(
+        tx,
+        conversation_id,
+        &tree.path_to(message.parent),
+        Some(character_id),
+    )?
+    .remove(&character_id)
+    .unwrap_or_else(|| initial_group_member_state(&config));
     let nodes = tree.below(message_id);
     let stored = load_rows_in(
         tx,
@@ -1172,7 +1305,8 @@ fn rewrite_member_in(
         .map_err(failure)?;
     }
     let key = |row: &GroupLogRow| (row.message_id, row.order());
-    let previous: HashMap<_, GroupLogRow> = kept.iter().map(|row| (key(row), row.clone())).collect();
+    let previous: HashMap<_, GroupLogRow> =
+        kept.iter().map(|row| (key(row), row.clone())).collect();
     let mut rows = kept;
     rows.extend(insert);
     settle_group_member_rows(&config, &before, &nodes, &mut rows);
@@ -1210,9 +1344,15 @@ mod tests {
 
     impl<'a> Log<'a> {
         fn new(database: &'a Database, names: &[&str]) -> Self {
-            let members: Vec<_> =
-                names.iter().map(|name| companion(database, name, warm_config())).collect();
-            Self { database, chat: Chat::new(database, &members, None, None), members }
+            let members: Vec<_> = names
+                .iter()
+                .map(|name| companion(database, name, warm_config()))
+                .collect();
+            Self {
+                database,
+                chat: Chat::new(database, &members, None, None),
+                members,
+            }
         }
 
         fn write<T>(&self, work: impl FnOnce(&Transaction<'_>) -> Result<T, Error>) -> T {
@@ -1223,7 +1363,13 @@ mod tests {
             result
         }
 
-        fn book(&self, message_id: MessageId, persona_id: Option<PersonaId>, addressed: &[CharacterId], label: &str) {
+        fn book(
+            &self,
+            message_id: MessageId,
+            persona_id: Option<PersonaId>,
+            addressed: &[CharacterId],
+            label: &str,
+        ) {
             let prepared = PreparedGroupMessage {
                 conversation_id: self.chat.conversation,
                 persona_id,
@@ -1282,14 +1428,37 @@ mod tests {
         let rows = log.rows(&[m1, m2]);
         assert_eq!(rows.len(), 4);
         // Ada answers the persona that wrote the message, also when the chat has switched since.
-        let own = rows.iter().find(|row| row.message_id == m2 && row.character_id == ada).expect("row");
-        assert_eq!((own.counterpart, own.persona_id, own.actor), (None, one, EffectActor::Companion));
-        assert_eq!(own.event.kind, GroupLogEventKind::Message { hearing: GroupHearing::Spoke });
-        let states = database.group_member_states(log.chat.conversation, root).expect("states");
-        assert_eq!(states[&ada].persona_relationships[0].state, own.calculated_state.relationship_state);
-        assert_eq!(states[&ada].persona_relationships[0].state.interaction_count, 2);
+        let own = rows
+            .iter()
+            .find(|row| row.message_id == m2 && row.character_id == ada)
+            .expect("row");
         assert_eq!(
-            database.group_member_states_at(log.chat.conversation, m2).expect("states"),
+            (own.counterpart, own.persona_id, own.actor),
+            (None, one, EffectActor::Companion)
+        );
+        assert_eq!(
+            own.event.kind,
+            GroupLogEventKind::Message {
+                hearing: GroupHearing::Spoke
+            }
+        );
+        let states = database
+            .group_member_states(log.chat.conversation, root)
+            .expect("states");
+        assert_eq!(
+            states[&ada].persona_relationships[0].state,
+            own.calculated_state.relationship_state
+        );
+        assert_eq!(
+            states[&ada].persona_relationships[0]
+                .state
+                .interaction_count,
+            2
+        );
+        assert_eq!(
+            database
+                .group_member_states_at(log.chat.conversation, m2)
+                .expect("states"),
             states
         );
 
@@ -1300,9 +1469,10 @@ mod tests {
             config: &config,
         });
         let mut direct = BTreeMap::new();
-        for (message_id, author, addressed, label) in
-            [(m1, None, vec![ada, bea], "anger"), (m2, Some(ada), vec![], "annoyance")]
-        {
+        for (message_id, author, addressed, label) in [
+            (m1, None, vec![ada, bea], "anger"),
+            (m2, Some(ada), vec![], "annoyance"),
+        ] {
             log_group_message(
                 &members,
                 &mut direct,
@@ -1329,8 +1499,13 @@ mod tests {
         assert_eq!(log.rows(&[m1, m2]).len(), 4);
         // A member without a row stands at its baseline.
         let fresh = Log::new(&database, &["Cas"]);
-        let states = database.group_member_states(fresh.chat.conversation, fresh.chat.root).expect("states");
-        assert_eq!(states[&fresh.members[0]], initial_group_member_state(&config));
+        let states = database
+            .group_member_states(fresh.chat.conversation, fresh.chat.root)
+            .expect("states");
+        assert_eq!(
+            states[&fresh.members[0]],
+            initial_group_member_state(&config)
+        );
     }
 
     // Parked: social events are not booked for now.
@@ -1359,22 +1534,56 @@ mod tests {
         let conversation = log.chat.conversation;
         log.write(|tx| {
             let tree = ChatTree::load_in(tx, conversation)?;
-            let heard = group_log_audience_in(tx, conversation, &tree, branch_end_in(tx, conversation, root)?)?;
-            let events = [GroupSocialEvent { kind: "apology".into(), from: None, to: ada, source_message_id: m1 }];
+            let heard = group_log_audience_in(
+                tx,
+                conversation,
+                &tree,
+                branch_end_in(tx, conversation, root)?,
+            )?;
+            let events = [GroupSocialEvent {
+                kind: "apology".into(),
+                from: None,
+                to: ada,
+                source_message_id: m1,
+            }];
             let rows = group_log_rows_in(tx, conversation, &[m1])?;
             let outcome = group_social_rows(
-                &log.members, &heard.path, &heard.authors, &heard.audience, &rows, None, &events, &catalog,
-                Some(run), TimestampMillis::new(3_000),
+                &log.members,
+                &heard.path,
+                &heard.authors,
+                &heard.audience,
+                &rows,
+                None,
+                &events,
+                &catalog,
+                Some(run),
+                TimestampMillis::new(3_000),
             );
             assert_eq!(outcome.rows.len(), 3);
             add_group_log_rows_in(tx, conversation, outcome.rows, TimestampMillis::new(3_000))?;
             let left = |by_user, run_id| {
-                group_audience_row(m2, Some(ada), cas, one, GroupAudienceChange::LeftAudience, by_user, run_id, TimestampMillis::new(3_000))
+                group_audience_row(
+                    m2,
+                    Some(ada),
+                    cas,
+                    one,
+                    GroupAudienceChange::LeftAudience,
+                    by_user,
+                    run_id,
+                    TimestampMillis::new(3_000),
+                )
             };
-            add_group_log_rows_in(tx, conversation, vec![left(true, None)], TimestampMillis::new(3_000))
+            add_group_log_rows_in(
+                tx,
+                conversation,
+                vec![left(true, None)],
+                TimestampMillis::new(3_000),
+            )
         });
         let trust = |message| {
-            database.group_member_states_at(conversation, message).expect("states")[&ada]
+            database
+                .group_member_states_at(conversation, message)
+                .expect("states")[&ada]
                 .persona_relationships
                 .iter()
                 .find(|relationship| relationship.persona_id == one)
@@ -1385,21 +1594,44 @@ mod tests {
         let with_event = [m1, m3, s2].map(trust);
         log.write(|tx| {
             let tree = ChatTree::load_in(tx, conversation)?;
-            let heard = group_log_audience_in(tx, conversation, &tree, branch_end_in(tx, conversation, root)?)?;
+            let heard = group_log_audience_in(
+                tx,
+                conversation,
+                &tree,
+                branch_end_in(tx, conversation, root)?,
+            )?;
             assert!(heard.away.contains(&cas) && !heard.audience[&m2].contains(&cas));
             Ok(())
         });
 
         log.book(m1, one, &[ada, bea], "joy");
-        assert!(log.rows(&[m1]).iter().filter(|row| row.source == EffectSource::Social).count() == 3);
+        assert!(
+            log.rows(&[m1])
+                .iter()
+                .filter(|row| row.source == EffectSource::Social)
+                .count()
+                == 3
+        );
         log.book(m1, one, &[ada, bea], "anger");
         assert_eq!([m1, m3, s2].map(trust), with_event);
 
-        log.write(|tx| remove_group_run_rows_in(tx, conversation, run, TimestampMillis::new(4_000)));
+        log.write(|tx| {
+            remove_group_run_rows_in(tx, conversation, run, TimestampMillis::new(4_000))
+        });
         let mut rows = log.rows(&all);
-        assert!(with_event.iter().zip([m1, m3, s2].map(trust)).all(|(with, without)| *with > without));
+        assert!(
+            with_event
+                .iter()
+                .zip([m1, m3, s2].map(trust))
+                .all(|(with, without)| *with > without)
+        );
         // What the user set by hand stays.
-        assert_eq!(rows.iter().filter(|row| row.source == EffectSource::Audience).count(), 1);
+        assert_eq!(
+            rows.iter()
+                .filter(|row| row.source == EffectSource::Audience)
+                .count(),
+            1
+        );
         rows.retain(GroupLogRow::counts);
         assert_eq!(rows, start);
     }

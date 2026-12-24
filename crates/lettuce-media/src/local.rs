@@ -1013,9 +1013,10 @@ fn read_ingest<R: Read>(
         return Err(MediaStoreError::KindMismatch);
     }
     if let Some(declared) = &request.declared_mime_type
-        && !mime_matches(declared, sniffed.mime_type) {
-            return Err(MediaStoreError::MimeMismatch);
-        }
+        && !mime_matches(declared, sniffed.mime_type)
+    {
+        return Err(MediaStoreError::MimeMismatch);
+    }
     Ok((bytes, sniffed))
 }
 

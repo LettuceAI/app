@@ -69,7 +69,10 @@ pub struct GlobalSettings {
     /// Fetch http(s) avatars a character card links to while importing it.
     #[serde(default = "default_true")]
     pub auto_download_character_card_avatars: bool,
-    #[serde(default = "default_message_context_window", alias = "manual_mode_context_window")]
+    #[serde(
+        default = "default_message_context_window",
+        alias = "manual_mode_context_window"
+    )]
     pub message_context_window: u32,
     /// How many of the latest messages a recent-message-window lorebook scans
     /// for keywords.
@@ -438,7 +441,9 @@ impl Default for HelpMeReplySettings {
     }
 }
 
-fn deserialize_help_me_reply_settings<'de, D>(deserializer: D) -> Result<HelpMeReplySettings, D::Error>
+fn deserialize_help_me_reply_settings<'de, D>(
+    deserializer: D,
+) -> Result<HelpMeReplySettings, D::Error>
 where
     D: serde::Deserializer<'de>,
 {
@@ -732,10 +737,9 @@ mod tests {
             scene_automatic_enabled: false,
             ..older
         };
-        let restored: ImageGenerationSettings = serde_json::from_value(
-            serde_json::to_value(&disabled).expect("image settings"),
-        )
-        .expect("restored image settings");
+        let restored: ImageGenerationSettings =
+            serde_json::from_value(serde_json::to_value(&disabled).expect("image settings"))
+                .expect("restored image settings");
         assert_eq!(restored, disabled);
         let mut settings = GlobalSettings::default();
         let kept = ModelProfileId::new();

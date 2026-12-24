@@ -4,13 +4,12 @@ use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::str::FromStr;
 
 use lettuce_companions::{
-    AudienceCorrectionOrigin, CompanionEmotionDelta,
-    CompanionSignalChanges, EmotionalState, GroupAudienceChange, GroupAudienceCorrection,
-    GroupCompanionCheckpoint, GroupCompanionEffect, GroupCompanionEffectReason,
-    GroupCompanionMember, GroupCompanionMessageSource, GroupCompanionRelationshipChange,
-    GroupCompanionRepositoryError as Error, GroupCompanionTarget, GroupHearingMark,
-    GroupMemberRelationship, GroupPersonaRelationship, GroupSocialDropReason, GroupSocialEvent,
-    RelationshipAxis, RelationshipDefaults, RelationshipDelta, RelationshipState,
+    AudienceCorrectionOrigin, CompanionEmotionDelta, CompanionSignalChanges, EmotionalState,
+    GroupAudienceChange, GroupAudienceCorrection, GroupCompanionCheckpoint, GroupCompanionEffect,
+    GroupCompanionEffectReason, GroupCompanionMember, GroupCompanionMessageSource,
+    GroupCompanionRelationshipChange, GroupCompanionRepositoryError as Error, GroupCompanionTarget,
+    GroupHearingMark, GroupMemberRelationship, GroupPersonaRelationship, GroupSocialDropReason,
+    GroupSocialEvent, RelationshipAxis, RelationshipDefaults, RelationshipDelta, RelationshipState,
     apply_bipolar_delta, group_log_audience, group_persona_relationship,
     initial_group_relationship, upsert_group_persona_relationship,
 };
@@ -180,7 +179,6 @@ pub(crate) struct GroupCompanionEvent {
     pub(crate) at: TimestampMillis,
 }
 
-
 #[derive(Debug, Clone, Default, PartialEq)]
 pub(crate) struct GroupSocialOutcome {
     /// The full checkpoint set of every message whose checkpoints changed, in path order.
@@ -188,7 +186,6 @@ pub(crate) struct GroupSocialOutcome {
     pub(crate) applied: Vec<GroupSocialEvent>,
     pub(crate) dropped: Vec<(GroupSocialEvent, GroupSocialDropReason)>,
 }
-
 
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn apply_group_social_events(
@@ -213,9 +210,18 @@ pub(crate) fn apply_group_social_events(
         .map(|(position, message_id)| (*message_id, position))
         .collect();
 
-    let (accepted, dropped) =
-        accept_social_events(&member_ids, path, audience, already_applied, events, catalog);
-    let mut outcome = GroupSocialOutcome { dropped, ..GroupSocialOutcome::default() };
+    let (accepted, dropped) = accept_social_events(
+        &member_ids,
+        path,
+        audience,
+        already_applied,
+        events,
+        catalog,
+    );
+    let mut outcome = GroupSocialOutcome {
+        dropped,
+        ..GroupSocialOutcome::default()
+    };
 
     let mut working = checkpoints.to_vec();
     for (source_position, _, event, kind) in accepted {
@@ -345,7 +351,6 @@ pub(crate) fn apply_group_social_events(
     outcome
 }
 
-
 fn checkpoint_index(
     checkpoints: &[GroupCompanionCheckpoint],
     message_id: MessageId,
@@ -451,7 +456,13 @@ pub(crate) fn older_relationship_delta(label: &str) -> RelationshipDelta {
         "sadness" => (-0.01, 0.0, -0.01, 0.02, -0.01),
         _ => (0.0, 0.0, 0.0, 0.0, 0.0),
     };
-    RelationshipDelta { closeness, trust, affection, tension, stability }
+    RelationshipDelta {
+        closeness,
+        trust,
+        affection,
+        tension,
+        stability,
+    }
 }
 
 /// The relationship after a message as an older version calculated it, and the delta it stored for it.
@@ -463,15 +474,40 @@ pub(crate) fn older_relationship_turn(
 ) -> (RelationshipState, RelationshipDelta) {
     let moved = |axis, value, delta, start| apply_bipolar_delta(axis, value, delta, start);
     let pulled = RelationshipState {
-        closeness: moved(RelationshipAxis::Closeness, before.closeness, 0.0, defaults.closeness),
+        closeness: moved(
+            RelationshipAxis::Closeness,
+            before.closeness,
+            0.0,
+            defaults.closeness,
+        ),
         trust: moved(RelationshipAxis::Trust, before.trust, 0.0, defaults.trust),
-        affection: moved(RelationshipAxis::Affection, before.affection, 0.0, defaults.affection),
+        affection: moved(
+            RelationshipAxis::Affection,
+            before.affection,
+            0.0,
+            defaults.affection,
+        ),
         ..before.clone()
     };
     let after = RelationshipState {
-        closeness: moved(RelationshipAxis::Closeness, before.closeness, input.closeness, defaults.closeness),
-        trust: moved(RelationshipAxis::Trust, before.trust, input.trust, defaults.trust),
-        affection: moved(RelationshipAxis::Affection, before.affection, input.affection, defaults.affection),
+        closeness: moved(
+            RelationshipAxis::Closeness,
+            before.closeness,
+            input.closeness,
+            defaults.closeness,
+        ),
+        trust: moved(
+            RelationshipAxis::Trust,
+            before.trust,
+            input.trust,
+            defaults.trust,
+        ),
+        affection: moved(
+            RelationshipAxis::Affection,
+            before.affection,
+            input.affection,
+            defaults.affection,
+        ),
         tension: (before.tension + input.tension).clamp(0.0, 1.0),
         stability: (before.stability + input.stability).clamp(0.0, 1.0),
         interaction_count: before.interaction_count + 1,
@@ -538,7 +574,6 @@ fn accept_social_events<'a>(
     (accepted, dropped)
 }
 
-
 fn group_message_audience(
     path: &[MessageId],
     authors: &BTreeMap<MessageId, CharacterId>,
@@ -563,12 +598,14 @@ fn checkpoint_marks(checkpoints: &[GroupCompanionCheckpoint]) -> Vec<GroupHearin
                 .effects
                 .iter()
                 .filter_map(|effect| GroupAudienceChange::of_reason(effect.reason));
-            std::iter::once(None).chain(changes.map(Some)).map(|change| GroupHearingMark {
-                message_id: checkpoint.message_id,
-                character_id: checkpoint.character_id,
-                ordinal: 0,
-                change,
-            })
+            std::iter::once(None)
+                .chain(changes.map(Some))
+                .map(|change| GroupHearingMark {
+                    message_id: checkpoint.message_id,
+                    character_id: checkpoint.character_id,
+                    ordinal: 0,
+                    change,
+                })
         })
         .collect()
 }
@@ -612,7 +649,6 @@ pub(crate) fn load_checkpoints_for_path_in(
     };
     load_checkpoints(connection, conversation_id, rows)
 }
-
 
 pub(crate) fn branch_audience_in(
     transaction: &Transaction<'_>,
@@ -695,7 +731,6 @@ pub(crate) fn branch_audience_in(
         away,
     })
 }
-
 
 fn audience_effect(reason: GroupCompanionEffectReason, by_user: bool) -> GroupCompanionEffect {
     GroupCompanionEffect {
@@ -850,7 +885,6 @@ pub(crate) fn apply_audience_correction_in(
     replace_message_checkpoints_in(transaction, conversation_id, message_id, &updated)?;
     Ok(AudienceCorrectionOutcome::Applied)
 }
-
 
 pub(crate) fn load_message_source(
     tx: &Transaction<'_>,

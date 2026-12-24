@@ -271,7 +271,10 @@ mod tests {
         assert_eq!(mixed[0].label, "Preface");
         assert_eq!(
             mixed[0].content,
-            format!("{}\n[…truncated]", "🌍".repeat(lettuce_creation::MAX_STAGED_LOREBOOK_EXCERPT_CHARS))
+            format!(
+                "{}\n[…truncated]",
+                "🌍".repeat(lettuce_creation::MAX_STAGED_LOREBOOK_EXCERPT_CHARS)
+            )
         );
         assert_eq!(mixed[1].content, excerpts[0].content);
         assert_eq!(mixed[2].content, "End notes");

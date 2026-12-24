@@ -10,31 +10,68 @@ async fn image_prompt_selections_require_the_matching_kind_and_reset_after_delet
         ("avatar_prompt_id", crate::BuiltInPromptId::AvatarGeneration),
         ("avatar_edit_prompt_id", crate::BuiltInPromptId::AvatarEdit),
         ("scene_prompt_id", crate::BuiltInPromptId::SceneGeneration),
-        ("scene_writer_prompt_id", crate::BuiltInPromptId::ScenePromptWriter),
-        ("design_reference_prompt_id", crate::BuiltInPromptId::DesignReference),
+        (
+            "scene_writer_prompt_id",
+            crate::BuiltInPromptId::ScenePromptWriter,
+        ),
+        (
+            "design_reference_prompt_id",
+            crate::BuiltInPromptId::DesignReference,
+        ),
     ] {
         let document = crate::image::prompt_selection::custom_prompt(database, kind, field);
         let before = settings_get(&h.context).await.expect("settings");
         let mut value = serde_json::to_value(&before.global.image_generation).expect("value");
         value[field] = serde_json::json!(document.id.to_string());
-        let saved = settings_update(&h.context, dto::SettingsUpdateRequest {
-            expected_revision: before.revision,
-            patch: dto::SettingsPatch::ImageGeneration { value: serde_json::from_value(value).expect("settings") },
-        }).await.expect("save prompt");
-        let wrong = crate::generation::built_in_prompts::active_built_in_prompt(database, crate::BuiltInPromptId::AppDefault).expect("prompt").expect("stored");
+        let saved = settings_update(
+            &h.context,
+            dto::SettingsUpdateRequest {
+                expected_revision: before.revision,
+                patch: dto::SettingsPatch::ImageGeneration {
+                    value: serde_json::from_value(value).expect("settings"),
+                },
+            },
+        )
+        .await
+        .expect("save prompt");
+        let wrong = crate::generation::built_in_prompts::active_built_in_prompt(
+            database,
+            crate::BuiltInPromptId::AppDefault,
+        )
+        .expect("prompt")
+        .expect("stored");
         let mut value = serde_json::to_value(&saved.global.image_generation).expect("value");
         value[field] = serde_json::json!(wrong.id.to_string());
-        let error = settings_update(&h.context, dto::SettingsUpdateRequest {
-            expected_revision: saved.revision,
-            patch: dto::SettingsPatch::ImageGeneration { value: serde_json::from_value(value).expect("settings") },
-        }).await.expect_err("wrong prompt kind");
+        let error = settings_update(
+            &h.context,
+            dto::SettingsUpdateRequest {
+                expected_revision: saved.revision,
+                patch: dto::SettingsPatch::ImageGeneration {
+                    value: serde_json::from_value(value).expect("settings"),
+                },
+            },
+        )
+        .await
+        .expect_err("wrong prompt kind");
         assert_eq!(error.code, ApiErrorCode::InvalidInput);
-        assert_eq!(settings_get(&h.context).await.expect("unchanged").revision, saved.revision);
-        crate::api::prompt_delete(&h.context, dto::PromptDeleteRequest {
-            client_operation_id: uuid::Uuid::new_v4().to_string(), prompt_id: document.id.to_string(), expected_revision: document.revision.get(),
-        }).await.expect("delete selected prompt");
+        assert_eq!(
+            settings_get(&h.context).await.expect("unchanged").revision,
+            saved.revision
+        );
+        crate::api::prompt_delete(
+            &h.context,
+            dto::PromptDeleteRequest {
+                client_operation_id: uuid::Uuid::new_v4().to_string(),
+                prompt_id: document.id.to_string(),
+                expected_revision: document.revision.get(),
+            },
+        )
+        .await
+        .expect("delete selected prompt");
         let after = settings_get(&h.context).await.expect("settings");
-        assert!(serde_json::to_value(after.global.image_generation).expect("value")[field].is_null());
+        assert!(
+            serde_json::to_value(after.global.image_generation).expect("value")[field].is_null()
+        );
     }
 }
 
@@ -876,24 +913,45 @@ async fn models_folder_relocation_worker_emits_device_settings_changed() {
     worker.abort();
 }
 
-
 #[tokio::test]
 async fn onnx_settings_patch_uses_device_revision_and_preserves_other_choices() {
     let h = harness(Reply::Text("Hello."));
     let before = settings_get(&h.context).await.expect("settings");
-    let after = settings_update(&h.context, dto::SettingsUpdateRequest {
-        expected_revision: before.device.revision,
-        patch: dto::SettingsPatch::DeviceOnnx { model: dto::SettingsOnnxModel::Kokoro, keep_model_loaded: true },
-    }).await.expect("retain Kokoro");
+    let after = settings_update(
+        &h.context,
+        dto::SettingsUpdateRequest {
+            expected_revision: before.device.revision,
+            patch: dto::SettingsPatch::DeviceOnnx {
+                model: dto::SettingsOnnxModel::Kokoro,
+                keep_model_loaded: true,
+            },
+        },
+    )
+    .await
+    .expect("retain Kokoro");
     assert!(after.device.kokoro_keep_model_loaded);
-    assert_eq!(after.device.thymos_keep_model_loaded, before.device.thymos_keep_model_loaded);
-    assert_eq!(after.device.embedding_keep_model_loaded, before.device.embedding_keep_model_loaded);
+    assert_eq!(
+        after.device.thymos_keep_model_loaded,
+        before.device.thymos_keep_model_loaded
+    );
+    assert_eq!(
+        after.device.embedding_keep_model_loaded,
+        before.device.embedding_keep_model_loaded
+    );
     assert_eq!(after.revision, before.revision);
     assert_eq!(after.device.revision, before.device.revision + 1);
-    let error = settings_update(&h.context, dto::SettingsUpdateRequest {
-        expected_revision: before.device.revision,
-        patch: dto::SettingsPatch::DeviceOnnx { model: dto::SettingsOnnxModel::Eidos, keep_model_loaded: true },
-    }).await.expect_err("stale device revision");
+    let error = settings_update(
+        &h.context,
+        dto::SettingsUpdateRequest {
+            expected_revision: before.device.revision,
+            patch: dto::SettingsPatch::DeviceOnnx {
+                model: dto::SettingsOnnxModel::Eidos,
+                keep_model_loaded: true,
+            },
+        },
+    )
+    .await
+    .expect_err("stale device revision");
     assert_eq!(error.code, ApiErrorCode::Conflict);
     assert_eq!(settings_get(&h.context).await.expect("unchanged"), after);
 }
@@ -902,24 +960,56 @@ async fn onnx_settings_patch_uses_device_revision_and_preserves_other_choices() 
 async fn customization_group_defaults_are_validated_and_saved_separately() {
     let h = harness(Reply::Text("Hello."));
     let before = settings_get(&h.context).await.expect("settings");
-    let request = |revision, value| serde_json::from_value::<dto::SettingsUpdateRequest>(serde_json::json!({
+    let request = |revision, value| {
+        serde_json::from_value::<dto::SettingsUpdateRequest>(serde_json::json!({
         "expected_revision": revision,
         "patch": { "section": "ui_preferences", "changes": [{ "key": "groupChatAppearance", "value": value }] }
-    })).expect("request");
+    })).expect("request")
+    };
     let saved = settings_update(&h.context, request(before.revision, serde_json::json!({
         "fontSize": "small", "composerFontSize": "large", "participantsBarAvatarShape": "boxed", "bubbleOpacity": 70
     }))).await.expect("save group defaults");
-    assert_eq!(saved.global.ui_preferences["groupChatAppearance"]["fontSize"], "small");
-    assert_eq!(saved.global.ui_preferences["groupChatAppearance"]["participantsBarAvatarShape"], "boxed");
-    assert_eq!(saved.global.ui_preferences.get("chatAppearance"), before.global.ui_preferences.get("chatAppearance"));
-    assert_eq!(saved.global.ui_preferences["appearanceInheritanceBaseline"], serde_json::json!({}));
-    let invalid = settings_update(&h.context, request(saved.revision, serde_json::json!({ "bubbleOpacity": 101 }))).await.expect_err("invalid opacity");
+    assert_eq!(
+        saved.global.ui_preferences["groupChatAppearance"]["fontSize"],
+        "small"
+    );
+    assert_eq!(
+        saved.global.ui_preferences["groupChatAppearance"]["participantsBarAvatarShape"],
+        "boxed"
+    );
+    assert_eq!(
+        saved.global.ui_preferences.get("chatAppearance"),
+        before.global.ui_preferences.get("chatAppearance")
+    );
+    assert_eq!(
+        saved.global.ui_preferences["appearanceInheritanceBaseline"],
+        serde_json::json!({})
+    );
+    let invalid = settings_update(
+        &h.context,
+        request(saved.revision, serde_json::json!({ "bubbleOpacity": 101 })),
+    )
+    .await
+    .expect_err("invalid opacity");
     assert_eq!(invalid.code, ApiErrorCode::InvalidInput);
     assert_eq!(settings_get(&h.context).await.expect("unchanged"), saved);
-    let stale = settings_update(&h.context, request(before.revision, serde_json::Value::Null)).await.expect_err("stale revision");
+    let stale = settings_update(
+        &h.context,
+        request(before.revision, serde_json::Value::Null),
+    )
+    .await
+    .expect_err("stale revision");
     assert_eq!(stale.code, ApiErrorCode::Conflict);
-    let cleared = settings_update(&h.context, request(saved.revision, serde_json::Value::Null)).await.expect("clear group defaults");
-    assert!(cleared.global.ui_preferences.get("groupChatAppearance").is_none());
+    let cleared = settings_update(&h.context, request(saved.revision, serde_json::Value::Null))
+        .await
+        .expect("clear group defaults");
+    assert!(
+        cleared
+            .global
+            .ui_preferences
+            .get("groupChatAppearance")
+            .is_none()
+    );
 }
 
 #[tokio::test]
@@ -928,11 +1018,20 @@ async fn customization_appearance_baseline_is_captured_once_with_revision_fencin
     let before = settings_get(&h.context).await.expect("settings");
     let first = serde_json::from_value::<dto::SettingsUpdateRequest>(serde_json::json!({"expected_revision":before.revision,"patch":{"section":"ui_preferences","changes":[{"key":"chatAppearance","value":{"fontSize":"large","composerFontSize":"xlarge","footerInputColorHex":"#123456"}}]}})).expect("request");
     let saved = settings_update(&h.context, first).await.expect("saved");
-    assert_eq!(saved.global.ui_preferences["appearanceInheritanceBaseline"], serde_json::json!({}));
-    assert_eq!(saved.global.ui_preferences["chatAppearance"]["composerFontSize"], "xlarge");
+    assert_eq!(
+        saved.global.ui_preferences["appearanceInheritanceBaseline"],
+        serde_json::json!({})
+    );
+    assert_eq!(
+        saved.global.ui_preferences["chatAppearance"]["composerFontSize"],
+        "xlarge"
+    );
     let second = serde_json::from_value::<dto::SettingsUpdateRequest>(serde_json::json!({"expected_revision":saved.revision,"patch":{"section":"ui_preferences","changes":[{"key":"chatAppearance","value":{"fontSize":"small"}}]}})).expect("request");
     let saved = settings_update(&h.context, second).await.expect("saved");
-    assert_eq!(saved.global.ui_preferences["appearanceInheritanceBaseline"], serde_json::json!({}));
+    assert_eq!(
+        saved.global.ui_preferences["appearanceInheritanceBaseline"],
+        serde_json::json!({})
+    );
 }
 
 #[tokio::test]
@@ -942,11 +1041,30 @@ async fn customization_theme_file_round_trip_and_legacy_import_use_native_files(
     std::fs::create_dir_all(&root).expect("directory");
     let path = root.join("theme.json");
     let document: dto::SettingsThemeDocument = serde_json::from_value(serde_json::json!({"format_version":1,"name":"Ocean","colors":{"surface":"#08141e","fg":"#e5edf3","accent":"#72bed5"},"radius":"round","density":"compact"})).expect("theme");
-    let result = crate::api::settings_theme_export(&h.context, dto::SettingsThemeExportRequest { document: document.clone(), target: Some(dto::FileTarget { uri: path.display().to_string() }) }).await.expect("export");
-    let imported = crate::api::settings_theme_read(&h.context, dto::FileSource { uri: result.uri }).await.expect("read");
+    let result = crate::api::settings_theme_export(
+        &h.context,
+        dto::SettingsThemeExportRequest {
+            document: document.clone(),
+            target: Some(dto::FileTarget {
+                uri: path.display().to_string(),
+            }),
+        },
+    )
+    .await
+    .expect("export");
+    let imported = crate::api::settings_theme_read(&h.context, dto::FileSource { uri: result.uri })
+        .await
+        .expect("read");
     assert_eq!(imported, document);
     std::fs::write(&path, serde_json::to_vec(&serde_json::json!({"type":"color-preset","version":1,"preset":{"name":"Legacy Ocean","colors":{"surface":"#08141e","fg":"#e5edf3","accent":"#72bed5"},"settingsCardOpacity":80}})).expect("json")).expect("write");
-    let imported = crate::api::settings_theme_read(&h.context, dto::FileSource { uri: path.display().to_string() }).await.expect("legacy read");
+    let imported = crate::api::settings_theme_read(
+        &h.context,
+        dto::FileSource {
+            uri: path.display().to_string(),
+        },
+    )
+    .await
+    .expect("legacy read");
     assert_eq!(imported.name, "Legacy Ocean");
     assert_eq!(imported.colors, document.colors);
     assert!(imported.radius.is_none());
@@ -957,40 +1075,92 @@ async fn customization_theme_file_round_trip_and_legacy_import_use_native_files(
 async fn customization_theme_mode_and_accent_are_validated_and_saved_separately() {
     let h = harness(Reply::Text("Hello."));
     let before = settings_get(&h.context).await.expect("settings");
-    let request = |revision, changes| serde_json::from_value::<dto::SettingsUpdateRequest>(serde_json::json!({
-        "expected_revision": revision,
-        "patch": { "section": "ui_preferences", "changes": changes }
-    }));
-    let saved = settings_update(&h.context, request(before.revision, serde_json::json!([
-        { "key": "themeMode", "value": "system" },
-        { "key": "darkThemePreset", "value": "nord" },
-        { "key": "lightThemePreset", "value": "paper" },
-        { "key": "themeAccent", "value": "#65c789" }
-    ])).expect("request")).await.expect("save theme choices");
+    let request = |revision, changes| {
+        serde_json::from_value::<dto::SettingsUpdateRequest>(serde_json::json!({
+            "expected_revision": revision,
+            "patch": { "section": "ui_preferences", "changes": changes }
+        }))
+    };
+    let saved = settings_update(
+        &h.context,
+        request(
+            before.revision,
+            serde_json::json!([
+                { "key": "themeMode", "value": "system" },
+                { "key": "darkThemePreset", "value": "nord" },
+                { "key": "lightThemePreset", "value": "paper" },
+                { "key": "themeAccent", "value": "#65c789" }
+            ]),
+        )
+        .expect("request"),
+    )
+    .await
+    .expect("save theme choices");
     assert_eq!(saved.global.ui_preferences["themeMode"], "system");
     assert_eq!(saved.global.ui_preferences["darkThemePreset"], "nord");
     assert_eq!(saved.global.ui_preferences["lightThemePreset"], "paper");
     assert_eq!(saved.global.ui_preferences["themeAccent"], "#65c789");
-    assert_eq!(saved.global.ui_preferences.get("theme"), before.global.ui_preferences.get("theme"));
-    assert!(request(saved.revision, serde_json::json!([{ "key": "themeMode", "value": "auto" }])).is_err());
+    assert_eq!(
+        saved.global.ui_preferences.get("theme"),
+        before.global.ui_preferences.get("theme")
+    );
+    assert!(
+        request(
+            saved.revision,
+            serde_json::json!([{ "key": "themeMode", "value": "auto" }])
+        )
+        .is_err()
+    );
     for accent in ["65c789", "#65c78", "#gggggg", "", "#"] {
-        let invalid = settings_update(&h.context, request(saved.revision, serde_json::json!([
-            { "key": "themeAccent", "value": accent }
-        ])).expect("request")).await.expect_err("invalid accent");
+        let invalid = settings_update(
+            &h.context,
+            request(
+                saved.revision,
+                serde_json::json!([
+                    { "key": "themeAccent", "value": accent }
+                ]),
+            )
+            .expect("request"),
+        )
+        .await
+        .expect_err("invalid accent");
         assert_eq!(invalid.code, ApiErrorCode::InvalidInput);
     }
     assert_eq!(settings_get(&h.context).await.expect("unchanged"), saved);
-    let short = settings_update(&h.context, request(saved.revision, serde_json::json!([
-        { "key": "themeAccent", "value": "#abc" }
-    ])).expect("request")).await.expect("short hex");
+    let short = settings_update(
+        &h.context,
+        request(
+            saved.revision,
+            serde_json::json!([
+                { "key": "themeAccent", "value": "#abc" }
+            ]),
+        )
+        .expect("request"),
+    )
+    .await
+    .expect("short hex");
     assert_eq!(short.global.ui_preferences["themeAccent"], "#abc");
-    let cleared = settings_update(&h.context, request(short.revision, serde_json::json!([
-        { "key": "themeMode", "value": null },
-        { "key": "darkThemePreset", "value": null },
-        { "key": "lightThemePreset", "value": null },
-        { "key": "themeAccent", "value": null }
-    ])).expect("request")).await.expect("clear theme choices");
-    for key in ["themeMode", "darkThemePreset", "lightThemePreset", "themeAccent"] {
+    let cleared = settings_update(
+        &h.context,
+        request(
+            short.revision,
+            serde_json::json!([
+                { "key": "themeMode", "value": null },
+                { "key": "darkThemePreset", "value": null },
+                { "key": "lightThemePreset", "value": null },
+                { "key": "themeAccent", "value": null }
+            ]),
+        )
+        .expect("request"),
+    )
+    .await
+    .expect("clear theme choices");
+    for key in [
+        "themeMode",
+        "darkThemePreset",
+        "lightThemePreset",
+        "themeAccent",
+    ] {
         assert!(cleared.global.ui_preferences.get(key).is_none());
     }
 }

@@ -11,7 +11,8 @@ use crate::backup::restore_writer::tests::{SharedGroupState, shared_group_state}
 use crate::conversation::group_companion_log as log;
 
 fn sync_to(from: &Database, to: &Database, at: i64) {
-    from.journal_current_state(TimestampMillis::new(at)).expect("scan");
+    from.journal_current_state(TimestampMillis::new(at))
+        .expect("scan");
     let batch = from
         .outbound_changes(
             &to.local_frontier().expect("target frontier"),
@@ -59,8 +60,9 @@ fn say(database: &Database, chat: &SharedGroupState, label: &str) {
 }
 
 fn rows(database: &Database, chat: &SharedGroupState) -> Vec<GroupLogRow> {
-    let mut rows =
-        database.group_log_rows(chat.conversation_id, &[chat.message_id]).expect("rows");
+    let mut rows = database
+        .group_log_rows(chat.conversation_id, &[chat.message_id])
+        .expect("rows");
     for row in &mut rows {
         row.updated_at = row.created_at;
     }
@@ -78,7 +80,11 @@ fn every_kind_of_group_row_reaches_the_other_device_and_later_changes_replace_it
         let mut brought = lettuce_companions::initial_runtime_state(&Default::default());
         brought.relationship_state.trust = 0.75;
         let branch: String = tx
-            .query_row("SELECT active_branch_id FROM conversations WHERE id = ?1", [chat.to_string()], |row| row.get(0))
+            .query_row(
+                "SELECT active_branch_id FROM conversations WHERE id = ?1",
+                [chat.to_string()],
+                |row| row.get(0),
+            )
             .expect("branch");
         tx.execute(
             "UPDATE conversation_branches SET head_message_id = ?2 WHERE id = ?1",
@@ -112,14 +118,24 @@ fn every_kind_of_group_row_reaches_the_other_device_and_later_changes_replace_it
         log::add_group_log_rows_in(tx, chat, added, now).expect("events");
     });
     let sent = rows(&source.database, &source);
-    for kind in [EffectSource::Turn, EffectSource::Audience, EffectSource::Carry] {
-        assert_eq!(sent.iter().filter(|row| row.source == kind).count(), 1, "{kind:?}");
+    for kind in [
+        EffectSource::Turn,
+        EffectSource::Audience,
+        EffectSource::Carry,
+    ] {
+        assert_eq!(
+            sent.iter().filter(|row| row.source == kind).count(),
+            1,
+            "{kind:?}"
+        );
     }
 
     sync_to(&source.database, &target, 100);
 
     let states = |database: &Database| {
-        database.group_member_states_at(source.conversation_id, source.message_id).expect("states")
+        database
+            .group_member_states_at(source.conversation_id, source.message_id)
+            .expect("states")
     };
     assert_eq!(rows(&target, &source), sent);
     assert_eq!(states(&target), states(&source.database));
@@ -137,7 +153,10 @@ fn every_kind_of_group_row_reaches_the_other_device_and_later_changes_replace_it
 fn no_device_offers_checkpoints_of_group_chats_any_more() {
     let source = shared_group_state();
     say(&source.database, &source, "anger");
-    source.database.journal_current_state(TimestampMillis::new(50)).expect("scan");
+    source
+        .database
+        .journal_current_state(TimestampMillis::new(50))
+        .expect("scan");
     let kinds: i64 = source
         .database
         .connection()

@@ -14,9 +14,8 @@ use lettuce_types::TimestampMillis;
 use serde_json::{Map, Value, json};
 
 use crate::{
-    ArtifactInstallPlan, ArtifactSource, HuggingFaceBrowser, ModelFileCoordinator, ModelFileError,
-    PlannedArtifact,
-    LOCAL_LLAMA_PROVIDER_KIND, LOCAL_LLAMA_PROVIDER_LABEL,
+    ArtifactInstallPlan, ArtifactSource, HuggingFaceBrowser, LOCAL_LLAMA_PROVIDER_KIND,
+    LOCAL_LLAMA_PROVIDER_LABEL, ModelFileCoordinator, ModelFileError, PlannedArtifact,
 };
 
 /// Where GGUF downloads go: the device's chosen folder, else

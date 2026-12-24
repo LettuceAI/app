@@ -1440,7 +1440,10 @@ mod tests {
             )
             .expect("stage");
         assert_eq!(
-            target.apply_incoming_batch(batch, now).expect("apply").state,
+            target
+                .apply_incoming_batch(batch, now)
+                .expect("apply")
+                .state,
             IncomingBatchState::Committed
         );
         assert!(matches!(
@@ -1452,8 +1455,15 @@ mod tests {
         assert_eq!(pending[0].asset, asset);
 
         install_media(&target);
-        target.retry_deferred_changes(now).expect("settle deferred changes");
-        assert!(target.pending_media(None).expect("pending media").is_empty());
+        target
+            .retry_deferred_changes(now)
+            .expect("settle deferred changes");
+        assert!(
+            target
+                .pending_media(None)
+                .expect("pending media")
+                .is_empty()
+        );
         let revision =
             ConversationReader::get_message_revision(&target, revision_id).expect("synced scene");
         assert_eq!(revision.parts, expected_parts);

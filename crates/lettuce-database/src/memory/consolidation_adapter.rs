@@ -138,7 +138,9 @@ impl CompanionConsolidationRunRepository for Database {
         run: CompanionConsolidationRun,
     ) -> Result<CompanionConsolidationRun, CompanionConsolidationRunRepositoryError> {
         run.validate()?;
-        if run.proposal_checkpoint.is_some() || run.soul_conversation_id != Some(run.conversation_id) {
+        if run.proposal_checkpoint.is_some()
+            || run.soul_conversation_id != Some(run.conversation_id)
+        {
             return Err(CompanionConsolidationRunRepositoryError::Invalid {
                 reason: "admit companion consolidation run: a value failed validation",
             });

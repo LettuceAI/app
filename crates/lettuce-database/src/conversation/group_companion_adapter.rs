@@ -34,7 +34,6 @@ pub(crate) fn corrupt(error: impl std::fmt::Debug) -> Error {
     }
 }
 
-
 impl GroupCompanionRepository for Database {
     fn group_member_states(
         &self,
@@ -282,10 +281,8 @@ pub(crate) mod tests {
     use super::*;
     use crate::memory::dynamic_memory_run_adapter::tests::profile;
     use lettuce_companions::{
-        AudienceCorrectionOrigin, CompanionSoulConfig, EffectSource,
-        GroupAudienceChange, GroupLogEventKind,
-        GroupCompanionMemoryRoundWriter,
-        GroupCompanionRoundOutputs,
+        AudienceCorrectionOrigin, CompanionSoulConfig, EffectSource, GroupAudienceChange,
+        GroupCompanionMemoryRoundWriter, GroupCompanionRoundOutputs, GroupLogEventKind,
         GroupPerspectiveMemory,
     };
     #[cfg(any())]
@@ -302,8 +299,7 @@ pub(crate) mod tests {
         ProtectedSnapshotRef, SnapshotArtifactDraft, SnapshotSelection, SnapshotSource,
     };
     use lettuce_memory::{
-        AudienceScope,
-        DynamicMemoryAttemptStatus, DynamicMemoryBackgroundRoundCommit,
+        AudienceScope, DynamicMemoryAttemptStatus, DynamicMemoryBackgroundRoundCommit,
         DynamicMemoryRoundFinishReason, DynamicMemoryRoundKind, DynamicMemoryRunRepository,
         DynamicMemorySourceMessage, DynamicMemoryStructuredFallbackFormat, MemoryCategory,
         MemoryChangeSet, MemoryCycleRevert, MemoryFieldChange, MemoryItem, MemoryManualEdit,
@@ -715,10 +711,7 @@ pub(crate) mod tests {
             ],
         };
         let outputs = GroupCompanionRoundOutputs {
-            members: vec![
-                first,
-                second,
-            ],
+            members: vec![first, second],
             perspective_memories: vec![GroupPerspectiveMemory {
                 execution_id: perspective_call,
                 character_id: first,
@@ -732,11 +725,7 @@ pub(crate) mod tests {
         };
         let settlement = fixture
             .database
-            .commit_group_companion_memory_round(
-                commit,
-                outputs,
-                TimestampMillis::new(11),
-            )
+            .commit_group_companion_memory_round(commit, outputs, TimestampMillis::new(11))
             .expect("commit round");
 
         assert_eq!(
@@ -960,10 +949,7 @@ pub(crate) mod tests {
                     ],
                 },
                 GroupCompanionRoundOutputs {
-                    members: vec![
-                        first,
-                        second,
-                    ],
+                    members: vec![first, second],
                     perspective_memories: vec![GroupPerspectiveMemory {
                         execution_id: perspective_call,
                         character_id: second,
@@ -1047,10 +1033,7 @@ pub(crate) mod tests {
                     }],
                 },
                 GroupCompanionRoundOutputs {
-                    members: vec![
-                        first,
-                        second,
-                    ],
+                    members: vec![first, second],
                     perspective_memories: Vec::new(),
                     audience_corrections: vec![(
                         replay_call,
@@ -1129,10 +1112,7 @@ pub(crate) mod tests {
                     }],
                 },
                 GroupCompanionRoundOutputs {
-                    members: vec![
-                        first,
-                        second,
-                    ],
+                    members: vec![first, second],
                     perspective_memories: Vec::new(),
                     audience_corrections: vec![(
                         blocked_call,
@@ -1377,10 +1357,7 @@ pub(crate) mod tests {
             ],
         };
         let outputs = GroupCompanionRoundOutputs {
-            members: vec![
-                first,
-                second,
-            ],
+            members: vec![first, second],
             perspective_memories: vec![GroupPerspectiveMemory {
                 execution_id: perspective_call,
                 character_id: first,
@@ -1394,11 +1371,7 @@ pub(crate) mod tests {
         };
         fixture
             .database
-            .commit_group_companion_memory_round(
-                commit,
-                outputs,
-                TimestampMillis::new(11),
-            )
+            .commit_group_companion_memory_round(commit, outputs, TimestampMillis::new(11))
             .expect("commit round");
         fixture
             .database
@@ -1442,10 +1415,11 @@ pub(crate) mod tests {
                 |row| row.get(0),
             )
             .expect("stored outcome");
-        let mut outcome: MemoryToolOutcome =
-            crate::decode_versioned(&json, 1).expect("outcome");
+        let mut outcome: MemoryToolOutcome = crate::decode_versioned(&json, 1).expect("outcome");
         match &mut outcome {
-            MemoryToolOutcome::PerspectiveCreated { pool_id, .. } => *pool_id = Some(lettuce_types::MemoryId::new()),
+            MemoryToolOutcome::PerspectiveCreated { pool_id, .. } => {
+                *pool_id = Some(lettuce_types::MemoryId::new())
+            }
             other => panic!("unexpected outcome {other:?}"),
         }
         transaction
@@ -2024,10 +1998,7 @@ pub(crate) mod tests {
             )],
             TimestampMillis::new(10),
         );
-        let members = vec![
-            first,
-            second,
-        ];
+        let members = vec![first, second];
         let settlement = fixture
             .database
             .commit_group_companion_memory_round(
@@ -2061,9 +2032,15 @@ pub(crate) mod tests {
         assert_eq!(rows.len(), 1);
         assert_eq!(
             rows[0].event.kind,
-            GroupLogEventKind::Social { event: "support".into(), witness: false }
+            GroupLogEventKind::Social {
+                event: "support".into(),
+                witness: false
+            }
         );
-        assert_eq!((rows[0].counterpart, rows[0].run_id), (Some(first), Some(run_id)));
+        assert_eq!(
+            (rows[0].counterpart, rows[0].run_id),
+            (Some(first), Some(run_id))
+        );
         assert!(later_rows(&fixture, fixture.message_id, first).is_empty());
 
         let replay_call = ToolExecutionId::new();

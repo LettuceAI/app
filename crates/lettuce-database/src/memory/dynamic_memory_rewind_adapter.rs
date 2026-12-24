@@ -288,8 +288,9 @@ pub(crate) fn undo_events(
         },
         Manual(Box<lettuce_memory::MemoryManualHistory>),
     }
-    let retained = super::memory_manual_adapter::retained_history_in(transaction, current.id, manual)
-        .map_err(memory_error)?;
+    let retained =
+        super::memory_manual_adapter::retained_history_in(transaction, current.id, manual)
+            .map_err(memory_error)?;
     let mut events = Vec::new();
     let mut perspective_removals = BTreeMap::<MemorySpaceId, Vec<MemoryId>>::new();
     for run_id in run_ids {
@@ -301,12 +302,19 @@ pub(crate) fn undo_events(
             now,
         )
         .map_err(storage)?;
-        if let Some(phase) = super::duplicate_consolidation_adapter::load(transaction, run_id).map_err(storage)? {
+        if let Some(phase) =
+            super::duplicate_consolidation_adapter::load(transaction, run_id).map_err(storage)?
+        {
             for group in phase.groups {
                 if group.status == lettuce_memory::ConsolidationStatus::Applied
                     && let Some(applied) = &group.applied
                 {
-                    events.push((applied.at.get(), i64::try_from(applied.revision.get()).map_err(storage)?, i64::MAX, Undo::Consolidation(Box::new(group))));
+                    events.push((
+                        applied.at.get(),
+                        i64::try_from(applied.revision.get()).map_err(storage)?,
+                        i64::MAX,
+                        Undo::Consolidation(Box::new(group)),
+                    ));
                 }
             }
         }
@@ -338,9 +346,7 @@ pub(crate) fn undo_events(
             let outcome: lettuce_memory::MemoryToolOutcome =
                 decode_versioned(&json, JSON_VERSION).map_err(storage)?;
             if let lettuce_memory::MemoryToolOutcome::PerspectiveCreated {
-                character_id,
-                id,
-                ..
+                character_id, id, ..
             } = &outcome
                 && let Some(space_id) = memory_adapter::perspective_space_in(
                     transaction,
@@ -367,7 +373,9 @@ pub(crate) fn undo_events(
     let mut items = current.items.clone();
     for (_, revision, _, event) in events.into_iter().rev() {
         match event {
-            Undo::Consolidation(group) => lettuce_memory::undo_duplicate_consolidation(&mut items, &group, &retained),
+            Undo::Consolidation(group) => {
+                lettuce_memory::undo_duplicate_consolidation(&mut items, &group, &retained)
+            }
             Undo::Tool { before, outcome } => {
                 if let lettuce_memory::MemoryToolOutcome::AudienceCorrected {
                     character_id,
@@ -391,13 +399,17 @@ pub(crate) fn undo_events(
                 }
                 let settled_revision = Revision::new(u64::try_from(revision).map_err(storage)?);
                 lettuce_memory::undo_memory_tool_outcomes_preserving(
-                    &mut items, &before, &[outcome], settled_revision, &retained,
+                    &mut items,
+                    &before,
+                    &[outcome],
+                    settled_revision,
+                    &retained,
                 )
             }
-            Undo::Manual(edit) => {
-                lettuce_memory::undo_manual_memory_edit_preserving(&mut items, summary, &edit, &retained)
-                    .map_err(memory_error)?
-            }
+            Undo::Manual(edit) => lettuce_memory::undo_manual_memory_edit_preserving(
+                &mut items, summary, &edit, &retained,
+            )
+            .map_err(memory_error)?,
         }
     }
     let updated = if items == current.items && !always_apply {
@@ -1011,9 +1023,16 @@ mod manual_undo_tests {
         {
             let mut connection = database.connection().expect("connection");
             let tx = connection.transaction().expect("transaction");
-            let kept =
-                undo_runs_and_manual(&tx, &current, conversation_id, Some(run_id), &[], &mut None, TimestampMillis::new(15))
-                    .expect("undo only run");
+            let kept = undo_runs_and_manual(
+                &tx,
+                &current,
+                conversation_id,
+                Some(run_id),
+                &[],
+                &mut None,
+                TimestampMillis::new(15),
+            )
+            .expect("undo only run");
             assert_eq!(kept.items[0].text, "Kept edit");
         }
         assert_eq!(

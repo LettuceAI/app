@@ -5,8 +5,8 @@ use tauri::{
     http::{
         HeaderValue, Request, Response, StatusCode, Uri,
         header::{
-            ACCEPT_RANGES, ACCESS_CONTROL_ALLOW_ORIGIN, CACHE_CONTROL, CONTENT_LENGTH, CONTENT_RANGE, CONTENT_TYPE, RANGE, VARY,
-            X_CONTENT_TYPE_OPTIONS,
+            ACCEPT_RANGES, ACCESS_CONTROL_ALLOW_ORIGIN, CACHE_CONTROL, CONTENT_LENGTH,
+            CONTENT_RANGE, CONTENT_TYPE, RANGE, VARY, X_CONTENT_TYPE_OPTIONS,
         },
     },
 };
@@ -28,7 +28,9 @@ pub(crate) fn handle<R: Runtime>(
     request: Request<Vec<u8>>,
     responder: UriSchemeResponder,
 ) {
-    let origin = context.app_handle().get_webview_window(context.webview_label())
+    let origin = context
+        .app_handle()
+        .get_webview_window(context.webview_label())
         .and_then(|webview| webview.url().ok())
         .and_then(|url| url_origin(url.as_str()));
     let Some(api_context) = context
@@ -53,7 +55,10 @@ pub(crate) fn handle<R: Runtime>(
         } else {
             api::read_asset(&api_context, &asset_id, range).await
         };
-        responder.respond(with_origin(response(read, !preview && range != AssetRange::Whole), origin));
+        responder.respond(with_origin(
+            response(read, !preview && range != AssetRange::Whole),
+            origin,
+        ));
     });
 }
 
@@ -64,8 +69,12 @@ fn url_origin(url: &str) -> Option<HeaderValue> {
 
 fn with_origin(mut response: Response<Vec<u8>>, origin: Option<HeaderValue>) -> Response<Vec<u8>> {
     if let Some(origin) = origin {
-        response.headers_mut().insert(ACCESS_CONTROL_ALLOW_ORIGIN, origin);
-        response.headers_mut().insert(VARY, HeaderValue::from_static("Origin"));
+        response
+            .headers_mut()
+            .insert(ACCESS_CONTROL_ALLOW_ORIGIN, origin);
+        response
+            .headers_mut()
+            .insert(VARY, HeaderValue::from_static("Origin"));
     }
     response
 }
@@ -243,12 +252,18 @@ mod tests {
     #[test]
     fn asset_fetches_allow_the_owning_webview_origin_including_dev_ports() {
         for (url, expected) in [
-            ("http://localhost:1420/settings/speech?tab=model", "http://localhost:1420"),
+            (
+                "http://localhost:1420/settings/speech?tab=model",
+                "http://localhost:1420",
+            ),
             ("tauri://localhost/index.html", "tauri://localhost"),
             ("http://tauri.localhost/", "http://tauri.localhost"),
         ] {
             let response = with_origin(status(StatusCode::OK), url_origin(url));
-            assert_eq!(header(&response, "access-control-allow-origin"), Some(expected));
+            assert_eq!(
+                header(&response, "access-control-allow-origin"),
+                Some(expected)
+            );
             assert_eq!(header(&response, "vary"), Some("Origin"));
         }
         let unavailable = with_origin(status(StatusCode::SERVICE_UNAVAILABLE), None);
@@ -272,7 +287,10 @@ mod tests {
         assert_eq!(header(&response, "content-type"), Some("image/png"));
         assert_eq!(header(&response, "accept-ranges"), Some("bytes"));
         assert_eq!(header(&response, "x-content-type-options"), Some("nosniff"));
-        assert_eq!(header(&response, "cache-control"), Some("private, max-age=86400"));
+        assert_eq!(
+            header(&response, "cache-control"),
+            Some("private, max-age=86400")
+        );
         assert_eq!(response.body(), &vec![1, 2, 3]);
     }
 
@@ -290,7 +308,10 @@ mod tests {
         assert_eq!(whole.status(), StatusCode::OK);
         assert_eq!(header(&whole, "content-length"), Some("2"));
         assert_eq!(header(&whole, "content-range"), None);
-        assert_eq!(header(&whole, "cache-control"), Some("private, max-age=86400"));
+        assert_eq!(
+            header(&whole, "cache-control"),
+            Some("private, max-age=86400")
+        );
         let unsatisfiable = response(Ok(AssetRead::Unsatisfiable { total_len: 2 }), true);
         assert_eq!(unsatisfiable.status(), StatusCode::RANGE_NOT_SATISFIABLE);
         assert_eq!(header(&unsatisfiable, "content-range"), Some("bytes */2"));
@@ -315,6 +336,12 @@ mod tests {
             response(Err(error(ApiErrorCode::Unavailable)), false).status(),
             StatusCode::SERVICE_UNAVAILABLE
         );
-        assert_eq!(header(&response(Err(error(ApiErrorCode::NotFound)), false), "cache-control"), Some("no-store"));
+        assert_eq!(
+            header(
+                &response(Err(error(ApiErrorCode::NotFound)), false),
+                "cache-control"
+            ),
+            Some("no-store")
+        );
     }
 }

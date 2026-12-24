@@ -774,7 +774,9 @@ async fn a_reset_requested_during_a_generation_waits_and_keeps_its_reply() {
 
 #[tokio::test]
 async fn reset_succeeds_when_provider_account_secret_is_missing() {
-    use lettuce_models::{ProviderAccount, ProviderAccountRepository, ProviderConfig, ProviderProtocol};
+    use lettuce_models::{
+        ProviderAccount, ProviderAccountRepository, ProviderConfig, ProviderProtocol,
+    };
     use lettuce_settings::{SecretOwnerId, SecretRef};
     use lettuce_types::{ProviderAccountId, Revision};
 

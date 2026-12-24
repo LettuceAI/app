@@ -192,18 +192,30 @@ async fn openrouter_draft_with_an_empty_config_sends_the_bearer_key() {
         let count = socket.read(&mut bytes).await.expect("request");
         let request = String::from_utf8(bytes[..count].to_vec()).expect("HTTP");
         let body = r#"{"data":{}}"#;
-        socket.write_all(format!("HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len()).as_bytes()).await.expect("reply");
+        socket
+            .write_all(
+                format!(
+                    "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                    body.len()
+                )
+                .as_bytes(),
+            )
+            .await
+            .expect("reply");
         request
     });
     let harness = harness(Reply::Text("Hello."));
-    let verified = provider_verify(&harness.context, dto::ProviderVerifyRequest::Draft {
-        draft: dto::ProviderVerifyDraft {
-            provider_kind: "openrouter".into(),
-            base_url: Some(endpoint),
-            api_key: Some("sk-or-canary".into()),
-            config: serde_json::json!({}),
+    let verified = provider_verify(
+        &harness.context,
+        dto::ProviderVerifyRequest::Draft {
+            draft: dto::ProviderVerifyDraft {
+                provider_kind: "openrouter".into(),
+                base_url: Some(endpoint),
+                api_key: Some("sk-or-canary".into()),
+                config: serde_json::json!({}),
+            },
         },
-    })
+    )
     .await
     .expect("verified");
     let request = tokio::time::timeout(std::time::Duration::from_secs(5), server)
@@ -212,7 +224,9 @@ async fn openrouter_draft_with_an_empty_config_sends_the_bearer_key() {
         .expect("server");
     assert!(request.starts_with("GET /v1/key HTTP/1.1"), "{request}");
     assert!(
-        request.to_lowercase().contains("authorization: bearer sk-or-canary"),
+        request
+            .to_lowercase()
+            .contains("authorization: bearer sk-or-canary"),
         "{request}"
     );
     assert!(verified.valid);
@@ -230,8 +244,18 @@ async fn saved_openrouter_account_lists_models_with_its_key() {
         let mut bytes = vec![0; 8192];
         let count = socket.read(&mut bytes).await.expect("request");
         let request = String::from_utf8(bytes[..count].to_vec()).expect("HTTP");
-        let body = r#"{"data":[{"id":"a/b","name":"A B","pricing":{"prompt":"0","completion":"0"}}]}"#;
-        socket.write_all(format!("HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len()).as_bytes()).await.expect("reply");
+        let body =
+            r#"{"data":[{"id":"a/b","name":"A B","pricing":{"prompt":"0","completion":"0"}}]}"#;
+        socket
+            .write_all(
+                format!(
+                    "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                    body.len()
+                )
+                .as_bytes(),
+            )
+            .await
+            .expect("reply");
         request
     });
     let harness = harness(Reply::Text("Hello."));
@@ -259,7 +283,9 @@ async fn saved_openrouter_account_lists_models_with_its_key() {
     .expect("saved");
     let models = crate::api::provider_models(
         &harness.context,
-        dto::ProviderModelsRequest { account_id: saved.id.clone() },
+        dto::ProviderModelsRequest {
+            account_id: saved.id.clone(),
+        },
     )
     .await
     .expect("models");
@@ -268,7 +294,9 @@ async fn saved_openrouter_account_lists_models_with_its_key() {
         .expect("server responded")
         .expect("server");
     assert!(
-        request.to_lowercase().contains("authorization: bearer sk-or-canary"),
+        request
+            .to_lowercase()
+            .contains("authorization: bearer sk-or-canary"),
         "{request}"
     );
     assert_eq!(models.len(), 1);

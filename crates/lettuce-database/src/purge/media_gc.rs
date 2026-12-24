@@ -222,7 +222,13 @@ impl Database {
             });
         }
         let query = query.trim().to_lowercase();
-        let pattern = format!("%{}%", query.replace('\\', "\\\\").replace('%', "\\%").replace('_', "\\_"));
+        let pattern = format!(
+            "%{}%",
+            query
+                .replace('\\', "\\\\")
+                .replace('%', "\\%")
+                .replace('_', "\\_")
+        );
         let cursor = request
             .cursor
             .as_deref()
@@ -253,19 +259,22 @@ impl Database {
                 reason: "media library search: a storage step failed",
             }
         })?;
-        connection.create_scalar_function(
-            "media_library_search_key", 1,
-            rusqlite::functions::FunctionFlags::SQLITE_UTF8 | rusqlite::functions::FunctionFlags::SQLITE_DETERMINISTIC | rusqlite::functions::FunctionFlags::SQLITE_INNOCUOUS,
-            |context| Ok(context.get::<String>(0)?.to_lowercase()),
-        ).map_err(library_sql_error)?;
-        let transaction = connection
-            .transaction()
-            .map_err(|error| {
-                tracing::warn!(%error, "media library search failed");
-                MediaLibraryError::Storage {
-                    reason: "media library search: a storage step failed",
-                }
-            })?;
+        connection
+            .create_scalar_function(
+                "media_library_search_key",
+                1,
+                rusqlite::functions::FunctionFlags::SQLITE_UTF8
+                    | rusqlite::functions::FunctionFlags::SQLITE_DETERMINISTIC
+                    | rusqlite::functions::FunctionFlags::SQLITE_INNOCUOUS,
+                |context| Ok(context.get::<String>(0)?.to_lowercase()),
+            )
+            .map_err(library_sql_error)?;
+        let transaction = connection.transaction().map_err(|error| {
+            tracing::warn!(%error, "media library search failed");
+            MediaLibraryError::Storage {
+                reason: "media library search: a storage step failed",
+            }
+        })?;
         let ids: Vec<String> = transaction.prepare("SELECT id FROM media_assets WHERE blob_kind IN ('image','audio') AND (?1 IS NULL OR blob_kind=?1) AND media_library_search_key(COALESCE(json_extract(provenance_json,'$.source_label'),id)) LIKE ?5 ESCAPE '\\' AND (?2 IS NULL OR updated_at<?2 OR (updated_at=?2 AND id>?3)) ORDER BY updated_at DESC,id ASC LIMIT ?4")
             .and_then(|mut statement| statement.query_map(rusqlite::params![role_name,cursor.as_ref().map(|cursor| cursor.updated_at),cursor.as_ref().map(|cursor| cursor.id.as_str()),i64::try_from(limit+1).map_err(|_| rusqlite::Error::InvalidQuery)?,pattern], |row| row.get(0))?.collect()).map_err(library_sql_error)?;
         let has_more = ids.len() > limit;
@@ -327,14 +336,12 @@ impl Database {
         } else {
             None
         };
-        transaction
-            .commit()
-            .map_err(|error| {
-                tracing::warn!(%error, "media library search failed");
-                MediaLibraryError::Storage {
-                    reason: "media library search: a storage step failed",
-                }
-            })?;
+        transaction.commit().map_err(|error| {
+            tracing::warn!(%error, "media library search failed");
+            MediaLibraryError::Storage {
+                reason: "media library search: a storage step failed",
+            }
+        })?;
         Ok(lettuce_types::Page { items, next_cursor })
     }
 
@@ -342,22 +349,18 @@ impl Database {
         &self,
         id: lettuce_types::AssetId,
     ) -> Result<Vec<lettuce_media::MediaReference>, lettuce_media::MediaLibraryError> {
-        let mut connection = self
-            .connection()
-            .map_err(|error| {
-                tracing::warn!(%error, "media references failed");
-                lettuce_media::MediaLibraryError::Storage {
-                    reason: "media references: a storage step failed",
-                }
-            })?;
-        let transaction = connection
-            .transaction()
-            .map_err(|error| {
-                tracing::warn!(%error, "media references failed");
-                lettuce_media::MediaLibraryError::Storage {
-                    reason: "media references: a storage step failed",
-                }
-            })?;
+        let mut connection = self.connection().map_err(|error| {
+            tracing::warn!(%error, "media references failed");
+            lettuce_media::MediaLibraryError::Storage {
+                reason: "media references: a storage step failed",
+            }
+        })?;
+        let transaction = connection.transaction().map_err(|error| {
+            tracing::warn!(%error, "media references failed");
+            lettuce_media::MediaLibraryError::Storage {
+                reason: "media references: a storage step failed",
+            }
+        })?;
         let exists: bool = transaction
             .query_row(
                 "SELECT EXISTS(SELECT 1 FROM media_assets WHERE id=?1)",

@@ -318,7 +318,8 @@ mod tests {
     }
     #[test]
     fn sse_is_independent_of_chunk_boundaries_and_line_endings() {
-        let wire = "\u{feff}: heartbeat\rdata: café 🥬\rdata: second\r\revent: delta\r\ndata: next\n\n";
+        let wire =
+            "\u{feff}: heartbeat\rdata: café 🥬\rdata: second\r\revent: delta\r\ndata: next\n\n";
         for split in 0..=wire.len() {
             let mut framer = StreamFramer::new(StreamFormat::Sse);
             let mut records = framer.push(&wire.as_bytes()[..split]).unwrap();
@@ -341,7 +342,13 @@ mod tests {
 
     #[test]
     fn sse_metadata_without_data_never_becomes_json_at_eof() {
-        for payload in [": heartbeat", "event: ping", "id: 123", "retry: 1000", "unknown"] {
+        for payload in [
+            ": heartbeat",
+            "event: ping",
+            "id: 123",
+            "retry: 1000",
+            "unknown",
+        ] {
             let mut framer = StreamFramer::new(StreamFormat::Sse);
             assert!(framer.push(payload.as_bytes()).unwrap().is_empty());
             assert_eq!(framer.finish().unwrap(), None, "{payload}");
@@ -358,7 +365,9 @@ mod tests {
     #[test]
     fn sse_strips_only_the_leading_bom() {
         let mut framer = StreamFramer::new(StreamFormat::Sse);
-        let records = framer.push("\u{feff}data: \u{feff}value\n\n".as_bytes()).unwrap();
+        let records = framer
+            .push("\u{feff}data: \u{feff}value\n\n".as_bytes())
+            .unwrap();
         assert_eq!(records[0].data, "\u{feff}value");
     }
 
@@ -370,10 +379,11 @@ mod tests {
         assert_eq!(records.next().unwrap(), Err(FramingError::InvalidUtf8));
     }
 
-
     #[test]
     fn every_unicode_scalar_value_roundtrips_through_both_stream_formats() {
-        let expected: String = (0..=u32::from(char::MAX)).filter_map(char::from_u32).collect();
+        let expected: String = (0..=u32::from(char::MAX))
+            .filter_map(char::from_u32)
+            .collect();
         assert_eq!(expected.chars().count(), 1_112_064);
         let payload = serde_json::to_string(&expected).unwrap();
         for format in [StreamFormat::Sse, StreamFormat::Ndjson] {
@@ -384,7 +394,12 @@ mod tests {
             let mut framer = StreamFramer::new(format);
             let mut records = Vec::new();
             for chunk in wire.as_bytes().chunks(4093) {
-                records.extend(framer.records(chunk).collect::<Result<Vec<_>, _>>().unwrap());
+                records.extend(
+                    framer
+                        .records(chunk)
+                        .collect::<Result<Vec<_>, _>>()
+                        .unwrap(),
+                );
             }
             assert_eq!(records.len(), 1, "{format:?}");
             let decoded: String = serde_json::from_str(&records[0].data).unwrap();

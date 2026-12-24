@@ -55,8 +55,7 @@ pub struct GroupMemberStance {
 #[must_use]
 pub fn initial_group_member_state(config: &CompanionSoulConfig) -> GroupCompanionMemberState {
     GroupCompanionMemberState {
-        emotional_state: initial_runtime_state(&config.relationship_defaults)
-        .emotional_state,
+        emotional_state: initial_runtime_state(&config.relationship_defaults).emotional_state,
         member_relationships: Vec::new(),
         persona_relationships: Vec::new(),
     }
@@ -64,8 +63,7 @@ pub fn initial_group_member_state(config: &CompanionSoulConfig) -> GroupCompanio
 
 #[must_use]
 pub fn initial_group_relationship(config: &CompanionSoulConfig) -> RelationshipState {
-    initial_runtime_state(&config.relationship_defaults)
-    .relationship_state
+    initial_runtime_state(&config.relationship_defaults).relationship_state
 }
 
 #[must_use]

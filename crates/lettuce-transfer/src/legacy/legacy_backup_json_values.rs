@@ -157,7 +157,10 @@ pub(crate) fn legacy_companion(
         return if companion_mode {
             private_memory()
         } else {
-            LegacyCompanion { shares_memory: false, ..none() }
+            LegacyCompanion {
+                shares_memory: false,
+                ..none()
+            }
         };
     };
     let Value::Object(mut object) = value else {
@@ -173,10 +176,15 @@ pub(crate) fn legacy_companion(
         // Chats started while the character was a companion still followed its switch.
         let shares_memory = object.get("memory").is_none_or(|memory| {
             memory.as_object().is_some_and(|memory| {
-                memory.get("sharedAcrossSessions").is_none_or(|shared| shared.as_bool() == Some(true))
+                memory
+                    .get("sharedAcrossSessions")
+                    .is_none_or(|shared| shared.as_bool() == Some(true))
             })
         });
-        return LegacyCompanion { shares_memory, ..none() };
+        return LegacyCompanion {
+            shares_memory,
+            ..none()
+        };
     }
     let extra = object
         .keys()
@@ -266,7 +274,10 @@ pub(crate) fn legacy_companion(
         if let Some(style) = style {
             match serde_json::from_value(style) {
                 Ok(style) => config.soul.regulation_style = style,
-                Err(_) => skipped.push(malformed(&format!("{FIELD}.soul.regulationStyle"), character_key)),
+                Err(_) => skipped.push(malformed(
+                    &format!("{FIELD}.soul.regulationStyle"),
+                    character_key,
+                )),
             }
         }
     }
@@ -1085,8 +1096,14 @@ mod tests {
         for (value, shared) in [
             (None, false),
             (Some(serde_json::json!({})), true),
-            (Some(serde_json::json!({"memory": {"sharedAcrossSessions": false}})), false),
-            (Some(serde_json::json!({"memory": {"sharedAcrossSessions": true}})), true),
+            (
+                Some(serde_json::json!({"memory": {"sharedAcrossSessions": false}})),
+                false,
+            ),
+            (
+                Some(serde_json::json!({"memory": {"sharedAcrossSessions": true}})),
+                true,
+            ),
         ] {
             let former = legacy_companion(
                 value,

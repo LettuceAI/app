@@ -105,18 +105,43 @@ fn last_event(stream: &RecordingStream) -> GenerationEvent {
 async fn sending_after_deleting_an_earlier_reply_keeps_the_parent_chain() {
     let harness = harness(Reply::Text("Hello."));
     let (chat, reply) = replied_chat(&harness, "deleted-parent").await;
-    send(&harness, &chat, "before-delete", "Second user message", Arc::new(RecordingStream::default()))
-        .await.expect("send before deletion");
+    send(
+        &harness,
+        &chat,
+        "before-delete",
+        "Second user message",
+        Arc::new(RecordingStream::default()),
+    )
+    .await
+    .expect("send before deletion");
     run_generation(&harness).await;
-    message_delete(&harness.context, dto::MessageDeleteRequest {
-        conversation_id: chat.clone(), message_id: reply,
-        expected_revision: conversation(&harness, &chat).revision.get(),
-        client_operation_id: "delete-parent-reply".into(),
-    }).await.expect("delete while preserving later messages");
+    message_delete(
+        &harness.context,
+        dto::MessageDeleteRequest {
+            conversation_id: chat.clone(),
+            message_id: reply,
+            expected_revision: conversation(&harness, &chat).revision.get(),
+            client_operation_id: "delete-parent-reply".into(),
+        },
+    )
+    .await
+    .expect("delete while preserving later messages");
     let stream = Arc::new(RecordingStream::default());
-    send(&harness, &chat, "after-delete", "After deletion", stream.clone()).await.expect("send after deletion");
+    send(
+        &harness,
+        &chat,
+        "after-delete",
+        "After deletion",
+        stream.clone(),
+    )
+    .await
+    .expect("send after deletion");
     run_generation(&harness).await;
-    assert!(matches!(last_event(&stream), GenerationEvent::Completed { .. }), "reply should complete: {:?}", stream.events());
+    assert!(
+        matches!(last_event(&stream), GenerationEvent::Completed { .. }),
+        "reply should complete: {:?}",
+        stream.events()
+    );
     let requests = harness.provider.requests.lock().expect("requests");
     assert_eq!(requests.len(), 3);
     let replies = requests.last().expect("last request").context.messages.iter()
@@ -210,16 +235,20 @@ async fn turn_operations_after_a_model_switch_use_the_selected_fork_or_root() {
     );
     let database = harness.context.backend().database();
     let profile = ModelProfileRepository::get(database, model)
-        .expect("model").expect("model exists");
+        .expect("model")
+        .expect("model exists");
     let mut account = ProviderAccountRepository::get(database, profile.provider_account_id)
-        .expect("account").expect("account exists");
+        .expect("account")
+        .expect("account exists");
     let revision = account.revision;
     account.api_key_ref = Some(lettuce_settings::SecretRef::new());
     ProviderAccountRepository::upsert(database, account, Some(revision))
         .expect("credential reference for the test provider");
     let settings = conversation_settings_get(
         &harness.context,
-        dto::ConversationSettingsGetRequest { conversation_id: chat.clone() },
+        dto::ConversationSettingsGetRequest {
+            conversation_id: chat.clone(),
+        },
     )
     .await
     .expect("settings");
@@ -229,7 +258,9 @@ async fn turn_operations_after_a_model_switch_use_the_selected_fork_or_root() {
             conversation_id: chat.clone(),
             expected_settings_revision: settings.settings_revision,
             patch: dto::ConversationSettingsPatch {
-                model: Some(dto::IdChange::Set { id: model.to_string() }),
+                model: Some(dto::IdChange::Set {
+                    id: model.to_string(),
+                }),
                 ..dto::ConversationSettingsPatch::default()
             },
         },
@@ -277,20 +308,39 @@ async fn turn_operations_after_a_model_switch_use_the_selected_fork_or_root() {
         assert_eq!(turn.status, GenerationTurnStatus::Succeeded, "{turn:?}");
         let continued = open(&harness, &chat).await;
         assert_eq!(&continued.branch.branch_id, branch);
-        assert_eq!(continued.messages.items.len(), before.messages.items.len() + 1);
+        assert_eq!(
+            continued.messages.items.len(),
+            before.messages.items.len() + 1
+        );
         let reply = continued.messages.items.last().expect("continued reply");
         assert_eq!(reply.role, dto::MessageRole::Assistant);
         conversation_regenerate(
             &harness.context,
-            regenerate_request(&harness, &chat, &reply.id, &format!("{key}-model-regenerate")),
+            regenerate_request(
+                &harness,
+                &chat,
+                &reply.id,
+                &format!("{key}-model-regenerate"),
+            ),
             Arc::new(RecordingStream::default()),
         )
         .await
         .expect("regenerate this branch's own reply");
         run_generation(&harness).await;
         let regenerated = open(&harness, &chat).await;
-        assert_eq!(regenerated.messages.items.len(), continued.messages.items.len());
-        assert_eq!(regenerated.messages.items.last().expect("reply").candidate_count, 2);
+        assert_eq!(
+            regenerated.messages.items.len(),
+            continued.messages.items.len()
+        );
+        assert_eq!(
+            regenerated
+                .messages
+                .items
+                .last()
+                .expect("reply")
+                .candidate_count,
+            2
+        );
         conversation_send(
             &harness.context,
             dto::ConversationSendRequest {
@@ -310,12 +360,23 @@ async fn turn_operations_after_a_model_switch_use_the_selected_fork_or_root() {
         assert_eq!(&sent.branch.branch_id, branch);
         assert_eq!(sent.messages.items.len(), before.messages.items.len() + 3);
         if key == "root" {
-            assert_eq!(before.messages.items, root.messages.items, "fork writes leave the original timeline intact");
+            assert_eq!(
+                before.messages.items, root.messages.items,
+                "fork writes leave the original timeline intact"
+            );
         }
     }
-    let requests = harness.provider.requests.lock().expect("inference requests");
+    let requests = harness
+        .provider
+        .requests
+        .lock()
+        .expect("inference requests");
     assert_eq!(requests.len(), 7);
-    assert!(requests[1..].iter().all(|request| request.profile.chat_profile.model_profile_id == model));
+    assert!(
+        requests[1..]
+            .iter()
+            .all(|request| request.profile.chat_profile.model_profile_id == model)
+    );
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -324,7 +385,9 @@ async fn regenerate_adds_a_variant_replays_its_key_and_conflicts_on_another_requ
     let harness = harness(Reply::Text("Hello."));
     let (chat, reply) = replied_chat(&harness, "regen").await;
     let original_model = harness.provider.requests.lock().expect("requests")[0]
-        .profile.chat_profile.model_profile_id;
+        .profile
+        .chat_profile
+        .model_profile_id;
     let override_model = crate::launch::tests::seed_model(
         harness.context.backend().database(),
         lettuce_models::ProviderProtocol::Ollama,
@@ -345,7 +408,9 @@ async fn regenerate_adds_a_variant_replays_its_key_and_conflicts_on_another_requ
     .expect("turn");
     assert_eq!(turn.guidance.as_deref(), Some("shorter"));
     assert_eq!(
-        turn.requested_model_override.expect("one-turn model").source_id,
+        turn.requested_model_override
+            .expect("one-turn model")
+            .source_id,
         override_model,
     );
     run_generation(&harness).await;
@@ -367,7 +432,10 @@ async fn regenerate_adds_a_variant_replays_its_key_and_conflicts_on_another_requ
     assert_eq!(shown.candidate_index, Some(1));
     assert_eq!(view.messages.items.len(), 2);
     assert_eq!(
-        harness.provider.requests.lock().expect("requests")[1].profile.chat_profile.model_profile_id,
+        harness.provider.requests.lock().expect("requests")[1]
+            .profile
+            .chat_profile
+            .model_profile_id,
         override_model,
     );
 
@@ -417,7 +485,10 @@ async fn regenerate_adds_a_variant_replays_its_key_and_conflicts_on_another_requ
     .expect("with the current revision");
     run_generation(&harness).await;
     assert_eq!(
-        harness.provider.requests.lock().expect("requests")[2].profile.chat_profile.model_profile_id,
+        harness.provider.requests.lock().expect("requests")[2]
+            .profile
+            .chat_profile
+            .model_profile_id,
         original_model,
     );
 }
@@ -1025,11 +1096,18 @@ async fn a_group_reply_regenerates_with_its_speaker_or_a_forced_one() {
         dto::SpeakerSelectionMethod::Llm,
         dto::SpeakerSelectionMethod::Director,
         dto::SpeakerSelectionMethod::DirectorAction,
-    ].into_iter().enumerate() {
+    ]
+    .into_iter()
+    .enumerate()
+    {
         let settings = conversation_settings_get(
             &harness.context,
-            dto::ConversationSettingsGetRequest { conversation_id: cast.chat.clone() },
-        ).await.expect("settings");
+            dto::ConversationSettingsGetRequest {
+                conversation_id: cast.chat.clone(),
+            },
+        )
+        .await
+        .expect("settings");
         conversation_settings_update(
             &harness.context,
             dto::ConversationSettingsUpdateRequest {
@@ -1040,10 +1118,15 @@ async fn a_group_reply_regenerates_with_its_speaker_or_a_forced_one() {
                     ..Default::default()
                 },
             },
-        ).await.expect("speaker selection mode");
+        )
+        .await
+        .expect("speaker selection mode");
         let before = harness.provider.requests.lock().expect("requests").len();
         let mut forced = regenerate_request(
-            &harness, &cast.chat, first, &format!("group-regen-forced-{index}"),
+            &harness,
+            &cast.chat,
+            first,
+            &format!("group-regen-forced-{index}"),
         );
         forced.forced_speaker_participant_id = Some(cast.bea.to_string());
         forced.guidance = Some("  Keep it brief.  ".into());
@@ -1052,12 +1135,20 @@ async fn a_group_reply_regenerates_with_its_speaker_or_a_forced_one() {
             &harness.context,
             forced,
             Arc::new(RecordingStream::default()),
-        ).await.expect("explicitly selected muted speaker");
+        )
+        .await
+        .expect("explicitly selected muted speaker");
         run_generation(&harness).await;
         let turn = ConversationReader::get_turn(
-            harness.context.backend().database(), accepted.turn_id.parse().expect("turn"),
-        ).expect("regeneration turn");
-        assert_eq!(turn.status, GenerationTurnStatus::Succeeded, "{method:?}: {turn:?}");
+            harness.context.backend().database(),
+            accepted.turn_id.parse().expect("turn"),
+        )
+        .expect("regeneration turn");
+        assert_eq!(
+            turn.status,
+            GenerationTurnStatus::Succeeded,
+            "{method:?}: {turn:?}"
+        );
         assert_eq!(
             turn.selected_speaker.expect("speaker").method,
             lettuce_conversations::SpeakerDecisionMethod::Explicit,
@@ -1068,7 +1159,11 @@ async fn a_group_reply_regenerates_with_its_speaker_or_a_forced_one() {
         );
         {
             let requests = harness.provider.requests.lock().expect("requests");
-            assert_eq!(requests.len(), before + 1, "forced regeneration skips LLM speaker selection");
+            assert_eq!(
+                requests.len(),
+                before + 1,
+                "forced regeneration skips LLM speaker selection"
+            );
             let request = requests.last().expect("regenerated request");
             assert_eq!(request.profile.chat_profile.model_profile_id, model);
             assert!(request.context.messages.iter().flat_map(|message| &message.parts).any(|part| {
@@ -1077,8 +1172,12 @@ async fn a_group_reply_regenerates_with_its_speaker_or_a_forced_one() {
         }
         let after = conversation_settings_get(
             &harness.context,
-            dto::ConversationSettingsGetRequest { conversation_id: cast.chat.clone() },
-        ).await.expect("settings after regeneration");
+            dto::ConversationSettingsGetRequest {
+                conversation_id: cast.chat.clone(),
+            },
+        )
+        .await
+        .expect("settings after regeneration");
         assert_eq!(after.model, settings.model);
         assert_eq!(after.members, settings.members);
     }
@@ -1320,23 +1419,26 @@ async fn message_usage_follows_the_reply_variant_the_message_shows() {
     let harness = harness(Reply::Text("Hello."));
     let replies = Arc::new(std::sync::atomic::AtomicU64::new(0));
     let counted = replies.clone();
-    *harness.provider.response_hook.lock().expect("response hook") =
-        Some(Arc::new(move |_, response| {
-            let second = counted.fetch_add(1, std::sync::atomic::Ordering::SeqCst) == 1;
-            let (input_tokens, output_tokens) = if second { (200, 40) } else { (120, 30) };
-            response.usage = Some(lettuce_conversations::InferenceUsage {
-                input_tokens,
-                output_tokens,
-                image_tokens: None,
-                audio_tokens: None,
-                total_tokens: Some(input_tokens + output_tokens),
-                cached_input_tokens: None,
-                cache_write_tokens: None,
-                reasoning_tokens: None,
-                web_search_requests: None,
-                provider_reported_cost: None,
-            });
-        }));
+    *harness
+        .provider
+        .response_hook
+        .lock()
+        .expect("response hook") = Some(Arc::new(move |_, response| {
+        let second = counted.fetch_add(1, std::sync::atomic::Ordering::SeqCst) == 1;
+        let (input_tokens, output_tokens) = if second { (200, 40) } else { (120, 30) };
+        response.usage = Some(lettuce_conversations::InferenceUsage {
+            input_tokens,
+            output_tokens,
+            image_tokens: None,
+            audio_tokens: None,
+            total_tokens: Some(input_tokens + output_tokens),
+            cached_input_tokens: None,
+            cache_write_tokens: None,
+            reasoning_tokens: None,
+            web_search_requests: None,
+            provider_reported_cost: None,
+        });
+    }));
     let (chat, reply) = replied_chat(&harness, "message-usage").await;
     let usage_of = |chat: String, reply: String| {
         let context = harness.context.clone();
@@ -1368,7 +1470,10 @@ async fn message_usage_follows_the_reply_variant_the_message_shows() {
     .expect("regenerate");
     run_generation(&harness).await;
     let second = usage_of(chat.clone(), reply.clone()).await;
-    assert_eq!((second.input_tokens, second.output_tokens), (Some(200), Some(40)));
+    assert_eq!(
+        (second.input_tokens, second.output_tokens),
+        (Some(200), Some(40))
+    );
 
     let first_candidate = message_candidates(
         &harness.context,
@@ -1397,7 +1502,10 @@ async fn message_usage_follows_the_reply_variant_the_message_shows() {
     .await
     .expect("choose the first reply");
     let shown = usage_of(chat.clone(), reply.clone()).await;
-    assert_eq!((shown.input_tokens, shown.output_tokens), (Some(120), Some(30)));
+    assert_eq!(
+        (shown.input_tokens, shown.output_tokens),
+        (Some(120), Some(30))
+    );
 
     let user = open(&harness, &chat)
         .await
@@ -1433,22 +1541,49 @@ async fn system_messages_are_visible_replayed_and_never_start_generation() {
         expected_revision: conversation(&harness, &chat).revision.get(),
         client_operation_id: "system-1".into(),
     };
-    let added = conversation_add_system_message(&harness.context, request.clone()).await.expect("system message");
+    let added = conversation_add_system_message(&harness.context, request.clone())
+        .await
+        .expect("system message");
     assert_eq!(added.message.role, dto::MessageRole::System);
     assert_eq!(added.message.author_participant_id, None);
-    assert_eq!(added.message.parts, vec![dto::MessagePartView::Text { text: "The sun has set.".into() }]);
-    let replayed = conversation_add_system_message(&harness.context, request.clone()).await.expect("replay");
+    assert_eq!(
+        added.message.parts,
+        vec![dto::MessagePartView::Text {
+            text: "The sun has set.".into()
+        }]
+    );
+    let replayed = conversation_add_system_message(&harness.context, request.clone())
+        .await
+        .expect("replay");
     assert_eq!(added.message.id, replayed.message.id);
     let mut changed = request.clone();
     changed.text = "Different text".into();
-    assert_eq!(conversation_add_system_message(&harness.context, changed).await.expect_err("key reused").code, ApiErrorCode::Conflict);
+    assert_eq!(
+        conversation_add_system_message(&harness.context, changed)
+            .await
+            .expect_err("key reused")
+            .code,
+        ApiErrorCode::Conflict
+    );
     let mut stale = request.clone();
     stale.client_operation_id = "system-stale".into();
-    assert_eq!(conversation_add_system_message(&harness.context, stale).await.expect_err("stale").code, ApiErrorCode::Conflict);
+    assert_eq!(
+        conversation_add_system_message(&harness.context, stale)
+            .await
+            .expect_err("stale")
+            .code,
+        ApiErrorCode::Conflict
+    );
     let mut blank = request;
     blank.text = " \n ".into();
     blank.client_operation_id = "system-blank".into();
-    assert_eq!(conversation_add_system_message(&harness.context, blank).await.expect_err("blank").code, ApiErrorCode::InvalidInput);
+    assert_eq!(
+        conversation_add_system_message(&harness.context, blank)
+            .await
+            .expect_err("blank")
+            .code,
+        ApiErrorCode::InvalidInput
+    );
     let view = open(&harness, &chat).await;
     assert_eq!(view.messages.items.len(), 1);
     assert_eq!(view.messages.items[0].id, added.message.id);
@@ -1462,15 +1597,28 @@ async fn system_messages_are_visible_replayed_and_never_start_generation() {
 async fn system_messages_refuse_live_turns_without_writing() {
     let harness = harness(Reply::Text("Hello."));
     let chat = launch(&harness, "system-busy-launch").await;
-    send(&harness, &chat, "system-busy-send", "Hi", Arc::new(RecordingStream::default())).await.expect("send");
+    send(
+        &harness,
+        &chat,
+        "system-busy-send",
+        "Hi",
+        Arc::new(RecordingStream::default()),
+    )
+    .await
+    .expect("send");
     let before = open(&harness, &chat).await;
-    let error = conversation_add_system_message(&harness.context, dto::ConversationAddSystemMessageRequest {
-        conversation_id: chat.clone(),
-        text: "System note".into(),
-        media: vec![],
-        expected_revision: before.revision,
-        client_operation_id: "system-busy".into(),
-    }).await.expect_err("busy");
+    let error = conversation_add_system_message(
+        &harness.context,
+        dto::ConversationAddSystemMessageRequest {
+            conversation_id: chat.clone(),
+            text: "System note".into(),
+            media: vec![],
+            expected_revision: before.revision,
+            client_operation_id: "system-busy".into(),
+        },
+    )
+    .await
+    .expect_err("busy");
     assert_eq!(error.code, ApiErrorCode::Busy);
     assert_eq!(open(&harness, &chat).await.messages, before.messages);
 }

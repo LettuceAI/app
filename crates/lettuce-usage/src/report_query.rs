@@ -289,8 +289,32 @@ mod tests {
 
     #[test]
     fn usage_dashboard_totals_keep_cache_reasoning_and_unknown_coverage() {
-        let rows = vec![UsageReportRow { id: "reported".into(), timestamp: 1, status: UsageReportStatus::Succeeded, prompt_tokens: Some(100), cached_prompt_tokens: Some(40), cache_write_tokens: Some(10), completion_tokens: Some(20), reasoning_tokens: Some(5), ..Default::default() }, UsageReportRow { id: "unknown".into(), timestamp: 2, status: UsageReportStatus::Failed, ..Default::default() }];
-        let stats = usage_report_stats(&rows, &UsageReportFilters::default(), UsageReportGroup::Day, "UTC").expect("stats");
+        let rows = vec![
+            UsageReportRow {
+                id: "reported".into(),
+                timestamp: 1,
+                status: UsageReportStatus::Succeeded,
+                prompt_tokens: Some(100),
+                cached_prompt_tokens: Some(40),
+                cache_write_tokens: Some(10),
+                completion_tokens: Some(20),
+                reasoning_tokens: Some(5),
+                ..Default::default()
+            },
+            UsageReportRow {
+                id: "unknown".into(),
+                timestamp: 2,
+                status: UsageReportStatus::Failed,
+                ..Default::default()
+            },
+        ];
+        let stats = usage_report_stats(
+            &rows,
+            &UsageReportFilters::default(),
+            UsageReportGroup::Day,
+            "UTC",
+        )
+        .expect("stats");
         assert_eq!(stats.totals.cached_prompt_tokens, Some(40));
         assert_eq!(stats.totals.cache_write_tokens, Some(10));
         assert_eq!(stats.totals.reasoning_tokens, Some(5));

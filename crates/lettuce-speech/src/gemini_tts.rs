@@ -113,7 +113,10 @@ const PCM_BITS_PER_SAMPLE: u16 = 16;
 /// 16-bit little-endian PCM (`audio/L16;codec=pcm;rate=24000`, mono) on
 /// others. PCM is wrapped in a WAV header with the rate and channel count its
 /// MIME type names, 24 kHz mono by default.
-pub(crate) fn gemini_wav(bytes: Vec<u8>, mime_type: Option<&str>) -> Result<Vec<u8>, TtsRuntimeError> {
+pub(crate) fn gemini_wav(
+    bytes: Vec<u8>,
+    mime_type: Option<&str>,
+) -> Result<Vec<u8>, TtsRuntimeError> {
     if bytes.starts_with(b"RIFF") {
         return Ok(bytes);
     }
@@ -347,7 +350,11 @@ pub(crate) async fn synthesize_gemini_generate_content(
     }
     let mime = inline.mime_type.as_deref();
     let lower = mime.unwrap_or_default().to_ascii_lowercase();
-    if bytes.starts_with(b"RIFF") || lower.is_empty() || lower.starts_with("audio/l16") || lower.starts_with("audio/pcm") {
+    if bytes.starts_with(b"RIFF")
+        || lower.is_empty()
+        || lower.starts_with("audio/l16")
+        || lower.starts_with("audio/pcm")
+    {
         return Ok(RuntimeSynthesis {
             bytes: gemini_wav(bytes, mime)?,
             declared_mime_type: "audio/wav".into(),

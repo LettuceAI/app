@@ -1,9 +1,7 @@
 #[cfg(test)]
 mod tests;
 
-use lettuce_characters::{
-    CharacterDetails, CharacterRepository, GroupRepository, InteractionMode,
-};
+use lettuce_characters::{CharacterDetails, CharacterRepository, GroupRepository, InteractionMode};
 use lettuce_companions::{
     CompanionSoulConfig, CompanionStateRepository, CompanionStateSnapshot,
     GroupCompanionRepository, GroupHearing, GroupLogEventKind, GroupLogRow, RelationshipState,
@@ -16,16 +14,15 @@ use lettuce_conversations::{
 };
 use lettuce_settings::GlobalSettingsStore;
 use lettuce_types::{
-    CharacterId, ConversationId, MessageId, ModelProfileId, RequestId,
-    TimestampMillis,
+    CharacterId, ConversationId, MessageId, ModelProfileId, RequestId, TimestampMillis,
 };
 
 use super::ApiContext;
-use crate::companion::companion_clock::companion_state_owner;
 use super::error::{IntoApiError, api_error, invalid_field, parse_id};
 use super::jobs::local::stable_uuid;
-use super::memory::control::controlled_atomic;
 use super::memory::EditFailure;
+use super::memory::control::controlled_atomic;
+use crate::companion::companion_clock::companion_state_owner;
 
 fn soul_error(error: SoulRepositoryError) -> ApiError {
     api_error(
@@ -82,8 +79,8 @@ fn target(
     let character_id: CharacterId = parse_id(character_id, "character_id")?;
     let (details, config) = character_with_config(database, character_id)?;
     let conversation_id: ConversationId = parse_id(conversation_id, "conversation_id")?;
-    let aggregate = ConversationReader::get(database, conversation_id)
-        .map_err(IntoApiError::into_api_error)?;
+    let aggregate =
+        ConversationReader::get(database, conversation_id).map_err(IntoApiError::into_api_error)?;
     if aggregate.conversation.lifecycle == ConversationLifecycle::Tombstoned {
         return Err(api_error(
             ApiErrorCode::NotFound,
@@ -202,7 +199,9 @@ pub(crate) const fn feeling_change(
     }
 }
 
-const fn regulation_view(value: &lettuce_companions::RegulationStyle) -> dto::CompanionRegulationStyle {
+const fn regulation_view(
+    value: &lettuce_companions::RegulationStyle,
+) -> dto::CompanionRegulationStyle {
     use lettuce_companions::{ConflictBehavior, EmotionRegulation, Emotionality, Openness};
     dto::CompanionRegulationStyle {
         emotion_regulation: match value.emotion_regulation {
@@ -227,7 +226,9 @@ const fn regulation_view(value: &lettuce_companions::RegulationStyle) -> dto::Co
     }
 }
 
-const fn regulation_from(value: &dto::CompanionRegulationStyle) -> lettuce_companions::RegulationStyle {
+const fn regulation_from(
+    value: &dto::CompanionRegulationStyle,
+) -> lettuce_companions::RegulationStyle {
     use lettuce_companions::{ConflictBehavior, EmotionRegulation, Emotionality, Openness};
     lettuce_companions::RegulationStyle {
         emotion_regulation: match value.emotion_regulation {
@@ -367,13 +368,20 @@ pub(crate) fn config_view(config: &CompanionSoulConfig) -> dto::CompanionSoulCon
     }
 }
 
-pub(crate) fn config_from(config: &dto::CompanionSoulConfigView) -> Result<CompanionSoulConfig, ApiError> {
+pub(crate) fn config_from(
+    config: &dto::CompanionSoulConfigView,
+) -> Result<CompanionSoulConfig, ApiError> {
     Ok(CompanionSoulConfig {
         soul: identity_from(&config.soul),
         authored_facts: config.authored_facts.iter().map(fact_from).collect(),
         relationship_defaults: defaults_from(&config.relationship_defaults),
         prompting: lettuce_companions::CompanionPromptingConfig {
-            prompt_template_id: config.prompting.prompt_template_id.as_deref().map(|id| parse_id(id, "companion_soul.prompt_template_id")).transpose()?,
+            prompt_template_id: config
+                .prompting
+                .prompt_template_id
+                .as_deref()
+                .map(|id| parse_id(id, "companion_soul.prompt_template_id"))
+                .transpose()?,
             style_notes: config.prompting.style_notes.clone(),
         },
     })
@@ -500,10 +508,8 @@ fn character_participants(
     conversation: &Conversation,
 ) -> Result<Vec<(CharacterId, ConversationParticipant)>, ApiError> {
     let group = match &conversation.kind {
-        ConversationKind::Group(details) => {
-            GroupRepository::get(database, details.group.source_id)
-                .map_err(IntoApiError::into_api_error)?
-        }
+        ConversationKind::Group(details) => GroupRepository::get(database, details.group.source_id)
+            .map_err(IntoApiError::into_api_error)?,
         ConversationKind::Direct(_) => None,
     };
     let mut participants = crate::generation::live_sources::effective_participants(
@@ -521,9 +527,7 @@ fn character_participants(
         .collect())
 }
 
-fn group_repository_error(
-    error: lettuce_companions::GroupCompanionRepositoryError,
-) -> ApiError {
+fn group_repository_error(error: lettuce_companions::GroupCompanionRepositoryError) -> ApiError {
     api_error(
         ApiErrorCode::Internal,
         format!("the group companion state could not be read: {error:?}"),
@@ -553,9 +557,12 @@ pub async fn group_companion_state_get(
             let mut states =
                 GroupCompanionRepository::group_member_states(database, conversation_id, branch_id)
                     .map_err(group_repository_error)?;
-            let logged =
-                GroupCompanionRepository::group_logged_members(database, conversation_id, branch_id)
-                    .map_err(group_repository_error)?;
+            let logged = GroupCompanionRepository::group_logged_members(
+                database,
+                conversation_id,
+                branch_id,
+            )
+            .map_err(group_repository_error)?;
             let away =
                 GroupCompanionRepository::branch_audience(database, conversation_id, branch_id)
                     .map_err(group_repository_error)?
@@ -607,9 +614,10 @@ fn group_effect_view(row: &GroupLogRow) -> Option<dto::GroupCompanionEffectView>
             },
             None,
         ),
-        GroupLogEventKind::Social { event, .. } => {
-            (dto::GroupCompanionEffectReason::SocialEvent, Some(event.clone()))
-        }
+        GroupLogEventKind::Social { event, .. } => (
+            dto::GroupCompanionEffectReason::SocialEvent,
+            Some(event.clone()),
+        ),
         GroupLogEventKind::Audience { .. } | GroupLogEventKind::Carry => return None,
     };
     let delta = &row.draft.relationship_delta;
@@ -712,11 +720,7 @@ pub async fn group_message_audience_get(
             let database = context.backend().database();
             let conversation = live_conversation(database, conversation_id)?;
             let entries = database
-                .group_message_audience(
-                    conversation_id,
-                    conversation.active_branch_id,
-                    message_id,
-                )
+                .group_message_audience(conversation_id, conversation.active_branch_id, message_id)
                 .map_err(group_repository_error)?;
             Ok(audience_view(entries, &conversation))
         })
@@ -849,11 +853,17 @@ pub async fn companion_soul_growth_clear(
         "companion_soul_growth_clear",
         &key,
         &request,
-        move |context| target(context.backend().database(), &character, &conversation).map(|target| target.owner),
+        move |context| {
+            target(context.backend().database(), &character, &conversation)
+                .map(|target| target.owner)
+        },
         move |scope, owner| {
-            let state = scope.edit_soul_growth(owner, lettuce_companions::SoulUserEdit::ClearAll, at)
+            let state = scope
+                .edit_soul_growth(owner, lettuce_companions::SoulUserEdit::ClearAll, at)
                 .map_err(|error| EditFailure(soul_error(error)))?;
-            Ok(state.map_or(0, |state| u32::try_from(state.facts.len()).unwrap_or(u32::MAX)))
+            Ok(state.map_or(0, |state| {
+                u32::try_from(state.facts.len()).unwrap_or(u32::MAX)
+            }))
         },
     )
     .await
@@ -877,9 +887,19 @@ pub async fn companion_soul_growth_remove(
         "companion_soul_growth_remove",
         &key,
         &request,
-        move |context| target(context.backend().database(), &character, &conversation).map(|target| target.owner),
+        move |context| {
+            target(context.backend().database(), &character, &conversation)
+                .map(|target| target.owner)
+        },
         move |scope, owner| {
-            let state = scope.edit_soul_growth(owner, lettuce_companions::SoulUserEdit::Remove { fact_id: fact.clone() }, at)
+            let state = scope
+                .edit_soul_growth(
+                    owner,
+                    lettuce_companions::SoulUserEdit::Remove {
+                        fact_id: fact.clone(),
+                    },
+                    at,
+                )
                 .map_err(|error| EditFailure(soul_error(error)))?;
             Ok(state.is_some_and(|state| state.facts.iter().any(|entry| entry.id == fact)))
         },
@@ -906,9 +926,20 @@ pub async fn companion_soul_growth_lock(
         "companion_soul_growth_lock",
         &key,
         &request,
-        move |context| target(context.backend().database(), &character, &conversation).map(|target| target.owner),
+        move |context| {
+            target(context.backend().database(), &character, &conversation)
+                .map(|target| target.owner)
+        },
         move |scope, owner| {
-            let state = scope.edit_soul_growth(owner, lettuce_companions::SoulUserEdit::SetLocked { fact_id: fact.clone(), locked }, at)
+            let state = scope
+                .edit_soul_growth(
+                    owner,
+                    lettuce_companions::SoulUserEdit::SetLocked {
+                        fact_id: fact.clone(),
+                        locked,
+                    },
+                    at,
+                )
                 .map_err(|error| EditFailure(soul_error(error)))?;
             Ok(state.is_some_and(|state| state.facts.iter().any(|entry| entry.id == fact)))
         },

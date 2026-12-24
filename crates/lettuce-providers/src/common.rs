@@ -829,7 +829,8 @@ pub(crate) fn checked_tool_argument_value(
             if trimmed.is_empty() || trimmed == "null" {
                 return Ok((serde_json::json!({}), None));
             }
-            if trimmed.starts_with("<parameter") && trimmed.ends_with("</parameter>")
+            if trimmed.starts_with("<parameter")
+                && trimmed.ends_with("</parameter>")
                 && trimmed.matches("<parameter").count() == trimmed.matches("</parameter>").count()
                 && let Some(arguments) = parameter_tag_arguments(trimmed)
             {
@@ -1052,32 +1053,56 @@ mod tests {
 
     #[test]
     fn malformed_responses_remain_distinct_from_empty_responses_and_rejections() {
-        assert_eq!(PortError::from(AdapterError::MalformedResponse), PortError::InvalidResponse);
-        assert_eq!(PortError::from(AdapterError::EmptyResponse), PortError::Empty);
+        assert_eq!(
+            PortError::from(AdapterError::MalformedResponse),
+            PortError::InvalidResponse
+        );
+        assert_eq!(
+            PortError::from(AdapterError::EmptyResponse),
+            PortError::Empty
+        );
         assert_eq!(PortError::from(AdapterError::Rejected), PortError::Rejected);
     }
 
     #[test]
     fn checked_arguments_keep_supported_forms_without_repairing_incomplete_objects() {
-        for raw in [r#"{"text":"tea"}"#, r#""{\"text\":\"tea\"}""#, "<parameter=text>tea</parameter>"] {
-            let (arguments, _) = checked_tool_argument_value(Some(serde_json::Value::String(raw.into()))).expect("supported argument form");
+        for raw in [
+            r#"{"text":"tea"}"#,
+            r#""{\"text\":\"tea\"}""#,
+            "<parameter=text>tea</parameter>",
+        ] {
+            let (arguments, _) =
+                checked_tool_argument_value(Some(serde_json::Value::String(raw.into())))
+                    .expect("supported argument form");
             assert_eq!(arguments, serde_json::json!({"text":"tea"}));
         }
-        for raw in ["{", "not JSON", "[]", "true", "<parameter=text>tea</parameter><parameter=id>partial"] {
+        for raw in [
+            "{",
+            "not JSON",
+            "[]",
+            "true",
+            "<parameter=text>tea</parameter><parameter=id>partial",
+        ] {
             assert_eq!(
                 checked_tool_argument_value(Some(serde_json::Value::String(raw.into())))
                     .expect_err("malformed tool arguments"),
                 AdapterError::MalformedResponse,
             );
         }
-        for value in [None, Some(serde_json::Value::Null), Some(serde_json::json!("")), Some(serde_json::json!({}))] {
+        for value in [
+            None,
+            Some(serde_json::Value::Null),
+            Some(serde_json::json!("")),
+            Some(serde_json::json!({})),
+        ] {
             assert_eq!(
-                checked_tool_argument_value(value).expect("empty tool arguments").0,
+                checked_tool_argument_value(value)
+                    .expect("empty tool arguments")
+                    .0,
                 serde_json::json!({}),
             );
         }
     }
-
 }
 
 #[cfg(test)]

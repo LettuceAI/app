@@ -503,9 +503,11 @@ fn decode_vector(
     expected_len: usize,
 ) -> Result<Vec<f32>, lettuce_embeddings::EmbeddingProjectionError> {
     if bytes.len() != expected_len * 4 {
-        return Err(lettuce_embeddings::EmbeddingProjectionError::InvalidVector {
-            reason: "stored summary unit vector length differs from declared dimensions",
-        });
+        return Err(
+            lettuce_embeddings::EmbeddingProjectionError::InvalidVector {
+                reason: "stored summary unit vector length differs from declared dimensions",
+            },
+        );
     }
     bytes
         .as_chunks::<4>()
@@ -530,8 +532,10 @@ impl lettuce_embeddings::SummaryUnitEmbeddingRepository for Database {
         branch_id: ConversationBranchId,
         source_revision: &str,
         dimensions: lettuce_embeddings::EmbeddingDimensions,
-    ) -> Result<Vec<lettuce_embeddings::SummaryUnitVectors>, lettuce_embeddings::EmbeddingProjectionError>
-    {
+    ) -> Result<
+        Vec<lettuce_embeddings::SummaryUnitVectors>,
+        lettuce_embeddings::EmbeddingProjectionError,
+    > {
         let connection = self.connection().map_err(vec_storage)?;
         let mut statement = connection
             .prepare(
@@ -598,14 +602,18 @@ impl lettuce_embeddings::SummaryUnitEmbeddingRepository for Database {
         let dim_len = dimensions.get();
         for vector in vectors {
             if vector.values.len() != dim_len {
-                return Err(lettuce_embeddings::EmbeddingProjectionError::InvalidVector {
-                    reason: "summary unit vector length differs from declared dimensions",
-                });
+                return Err(
+                    lettuce_embeddings::EmbeddingProjectionError::InvalidVector {
+                        reason: "summary unit vector length differs from declared dimensions",
+                    },
+                );
             }
             if vector.values.iter().any(|value| !value.is_finite()) {
-                return Err(lettuce_embeddings::EmbeddingProjectionError::InvalidVector {
-                    reason: "summary unit vector contains a non-finite value",
-                });
+                return Err(
+                    lettuce_embeddings::EmbeddingProjectionError::InvalidVector {
+                        reason: "summary unit vector contains a non-finite value",
+                    },
+                );
             }
         }
         let mut connection = self.connection().map_err(vec_storage)?;
@@ -1301,7 +1309,14 @@ mod tests {
         let ch2 = fixture
             .database
             .insert_summary_unit(
-                fixture.unit(run_2, MemorySummaryUnitKind::Chapter, 1, 40, 80, "Chapter 2"),
+                fixture.unit(
+                    run_2,
+                    MemorySummaryUnitKind::Chapter,
+                    1,
+                    40,
+                    80,
+                    "Chapter 2",
+                ),
                 &[c3.id, c4.id],
             )
             .expect("ch2");
@@ -1397,14 +1412,28 @@ mod tests {
         let c2 = fixture
             .database
             .insert_summary_unit(
-                fixture.unit(run_1, MemorySummaryUnitKind::Cycle, 0, 20, 40, "Old Cycle 2"),
+                fixture.unit(
+                    run_1,
+                    MemorySummaryUnitKind::Cycle,
+                    0,
+                    20,
+                    40,
+                    "Old Cycle 2",
+                ),
                 &[],
             )
             .expect("c2");
         let original_chapter = fixture
             .database
             .insert_summary_unit(
-                fixture.unit(run_1, MemorySummaryUnitKind::Chapter, 1, 0, 40, "Original Chapter"),
+                fixture.unit(
+                    run_1,
+                    MemorySummaryUnitKind::Chapter,
+                    1,
+                    0,
+                    40,
+                    "Original Chapter",
+                ),
                 &[c1.id, c2.id],
             )
             .expect("original chapter");
@@ -1413,7 +1442,14 @@ mod tests {
         let adopted_chapter = fixture
             .database
             .insert_summary_unit(
-                fixture.unit(run_2, MemorySummaryUnitKind::Chapter, 1, 0, 40, "Edited Chapter"),
+                fixture.unit(
+                    run_2,
+                    MemorySummaryUnitKind::Chapter,
+                    1,
+                    0,
+                    40,
+                    "Edited Chapter",
+                ),
                 &[original_chapter.id],
             )
             .expect("adopted chapter");
@@ -1434,7 +1470,14 @@ mod tests {
         let ch2 = fixture
             .database
             .insert_summary_unit(
-                fixture.unit(run_2, MemorySummaryUnitKind::Chapter, 1, 40, 80, "Chapter 2"),
+                fixture.unit(
+                    run_2,
+                    MemorySummaryUnitKind::Chapter,
+                    1,
+                    40,
+                    80,
+                    "Chapter 2",
+                ),
                 &[c3.id, c4.id],
             )
             .expect("ch2");
@@ -1473,7 +1516,14 @@ mod tests {
         let old_chapter = fixture
             .database
             .insert_summary_unit(
-                fixture.unit(run_1, MemorySummaryUnitKind::Chapter, 1, 0, 40, "Old Chapter"),
+                fixture.unit(
+                    run_1,
+                    MemorySummaryUnitKind::Chapter,
+                    1,
+                    0,
+                    40,
+                    "Old Chapter",
+                ),
                 &[old_cycle.id],
             )
             .expect("old chapter");
@@ -1601,7 +1651,14 @@ mod tests {
         let _uncheckpointed_chapter = fixture
             .database
             .insert_summary_unit(
-                fixture.unit(run_3, MemorySummaryUnitKind::Chapter, 1, 0, 40, "Pending Chapter"),
+                fixture.unit(
+                    run_3,
+                    MemorySummaryUnitKind::Chapter,
+                    1,
+                    0,
+                    40,
+                    "Pending Chapter",
+                ),
                 &[c1.id, c2.id],
             )
             .expect("chapter");
@@ -1729,7 +1786,10 @@ mod tests {
                 TimestampMillis::new(250),
             )
             .expect_err("wrong dimensions");
-        assert!(matches!(err, EmbeddingProjectionError::InvalidVector { .. }));
+        assert!(matches!(
+            err,
+            EmbeddingProjectionError::InvalidVector { .. }
+        ));
 
         fixture
             .database

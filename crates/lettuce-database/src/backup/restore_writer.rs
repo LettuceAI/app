@@ -39,7 +39,10 @@ impl ProviderBackupRestoreWriter for Database {
     ) -> Result<(), Error> {
         let mut settled = graph.clone();
         lettuce_transfer::settle_in_flight_generation(&mut settled);
-        settled.conversation_usage.canonicalize_and_validate(&settled.conversation_runtime, &settled.job_backup).map_err(invalid)?;
+        settled
+            .conversation_usage
+            .canonicalize_and_validate(&settled.conversation_runtime, &settled.job_backup)
+            .map_err(invalid)?;
         let graph = &settled;
         let mut connection = self.connection().map_err(storage)?;
         let transaction = connection
@@ -94,7 +97,10 @@ impl ProviderBackupRestoreWriter for Database {
                 < lettuce_transfer::GROUP_COMPANION_BACKUP_CHAT_OWNED_VERSION;
         // The chats of an older backup shared a companion's memory pool; it is staged for this transaction only.
         let staging = if adopts_shared_state || !graph.memory.pools.is_empty() {
-            Some(crate::companion_pool_retirement::PoolStaging::open(&transaction).map_err(storage)?)
+            Some(
+                crate::companion_pool_retirement::PoolStaging::open(&transaction)
+                    .map_err(storage)?,
+            )
         } else {
             None
         };
@@ -191,8 +197,14 @@ impl ProviderBackupRestoreWriter for Database {
             .map_err(invalid)?;
         }
         if let Some(staging) = &staging {
-            let groups = legacy.groups.iter().map(|(id, switches)| (id.to_string(), switches));
-            let chats = legacy.conversations.iter().map(|(id, switches)| (id.to_string(), switches));
+            let groups = legacy
+                .groups
+                .iter()
+                .map(|(id, switches)| (id.to_string(), switches));
+            let chats = legacy
+                .conversations
+                .iter()
+                .map(|(id, switches)| (id.to_string(), switches));
             for (owner, switches) in groups.chain(chats) {
                 staging
                     .state_personal_memories(&transaction, &owner, switches.personal_memories)
@@ -462,12 +474,19 @@ impl ProviderBackupRestoreWriter for Database {
         }
         if let Some(staging) = &staging {
             for pool in &graph.memory.pools {
-                let shared =
-                    graph.memory.spaces.iter().find(|space| space.snapshot.id == pool.space_id);
+                let shared = graph
+                    .memory
+                    .spaces
+                    .iter()
+                    .find(|space| space.snapshot.id == pool.space_id);
                 let snapshot = shared
                     .map(|space| &space.snapshot)
                     .or_else(|| {
-                        graph.memory.unbound_pools.iter().find(|space| space.id == pool.space_id)
+                        graph
+                            .memory
+                            .unbound_pools
+                            .iter()
+                            .find(|space| space.id == pool.space_id)
                     })
                     .ok_or(Error::InvalidData {
                         reason: "restore provider backup graph: a required value is missing",
@@ -704,8 +723,8 @@ impl ProviderBackupRestoreWriter for Database {
             )
             .map_err(invalid)?;
         }
-        let carries_log =
-            graph.companion_effects.version >= lettuce_transfer::COMPANION_EFFECT_BACKUP_LOG_VERSION;
+        let carries_log = graph.companion_effects.version
+            >= lettuce_transfer::COMPANION_EFFECT_BACKUP_LOG_VERSION;
         if carries_log {
             crate::conversation::companion_log_transfer::insert_message_effects_in(
                 &transaction,
@@ -755,7 +774,10 @@ impl ProviderBackupRestoreWriter for Database {
                 &transaction,
                 &graph.companion_effects.effects,
                 &live,
-                &tombstoned.iter().map(|(_, message)| message.to_string()).collect(),
+                &tombstoned
+                    .iter()
+                    .map(|(_, message)| message.to_string())
+                    .collect(),
             )
             .map_err(invalid)?;
         }
@@ -815,7 +837,8 @@ impl ProviderBackupRestoreWriter for Database {
             < lettuce_transfer::GROUP_COMPANION_BACKUP_CHAT_OWNED_VERSION
         {
             // An older backup shared Soul and pool memory with its group chats.
-            crate::group_companion_chat_state_migration::adopt_restored_in(&transaction).map_err(invalid)?;
+            crate::group_companion_chat_state_migration::adopt_restored_in(&transaction)
+                .map_err(invalid)?;
         }
         for run in &companion.growth_runs {
             crate::companion::growth_adapter::insert_restored_in(&transaction, run)
@@ -823,7 +846,8 @@ impl ProviderBackupRestoreWriter for Database {
         }
         if staging.is_some() {
             // The runs such a chat made in the pool follow its memories into its own space.
-            crate::companion_memory_run_rehang_migration::rehang_restored_in(&transaction).map_err(invalid)?;
+            crate::companion_memory_run_rehang_migration::rehang_restored_in(&transaction)
+                .map_err(invalid)?;
         }
         for run in &companion.consolidation_runs {
             crate::memory::consolidation_adapter::insert_restored_in(&transaction, run)
@@ -924,15 +948,31 @@ impl ProviderBackupRestoreWriter for Database {
                 }
             }
         }
-        let detached = graph.conversation_usage.events.iter().filter(|entry| entry.conversation_id.is_some_and(|id| !runtime.contains_key(&id))).collect::<Vec<_>>();
+        let detached = graph
+            .conversation_usage
+            .events
+            .iter()
+            .filter(|entry| {
+                entry
+                    .conversation_id
+                    .is_some_and(|id| !runtime.contains_key(&id))
+            })
+            .collect::<Vec<_>>();
         if !detached.is_empty() {
             let trigger: String = transaction.query_row("SELECT sql FROM sqlite_master WHERE type = 'trigger' AND name = 'usage_events_require_attempt'", [], |row| row.get(0)).map_err(invalid)?;
-            transaction.execute_batch("DROP TRIGGER usage_events_require_attempt").map_err(invalid)?;
+            transaction
+                .execute_batch("DROP TRIGGER usage_events_require_attempt")
+                .map_err(invalid)?;
             for entry in detached {
                 let conversation_id = entry.conversation_id.ok_or(Error::InvalidData {
                     reason: "restore provider backup graph: a required value is missing",
                 })?;
-                crate::usage_adapter::insert_usage_event_in(&transaction, &conversation_id.to_string(), &entry.event).map_err(invalid)?;
+                crate::usage_adapter::insert_usage_event_in(
+                    &transaction,
+                    &conversation_id.to_string(),
+                    &entry.event,
+                )
+                .map_err(invalid)?;
             }
             transaction.execute_batch(&trigger).map_err(invalid)?;
         }
@@ -1024,7 +1064,9 @@ pub(crate) mod tests {
         let pools: Vec<(String, String)> = database
             .connection()
             .expect("connection")
-            .prepare("SELECT character_id, space_id FROM companion_memory_pools ORDER BY character_id")
+            .prepare(
+                "SELECT character_id, space_id FROM companion_memory_pools ORDER BY character_id",
+            )
             .expect("pools")
             .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
             .expect("rows")
@@ -1043,10 +1085,13 @@ pub(crate) mod tests {
             let space_id = space.parse().expect("space");
             let snapshot = database.get(space_id).expect("memory").expect("pool");
             let summary = database.get_summary(space_id).expect("summary");
-            graph.memory.pools.push(lettuce_transfer::BackupCompanionMemoryPool {
-                character_id: character.parse().expect("character"),
-                space_id,
-            });
+            graph
+                .memory
+                .pools
+                .push(lettuce_transfer::BackupCompanionMemoryPool {
+                    character_id: character.parse().expect("character"),
+                    space_id,
+                });
             if bound.is_empty() {
                 graph.memory.unbound_pools.push(snapshot);
                 continue;
@@ -1055,23 +1100,34 @@ pub(crate) mod tests {
                 bound
                     .iter()
                     .position(|id| {
-                        graph.conversation_history.conversations.iter().any(|entry| {
-                            entry.aggregate.conversation.id == *id
-                                && entry.aggregate.branches.iter().any(|branch| branch.id == summary.branch_id)
-                        })
+                        graph
+                            .conversation_history
+                            .conversations
+                            .iter()
+                            .any(|entry| {
+                                entry.aggregate.conversation.id == *id
+                                    && entry
+                                        .aggregate
+                                        .branches
+                                        .iter()
+                                        .any(|branch| branch.id == summary.branch_id)
+                            })
                     })
                     .expect("summary owner")
             });
             let conversation_id = bound.remove(owner);
-            graph.memory.spaces.push(lettuce_transfer::BackupMemorySpace {
-                conversation_id,
-                branch_id: None,
-                perspective_character_id: None,
-                snapshot,
-                summary,
-                inherited_summary: None,
-                shared_conversation_ids: bound,
-            });
+            graph
+                .memory
+                .spaces
+                .push(lettuce_transfer::BackupMemorySpace {
+                    conversation_id,
+                    branch_id: None,
+                    perspective_character_id: None,
+                    snapshot,
+                    summary,
+                    inherited_summary: None,
+                    shared_conversation_ids: bound,
+                });
         }
     }
 
@@ -1079,17 +1135,50 @@ pub(crate) mod tests {
     pub(crate) fn assert_nothing_shared(database: &Database) {
         let connection = database.connection().expect("connection");
         for (what, sql) in [
-            ("pool table", "SELECT count(*) FROM (SELECT name FROM sqlite_master UNION ALL SELECT name FROM sqlite_temp_master) WHERE name LIKE '%companion_memory_pools%' OR name LIKE 'staged_%'"),
-            ("pooled binding", "SELECT count(*) FROM conversation_memory_spaces WHERE pooled <> 0"),
-            ("space without an owner", "SELECT count(*) FROM memory_spaces WHERE id NOT IN (SELECT space_id FROM conversation_memory_spaces UNION SELECT space_id FROM group_companion_memory_spaces)"),
-            ("shared Soul state", "SELECT count(*) FROM companion_soul_states WHERE scope = ''"),
-            ("shared Soul fact", "SELECT count(*) FROM companion_soul_facts WHERE scope = ''"),
-            ("shared Soul fact source", "SELECT count(*) FROM companion_soul_fact_sources WHERE scope = ''"),
-            ("shared Soul supersede", "SELECT count(*) FROM companion_soul_fact_supersedes WHERE scope = ''"),
-            ("shared Soul receipt", "SELECT count(*) FROM companion_soul_apply_receipts WHERE scope = ''"),
-            ("sharing switch", "SELECT count(*) FROM characters WHERE defaults_json LIKE '%AcrossChats%'"),
-            ("purge authorization", "SELECT count(*) FROM purge_authorizations"),
-            ("foreign key violation", "SELECT count(*) FROM pragma_foreign_key_check"),
+            (
+                "pool table",
+                "SELECT count(*) FROM (SELECT name FROM sqlite_master UNION ALL SELECT name FROM sqlite_temp_master) WHERE name LIKE '%companion_memory_pools%' OR name LIKE 'staged_%'",
+            ),
+            (
+                "pooled binding",
+                "SELECT count(*) FROM conversation_memory_spaces WHERE pooled <> 0",
+            ),
+            (
+                "space without an owner",
+                "SELECT count(*) FROM memory_spaces WHERE id NOT IN (SELECT space_id FROM conversation_memory_spaces UNION SELECT space_id FROM group_companion_memory_spaces)",
+            ),
+            (
+                "shared Soul state",
+                "SELECT count(*) FROM companion_soul_states WHERE scope = ''",
+            ),
+            (
+                "shared Soul fact",
+                "SELECT count(*) FROM companion_soul_facts WHERE scope = ''",
+            ),
+            (
+                "shared Soul fact source",
+                "SELECT count(*) FROM companion_soul_fact_sources WHERE scope = ''",
+            ),
+            (
+                "shared Soul supersede",
+                "SELECT count(*) FROM companion_soul_fact_supersedes WHERE scope = ''",
+            ),
+            (
+                "shared Soul receipt",
+                "SELECT count(*) FROM companion_soul_apply_receipts WHERE scope = ''",
+            ),
+            (
+                "sharing switch",
+                "SELECT count(*) FROM characters WHERE defaults_json LIKE '%AcrossChats%'",
+            ),
+            (
+                "purge authorization",
+                "SELECT count(*) FROM purge_authorizations",
+            ),
+            (
+                "foreign key violation",
+                "SELECT count(*) FROM pragma_foreign_key_check",
+            ),
         ] {
             let left: i64 = connection.query_row(sql, [], |row| row.get(0)).expect(what);
             assert_eq!(left, 0, "{what}");
@@ -1122,11 +1211,21 @@ pub(crate) mod tests {
 
     /// The export of a database from before migration 0073 as the app of that time wrote it: today's export takes pools for spaces left behind, so they are hidden from it while it reads.
     fn exported_before_the_pools_went(database: &Database) -> ProviderBackupGraph {
-        let execute = |sql: &str| database.connection().expect("connection").execute_batch(sql).expect(sql);
+        let execute = |sql: &str| {
+            database
+                .connection()
+                .expect("connection")
+                .execute_batch(sql)
+                .expect(sql)
+        };
         let pooled: bool = database
             .connection()
             .expect("connection")
-            .query_row("SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE name = 'companion_memory_pools')", [], |row| row.get(0))
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE name = 'companion_memory_pools')",
+                [],
+                |row| row.get(0),
+            )
             .expect("schema");
         if pooled {
             execute(
@@ -1146,7 +1245,10 @@ pub(crate) mod tests {
         database: &Database,
         target: &Database,
         adjust: impl FnOnce(&mut ProviderBackupGraph),
-    ) -> (ProviderBackupGraph, Result<(), lettuce_transfer::ProviderBackupRestoreWriteError>) {
+    ) -> (
+        ProviderBackupGraph,
+        Result<(), lettuce_transfer::ProviderBackupRestoreWriteError>,
+    ) {
         let mut graph = exported_before_the_pools_went(database);
         adjust(&mut graph);
         lettuce_transfer::canonicalize_and_validate(&mut graph).expect("canonical graph");
@@ -1247,7 +1349,13 @@ pub(crate) mod tests {
                 .speech,
             settings.speech
         );
-        assert_eq!(restored.load_device_settings().expect("restored retention").onnx, settings.onnx);
+        assert_eq!(
+            restored
+                .load_device_settings()
+                .expect("restored retention")
+                .onnx,
+            settings.onnx
+        );
         source
             .add_app_usage("2026-09-20", 500, lettuce_types::TimestampMillis::new(2))
             .expect("usage after the backup");
@@ -1300,8 +1408,8 @@ pub(crate) mod tests {
     #[test]
     fn perspective_spaces_round_trip_and_the_group_section_of_a_backup_stays_empty() {
         use lettuce_characters::{
-            Character, CharacterDefaults, CharacterMedia, CharacterPresentationV1, CharacterProfile,
-            CharacterProvenance, CharacterRepository,
+            Character, CharacterDefaults, CharacterMedia, CharacterPresentationV1,
+            CharacterProfile, CharacterProvenance, CharacterRepository,
         };
         use lettuce_conversations::{
             ArtifactCodec, ArtifactRetention, CharacterLaunchSnapshot, ConversationCreator,
@@ -1431,8 +1539,8 @@ pub(crate) mod tests {
             }],
         )
         .expect("prepared launch");
-        let commit =
-            ConversationCreator::create(&database, launch, TimestampMillis::new(1)).expect("create");
+        let commit = ConversationCreator::create(&database, launch, TimestampMillis::new(1))
+            .expect("create");
         let conversation_id = commit.value.conversation.id;
         let branch_id = commit.value.conversation.active_branch_id;
         let user_participant = commit
@@ -1521,7 +1629,10 @@ pub(crate) mod tests {
             transaction.commit().expect("commit");
         }
         let exported = assert_backup_round_trip(&database);
-        assert_eq!(exported.group_companion, lettuce_transfer::GroupCompanionBackup::empty());
+        assert_eq!(
+            exported.group_companion,
+            lettuce_transfer::GroupCompanionBackup::empty()
+        );
         let (graph, restored) = restore_adjusted(&database, |_| {});
         assert!(graph.memory.spaces.iter().any(|space| {
             space.perspective_character_id == Some(character_id)
@@ -1558,21 +1669,26 @@ pub(crate) mod tests {
         version: u32,
     ) {
         graph.group_companion.version = version;
-        graph.group_companion.checkpoints.push(lettuce_transfer::BackupGroupCompanionCheckpoint {
-            conversation_id,
-            message_id: checkpoint.message_id,
-            character_id: checkpoint.character_id,
-            source: checkpoint.source.clone(),
-            emotional_state: checkpoint.emotional_state.clone(),
-            member_relationships: checkpoint.member_relationships.clone(),
-            persona_relationships: if version < lettuce_transfer::GROUP_COMPANION_BACKUP_CHAT_OWNED_VERSION {
-                Vec::new()
-            } else {
-                checkpoint.persona_relationships.clone()
-            },
-            effects: checkpoint.effects.clone(),
-            created_at: checkpoint.created_at,
-        });
+        graph
+            .group_companion
+            .checkpoints
+            .push(lettuce_transfer::BackupGroupCompanionCheckpoint {
+                conversation_id,
+                message_id: checkpoint.message_id,
+                character_id: checkpoint.character_id,
+                source: checkpoint.source.clone(),
+                emotional_state: checkpoint.emotional_state.clone(),
+                member_relationships: checkpoint.member_relationships.clone(),
+                persona_relationships: if version
+                    < lettuce_transfer::GROUP_COMPANION_BACKUP_CHAT_OWNED_VERSION
+                {
+                    Vec::new()
+                } else {
+                    checkpoint.persona_relationships.clone()
+                },
+                effects: checkpoint.effects.clone(),
+                created_at: checkpoint.created_at,
+            });
     }
 
     fn member_state(
@@ -1683,21 +1799,23 @@ pub(crate) mod tests {
                     name: "Cast".into(),
                     members: members
                         .iter()
-                        .map(|(ordinal, character_id, _, snapshot_ref)| GroupMemberLaunchSnapshot {
-                            character: CharacterLaunchSnapshot {
-                                snapshot_ref: snapshot_ref.clone(),
-                                source_id: *character_id,
-                                source_revision: Revision::INITIAL,
-                                name: "Member".into(),
-                                nickname: None,
+                        .map(
+                            |(ordinal, character_id, _, snapshot_ref)| GroupMemberLaunchSnapshot {
+                                character: CharacterLaunchSnapshot {
+                                    snapshot_ref: snapshot_ref.clone(),
+                                    source_id: *character_id,
+                                    source_revision: Revision::INITIAL,
+                                    name: "Member".into(),
+                                    nickname: None,
+                                },
+                                ordinal: *ordinal,
+                                enabled: true,
+                                muted: false,
+                                model_override: SnapshotSelection::Disabled,
+                                lorebooks: SnapshotSelection::Explicit(Vec::new()),
+                                prompt: SnapshotSelection::Disabled,
                             },
-                            ordinal: *ordinal,
-                            enabled: true,
-                            muted: false,
-                            model_override: SnapshotSelection::Disabled,
-                            lorebooks: SnapshotSelection::Explicit(Vec::new()),
-                            prompt: SnapshotSelection::Disabled,
-                        })
+                        )
                         .collect(),
                     chat_mode: GroupChatModeSnapshot::Conversation,
                     speaker_selection: GroupSpeakerSelectionSnapshot::RoundRobin,
@@ -1760,8 +1878,7 @@ pub(crate) mod tests {
                 request_digest: ContentHash::parse("cd".repeat(32)).expect("request digest"),
             },
         };
-        let launch = PreparedConversationLaunch::new(plan, drafts)
-            .expect("prepared launch");
+        let launch = PreparedConversationLaunch::new(plan, drafts).expect("prepared launch");
         let created = ConversationCreator::create(database, launch, TimestampMillis::new(1))
             .expect("create group chat")
             .value;
@@ -1769,15 +1886,18 @@ pub(crate) mod tests {
             conversation_id: created.conversation.id,
             branch_id: created.conversation.active_branch_id,
             user: user_participant,
-            cast: members.into_iter().map(|(_, character_id, id, _)| (character_id, id)).collect(),
+            cast: members
+                .into_iter()
+                .map(|(_, character_id, id, _)| (character_id, id))
+                .collect(),
         }
     }
 
     /// A group chat as an install before chat-owned state held it: a checkpoint without persona relationships whose effect moved the relationship to the user, and a Soul only on the character.
     pub(crate) fn shared_group_state() -> SharedGroupState {
         use lettuce_characters::{
-            Character, CharacterDefaults, CharacterMedia, CharacterPresentationV1, CharacterProfile,
-            CharacterProvenance, CharacterRepository, InteractionMode,
+            Character, CharacterDefaults, CharacterMedia, CharacterPresentationV1,
+            CharacterProfile, CharacterProvenance, CharacterRepository, InteractionMode,
         };
         use lettuce_companions::{
             CompanionEmotionDelta, CompanionSignalChanges, CompanionSoulConfig,
@@ -1785,9 +1905,7 @@ pub(crate) mod tests {
             GroupCompanionMessageSource, GroupCompanionRelationshipChange, GroupCompanionTarget,
             RelationshipDelta,
         };
-        use lettuce_types::{
-            CharacterId, MessageId, MessageRevisionId, TimestampMillis,
-        };
+        use lettuce_types::{CharacterId, MessageId, MessageRevisionId, TimestampMillis};
         use rusqlite::{TransactionBehavior, params};
 
         let database = Database::open_in_memory().expect("database");
@@ -1823,8 +1941,12 @@ pub(crate) mod tests {
             },
         )
         .expect("store character");
-        let LaunchedGroup { conversation_id, branch_id, user: user_participant, .. } =
-            launch_group(&database, &[character_id]);
+        let LaunchedGroup {
+            conversation_id,
+            branch_id,
+            user: user_participant,
+            ..
+        } = launch_group(&database, &[character_id]);
         let message_id = MessageId::new();
         let revision_id = MessageRevisionId::new();
         let checkpoint = GroupCompanionCheckpoint {
@@ -1990,11 +2112,19 @@ pub(crate) mod tests {
         assert_eq!(graph.group_companion.version, 1);
         assert_eq!(graph.group_companion.checkpoints.len(), 1);
 
-        let state =
-            member_state(&restored, source.conversation_id, source.message_id, source.character_id);
-        let baseline = lettuce_companions::initial_group_relationship(&CompanionSoulConfig::default());
+        let state = member_state(
+            &restored,
+            source.conversation_id,
+            source.message_id,
+            source.character_id,
+        );
+        let baseline =
+            lettuce_companions::initial_group_relationship(&CompanionSoulConfig::default());
         let [relationship] = state.persona_relationships.as_slice() else {
-            panic!("one relationship to the user expected: {:?}", state.persona_relationships);
+            panic!(
+                "one relationship to the user expected: {:?}",
+                state.persona_relationships
+            );
         };
         assert_eq!(relationship.persona_id, None);
         assert_ne!(relationship.state, baseline);
@@ -2036,9 +2166,14 @@ pub(crate) mod tests {
         });
         assert_eq!(graph.group_companion.persona_applications.len(), 1);
 
-        let state =
-            member_state(&restored, source.conversation_id, source.message_id, source.character_id);
-        let baseline = lettuce_companions::initial_group_relationship(&CompanionSoulConfig::default());
+        let state = member_state(
+            &restored,
+            source.conversation_id,
+            source.message_id,
+            source.character_id,
+        );
+        let baseline =
+            lettuce_companions::initial_group_relationship(&CompanionSoulConfig::default());
         let [relationship] = state.persona_relationships.as_slice() else {
             panic!("one relationship to the user expected");
         };
@@ -2129,15 +2264,21 @@ pub(crate) mod tests {
             let untouched = schema(&Database::open_in_memory().expect("database"));
             let (_, restored) = restore_adjusted(&source.database, |graph| {
                 let pool = lettuce_types::MemorySpaceId::new();
-                graph.memory.pools.push(lettuce_transfer::BackupCompanionMemoryPool {
-                    character_id: source.character_id,
-                    space_id: pool,
-                });
-                graph.memory.unbound_pools.push(lettuce_memory::MemorySpaceSnapshot {
-                    id: pool,
-                    revision: lettuce_types::Revision::INITIAL,
-                    items: vec![pool_item("Likes green tea")],
-                });
+                graph
+                    .memory
+                    .pools
+                    .push(lettuce_transfer::BackupCompanionMemoryPool {
+                        character_id: source.character_id,
+                        space_id: pool,
+                    });
+                graph
+                    .memory
+                    .unbound_pools
+                    .push(lettuce_memory::MemorySpaceSnapshot {
+                        id: pool,
+                        revision: lettuce_types::Revision::INITIAL,
+                        items: vec![pool_item("Likes green tea")],
+                    });
                 carry_checkpoint(graph, source.conversation_id, &source.checkpoint, 1);
                 assert_eq!(graph.authored.groups.len(), 1, "{case}");
                 if group.is_some() {
@@ -2155,7 +2296,10 @@ pub(crate) mod tests {
                 if member.is_some() {
                     graph.legacy_sharing.characters.insert(
                         source.character_id,
-                        LegacyCharacterSharing { memory: member, soul_growth: None },
+                        LegacyCharacterSharing {
+                            memory: member,
+                            soul_growth: None,
+                        },
                     );
                 }
             });
@@ -2168,13 +2312,24 @@ pub(crate) mod tests {
                 )
                 .expect("statement")
                 .query_map(
-                    params![source.conversation_id.to_string(), source.character_id.to_string()],
+                    params![
+                        source.conversation_id.to_string(),
+                        source.character_id.to_string()
+                    ],
                     |row| row.get(0),
                 )
                 .expect("items")
                 .collect::<Result<_, _>>()
                 .expect("rows");
-            assert_eq!(perspective, if copied { vec!["Likes green tea".to_owned()] } else { Vec::new() }, "{case}");
+            assert_eq!(
+                perspective,
+                if copied {
+                    vec!["Likes green tea".to_owned()]
+                } else {
+                    Vec::new()
+                },
+                "{case}"
+            );
             let defaults: String = connection
                 .query_row(
                     "SELECT defaults_json FROM characters WHERE id = ?1",
@@ -2192,16 +2347,22 @@ pub(crate) mod tests {
 
     #[test]
     fn restoring_a_chat_owned_group_backup_recomputes_nothing() {
-
         let source = shared_group_state();
         let (graph, restored) = restore_adjusted(&source.database, |graph| {
             carry_checkpoint(graph, source.conversation_id, &source.checkpoint, 2);
         });
 
-        let state =
-            member_state(&restored, source.conversation_id, source.message_id, source.character_id);
+        let state = member_state(
+            &restored,
+            source.conversation_id,
+            source.message_id,
+            source.character_id,
+        );
         let baseline = lettuce_companions::initial_group_relationship(&Default::default());
-        assert_eq!(state.persona_relationship(None, &Default::default()).trust, baseline.trust);
+        assert_eq!(
+            state.persona_relationship(None, &Default::default()).trust,
+            baseline.trust
+        );
         let scope = source.conversation_id.to_string();
         assert!(soul_facts(&restored, source.character_id, &scope).is_empty());
         // The character-wide Soul the source still holds is not backed up, so none is restored.
@@ -2233,7 +2394,10 @@ pub(crate) mod tests {
             actor,
             origin,
             pre_state: state.clone(),
-            draft: CompanionTurnEffectSeed { actor, ..Default::default() },
+            draft: CompanionTurnEffectSeed {
+                actor,
+                ..Default::default()
+            },
             calculated_state: state.clone(),
             created_at: TimestampMillis::new(10),
             updated_at: TimestampMillis::new(10),
@@ -2253,7 +2417,10 @@ pub(crate) mod tests {
             ),
             row(
                 EffectActor::Companion,
-                MessageEffectOrigin { source: EffectSource::Audience, ..Default::default() },
+                MessageEffectOrigin {
+                    source: EffectSource::Audience,
+                    ..Default::default()
+                },
             ),
         ];
         {
@@ -2266,7 +2433,8 @@ pub(crate) mod tests {
 
         let (graph, restored) = backup_round_trip(&source.database, |_| {});
         assert_eq!(graph.companion_effects.message_effects, rows);
-        let columns = "SELECT counterpart_character_id || source || ordinal || run_id || event_json || actor
+        let columns =
+            "SELECT counterpart_character_id || source || ordinal || run_id || event_json || actor
                          FROM companion_message_effects WHERE source = 'social'";
         let social = |database: &Database| -> String {
             database
@@ -2276,7 +2444,10 @@ pub(crate) mod tests {
                 .expect("social row")
         };
         assert_eq!(social(&restored), social(&source.database));
-        assert!(social(&restored).contains(event), "the event keeps its exact text");
+        assert!(
+            social(&restored).contains(event),
+            "the event keeps its exact text"
+        );
 
         let sent = {
             let mut connection = source.database.connection().expect("connection");
@@ -2292,9 +2463,8 @@ pub(crate) mod tests {
         let apply = |effects: &[SyncCompanionMessageEffect]| {
             replace_message_effects(&tx, source.conversation_id, source.message_id, effects)
         };
-        let stored = || {
-            load_message_effects(&tx, source.conversation_id, source.message_id).expect("load")
-        };
+        let stored =
+            || load_message_effects(&tx, source.conversation_id, source.message_id).expect("load");
         apply(&[]).expect("clear");
         assert!(stored().is_empty());
         apply(&received).expect("apply");
@@ -2345,12 +2515,21 @@ pub(crate) mod tests {
             graph.companion_effects.version = 4;
             graph.companion_effects.message_effects = vec![row.clone()];
         });
-        let exported = restored.read_provider_backup_graph().expect("export").companion_effects;
-        assert_eq!(exported.version, lettuce_transfer::COMPANION_EFFECT_BACKUP_VERSION);
+        let exported = restored
+            .read_provider_backup_graph()
+            .expect("export")
+            .companion_effects;
+        assert_eq!(
+            exported.version,
+            lettuce_transfer::COMPANION_EFFECT_BACKUP_VERSION
+        );
         assert_eq!(exported.message_effects, vec![row.clone()]);
 
         let valid = |rows: Vec<lettuce_transfer::BackupCompanionMessageEffect>| {
-            let mut graph = source.database.read_provider_backup_graph().expect("export");
+            let mut graph = source
+                .database
+                .read_provider_backup_graph()
+                .expect("export");
             graph.companion_effects.message_effects = rows;
             lettuce_transfer::canonicalize_and_validate(&mut graph).is_ok()
         };
@@ -2361,7 +2540,10 @@ pub(crate) mod tests {
         assert!(!valid(vec![social.clone(), social]));
         let mut other_persona = row.clone();
         other_persona.persona_id = Some(PersonaId::new());
-        assert!(!valid(vec![row.clone(), other_persona]), "a group message has one turn row per member");
+        assert!(
+            !valid(vec![row.clone(), other_persona]),
+            "a group message has one turn row per member"
+        );
         let mut itself = row.clone();
         itself.origin.counterpart_character_id = Some(source.character_id);
         assert!(!valid(vec![itself]));
@@ -2418,6 +2600,13 @@ pub(crate) mod tests {
                 .expect("soul states")
         };
         assert_eq!(states(&source.conversation_id.to_string()), 1);
-        assert!(soul_facts(&restored, source.character_id, &source.conversation_id.to_string()).is_empty());
+        assert!(
+            soul_facts(
+                &restored,
+                source.character_id,
+                &source.conversation_id.to_string()
+            )
+            .is_empty()
+        );
     }
 }

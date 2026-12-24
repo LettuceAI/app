@@ -2,9 +2,9 @@
 
 #![deny(unsafe_op_in_unsafe_fn)]
 
-mod manual;
 mod duplicate;
 mod duplicate_consolidation;
+mod manual;
 mod model;
 mod port;
 mod read;
@@ -16,13 +16,13 @@ mod summary_units;
 mod text;
 mod tool;
 
+pub use duplicate::*;
+pub use duplicate_consolidation::*;
 pub use manual::{
     MemoryContextRevision, MemoryFieldChange, MemoryManualEdit, MemoryManualEditRecord,
     MemoryManualHistory, MemoryManualMutation, MemoryManualReduction, reduce_manual_memory,
     undo_manual_memory_edit, undo_manual_memory_edit_preserving,
 };
-pub use duplicate::*;
-pub use duplicate_consolidation::*;
 pub use model::{
     DynamicMemoryPendingApproval, DynamicMemoryRunMode, MAX_MEMORY_ITEMS, MAX_MEMORY_SUMMARY_BYTES,
     MAX_MEMORY_TEXT_BYTES, MemoryCategory, MemoryItem, MemoryOrigin, MemoryPolicy, MemoryShortId,
@@ -55,12 +55,12 @@ pub use run::{
     NewDynamicMemoryAttemptRecovery, NewDynamicMemoryInferenceRound, NewDynamicMemoryRunAttempt,
     NewDynamicMemoryToolCall,
 };
-pub use summary_units::{
-    SummaryAdoption, combined_time_range, plan_summary_adoption, render_summary_units,
-};
 pub use structured_fallback::{
     StructuredFallbackError, memory_operations_fallback_prompt_key,
     parse_memory_operations_from_text, parse_memory_repairs_from_text,
+};
+pub use summary_units::{
+    SummaryAdoption, combined_time_range, plan_summary_adoption, render_summary_units,
 };
 pub use text::{
     MemoryTextProblem, collapse_whitespace, normalize_llm_output_text, normalize_memory_text,

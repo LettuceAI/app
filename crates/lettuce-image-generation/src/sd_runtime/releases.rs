@@ -399,7 +399,10 @@ mod tests {
         );
         // The pinned archive stays installable: it resolves and its backend is
         // recognised for the platform it is offered on.
-        assert_eq!(runtime_backend(&asset.name, RuntimePlatform::LinuxX64), Some("vulkan"));
+        assert_eq!(
+            runtime_backend(&asset.name, RuntimePlatform::LinuxX64),
+            Some("vulkan")
+        );
         assert!(select_runtime(&linux, &release.tag, &asset.name).is_ok());
 
         assert!(pinned_runtime_releases(RuntimePlatform::WindowsX64).is_empty());

@@ -21,8 +21,8 @@ use lettuce_image_generation::{ImageError, ImageFailureKind};
 use super::ApiContext;
 use super::error::api_error;
 
-pub(crate) use engine::fit_estimate;
 pub use avatar::{avatar_generate, avatar_generation_options};
+pub(crate) use engine::fit_estimate;
 pub use engine::{
     sd_bundle_runnability, sd_catalog, sd_component_library, sd_compute_policy_get,
     sd_compute_policy_save, sd_detect_model_file, sd_disk_usage, sd_model_install, sd_model_repair,
@@ -34,8 +34,8 @@ pub use engine::{
 pub(crate) use generate::settings as settings_for_test;
 pub(crate) use generate::{admission_error, generation_view, record_upscale};
 pub use generate::{
-    image_asset_prompt, image_capabilities, image_generate, image_upscale, playground_history_delete,
-    playground_history_list,
+    image_asset_prompt, image_capabilities, image_generate, image_upscale,
+    playground_history_delete, playground_history_list,
 };
 pub use helpers::{avatar_gradient, avatar_prompt, image_design_reference};
 pub use library::{
@@ -164,9 +164,7 @@ pub(crate) fn lora_library(
 /// `Busy` while a models folder move is queued or running: image work and
 /// installs write below the folder that moves.
 pub(crate) async fn refuse_during_move(context: &ApiContext) -> Result<(), ApiError> {
-    context
-        .blocking(crate::api::jobs::folder_move_active)
-        .await
+    context.blocking(crate::api::jobs::folder_move_active).await
 }
 
 pub(crate) fn internal(error: impl std::fmt::Display) -> ApiError {

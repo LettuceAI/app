@@ -20,14 +20,14 @@ pub(super) mod reset;
 #[cfg(test)]
 pub(super) mod reset_tests;
 pub(super) mod settings;
-pub(super) mod themes;
-pub(super) mod updates;
 #[cfg(test)]
 mod settings_tests;
 pub(super) mod startup;
 pub(super) mod storage;
 #[cfg(test)]
 mod storage_tests;
+pub(super) mod themes;
+pub(super) mod updates;
 #[cfg(test)]
 mod usage_tests;
 

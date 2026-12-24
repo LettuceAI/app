@@ -1350,8 +1350,18 @@ mod tests {
                 None,
                 0,
             ),
-            (companion_third_id, vec!["Nia keeps the harbour log"], None, 1),
-            (mode_only_session_id, vec!["They met as companions"], None, 0),
+            (
+                companion_third_id,
+                vec!["Nia keeps the harbour log"],
+                None,
+                1,
+            ),
+            (
+                mode_only_session_id,
+                vec!["They met as companions"],
+                None,
+                0,
+            ),
         ] {
             let own = graph
                 .memory
@@ -1359,13 +1369,25 @@ mod tests {
                 .iter()
                 .filter(|space| space.conversation_id == conv(id))
                 .collect::<Vec<_>>();
-            assert_eq!(own.len(), 1, "each companion conversation has only its own memory");
+            assert_eq!(
+                own.len(),
+                1,
+                "each companion conversation has only its own memory"
+            );
             assert!(own[0].shared_conversation_ids.is_empty());
             assert_eq!(
-                own[0].snapshot.items.iter().map(|item| item.text.as_str()).collect::<Vec<_>>(),
+                own[0]
+                    .snapshot
+                    .items
+                    .iter()
+                    .map(|item| item.text.as_str())
+                    .collect::<Vec<_>>(),
                 texts
             );
-            assert_eq!(own[0].summary.as_ref().map(|summary| summary.text.as_str()), summary);
+            assert_eq!(
+                own[0].summary.as_ref().map(|summary| summary.text.as_str()),
+                summary
+            );
             let cursor = graph
                 .memory
                 .synced_cursors
@@ -1390,7 +1412,11 @@ mod tests {
             .closeness
         };
         assert_eq!(closeness(companion_first_id), 0.6);
-        assert_ne!(closeness(companion_third_id), 0.6, "a newer chat keeps its own relationship");
+        assert_ne!(
+            closeness(companion_third_id),
+            0.6,
+            "a newer chat keeps its own relationship"
+        );
 
         let group_session_id = lettuce_types::ConversationId::new();
         let deleted_speaker = CharacterId::new();

@@ -184,10 +184,9 @@ impl<
             .conversations
             .get(run.conversation_id)
             .map_err(CompanionMemoryInferenceError::Conversation)?;
-        let persona_name =
-            crate::companion::companion_memory_inference::transcript_persona_name(
-                &aggregate.conversation,
-            );
+        let persona_name = crate::companion::companion_memory_inference::transcript_persona_name(
+            &aggregate.conversation,
+        );
         let memory = self
             .repository
             .get(run.space_id)
@@ -904,10 +903,11 @@ fn build_summary_request(
         });
     }
     let fragment = |key: &str, variables: Vec<(PromptVariable, String)>| {
-        text.render_with(key, variables)
-            .map_err(|error| CompanionMemoryInferenceError::InvalidPrompt {
+        text.render_with(key, variables).map_err(|error| {
+            CompanionMemoryInferenceError::InvalidPrompt {
                 reason: format!("summary prompt fragment {key} could not be rendered: {error}"),
-            })
+            }
+        })
     };
     let group_variant = |direct: &'static str, group: &'static str| {
         if is_group { group } else { direct }
@@ -1079,10 +1079,11 @@ fn build_summary_request(
                 ..Default::default()
             },
             budget: ContextBudgetReport {
-                selected_messages: u32::try_from(sources.len())
-                    .map_err(|_| CompanionMemoryInferenceError::ContextTooLarge {
+                selected_messages: u32::try_from(sources.len()).map_err(|_| {
+                    CompanionMemoryInferenceError::ContextTooLarge {
                         reason: "source message count does not fit in u32",
-                    })?,
+                    }
+                })?,
                 omitted_messages: 0,
                 input_bytes,
                 estimated_input_tokens: input_bytes.saturating_add(3) / 4,
@@ -1207,10 +1208,11 @@ fn build_cycle_request(
         });
     }
     let fragment = |key: &str, variables: Vec<(PromptVariable, String)>| {
-        text.render_with(key, variables)
-            .map_err(|error| CompanionMemoryInferenceError::InvalidPrompt {
+        text.render_with(key, variables).map_err(|error| {
+            CompanionMemoryInferenceError::InvalidPrompt {
                 reason: format!("summary prompt fragment {key} could not be rendered: {error}"),
-            })
+            }
+        })
     };
     let group_variant = |direct: &'static str, group: &'static str| {
         if is_group { group } else { direct }
@@ -1427,7 +1429,10 @@ fn build_chapter_request(
         GenerationTurnId::from_uuid(Uuid::new_v5(&run.id.as_uuid(), key.as_bytes())),
         GenerationAttemptId::from_uuid(Uuid::new_v5(&attempt.id.as_uuid(), key.as_bytes())),
         fragment(group_variant("summary_tool", "summary_tool_group"))?,
-        fragment(group_variant("summary_parameter", "summary_parameter_group"))?,
+        fragment(group_variant(
+            "summary_parameter",
+            "summary_parameter_group",
+        ))?,
         handle,
         stream_sink,
     )
@@ -1532,9 +1537,10 @@ fn summary_from_outcome(
                     .arguments
                     .get("summary")
                     .and_then(|value| value.as_str())
-                    && let Ok(summary) = validate_summary_text(summary) {
-                        return Ok(summary);
-                    }
+                && let Ok(summary) = validate_summary_text(summary)
+            {
+                return Ok(summary);
+            }
         }
     } else if !candidate.tool_calls.is_empty() {
         return Err(CompanionMemoryInferenceError::NoToolCalls {
@@ -1723,7 +1729,8 @@ mod tests {
     }
 
     #[test]
-    fn compaction_prefers_a_full_level_then_a_pair_then_a_leading_seed_without_cross_level_merges() {
+    fn compaction_prefers_a_full_level_then_a_pair_then_a_leading_seed_without_cross_level_merges()
+    {
         use lettuce_memory::MemorySummaryUnitKind::{Chapter, Cycle, Seed};
         let full = vec![
             unit(Seed, 0, (0, 0)),
@@ -1755,7 +1762,10 @@ mod tests {
         // A leading seed with an adjacent chapter/cycle folds together once
         // no same-level pair exists, so seeds cannot grow unbounded.
         let with_seed = vec![unit(Seed, 0, (0, 0)), unit(Chapter, 3, (0, 48))];
-        assert_eq!(select_compaction_group(&with_seed, 2), Some((3, vec![0, 1])));
+        assert_eq!(
+            select_compaction_group(&with_seed, 2),
+            Some((3, vec![0, 1]))
+        );
 
         // A standalone seed never compacts on its own.
         let seed_only = vec![unit(Seed, 0, (0, 0))];
@@ -1865,7 +1875,10 @@ mod tests {
 
     #[test]
     fn summary_response_accepts_legacy_tool_or_plain_text() {
-        let summary = "Mira reached the harbor. ".repeat(500).trim_end().to_owned();
+        let summary = "Mira reached the harbor. "
+            .repeat(500)
+            .trim_end()
+            .to_owned();
         assert!(summary.len() > 6_000);
         let outcome = |parts, tool_calls| InferenceOutcome {
             provider_response_id: None,
@@ -1939,7 +1952,9 @@ mod tests {
             ProviderNeutralContext,
         };
         use lettuce_jobs::handle::JobHandle;
-        use lettuce_jobs::{JobKind, JobSpec, JobStore, JobSubject, OutcomeRef, ResourceClass, SubjectKind};
+        use lettuce_jobs::{
+            JobKind, JobSpec, JobStore, JobSubject, OutcomeRef, ResourceClass, SubjectKind,
+        };
         use lettuce_memory::{
             DynamicMemoryAttemptStatus, DynamicMemoryRunRepository, DynamicMemorySourceMessage,
             DynamicMemoryStructuredFallbackFormat, DynamicMemorySummaryCommit,
@@ -2013,10 +2028,7 @@ mod tests {
 
         #[async_trait]
         impl InferencePort for ScriptedInference {
-            async fn run(
-                &self,
-                request: InferenceRequest,
-            ) -> Result<InferenceOutcome, PortError> {
+            async fn run(&self, request: InferenceRequest) -> Result<InferenceOutcome, PortError> {
                 self.requests.lock().expect("requests").push(request);
                 let reply = self
                     .replies
@@ -2081,10 +2093,11 @@ mod tests {
                     .expect("conversation")
                     .conversation
                     .active_branch_id;
-                let space_id = MemoryRepository::get_for_branch(database, conversation_id, branch_id)
-                    .expect("memory")
-                    .expect("space")
-                    .id;
+                let space_id =
+                    MemoryRepository::get_for_branch(database, conversation_id, branch_id)
+                        .expect("memory")
+                        .expect("space")
+                        .id;
                 let view = open(&api, &chat).await;
                 let mut sources = Vec::new();
                 for message in view.messages.items.iter().rev() {
@@ -2299,8 +2312,8 @@ mod tests {
                 BuiltInPromptId::MemoryRuntime,
             )
             .expect("runtime text");
-            let aggregate = ConversationReader::get(database, harness.conversation_id)
-                .expect("conversation");
+            let aggregate =
+                ConversationReader::get(database, harness.conversation_id).expect("conversation");
             let persona_name =
                 crate::companion::companion_memory_inference::transcript_persona_name(
                     &aggregate.conversation,
@@ -2568,7 +2581,10 @@ mod tests {
                     assert_eq!(active.len(), 2);
                     assert_eq!(active[0].kind, MemorySummaryUnitKind::Chapter);
                     assert_eq!(active[0].level, 1);
-                    assert_eq!((active[0].window_start, active[0].window_end), (0, count * 2));
+                    assert_eq!(
+                        (active[0].window_start, active[0].window_end),
+                        (0, count * 2)
+                    );
                     assert_eq!(active[1].kind, MemorySummaryUnitKind::Cycle);
                     assert_eq!(
                         (active[1].window_start, active[1].window_end),
@@ -2825,7 +2841,8 @@ mod tests {
         }
 
         #[tokio::test]
-        async fn chapters_user_edited_summary_is_adopted_as_user_seed_and_compacted_when_over_budget() {
+        async fn chapters_user_edited_summary_is_adopted_as_user_seed_and_compacted_when_over_budget()
+         {
             let mut harness = Harness::new("user-seed").await;
             let count = u64::try_from(harness.sources.len()).expect("len");
             harness.publish_summary(MemoryOrigin::User, "User authored foundation text.");

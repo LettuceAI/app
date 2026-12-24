@@ -181,8 +181,7 @@ pub(crate) fn map_symlink_error(error: io::Error) -> PlatformError {
 
 #[cfg(windows)]
 fn stopped_on_symlink(error: &io::Error) -> bool {
-    error.raw_os_error()
-        == Some(windows_sys::Win32::Foundation::ERROR_STOPPED_ON_SYMLINK as i32)
+    error.raw_os_error() == Some(windows_sys::Win32::Foundation::ERROR_STOPPED_ON_SYMLINK as i32)
 }
 
 #[cfg(not(windows))]

@@ -587,15 +587,21 @@ impl AppBackend {
             self.speech_json_client()?,
             linked,
         ));
-        let kokoro = Arc::new(crate::KokoroTtsRuntime::new(
-            models,
-            voices,
-            phonemizer,
-            Arc::new(crate::ProcessOnnxRuntime::new(
-                Arc::clone(&self.database),
-                onnx_runtime,
-            )),
-        ).with_cache(cache, Arc::clone(&self.database) as Arc<dyn lettuce_settings::DeviceSettingsStore>));
+        let kokoro = Arc::new(
+            crate::KokoroTtsRuntime::new(
+                models,
+                voices,
+                phonemizer,
+                Arc::new(crate::ProcessOnnxRuntime::new(
+                    Arc::clone(&self.database),
+                    onnx_runtime,
+                )),
+            )
+            .with_cache(
+                cache,
+                Arc::clone(&self.database) as Arc<dyn lettuce_settings::DeviceSettingsStore>,
+            ),
+        );
         Ok(crate::ApplicationTtsRuntime::new(remote, kokoro))
     }
 
@@ -1094,16 +1100,17 @@ impl AppBackend {
         &self,
         client: &lettuce_network::JsonClient,
     ) -> Result<(), lettuce_network::JsonClientError> {
-        let mut clients = self
-            .provider_json_clients
-            .lock()
-            .map_err(|_| lettuce_network::JsonClientError::ClientConfiguration { reason: "provider JSON client list lock is poisoned" })?;
-        let policy = self
-            .tls_policy()
-            .map_err(|error| {
-                tracing::warn!(%error, "TLS policy could not be built");
-                lettuce_network::JsonClientError::ClientConfiguration { reason: "TLS policy could not be built" }
-            })?;
+        let mut clients = self.provider_json_clients.lock().map_err(|_| {
+            lettuce_network::JsonClientError::ClientConfiguration {
+                reason: "provider JSON client list lock is poisoned",
+            }
+        })?;
+        let policy = self.tls_policy().map_err(|error| {
+            tracing::warn!(%error, "TLS policy could not be built");
+            lettuce_network::JsonClientError::ClientConfiguration {
+                reason: "TLS policy could not be built",
+            }
+        })?;
         client.reload_tls(&policy)?;
         clients.retain(|client| client.upgrade().is_some());
         clients.push(client.downgrade());
@@ -1113,16 +1120,17 @@ impl AppBackend {
         &self,
         client: &lettuce_network::BulkHttpClient,
     ) -> Result<(), lettuce_network::JsonClientError> {
-        let mut clients = self
-            .provider_bulk_clients
-            .lock()
-            .map_err(|_| lettuce_network::JsonClientError::ClientConfiguration { reason: "provider bulk client list lock is poisoned" })?;
-        let policy = self
-            .tls_policy()
-            .map_err(|error| {
-                tracing::warn!(%error, "TLS policy could not be built");
-                lettuce_network::JsonClientError::ClientConfiguration { reason: "TLS policy could not be built" }
-            })?;
+        let mut clients = self.provider_bulk_clients.lock().map_err(|_| {
+            lettuce_network::JsonClientError::ClientConfiguration {
+                reason: "provider bulk client list lock is poisoned",
+            }
+        })?;
+        let policy = self.tls_policy().map_err(|error| {
+            tracing::warn!(%error, "TLS policy could not be built");
+            lettuce_network::JsonClientError::ClientConfiguration {
+                reason: "TLS policy could not be built",
+            }
+        })?;
         client.reload_tls(&policy)?;
         clients.retain(|client| client.upgrade().is_some());
         clients.push(client.downgrade());
@@ -1132,13 +1140,11 @@ impl AppBackend {
 
 #[cfg(test)]
 mod tests {
-    
 
     use super::*;
     use crate::BuiltInPromptId;
     use lettuce_context::PromptRepository;
-    
-    
+
     use lettuce_types::TimestampMillis;
 
     #[test]

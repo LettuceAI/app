@@ -348,12 +348,20 @@ pub async fn audio_capture_start(
 }
 
 pub async fn microphone_devices(context: &ApiContext) -> Result<dto::MicrophoneDevices, ApiError> {
-    context.blocking(|context| {
-        let Some(microphone) = context.speech().microphone() else {
-            return Ok(dto::MicrophoneDevices { supported: false, devices: Vec::new() });
-        };
-        Ok(dto::MicrophoneDevices { supported: true, devices: microphone.devices().map_err(microphone_error)? })
-    }).await
+    context
+        .blocking(|context| {
+            let Some(microphone) = context.speech().microphone() else {
+                return Ok(dto::MicrophoneDevices {
+                    supported: false,
+                    devices: Vec::new(),
+                });
+            };
+            Ok(dto::MicrophoneDevices {
+                supported: true,
+                devices: microphone.devices().map_err(microphone_error)?,
+            })
+        })
+        .await
 }
 
 async fn start_recording(
@@ -453,14 +461,18 @@ async fn start_capture(
     let capture_id = capture_id.to_owned();
     context
         .blocking(move |context| {
-            if require_model { resolve_model(context, None)?; }
+            if require_model {
+                resolve_model(context, None)?;
+            }
             let microphone = context.speech().microphone().ok_or_else(|| {
                 api_error(
                     ApiErrorCode::Unsupported,
                     "this device cannot record from a microphone",
                 )
             })?;
-            let prepared = microphone.prepare_device(device_id.as_deref()).map_err(microphone_error)?;
+            let prepared = microphone
+                .prepare_device(device_id.as_deref())
+                .map_err(microphone_error)?;
             let path = scratch_path(context, &capture_id)?;
             let spool = WavSpool::create(&path, prepared.format()).map_err(unavailable)?;
             let recorder = Arc::new(Recorder::new(Box::new(spool))?);
@@ -513,19 +525,31 @@ pub async fn dictation_stop(
         .blocking(move |context| resolve_model(context, model_id.as_deref()))
         .await?;
     finish_recording(context, capture_id, move |context, audio| {
-        admit_transcription(context, RequestId::new(), audio, model, engine_options(&request.options))
-            .map_err(|mut error| {
-                error.details = Some(dto::ApiErrorDetails::CapturedAudio { audio: context.asset_ref(audio) });
-                error
-            })
-    }).await
+        admit_transcription(
+            context,
+            RequestId::new(),
+            audio,
+            model,
+            engine_options(&request.options),
+        )
+        .map_err(|mut error| {
+            error.details = Some(dto::ApiErrorDetails::CapturedAudio {
+                audio: context.asset_ref(audio),
+            });
+            error
+        })
+    })
+    .await
 }
 
 pub async fn audio_capture_stop(
     context: &ApiContext,
     request: dto::DictationCancelRequest,
 ) -> Result<dto::AssetRef, ApiError> {
-    finish_recording(context, request.capture_id, |context, audio| Ok(context.asset_ref(audio))).await
+    finish_recording(context, request.capture_id, |context, audio| {
+        Ok(context.asset_ref(audio))
+    })
+    .await
 }
 
 async fn finish_recording<T: Send + 'static>(

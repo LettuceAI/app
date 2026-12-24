@@ -4,19 +4,19 @@
 
 pub use models::provider_control_adapter::{CertificateImportError, linked_audio_provider_id};
 
-mod settings_api;
 mod change_signal;
+mod settings_api;
 pub use change_signal::LibraryKind;
 mod job_adapter;
 pub(crate) mod job_details_adapter;
 pub use job_adapter::ManualSceneImageAdmission;
 pub use job_details_adapter::{JobDetailRecord, JobOperation};
+mod reset_database;
+mod storage_maintenance;
 mod usage_adapter;
+mod usage_capture_targets;
 mod usage_clear;
 mod usage_report;
-mod usage_capture_targets;
-mod storage_maintenance;
-mod reset_database;
 pub use reset_database::{ResetDatabaseError, ResetDatabaseSeed};
 mod companion_chat_state_migration;
 mod companion_log_migration;
@@ -26,33 +26,35 @@ mod group_companion_chat_state_migration;
 mod group_companion_checkpoints;
 mod group_companion_log_migration;
 #[cfg(test)]
-mod reset_database_tests;
-#[cfg(test)]
 mod migration_tests;
+#[cfg(test)]
+mod reset_database_tests;
 pub use storage_maintenance::StorageMaintenanceError;
-mod conversation;
-mod memory;
-mod companion;
-mod lorebook;
 mod catalog;
+mod companion;
+mod conversation;
+mod lorebook;
 mod media;
+mod memory;
 mod models;
 mod sync;
-pub use sync::legacy_conflict_adapter::{LegacyConflictCurrent, LegacyConflictField, LegacySyncConflict};
+pub use sync::legacy_conflict_adapter::{
+    LegacyConflictCurrent, LegacyConflictField, LegacySyncConflict,
+};
+mod api_operation_adapter;
 mod backup;
 mod legacy;
-mod api_operation_adapter;
 mod tool_arguments;
 pub use api_operation_adapter::{ApiOperationError, ApiOperationTransaction};
-pub use conversation::group_companion_adapter::AudienceCorrectionOutcome;
 pub use conversation::conversation_copy_adapter::ConversationCopyLaunch;
+pub use conversation::group_companion_adapter::AudienceCorrectionOutcome;
 mod purge;
 
-pub use models::*;
-pub use legacy::*;
-pub use purge::{PurgeError, PurgeNotice, PurgeNoticeEntity, PurgeNoticeReason, PurgeReceipt};
 pub use catalog::library_counts::LibraryCounts;
 pub use catalog::source_delete::{SourceDeleteError, SourceDeletion};
+pub use legacy::*;
+pub use models::*;
+pub use purge::{PurgeError, PurgeNotice, PurgeNoticeEntity, PurgeNoticeReason, PurgeReceipt};
 
 use std::{path::Path, str::FromStr, sync::Mutex, time::Duration};
 
@@ -61,13 +63,14 @@ use lettuce_media::{
     MediaBlob, MediaBlobRepository, MediaBlobRepositoryError, MediaKind, RetentionClass,
 };
 use lettuce_models::{
-    ModelKind, ModelProfile, ModelProfileRepository,
-    ModelRepositoryError, ProviderAccount, ProviderAccountRepository, ProviderConfig,
-    ProviderProtocol, SecretHeader, validate_provider_connection,
+    ModelKind, ModelProfile, ModelProfileRepository, ModelRepositoryError, ProviderAccount,
+    ProviderAccountRepository, ProviderConfig, ProviderProtocol, SecretHeader,
+    validate_provider_connection,
 };
 use lettuce_settings::{
-    DeviceSettings, DeviceSettingsStore, DeviceUiStateStore, GLOBAL_SETTINGS_FORMAT_VERSION, GlobalSettings, GlobalSettingsStore,
-    GlobalSettingsStoreError, SecretOwnerId, SecretRef, StoredGlobalSettings,
+    DeviceSettings, DeviceSettingsStore, DeviceUiStateStore, GLOBAL_SETTINGS_FORMAT_VERSION,
+    GlobalSettings, GlobalSettingsStore, GlobalSettingsStoreError, SecretOwnerId, SecretRef,
+    StoredGlobalSettings,
 };
 use lettuce_sync::{MediaSyncError, MediaSyncRepository};
 use lettuce_types::{
@@ -108,7 +111,9 @@ const MIGRATION_6: Migration = Migration {
 
 const MIGRATION_7: Migration = Migration {
     id: 7,
-    step: MigrationStep::Sql(include_str!("../migrations/0007_builtin_prompt_entries.sql")),
+    step: MigrationStep::Sql(include_str!(
+        "../migrations/0007_builtin_prompt_entries.sql"
+    )),
 };
 
 const MIGRATION_8: Migration = Migration {
@@ -233,22 +238,30 @@ const MIGRATION_31: Migration = Migration {
 
 const MIGRATION_32: Migration = Migration {
     id: 32,
-    step: MigrationStep::Sql(include_str!("../migrations/0032_group_companion_memory_settings.sql")),
+    step: MigrationStep::Sql(include_str!(
+        "../migrations/0032_group_companion_memory_settings.sql"
+    )),
 };
 
 const MIGRATION_33: Migration = Migration {
     id: 33,
-    step: MigrationStep::Sql(include_str!("../migrations/0033_group_companion_memory_spaces.sql")),
+    step: MigrationStep::Sql(include_str!(
+        "../migrations/0033_group_companion_memory_spaces.sql"
+    )),
 };
 
 const MIGRATION_34: Migration = Migration {
     id: 34,
-    step: MigrationStep::Sql(include_str!("../migrations/0034_group_companion_memory_run.sql")),
+    step: MigrationStep::Sql(include_str!(
+        "../migrations/0034_group_companion_memory_run.sql"
+    )),
 };
 
 const MIGRATION_35: Migration = Migration {
     id: 35,
-    step: MigrationStep::Sql(include_str!("../migrations/0035_group_companion_growth.sql")),
+    step: MigrationStep::Sql(include_str!(
+        "../migrations/0035_group_companion_growth.sql"
+    )),
 };
 
 const MIGRATION_36: Migration = Migration {
@@ -263,27 +276,37 @@ const MIGRATION_37: Migration = Migration {
 
 const MIGRATION_38: Migration = Migration {
     id: 38,
-    step: MigrationStep::Sql(include_str!("../migrations/0038_memory_duplicate_threshold.sql")),
+    step: MigrationStep::Sql(include_str!(
+        "../migrations/0038_memory_duplicate_threshold.sql"
+    )),
 };
 
 const MIGRATION_39: Migration = Migration {
     id: 39,
-    step: MigrationStep::Sql(include_str!("../migrations/0039_lorebook_secondary_keywords.sql")),
+    step: MigrationStep::Sql(include_str!(
+        "../migrations/0039_lorebook_secondary_keywords.sql"
+    )),
 };
 
 const MIGRATION_40: Migration = Migration {
     id: 40,
-    step: MigrationStep::Sql(include_str!("../migrations/0040_memory_duplicate_consolidation.sql")),
+    step: MigrationStep::Sql(include_str!(
+        "../migrations/0040_memory_duplicate_consolidation.sql"
+    )),
 };
 
 const MIGRATION_41: Migration = Migration {
     id: 41,
-    step: MigrationStep::Sql(include_str!("../migrations/0041_clear_deleted_character_voices.sql")),
+    step: MigrationStep::Sql(include_str!(
+        "../migrations/0041_clear_deleted_character_voices.sql"
+    )),
 };
 
 const MIGRATION_42: Migration = Migration {
     id: 42,
-    step: MigrationStep::Sql(include_str!("../migrations/0042_drop_root_branch_inherited_summaries.sql")),
+    step: MigrationStep::Sql(include_str!(
+        "../migrations/0042_drop_root_branch_inherited_summaries.sql"
+    )),
 };
 
 const MIGRATION_43: Migration = Migration {
@@ -293,12 +316,16 @@ const MIGRATION_43: Migration = Migration {
 
 const MIGRATION_44: Migration = Migration {
     id: 44,
-    step: MigrationStep::Sql(include_str!("../migrations/0044_lorebook_project_covers.sql")),
+    step: MigrationStep::Sql(include_str!(
+        "../migrations/0044_lorebook_project_covers.sql"
+    )),
 };
 
 const MIGRATION_45: Migration = Migration {
     id: 45,
-    step: MigrationStep::Sql(include_str!("../migrations/0045_summary_checkpoint_text_limit.sql")),
+    step: MigrationStep::Sql(include_str!(
+        "../migrations/0045_summary_checkpoint_text_limit.sql"
+    )),
 };
 
 const MIGRATION_46: Migration = Migration {
@@ -308,7 +335,9 @@ const MIGRATION_46: Migration = Migration {
 
 const MIGRATION_47: Migration = Migration {
     id: 47,
-    step: MigrationStep::Sql(include_str!("../migrations/0047_memory_summary_unit_times.sql")),
+    step: MigrationStep::Sql(include_str!(
+        "../migrations/0047_memory_summary_unit_times.sql"
+    )),
 };
 
 const MIGRATION_48: Migration = Migration {
@@ -323,57 +352,79 @@ const MIGRATION_49: Migration = Migration {
 
 const MIGRATION_50: Migration = Migration {
     id: 50,
-    step: MigrationStep::Sql(include_str!("../migrations/0050_decouple_effect_invalidations.sql")),
+    step: MigrationStep::Sql(include_str!(
+        "../migrations/0050_decouple_effect_invalidations.sql"
+    )),
 };
 
 const MIGRATION_51: Migration = Migration {
     id: 51,
-    step: MigrationStep::Sql(include_str!("../migrations/0051_embedding_dimensions_v6.sql")),
+    step: MigrationStep::Sql(include_str!(
+        "../migrations/0051_embedding_dimensions_v6.sql"
+    )),
 };
 
 const MIGRATION_52: Migration = Migration {
     id: 52,
-    step: MigrationStep::Sql(include_str!("../migrations/0052_memory_summary_unit_embeddings.sql")),
+    step: MigrationStep::Sql(include_str!(
+        "../migrations/0052_memory_summary_unit_embeddings.sql"
+    )),
 };
 
 const MIGRATION_53: Migration = Migration {
     id: 53,
-    step: MigrationStep::Sql(include_str!("../migrations/0053_companion_effect_actor_prestate.sql")),
+    step: MigrationStep::Sql(include_str!(
+        "../migrations/0053_companion_effect_actor_prestate.sql"
+    )),
 };
 
 const MIGRATION_54: Migration = Migration {
     id: 54,
-    step: MigrationStep::Sql(include_str!("../migrations/0054_companion_effect_actor_key.sql")),
+    step: MigrationStep::Sql(include_str!(
+        "../migrations/0054_companion_effect_actor_key.sql"
+    )),
 };
 
 const MIGRATION_55: Migration = Migration {
     id: 55,
-    step: MigrationStep::Sql(include_str!("../migrations/0055_companion_effect_applied_relationship_revision.sql")),
+    step: MigrationStep::Sql(include_str!(
+        "../migrations/0055_companion_effect_applied_relationship_revision.sql"
+    )),
 };
 
 const MIGRATION_56: Migration = Migration {
     id: 56,
-    step: MigrationStep::Sql(include_str!("../migrations/0056_companion_effect_post_state.sql")),
+    step: MigrationStep::Sql(include_str!(
+        "../migrations/0056_companion_effect_post_state.sql"
+    )),
 };
 
 const MIGRATION_57: Migration = Migration {
     id: 57,
-    step: MigrationStep::Sql(include_str!("../migrations/0057_companion_message_effects.sql")),
+    step: MigrationStep::Sql(include_str!(
+        "../migrations/0057_companion_message_effects.sql"
+    )),
 };
 
 const MIGRATION_58: Migration = Migration {
     id: 58,
-    step: MigrationStep::Sql(include_str!("../migrations/0058_companion_message_effect_relationship_revision.sql")),
+    step: MigrationStep::Sql(include_str!(
+        "../migrations/0058_companion_message_effect_relationship_revision.sql"
+    )),
 };
 
 const MIGRATION_59: Migration = Migration {
     id: 59,
-    step: MigrationStep::Sql(include_str!("../migrations/0059_companion_message_effect_memory_invalidation.sql")),
+    step: MigrationStep::Sql(include_str!(
+        "../migrations/0059_companion_message_effect_memory_invalidation.sql"
+    )),
 };
 
 const MIGRATION_60: Migration = Migration {
     id: 60,
-    step: MigrationStep::Sql(include_str!("../migrations/0060_suffix_rewind_invalidated_effects.sql")),
+    step: MigrationStep::Sql(include_str!(
+        "../migrations/0060_suffix_rewind_invalidated_effects.sql"
+    )),
 };
 
 const MIGRATION_61: Migration = Migration {
@@ -386,17 +437,23 @@ const MIGRATION_61: Migration = Migration {
 
 const MIGRATION_62: Migration = Migration {
     id: 62,
-    step: MigrationStep::Sql(include_str!("../migrations/0062_companion_message_effect_memory_tracked.sql")),
+    step: MigrationStep::Sql(include_str!(
+        "../migrations/0062_companion_message_effect_memory_tracked.sql"
+    )),
 };
 
 const MIGRATION_63: Migration = Migration {
     id: 63,
-    step: MigrationStep::Sql(include_str!("../migrations/0063_companion_session_registration.sql")),
+    step: MigrationStep::Sql(include_str!(
+        "../migrations/0063_companion_session_registration.sql"
+    )),
 };
 
 const MIGRATION_64: Migration = Migration {
     id: 64,
-    step: MigrationStep::Sql(include_str!("../migrations/0064_drop_companion_state_apply_receipts.sql")),
+    step: MigrationStep::Sql(include_str!(
+        "../migrations/0064_drop_companion_state_apply_receipts.sql"
+    )),
 };
 
 const MIGRATION_65: Migration = Migration {
@@ -736,8 +793,11 @@ impl Database {
     /// An in-memory database whose schema stops just before the given migration.
     #[cfg(test)]
     pub(crate) fn open_in_memory_before_migration(id: u32) -> Result<Self, DatabaseError> {
-        let mut migrations: Vec<Migration> =
-            MIGRATIONS.iter().copied().filter(|migration| migration.id < id).collect();
+        let mut migrations: Vec<Migration> = MIGRATIONS
+            .iter()
+            .copied()
+            .filter(|migration| migration.id < id)
+            .collect();
         // Tests of 0067 to 0073 fill these databases with today's code, which knows only the log table of 0074.
         if (67..74).contains(&id) {
             migrations.push(MIGRATION_74);
@@ -752,7 +812,10 @@ impl Database {
     /// Brings a database opened before some migration up to the schema just before the given one.
     #[cfg(test)]
     pub(crate) fn apply_migrations_before(&self, id: u32) -> Result<(), DatabaseError> {
-        let count = MIGRATIONS.iter().take_while(|migration| migration.id < id).count();
+        let count = MIGRATIONS
+            .iter()
+            .take_while(|migration| migration.id < id)
+            .count();
         let mut connection = self.connection.lock().map_err(|_| DatabaseError::Lock)?;
         apply_migrations(&mut connection, &MIGRATIONS[..count])
     }
@@ -923,14 +986,22 @@ fn apply_migrations(
 ) -> Result<(), DatabaseError> {
     let history_exists: bool = connection.query_row(
         "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE name = 'schema_migrations')",
-        [], |row| row.get(0),
+        [],
+        |row| row.get(0),
     )?;
     let mut rebuild = false;
-    for migration in migrations.iter().filter(|migration| matches!(migration.id, 26 | 27 | 35 | 45 | 48 | 49 | 50 | 54 | 63 | 66 | 68)) {
-        let applied = history_exists && connection.query_row(
-            "SELECT EXISTS(SELECT 1 FROM schema_migrations WHERE id = ?1)",
-            [migration.id], |row| row.get::<_, bool>(0),
-        )?;
+    for migration in migrations.iter().filter(|migration| {
+        matches!(
+            migration.id,
+            26 | 27 | 35 | 45 | 48 | 49 | 50 | 54 | 63 | 66 | 68
+        )
+    }) {
+        let applied = history_exists
+            && connection.query_row(
+                "SELECT EXISTS(SELECT 1 FROM schema_migrations WHERE id = ?1)",
+                [migration.id],
+                |row| row.get::<_, bool>(0),
+            )?;
         rebuild |= !applied;
     }
     if !rebuild {
@@ -1105,7 +1176,9 @@ impl lettuce_models::GlobalModelSettingsRepository for Database {
         &self,
     ) -> Result<(lettuce_models::ModelSettingsLayer, Revision), ModelRepositoryError> {
         self.connection()
-            .map_err(|error| ModelRepositoryError::Storage { reason: error.to_string() })?
+            .map_err(|error| ModelRepositoryError::Storage {
+                reason: error.to_string(),
+            })?
             .query_row(
                 "SELECT model_settings_json, revision FROM app_settings WHERE id = 1",
                 [],
@@ -1134,12 +1207,19 @@ impl lettuce_models::GlobalModelSettingsRepository for Database {
     ) -> Result<Revision, ModelRepositoryError> {
         settings
             .validate()
-            .map_err(|error| ModelRepositoryError::InvalidData { reason: error.to_string() })?;
-        let payload = encode_global_model_settings(&settings)
-            .map_err(|error| ModelRepositoryError::InvalidData { reason: error.to_string() })?;
+            .map_err(|error| ModelRepositoryError::InvalidData {
+                reason: error.to_string(),
+            })?;
+        let payload = encode_global_model_settings(&settings).map_err(|error| {
+            ModelRepositoryError::InvalidData {
+                reason: error.to_string(),
+            }
+        })?;
         let next = expected_revision
             .next()
-            .map_err(|error| ModelRepositoryError::Storage { reason: error.to_string() })?;
+            .map_err(|error| ModelRepositoryError::Storage {
+                reason: error.to_string(),
+            })?;
         let changed = self
             .connection()
             .map_err(|error| ModelRepositoryError::Storage { reason: error.to_string() })?
@@ -1237,7 +1317,11 @@ pub(crate) fn sync_write_app_settings(
             [&id],
             |row| row.get(0),
         )?;
-        let kind = if table == "model_profiles" { "model_profile" } else { "prompt" };
+        let kind = if table == "model_profiles" {
+            "model_profile"
+        } else {
+            "prompt"
+        };
         if !exists && crate::sync::sync_adapter::entity_deferred(connection, kind, &id)? {
             return Err(rusqlite::Error::QueryReturnedNoRows);
         }
@@ -1256,14 +1340,21 @@ pub(crate) fn sync_write_app_settings(
          group_speaker_model_profile_id=?3, default_prompt_document_id=?4, payload_json=?5, \
          model_settings_json=?6, revision=?7, created_at=?8, updated_at=?9 WHERE id=1",
         params![
-            present("model_profiles", snapshot.default_model_profile_id.map(|id| id.to_string()))?,
             present(
                 "model_profiles",
-                snapshot.dynamic_memory_model_profile_id.map(|id| id.to_string())
+                snapshot.default_model_profile_id.map(|id| id.to_string())
             )?,
             present(
                 "model_profiles",
-                snapshot.group_speaker_model_profile_id.map(|id| id.to_string())
+                snapshot
+                    .dynamic_memory_model_profile_id
+                    .map(|id| id.to_string())
+            )?,
+            present(
+                "model_profiles",
+                snapshot
+                    .group_speaker_model_profile_id
+                    .map(|id| id.to_string())
             )?,
             present(
                 "prompt_documents",
@@ -1311,38 +1402,65 @@ pub(crate) fn replace_device_settings_in(
     Ok(())
 }
 
-pub(crate) fn read_device_settings(connection: &Connection) -> Result<DeviceSettings, GlobalSettingsStoreError> {
-    let settings: Option<String> = connection.query_row("SELECT settings_json FROM device_settings WHERE id = 1", [], |row| row.get(0)).optional().map_err(|error| GlobalSettingsStoreError::Storage {
-        reason: error.to_string(),
-    })?;
-    settings.map_or_else(|| Ok(DeviceSettings::default()), |settings| serde_json::from_str(&settings).map_err(|error| GlobalSettingsStoreError::InvalidData {
-        reason: error.to_string(),
-    }))
+pub(crate) fn read_device_settings(
+    connection: &Connection,
+) -> Result<DeviceSettings, GlobalSettingsStoreError> {
+    let settings: Option<String> = connection
+        .query_row(
+            "SELECT settings_json FROM device_settings WHERE id = 1",
+            [],
+            |row| row.get(0),
+        )
+        .optional()
+        .map_err(|error| GlobalSettingsStoreError::Storage {
+            reason: error.to_string(),
+        })?;
+    settings.map_or_else(
+        || Ok(DeviceSettings::default()),
+        |settings| {
+            serde_json::from_str(&settings).map_err(|error| GlobalSettingsStoreError::InvalidData {
+                reason: error.to_string(),
+            })
+        },
+    )
 }
 
 impl DeviceSettingsStore for Database {
-    fn update_device_settings(&self, update: &dyn Fn(&mut DeviceSettings)) -> Result<(), GlobalSettingsStoreError> {
-        let mut connection = self.connection().map_err(|error| GlobalSettingsStoreError::Storage {
-            reason: error.to_string(),
-        })?;
-        let transaction = connection.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate).map_err(|error| GlobalSettingsStoreError::Storage {
-            reason: error.to_string(),
-        })?;
+    fn update_device_settings(
+        &self,
+        update: &dyn Fn(&mut DeviceSettings),
+    ) -> Result<(), GlobalSettingsStoreError> {
+        let mut connection =
+            self.connection()
+                .map_err(|error| GlobalSettingsStoreError::Storage {
+                    reason: error.to_string(),
+                })?;
+        let transaction = connection
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .map_err(|error| GlobalSettingsStoreError::Storage {
+                reason: error.to_string(),
+            })?;
         let mut settings = read_device_settings(&transaction)?;
         update(&mut settings);
         settings.validate()?;
-        replace_device_settings_in(&transaction, &settings).map_err(|error| GlobalSettingsStoreError::Storage {
-            reason: error.to_string(),
+        replace_device_settings_in(&transaction, &settings).map_err(|error| {
+            GlobalSettingsStoreError::Storage {
+                reason: error.to_string(),
+            }
         })?;
-        transaction.commit().map_err(|error| GlobalSettingsStoreError::Storage {
-            reason: error.to_string(),
-        })
+        transaction
+            .commit()
+            .map_err(|error| GlobalSettingsStoreError::Storage {
+                reason: error.to_string(),
+            })
     }
 
     fn load_device_settings(&self) -> Result<DeviceSettings, GlobalSettingsStoreError> {
-        let connection = self.connection().map_err(|error| GlobalSettingsStoreError::Storage {
-            reason: error.to_string(),
-        })?;
+        let connection = self
+            .connection()
+            .map_err(|error| GlobalSettingsStoreError::Storage {
+                reason: error.to_string(),
+            })?;
         read_device_settings(&connection)
     }
 }
@@ -1353,18 +1471,28 @@ impl DeviceUiStateStore for Database {
     ) -> Result<serde_json::Map<String, serde_json::Value>, GlobalSettingsStoreError> {
         let connection = self
             .connection()
-            .map_err(|error| GlobalSettingsStoreError::Storage { reason: error.to_string() })?;
+            .map_err(|error| GlobalSettingsStoreError::Storage {
+                reason: error.to_string(),
+            })?;
         let state: Option<String> = connection
-            .query_row("SELECT state_json FROM device_ui_state WHERE id = 1", [], |row| {
-                row.get(0)
-            })
+            .query_row(
+                "SELECT state_json FROM device_ui_state WHERE id = 1",
+                [],
+                |row| row.get(0),
+            )
             .optional()
-            .map_err(|error| GlobalSettingsStoreError::Storage { reason: error.to_string() })?;
+            .map_err(|error| GlobalSettingsStoreError::Storage {
+                reason: error.to_string(),
+            })?;
         state.map_or_else(
             || Ok(serde_json::Map::new()),
-            |state| serde_json::from_str(&state).map_err(|error| GlobalSettingsStoreError::InvalidData {
-                reason: error.to_string(),
-            }),
+            |state| {
+                serde_json::from_str(&state).map_err(|error| {
+                    GlobalSettingsStoreError::InvalidData {
+                        reason: error.to_string(),
+                    }
+                })
+            },
         )
     }
 
@@ -1374,7 +1502,9 @@ impl DeviceUiStateStore for Database {
     ) -> Result<(), GlobalSettingsStoreError> {
         let connection = self
             .connection()
-            .map_err(|error| GlobalSettingsStoreError::Storage { reason: error.to_string() })?;
+            .map_err(|error| GlobalSettingsStoreError::Storage {
+                reason: error.to_string(),
+            })?;
         write_device_ui_state(&connection, &state).map_err(|error| match error {
             rusqlite::Error::SqliteFailure(failure, _)
                 if failure.code == rusqlite::ErrorCode::ConstraintViolation =>
@@ -1450,16 +1580,21 @@ impl GlobalSettingsStore for Database {
                 reason: "save: a value failed validation".to_owned(),
             });
         }
-        let payload =
-            serde_json::to_string(&settings).map_err(|error| GlobalSettingsStoreError::InvalidData {
+        let payload = serde_json::to_string(&settings).map_err(|error| {
+            GlobalSettingsStoreError::InvalidData {
                 reason: error.to_string(),
-            })?;
+            }
+        })?;
         let next = expected_revision
             .next()
-            .map_err(|error| GlobalSettingsStoreError::Storage { reason: error.to_string() })?;
+            .map_err(|error| GlobalSettingsStoreError::Storage {
+                reason: error.to_string(),
+            })?;
         let connection = self
             .connection()
-            .map_err(|error| GlobalSettingsStoreError::Storage { reason: error.to_string() })?;
+            .map_err(|error| GlobalSettingsStoreError::Storage {
+                reason: error.to_string(),
+            })?;
         let changed = connection
             .execute(
                 "UPDATE app_settings SET default_model_profile_id=?1, payload_json=?2, \
@@ -1470,13 +1605,16 @@ impl GlobalSettingsStore for Database {
                     to_i64(next.get()).map_err(|error| GlobalSettingsStoreError::Storage {
                         reason: error.to_string(),
                     })?,
-                    now().map_err(|error| GlobalSettingsStoreError::Storage {
-                        reason: error.to_string(),
-                    })?.get(),
-                    to_i64(expected_revision.get())
+                    now()
                         .map_err(|error| GlobalSettingsStoreError::Storage {
                             reason: error.to_string(),
                         })?
+                        .get(),
+                    to_i64(expected_revision.get()).map_err(|error| {
+                        GlobalSettingsStoreError::Storage {
+                            reason: error.to_string(),
+                        }
+                    })?
                 ],
             )
             .map_err(|error| match error {
@@ -1790,13 +1928,22 @@ impl ProviderAccountRepository for Database {
         expected_revision: Option<Revision>,
     ) -> Result<ProviderAccount, ModelRepositoryError> {
         validate_account(&account)?;
-        let headers = serde_json::to_string(&account.secret_headers)
-            .map_err(|error| ModelRepositoryError::InvalidData { reason: error.to_string() })?;
-        let config = encode_versioned(&account.config, PROVIDER_CONFIG_FORMAT_VERSION)
-            .map_err(|error| ModelRepositoryError::InvalidData { reason: error.to_string() })?;
+        let headers = serde_json::to_string(&account.secret_headers).map_err(|error| {
+            ModelRepositoryError::InvalidData {
+                reason: error.to_string(),
+            }
+        })?;
+        let config =
+            encode_versioned(&account.config, PROVIDER_CONFIG_FORMAT_VERSION).map_err(|error| {
+                ModelRepositoryError::InvalidData {
+                    reason: error.to_string(),
+                }
+            })?;
         let connection = self
             .connection()
-            .map_err(|error| ModelRepositoryError::Storage { reason: error.to_string() })?;
+            .map_err(|error| ModelRepositoryError::Storage {
+                reason: error.to_string(),
+            })?;
         let changed = if let Some(expected) = expected_revision {
             let stored = connection
                 .query_row(
@@ -1819,9 +1966,11 @@ impl ProviderAccountRepository for Database {
                     reason: "upsert: a value failed validation".to_owned(),
                 });
             }
-            let next = expected.next().map_err(|error| ModelRepositoryError::Storage {
-                reason: error.to_string(),
-            })?;
+            let next = expected
+                .next()
+                .map_err(|error| ModelRepositoryError::Storage {
+                    reason: error.to_string(),
+                })?;
             connection.execute(
                 "UPDATE provider_accounts SET provider_kind=?2, protocol=?3, label=?4, endpoint=?5, \
                  enabled=?6, api_key_secret_ref=?7, secret_headers_json=?8, config_json=?9, \
@@ -1871,7 +2020,9 @@ impl ProviderAccountRepository for Database {
     fn delete(&self, id: ProviderAccountId) -> Result<(), ModelRepositoryError> {
         let connection = self
             .connection()
-            .map_err(|error| ModelRepositoryError::Storage { reason: error.to_string() })?;
+            .map_err(|error| ModelRepositoryError::Storage {
+                reason: error.to_string(),
+            })?;
         let dependencies = connection
             .prepare("SELECT id FROM model_profiles WHERE provider_account_id=?1 ORDER BY id")
             .and_then(|mut statement| {
@@ -1908,14 +2059,33 @@ impl Database {
     ) -> Result<(), ModelRepositoryError> {
         let mut connection = self
             .connection()
-            .map_err(|error| ModelRepositoryError::Storage { reason: error.to_string() })?;
+            .map_err(|error| ModelRepositoryError::Storage {
+                reason: error.to_string(),
+            })?;
         let transaction = connection
             .transaction_with_behavior(TransactionBehavior::Immediate)
             .map_err(model_error)?;
-        let ids = transaction.prepare("SELECT id FROM model_profiles WHERE provider_account_id=?1 ORDER BY created_at,id").map_err(model_error)?
-            .query_map([id.to_string()], |row| parse_id::<ModelProfileId>(row.get(0)?)).map_err(model_error)?.collect::<rusqlite::Result<Vec<_>>>().map_err(model_error)?;
-        if sync_load_provider_account(&transaction, &id.to_string())?.is_none() { return Err(ModelRepositoryError::NotFound); }
-        for model in ids { models::provider_control_adapter::delete_model_in(&transaction, model, now().map_err(model_error)?)?; }
+        let ids = transaction
+            .prepare(
+                "SELECT id FROM model_profiles WHERE provider_account_id=?1 ORDER BY created_at,id",
+            )
+            .map_err(model_error)?
+            .query_map([id.to_string()], |row| {
+                parse_id::<ModelProfileId>(row.get(0)?)
+            })
+            .map_err(model_error)?
+            .collect::<rusqlite::Result<Vec<_>>>()
+            .map_err(model_error)?;
+        if sync_load_provider_account(&transaction, &id.to_string())?.is_none() {
+            return Err(ModelRepositoryError::NotFound);
+        }
+        for model in ids {
+            models::provider_control_adapter::delete_model_in(
+                &transaction,
+                model,
+                now().map_err(model_error)?,
+            )?;
+        }
         fail_delete_at(failure_point, DeleteFailurePoint::AfterProfilesDelete)?;
         transaction
             .execute(
@@ -1951,14 +2121,20 @@ impl ModelProfileRepository for Database {
     ) -> Result<ModelProfile, ModelRepositoryError> {
         validate_profile(&profile)?;
         let config = encode_versioned(&profile.config, MODEL_PROFILE_CONFIG_FORMAT_VERSION)
-            .map_err(|error| ModelRepositoryError::InvalidData { reason: error.to_string() })?;
-        let connection = self
-            .connection()
-            .map_err(|error| ModelRepositoryError::Storage { reason: error.to_string() })?;
-        let changed = if let Some(expected) = expected_revision {
-            let next = expected.next().map_err(|error| ModelRepositoryError::Storage {
+            .map_err(|error| ModelRepositoryError::InvalidData {
                 reason: error.to_string(),
             })?;
+        let connection = self
+            .connection()
+            .map_err(|error| ModelRepositoryError::Storage {
+                reason: error.to_string(),
+            })?;
+        let changed = if let Some(expected) = expected_revision {
+            let next = expected
+                .next()
+                .map_err(|error| ModelRepositoryError::Storage {
+                    reason: error.to_string(),
+                })?;
             connection.execute(
                 "UPDATE model_profiles SET provider_account_id=?2, external_model_id=?3, display_name=?4, \
                  kind=?5, config_json=?6, revision=?7, updated_at=?8 WHERE id=?1 AND revision=?9",
@@ -2006,11 +2182,17 @@ impl Database {
     ) -> Result<(), ModelRepositoryError> {
         let mut connection = self
             .connection()
-            .map_err(|error| ModelRepositoryError::Storage { reason: error.to_string() })?;
+            .map_err(|error| ModelRepositoryError::Storage {
+                reason: error.to_string(),
+            })?;
         let transaction = connection
             .transaction_with_behavior(TransactionBehavior::Immediate)
             .map_err(model_error)?;
-        models::provider_control_adapter::delete_model_in(&transaction, id, now().map_err(model_error)?)?;
+        models::provider_control_adapter::delete_model_in(
+            &transaction,
+            id,
+            now().map_err(model_error)?,
+        )?;
         fail_delete_at(failure_point, DeleteFailurePoint::AfterProfileDelete)?;
         transaction.commit().map_err(model_error)
     }
@@ -2038,10 +2220,17 @@ pub(crate) fn insert_provider_account_row(
     account: &ProviderAccount,
 ) -> Result<usize, ModelRepositoryError> {
     validate_account(account)?;
-    let headers = serde_json::to_string(&account.secret_headers)
-        .map_err(|error| ModelRepositoryError::InvalidData { reason: error.to_string() })?;
-    let config = encode_versioned(&account.config, PROVIDER_CONFIG_FORMAT_VERSION)
-        .map_err(|error| ModelRepositoryError::InvalidData { reason: error.to_string() })?;
+    let headers = serde_json::to_string(&account.secret_headers).map_err(|error| {
+        ModelRepositoryError::InvalidData {
+            reason: error.to_string(),
+        }
+    })?;
+    let config =
+        encode_versioned(&account.config, PROVIDER_CONFIG_FORMAT_VERSION).map_err(|error| {
+            ModelRepositoryError::InvalidData {
+                reason: error.to_string(),
+            }
+        })?;
     connection.execute(
         "INSERT INTO provider_accounts (id, provider_kind, protocol, label, endpoint, enabled, \
          api_key_secret_ref, secret_owner_id, secret_headers_json, config_json, revision, created_at, updated_at, \
@@ -2060,8 +2249,11 @@ pub(crate) fn insert_model_profile_row(
     profile: &ModelProfile,
 ) -> Result<usize, ModelRepositoryError> {
     validate_profile(profile)?;
-    let config = encode_versioned(&profile.config, MODEL_PROFILE_CONFIG_FORMAT_VERSION)
-        .map_err(|error| ModelRepositoryError::InvalidData { reason: error.to_string() })?;
+    let config = encode_versioned(&profile.config, MODEL_PROFILE_CONFIG_FORMAT_VERSION).map_err(
+        |error| ModelRepositoryError::InvalidData {
+            reason: error.to_string(),
+        },
+    )?;
     connection.execute(
         "INSERT INTO model_profiles (id, provider_account_id, external_model_id, display_name, kind, \
          config_json, revision, created_at, updated_at) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9)",
@@ -2086,9 +2278,11 @@ pub(crate) fn sync_ids(connection: &Connection, table: &str) -> rusqlite::Result
 
 impl lettuce_models::ModelCatalog for Database {
     fn provider_accounts(&self) -> Result<Vec<ProviderAccount>, ModelRepositoryError> {
-        let connection = self.connection().map_err(|error| ModelRepositoryError::Storage {
-            reason: error.to_string(),
-        })?;
+        let connection = self
+            .connection()
+            .map_err(|error| ModelRepositoryError::Storage {
+                reason: error.to_string(),
+            })?;
         let mut statement = connection
             .prepare(&format!(
                 "SELECT {PROVIDER_ACCOUNT_COLUMNS} FROM provider_accounts ORDER BY created_at, id"
@@ -2101,9 +2295,11 @@ impl lettuce_models::ModelCatalog for Database {
     }
 
     fn model_profiles(&self) -> Result<Vec<ModelProfile>, ModelRepositoryError> {
-        let connection = self.connection().map_err(|error| ModelRepositoryError::Storage {
-            reason: error.to_string(),
-        })?;
+        let connection = self
+            .connection()
+            .map_err(|error| ModelRepositoryError::Storage {
+                reason: error.to_string(),
+            })?;
         let mut statement = connection
             .prepare(&format!(
                 "SELECT {MODEL_PROFILE_COLUMNS} FROM model_profiles ORDER BY created_at, id"
@@ -2145,20 +2341,40 @@ pub(crate) fn sync_upsert_provider_account(
             reason: "sync upsert provider account: a value failed validation".to_owned(),
         });
     }
-    let headers = serde_json::to_string(&account.secret_headers)
-        .map_err(|error| ModelRepositoryError::InvalidData { reason: error.to_string() })?;
-    let config = encode_versioned(&account.config, PROVIDER_CONFIG_FORMAT_VERSION)
-        .map_err(|error| ModelRepositoryError::InvalidData { reason: error.to_string() })?;
-    connection.execute(
-        "UPDATE provider_accounts SET provider_kind=?2, protocol=?3, label=?4, endpoint=?5, \
+    let headers = serde_json::to_string(&account.secret_headers).map_err(|error| {
+        ModelRepositoryError::InvalidData {
+            reason: error.to_string(),
+        }
+    })?;
+    let config =
+        encode_versioned(&account.config, PROVIDER_CONFIG_FORMAT_VERSION).map_err(|error| {
+            ModelRepositoryError::InvalidData {
+                reason: error.to_string(),
+            }
+        })?;
+    connection
+        .execute(
+            "UPDATE provider_accounts SET provider_kind=?2, protocol=?3, label=?4, endpoint=?5, \
          enabled=?6, api_key_secret_ref=?7, secret_headers_json=?8, config_json=?9, revision=?10, \
          created_at=?11, updated_at=?12, streaming_enabled=?13, allow_invalid_tls=?14 WHERE id=?1",
-        params![account.id.to_string(), account.provider_kind, provider_protocol_name(account.protocol),
-            account.label, account.endpoint, account.enabled, account.api_key_ref.map(|v| v.to_string()),
-            headers, config, to_i64(account.revision.get()).map_err(model_error)?,
-            account.created_at.get(), account.updated_at.get(), account.streaming_enabled,
-            account.allow_invalid_tls],
-    ).map_err(model_error)?;
+            params![
+                account.id.to_string(),
+                account.provider_kind,
+                provider_protocol_name(account.protocol),
+                account.label,
+                account.endpoint,
+                account.enabled,
+                account.api_key_ref.map(|v| v.to_string()),
+                headers,
+                config,
+                to_i64(account.revision.get()).map_err(model_error)?,
+                account.created_at.get(),
+                account.updated_at.get(),
+                account.streaming_enabled,
+                account.allow_invalid_tls
+            ],
+        )
+        .map_err(model_error)?;
     Ok(())
 }
 
@@ -2221,7 +2437,10 @@ pub(crate) fn sync_load_model_profile(
         .map_err(model_error)
 }
 
-fn runs_locally(connection: &Connection, profile: &ModelProfile) -> Result<bool, ModelRepositoryError> {
+fn runs_locally(
+    connection: &Connection,
+    profile: &ModelProfile,
+) -> Result<bool, ModelRepositoryError> {
     Ok(
         sync_load_provider_account(connection, &profile.provider_account_id.to_string())?
             .is_some_and(|account| {
@@ -2262,23 +2481,37 @@ pub(crate) fn sync_exchanged_model_profile(
 }
 
 fn keep_device_paths(incoming: &mut ModelProfile, local: &ModelProfile) {
-    incoming.external_model_id.clone_from(&local.external_model_id);
+    incoming
+        .external_model_id
+        .clone_from(&local.external_model_id);
     let (llama, local_llama) = (&mut incoming.config.llama_cpp, &local.config.llama_cpp);
     llama.mmproj_path.clone_from(&local_llama.mmproj_path);
     llama.mtp_model_path.clone_from(&local_llama.mtp_model_path);
-    llama.dflash_model_path.clone_from(&local_llama.dflash_model_path);
+    llama
+        .dflash_model_path
+        .clone_from(&local_llama.dflash_model_path);
     let (diffusion, local_diffusion) = (
         &mut incoming.config.stable_diffusion,
         &local.config.stable_diffusion,
     );
     diffusion.base_loras.clone_from(&local_diffusion.base_loras);
     let (binding, local_binding) = (&mut diffusion.cpp, &local_diffusion.cpp);
-    binding.text_encoder_path.clone_from(&local_binding.text_encoder_path);
+    binding
+        .text_encoder_path
+        .clone_from(&local_binding.text_encoder_path);
     binding.vae_path.clone_from(&local_binding.vae_path);
-    binding.vision_encoder_path.clone_from(&local_binding.vision_encoder_path);
-    binding.runtime_release.clone_from(&local_binding.runtime_release);
-    binding.runtime_asset.clone_from(&local_binding.runtime_asset);
-    binding.runtime_backend.clone_from(&local_binding.runtime_backend);
+    binding
+        .vision_encoder_path
+        .clone_from(&local_binding.vision_encoder_path);
+    binding
+        .runtime_release
+        .clone_from(&local_binding.runtime_release);
+    binding
+        .runtime_asset
+        .clone_from(&local_binding.runtime_asset);
+    binding
+        .runtime_backend
+        .clone_from(&local_binding.runtime_backend);
 }
 
 /// Writes a synced model profile exactly; its provider account must exist.
@@ -2302,8 +2535,11 @@ pub(crate) fn sync_upsert_model_profile(
     } else {
         profile
     };
-    let config = encode_versioned(&profile.config, MODEL_PROFILE_CONFIG_FORMAT_VERSION)
-        .map_err(|error| ModelRepositoryError::InvalidData { reason: error.to_string() })?;
+    let config = encode_versioned(&profile.config, MODEL_PROFILE_CONFIG_FORMAT_VERSION).map_err(
+        |error| ModelRepositoryError::InvalidData {
+            reason: error.to_string(),
+        },
+    )?;
     connection.execute(
         "UPDATE model_profiles SET provider_account_id=?2, external_model_id=?3, display_name=?4, \
          kind=?5, config_json=?6, revision=?7, created_at=?8, updated_at=?9 WHERE id=?1",
@@ -2323,17 +2559,25 @@ pub(crate) fn sync_delete_model_profile(
     id: &str,
     now: TimestampMillis,
 ) -> Result<bool, ModelRepositoryError> {
-    let id = id.parse().map_err(|error| ModelRepositoryError::InvalidData {
-        reason: format!("{error}"),
-    })?;
-    connection.execute_batch("SAVEPOINT sync_model_delete").map_err(model_error)?;
+    let id = id
+        .parse()
+        .map_err(|error| ModelRepositoryError::InvalidData {
+            reason: format!("{error}"),
+        })?;
+    connection
+        .execute_batch("SAVEPOINT sync_model_delete")
+        .map_err(model_error)?;
     match models::provider_control_adapter::delete_model_in(connection, id, now) {
         Ok(_) => {
-            connection.execute_batch("RELEASE sync_model_delete").map_err(model_error)?;
+            connection
+                .execute_batch("RELEASE sync_model_delete")
+                .map_err(model_error)?;
             Ok(true)
         }
         Err(error) => {
-            connection.execute_batch("ROLLBACK TO sync_model_delete; RELEASE sync_model_delete").map_err(model_error)?;
+            connection
+                .execute_batch("ROLLBACK TO sync_model_delete; RELEASE sync_model_delete")
+                .map_err(model_error)?;
             match error {
                 ModelRepositoryError::NotFound => Ok(true),
                 ModelRepositoryError::InUse(_) => Ok(false),
@@ -2377,13 +2621,12 @@ pub(crate) fn insert_media_asset_row(
     asset: &MediaAsset,
 ) -> Result<(), MediaAssetRepositoryError> {
     let (retention, expires_at) = retention_values(asset.retention);
-    let provenance = serde_json::to_string(&asset.provenance)
-        .map_err(|error| {
-            tracing::warn!(%error, "insert media asset row failed");
-            MediaAssetRepositoryError::InvalidData {
-                reason: "insert media asset row: a value could not be read or converted",
-            }
-        })?;
+    let provenance = serde_json::to_string(&asset.provenance).map_err(|error| {
+        tracing::warn!(%error, "insert media asset row failed");
+        MediaAssetRepositoryError::InvalidData {
+            reason: "insert media asset row: a value could not be read or converted",
+        }
+    })?;
     connection
         .execute(
             "INSERT INTO media_assets (id, blob_id, blob_kind, kind, origin, retention, expires_at, provenance_json, revision, created_at, updated_at) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11)",
@@ -2475,13 +2718,12 @@ pub(crate) fn register_media_blob_in(
             reason: "register media blob in: a value failed validation",
         });
     }
-    blob.validate()
-        .map_err(|error| {
-            tracing::warn!(%error, "register media blob in failed");
-            MediaBlobRepositoryError::InvalidData {
-                reason: "register media blob in: a value could not be read or converted",
-            }
-        })?;
+    blob.validate().map_err(|error| {
+        tracing::warn!(%error, "register media blob in failed");
+        MediaBlobRepositoryError::InvalidData {
+            reason: "register media blob in: a value could not be read or converted",
+        }
+    })?;
     let by_id = connection
         .query_row(
             &format!("SELECT {MEDIA_BLOB_COLUMNS} FROM media_blobs WHERE id=?1"),
@@ -2514,11 +2756,12 @@ pub(crate) fn register_media_blob_in(
             });
         }
         if let Some(existing_by_id) = by_id
-            && existing_by_id.content_hash != existing.content_hash {
-                return Err(MediaBlobRepositoryError::InvalidData {
-                    reason: "register media blob in: a value failed validation",
-                });
-            }
+            && existing_by_id.content_hash != existing.content_hash
+        {
+            return Err(MediaBlobRepositoryError::InvalidData {
+                reason: "register media blob in: a value failed validation",
+            });
+        }
         return Ok(existing);
     }
 
@@ -2541,14 +2784,12 @@ pub(crate) fn register_media_blob_in(
 
 impl MediaBlobRepository for Database {
     fn register(&self, blob: MediaBlob) -> Result<MediaBlob, MediaBlobRepositoryError> {
-        let mut connection = self
-            .connection()
-            .map_err(|error| {
-                tracing::warn!(%error, "register failed");
-                MediaBlobRepositoryError::Storage {
-                    reason: "register: a storage step failed",
-                }
-            })?;
+        let mut connection = self.connection().map_err(|error| {
+            tracing::warn!(%error, "register failed");
+            MediaBlobRepositoryError::Storage {
+                reason: "register: a storage step failed",
+            }
+        })?;
         let transaction = connection
             .transaction_with_behavior(TransactionBehavior::Immediate)
             .map_err(media_error)?;
@@ -2561,14 +2802,12 @@ impl MediaBlobRepository for Database {
         id: MediaBlobId,
         updated_at: TimestampMillis,
     ) -> Result<MediaBlob, MediaBlobRepositoryError> {
-        let mut connection = self
-            .connection()
-            .map_err(|error| {
-                tracing::warn!(%error, "finalize staged to ready failed");
-                MediaBlobRepositoryError::Storage {
-                    reason: "finalize staged to ready: a storage step failed",
-                }
-            })?;
+        let mut connection = self.connection().map_err(|error| {
+            tracing::warn!(%error, "finalize staged to ready failed");
+            MediaBlobRepositoryError::Storage {
+                reason: "finalize staged to ready: a storage step failed",
+            }
+        })?;
         let transaction = connection
             .transaction_with_behavior(TransactionBehavior::Immediate)
             .map_err(media_error)?;
@@ -2610,14 +2849,12 @@ impl MediaBlobRepository for Database {
         id: MediaBlobId,
         updated_at: TimestampMillis,
     ) -> Result<MediaBlob, MediaBlobRepositoryError> {
-        let mut connection = self
-            .connection()
-            .map_err(|error| {
-                tracing::warn!(%error, "restore missing to ready failed");
-                MediaBlobRepositoryError::Storage {
-                    reason: "restore missing to ready: a storage step failed",
-                }
-            })?;
+        let mut connection = self.connection().map_err(|error| {
+            tracing::warn!(%error, "restore missing to ready failed");
+            MediaBlobRepositoryError::Storage {
+                reason: "restore missing to ready: a storage step failed",
+            }
+        })?;
         let transaction = connection
             .transaction_with_behavior(TransactionBehavior::Immediate)
             .map_err(media_error)?;
@@ -2633,9 +2870,11 @@ impl MediaBlobRepository for Database {
         match current.state {
             BlobState::Ready => return Ok(current),
             BlobState::Missing => {}
-            _ => return Err(MediaBlobRepositoryError::InvalidState {
-                reason: "restore missing to ready: a stored value is not recognised",
-            }),
+            _ => {
+                return Err(MediaBlobRepositoryError::InvalidState {
+                    reason: "restore missing to ready: a stored value is not recognised",
+                });
+            }
         }
         transaction
             .execute(
@@ -2878,27 +3117,23 @@ fn decode_library_cursor(
             reason: "decode library cursor: a value could not be read or converted",
         }
     })?;
-    let cursor: LibraryCursor =
-        serde_json::from_slice(&bytes).map_err(|error| {
-            tracing::warn!(%error, "decode library cursor failed");
-            MediaAssetRepositoryError::InvalidData {
-                reason: "decode library cursor: a value could not be read or converted",
-            }
-        })?;
+    let cursor: LibraryCursor = serde_json::from_slice(&bytes).map_err(|error| {
+        tracing::warn!(%error, "decode library cursor failed");
+        MediaAssetRepositoryError::InvalidData {
+            reason: "decode library cursor: a value could not be read or converted",
+        }
+    })?;
     if cursor.format_version != ASSET_CURSOR_FORMAT_VERSION {
         return Err(MediaAssetRepositoryError::InvalidData {
             reason: "decode library cursor: a value failed validation",
         });
     }
-    let id = cursor
-        .id
-        .parse()
-        .map_err(|error| {
-            tracing::warn!(%error, "decode library cursor failed");
-            MediaAssetRepositoryError::InvalidData {
-                reason: "decode library cursor: a value could not be read or converted",
-            }
-        })?;
+    let id = cursor.id.parse().map_err(|error| {
+        tracing::warn!(%error, "decode library cursor failed");
+        MediaAssetRepositoryError::InvalidData {
+            reason: "decode library cursor: a value could not be read or converted",
+        }
+    })?;
     Ok(Some((cursor.updated_at, id)))
 }
 
@@ -2934,14 +3169,12 @@ pub(crate) fn create_media_asset_in(
     connection: &Connection,
     asset: MediaAsset,
 ) -> Result<MediaAsset, MediaAssetRepositoryError> {
-    asset
-        .validate()
-        .map_err(|error| {
-            tracing::warn!(%error, "create media asset in failed");
-            MediaAssetRepositoryError::InvalidData {
-                reason: "create media asset in: a value could not be read or converted",
-            }
-        })?;
+    asset.validate().map_err(|error| {
+        tracing::warn!(%error, "create media asset in failed");
+        MediaAssetRepositoryError::InvalidData {
+            reason: "create media asset in: a value could not be read or converted",
+        }
+    })?;
     let blob = connection
         .query_row(
             &format!("SELECT {MEDIA_BLOB_COLUMNS} FROM media_blobs WHERE id=?1"),
@@ -2978,14 +3211,12 @@ pub(crate) fn create_media_asset_in(
 
 impl MediaAssetRepository for Database {
     fn create(&self, asset: MediaAsset) -> Result<MediaAsset, MediaAssetRepositoryError> {
-        let mut connection = self
-            .connection()
-            .map_err(|error| {
-                tracing::warn!(%error, "create failed");
-                MediaAssetRepositoryError::Storage {
-                    reason: "create: a storage step failed",
-                }
-            })?;
+        let mut connection = self.connection().map_err(|error| {
+            tracing::warn!(%error, "create failed");
+            MediaAssetRepositoryError::Storage {
+                reason: "create: a storage step failed",
+            }
+        })?;
         let transaction = connection
             .transaction_with_behavior(TransactionBehavior::Immediate)
             .map_err(asset_error)?;
@@ -3013,14 +3244,12 @@ impl MediaAssetRepository for Database {
         updated_at: TimestampMillis,
     ) -> Result<MediaAsset, MediaAssetRepositoryError> {
         let (retention, expires_at) = retention_values(retention_value);
-        let mut connection = self
-            .connection()
-            .map_err(|error| {
-                tracing::warn!(%error, "update retention failed");
-                MediaAssetRepositoryError::Storage {
-                    reason: "update retention: a storage step failed",
-                }
-            })?;
+        let mut connection = self.connection().map_err(|error| {
+            tracing::warn!(%error, "update retention failed");
+            MediaAssetRepositoryError::Storage {
+                reason: "update retention: a storage step failed",
+            }
+        })?;
         let transaction = connection.transaction().map_err(asset_error)?;
         let current = load_asset_with_blob(&transaction, id)
             .map_err(asset_error)?
@@ -3028,14 +3257,12 @@ impl MediaAssetRepository for Database {
         if current.revision != expected_revision {
             return Err(MediaAssetRepositoryError::StaleRevision);
         }
-        let next_revision = current
-            .next_revision()
-            .map_err(|error| {
-                tracing::warn!(%error, "update retention failed");
-                MediaAssetRepositoryError::InvalidData {
-                    reason: "update retention: a value could not be read or converted",
-                }
-            })?;
+        let next_revision = current.next_revision().map_err(|error| {
+            tracing::warn!(%error, "update retention failed");
+            MediaAssetRepositoryError::InvalidData {
+                reason: "update retention: a value could not be read or converted",
+            }
+        })?;
         let changed = transaction
             .execute(
                 "UPDATE media_assets SET retention=?2, expires_at=?3, revision=?4, updated_at=?5 WHERE id=?1 AND revision=?6",
@@ -3067,14 +3294,12 @@ impl MediaAssetRepository for Database {
     ) -> Result<Page<MediaAsset>, MediaAssetRepositoryError> {
         let cursor = decode_library_cursor(request.cursor.as_deref())?;
         let limit = usize::from(request.limit.get()).max(1);
-        let connection = self
-            .connection()
-            .map_err(|error| {
-                tracing::warn!(%error, "list library failed");
-                MediaAssetRepositoryError::Storage {
-                    reason: "list library: a storage step failed",
-                }
-            })?;
+        let connection = self.connection().map_err(|error| {
+            tracing::warn!(%error, "list library failed");
+            MediaAssetRepositoryError::Storage {
+                reason: "list library: a storage step failed",
+            }
+        })?;
         let mut ids = Vec::with_capacity(limit + 1);
         let mut statement = connection
             .prepare(
@@ -3095,16 +3320,12 @@ impl MediaAssetRepository for Database {
             )
             .map_err(asset_error)?;
         for row in rows {
-            ids.push(
-                row.map_err(asset_error)?
-                    .parse()
-                    .map_err(|error| {
-                        tracing::warn!(%error, "list library failed");
-                        MediaAssetRepositoryError::InvalidData {
-                            reason: "list library: a value could not be read or converted",
-                        }
-                    })?,
-            );
+            ids.push(row.map_err(asset_error)?.parse().map_err(|error| {
+                tracing::warn!(%error, "list library failed");
+                MediaAssetRepositoryError::InvalidData {
+                    reason: "list library: a value could not be read or converted",
+                }
+            })?);
         }
         drop(statement);
 
@@ -3168,13 +3389,12 @@ impl MediaSyncRepository for Database {
                     lettuce_sync::MEDIA_ASSET_SYNC_SCHEMA,
                     i64::from(lettuce_sync::MEDIA_ASSET_SYNC_VERSION),
                     after.map(|id| id.to_string()),
-                    i64::try_from(lettuce_sync::MAX_SYNC_MEDIA_ASSETS)
-                        .map_err(|error| {
-                            tracing::warn!(%error, "pending media failed");
-                            MediaSyncError::Storage {
-                                reason: "pending media: a storage step failed",
-                            }
-                        })?
+                    i64::try_from(lettuce_sync::MAX_SYNC_MEDIA_ASSETS).map_err(|error| {
+                        tracing::warn!(%error, "pending media failed");
+                        MediaSyncError::Storage {
+                            reason: "pending media: a storage step failed",
+                        }
+                    })?
                 ],
                 |row| row.get::<_, Vec<u8>>(0),
             )
@@ -3186,20 +3406,19 @@ impl MediaSyncRepository for Database {
             })?;
         let mut assets = Vec::new();
         for row in rows {
-            let asset: lettuce_sync::CanonicalMediaAsset = serde_json::from_slice(
-                &row.map_err(|error| {
+            let asset: lettuce_sync::CanonicalMediaAsset =
+                serde_json::from_slice(&row.map_err(|error| {
                     tracing::warn!(%error, "pending media failed");
                     MediaSyncError::Storage {
                         reason: "pending media: a storage step failed",
                     }
-                })?,
-            )
-            .map_err(|error| {
-                tracing::warn!(%error, "pending media failed");
-                MediaSyncError::Storage {
-                    reason: "pending media: a storage step failed",
-                }
-            })?;
+                })?)
+                .map_err(|error| {
+                    tracing::warn!(%error, "pending media failed");
+                    MediaSyncError::Storage {
+                        reason: "pending media: a storage step failed",
+                    }
+                })?;
             asset.validate().map_err(|error| {
                 tracing::warn!(%error, "pending media failed");
                 MediaSyncError::Storage {
@@ -3265,9 +3484,9 @@ mod tests {
     };
     use lettuce_models::{
         CapabilityEvidence, CapabilityEvidenceSource, CustomAuth, CustomProviderConfig,
-        ModelCapabilities, ModelKind, ModelProfile, ModelProfileConfig,
-        ModelProfileRepository, ModelRepositoryError, ProviderAccount, ProviderAccountRepository,
-        ProviderConfig, ProviderProtocol, QueryParameterName, SecretHeader,
+        ModelCapabilities, ModelKind, ModelProfile, ModelProfileConfig, ModelProfileRepository,
+        ModelRepositoryError, ProviderAccount, ProviderAccountRepository, ProviderConfig,
+        ProviderProtocol, QueryParameterName, SecretHeader,
     };
     use lettuce_settings::{
         GlobalSettingsStore, GlobalSettingsStoreError, HeaderName, SecretOwnerId, SecretPurpose,
@@ -3389,7 +3608,8 @@ mod tests {
             Some(model.clone())
         );
         assert_eq!(
-            b.journal_current_state(TimestampMillis::new(110)).expect("rescan"),
+            b.journal_current_state(TimestampMillis::new(110))
+                .expect("rescan"),
             0
         );
 
@@ -3411,7 +3631,10 @@ mod tests {
 
         ModelProfileRepository::delete_and_clear_default(&a, model.id).expect("delete on a");
         assert_eq!(sync_to(&a, &b, 140), 1);
-        assert_eq!(ModelProfileRepository::get(&b, model.id).expect("b model"), None);
+        assert_eq!(
+            ModelProfileRepository::get(&b, model.id).expect("b model"),
+            None
+        );
         assert_eq!(sync_to(&a, &b, 150), 0);
         assert_eq!(sync_to(&b, &a, 160), 0);
 
@@ -3510,15 +3733,20 @@ mod tests {
     #[test]
     fn a_journal_of_the_retired_shared_relationship_opens_and_sync_converges_without_it() {
         use lettuce_sync::LocalChangeJournal;
-        let path = std::env::temp_dir()
-            .join(format!("lettuce-retired-relationship-{}.db", AssetId::new()));
+        let path = std::env::temp_dir().join(format!(
+            "lettuce-retired-relationship-{}.db",
+            AssetId::new()
+        ));
         let entity = format!("{}:__default__", CharacterId::new());
         let kept = CharacterId::new().to_string();
         {
             let mut connection = rusqlite::Connection::open(&path).expect("open file");
             super::configure(&connection, true).expect("configure");
-            let before: Vec<_> =
-                super::MIGRATIONS.iter().copied().filter(|migration| migration.id < 72).collect();
+            let before: Vec<_> = super::MIGRATIONS
+                .iter()
+                .copied()
+                .filter(|migration| migration.id < 72)
+                .collect();
             super::apply_migrations(&mut connection, &before).expect("schema before 0072");
             let device = lettuce_sync::SyncDeviceId::new().as_uuid().to_string();
             connection
@@ -3534,7 +3762,10 @@ mod tests {
                     [&device],
                 )
                 .expect("device");
-            let changes = [uuid::Uuid::new_v4().to_string(), uuid::Uuid::new_v4().to_string()];
+            let changes = [
+                uuid::Uuid::new_v4().to_string(),
+                uuid::Uuid::new_v4().to_string(),
+            ];
             for (sequence, (change, (operation, base))) in changes
                 .iter()
                 .zip([("insert", None), ("update", Some("c".repeat(64)))])
@@ -3602,7 +3833,9 @@ mod tests {
         {
             let connection = a.connection().expect("connection");
             let count = |sql: &str| -> i64 {
-                connection.query_row(sql, [], |row| row.get(0)).expect("count")
+                connection
+                    .query_row(sql, [], |row| row.get(0))
+                    .expect("count")
             };
             assert_eq!(
                 count(
@@ -3612,7 +3845,11 @@ mod tests {
                 0
             );
             for table in ["sync_changes", "sync_conflicts", "sync_deleted_entities"] {
-                assert_eq!(count(&format!("SELECT count(*) FROM {table}")), 0, "{table}");
+                assert_eq!(
+                    count(&format!("SELECT count(*) FROM {table}")),
+                    0,
+                    "{table}"
+                );
             }
             let left = |table: &str, column: &str| -> Vec<String> {
                 connection
@@ -3623,8 +3860,14 @@ mod tests {
                     .collect::<Result<_, _>>()
                     .expect("values")
             };
-            assert_eq!(left("sync_carried_conflicts", "entity_id"), vec![kept.clone()]);
-            assert_eq!(left("purge_notices", "entity_id"), vec![format!("character/{kept}")]);
+            assert_eq!(
+                left("sync_carried_conflicts", "entity_id"),
+                vec![kept.clone()]
+            );
+            assert_eq!(
+                left("purge_notices", "entity_id"),
+                vec![format!("character/{kept}")]
+            );
             assert_eq!(
                 count(
                     "SELECT count(*) FROM sqlite_master
@@ -3651,7 +3894,9 @@ mod tests {
         assert_eq!(sync_to(&b, &a, 230), 0);
         for database in [&a, &b] {
             assert_eq!(
-                database.journal_current_state(TimestampMillis::new(240)).expect("rescan"),
+                database
+                    .journal_current_state(TimestampMillis::new(240))
+                    .expect("rescan"),
                 0
             );
             let retired: i64 = database
@@ -3694,8 +3939,14 @@ mod tests {
         sync_to(&a, &b, 200);
         sync_to(&b, &a, 210);
 
-        assert_eq!(ModelProfileRepository::get(&b, model.id).expect("b model"), None);
-        assert_eq!(ModelProfileRepository::get(&a, model.id).expect("a model"), None);
+        assert_eq!(
+            ModelProfileRepository::get(&b, model.id).expect("b model"),
+            None
+        );
+        assert_eq!(
+            ModelProfileRepository::get(&a, model.id).expect("a model"),
+            None
+        );
         assert_eq!(sync_to(&a, &b, 230), 0);
         assert_eq!(sync_to(&b, &a, 240), 0);
     }
@@ -4019,7 +4270,10 @@ mod tests {
         .expect("bind");
 
         sync_to(&a, &b, 100);
-        assert_eq!(LorebookRepository::get(&b, book.book.id).expect("book"), Some(book));
+        assert_eq!(
+            LorebookRepository::get(&b, book.book.id).expect("book"),
+            Some(book)
+        );
         assert_eq!(
             PersonaRepository::get(&b, persona.id).expect("persona"),
             PersonaRepository::get(&a, persona.id).expect("persona")
@@ -4040,7 +4294,11 @@ mod tests {
         )
         .expect("unbind on b");
         sync_to(&b, &a, 300);
-        assert!(a.list_persona_bindings(persona.id).expect("a bindings").is_empty());
+        assert!(
+            a.list_persona_bindings(persona.id)
+                .expect("a bindings")
+                .is_empty()
+        );
         assert_eq!(
             PersonaRepository::get(&a, persona.id).expect("persona"),
             PersonaRepository::get(&b, persona.id).expect("persona")
@@ -4069,21 +4327,33 @@ mod tests {
         assert_eq!(GlobalSettingsStore::load(&b).expect("b"), saved);
     }
 
-
     #[test]
     fn device_embedding_keeps_sync_hash_and_seed_identity() {
         let a = Database::open_in_memory().expect("a");
         let b = Database::open_in_memory().expect("b");
-        let before = crate::sync_load_app_settings(&b.connection().expect("connection")).expect("snapshot");
+        let before =
+            crate::sync_load_app_settings(&b.connection().expect("connection")).expect("snapshot");
         let before_bytes = serde_json::to_vec(&before).expect("bytes");
         let (_, _, _, revision) = b.settings_snapshot().expect("settings");
-        b.save_device_embedding(lettuce_settings::DeviceEmbeddingSettings { max_tokens: Some(1024), ..Default::default() }, revision).expect("device edit");
-        let after = crate::sync_load_app_settings(&b.connection().expect("connection")).expect("snapshot");
-        assert_eq!(blake3::hash(&before_bytes), blake3::hash(&serde_json::to_vec(&after).expect("bytes")));
+        b.save_device_embedding(
+            lettuce_settings::DeviceEmbeddingSettings {
+                max_tokens: Some(1024),
+                ..Default::default()
+            },
+            revision,
+        )
+        .expect("device edit");
+        let after =
+            crate::sync_load_app_settings(&b.connection().expect("connection")).expect("snapshot");
+        assert_eq!(
+            blake3::hash(&before_bytes),
+            blake3::hash(&serde_json::to_vec(&after).expect("bytes"))
+        );
         let stored = GlobalSettingsStore::load(&a).expect("settings");
         let mut changed = stored.settings;
         changed.message_context_window = 77;
-        let saved = GlobalSettingsStore::save(&a, changed, None, stored.revision).expect("peer edit");
+        let saved =
+            GlobalSettingsStore::save(&a, changed, None, stored.revision).expect("peer edit");
         sync_to(&a, &b, 100);
         assert_eq!(GlobalSettingsStore::load(&b).expect("b"), saved);
     }
@@ -4157,9 +4427,15 @@ mod tests {
         sync_to(&a, &b, 50);
         sync_to(&a, &c, 60);
         for device in [&a, &b, &c] {
-            assert_eq!(ModelProfileRepository::get(device, model.id).expect("model"), None);
+            assert_eq!(
+                ModelProfileRepository::get(device, model.id).expect("model"),
+                None
+            );
         }
-        assert_eq!(sync_to(&a, &b, 70) + sync_to(&b, &c, 80) + sync_to(&c, &a, 90), 0);
+        assert_eq!(
+            sync_to(&a, &b, 70) + sync_to(&b, &c, 80) + sync_to(&c, &a, 90),
+            0
+        );
     }
 
     #[test]
@@ -4172,7 +4448,11 @@ mod tests {
         let model = ModelProfileRepository::upsert(&b, profile(account.id), None).expect("model");
 
         sync_to(&a, &b, 20);
-        assert!(ProviderAccountRepository::get(&b, account.id).expect("b").is_some());
+        assert!(
+            ProviderAccountRepository::get(&b, account.id)
+                .expect("b")
+                .is_some()
+        );
         sync_to(&b, &a, 30);
         sync_to(&a, &b, 40);
         sync_to(&b, &a, 50);
@@ -4183,7 +4463,10 @@ mod tests {
                     .expect("account")
                     .is_some()
             );
-            assert_eq!(ModelProfileRepository::get(device, model.id).expect("model"), None);
+            assert_eq!(
+                ModelProfileRepository::get(device, model.id).expect("model"),
+                None
+            );
         }
         assert_eq!(sync_to(&a, &b, 60) + sync_to(&b, &a, 70), 0);
     }
@@ -4363,7 +4646,10 @@ mod tests {
                 row.get(0)
             })
             .expect("migration count");
-        assert_eq!(count, u32::try_from(super::MIGRATIONS.len()).expect("migration count"));
+        assert_eq!(
+            count,
+            u32::try_from(super::MIGRATIONS.len()).expect("migration count")
+        );
 
         let changed = Migration {
             id: 1,
@@ -4563,7 +4849,9 @@ mod tests {
         repaired
             .execute(
                 "UPDATE schema_migrations SET checksum = ?1 WHERE id = 8",
-                [super::migration_checksum(super::MIGRATION_8.checksum_source())],
+                [super::migration_checksum(
+                    super::MIGRATION_8.checksum_source(),
+                )],
             )
             .expect("repair checksum");
         drop(repaired);
@@ -4716,11 +5004,13 @@ mod tests {
             .expect("candidate author column");
         assert_eq!(candidate_author, 1);
         for column in ["origin_conversation_id", "origin_message_id"] {
-            let present: i64 = connection.query_row(
-                "SELECT count(*) FROM pragma_table_info('conversations') WHERE name = ?1",
-                [column],
-                |row| row.get(0),
-            ).expect("lineage column");
+            let present: i64 = connection
+                .query_row(
+                    "SELECT count(*) FROM pragma_table_info('conversations') WHERE name = ?1",
+                    [column],
+                    |row| row.get(0),
+                )
+                .expect("lineage column");
             assert_eq!(present, 1, "missing lineage column {column}");
         }
         for column in ["label", "label_updated_at"] {
@@ -4821,24 +5111,34 @@ mod tests {
         let blob = MediaBlobRepository::register(&database, media_blob('d', MediaKind::Document))
             .expect("document blob");
         let blob = MediaBlobRepository::finalize_staged_to_ready(
-            &database, blob.id, TimestampMillis::new(100),
-        ).expect("ready document blob");
+            &database,
+            blob.id,
+            TimestampMillis::new(100),
+        )
+        .expect("ready document blob");
         let asset = media_asset(AssetId::new(), blob.id, AssetKind::SourceDocument);
-        let stored = MediaAssetRepository::create(&database, asset.clone()).expect("document asset");
+        let stored =
+            MediaAssetRepository::create(&database, asset.clone()).expect("document asset");
         assert_eq!(stored, asset);
         assert_eq!(
-            MediaAssetRepository::get(&database, asset.id).expect("reload"), Some(asset)
+            MediaAssetRepository::get(&database, asset.id).expect("reload"),
+            Some(asset)
         );
-        assert!(MediaAssetRepository::create(
-            &database, media_asset(AssetId::new(), blob.id, AssetKind::OtherImage)
-        ).is_err());
+        assert!(
+            MediaAssetRepository::create(
+                &database,
+                media_asset(AssetId::new(), blob.id, AssetKind::OtherImage)
+            )
+            .is_err()
+        );
     }
 
     #[test]
     fn lorebook_feature_parameters_round_trip_and_validate() {
         use lettuce_models::ParameterOverride::Set;
         let database = Database::open_in_memory().expect("database");
-        let account = ProviderAccountRepository::upsert(&database, provider(), None).expect("account");
+        let account =
+            ProviderAccountRepository::upsert(&database, provider(), None).expect("account");
         let mut model = profile(account.id);
         let mut old = serde_json::to_value(&model.config).expect("config JSON");
         old.as_object_mut()
@@ -4846,17 +5146,35 @@ mod tests {
             .remove("feature_parameters");
         let decoded: ModelProfileConfig = serde_json::from_value(old).expect("old model config");
         assert_eq!(decoded.feature_parameters, Default::default());
-        model.config.feature_parameters.lorebook_generator.parameters.temperature = Set(0.6);
-        model.config.feature_parameters.lorebook_generator.parameters.max_output_tokens = Set(8192);
-        let saved = ModelProfileRepository::upsert(&database, model, None)
-            .expect("save feature settings");
+        model
+            .config
+            .feature_parameters
+            .lorebook_generator
+            .parameters
+            .temperature = Set(0.6);
+        model
+            .config
+            .feature_parameters
+            .lorebook_generator
+            .parameters
+            .max_output_tokens = Set(8192);
+        let saved =
+            ModelProfileRepository::upsert(&database, model, None).expect("save feature settings");
         assert_eq!(
             ModelProfileRepository::get(&database, saved.id).expect("reload"),
             Some(saved.clone())
         );
         let mut invalid = saved.clone();
-        invalid.config.feature_parameters.lorebook_generator.parameters.top_p = Set(2.0);
-        assert!(matches!(ModelProfileRepository::upsert(&database, invalid, Some(saved.revision)), Err(ModelRepositoryError::InvalidData { .. })));
+        invalid
+            .config
+            .feature_parameters
+            .lorebook_generator
+            .parameters
+            .top_p = Set(2.0);
+        assert!(matches!(
+            ModelProfileRepository::upsert(&database, invalid, Some(saved.revision)),
+            Err(ModelRepositoryError::InvalidData { .. })
+        ));
         assert_eq!(
             ModelProfileRepository::get(&database, saved.id).expect("unchanged"),
             Some(saved)
@@ -4944,15 +5262,19 @@ mod tests {
     #[test]
     fn model_deletion_clears_group_overrides_and_advances_each_group_revision() {
         let database = Database::open_in_memory().expect("database");
-        let account = ProviderAccountRepository::upsert(&database, provider(), None).expect("account");
-        let first = ModelProfileRepository::upsert(&database, profile(account.id), None).expect("first");
+        let account =
+            ProviderAccountRepository::upsert(&database, provider(), None).expect("account");
+        let first =
+            ModelProfileRepository::upsert(&database, profile(account.id), None).expect("first");
         let mut second_input = profile(account.id);
         second_input.id = ModelProfileId::new();
         let second = ModelProfileRepository::upsert(&database, second_input, None).expect("second");
         let first_dependency = insert_group_model_reference(&database, first.id);
         let second_dependency = insert_group_model_reference(&database, second.id);
-        ModelProfileRepository::delete_and_clear_default(&database, first.id).expect("clear first override");
-        ProviderAccountRepository::delete_with_profiles(&database, account.id).expect("cascade second override");
+        ModelProfileRepository::delete_and_clear_default(&database, first.id)
+            .expect("clear first override");
+        ProviderAccountRepository::delete_with_profiles(&database, account.id)
+            .expect("cascade second override");
         let connection = database.connection().expect("connection");
         for (group, character) in [first_dependency, second_dependency] {
             let (model, revision): (Option<String>, i64) = connection.query_row("SELECT m.model_profile_override_id,g.revision FROM group_members m JOIN groups g ON g.id=m.group_id WHERE m.group_id=?1 AND m.character_id=?2", rusqlite::params![group.to_string(), character.to_string()], |row| Ok((row.get(0)?, row.get(1)?))).expect("override");
@@ -5060,7 +5382,10 @@ mod tests {
         let mut changed_owner = updated.clone();
         changed_owner.secret_owner_id = SecretOwnerId::new();
         changed_owner.label = "Must not write".into();
-        assert!(matches!(ProviderAccountRepository::upsert(&database, changed_owner, Some(updated.revision)), Err(ModelRepositoryError::InvalidData { .. })));
+        assert!(matches!(
+            ProviderAccountRepository::upsert(&database, changed_owner, Some(updated.revision)),
+            Err(ModelRepositoryError::InvalidData { .. })
+        ));
         assert_eq!(
             ProviderAccountRepository::get(&database, updated.id)
                 .expect("read account")
@@ -5162,7 +5487,10 @@ mod tests {
                 )
                 .expect("corrupt provider config");
             drop(connection);
-            assert!(matches!(ProviderAccountRepository::get(&database, account.id), Err(ModelRepositoryError::InvalidData { .. })));
+            assert!(matches!(
+                ProviderAccountRepository::get(&database, account.id),
+                Err(ModelRepositoryError::InvalidData { .. })
+            ));
         }
     }
 
@@ -5243,7 +5571,10 @@ mod tests {
             auth: CustomAuth::None,
             ..Default::default()
         });
-        assert!(matches!(ProviderAccountRepository::upsert(&database, no_endpoint, None), Err(ModelRepositoryError::InvalidData { .. })));
+        assert!(matches!(
+            ProviderAccountRepository::upsert(&database, no_endpoint, None),
+            Err(ModelRepositoryError::InvalidData { .. })
+        ));
 
         let mut duplicate_names = provider();
         duplicate_names.secret_headers = vec![
@@ -5256,7 +5587,10 @@ mod tests {
                 secret_ref: SecretRef::new(),
             },
         ];
-        assert!(matches!(ProviderAccountRepository::upsert(&database, duplicate_names, None), Err(ModelRepositoryError::InvalidData { .. })));
+        assert!(matches!(
+            ProviderAccountRepository::upsert(&database, duplicate_names, None),
+            Err(ModelRepositoryError::InvalidData { .. })
+        ));
 
         let mut duplicate_refs = provider();
         let duplicate_ref = SecretRef::new();
@@ -5270,21 +5604,30 @@ mod tests {
                 secret_ref: duplicate_ref,
             },
         ];
-        assert!(matches!(ProviderAccountRepository::upsert(&database, duplicate_refs, None), Err(ModelRepositoryError::InvalidData { .. })));
+        assert!(matches!(
+            ProviderAccountRepository::upsert(&database, duplicate_refs, None),
+            Err(ModelRepositoryError::InvalidData { .. })
+        ));
 
         let mut reserved = provider();
         reserved.secret_headers = vec![SecretHeader {
             name: HeaderName::new("Content-Length").expect("header name"),
             secret_ref: SecretRef::new(),
         }];
-        assert!(matches!(ProviderAccountRepository::upsert(&database, reserved, None), Err(ModelRepositoryError::InvalidData { .. })));
+        assert!(matches!(
+            ProviderAccountRepository::upsert(&database, reserved, None),
+            Err(ModelRepositoryError::InvalidData { .. })
+        ));
 
         let mut api_key_collision = provider();
         api_key_collision.secret_headers = vec![SecretHeader {
             name: HeaderName::new("X-Collision").expect("header name"),
             secret_ref: api_key_collision.api_key_ref.expect("api key ref"),
         }];
-        assert!(matches!(ProviderAccountRepository::upsert(&database, api_key_collision, None), Err(ModelRepositoryError::InvalidData { .. })));
+        assert!(matches!(
+            ProviderAccountRepository::upsert(&database, api_key_collision, None),
+            Err(ModelRepositoryError::InvalidData { .. })
+        ));
 
         let corrupt = provider();
         let stored = ProviderAccountRepository::upsert(&database, corrupt, None)
@@ -5300,7 +5643,10 @@ mod tests {
             )
             .expect("corrupt query name");
         drop(connection);
-        assert!(matches!(ProviderAccountRepository::get(&database, stored.id), Err(ModelRepositoryError::InvalidData { .. })));
+        assert!(matches!(
+            ProviderAccountRepository::get(&database, stored.id),
+            Err(ModelRepositoryError::InvalidData { .. })
+        ));
     }
 
     #[test]
@@ -5316,7 +5662,10 @@ mod tests {
             )
             .expect("corrupt provider owner");
         drop(connection);
-        assert!(matches!(ProviderAccountRepository::get(&database, account.id), Err(ModelRepositoryError::InvalidData { .. })));
+        assert!(matches!(
+            ProviderAccountRepository::get(&database, account.id),
+            Err(ModelRepositoryError::InvalidData { .. })
+        ));
     }
 
     #[test]
@@ -5332,7 +5681,10 @@ mod tests {
             )
             .expect("corrupt provider endpoint");
         drop(connection);
-        assert!(matches!(ProviderAccountRepository::get(&database, account.id), Err(ModelRepositoryError::InvalidData { .. })));
+        assert!(matches!(
+            ProviderAccountRepository::get(&database, account.id),
+            Err(ModelRepositoryError::InvalidData { .. })
+        ));
     }
 
     #[test]
@@ -5358,7 +5710,10 @@ mod tests {
                 )
                 .expect("corrupt model config");
             drop(connection);
-            assert!(matches!(ModelProfileRepository::get(&database, model.id), Err(ModelRepositoryError::InvalidData { .. })));
+            assert!(matches!(
+                ModelProfileRepository::get(&database, model.id),
+                Err(ModelRepositoryError::InvalidData { .. })
+            ));
         }
     }
 
@@ -5368,8 +5723,16 @@ mod tests {
         let database = Database::open_in_memory().expect("database");
         let (layer, revision) = database.global_model_settings().expect("layer");
         assert_eq!(layer.chat_parameters.max_output_tokens, Some(2048));
-        database.save_global_model_settings(Default::default(), revision, TimestampMillis::new(1)).expect("clear");
-        assert!(database.global_model_settings().expect("layer").0.is_empty());
+        database
+            .save_global_model_settings(Default::default(), revision, TimestampMillis::new(1))
+            .expect("clear");
+        assert!(
+            database
+                .global_model_settings()
+                .expect("layer")
+                .0
+                .is_empty()
+        );
     }
 
     #[test]
@@ -5395,15 +5758,18 @@ mod tests {
                 )
                 .expect("corrupt global settings");
             drop(connection);
-            assert!(matches!(GlobalSettingsStore::load(&database), Err(GlobalSettingsStoreError::InvalidData { .. })));
+            assert!(matches!(
+                GlobalSettingsStore::load(&database),
+                Err(GlobalSettingsStoreError::InvalidData { .. })
+            ));
         }
     }
 
     #[test]
     fn settings_model_selections_are_cleared_with_their_model() {
         let database = Database::open_in_memory().expect("database");
-        let account = ProviderAccountRepository::upsert(&database, provider(), None)
-            .expect("account");
+        let account =
+            ProviderAccountRepository::upsert(&database, provider(), None).expect("account");
         let kept = ModelProfileRepository::upsert(&database, profile(account.id), None)
             .expect("kept model");
         let removed = ModelProfileRepository::upsert(&database, profile(account.id), None)
@@ -5427,18 +5793,30 @@ mod tests {
         let after = GlobalSettingsStore::load(&database).expect("reload");
         assert!(after.revision > saved.revision);
         assert_eq!(after.settings.help_me_reply.model_profile_id, None);
-        assert_eq!(after.settings.image_generation.avatar_model_profile_id, None);
         assert_eq!(
-            after.settings.companion_soul_writer.fallback_model_profile_id,
+            after.settings.image_generation.avatar_model_profile_id,
             None
         );
-        assert_eq!(after.settings.creation_helper.model_profile_id, Some(kept.id));
+        assert_eq!(
+            after
+                .settings
+                .companion_soul_writer
+                .fallback_model_profile_id,
+            None
+        );
+        assert_eq!(
+            after.settings.creation_helper.model_profile_id,
+            Some(kept.id)
+        );
         assert_eq!(
             after.settings.lorebook_generator.selection.model_profile_id,
             Some(kept.id)
         );
         assert_eq!(
-            after.settings.image_generation.scene_writer_model_profile_id,
+            after
+                .settings
+                .image_generation
+                .scene_writer_model_profile_id,
             Some(kept.id)
         );
         ProviderAccountRepository::delete_with_profiles(&database, account.id)
@@ -5456,10 +5834,10 @@ mod tests {
     #[test]
     fn synced_settings_and_model_deletes_never_leave_payload_selections_dangling() {
         let database = Database::open_in_memory().expect("database");
-        let account = ProviderAccountRepository::upsert(&database, provider(), None)
-            .expect("account");
-        let model = ModelProfileRepository::upsert(&database, profile(account.id), None)
-            .expect("model");
+        let account =
+            ProviderAccountRepository::upsert(&database, provider(), None).expect("account");
+        let model =
+            ModelProfileRepository::upsert(&database, profile(account.id), None).expect("model");
         let initial = GlobalSettingsStore::load(&database).expect("settings");
         let mut settings = initial.settings;
         settings.image_generation.scene_model_profile_id = Some(model.id);
@@ -5468,8 +5846,12 @@ mod tests {
         {
             let connection = database.connection().expect("connection");
             assert!(
-                crate::sync_delete_model_profile(&connection, &model.id.to_string(), TimestampMillis::new(50))
-                    .expect("sync delete")
+                crate::sync_delete_model_profile(
+                    &connection,
+                    &model.id.to_string(),
+                    TimestampMillis::new(50)
+                )
+                .expect("sync delete")
             );
         }
         assert_eq!(
@@ -5486,7 +5868,13 @@ mod tests {
         snapshot.settings.help_me_reply.model_profile_id = Some(model.id);
         crate::sync_write_app_settings(&connection, &snapshot).expect("sync write");
         let written = crate::sync_load_app_settings(&connection).expect("written");
-        assert!(written.settings.selected_model_profiles().iter().all(Option::is_none));
+        assert!(
+            written
+                .settings
+                .selected_model_profiles()
+                .iter()
+                .all(Option::is_none)
+        );
     }
 
     #[test]
@@ -5519,7 +5907,10 @@ mod tests {
         for depth in [0, 21] {
             let mut settings = initial.settings.clone();
             settings.lorebook_scan_depth = depth;
-            assert!(matches!(GlobalSettingsStore::save(&database, settings, None, initial.revision), Err(GlobalSettingsStoreError::InvalidData { .. })));
+            assert!(matches!(
+                GlobalSettingsStore::save(&database, settings, None, initial.revision),
+                Err(GlobalSettingsStoreError::InvalidData { .. })
+            ));
         }
         let mut settings = initial.settings;
         settings.lorebook_scan_depth = 20;
@@ -5577,10 +5968,16 @@ mod tests {
 
         let mut invalid = provider();
         invalid.provider_kind = "  ".into();
-        assert!(matches!(ProviderAccountRepository::upsert(&database, invalid, None), Err(ModelRepositoryError::InvalidData { .. })));
+        assert!(matches!(
+            ProviderAccountRepository::upsert(&database, invalid, None),
+            Err(ModelRepositoryError::InvalidData { .. })
+        ));
         let mut invalid = provider();
         invalid.provider_kind = "x".repeat(129);
-        assert!(matches!(ProviderAccountRepository::upsert(&database, invalid, None), Err(ModelRepositoryError::InvalidData { .. })));
+        assert!(matches!(
+            ProviderAccountRepository::upsert(&database, invalid, None),
+            Err(ModelRepositoryError::InvalidData { .. })
+        ));
         for endpoint in [
             "https://user:password@example.invalid",
             "https://example.invalid/api?token=canary-secret-value",
@@ -5589,13 +5986,20 @@ mod tests {
         ] {
             let mut invalid = provider();
             invalid.endpoint = Some(endpoint.into());
-            assert!(matches!(ProviderAccountRepository::upsert(&database, invalid, None), Err(ModelRepositoryError::InvalidData { .. })),
+            assert!(
+                matches!(
+                    ProviderAccountRepository::upsert(&database, invalid, None),
+                    Err(ModelRepositoryError::InvalidData { .. })
+                ),
                 "endpoint should be rejected: {endpoint}"
             );
         }
         let mut invalid_profile = profile(missing);
         invalid_profile.config.capabilities.format_version = 0;
-        assert!(matches!(ModelProfileRepository::upsert(&database, invalid_profile, None), Err(ModelRepositoryError::InvalidData { .. })));
+        assert!(matches!(
+            ModelProfileRepository::upsert(&database, invalid_profile, None),
+            Err(ModelRepositoryError::InvalidData { .. })
+        ));
     }
 
     #[test]
@@ -5649,8 +6053,11 @@ mod tests {
         .expect("select default");
         let settings_before = GlobalSettingsStore::load(&database).expect("load settings");
 
-        assert!(matches!(database
-                .delete_with_profiles_inner(account.id, DeleteFailurePoint::AfterProfilesDelete,), Err(ModelRepositoryError::Storage { .. })));
+        assert!(matches!(
+            database
+                .delete_with_profiles_inner(account.id, DeleteFailurePoint::AfterProfilesDelete,),
+            Err(ModelRepositoryError::Storage { .. })
+        ));
         assert_eq!(
             ProviderAccountRepository::get(&database, account.id),
             Ok(Some(account))
@@ -5746,7 +6153,10 @@ mod tests {
             created_at: TimestampMillis::new(31),
             updated_at: TimestampMillis::new(31),
         };
-        assert!(matches!(MediaBlobRepository::register(&database, collision), Err(lettuce_media::MediaBlobRepositoryError::InvalidData { .. })));
+        assert!(matches!(
+            MediaBlobRepository::register(&database, collision),
+            Err(lettuce_media::MediaBlobRepositoryError::InvalidData { .. })
+        ));
     }
 
     #[test]
@@ -5754,7 +6164,10 @@ mod tests {
         let database = Database::open_in_memory().expect("open database");
         let mut ready = media_blob('0', MediaKind::Image);
         ready.state = BlobState::Ready;
-        assert!(matches!(MediaBlobRepository::register(&database, ready), Err(lettuce_media::MediaBlobRepositoryError::InvalidState { .. })));
+        assert!(matches!(
+            MediaBlobRepository::register(&database, ready),
+            Err(lettuce_media::MediaBlobRepositoryError::InvalidState { .. })
+        ));
         let invalids = [
             {
                 let mut blob = media_blob('a', MediaKind::Image);
@@ -5783,7 +6196,10 @@ mod tests {
             },
         ];
         for blob in invalids {
-            assert!(matches!(MediaBlobRepository::register(&database, blob), Err(lettuce_media::MediaBlobRepositoryError::InvalidData { .. })));
+            assert!(matches!(
+                MediaBlobRepository::register(&database, blob),
+                Err(lettuce_media::MediaBlobRepositoryError::InvalidData { .. })
+            ));
         }
 
         let first = MediaBlobRepository::register(&database, media_blob('f', MediaKind::Image))
@@ -5815,12 +6231,18 @@ mod tests {
         version.validation_version = 2;
         conflicts.push(version);
         for conflict in conflicts {
-            assert!(matches!(MediaBlobRepository::register(&database, conflict), Err(lettuce_media::MediaBlobRepositoryError::InvalidData { .. })));
+            assert!(matches!(
+                MediaBlobRepository::register(&database, conflict),
+                Err(lettuce_media::MediaBlobRepositoryError::InvalidData { .. })
+            ));
         }
 
         let mut same_id_different_hash = first.clone();
         same_id_different_hash.content_hash = ContentHash::parse("0".repeat(64)).expect("hash");
-        assert!(matches!(MediaBlobRepository::register(&database, same_id_different_hash), Err(lettuce_media::MediaBlobRepositoryError::InvalidData { .. })));
+        assert!(matches!(
+            MediaBlobRepository::register(&database, same_id_different_hash),
+            Err(lettuce_media::MediaBlobRepositoryError::InvalidData { .. })
+        ));
     }
 
     #[test]
@@ -5856,7 +6278,10 @@ mod tests {
             Err(MediaAssetRepositoryError::BlobMissing)
         );
         let wrong_kind = media_asset(AssetId::new(), blob.id, AssetKind::MessageAudio);
-        assert!(matches!(MediaAssetRepository::create(&database, wrong_kind), Err(MediaAssetRepositoryError::InvalidData { .. })));
+        assert!(matches!(
+            MediaAssetRepository::create(&database, wrong_kind),
+            Err(MediaAssetRepositoryError::InvalidData { .. })
+        ));
     }
 
     #[test]
@@ -5884,51 +6309,197 @@ mod tests {
     #[test]
     fn transcription_reference_protects_expired_audio_from_gc_candidates() {
         use lettuce_jobs::{JobKind, JobSpec, JobSubject, OutcomeRef, ResourceClass, SubjectKind};
-        use lettuce_speech::{AsrModelDescriptor, AsrModelId, TranscriptionOptions, TranscriptionRequest};
+        use lettuce_speech::{
+            AsrModelDescriptor, AsrModelId, TranscriptionOptions, TranscriptionRequest,
+        };
         let database = Database::open_in_memory().expect("database");
         let blob = ready_blob(&database, 'a', MediaKind::Audio);
         let mut asset = media_asset(AssetId::new(), blob.id, AssetKind::OtherAudio);
-        asset.retention = RetentionClass::Temporary { expires_at: TimestampMillis::new(100) };
+        asset.retention = RetentionClass::Temporary {
+            expires_at: TimestampMillis::new(100),
+        };
         let asset = MediaAssetRepository::create(&database, asset).expect("asset");
         let id = lettuce_types::RequestId::new();
-        let request = TranscriptionRequest { retain_audio: false, id, audio_asset_id: Some(asset.id), model: AsrModelDescriptor::local(AsrModelId::new("base").expect("model"), ContentHash::parse("0".repeat(64)).expect("hash"), false), options: TranscriptionOptions::default(), created_at: TimestampMillis::new(20) };
-        let spec = JobSpec::new(JobKind::SpeechTranscribe, JobSubject::new(SubjectKind::SpeechRequest, id.to_string()).expect("subject"), OutcomeRef::Request(id)).with_resources(vec![ResourceClass::Cpu]);
-        database.admit_speech_transcription(spec, "queued-recording", "digest", &serde_json::json!({"kind":"speech_transcribe"}), request).expect("admit");
-        database.connection().expect("connection").execute("INSERT INTO media_gc_candidates(asset_id,queued_at) VALUES (?1,100)", [asset.id.to_string()]).expect("queue collection");
-        assert!(database.collect_media_garbage(TimestampMillis::new(25 * 60 * 60 * 1000)).expect("gc").is_empty());
-        assert_eq!(MediaAssetRepository::get(&database, asset.id).expect("asset"), Some(asset));
+        let request = TranscriptionRequest {
+            retain_audio: false,
+            id,
+            audio_asset_id: Some(asset.id),
+            model: AsrModelDescriptor::local(
+                AsrModelId::new("base").expect("model"),
+                ContentHash::parse("0".repeat(64)).expect("hash"),
+                false,
+            ),
+            options: TranscriptionOptions::default(),
+            created_at: TimestampMillis::new(20),
+        };
+        let spec = JobSpec::new(
+            JobKind::SpeechTranscribe,
+            JobSubject::new(SubjectKind::SpeechRequest, id.to_string()).expect("subject"),
+            OutcomeRef::Request(id),
+        )
+        .with_resources(vec![ResourceClass::Cpu]);
+        database
+            .admit_speech_transcription(
+                spec,
+                "queued-recording",
+                "digest",
+                &serde_json::json!({"kind":"speech_transcribe"}),
+                request,
+            )
+            .expect("admit");
+        database
+            .connection()
+            .expect("connection")
+            .execute(
+                "INSERT INTO media_gc_candidates(asset_id,queued_at) VALUES (?1,100)",
+                [asset.id.to_string()],
+            )
+            .expect("queue collection");
+        assert!(
+            database
+                .collect_media_garbage(TimestampMillis::new(25 * 60 * 60 * 1000))
+                .expect("gc")
+                .is_empty()
+        );
+        assert_eq!(
+            MediaAssetRepository::get(&database, asset.id).expect("asset"),
+            Some(asset)
+        );
     }
 
     #[test]
     fn transcription_terminal_release_is_atomic_and_startup_interruption_retains_expiring_audio() {
-        use lettuce_jobs::{CancellationPolicy, JobKind, JobMutation, JobSpec, JobState, JobStore, JobSubject, OutcomeRef, RecoveryPolicy, ResourceAvailability, SubjectKind, WorkerId};
-        use lettuce_speech::{AsrModelDescriptor, AsrModelId, TranscriptionOptions, TranscriptionRepository, TranscriptionRequest};
+        use lettuce_jobs::{
+            CancellationPolicy, JobKind, JobMutation, JobSpec, JobState, JobStore, JobSubject,
+            OutcomeRef, RecoveryPolicy, ResourceAvailability, SubjectKind, WorkerId,
+        };
+        use lettuce_speech::{
+            AsrModelDescriptor, AsrModelId, TranscriptionOptions, TranscriptionRepository,
+            TranscriptionRequest,
+        };
         let database = Database::open_in_memory().expect("database");
         let now = lettuce_jobs::Clock::now(&lettuce_jobs::SystemClock).get();
         let nullable: i64 = database.connection().expect("connection").query_row("SELECT \"notnull\" FROM pragma_table_info('speech_transcriptions') WHERE name='audio_asset_id'", [], |row| row.get(0)).expect("nullable input schema");
         assert_eq!(nullable, 0);
         let blob = ready_blob(&database, 'b', MediaKind::Audio);
         let mut asset = media_asset(AssetId::new(), blob.id, AssetKind::OtherAudio);
-        asset.retention = RetentionClass::Temporary { expires_at: TimestampMillis::new(now + 100) };
+        asset.retention = RetentionClass::Temporary {
+            expires_at: TimestampMillis::new(now + 100),
+        };
         let asset = MediaAssetRepository::create(&database, asset).expect("asset");
         let id = lettuce_types::RequestId::new();
-        let request = TranscriptionRequest { retain_audio: false, id, audio_asset_id: Some(asset.id), model: AsrModelDescriptor::local(AsrModelId::new("base").expect("model"), ContentHash::parse("0".repeat(64)).expect("hash"), false), options: TranscriptionOptions::default(), created_at: TimestampMillis::new(now) };
-        let spec = JobSpec::new(JobKind::SpeechTranscribe, JobSubject::new(SubjectKind::SpeechRequest, id.to_string()).expect("subject"), OutcomeRef::Request(id)).with_resources(vec![lettuce_jobs::ResourceClass::Cpu]).with_policies(RecoveryPolicy::MarkInterrupted, CancellationPolicy::Cooperative);
-        let job = database.admit_speech_transcription(spec, "interrupted-recording", "digest", &serde_json::json!({"kind":"speech_transcribe"}), request).expect("admit");
-        let claim = database.claim(job.id, WorkerId::new(), job.updated_at, std::time::Duration::from_secs(60), &ResourceAvailability::all()).expect("claim").expect("claimed");
-        database.append_and_transition(JobMutation::Start { claim: claim.claim.clone(), at: job.updated_at }).expect("start");
+        let request = TranscriptionRequest {
+            retain_audio: false,
+            id,
+            audio_asset_id: Some(asset.id),
+            model: AsrModelDescriptor::local(
+                AsrModelId::new("base").expect("model"),
+                ContentHash::parse("0".repeat(64)).expect("hash"),
+                false,
+            ),
+            options: TranscriptionOptions::default(),
+            created_at: TimestampMillis::new(now),
+        };
+        let spec = JobSpec::new(
+            JobKind::SpeechTranscribe,
+            JobSubject::new(SubjectKind::SpeechRequest, id.to_string()).expect("subject"),
+            OutcomeRef::Request(id),
+        )
+        .with_resources(vec![lettuce_jobs::ResourceClass::Cpu])
+        .with_policies(
+            RecoveryPolicy::MarkInterrupted,
+            CancellationPolicy::Cooperative,
+        );
+        let job = database
+            .admit_speech_transcription(
+                spec,
+                "interrupted-recording",
+                "digest",
+                &serde_json::json!({"kind":"speech_transcribe"}),
+                request,
+            )
+            .expect("admit");
+        let claim = database
+            .claim(
+                job.id,
+                WorkerId::new(),
+                job.updated_at,
+                std::time::Duration::from_secs(60),
+                &ResourceAvailability::all(),
+            )
+            .expect("claim")
+            .expect("claimed");
+        database
+            .append_and_transition(JobMutation::Start {
+                claim: claim.claim.clone(),
+                at: job.updated_at,
+            })
+            .expect("start");
         database.connection().expect("connection").execute_batch("CREATE TRIGGER refuse_test_release BEFORE UPDATE OF audio_asset_id ON speech_transcriptions BEGIN SELECT RAISE(ABORT,'injected release failure'); END;").expect("inject");
-        assert!(database.orphaned_claims(TimestampMillis::new(now + 1), 100).is_err());
-        assert_eq!(JobStore::get(&database, job.id).expect("job").expect("exists").state, JobState::Running);
-        assert_eq!(TranscriptionRepository::get(&database, job.id).expect("record").request.audio_asset_id, Some(asset.id));
-        database.connection().expect("connection").execute_batch("DROP TRIGGER refuse_test_release").expect("remove injection");
-        database.orphaned_claims(TimestampMillis::new(now + 1), 100).expect("startup orphan recovery");
-        assert_eq!(JobStore::get(&database, job.id).expect("job").expect("exists").state, JobState::Interrupted);
-        assert!(TranscriptionRepository::get(&database, job.id).expect("record").request.audio_asset_id.is_none());
-        assert!(database.collect_media_garbage(TimestampMillis::new(now + 1)).expect("before expiry").is_empty());
-        assert!(MediaAssetRepository::get(&database, asset.id).expect("asset").is_some());
-        assert_eq!(database.collect_media_garbage(TimestampMillis::new(now + 101)).expect("expiry").len(), 1);
-        assert!(MediaAssetRepository::get(&database, asset.id).expect("asset").is_none());
+        assert!(
+            database
+                .orphaned_claims(TimestampMillis::new(now + 1), 100)
+                .is_err()
+        );
+        assert_eq!(
+            JobStore::get(&database, job.id)
+                .expect("job")
+                .expect("exists")
+                .state,
+            JobState::Running
+        );
+        assert_eq!(
+            TranscriptionRepository::get(&database, job.id)
+                .expect("record")
+                .request
+                .audio_asset_id,
+            Some(asset.id)
+        );
+        database
+            .connection()
+            .expect("connection")
+            .execute_batch("DROP TRIGGER refuse_test_release")
+            .expect("remove injection");
+        database
+            .orphaned_claims(TimestampMillis::new(now + 1), 100)
+            .expect("startup orphan recovery");
+        assert_eq!(
+            JobStore::get(&database, job.id)
+                .expect("job")
+                .expect("exists")
+                .state,
+            JobState::Interrupted
+        );
+        assert!(
+            TranscriptionRepository::get(&database, job.id)
+                .expect("record")
+                .request
+                .audio_asset_id
+                .is_none()
+        );
+        assert!(
+            database
+                .collect_media_garbage(TimestampMillis::new(now + 1))
+                .expect("before expiry")
+                .is_empty()
+        );
+        assert!(
+            MediaAssetRepository::get(&database, asset.id)
+                .expect("asset")
+                .is_some()
+        );
+        assert_eq!(
+            database
+                .collect_media_garbage(TimestampMillis::new(now + 101))
+                .expect("expiry")
+                .len(),
+            1
+        );
+        assert!(
+            MediaAssetRepository::get(&database, asset.id)
+                .expect("asset")
+                .is_none()
+        );
     }
 
     #[test]
@@ -6005,7 +6576,8 @@ mod tests {
                 )
                 .expect("install failure trigger");
         }
-        assert!(matches!(MediaAssetRepository::update_retention(
+        assert!(matches!(
+            MediaAssetRepository::update_retention(
                 &database,
                 asset.id,
                 asset.revision,
@@ -6013,7 +6585,9 @@ mod tests {
                     expires_at: TimestampMillis::new(99),
                 },
                 TimestampMillis::new(40),
-            ), Err(MediaAssetRepositoryError::Storage { .. })));
+            ),
+            Err(MediaAssetRepositoryError::Storage { .. })
+        ));
         assert_eq!(
             MediaAssetRepository::get(&database, asset.id),
             Ok(Some(asset))
@@ -6080,13 +6654,16 @@ mod tests {
             serde_json::json!({"format_version": 1, "updated_at": 100, "id": ids[0].to_string(), "extra": true}),
         ] {
             let cursor = hex_encode(&serde_json::to_vec(&document).expect("cursor json"));
-            assert!(matches!(MediaAssetRepository::list_library(
+            assert!(matches!(
+                MediaAssetRepository::list_library(
                     &database,
                     PageRequest {
                         cursor: Some(cursor),
                         limit: PageLimit::new(2),
                     },
-                ), Err(MediaAssetRepositoryError::InvalidData { .. })));
+                ),
+                Err(MediaAssetRepositoryError::InvalidData { .. })
+            ));
         }
     }
 
@@ -6297,8 +6874,14 @@ mod tests {
         });
         barrier.wait();
 
-        first.join().expect("first upgrade thread").expect("open upgraded database");
-        second.join().expect("second upgrade thread").expect("open upgraded database");
+        first
+            .join()
+            .expect("first upgrade thread")
+            .expect("open upgraded database");
+        second
+            .join()
+            .expect("second upgrade thread")
+            .expect("open upgraded database");
         let database = Database::open(&path).expect("reopen upgraded file");
         let connection = database.connection().expect("database lock");
         assert_eq!(
@@ -6338,7 +6921,10 @@ mod tests {
                 row.get(0)
             })
             .expect("migration count");
-        assert_eq!(migration_count, i64::try_from(super::MIGRATIONS.len()).expect("migration count"));
+        assert_eq!(
+            migration_count,
+            i64::try_from(super::MIGRATIONS.len()).expect("migration count")
+        );
         for table in [
             "groups",
             "group_members",
@@ -6387,7 +6973,10 @@ mod tests {
                 row.get(0)
             })
             .expect("migration count");
-        assert_eq!(count, i64::try_from(super::MIGRATIONS.len()).expect("migration count"));
+        assert_eq!(
+            count,
+            i64::try_from(super::MIGRATIONS.len()).expect("migration count")
+        );
         for table in [
             "prompt_documents",
             "prompt_entries",
@@ -6518,8 +7107,14 @@ mod tests {
             Database::open(second_path)
         });
         barrier.wait();
-        first.join().expect("first upgrade").expect("open upgraded database");
-        second.join().expect("second upgrade").expect("open upgraded database");
+        first
+            .join()
+            .expect("first upgrade")
+            .expect("open upgraded database");
+        second
+            .join()
+            .expect("second upgrade")
+            .expect("open upgraded database");
         let database = Database::open(&path).expect("reopen upgraded file");
         let connection = database.connection().expect("database lock");
         assert_eq!(
@@ -6650,13 +7245,35 @@ mod tests {
         connection.execute("INSERT INTO api_operation_receipts(command,client_operation_id,request_digest,result_json,committed_at) VALUES ('future_character_create','key','digest','{\"format_version\":2,\"value\":{\"id\":\"created\"}}',1)", []).expect("future commands are accepted");
         assert!(connection.execute("UPDATE api_operation_receipts SET result_json='{\"format_version\":2,\"value\":null}'", []).is_err());
         for (command, key, digest, result) in [
-            (" ", "key", "digest", "{\"format_version\":2,\"value\":null}"),
-            ("new", " ", "digest", "{\"format_version\":2,\"value\":null}"),
+            (
+                " ",
+                "key",
+                "digest",
+                "{\"format_version\":2,\"value\":null}",
+            ),
+            (
+                "new",
+                " ",
+                "digest",
+                "{\"format_version\":2,\"value\":null}",
+            ),
             ("new", "key", " ", "{\"format_version\":2,\"value\":null}"),
-            ("new", "key", "digest", "{\"format_version\":1,\"value\":null}"),
+            (
+                "new",
+                "key",
+                "digest",
+                "{\"format_version\":1,\"value\":null}",
+            ),
             ("new", "key", "digest", "not json"),
         ] {
-            assert!(connection.execute("INSERT INTO api_operation_receipts VALUES (?1,?2,?3,?4,1)", rusqlite::params![command,key,digest,result]).is_err());
+            assert!(
+                connection
+                    .execute(
+                        "INSERT INTO api_operation_receipts VALUES (?1,?2,?3,?4,1)",
+                        rusqlite::params![command, key, digest, result]
+                    )
+                    .is_err()
+            );
         }
     }
 

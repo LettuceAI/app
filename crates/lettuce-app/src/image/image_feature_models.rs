@@ -154,10 +154,14 @@ pub fn image_feature_model<C: ModelCatalog + ?Sized>(
             Err(ImageFeatureModelError::SceneModelUnsupported)
         };
     }
-    let candidates = all.into_iter().filter(|model| {
-        image_model(model) && (feature != ImageFeature::Avatar
-            || supported(model.profile.config.capabilities.input_modalities.image))
-    }).collect::<Vec<_>>();
+    let candidates = all
+        .into_iter()
+        .filter(|model| {
+            image_model(model)
+                && (feature != ImageFeature::Avatar
+                    || supported(model.profile.config.capabilities.input_modalities.image))
+        })
+        .collect::<Vec<_>>();
     preferred(&candidates, chosen)
         .or_else(|| candidates.first())
         .cloned()

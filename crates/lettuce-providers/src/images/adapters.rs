@@ -21,7 +21,6 @@ pub(crate) enum ImageAuth {
     QueryKey,
 }
 
-
 /// One HTTP call: `endpoint` is the base URL, `path` what follows it.
 pub(crate) struct ImageCall {
     pub endpoint: String,
@@ -365,15 +364,47 @@ impl Adapter {
                 }
                 for (name, value) in [
                     ("seed", request.settings.seed.map(|value| json!(value))),
-                    ("strength", request.settings.denoising_strength.map(|value| json!(value))),
-                    ("guidance_scale", request.settings.cfg_scale.map(|value| json!(value))),
-                    ("num_inference_steps", request.settings.steps.map(|value| json!(value))),
-                    ("quality", request.quality.as_ref().map(|value| json!(value))),
-                    ("maskDataUrl", request.mask_image.as_ref().map(|image| json!(data_url(image)))),
-                ] { if let Some(value) = value { body.insert(name.into(), value); } }
+                    (
+                        "strength",
+                        request
+                            .settings
+                            .denoising_strength
+                            .map(|value| json!(value)),
+                    ),
+                    (
+                        "guidance_scale",
+                        request.settings.cfg_scale.map(|value| json!(value)),
+                    ),
+                    (
+                        "num_inference_steps",
+                        request.settings.steps.map(|value| json!(value)),
+                    ),
+                    (
+                        "quality",
+                        request.quality.as_ref().map(|value| json!(value)),
+                    ),
+                    (
+                        "maskDataUrl",
+                        request
+                            .mask_image
+                            .as_ref()
+                            .map(|image| json!(data_url(image))),
+                    ),
+                ] {
+                    if let Some(value) = value {
+                        body.insert(name.into(), value);
+                    }
+                }
                 ImageCall {
                     endpoint: normalized.to_owned(),
-                    path: v1_path(normalized, if has_images { "/images/edits" } else { "/images/generations" }),
+                    path: v1_path(
+                        normalized,
+                        if has_images {
+                            "/images/edits"
+                        } else {
+                            "/images/generations"
+                        },
+                    ),
                     auth: ImageAuth::Bearer,
                     accept_json: false,
                     payload: ImagePayload::Json(Value::Object(body)),
@@ -393,11 +424,16 @@ impl Adapter {
                 body.insert("steps".into(), json!(settings.steps.unwrap_or(28)));
                 body.insert("cfg_scale".into(), json!(settings.cfg_scale.unwrap_or(6.5)));
                 let sampler = settings.sampler.as_deref().unwrap_or("Euler");
-                let (sampler, legacy_scheduler) = sampler.strip_suffix(" Karras")
+                let (sampler, legacy_scheduler) = sampler
+                    .strip_suffix(" Karras")
                     .map_or((sampler, None), |sampler| (sampler, Some("Karras")));
                 let sampler = match sampler {
-                    "euler" => "Euler", "euler_a" => "Euler a", "heun" => "Heun",
-                    "dpm++2m" => "DPM++ 2M", "dpm++2s_a" => "DPM++ 2S a", "lcm" => "LCM",
+                    "euler" => "Euler",
+                    "euler_a" => "Euler a",
+                    "heun" => "Heun",
+                    "dpm++2m" => "DPM++ 2M",
+                    "dpm++2s_a" => "DPM++ 2S a",
+                    "lcm" => "LCM",
                     sampler => sampler,
                 };
                 body.insert("sampler_name".into(), json!(sampler));

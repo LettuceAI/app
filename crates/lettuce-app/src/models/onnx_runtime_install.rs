@@ -11,11 +11,11 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use lettuce_embeddings::{
-    CommittedOnnxRuntime, OnnxRuntimeArchive, OnnxRuntimeBinding,
-    OnnxRuntimeHostOs, OnnxRuntimeInitError, OnnxRuntimeLink, OnnxRuntimeLocations,
-    OnnxRuntimeProvisionError, OnnxRuntimeSource, ResolvedOnnxRuntime, committed_onnx_runtime,
-    initialize_process_onnx_runtime, install_onnx_runtime_archive, managed_onnx_runtime_version, onnx_runtime_archives,
-    resolve_installed_onnx_runtime,
+    CommittedOnnxRuntime, OnnxRuntimeArchive, OnnxRuntimeBinding, OnnxRuntimeHostOs,
+    OnnxRuntimeInitError, OnnxRuntimeLink, OnnxRuntimeLocations, OnnxRuntimeProvisionError,
+    OnnxRuntimeSource, ResolvedOnnxRuntime, committed_onnx_runtime,
+    initialize_process_onnx_runtime, install_onnx_runtime_archive, managed_onnx_runtime_version,
+    onnx_runtime_archives, resolve_installed_onnx_runtime,
 };
 use lettuce_jobs::handle::{CancellationToken, JobHandle};
 use lettuce_jobs::{CancellationReason, JobStore, ResourceAvailability, WorkerId};
@@ -26,8 +26,7 @@ use lettuce_types::{JobId, TimestampMillis};
 
 use crate::{
     ArtifactInstallCoordinator, ArtifactInstallError, ArtifactInstallPlan,
-    ArtifactInstallRunResult, ArtifactSource, ArtifactSourceClient,
-    PlannedArtifact,
+    ArtifactInstallRunResult, ArtifactSource, ArtifactSourceClient, PlannedArtifact,
 };
 
 const ORT_DYLIB_PATH: &str = "ORT_DYLIB_PATH";
@@ -55,7 +54,9 @@ impl OnnxRuntimePaths {
     #[must_use]
     pub fn legacy_layout(app_dir: &Path, resource_dir: Option<PathBuf>) -> Self {
         Self {
-            install_dir: app_dir.join("onnxruntime").join(managed_onnx_runtime_version()),
+            install_dir: app_dir
+                .join("onnxruntime")
+                .join(managed_onnx_runtime_version()),
             downloads: app_dir.join("downloads").join("onnxruntime"),
             resource_dir,
         }
@@ -311,7 +312,14 @@ impl<J: JobStore + ?Sized> OnnxRuntimeInstaller<'_, J> {
         cancellation: &CancellationToken,
         events: &(dyn Fn(OnnxRuntimeInstallEvent) + Send + Sync),
     ) -> Result<OnnxRuntimeReady, OnnxRuntimeInstallError> {
-        self.ensure_with_archives(override_path, source, cancellation, events, onnx_runtime_archives).await
+        self.ensure_with_archives(
+            override_path,
+            source,
+            cancellation,
+            events,
+            onnx_runtime_archives,
+        )
+        .await
     }
 
     async fn ensure_with_archives<S: OnnxRuntimeDownloadSource + ?Sized>(
@@ -320,7 +328,10 @@ impl<J: JobStore + ?Sized> OnnxRuntimeInstaller<'_, J> {
         source: &S,
         cancellation: &CancellationToken,
         events: &(dyn Fn(OnnxRuntimeInstallEvent) + Send + Sync),
-        archives: impl FnOnce(OnnxRuntimeHostOs, &str) -> Result<Vec<OnnxRuntimeArchive>, OnnxRuntimeProvisionError>,
+        archives: impl FnOnce(
+            OnnxRuntimeHostOs,
+            &str,
+        ) -> Result<Vec<OnnxRuntimeArchive>, OnnxRuntimeProvisionError>,
     ) -> Result<OnnxRuntimeReady, OnnxRuntimeInstallError> {
         let _serialized = ENSURE_LOCK.lock().await;
         if let Some(committed) = committed_onnx_runtime() {
@@ -342,8 +353,8 @@ impl<J: JobStore + ?Sized> OnnxRuntimeInstaller<'_, J> {
             })
         };
         let os = OnnxRuntimeHostOs::current().ok_or_else(unsupported)?;
-        let archives = archives(os, std::env::consts::ARCH)
-            .map_err(OnnxRuntimeInstallError::Unsupported)?;
+        let archives =
+            archives(os, std::env::consts::ARCH).map_err(OnnxRuntimeInstallError::Unsupported)?;
         self.install_first(os, archives, source, cancellation, events)
             .await
             .map(OnnxRuntimeReady::Library)
@@ -407,7 +418,10 @@ impl<J: JobStore + ?Sized> OnnxRuntimeInstaller<'_, J> {
         let plan = archive_plan(&self.paths, &archive, bytes);
         let installer = ArtifactInstallCoordinator::new(self.jobs);
         let admitted = installer
-            .admit_labeled(&plan, &format!("ONNX Runtime {}", managed_onnx_runtime_version()))
+            .admit_labeled(
+                &plan,
+                &format!("ONNX Runtime {}", managed_onnx_runtime_version()),
+            )
             .map_err(OnnxRuntimeInstallError::Download)?;
         let job_id = admitted.job.id;
         let now = TimestampMillis::now().unwrap_or(admitted.job.updated_at);
@@ -542,12 +556,19 @@ fn archive_plan(
         url: archive.url.clone(),
     };
     ArtifactInstallPlan {
-        install_id: format!("onnxruntime:{}:{}", managed_onnx_runtime_version(), archive.file_name),
+        install_id: format!(
+            "onnxruntime:{}:{}",
+            managed_onnx_runtime_version(),
+            archive.file_name
+        ),
         root: paths.downloads.clone(),
         artifacts: vec![PlannedArtifact {
             artifact: PinnedArtifact {
                 source_identity: source.identity(),
-                local_segments: vec![managed_onnx_runtime_version().to_owned(), archive.file_name.clone()],
+                local_segments: vec![
+                    managed_onnx_runtime_version().to_owned(),
+                    archive.file_name.clone(),
+                ],
                 byte_size: bytes,
                 sha256: archive.sha256.map(str::to_owned),
             },

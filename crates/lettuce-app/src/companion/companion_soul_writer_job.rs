@@ -76,7 +76,9 @@ impl<
                     .jobs
                     .get(run.job_id)
                     .map_err(CompanionSoulWriterAdmissionError::Job)?
-                    .ok_or(CompanionSoulWriterAdmissionError::InvalidInput { reason: "job of the run is missing from the store".to_owned() })?;
+                    .ok_or(CompanionSoulWriterAdmissionError::InvalidInput {
+                        reason: "job of the run is missing from the store".to_owned(),
+                    })?;
                 return Ok(CompanionSoulWriterAdmission {
                     run,
                     job,
@@ -87,7 +89,10 @@ impl<
             Err(error) => return Err(CompanionSoulWriterAdmissionError::Run(error)),
         }
         let (spec, mut run) = self.prepare(request)?;
-        let admitted = self.jobs.create_or_get(spec).map_err(CompanionSoulWriterAdmissionError::Job)?;
+        let admitted = self
+            .jobs
+            .create_or_get(spec)
+            .map_err(CompanionSoulWriterAdmissionError::Job)?;
         run.job_id = admitted.job.id;
         let run = self
             .repository
@@ -116,10 +121,15 @@ impl<
             self.repository,
             crate::BuiltInPromptId::CompanionRuntime,
         )
-        .map_err(|error| CompanionSoulWriterAdmissionError::InvalidInput { reason: error.to_string() })?;
+        .map_err(|error| CompanionSoulWriterAdmissionError::InvalidInput {
+            reason: error.to_string(),
+        })?;
         let fragment = |key: &str| {
-            text.render_with(key, [])
-                .map_err(|error| CompanionSoulWriterAdmissionError::InvalidInput { reason: error.to_string() })
+            text.render_with(key, []).map_err(|error| {
+                CompanionSoulWriterAdmissionError::InvalidInput {
+                    reason: error.to_string(),
+                }
+            })
         };
         let prompt_values = soul_writer_prompt_values(
             request.character_name,
@@ -135,8 +145,11 @@ impl<
             },
         );
         let idempotency_key =
-            IdempotencyKey::new(format!("companion-soul-writer-{}", request.request_id))
-                .map_err(|error| CompanionSoulWriterAdmissionError::InvalidInput { reason: error.to_string() })?;
+            IdempotencyKey::new(format!("companion-soul-writer-{}", request.request_id)).map_err(
+                |error| CompanionSoulWriterAdmissionError::InvalidInput {
+                    reason: error.to_string(),
+                },
+            )?;
         let subject = JobSubject::new(
             SubjectKind::ModelProfile,
             request
@@ -145,22 +158,24 @@ impl<
                 .model_profile_id
                 .to_string(),
         )
-        .map_err(|error| CompanionSoulWriterAdmissionError::InvalidInput { reason: error.to_string() })?;
+        .map_err(|error| CompanionSoulWriterAdmissionError::InvalidInput {
+            reason: error.to_string(),
+        })?;
         let spec = JobSpec::new(
-                    JobKind::CompanionSoulWriter,
-                    subject,
-                    OutcomeRef::Request(request.request_id),
-                )
-                .with_idempotency_key(idempotency_key)
-                .with_resources(vec![
-                    ResourceClass::Network,
-                    ResourceClass::ModelLoad,
-                    ResourceClass::DiskRead,
-                    ResourceClass::DiskWrite,
-                    ResourceClass::Cpu,
-                ])
-                .with_priority(JobPriority::Interactive)
-                .with_policies(RecoveryPolicy::Restart, CancellationPolicy::Cooperative);
+            JobKind::CompanionSoulWriter,
+            subject,
+            OutcomeRef::Request(request.request_id),
+        )
+        .with_idempotency_key(idempotency_key)
+        .with_resources(vec![
+            ResourceClass::Network,
+            ResourceClass::ModelLoad,
+            ResourceClass::DiskRead,
+            ResourceClass::DiskWrite,
+            ResourceClass::Cpu,
+        ])
+        .with_priority(JobPriority::Interactive)
+        .with_policies(RecoveryPolicy::Restart, CancellationPolicy::Cooperative);
         let run = CompanionSoulWriterRun {
             request_id: request.request_id,
             job_id: lettuce_types::JobId::new(),

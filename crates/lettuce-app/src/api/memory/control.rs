@@ -8,10 +8,10 @@ use lettuce_memory::{
 use lettuce_types::{ConversationId, DynamicMemoryRunId, MemoryId, ModelProfileId};
 use serde::{Serialize, de::DeserializeOwned};
 
-use crate::api::error::{IntoApiError, api_error, invalid_field, parse_id};
-use super::{EditFailure, live_conversation};
 use super::read::{failure, latest_memory_job};
-use crate::api::{ApiContext, mapping, conversations::messages};
+use super::{EditFailure, live_conversation};
+use crate::api::error::{IntoApiError, api_error, invalid_field, parse_id};
+use crate::api::{ApiContext, conversations::messages, mapping};
 use crate::companion::companion_memory_host::{CompanionMemoryHostError, MemoryGate};
 
 fn gate_error(gate: MemoryGate) -> ApiError {
@@ -43,8 +43,13 @@ fn host_error(
             messages::delete_after_error(context, conversation_id, error)
         }
         CompanionMemoryHostError::Dispatch(crate::CompanionMemoryDispatchError::Admission(
-            crate::CompanionPostTurnMemoryAdmissionError::Jobs(lettuce_jobs::StoreError::IdempotencyConflict),
-        )) => api_error(ApiErrorCode::Conflict, "the operation key was used for another request"),
+            crate::CompanionPostTurnMemoryAdmissionError::Jobs(
+                lettuce_jobs::StoreError::IdempotencyConflict,
+            ),
+        )) => api_error(
+            ApiErrorCode::Conflict,
+            "the operation key was used for another request",
+        ),
         error => api_error(ApiErrorCode::Internal, error.to_string()),
     }
 }
@@ -108,33 +113,51 @@ pub(in crate::api) async fn controlled_atomic<T, R, P>(
     key: &str,
     request: &R,
     prepare: impl FnOnce(&ApiContext) -> Result<P, ApiError> + Send + 'static,
-    action: impl FnOnce(&lettuce_database::ApiOperationTransaction<'_, '_>, P) -> Result<T, EditFailure> + Send + 'static,
+    action: impl FnOnce(&lettuce_database::ApiOperationTransaction<'_, '_>, P) -> Result<T, EditFailure>
+    + Send
+    + 'static,
 ) -> Result<T, ApiError>
 where
     T: Serialize + DeserializeOwned + Send + 'static,
     R: Serialize,
     P: Send + 'static,
 {
-    let bytes = zeroize::Zeroizing::new(serde_json::to_vec(request)
-        .map_err(|_| api_error(ApiErrorCode::Internal, "memory request could not be encoded"))?);
+    let bytes = zeroize::Zeroizing::new(serde_json::to_vec(request).map_err(|_| {
+        api_error(
+            ApiErrorCode::Internal,
+            "memory request could not be encoded",
+        )
+    })?);
     let operation = messages::operation(key.to_owned(), &[command.as_bytes(), &bytes])?;
     let key = key.to_owned();
-    context.blocking(move |context| {
-        let database = context.backend().database();
-        if let Some(receipt) = database.lookup_api_operation(command, &key)
-            .map_err(|error| EditFailure::from(error).0)?
-        {
-            if receipt.request_digest != operation.request_digest.as_str() {
-                return Err(api_error(ApiErrorCode::Conflict, "the operation key was used for another request"));
+    context
+        .blocking(move |context| {
+            let database = context.backend().database();
+            if let Some(receipt) = database
+                .lookup_api_operation(command, &key)
+                .map_err(|error| EditFailure::from(error).0)?
+            {
+                if receipt.request_digest != operation.request_digest.as_str() {
+                    return Err(api_error(
+                        ApiErrorCode::Conflict,
+                        "the operation key was used for another request",
+                    ));
+                }
+                return serde_json::from_value(receipt.result)
+                    .map_err(|_| api_error(ApiErrorCode::Internal, "memory receipt is invalid"));
             }
-            return serde_json::from_value(receipt.result)
-                .map_err(|_| api_error(ApiErrorCode::Internal, "memory receipt is invalid"));
-        }
-        let prepared = prepare(context)?;
-        database.commit_api_operation(command, &key,
-            operation.request_digest.as_str(), context.now(), |scope| action(scope, prepared))
-            .map_err(|error| error.0)
-    }).await
+            let prepared = prepare(context)?;
+            database
+                .commit_api_operation(
+                    command,
+                    &key,
+                    operation.request_digest.as_str(),
+                    context.now(),
+                    |scope| action(scope, prepared),
+                )
+                .map_err(|error| error.0)
+        })
+        .await
 }
 
 async fn start_cycle(
@@ -146,17 +169,31 @@ async fn start_cycle(
     model_profile_id: Option<ModelProfileId>,
 ) -> Result<dto::JobAccepted, ApiError> {
     let conversation_id: ConversationId = parse_id(conversation_id, "conversation_id")?;
-    let bytes = serde_json::to_vec(request).map_err(|_| api_error(ApiErrorCode::Internal, "memory request could not be encoded"))?;
+    let bytes = serde_json::to_vec(request).map_err(|_| {
+        api_error(
+            ApiErrorCode::Internal,
+            "memory request could not be encoded",
+        )
+    })?;
     let token = messages::operation(key.to_owned(), &[command.as_bytes(), &bytes])?;
     let operation = crate::companion::companion_memory_job::MemoryControlOperation {
-        command: command.to_owned(), key: key.to_owned(), digest: token.request_digest.as_str().to_owned(), at: context.now(),
+        command: command.to_owned(),
+        key: key.to_owned(),
+        digest: token.request_digest.as_str().to_owned(),
+        at: context.now(),
     };
     let accepted = controlled(context, command, key, request, move |context| {
         let database = context.backend().database();
         let conversation = live_conversation(database, conversation_id)?;
         if let Some(model) = model_profile_id {
-            if matches!(conversation.kind, lettuce_conversations::ConversationKind::Group(_)) {
-                return Err(invalid_field("model_profile_id", "group chats retry with their configured model"));
+            if matches!(
+                conversation.kind,
+                lettuce_conversations::ConversationKind::Group(_)
+            ) {
+                return Err(invalid_field(
+                    "model_profile_id",
+                    "group chats retry with their configured model",
+                ));
             }
             lettuce_models::ModelProfileRepository::get(database, model)
                 .map_err(|error| api_error(ApiErrorCode::Internal, error.to_string()))?
@@ -233,9 +270,19 @@ pub async fn memory_skip(
     let conversation_id: ConversationId = parse_id(&request.conversation_id, "conversation_id")?;
     let at = context.now();
     controlled_atomic(
-        context, "memory_skip", &request.client_operation_id, &request,
-        move |context| live_conversation(context.backend().database(), conversation_id).map(|conversation| conversation.active_branch_id),
-        move |scope, branch_id| scope.skip_memory_approval(conversation_id, branch_id, at).map_err(EditFailure::from),
+        context,
+        "memory_skip",
+        &request.client_operation_id,
+        &request,
+        move |context| {
+            live_conversation(context.backend().database(), conversation_id)
+                .map(|conversation| conversation.active_branch_id)
+        },
+        move |scope, branch_id| {
+            scope
+                .skip_memory_approval(conversation_id, branch_id, at)
+                .map_err(EditFailure::from)
+        },
     )
     .await
 }
@@ -275,7 +322,9 @@ impl From<MemoryCycleRevertError> for RevertFailure {
                     memory_id: memory_id.to_string(),
                 }),
             },
-            MemoryCycleRevertError::Storage { .. } => api_error(ApiErrorCode::Internal, error.to_string()),
+            MemoryCycleRevertError::Storage { .. } => {
+                api_error(ApiErrorCode::Internal, error.to_string())
+            }
         })
     }
 }
@@ -440,7 +489,8 @@ fn cycle_actions(cycle: &lettuce_memory::MemoryActivityCycle) -> Vec<dto::Memory
         .filter(|(result, _)| {
             !matches!(
                 result.outcome,
-                MemoryToolOutcome::SocialEventRecorded | MemoryToolOutcome::AudienceCorrected { .. }
+                MemoryToolOutcome::SocialEventRecorded
+                    | MemoryToolOutcome::AudienceCorrected { .. }
             )
         })
         .map(|(result, proposed)| {

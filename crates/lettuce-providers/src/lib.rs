@@ -2,29 +2,27 @@
 
 #![deny(unsafe_op_in_unsafe_fn)]
 
-mod providers;
-mod streaming;
 mod catalog;
 mod common;
 mod descriptor;
 mod images;
 mod media;
+mod providers;
+mod streaming;
 mod verify;
 
 pub use catalog::{provider_descriptor, provider_descriptors};
-pub use images::{RemoteImageProviders, valid_comfyui_workflow};
-pub use providers::nanogpt::NanoGptImageCapabilities;
 pub use descriptor::{
     ApiKeyRequirement, KeyVerification, ParameterFlags, PromptCachingSupport, ProviderDescriptor,
     ProviderRequestError, ReasoningSupport, RemoteModel,
 };
+pub use images::{RemoteImageProviders, valid_comfyui_workflow};
+pub use providers::nanogpt::NanoGptImageCapabilities;
 pub use providers::*;
 
 use std::{fmt, sync::Arc};
 
-use providers::anthropic_messages::AnthropicWireProvider;
 use async_trait::async_trait;
-use providers::gemini_generate::GeminiWireProvider;
 use lettuce_conversations::{
     InferenceOutcome, InferencePort, InferenceRequest, PortError, ProviderReplayArtifactPort,
 };
@@ -33,6 +31,8 @@ use lettuce_models::{ProviderAccount, ProviderProtocol};
 use lettuce_network::JsonClient;
 use lettuce_settings::SecretStore;
 pub use media::{ProviderMedia, ProviderMediaError, ProviderMediaSource};
+use providers::anthropic_messages::AnthropicWireProvider;
+use providers::gemini_generate::GeminiWireProvider;
 use providers::openai_compatible::OpenAiWireProvider;
 
 /// Explicit dispatch over every remote chat provider. Each provider is one
@@ -73,21 +73,24 @@ impl<S: SecretStore + ?Sized> RemoteProviders<S> {
                 let provider = provider_for(kind).ok_or(ProviderRequestError::Unsupported {
                     reason: "no OpenAI-compatible provider is registered for the kind",
                 })?;
-                providers::openai_compatible::list_models(provider, store, &self.network, account).await
+                providers::openai_compatible::list_models(provider, store, &self.network, account)
+                    .await
             }
             ProviderProtocol::Anthropic => {
                 let provider =
                     anthropic_provider_for(kind).ok_or(ProviderRequestError::Unsupported {
                         reason: "no Anthropic provider is registered for the kind",
                     })?;
-                providers::anthropic_messages::list_models(provider, store, &self.network, account).await
+                providers::anthropic_messages::list_models(provider, store, &self.network, account)
+                    .await
             }
             ProviderProtocol::Gemini => {
                 let provider =
                     gemini_provider_for(kind).ok_or(ProviderRequestError::Unsupported {
                         reason: "no Gemini provider is registered for the kind",
                     })?;
-                providers::gemini_generate::list_models(provider, store, &self.network, account).await
+                providers::gemini_generate::list_models(provider, store, &self.network, account)
+                    .await
             }
             ProviderProtocol::Ollama if kind.eq_ignore_ascii_case("ollama") => {
                 providers::ollama::list_models(store, &self.network, account).await
@@ -102,9 +105,24 @@ impl<S: SecretStore + ?Sized> RemoteProviders<S> {
     }
 
     /// Public, current image options instead of a bundled NanoGPT model table.
-    pub async fn nanogpt_image_capabilities(&self, model: &str) -> Result<NanoGptImageCapabilities, ProviderRequestError> {
-        let response = self.network.get_json("https://nano-gpt.com/api", "/v1/image-models?detailed=true", &common::ACCEPT_ONLY,
-            lettuce_network::JsonAuth::None, Vec::new(), lettuce_network::RequestPolicy { timeout: lettuce_network::RequestTimeout::Probe, allow_invalid_tls: false }).await
+    pub async fn nanogpt_image_capabilities(
+        &self,
+        model: &str,
+    ) -> Result<NanoGptImageCapabilities, ProviderRequestError> {
+        let response = self
+            .network
+            .get_json(
+                "https://nano-gpt.com/api",
+                "/v1/image-models?detailed=true",
+                &common::ACCEPT_ONLY,
+                lettuce_network::JsonAuth::None,
+                Vec::new(),
+                lettuce_network::RequestPolicy {
+                    timeout: lettuce_network::RequestTimeout::Probe,
+                    allow_invalid_tls: false,
+                },
+            )
+            .await
             .map_err(common::AdapterError::from)?;
         let body = common::decode_json(&response)?;
         providers::nanogpt::image_capabilities(&body, model).map_err(Into::into)
@@ -299,12 +317,25 @@ impl<S: SecretStore + ?Sized> InferencePort for RemoteProviders<S> {
                 .await
             }
             ProviderProtocol::Ollama if kind.eq_ignore_ascii_case("ollama") => {
-                providers::ollama::run(&*self.secret_store, &self.network, &*self.runtime, self.media.clone(), request).await
+                providers::ollama::run(
+                    &*self.secret_store,
+                    &self.network,
+                    &*self.runtime,
+                    self.media.clone(),
+                    request,
+                )
+                .await
             }
             #[cfg(not(any(target_os = "android", target_os = "ios")))]
             ProviderProtocol::LlamaCpp => match &self.local_llama {
                 Some(local_llama) => {
-                    providers::llama_cpp::run(local_llama, self.media.clone(), &*self.runtime, request).await
+                    providers::llama_cpp::run(
+                        local_llama,
+                        self.media.clone(),
+                        &*self.runtime,
+                        request,
+                    )
+                    .await
                 }
                 None => return Err(PortError::Rejected),
             },
@@ -325,7 +356,10 @@ impl<S: SecretStore + ?Sized> InferencePort for RemoteProviders<S> {
 
 #[cfg(test)]
 mod integration_tests {
-    use std::{collections::HashMap, sync::{Arc, Mutex}};
+    use std::{
+        collections::HashMap,
+        sync::{Arc, Mutex},
+    };
 
     use crate::{KeyVerification, ProviderRequestError, RemoteProviders};
     use async_trait::async_trait;
@@ -333,9 +367,9 @@ mod integration_tests {
         ContextAttributions, ContextBudgetReport, GenerationOperation, GenerationStreamEvent,
         InferenceOutcome, InferencePort, InferenceRequest, MessagePart, MessageRole, OutputPolicy,
         ProtectedArtifactBytes, ProviderContextPart, ProviderNeutralContext,
-        ProviderNeutralMessage, ProviderReplayArtifactPort, ReplayArtifactDraft,
-        ReplayArtifactRef, ResolvedInferenceProfile, SafetyContext, ToolChoice, ToolDefinition,
-        ToolPolicy, ToolRequest,
+        ProviderNeutralMessage, ProviderReplayArtifactPort, ReplayArtifactDraft, ReplayArtifactRef,
+        ResolvedInferenceProfile, SafetyContext, ToolChoice, ToolDefinition, ToolPolicy,
+        ToolRequest,
     };
     use lettuce_inference::{InferenceRuntime, InferenceRuntimePort};
     use lettuce_jobs::handle::JobHandle;
@@ -581,9 +615,8 @@ mod integration_tests {
             "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nContent-Length: {}\r\n\r\n{payload}",
             payload.len()
         );
-        let (request, outcome, events) = run_raw_stream_fixture(
-            kind, protocol, endpoint_suffix, response.into_bytes(),
-        ).await;
+        let (request, outcome, events) =
+            run_raw_stream_fixture(kind, protocol, endpoint_suffix, response.into_bytes()).await;
         (request, outcome.expect("stream outcome"), events)
     }
 
@@ -592,7 +625,11 @@ mod integration_tests {
         protocol: ProviderProtocol,
         endpoint_suffix: &str,
         response: Vec<u8>,
-    ) -> (String, Result<InferenceOutcome, lettuce_conversations::PortError>, Vec<GenerationStreamEvent>) {
+    ) -> (
+        String,
+        Result<InferenceOutcome, lettuce_conversations::PortError>,
+        Vec<GenerationStreamEvent>,
+    ) {
         let (endpoint, captured) = fragmented_test_server(vec![response]).await;
         let store = Arc::new(RecordingSecretStore::default());
         let owner = lettuce_settings::SecretOwnerId::new();
@@ -863,36 +900,56 @@ mod integration_tests {
     #[tokio::test]
     async fn all_remote_sse_families_preserve_unicode_and_final_usage() {
         let fixtures = [
-            ("openai", ProviderProtocol::OpenAiCompatible, concat!(
-                "\u{feff}: heartbeat\revent: ping\r\rdata:\r\r",
-                "data: {\"choices\":[{\"delta\":{\"content\":\"café 🥬\"},\"finish_reason\":\"stop\"}]}\r\r",
-                "data: {\"choices\":[],\"usage\":{\"prompt_tokens\":4,\"completion_tokens\":2}}\r\r",
-                "data: [DONE]\r\r",
-            )),
-            ("openrouter", ProviderProtocol::OpenAiCompatible, concat!(
-                ": OPENROUTER PROCESSING\r\n\r\n",
-                "data: {\"choices\":[{\"delta\":{\"content\":\"café 🥬\"},\"finish_reason\":\"stop\"}]}\r\n\r\n",
-                "data: {\"choices\":[],\"usage\":{\"prompt_tokens\":4,\"completion_tokens\":2}}\r\n\r\n",
-                "data: [DONE]\r\n\r\n",
-            )),
-            ("anthropic", ProviderProtocol::Anthropic, concat!(
-                "\u{feff}: heartbeat\revent: ping\r\rdata:\r\r",
-                "event: content_block_delta\rdata: {\"type\":\"content_block_delta\",\"delta\":{\"type\":\"text_delta\",\"text\":\"café 🥬\"}}\r\r",
-                "data: {\"type\":\"message_delta\",\"delta\":{\"stop_reason\":\"end_turn\"},\"usage\":{\"input_tokens\":4,\"output_tokens\":2}}\r\r",
-                "data: {\"type\":\"message_stop\"}\r\r",
-            )),
-            ("gemini", ProviderProtocol::Gemini, concat!(
-                "\u{feff}: heartbeat\revent: ping\r\rdata:\r\r",
-                "data: {\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"café 🥬\"}]},\"finishReason\":\"STOP\"}],\"usageMetadata\":{\"promptTokenCount\":4}}\r\r",
-                "data: {\"usageMetadata\":{\"candidatesTokenCount\":2,\"totalTokenCount\":6}}\r\r",
-                ": final heartbeat",
-            )),
+            (
+                "openai",
+                ProviderProtocol::OpenAiCompatible,
+                concat!(
+                    "\u{feff}: heartbeat\revent: ping\r\rdata:\r\r",
+                    "data: {\"choices\":[{\"delta\":{\"content\":\"café 🥬\"},\"finish_reason\":\"stop\"}]}\r\r",
+                    "data: {\"choices\":[],\"usage\":{\"prompt_tokens\":4,\"completion_tokens\":2}}\r\r",
+                    "data: [DONE]\r\r",
+                ),
+            ),
+            (
+                "openrouter",
+                ProviderProtocol::OpenAiCompatible,
+                concat!(
+                    ": OPENROUTER PROCESSING\r\n\r\n",
+                    "data: {\"choices\":[{\"delta\":{\"content\":\"café 🥬\"},\"finish_reason\":\"stop\"}]}\r\n\r\n",
+                    "data: {\"choices\":[],\"usage\":{\"prompt_tokens\":4,\"completion_tokens\":2}}\r\n\r\n",
+                    "data: [DONE]\r\n\r\n",
+                ),
+            ),
+            (
+                "anthropic",
+                ProviderProtocol::Anthropic,
+                concat!(
+                    "\u{feff}: heartbeat\revent: ping\r\rdata:\r\r",
+                    "event: content_block_delta\rdata: {\"type\":\"content_block_delta\",\"delta\":{\"type\":\"text_delta\",\"text\":\"café 🥬\"}}\r\r",
+                    "data: {\"type\":\"message_delta\",\"delta\":{\"stop_reason\":\"end_turn\"},\"usage\":{\"input_tokens\":4,\"output_tokens\":2}}\r\r",
+                    "data: {\"type\":\"message_stop\"}\r\r",
+                ),
+            ),
+            (
+                "gemini",
+                ProviderProtocol::Gemini,
+                concat!(
+                    "\u{feff}: heartbeat\revent: ping\r\rdata:\r\r",
+                    "data: {\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"café 🥬\"}]},\"finishReason\":\"STOP\"}],\"usageMetadata\":{\"promptTokenCount\":4}}\r\r",
+                    "data: {\"usageMetadata\":{\"candidatesTokenCount\":2,\"totalTokenCount\":6}}\r\r",
+                    ": final heartbeat",
+                ),
+            ),
         ];
         for (kind, protocol, payload) in fixtures {
             let (_, outcome, events) = run_stream_fixture(kind, protocol, "", payload).await;
-            assert_eq!(events, vec![GenerationStreamEvent::TextDelta {
-                text: "café 🥬".to_owned(),
-            }], "{kind}");
+            assert_eq!(
+                events,
+                vec![GenerationStreamEvent::TextDelta {
+                    text: "café 🥬".to_owned(),
+                }],
+                "{kind}"
+            );
             let usage = outcome.usage.expect("final usage");
             assert_eq!(usage.input_tokens, 4, "{kind}");
             assert_eq!(usage.output_tokens, 2, "{kind}");
@@ -902,10 +959,26 @@ mod integration_tests {
     #[tokio::test]
     async fn explicit_terminal_events_complete_before_a_broken_http_tail() {
         let fixtures = [
-            ("openai", ProviderProtocol::OpenAiCompatible, "data: {\"choices\":[{\"delta\":{\"content\":\"answer\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n"),
-            ("openrouter", ProviderProtocol::OpenAiCompatible, "data: {\"choices\":[{\"delta\":{\"content\":\"answer\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n"),
-            ("anthropic", ProviderProtocol::Anthropic, "data: {\"type\":\"content_block_delta\",\"delta\":{\"type\":\"text_delta\",\"text\":\"answer\"}}\n\ndata: {\"type\":\"message_stop\"}\n\n"),
-            ("ollama", ProviderProtocol::Ollama, "{\"message\":{\"content\":\"answer\"},\"done\":true}\n"),
+            (
+                "openai",
+                ProviderProtocol::OpenAiCompatible,
+                "data: {\"choices\":[{\"delta\":{\"content\":\"answer\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n",
+            ),
+            (
+                "openrouter",
+                ProviderProtocol::OpenAiCompatible,
+                "data: {\"choices\":[{\"delta\":{\"content\":\"answer\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n",
+            ),
+            (
+                "anthropic",
+                ProviderProtocol::Anthropic,
+                "data: {\"type\":\"content_block_delta\",\"delta\":{\"type\":\"text_delta\",\"text\":\"answer\"}}\n\ndata: {\"type\":\"message_stop\"}\n\n",
+            ),
+            (
+                "ollama",
+                ProviderProtocol::Ollama,
+                "{\"message\":{\"content\":\"answer\"},\"done\":true}\n",
+            ),
         ];
         for (kind, protocol, payload) in fixtures {
             let mut response = format!(
@@ -922,9 +995,21 @@ mod integration_tests {
     #[tokio::test]
     async fn a_truncated_http_body_before_completion_fails_each_sse_family() {
         let fixtures = [
-            ("openai", ProviderProtocol::OpenAiCompatible, "data: {\"choices\":[{\"delta\":{\"content\":\"partial\"}}]}\n\n"),
-            ("anthropic", ProviderProtocol::Anthropic, "data: {\"type\":\"content_block_delta\",\"delta\":{\"type\":\"text_delta\",\"text\":\"partial\"}}\n\n"),
-            ("gemini", ProviderProtocol::Gemini, "data: {\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"partial\"}]}}]}\n\n"),
+            (
+                "openai",
+                ProviderProtocol::OpenAiCompatible,
+                "data: {\"choices\":[{\"delta\":{\"content\":\"partial\"}}]}\n\n",
+            ),
+            (
+                "anthropic",
+                ProviderProtocol::Anthropic,
+                "data: {\"type\":\"content_block_delta\",\"delta\":{\"type\":\"text_delta\",\"text\":\"partial\"}}\n\n",
+            ),
+            (
+                "gemini",
+                ProviderProtocol::Gemini,
+                "data: {\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"partial\"}]}}]}\n\n",
+            ),
         ];
         for (kind, protocol, payload) in fixtures {
             let response = format!(
@@ -932,35 +1017,70 @@ mod integration_tests {
                 payload.len() + 1024,
             ).into_bytes();
             let (_, outcome, events) = run_raw_stream_fixture(kind, protocol, "", response).await;
-            assert_eq!(outcome, Err(lettuce_conversations::PortError::Unavailable), "{kind}");
-            assert_eq!(events, vec![GenerationStreamEvent::TextDelta {
-                text: "partial".to_owned(),
-            }], "{kind}");
+            assert_eq!(
+                outcome,
+                Err(lettuce_conversations::PortError::Unavailable),
+                "{kind}"
+            );
+            assert_eq!(
+                events,
+                vec![GenerationStreamEvent::TextDelta {
+                    text: "partial".to_owned(),
+                }],
+                "{kind}"
+            );
         }
     }
-
 
     #[tokio::test]
     async fn clean_http_eof_without_required_completion_is_unavailable() {
         for (kind, protocol, payload) in [
-            ("anthropic", ProviderProtocol::Anthropic, "data: {\"type\":\"content_block_delta\",\"delta\":{\"type\":\"text_delta\",\"text\":\"partial\"}}\n\n"),
-            ("gemini", ProviderProtocol::Gemini, "data: {\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"partial\"}]}}]}\n\n"),
+            (
+                "anthropic",
+                ProviderProtocol::Anthropic,
+                "data: {\"type\":\"content_block_delta\",\"delta\":{\"type\":\"text_delta\",\"text\":\"partial\"}}\n\n",
+            ),
+            (
+                "gemini",
+                ProviderProtocol::Gemini,
+                "data: {\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"partial\"}]}}]}\n\n",
+            ),
         ] {
             let response = format!(
                 "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nContent-Length: {}\r\n\r\n{payload}", payload.len(),
             ).into_bytes();
             let (_, outcome, _) = run_raw_stream_fixture(kind, protocol, "", response).await;
-            assert_eq!(outcome, Err(lettuce_conversations::PortError::Unavailable), "{kind}");
+            assert_eq!(
+                outcome,
+                Err(lettuce_conversations::PortError::Unavailable),
+                "{kind}"
+            );
         }
     }
 
     #[tokio::test]
     async fn all_remote_sse_families_surface_in_band_errors_with_http_200() {
         let fixtures = [
-            ("openrouter", ProviderProtocol::OpenAiCompatible, "data: {\"error\":{\"code\":502,\"message\":\"upstream unavailable\"},\"choices\":[{\"finish_reason\":\"error\",\"delta\":{}}]}\n\n"),
-            ("openai", ProviderProtocol::OpenAiCompatible, "data: {\"error\":{\"code\":\"server_error\",\"message\":\"upstream unavailable\"}}\n\n"),
-            ("anthropic", ProviderProtocol::Anthropic, "event: error\ndata: {\"type\":\"error\",\"error\":{\"type\":\"overloaded_error\",\"message\":\"upstream unavailable\"}}\n\n"),
-            ("gemini", ProviderProtocol::Gemini, "data: {\"error\":{\"code\":503,\"status\":\"UNAVAILABLE\",\"message\":\"upstream unavailable\"}}\n\n"),
+            (
+                "openrouter",
+                ProviderProtocol::OpenAiCompatible,
+                "data: {\"error\":{\"code\":502,\"message\":\"upstream unavailable\"},\"choices\":[{\"finish_reason\":\"error\",\"delta\":{}}]}\n\n",
+            ),
+            (
+                "openai",
+                ProviderProtocol::OpenAiCompatible,
+                "data: {\"error\":{\"code\":\"server_error\",\"message\":\"upstream unavailable\"}}\n\n",
+            ),
+            (
+                "anthropic",
+                ProviderProtocol::Anthropic,
+                "event: error\ndata: {\"type\":\"error\",\"error\":{\"type\":\"overloaded_error\",\"message\":\"upstream unavailable\"}}\n\n",
+            ),
+            (
+                "gemini",
+                ProviderProtocol::Gemini,
+                "data: {\"error\":{\"code\":503,\"status\":\"UNAVAILABLE\",\"message\":\"upstream unavailable\"}}\n\n",
+            ),
         ];
         for (kind, protocol, payload) in fixtures {
             let response = format!(
@@ -970,7 +1090,11 @@ mod integration_tests {
             let Err(lettuce_conversations::PortError::Provider(failure)) = outcome else {
                 panic!("{kind}: expected a provider error, got {outcome:?}");
             };
-            assert_eq!(failure.message.as_deref(), Some("upstream unavailable"), "{kind}");
+            assert_eq!(
+                failure.message.as_deref(),
+                Some("upstream unavailable"),
+                "{kind}"
+            );
             assert!(events.is_empty(), "{kind}");
         }
     }
@@ -1214,13 +1338,7 @@ mod integration_tests {
             runtime_port,
         );
         let owner = lettuce_settings::SecretOwnerId::new();
-        let mut resolved = profile(
-            "ollama",
-            endpoint,
-            ProviderConfig::Standard,
-            None,
-            owner,
-        );
+        let mut resolved = profile("ollama", endpoint, ProviderConfig::Standard, None, owner);
         resolved.chat_profile.provider_protocol = ProviderProtocol::Ollama;
         resolved.chat_profile.capabilities.tools = CapabilityStatus::Supported;
         resolved.tool_policy = ToolPolicy::Allowed;
@@ -1248,7 +1366,10 @@ mod integration_tests {
         assert_eq!(call.arguments, serde_json::json!({"city":"Istanbul"}));
         let captured = captured_request(captured.await.expect("request"));
         assert_eq!(captured.body["stream"], true);
-        assert_eq!(captured.body["tools"][0]["function"]["name"], "lookup_weather");
+        assert_eq!(
+            captured.body["tools"][0]["function"]["name"],
+            "lookup_weather"
+        );
     }
 
     #[tokio::test]
@@ -2714,7 +2835,10 @@ mod integration_tests {
             ollama_reply,
         )
         .await;
-        assert_eq!(captured.request_line, "POST /proxy/ollama/api/chat HTTP/1.1");
+        assert_eq!(
+            captured.request_line,
+            "POST /proxy/ollama/api/chat HTTP/1.1"
+        );
         assert!(
             captured
                 .headers
@@ -2937,7 +3061,8 @@ mod integration_tests {
         let (store, owner, key_ref) = keyed_store().await;
         let network = Arc::new(JsonClient::new().expect("client"));
         let providers = RemoteProviders::new(Arc::clone(&store), Arc::clone(&network));
-        let body = "{\"status\":\"pulling ab\",\"completed\":4,\"total\":8}\n{\"status\":\"success\"}\n";
+        let body =
+            "{\"status\":\"pulling ab\",\"completed\":4,\"total\":8}\n{\"status\":\"success\"}\n";
         let (endpoint, request_receiver) = test_server(http_json(body)).await;
         let ollama = account(
             "ollama",
@@ -3498,7 +3623,10 @@ mod nanogpt_usage;
 pub use nanogpt_usage::{NanoGptUsage, NanoGptUsageError, QuotaWindow};
 
 impl<S: SecretStore + ?Sized> RemoteProviders<S> {
-    pub async fn nanogpt_usage(&self, account: &ProviderAccount) -> Result<NanoGptUsage, NanoGptUsageError> {
+    pub async fn nanogpt_usage(
+        &self,
+        account: &ProviderAccount,
+    ) -> Result<NanoGptUsage, NanoGptUsageError> {
         nanogpt_usage::fetch(&*self.secret_store, &self.network, account).await
     }
 }

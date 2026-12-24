@@ -79,7 +79,9 @@ fn follow_authored_soul_facts(
             config,
             now,
         )
-        .map_err(|error| RepositoryError::Storage { reason: format!("{error:?}") })?;
+        .map_err(|error| RepositoryError::Storage {
+            reason: format!("{error:?}"),
+        })?;
     }
     Ok(())
 }
@@ -90,8 +92,11 @@ fn validate_authored_soul(
     now: TimestampMillis,
 ) -> Result<(), RepositoryError> {
     if defaults.interaction_mode == lettuce_characters::InteractionMode::Companion {
-        initial_soul_state(defaults.companion_soul.as_ref(), now)
-            .map_err(|error| RepositoryError::Storage { reason: format!("{error:?}") })?;
+        initial_soul_state(defaults.companion_soul.as_ref(), now).map_err(|error| {
+            RepositoryError::Storage {
+                reason: format!("{error:?}"),
+            }
+        })?;
     }
     Ok(())
 }
@@ -111,7 +116,9 @@ pub(crate) fn ensure_companion_soul_in(
         )
         .map_err(db_error)?;
     let defaults: CharacterDefaults = decode(defaults, DEFAULTS_VERSION).map_err(db_error)?;
-    let storage = |error| RepositoryError::Storage { reason: format!("{error:?}") };
+    let storage = |error| RepositoryError::Storage {
+        reason: format!("{error:?}"),
+    };
     crate::companion::soul_adapter::ensure_chat_soul_in(
         tx,
         character_id,
@@ -265,7 +272,9 @@ fn parse_id<T: std::str::FromStr>(value: String) -> Result<T, rusqlite::Error> {
 }
 
 fn sql_u64(value: u64) -> Result<i64, RepositoryError> {
-    i64::try_from(value).map_err(|error| RepositoryError::Storage { reason: error.to_string() })
+    i64::try_from(value).map_err(|error| RepositoryError::Storage {
+        reason: error.to_string(),
+    })
 }
 
 fn rev(value: i64) -> Result<Revision, rusqlite::Error> {
@@ -275,7 +284,9 @@ fn rev(value: i64) -> Result<Revision, rusqlite::Error> {
 }
 
 fn next_revision(value: Revision) -> Result<Revision, RepositoryError> {
-    value.next().map_err(|error| RepositoryError::Storage { reason: error.to_string() })
+    value.next().map_err(|error| RepositoryError::Storage {
+        reason: error.to_string(),
+    })
 }
 
 fn id_text<T: ToString>(value: Option<T>) -> Option<String> {
@@ -915,8 +926,24 @@ fn replace_character_media(
     character_id: CharacterId,
     media: &CharacterMedia,
 ) -> Result<(), RepositoryError> {
-    let links = media.links.iter().map(|link| (link.asset_id.to_string(), media_slot_name(link.slot), link.ordinal)).collect::<Vec<_>>();
-    super::replace_media_links(tx, &character_id.to_string(), &links, ("character_media", "character_id", false), db_error)
+    let links = media
+        .links
+        .iter()
+        .map(|link| {
+            (
+                link.asset_id.to_string(),
+                media_slot_name(link.slot),
+                link.ordinal,
+            )
+        })
+        .collect::<Vec<_>>();
+    super::replace_media_links(
+        tx,
+        &character_id.to_string(),
+        &links,
+        ("character_media", "character_id", false),
+        db_error,
+    )
 }
 
 fn insert_character_presentation_refs(
@@ -924,7 +951,14 @@ fn insert_character_presentation_refs(
     character_id: CharacterId,
     presentation: &CharacterPresentationV1,
 ) -> Result<(), RepositoryError> {
-    let ids = serde_json::to_string(&presentation.referenced_asset_ids().iter().map(ToString::to_string).collect::<Vec<_>>()).map_err(|error| RepositoryError::Storage {
+    let ids = serde_json::to_string(
+        &presentation
+            .referenced_asset_ids()
+            .iter()
+            .map(ToString::to_string)
+            .collect::<Vec<_>>(),
+    )
+    .map_err(|error| RepositoryError::Storage {
         reason: error.to_string(),
     })?;
     tx.execute("DELETE FROM character_presentation_asset_refs WHERE character_id=?1 AND asset_id NOT IN (SELECT value FROM json_each(?2))", params![character_id.to_string(), ids]).map_err(db_error)?;
@@ -1119,7 +1153,9 @@ fn replace_character_graph(
         return Ok(());
     }
     validate_plan_assets(tx, &plan)?;
-    let current = load_details(tx, id).map_err(db_error)?.ok_or(RepositoryError::NotFound)?;
+    let current = load_details(tx, id)
+        .map_err(db_error)?
+        .ok_or(RepositoryError::NotFound)?;
     for table in [
         "starter_messages",
         "conversation_starters",
@@ -1131,21 +1167,66 @@ fn replace_character_graph(
         )
         .map_err(db_error)?;
     }
-    let assets = details.scenes.iter().flat_map(|scene| scene.assets.iter().map(move |link| (link.id.to_string(), scene.id.to_string(), link.asset_id.to_string(), scene_slot_name(link.slot), link.ordinal))).collect::<Vec<_>>();
+    let assets = details
+        .scenes
+        .iter()
+        .flat_map(|scene| {
+            scene.assets.iter().map(move |link| {
+                (
+                    link.id.to_string(),
+                    scene.id.to_string(),
+                    link.asset_id.to_string(),
+                    scene_slot_name(link.slot),
+                    link.ordinal,
+                )
+            })
+        })
+        .collect::<Vec<_>>();
     let assets = serde_json::to_string(&assets).map_err(|error| RepositoryError::Storage {
         reason: error.to_string(),
     })?;
     tx.execute("DELETE FROM scene_assets WHERE character_id=?1 AND NOT EXISTS (SELECT 1 FROM json_each(?2) WHERE (scene_assets.id,scene_assets.scene_id,scene_assets.asset_id,scene_assets.slot,scene_assets.ordinal) = (json_extract(value,'$[0]'),json_extract(value,'$[1]'),json_extract(value,'$[2]'),json_extract(value,'$[3]'),json_extract(value,'$[4]')))", params![id.to_string(), assets]).map_err(db_error)?;
-    let scene_ids = serde_json::to_string(&details.scenes.iter().map(|scene| scene.id.to_string()).collect::<Vec<_>>()).map_err(|error| RepositoryError::Storage {
+    let scene_ids = serde_json::to_string(
+        &details
+            .scenes
+            .iter()
+            .map(|scene| scene.id.to_string())
+            .collect::<Vec<_>>(),
+    )
+    .map_err(|error| RepositoryError::Storage {
         reason: error.to_string(),
     })?;
-    tx.execute("DELETE FROM scenes WHERE character_id=?1 AND id NOT IN (SELECT value FROM json_each(?2))", params![id.to_string(), scene_ids]).map_err(db_error)?;
-    let offset = current.scenes.iter().map(|scene| i64::from(scene.ordinal)).chain(details.scenes.iter().map(|scene| i64::from(scene.ordinal))).max().unwrap_or(0) + 1;
+    tx.execute(
+        "DELETE FROM scenes WHERE character_id=?1 AND id NOT IN (SELECT value FROM json_each(?2))",
+        params![id.to_string(), scene_ids],
+    )
+    .map_err(db_error)?;
+    let offset = current
+        .scenes
+        .iter()
+        .map(|scene| i64::from(scene.ordinal))
+        .chain(details.scenes.iter().map(|scene| i64::from(scene.ordinal)))
+        .max()
+        .unwrap_or(0)
+        + 1;
     for (index, old) in current.scenes.iter().enumerate() {
-        if details.scenes.iter().any(|scene| scene.id == old.id && scene.ordinal != old.ordinal) {
-            tx.execute("UPDATE scenes SET ordinal=?3 WHERE character_id=?1 AND id=?2", params![id.to_string(), old.id.to_string(), offset + i64::try_from(index).map_err(|error| RepositoryError::Storage {
-                reason: error.to_string(),
-            })?]).map_err(db_error)?;
+        if details
+            .scenes
+            .iter()
+            .any(|scene| scene.id == old.id && scene.ordinal != old.ordinal)
+        {
+            tx.execute(
+                "UPDATE scenes SET ordinal=?3 WHERE character_id=?1 AND id=?2",
+                params![
+                    id.to_string(),
+                    old.id.to_string(),
+                    offset
+                        + i64::try_from(index).map_err(|error| RepositoryError::Storage {
+                            reason: error.to_string(),
+                        })?
+                ],
+            )
+            .map_err(db_error)?;
         }
     }
     update_character_root(tx, &details.character, synced)?;
@@ -1193,7 +1274,9 @@ pub(crate) fn replace_character_profile_scenes(
         profile: plan.character.profile.clone(),
         revision: expected_revision
             .next()
-            .map_err(|error| RepositoryError::Storage { reason: error.to_string() })?,
+            .map_err(|error| RepositoryError::Storage {
+                reason: error.to_string(),
+            })?,
         updated_at: plan.character.updated_at,
         ..current.character.clone()
     };
@@ -1224,10 +1307,13 @@ pub(crate) fn replace_character_profile_scenes(
     for starter in &mut plan.starters {
         if removed(starter.scene_id) {
             starter.scene_id = None;
-            starter.revision = starter
-                .revision
-                .next()
-                .map_err(|error| RepositoryError::Storage { reason: error.to_string() })?;
+            starter.revision =
+                starter
+                    .revision
+                    .next()
+                    .map_err(|error| RepositoryError::Storage {
+                        reason: error.to_string(),
+                    })?;
             starter.updated_at = plan.character.updated_at;
             unlinked_starters.push(starter.clone());
         }
@@ -1329,9 +1415,11 @@ impl CharacterRepository for Database {
         &self,
         plan: CreateCharacterPlan,
     ) -> Result<lettuce_characters::CharacterDetails, RepositoryError> {
-        let mut connection = self.connection().map_err(|error| RepositoryError::Storage {
-            reason: error.to_string(),
-        })?;
+        let mut connection = self
+            .connection()
+            .map_err(|error| RepositoryError::Storage {
+                reason: error.to_string(),
+            })?;
         let tx = connection
             .transaction_with_behavior(TransactionBehavior::Immediate)
             .map_err(db_error)?;
@@ -1344,9 +1432,11 @@ impl CharacterRepository for Database {
         &self,
         id: CharacterId,
     ) -> Result<Option<lettuce_characters::CharacterDetails>, RepositoryError> {
-        let mut connection = self.connection().map_err(|error| RepositoryError::Storage {
-            reason: error.to_string(),
-        })?;
+        let mut connection = self
+            .connection()
+            .map_err(|error| RepositoryError::Storage {
+                reason: error.to_string(),
+            })?;
         let tx = connection
             .transaction_with_behavior(TransactionBehavior::Deferred)
             .map_err(db_error)?;
@@ -1363,8 +1453,21 @@ impl CharacterRepository for Database {
         use lettuce_characters::LibrarySort;
 
         let query = canonical_name(request.text.trim());
-        let scope_text = if request.search_description { format!("\0{query}") } else { query.clone() };
-        let cursor = cursor_decode(page.cursor.as_deref(), (request.sort, scope_text.clone(), request.search_nickname, request.include_archived, "character"))?;
+        let scope_text = if request.search_description {
+            format!("\0{query}")
+        } else {
+            query.clone()
+        };
+        let cursor = cursor_decode(
+            page.cursor.as_deref(),
+            (
+                request.sort,
+                scope_text.clone(),
+                request.search_nickname,
+                request.include_archived,
+                "character",
+            ),
+        )?;
         let limit = usize::from(page.limit.get()).max(1);
         let pattern = format!(
             "%{}%",
@@ -1381,17 +1484,29 @@ impl CharacterRepository for Database {
         let sql = format!(
             "SELECT id FROM characters WHERE (?1 OR status='active') AND (normalized_name LIKE ?2 ESCAPE '\\' OR (?6 AND normalized_nickname LIKE ?2 ESCAPE '\\') OR (?7 AND character_search_description(profile_json) LIKE ?2 ESCAPE '\\')) AND (?3 IS NULL OR {column} {comparison} ?3 OR ({column} = ?3 AND id > ?4)) ORDER BY {column} {direction},id ASC LIMIT ?5"
         );
-        let mut connection = self.connection().map_err(|error| RepositoryError::Storage {
-            reason: error.to_string(),
-        })?;
-        connection.create_scalar_function(
-            "character_search_description", 1,
-            rusqlite::functions::FunctionFlags::SQLITE_UTF8 | rusqlite::functions::FunctionFlags::SQLITE_DETERMINISTIC | rusqlite::functions::FunctionFlags::SQLITE_INNOCUOUS,
-            |context| {
-                let profile: CharacterProfile = decode(context.get::<String>(0)?, PROFILE_VERSION)?;
-                Ok(canonical_name(&format!("{} {}", profile.description.unwrap_or_default(), profile.definition.unwrap_or_default())))
-            },
-        ).map_err(db_error)?;
+        let mut connection = self
+            .connection()
+            .map_err(|error| RepositoryError::Storage {
+                reason: error.to_string(),
+            })?;
+        connection
+            .create_scalar_function(
+                "character_search_description",
+                1,
+                rusqlite::functions::FunctionFlags::SQLITE_UTF8
+                    | rusqlite::functions::FunctionFlags::SQLITE_DETERMINISTIC
+                    | rusqlite::functions::FunctionFlags::SQLITE_INNOCUOUS,
+                |context| {
+                    let profile: CharacterProfile =
+                        decode(context.get::<String>(0)?, PROFILE_VERSION)?;
+                    Ok(canonical_name(&format!(
+                        "{} {}",
+                        profile.description.unwrap_or_default(),
+                        profile.definition.unwrap_or_default()
+                    )))
+                },
+            )
+            .map_err(db_error)?;
         let tx = connection
             .transaction_with_behavior(TransactionBehavior::Deferred)
             .map_err(db_error)?;
@@ -1422,11 +1537,23 @@ impl CharacterRepository for Database {
             items
                 .last()
                 .map(|item| {
-                    cursor_encode(match request.sort {
-                        LibrarySort::CreatedAsc => serde_json::json!(item.created_at.get()),
-                        LibrarySort::UpdatedDesc => serde_json::json!(item.updated_at.get()),
-                        LibrarySort::Name => serde_json::json!(canonical_name(&item.profile.name)),
-                    }, item.id.to_string(), (request.sort, scope_text.clone(), request.search_nickname, request.include_archived, "character"))
+                    cursor_encode(
+                        match request.sort {
+                            LibrarySort::CreatedAsc => serde_json::json!(item.created_at.get()),
+                            LibrarySort::UpdatedDesc => serde_json::json!(item.updated_at.get()),
+                            LibrarySort::Name => {
+                                serde_json::json!(canonical_name(&item.profile.name))
+                            }
+                        },
+                        item.id.to_string(),
+                        (
+                            request.sort,
+                            scope_text.clone(),
+                            request.search_nickname,
+                            request.include_archived,
+                            "character",
+                        ),
+                    )
                 })
                 .transpose()?
         } else {
@@ -1444,9 +1571,11 @@ impl CharacterRepository for Database {
         now: TimestampMillis,
     ) -> Result<Character, RepositoryError> {
         validate(profile.validate())?;
-        let mut connection = self.connection().map_err(|error| RepositoryError::Storage {
-            reason: error.to_string(),
-        })?;
+        let mut connection = self
+            .connection()
+            .map_err(|error| RepositoryError::Storage {
+                reason: error.to_string(),
+            })?;
         let tx = connection
             .transaction_with_behavior(TransactionBehavior::Immediate)
             .map_err(db_error)?;
@@ -1479,9 +1608,11 @@ impl CharacterRepository for Database {
         if let Some(value) = &recommendation {
             validate(value.validate())?;
         }
-        let mut connection = self.connection().map_err(|error| RepositoryError::Storage {
-            reason: error.to_string(),
-        })?;
+        let mut connection = self
+            .connection()
+            .map_err(|error| RepositoryError::Storage {
+                reason: error.to_string(),
+            })?;
         let tx = connection
             .transaction_with_behavior(TransactionBehavior::Immediate)
             .map_err(db_error)?;
@@ -1509,9 +1640,11 @@ impl CharacterRepository for Database {
         now: TimestampMillis,
     ) -> Result<Character, RepositoryError> {
         validate(provenance.validate())?;
-        let mut connection = self.connection().map_err(|error| RepositoryError::Storage {
-            reason: error.to_string(),
-        })?;
+        let mut connection = self
+            .connection()
+            .map_err(|error| RepositoryError::Storage {
+                reason: error.to_string(),
+            })?;
         let tx = connection
             .transaction_with_behavior(TransactionBehavior::Immediate)
             .map_err(db_error)?;
@@ -1535,9 +1668,11 @@ impl CharacterRepository for Database {
         now: TimestampMillis,
     ) -> Result<Character, RepositoryError> {
         validate(defaults.validate())?;
-        let mut connection = self.connection().map_err(|error| RepositoryError::Storage {
-            reason: error.to_string(),
-        })?;
+        let mut connection = self
+            .connection()
+            .map_err(|error| RepositoryError::Storage {
+                reason: error.to_string(),
+            })?;
         let tx = connection
             .transaction_with_behavior(TransactionBehavior::Immediate)
             .map_err(db_error)?;
@@ -1585,9 +1720,11 @@ impl CharacterRepository for Database {
         now: TimestampMillis,
     ) -> Result<Character, RepositoryError> {
         validate(presentation.validate())?;
-        let mut connection = self.connection().map_err(|error| RepositoryError::Storage {
-            reason: error.to_string(),
-        })?;
+        let mut connection = self
+            .connection()
+            .map_err(|error| RepositoryError::Storage {
+                reason: error.to_string(),
+            })?;
         image_assets(&connection, presentation.referenced_asset_ids())?;
         let tx = connection
             .transaction_with_behavior(TransactionBehavior::Immediate)
@@ -1620,9 +1757,11 @@ impl CharacterRepository for Database {
         now: TimestampMillis,
     ) -> Result<Character, RepositoryError> {
         validate(media.validate())?;
-        let mut connection = self.connection().map_err(|error| RepositoryError::Storage {
-            reason: error.to_string(),
-        })?;
+        let mut connection = self
+            .connection()
+            .map_err(|error| RepositoryError::Storage {
+                reason: error.to_string(),
+            })?;
         image_assets(&connection, media.links.iter().map(|link| link.asset_id))?;
         let tx = connection
             .transaction_with_behavior(TransactionBehavior::Immediate)
@@ -1642,9 +1781,11 @@ impl CharacterRepository for Database {
         link: CharacterMediaLink,
         now: TimestampMillis,
     ) -> Result<Character, RepositoryError> {
-        let mut connection = self.connection().map_err(|error| RepositoryError::Storage {
-            reason: error.to_string(),
-        })?;
+        let mut connection = self
+            .connection()
+            .map_err(|error| RepositoryError::Storage {
+                reason: error.to_string(),
+            })?;
         image_assets(&connection, [link.asset_id])?;
         let tx = connection
             .transaction_with_behavior(TransactionBehavior::Immediate)
@@ -1690,9 +1831,11 @@ impl CharacterRepository for Database {
         slot: CharacterMediaSlot,
         now: TimestampMillis,
     ) -> Result<Character, RepositoryError> {
-        let mut connection = self.connection().map_err(|error| RepositoryError::Storage {
-            reason: error.to_string(),
-        })?;
+        let mut connection = self
+            .connection()
+            .map_err(|error| RepositoryError::Storage {
+                reason: error.to_string(),
+            })?;
         let tx = connection
             .transaction_with_behavior(TransactionBehavior::Immediate)
             .map_err(db_error)?;
@@ -1734,9 +1877,11 @@ impl CharacterRepository for Database {
         target_ordinal: u32,
         now: TimestampMillis,
     ) -> Result<Character, RepositoryError> {
-        let mut connection = self.connection().map_err(|error| RepositoryError::Storage {
-            reason: error.to_string(),
-        })?;
+        let mut connection = self
+            .connection()
+            .map_err(|error| RepositoryError::Storage {
+                reason: error.to_string(),
+            })?;
         let tx = connection
             .transaction_with_behavior(TransactionBehavior::Immediate)
             .map_err(db_error)?;
@@ -1813,9 +1958,11 @@ impl Database {
         status: LifecycleStatus,
         now: TimestampMillis,
     ) -> Result<Character, RepositoryError> {
-        let mut connection = self.connection().map_err(|error| RepositoryError::Storage {
-            reason: error.to_string(),
-        })?;
+        let mut connection = self
+            .connection()
+            .map_err(|error| RepositoryError::Storage {
+                reason: error.to_string(),
+            })?;
         let tx = connection
             .transaction_with_behavior(TransactionBehavior::Immediate)
             .map_err(db_error)?;
@@ -1846,9 +1993,11 @@ fn set_character_status_in(
 
 impl CharacterDependencyReader for Database {
     fn dependencies(&self, id: CharacterId) -> Result<DependencyReport, RepositoryError> {
-        let mut connection = self.connection().map_err(|error| RepositoryError::Storage {
-            reason: error.to_string(),
-        })?;
+        let mut connection = self
+            .connection()
+            .map_err(|error| RepositoryError::Storage {
+                reason: error.to_string(),
+            })?;
         let tx = connection
             .transaction_with_behavior(TransactionBehavior::Deferred)
             .map_err(db_error)?;
@@ -1931,9 +2080,11 @@ impl ProfileDuplicateRepository for Database {
         &self,
         request: ProfileDuplicateRequest,
     ) -> Result<ProfileDuplicateResult, RepositoryError> {
-        let mut connection = self.connection().map_err(|error| RepositoryError::Storage {
-            reason: error.to_string(),
-        })?;
+        let mut connection = self
+            .connection()
+            .map_err(|error| RepositoryError::Storage {
+                reason: error.to_string(),
+            })?;
         let tx = connection
             .transaction_with_behavior(TransactionBehavior::Immediate)
             .map_err(db_error)?;
@@ -2132,7 +2283,9 @@ fn duplicate_character_in(
         crate::lorebook::lorebook_adapter::OwnerKind::Character,
         &request.source_character_id.to_string(),
     )
-    .map_err(|error| RepositoryError::Storage { reason: error.to_string() })?;
+    .map_err(|error| RepositoryError::Storage {
+        reason: error.to_string(),
+    })?;
     for binding in &mut bindings {
         binding.revision = Revision::INITIAL;
         binding.created_at = request.now;
@@ -2157,9 +2310,13 @@ fn duplicate_character_in(
     for id in note_ids {
         let mut note = crate::memory::scheduled_note_adapter::load_in(
             tx,
-            id.parse().map_err(|error| RepositoryError::Storage { reason: format!("{error}") })?,
+            id.parse().map_err(|error| RepositoryError::Storage {
+                reason: format!("{error}"),
+            })?,
         )
-        .map_err(|error| RepositoryError::Storage { reason: error.to_string() })?
+        .map_err(|error| RepositoryError::Storage {
+            reason: error.to_string(),
+        })?
         .ok_or_else(|| RepositoryError::Storage {
             reason: "duplicate character in: a required value is missing".to_owned(),
         })?;
@@ -2167,8 +2324,11 @@ fn duplicate_character_in(
         note.character_id = request.destination_character_id;
         note.created_at = request.now;
         note.updated_at = request.now;
-        crate::memory::scheduled_note_adapter::insert_restored_note_in(tx, &note)
-            .map_err(|error| RepositoryError::Storage { reason: error.to_string() })?;
+        crate::memory::scheduled_note_adapter::insert_restored_note_in(tx, &note).map_err(
+            |error| RepositoryError::Storage {
+                reason: error.to_string(),
+            },
+        )?;
     }
     let mut retained = duplicate_external_references(&source);
     retained
@@ -2411,9 +2571,10 @@ fn remap_document(
     let mut document = document.clone();
     for part in &mut document.parts {
         if let ScenePart::InlineAsset { link_id } = part
-            && let Some(mapped) = links.get(link_id) {
-                *link_id = *mapped;
-            }
+            && let Some(mapped) = links.get(link_id)
+        {
+            *link_id = *mapped;
+        }
     }
     document
 }
@@ -2580,9 +2741,11 @@ impl SceneRepository for Database {
             ));
         }
         scene.validate_selected_variant(&[])?;
-        let mut connection = self.connection().map_err(|error| RepositoryError::Storage {
-            reason: error.to_string(),
-        })?;
+        let mut connection = self
+            .connection()
+            .map_err(|error| RepositoryError::Storage {
+                reason: error.to_string(),
+            })?;
         image_assets(&connection, scene.assets.iter().map(|asset| asset.asset_id))?;
         let tx = connection
             .transaction_with_behavior(TransactionBehavior::Immediate)
@@ -2632,9 +2795,11 @@ impl SceneRepository for Database {
         now: TimestampMillis,
     ) -> Result<Scene, RepositoryError> {
         draft.validate()?;
-        let mut connection = self.connection().map_err(|error| RepositoryError::Storage {
-            reason: error.to_string(),
-        })?;
+        let mut connection = self
+            .connection()
+            .map_err(|error| RepositoryError::Storage {
+                reason: error.to_string(),
+            })?;
         let tx = connection
             .transaction_with_behavior(TransactionBehavior::Immediate)
             .map_err(db_error)?;
@@ -2678,9 +2843,11 @@ impl SceneRepository for Database {
         replacement_default: Option<SceneId>,
         now: TimestampMillis,
     ) -> Result<(), RepositoryError> {
-        let mut connection = self.connection().map_err(|error| RepositoryError::Storage {
-            reason: error.to_string(),
-        })?;
+        let mut connection = self
+            .connection()
+            .map_err(|error| RepositoryError::Storage {
+                reason: error.to_string(),
+            })?;
         let tx = connection
             .transaction_with_behavior(TransactionBehavior::Immediate)
             .map_err(db_error)?;
@@ -2758,9 +2925,11 @@ impl SceneRepository for Database {
         target_ordinal: u32,
         now: TimestampMillis,
     ) -> Result<(), RepositoryError> {
-        let mut connection = self.connection().map_err(|error| RepositoryError::Storage {
-            reason: error.to_string(),
-        })?;
+        let mut connection = self
+            .connection()
+            .map_err(|error| RepositoryError::Storage {
+                reason: error.to_string(),
+            })?;
         let tx = connection
             .transaction_with_behavior(TransactionBehavior::Immediate)
             .map_err(db_error)?;
@@ -2797,9 +2966,11 @@ impl SceneRepository for Database {
         let mut variant = variant;
         variant.updated_at = now;
         validate(variant.validate())?;
-        let mut connection = self.connection().map_err(|error| RepositoryError::Storage {
-            reason: error.to_string(),
-        })?;
+        let mut connection = self
+            .connection()
+            .map_err(|error| RepositoryError::Storage {
+                reason: error.to_string(),
+            })?;
         let tx = connection
             .transaction_with_behavior(TransactionBehavior::Immediate)
             .map_err(db_error)?;
@@ -2872,9 +3043,11 @@ impl SceneRepository for Database {
         now: TimestampMillis,
     ) -> Result<SceneVariant, RepositoryError> {
         draft.validate()?;
-        let mut connection = self.connection().map_err(|error| RepositoryError::Storage {
-            reason: error.to_string(),
-        })?;
+        let mut connection = self
+            .connection()
+            .map_err(|error| RepositoryError::Storage {
+                reason: error.to_string(),
+            })?;
         let tx = connection
             .transaction_with_behavior(TransactionBehavior::Immediate)
             .map_err(db_error)?;
@@ -2926,9 +3099,11 @@ impl SceneRepository for Database {
         replacement_selected: Option<SceneVariantId>,
         now: TimestampMillis,
     ) -> Result<(), RepositoryError> {
-        let mut connection = self.connection().map_err(|error| RepositoryError::Storage {
-            reason: error.to_string(),
-        })?;
+        let mut connection = self
+            .connection()
+            .map_err(|error| RepositoryError::Storage {
+                reason: error.to_string(),
+            })?;
         let tx = connection
             .transaction_with_behavior(TransactionBehavior::Immediate)
             .map_err(db_error)?;
@@ -3018,9 +3193,11 @@ impl SceneRepository for Database {
         target_ordinal: u32,
         now: TimestampMillis,
     ) -> Result<(), RepositoryError> {
-        let mut connection = self.connection().map_err(|error| RepositoryError::Storage {
-            reason: error.to_string(),
-        })?;
+        let mut connection = self
+            .connection()
+            .map_err(|error| RepositoryError::Storage {
+                reason: error.to_string(),
+            })?;
         let tx = connection
             .transaction_with_behavior(TransactionBehavior::Immediate)
             .map_err(db_error)?;
@@ -3064,9 +3241,11 @@ impl SceneRepository for Database {
         variant_id: Option<SceneVariantId>,
         now: TimestampMillis,
     ) -> Result<(), RepositoryError> {
-        let mut connection = self.connection().map_err(|error| RepositoryError::Storage {
-            reason: error.to_string(),
-        })?;
+        let mut connection = self
+            .connection()
+            .map_err(|error| RepositoryError::Storage {
+                reason: error.to_string(),
+            })?;
         let tx = connection
             .transaction_with_behavior(TransactionBehavior::Immediate)
             .map_err(db_error)?;
@@ -3078,13 +3257,13 @@ impl SceneRepository for Database {
                 .variants
                 .iter()
                 .any(|variant| variant.id == value && variant.scene_id == scene_id)
-            {
-                return Err(RepositoryError::Invalid(
-                    lettuce_characters::ValidationError::InvalidReference {
-                        field: "scene.selected_variant_id",
-                    },
-                ));
-            }
+        {
+            return Err(RepositoryError::Invalid(
+                lettuce_characters::ValidationError::InvalidReference {
+                    field: "scene.selected_variant_id",
+                },
+            ));
+        }
         tx.execute("UPDATE scenes SET selected_variant_id=?3,revision=revision+1,updated_at=?4 WHERE character_id=?1 AND id=?2", params![character_id.to_string(), scene_id.to_string(), id_text(variant_id), now.get()]).map_err(db_error)?;
         bump_root(&tx, character_id, expected_character_revision, now)?;
         tx.commit().map_err(db_error)
@@ -3098,9 +3277,11 @@ impl SceneRepository for Database {
         assets: Vec<SceneAssetLink>,
         now: TimestampMillis,
     ) -> Result<(), RepositoryError> {
-        let mut connection = self.connection().map_err(|error| RepositoryError::Storage {
-            reason: error.to_string(),
-        })?;
+        let mut connection = self
+            .connection()
+            .map_err(|error| RepositoryError::Storage {
+                reason: error.to_string(),
+            })?;
         image_assets(&connection, assets.iter().map(|asset| asset.asset_id))?;
         let tx = connection
             .transaction_with_behavior(TransactionBehavior::Immediate)
@@ -3134,12 +3315,24 @@ impl SceneRepository for Database {
 }
 
 impl crate::ApiOperationTransaction<'_, '_> {
-    pub fn import_starter(&self, character_id: CharacterId, expected: Revision, starter: ConversationStarter, now: TimestampMillis) -> Result<ConversationStarter, RepositoryError> {
+    pub fn import_starter(
+        &self,
+        character_id: CharacterId,
+        expected: Revision,
+        starter: ConversationStarter,
+        now: TimestampMillis,
+    ) -> Result<ConversationStarter, RepositoryError> {
         add_starter_in(self.transaction, character_id, expected, starter, now)
     }
 }
 
-fn add_starter_in(tx: &rusqlite::Transaction<'_>, character_id: CharacterId, expected_character_revision: Revision, starter: ConversationStarter, now: TimestampMillis) -> Result<ConversationStarter, RepositoryError> {
+fn add_starter_in(
+    tx: &rusqlite::Transaction<'_>,
+    character_id: CharacterId,
+    expected_character_revision: Revision,
+    starter: ConversationStarter,
+    now: TimestampMillis,
+) -> Result<ConversationStarter, RepositoryError> {
     let mut starter = starter;
     starter.updated_at = now;
     validate(starter.validate())?;
@@ -3155,13 +3348,14 @@ fn add_starter_in(tx: &rusqlite::Transaction<'_>, character_id: CharacterId, exp
         return Err(RepositoryError::AlreadyExists);
     }
     if let Some(scene_id) = starter.scene_id
-        && !details.scenes.iter().any(|scene| scene.id == scene_id) {
-            return Err(RepositoryError::Invalid(
-                lettuce_characters::ValidationError::InvalidReference {
-                    field: "starter.scene_id",
-                },
-            ));
-        }
+        && !details.scenes.iter().any(|scene| scene.id == scene_id)
+    {
+        return Err(RepositoryError::Invalid(
+            lettuce_characters::ValidationError::InvalidReference {
+                field: "starter.scene_id",
+            },
+        ));
+    }
     if starter.ordinal as usize > details.starters.len() {
         return Err(RepositoryError::Invalid(
             lettuce_characters::ValidationError::InvalidValue {
@@ -3194,11 +3388,21 @@ fn add_starter_in(tx: &rusqlite::Transaction<'_>, character_id: CharacterId, exp
 }
 
 impl StarterRepository for Database {
-    fn add_starter(&self, character_id: CharacterId, expected_character_revision: Revision, starter: ConversationStarter, now: TimestampMillis) -> Result<ConversationStarter, RepositoryError> {
-        let mut connection = self.connection().map_err(|error| RepositoryError::Storage {
-            reason: error.to_string(),
-        })?;
-        let tx = connection.transaction_with_behavior(TransactionBehavior::Immediate).map_err(db_error)?;
+    fn add_starter(
+        &self,
+        character_id: CharacterId,
+        expected_character_revision: Revision,
+        starter: ConversationStarter,
+        now: TimestampMillis,
+    ) -> Result<ConversationStarter, RepositoryError> {
+        let mut connection = self
+            .connection()
+            .map_err(|error| RepositoryError::Storage {
+                reason: error.to_string(),
+            })?;
+        let tx = connection
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(db_error)?;
         let starter = add_starter_in(&tx, character_id, expected_character_revision, starter, now)?;
         tx.commit().map_err(db_error)?;
         Ok(starter)
@@ -3213,22 +3417,25 @@ impl StarterRepository for Database {
         now: TimestampMillis,
     ) -> Result<ConversationStarter, RepositoryError> {
         draft.validate()?;
-        let mut connection = self.connection().map_err(|error| RepositoryError::Storage {
-            reason: error.to_string(),
-        })?;
+        let mut connection = self
+            .connection()
+            .map_err(|error| RepositoryError::Storage {
+                reason: error.to_string(),
+            })?;
         let tx = connection
             .transaction_with_behavior(TransactionBehavior::Immediate)
             .map_err(db_error)?;
         let details = ensure_root(&tx, character_id, expected_character_revision, false)?;
         let current = find_starter(&details, starter_id)?;
         if let Some(scene_id) = draft.scene_id
-            && !details.scenes.iter().any(|scene| scene.id == scene_id) {
-                return Err(RepositoryError::Invalid(
-                    lettuce_characters::ValidationError::InvalidReference {
-                        field: "starter.scene_id",
-                    },
-                ));
-            }
+            && !details.scenes.iter().any(|scene| scene.id == scene_id)
+        {
+            return Err(RepositoryError::Invalid(
+                lettuce_characters::ValidationError::InvalidReference {
+                    field: "starter.scene_id",
+                },
+            ));
+        }
         let replacement = ConversationStarter {
             name: draft.name.clone(),
             scene_id: draft.scene_id,
@@ -3262,9 +3469,11 @@ impl StarterRepository for Database {
         replacement_default: Option<ConversationStarterId>,
         now: TimestampMillis,
     ) -> Result<(), RepositoryError> {
-        let mut connection = self.connection().map_err(|error| RepositoryError::Storage {
-            reason: error.to_string(),
-        })?;
+        let mut connection = self
+            .connection()
+            .map_err(|error| RepositoryError::Storage {
+                reason: error.to_string(),
+            })?;
         let tx = connection
             .transaction_with_behavior(TransactionBehavior::Immediate)
             .map_err(db_error)?;
@@ -3334,9 +3543,11 @@ impl StarterRepository for Database {
         target_ordinal: u32,
         now: TimestampMillis,
     ) -> Result<(), RepositoryError> {
-        let mut connection = self.connection().map_err(|error| RepositoryError::Storage {
-            reason: error.to_string(),
-        })?;
+        let mut connection = self
+            .connection()
+            .map_err(|error| RepositoryError::Storage {
+                reason: error.to_string(),
+            })?;
         let tx = connection
             .transaction_with_behavior(TransactionBehavior::Immediate)
             .map_err(db_error)?;
@@ -3372,9 +3583,11 @@ impl StarterRepository for Database {
         now: TimestampMillis,
     ) -> Result<(), RepositoryError> {
         validate(message.validate())?;
-        let mut connection = self.connection().map_err(|error| RepositoryError::Storage {
-            reason: error.to_string(),
-        })?;
+        let mut connection = self
+            .connection()
+            .map_err(|error| RepositoryError::Storage {
+                reason: error.to_string(),
+            })?;
         let tx = connection
             .transaction_with_behavior(TransactionBehavior::Immediate)
             .map_err(db_error)?;
@@ -3408,9 +3621,11 @@ impl StarterRepository for Database {
         now: TimestampMillis,
     ) -> Result<(), RepositoryError> {
         validate(message.validate())?;
-        let mut connection = self.connection().map_err(|error| RepositoryError::Storage {
-            reason: error.to_string(),
-        })?;
+        let mut connection = self
+            .connection()
+            .map_err(|error| RepositoryError::Storage {
+                reason: error.to_string(),
+            })?;
         let tx = connection
             .transaction_with_behavior(TransactionBehavior::Immediate)
             .map_err(db_error)?;
@@ -3442,9 +3657,11 @@ impl StarterRepository for Database {
         message_id: StarterMessageId,
         now: TimestampMillis,
     ) -> Result<(), RepositoryError> {
-        let mut connection = self.connection().map_err(|error| RepositoryError::Storage {
-            reason: error.to_string(),
-        })?;
+        let mut connection = self
+            .connection()
+            .map_err(|error| RepositoryError::Storage {
+                reason: error.to_string(),
+            })?;
         let tx = connection
             .transaction_with_behavior(TransactionBehavior::Immediate)
             .map_err(db_error)?;
@@ -3478,9 +3695,11 @@ impl StarterRepository for Database {
         target_ordinal: u32,
         now: TimestampMillis,
     ) -> Result<(), RepositoryError> {
-        let mut connection = self.connection().map_err(|error| RepositoryError::Storage {
-            reason: error.to_string(),
-        })?;
+        let mut connection = self
+            .connection()
+            .map_err(|error| RepositoryError::Storage {
+                reason: error.to_string(),
+            })?;
         let tx = connection
             .transaction_with_behavior(TransactionBehavior::Immediate)
             .map_err(db_error)?;
@@ -3570,21 +3789,24 @@ impl StarterRepository for Database {
         starter_id: Option<ConversationStarterId>,
         now: TimestampMillis,
     ) -> Result<(), RepositoryError> {
-        let mut connection = self.connection().map_err(|error| RepositoryError::Storage {
-            reason: error.to_string(),
-        })?;
+        let mut connection = self
+            .connection()
+            .map_err(|error| RepositoryError::Storage {
+                reason: error.to_string(),
+            })?;
         let tx = connection
             .transaction_with_behavior(TransactionBehavior::Immediate)
             .map_err(db_error)?;
         let details = ensure_root(&tx, character_id, expected_character_revision, false)?;
         if let Some(value) = starter_id
-            && !details.starters.iter().any(|starter| starter.id == value) {
-                return Err(RepositoryError::Invalid(
-                    lettuce_characters::ValidationError::InvalidReference {
-                        field: "character.default_starter_id",
-                    },
-                ));
-            }
+            && !details.starters.iter().any(|starter| starter.id == value)
+        {
+            return Err(RepositoryError::Invalid(
+                lettuce_characters::ValidationError::InvalidReference {
+                    field: "character.default_starter_id",
+                },
+            ));
+        }
         let mut defaults = details.character.defaults;
         defaults.default_starter_id = starter_id;
         tx.execute(
@@ -3613,9 +3835,11 @@ impl Database {
         lorebooks: Option<Selection<Vec<LorebookId>>>,
         now: TimestampMillis,
     ) -> Result<(), RepositoryError> {
-        let mut connection = self.connection().map_err(|error| RepositoryError::Storage {
-            reason: error.to_string(),
-        })?;
+        let mut connection = self
+            .connection()
+            .map_err(|error| RepositoryError::Storage {
+                reason: error.to_string(),
+            })?;
         let tx = connection
             .transaction_with_behavior(TransactionBehavior::Immediate)
             .map_err(db_error)?;
@@ -3623,13 +3847,14 @@ impl Database {
         let current = find_starter(&details, starter_id)?;
         let new_scene = scene_id.unwrap_or(current.scene_id);
         if let Some(value) = new_scene
-            && !details.scenes.iter().any(|scene| scene.id == value) {
-                return Err(RepositoryError::Invalid(
-                    lettuce_characters::ValidationError::InvalidReference {
-                        field: "starter.scene_id",
-                    },
-                ));
-            }
+            && !details.scenes.iter().any(|scene| scene.id == value)
+        {
+            return Err(RepositoryError::Invalid(
+                lettuce_characters::ValidationError::InvalidReference {
+                    field: "starter.scene_id",
+                },
+            ));
+        }
         let new_prompt = prompt_id.unwrap_or(current.prompt_id);
         let new_lorebooks = lorebooks.unwrap_or(current.lorebooks);
         let draft = ConversationStarterDraftUpdate {
@@ -3729,7 +3954,10 @@ pub(crate) fn clear_voice_profile_references_in(
         }
         tx.execute(
             "UPDATE characters SET defaults_json=?2,voice_profile_id=NULL WHERE id=?1",
-            params![id, encode(&defaults, DEFAULTS_VERSION).map_err(|_| invalid())?],
+            params![
+                id,
+                encode(&defaults, DEFAULTS_VERSION).map_err(|_| invalid())?
+            ],
         )?;
         changed.insert(parse_id(id)?);
     }
@@ -3979,14 +4207,23 @@ mod smoke_tests {
             std::slice::from_ref(&changed),
         );
         database.delete_scheduled_note(changed.id).expect("delete");
-        assert!(database.list_scheduled_notes(character_id).expect("list").is_empty());
+        assert!(
+            database
+                .list_scheduled_notes(character_id)
+                .expect("list")
+                .is_empty()
+        );
         let unknown = CharacterId::new();
         assert_eq!(
-            database.list_scheduled_notes(unknown).expect_err("unknown character"),
+            database
+                .list_scheduled_notes(unknown)
+                .expect_err("unknown character"),
             CompanionScheduledNoteError::CharacterNotFound
         );
         assert_eq!(
-            database.upsert_scheduled_note(note(unknown)).expect_err("unknown character"),
+            database
+                .upsert_scheduled_note(note(unknown))
+                .expect_err("unknown character"),
             CompanionScheduledNoteError::CharacterNotFound
         );
     }
@@ -4112,7 +4349,12 @@ mod smoke_tests {
     }
 
     /// A stored chat of the given kind with its own Soul of the companion, formed from the current settings.
-    fn chat_with_soul(database: &Database, character_id: CharacterId, kind: &str, now: i64) -> SoulOwner {
+    fn chat_with_soul(
+        database: &Database,
+        character_id: CharacterId,
+        kind: &str,
+        now: i64,
+    ) -> SoulOwner {
         let conversation_id = lettuce_types::ConversationId::new();
         let branch_id = lettuce_types::ConversationBranchId::new().to_string();
         let mut connection = database.connection().expect("connection");
@@ -4129,8 +4371,13 @@ mod smoke_tests {
             params![conversation_id.to_string(), branch_id],
         )
         .expect("branch");
-        ensure_companion_soul_in(&tx, character_id, conversation_id, TimestampMillis::new(now))
-            .expect("chat soul");
+        ensure_companion_soul_in(
+            &tx,
+            character_id,
+            conversation_id,
+            TimestampMillis::new(now),
+        )
+        .expect("chat soul");
         tx.commit().expect("commit");
         SoulOwner {
             character_id,
@@ -5268,16 +5515,61 @@ mod smoke_tests {
             plan.character.media = CharacterMedia::default();
             CharacterRepository::create(&database, plan).expect("create");
         }
-        let search = CharacterSearch { text: "säilor 100%".into(), search_description: true, ..Default::default() };
-        let first = CharacterRepository::search(&database, search.clone(), PageRequest { cursor: None, limit: PageLimit::new(1) }).expect("search");
+        let search = CharacterSearch {
+            text: "säilor 100%".into(),
+            search_description: true,
+            ..Default::default()
+        };
+        let first = CharacterRepository::search(
+            &database,
+            search.clone(),
+            PageRequest {
+                cursor: None,
+                limit: PageLimit::new(1),
+            },
+        )
+        .expect("search");
         assert_eq!(first.items.len(), 1);
         let cursor = first.next_cursor.expect("next");
-        let second = CharacterRepository::search(&database, search.clone(), PageRequest { cursor: Some(cursor.clone()), limit: PageLimit::new(1) }).expect("next page");
+        let second = CharacterRepository::search(
+            &database,
+            search.clone(),
+            PageRequest {
+                cursor: Some(cursor.clone()),
+                limit: PageLimit::new(1),
+            },
+        )
+        .expect("next page");
         assert_eq!(second.items.len(), 1);
         assert_ne!(first.items[0].id, second.items[0].id);
         assert!(second.next_cursor.is_none());
-        assert!(CharacterRepository::search(&database, CharacterSearch { search_description: false, ..search.clone() }, PageRequest { cursor: Some(cursor), limit: PageLimit::new(1) }).is_err());
-        assert!(CharacterRepository::search(&database, CharacterSearch { search_description: false, ..search }, PageRequest::default()).expect("names only").items.is_empty());
+        assert!(
+            CharacterRepository::search(
+                &database,
+                CharacterSearch {
+                    search_description: false,
+                    ..search.clone()
+                },
+                PageRequest {
+                    cursor: Some(cursor),
+                    limit: PageLimit::new(1)
+                }
+            )
+            .is_err()
+        );
+        assert!(
+            CharacterRepository::search(
+                &database,
+                CharacterSearch {
+                    search_description: false,
+                    ..search
+                },
+                PageRequest::default()
+            )
+            .expect("names only")
+            .items
+            .is_empty()
+        );
     }
 
     #[test]
@@ -5300,16 +5592,32 @@ mod smoke_tests {
                     .id,
             );
         }
-        let first = CharacterRepository::search(&database, lettuce_characters::CharacterSearch { include_archived: false, search_nickname: false, ..Default::default() }, PageRequest {
+        let first = CharacterRepository::search(
+            &database,
+            lettuce_characters::CharacterSearch {
+                include_archived: false,
+                search_nickname: false,
+                ..Default::default()
+            },
+            PageRequest {
                 cursor: None,
                 limit: PageLimit::new(2),
-            })
+            },
+        )
         .expect("first page");
         assert_eq!(first.items.len(), 2);
-        let second = CharacterRepository::search(&database, lettuce_characters::CharacterSearch { include_archived: false, search_nickname: false, ..Default::default() }, PageRequest {
+        let second = CharacterRepository::search(
+            &database,
+            lettuce_characters::CharacterSearch {
+                include_archived: false,
+                search_nickname: false,
+                ..Default::default()
+            },
+            PageRequest {
                 cursor: first.next_cursor,
                 limit: PageLimit::new(2),
-            })
+            },
+        )
         .expect("second page");
         assert_eq!(second.items.len(), 1);
         let search = CharacterRepository::search(
@@ -5519,7 +5827,11 @@ mod smoke_tests {
             crate::companion::soul_adapter::stage_retired_character_baseline_in(
                 &transaction,
                 companion,
-                companion_plan(companion).character.defaults.companion_soul.as_ref(),
+                companion_plan(companion)
+                    .character
+                    .defaults
+                    .companion_soul
+                    .as_ref(),
                 TimestampMillis::new(101),
             )
             .expect("retired character soul");
@@ -5881,7 +6193,9 @@ mod smoke_tests {
             1
         );
         sync_characters(&b, &a, 110);
-        a.purge_library_operation(crate::LibraryKind::Persona, &persona.to_string(),
+        a.purge_library_operation(
+            crate::LibraryKind::Persona,
+            &persona.to_string(),
             Revision::INITIAL,
             "persona",
             "persona-digest",
@@ -5902,7 +6216,9 @@ mod smoke_tests {
                 .persona,
             lettuce_characters::Selection::Inherit
         );
-        a.purge_library_operation(crate::LibraryKind::Group, &id.to_string(),
+        a.purge_library_operation(
+            crate::LibraryKind::Group,
+            &id.to_string(),
             Revision::new(2),
             "group",
             "group-digest",
@@ -5946,7 +6262,10 @@ mod smoke_tests {
                 },
             )
         };
-        assert!(matches!(apply("digest"), Err(crate::ApiOperationError::Storage { .. })));
+        assert!(matches!(
+            apply("digest"),
+            Err(crate::ApiOperationError::Storage { .. })
+        ));
         assert!(
             CharacterRepository::get(&database, destination)
                 .expect("copy")
@@ -5977,8 +6296,20 @@ mod smoke_tests {
         scene.ordinal = 1;
         scene.selected_variant_id = None;
         scene.assets.truncate(1);
-        assert_eq!(SceneRepository::add_scene(&database, plan.character.id, Revision::INITIAL, scene, TimestampMillis::new(10)), Err(RepositoryError::AlreadyExists));
-        assert_eq!(CharacterRepository::get(&database, plan.character.id).expect("get"), Some(before));
+        assert_eq!(
+            SceneRepository::add_scene(
+                &database,
+                plan.character.id,
+                Revision::INITIAL,
+                scene,
+                TimestampMillis::new(10)
+            ),
+            Err(RepositoryError::AlreadyExists)
+        );
+        assert_eq!(
+            CharacterRepository::get(&database, plan.character.id).expect("get"),
+            Some(before)
+        );
     }
 
     #[test]
@@ -5991,20 +6322,36 @@ mod smoke_tests {
         let mut second = plan.scenes[0].clone();
         second.id = SceneId::new();
         second.ordinal = 1;
-        second.content = SceneDocumentV1::new(vec![ScenePart::InlineAsset { link_id: moved.id }]).expect("content");
-        second.assets = vec![SceneAssetLink { ordinal: 0, ..moved.clone() }];
+        second.content = SceneDocumentV1::new(vec![ScenePart::InlineAsset { link_id: moved.id }])
+            .expect("content");
+        second.assets = vec![SceneAssetLink {
+            ordinal: 0,
+            ..moved.clone()
+        }];
         plan.scenes.push(second);
         CharacterRepository::create(&database, plan.clone()).expect("create");
         plan.scenes[1].assets.clear();
-        plan.scenes[1].content = SceneDocumentV1::new(vec![ScenePart::Text { text: "Second scene".into() }]).expect("content");
-        plan.scenes[0].content = SceneDocumentV1::new(vec![ScenePart::InlineAsset { link_id: plan.scenes[0].assets[0].id }, ScenePart::InlineAsset { link_id: moved.id }]).expect("content");
+        plan.scenes[1].content = SceneDocumentV1::new(vec![ScenePart::Text {
+            text: "Second scene".into(),
+        }])
+        .expect("content");
+        plan.scenes[0].content = SceneDocumentV1::new(vec![
+            ScenePart::InlineAsset {
+                link_id: plan.scenes[0].assets[0].id,
+            },
+            ScenePart::InlineAsset { link_id: moved.id },
+        ])
+        .expect("content");
         plan.scenes[0].assets.push(moved);
         let saved = database.commit_api_operation::<lettuce_characters::CharacterDetails, crate::ApiOperationError>("character_save", "move-link", "move-link", TimestampMillis::new(10), |scope| scope.save_character(plan.clone(), Some(Revision::INITIAL), TimestampMillis::new(10)).map_err(|error| { tracing::warn!(%error, "character save moves scene asset link to an earlier scene failed"); crate::ApiOperationError::Storage {
             reason: "injected failure",
         } })).expect("move link");
         assert_eq!(saved.scenes[0].assets, plan.scenes[0].assets);
         assert!(saved.scenes[1].assets.is_empty());
-        assert_eq!(CharacterRepository::get(&database, plan.character.id).expect("get"), Some(saved));
+        assert_eq!(
+            CharacterRepository::get(&database, plan.character.id).expect("get"),
+            Some(saved)
+        );
     }
 
     #[test]
@@ -6019,7 +6366,10 @@ mod smoke_tests {
             reason: "injected failure",
         } })).expect("swap ordinals");
         assert_eq!(saved.scenes[0].assets, plan.scenes[0].assets);
-        assert_eq!(CharacterRepository::get(&database, plan.character.id).expect("get"), Some(saved));
+        assert_eq!(
+            CharacterRepository::get(&database, plan.character.id).expect("get"),
+            Some(saved)
+        );
     }
 
     #[test]
@@ -6034,14 +6384,29 @@ mod smoke_tests {
         };
         let queued = || {
             let connection = database.connection().expect("lock");
-            connection.prepare("SELECT asset_id FROM media_gc_candidates ORDER BY asset_id").expect("query").query_map([], |row| row.get::<_, String>(0)).expect("rows").collect::<rusqlite::Result<Vec<_>>>().expect("ids")
+            connection
+                .prepare("SELECT asset_id FROM media_gc_candidates ORDER BY asset_id")
+                .expect("query")
+                .query_map([], |row| row.get::<_, String>(0))
+                .expect("rows")
+                .collect::<rusqlite::Result<Vec<_>>>()
+                .expect("ids")
         };
         save(plan.clone(), 1, "unchanged");
-        assert!(queued().is_empty(), "unchanged avatar and scene assets must stay out of GC");
+        assert!(
+            queued().is_empty(),
+            "unchanged avatar and scene assets must stay out of GC"
+        );
         plan.scenes[0].direction = Some("Edited scene".into());
         save(plan.clone(), 2, "scene-edit");
-        assert!(queued().is_empty(), "editing scene text must retain its assets");
-        plan.character.media.links.retain(|link| link.asset_id != avatar);
+        assert!(
+            queued().is_empty(),
+            "editing scene text must retain its assets"
+        );
+        plan.character
+            .media
+            .links
+            .retain(|link| link.asset_id != avatar);
         save(plan, 3, "detach");
         assert_eq!(queued(), vec![avatar.to_string()]);
     }
@@ -6074,7 +6439,10 @@ mod smoke_tests {
         })
         };
         database.connection().expect("lock").execute_batch("CREATE TEMP TRIGGER fail_character_save_receipt BEFORE INSERT ON api_operation_receipts BEGIN SELECT RAISE(ABORT,'late failure'); END;").expect("fault");
-        assert!(matches!(apply("save", "digest"), Err(crate::ApiOperationError::Storage { .. })));
+        assert!(matches!(
+            apply("save", "digest"),
+            Err(crate::ApiOperationError::Storage { .. })
+        ));
         assert_eq!(
             CharacterRepository::get(&database, before.character.id).expect("get"),
             Some(before.clone())
@@ -6366,7 +6734,10 @@ mod smoke_tests {
             })
         };
         database.connection().expect("lock").execute_batch("CREATE TEMP TRIGGER fail_archive_receipt BEFORE INSERT ON api_operation_receipts BEGIN SELECT RAISE(ABORT,'late failure'); END;").expect("fault");
-        assert!(matches!(apply(), Err(crate::ApiOperationError::Storage { .. })));
+        assert!(matches!(
+            apply(),
+            Err(crate::ApiOperationError::Storage { .. })
+        ));
         assert_eq!(
             CharacterRepository::get(&database, before.character.id).expect("get"),
             Some(before.clone())
@@ -6394,7 +6765,9 @@ mod smoke_tests {
         let (plan, _, _, _) = graph_fixture(&database);
         let before = CharacterRepository::create(&database, plan).expect("create");
         let apply = |digest| {
-            database.purge_library_operation(crate::LibraryKind::Character, &before.character.id.to_string(),
+            database.purge_library_operation(
+                crate::LibraryKind::Character,
+                &before.character.id.to_string(),
                 Revision::INITIAL,
                 "delete",
                 digest,
@@ -6402,7 +6775,10 @@ mod smoke_tests {
             )
         };
         database.connection().expect("lock").execute_batch("CREATE TEMP TRIGGER fail_character_delete_receipt BEFORE INSERT ON api_operation_receipts BEGIN SELECT RAISE(ABORT,'late failure'); END;").expect("fault");
-        assert!(matches!(apply("digest"), Err(crate::PurgeError::Storage { .. })));
+        assert!(matches!(
+            apply("digest"),
+            Err(crate::PurgeError::Storage { .. })
+        ));
         assert_eq!(
             CharacterRepository::get(&database, before.character.id).expect("get"),
             Some(before.clone())
@@ -6419,7 +6795,9 @@ mod smoke_tests {
             .execute_batch("DROP TRIGGER fail_character_delete_receipt;")
             .expect("clear");
         assert_eq!(
-            database.purge_library_operation(crate::LibraryKind::Character, &before.character.id.to_string(),
+            database.purge_library_operation(
+                crate::LibraryKind::Character,
+                &before.character.id.to_string(),
                 Revision::new(2),
                 "stale",
                 "digest",
@@ -6499,7 +6877,10 @@ mod smoke_tests {
             })
         };
         database.connection().expect("lock").execute_batch("CREATE TEMP TRIGGER fail_library_upload_receipt BEFORE INSERT ON api_operation_receipts BEGIN SELECT RAISE(ABORT,'late failure'); END;").expect("fault");
-        assert!(matches!(apply(), Err(crate::ApiOperationError::Storage { .. })));
+        assert!(matches!(
+            apply(),
+            Err(crate::ApiOperationError::Storage { .. })
+        ));
         assert_eq!(
             CharacterRepository::get(&database, before.character.id).expect("get"),
             Some(before.clone())
@@ -6661,7 +7042,9 @@ mod smoke_tests {
                 connection.execute_batch("CREATE TEMP TRIGGER crash_character_delete_receipt BEFORE INSERT ON api_operation_receipts BEGIN SELECT crash_character_delete(); END;").expect("trigger");
             }
             database
-                .purge_library_operation(crate::LibraryKind::Character, &id.to_string(),
+                .purge_library_operation(
+                    crate::LibraryKind::Character,
+                    &id.to_string(),
                     Revision::INITIAL,
                     "crash-delete",
                     "digest",
@@ -6702,7 +7085,9 @@ mod smoke_tests {
                 .is_none()
         );
         database
-            .purge_library_operation(crate::LibraryKind::Character, &before.character.id.to_string(),
+            .purge_library_operation(
+                crate::LibraryKind::Character,
+                &before.character.id.to_string(),
                 Revision::INITIAL,
                 "crash-delete",
                 "digest",
@@ -6710,7 +7095,9 @@ mod smoke_tests {
             )
             .expect("retry");
         database
-            .purge_library_operation(crate::LibraryKind::Character, &before.character.id.to_string(),
+            .purge_library_operation(
+                crate::LibraryKind::Character,
+                &before.character.id.to_string(),
                 Revision::INITIAL,
                 "crash-delete",
                 "digest",

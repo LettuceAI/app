@@ -19,9 +19,9 @@ use lettuce_conversations::{
     PromptEntryInfoSourceV1, PromptEntryPayloadV1, PromptEntryPositionV1, PromptEntryRoleV1,
     PromptEntryV1, PromptPurposeV1, PromptSnapshotBodyV1, ProviderProtocolV1, SceneAssetLinkV1,
     SceneAssetSlotV1, SceneOwnerV1, ScenePartV1, SceneSnapshotBodyV1, SceneVariantBodyV1,
-    SecondaryKeywordLogicV1, SnapshotArtifactDraft, SnapshotDocumentBody, SnapshotEnvelopeV1, SnapshotProviderDescriptorV1,
-    SpeakerSelectionV1, StarterMessageV1, StarterRoleV1, StarterSnapshotBodyV1,
-    build_snapshot_draft,
+    SecondaryKeywordLogicV1, SnapshotArtifactDraft, SnapshotDocumentBody, SnapshotEnvelopeV1,
+    SnapshotProviderDescriptorV1, SpeakerSelectionV1, StarterMessageV1, StarterRoleV1,
+    StarterSnapshotBodyV1, build_snapshot_draft,
 };
 use lettuce_models::{
     CapabilityStatus, Modality, ModelKind, ModelProfile, ProviderAccount, ProviderProtocol,

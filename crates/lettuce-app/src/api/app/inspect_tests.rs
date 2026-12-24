@@ -2,9 +2,7 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use lettuce_characters::{CharacterDefaults, CharacterRepository};
-use lettuce_companions::{
-    CompanionConversationFinalizer, EmotionClassification,
-};
+use lettuce_companions::{CompanionConversationFinalizer, EmotionClassification};
 use lettuce_contracts::{self as dto, ApiErrorCode, ApiEvent, RequiredModel};
 use lettuce_conversations::{
     ConversationReader, ConversationRepository, GenerationCheckpointEnvelope,
@@ -292,30 +290,73 @@ async fn the_snapshot_reports_the_speaker_reason_and_heuristic_fallback() {
         let harness = harness(Reply::Text("Hello."));
         let cast = group_cast(&harness, "selection-reason").await;
         let database = harness.context.backend().database();
-        let group = GroupRepository::get(database, cast.group_id).expect("group").expect("exists").group;
-        GroupRepository::set_speaker_selection(database, cast.group_id, group.revision, lettuce_characters::SpeakerSelection::Llm, harness.context.now()).expect("LLM selection");
+        let group = GroupRepository::get(database, cast.group_id)
+            .expect("group")
+            .expect("exists")
+            .group;
+        GroupRepository::set_speaker_selection(
+            database,
+            cast.group_id,
+            group.revision,
+            lettuce_characters::SpeakerSelection::Llm,
+            harness.context.now(),
+        )
+        .expect("LLM selection");
         if !fallback {
             let speaker = cast.bea;
-            *harness.provider.response_hook.lock().expect("hook") = Some(Arc::new(move |request, outcome| {
-                if request.tools.as_ref().is_some_and(|tools| tools.definitions.iter().any(|tool| tool.name == "select_next_speaker")) {
-                    outcome.candidates[0].parts.clear();
-                    outcome.candidates[0].tool_calls = vec![lettuce_conversations::ProposedToolCall {
-                        provider_call_id: None,
-                        name: "select_next_speaker".into(),
-                        arguments: serde_json::json!({ "character_id": speaker, "reasoning": "Bea knows the harbor." }),
-                        raw_arguments: None,
-                        provider_replay: None,
-                    }];
-                }
-            }));
+            *harness.provider.response_hook.lock().expect("hook") = Some(Arc::new(
+                move |request, outcome| {
+                    if request.tools.as_ref().is_some_and(|tools| {
+                        tools
+                            .definitions
+                            .iter()
+                            .any(|tool| tool.name == "select_next_speaker")
+                    }) {
+                        outcome.candidates[0].parts.clear();
+                        outcome.candidates[0].tool_calls = vec![
+                            lettuce_conversations::ProposedToolCall {
+                                provider_call_id: None,
+                                name: "select_next_speaker".into(),
+                                arguments: serde_json::json!({ "character_id": speaker, "reasoning": "Bea knows the harbor." }),
+                                raw_arguments: None,
+                                provider_replay: None,
+                            },
+                        ];
+                    }
+                },
+            ));
         }
-        send(&harness, &cast.chat, "selection-reason-send", "Who knows the harbor?", stream()).await.expect("send");
+        send(
+            &harness,
+            &cast.chat,
+            "selection-reason-send",
+            "Who knows the harbor?",
+            stream(),
+        )
+        .await
+        .expect("send");
         run_generation(&harness).await;
         let view = open(&harness, &cast.chat).await;
-        let reply = view.messages.items.iter().find(|message| message.role == dto::MessageRole::Assistant).expect("reply");
-        let details = snapshot(&harness, &reply.id).await.expect("snapshot").speaker_selection.expect("selection");
+        let reply = view
+            .messages
+            .items
+            .iter()
+            .find(|message| message.role == dto::MessageRole::Assistant)
+            .expect("reply");
+        let details = snapshot(&harness, &reply.id)
+            .await
+            .expect("snapshot")
+            .speaker_selection
+            .expect("selection");
         assert_eq!(details.heuristic_fallback, fallback);
-        assert_eq!(details.reason.as_deref(), if fallback { None } else { Some("Bea knows the harbor.") });
+        assert_eq!(
+            details.reason.as_deref(),
+            if fallback {
+                None
+            } else {
+                Some("Bea knows the harbor.")
+            }
+        );
         assert_eq!(harness.provider.requests.lock().expect("requests").len(), 2);
     }
 }
@@ -447,8 +488,12 @@ async fn a_record_from_before_the_breakdown_has_no_sections_and_says_why() {
     let stored = serde_json::to_string(&record.request.context.attributions).expect("attributions");
     assert!(!stored.contains("sections"));
     assert!(!stored.contains("used_sources"));
-    let old: lettuce_conversations::ContextAttributions = serde_json::from_str(&stored).expect("old record");
-    assert_eq!(serde_json::to_string(&old).expect("unchanged serialization"), stored);
+    let old: lettuce_conversations::ContextAttributions =
+        serde_json::from_str(&stored).expect("old record");
+    assert_eq!(
+        serde_json::to_string(&old).expect("unchanged serialization"),
+        stored
+    );
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -700,12 +745,25 @@ async fn settled_companion_effect(retry: bool) {
     .expect("a processing effect");
     assert_eq!(processing.status, dto::CompanionEffectStatus::Processing);
     assert!(processing.messages_until_memory_cycle.is_some());
-    let fired: Vec<_> = processing.labels.iter().map(|label| label.label.as_str()).collect();
+    let fired: Vec<_> = processing
+        .labels
+        .iter()
+        .map(|label| label.label.as_str())
+        .collect();
     assert_eq!(fired, ["gratitude"]);
     assert_eq!(processing.labels[0].steps.warmth, 2.0);
     assert!(!processing.paused);
-    assert_eq!(processing.feeling_levels.as_ref().map(|levels| levels.warmth), Some(20.0));
-    let stood = processing.relationship_levels.as_ref().expect("where the bond stands");
+    assert_eq!(
+        processing
+            .feeling_levels
+            .as_ref()
+            .map(|levels| levels.warmth),
+        Some(20.0)
+    );
+    let stood = processing
+        .relationship_levels
+        .as_ref()
+        .expect("where the bond stands");
     assert!(stood.closeness.is_finite() && stood.tension >= 0.0);
 
     let mut feed = crate::api::conversations::feed::ConversationFeed::start(&harness.context)
@@ -1019,10 +1077,18 @@ async fn the_snapshot_preserves_distinct_lore_titles_for_identical_placed_conten
         assert_eq!(entry.lorebook_name, "Shared content");
         assert_eq!(entry.text, "same Ada");
     }
-    LorebookRepository::archive(database, book.book.id, book.book.revision, harness.context.now())
-        .expect("archive the source");
+    LorebookRepository::archive(
+        database,
+        book.book.id,
+        book.book.revision,
+        harness.context.now(),
+    )
+    .expect("archive the source");
     assert_eq!(
-        snapshot(&harness, &reply).await.expect("historical snapshot").used_sources,
+        snapshot(&harness, &reply)
+            .await
+            .expect("historical snapshot")
+            .used_sources,
         stored.used_sources,
     );
     assert!(

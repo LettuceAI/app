@@ -140,7 +140,8 @@ impl From<PortableLlamaCppSettings> for LlamaCppSettings {
             dflash_min_probability: value.dflash_min_probability,
             streaming_enabled: value.streaming_enabled,
             reasoning_prefill: value.reasoning_prefill.or_else(|| {
-                (value.force_gemma4_reasoning == Some(true)).then_some(ForcedReasoningPrefill::Gemma)
+                (value.force_gemma4_reasoning == Some(true))
+                    .then_some(ForcedReasoningPrefill::Gemma)
             }),
             sampler: value.sampler,
             mmproj_path: value.mmproj_path,

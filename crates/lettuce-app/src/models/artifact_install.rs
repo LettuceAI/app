@@ -345,15 +345,22 @@ impl<J: JobStore + ?Sized> ArtifactInstallCoordinator<'_, J> {
         create: impl FnOnce(lettuce_jobs::NewJob) -> Result<lettuce_jobs::CreateJobResult, StoreError>,
     ) -> Result<ArtifactInstallAdmission, ArtifactInstallError> {
         if plan.artifacts.is_empty() {
-            return Err(ArtifactInstallError::InvalidWork { reason: "the install plan has no artifacts" });
+            return Err(ArtifactInstallError::InvalidWork {
+                reason: "the install plan has no artifacts",
+            });
         }
         let asset_id = plan.outcome_asset_id();
         let mut subject = JobSubject::new(SubjectKind::ArtifactInstall, asset_id.to_string())
-            .map_err(|_| ArtifactInstallError::InvalidWork { reason: "the install asset id is not a valid job subject" })?;
+            .map_err(|_| ArtifactInstallError::InvalidWork {
+                reason: "the install asset id is not a valid job subject",
+            })?;
         if let Some(display) = display {
-            subject = subject
-                .with_display(display)
-                .map_err(|_| ArtifactInstallError::InvalidWork { reason: "the install asset id is not a valid job subject" })?;
+            subject =
+                subject
+                    .with_display(display)
+                    .map_err(|_| ArtifactInstallError::InvalidWork {
+                        reason: "the install asset id is not a valid job subject",
+                    })?;
         }
         let mut earlier = 0_usize;
         let mut page = PageRequest::default();
@@ -388,8 +395,11 @@ impl<J: JobStore + ?Sized> ArtifactInstallCoordinator<'_, J> {
                 OutcomeRef::ArtifactInstallation(asset_id),
             )
             .with_idempotency_key(
-                IdempotencyKey::new(format!("artifact-install-{asset_id}-{earlier}"))
-                    .map_err(|_| ArtifactInstallError::InvalidWork { reason: "the install key is not a valid idempotency key" })?,
+                IdempotencyKey::new(format!("artifact-install-{asset_id}-{earlier}")).map_err(
+                    |_| ArtifactInstallError::InvalidWork {
+                        reason: "the install key is not a valid idempotency key",
+                    },
+                )?,
             )
             .with_priority(JobPriority::Interactive)
             .with_resources(vec![
@@ -421,7 +431,9 @@ impl<J: JobStore + ?Sized> ArtifactInstallCoordinator<'_, J> {
         let job = self
             .jobs
             .get(job_id)?
-            .ok_or(ArtifactInstallError::InvalidWork { reason: "the job is missing from the store" })?;
+            .ok_or(ArtifactInstallError::InvalidWork {
+                reason: "the job is missing from the store",
+            })?;
         validate_job(&job, &plan)?;
         if job.state.is_terminal() {
             return Ok(None);
@@ -470,7 +482,9 @@ impl<J: JobStore + ?Sized> ArtifactInstallCoordinator<'_, J> {
             || work.claim.claim.job_id != work.job.id
             || work.handle.id() != work.job.id
         {
-            return Err(ArtifactInstallError::InvalidWork { reason: "claimed work does not match its running job, claim or handle" });
+            return Err(ArtifactInstallError::InvalidWork {
+                reason: "claimed work does not match its running job, claim or handle",
+            });
         }
         let mut at = now.max(work.job.updated_at);
         let outcome = self.execute(&work, source, &mut at).await;
@@ -500,7 +514,9 @@ impl<J: JobStore + ?Sized> ArtifactInstallCoordinator<'_, J> {
             || work.claim.claim.job_id != work.job.id
             || work.handle.id() != work.job.id
         {
-            return Err(ArtifactInstallError::InvalidWork { reason: "claimed work does not match its running job, claim or handle" });
+            return Err(ArtifactInstallError::InvalidWork {
+                reason: "claimed work does not match its running job, claim or handle",
+            });
         }
         let mut at = now.max(work.job.updated_at);
         let outcome = match self.execute(&work, source, &mut at).await {
@@ -767,8 +783,11 @@ impl<J: JobStore + ?Sized> ArtifactInstallCoordinator<'_, J> {
             claim: work.claim.claim.clone(),
             progress: ProgressSnapshot {
                 bytes: Some(
-                    BytesProgress::new(completed.min(total), Some(total))
-                        .map_err(|_| ArtifactInstallError::InvalidWork { reason: "the completed bytes exceed the total bytes" })?,
+                    BytesProgress::new(completed.min(total), Some(total)).map_err(|_| {
+                        ArtifactInstallError::InvalidWork {
+                            reason: "the completed bytes exceed the total bytes",
+                        }
+                    })?,
                 ),
                 ..ProgressSnapshot::default()
             },
@@ -813,7 +832,9 @@ fn validate_job(job: &JobSnapshot, plan: &ArtifactInstallPlan) -> Result<(), Art
         || job.subject.kind != SubjectKind::ArtifactInstall
         || job.subject.id.as_str() != asset_id.to_string()
     {
-        return Err(ArtifactInstallError::InvalidWork { reason: "job differs from the install in id, kind or subject" });
+        return Err(ArtifactInstallError::InvalidWork {
+            reason: "job differs from the install in id, kind or subject",
+        });
     }
     Ok(())
 }
@@ -1125,19 +1146,28 @@ mod tests {
 
         #[async_trait]
         impl ArtifactSourceClient for CancellingSource<'_> {
-            async fn open(&self, source: &ArtifactSource, offset: u64, expected_size: u64) -> Result<Box<dyn ArtifactBody>, ArtifactSourceError> {
-                self.database.append_and_transition(JobMutation::RequestCancellation {
-                    id: self.job_id,
-                    reason: CancellationReason::User,
-                    at: TimestampMillis::now().expect("now"),
-                }).expect("cancel");
+            async fn open(
+                &self,
+                source: &ArtifactSource,
+                offset: u64,
+                expected_size: u64,
+            ) -> Result<Box<dyn ArtifactBody>, ArtifactSourceError> {
+                self.database
+                    .append_and_transition(JobMutation::RequestCancellation {
+                        id: self.job_id,
+                        reason: CancellationReason::User,
+                        at: TimestampMillis::now().expect("now"),
+                    })
+                    .expect("cancel");
                 self.source.open(source, offset, expected_size).await
             }
         }
 
         let database = Database::open_in_memory().expect("database");
         let root = std::env::temp_dir().join(format!("artifact-cancel-{}", OperationId::new()));
-        let artifact = ArtifactSource::Https { url: "https://example.com/model.bin".to_owned() };
+        let artifact = ArtifactSource::Https {
+            url: "https://example.com/model.bin".to_owned(),
+        };
         let plan = ArtifactInstallPlan {
             install_id: "cancel-persisted".to_owned(),
             root: root.clone(),
@@ -1146,17 +1176,35 @@ mod tests {
         let coordinator = ArtifactInstallCoordinator::new(&database);
         let admitted = coordinator.admit(&plan).expect("admit");
         let now = TimestampMillis::now().expect("now");
-        let work = coordinator.claim(plan, admitted.job.id, WorkerId::new(), now, Duration::from_secs(30), &ResourceAvailability::all()).expect("claim").expect("work");
+        let work = coordinator
+            .claim(
+                plan,
+                admitted.job.id,
+                WorkerId::new(),
+                now,
+                Duration::from_secs(30),
+                &ResourceAvailability::all(),
+            )
+            .expect("claim")
+            .expect("work");
         assert!(!work.handle.cancellation_token().is_cancelled());
         let source = CancellingSource {
             database: &database,
             job_id: admitted.job.id,
-            source: Source { files: vec![(artifact, b"bytes".to_vec())], opens: Mutex::new(Vec::new()) },
+            source: Source {
+                files: vec![(artifact, b"bytes".to_vec())],
+                opens: Mutex::new(Vec::new()),
+            },
         };
-        let result = coordinator.run_then(work, &source, CancellationReason::User, now, |_, _| async {
-            panic!("a cancelled download must not reach the install stage")
-        }).await.expect("run");
-        assert!(matches!(result, ArtifactInstallRunResult::Cancelled { job } if job.state == JobState::Cancelled));
+        let result = coordinator
+            .run_then(work, &source, CancellationReason::User, now, |_, _| async {
+                panic!("a cancelled download must not reach the install stage")
+            })
+            .await
+            .expect("run");
+        assert!(
+            matches!(result, ArtifactInstallRunResult::Cancelled { job } if job.state == JobState::Cancelled)
+        );
         assert!(!root.join("model.bin").exists());
         std::fs::remove_dir_all(root).expect("remove temporary files");
     }

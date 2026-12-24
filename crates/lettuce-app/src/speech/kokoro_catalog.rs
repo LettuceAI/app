@@ -163,9 +163,7 @@ mod tests {
     fn installed(id: &str) -> KokoroInstalledVoiceSummary {
         KokoroInstalledVoiceSummary {
             id: id.to_owned(),
-            artifact: crate::KokoroArtifactSummary {
-                byte_size: 10,
-            },
+            artifact: crate::KokoroArtifactSummary { byte_size: 10 },
         }
     }
 

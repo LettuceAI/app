@@ -185,7 +185,7 @@ impl ChangeSignal {
                     "companion_scheduled_notes"
                         | "group_scheduled_notes"
                         | "companion_session_states"
-                            | "companion_continuity_episodes"
+                        | "companion_continuity_episodes"
                 ) {
                     1
                 } else {
@@ -350,9 +350,21 @@ impl ChangeSignal {
 
 impl Database {
     pub fn remove_change_listeners(&self) {
-        self.changes.listeners.lock().unwrap_or_else(std::sync::PoisonError::into_inner).clear();
-        self.changes.library_listeners.lock().unwrap_or_else(std::sync::PoisonError::into_inner).clear();
-        self.changes.settings_listeners.lock().unwrap_or_else(std::sync::PoisonError::into_inner).clear();
+        self.changes
+            .listeners
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clear();
+        self.changes
+            .library_listeners
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clear();
+        self.changes
+            .settings_listeners
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clear();
     }
 
     /// Calls `listener` after every committed transaction that changed a
@@ -373,7 +385,8 @@ impl Database {
 
 impl Database {
     pub fn on_lorebook_change(&self, listener: impl Fn() + Send + Sync + 'static) {
-        self.changes.listen(ChangeFeed::Lorebooks, Arc::new(listener));
+        self.changes
+            .listen(ChangeFeed::Lorebooks, Arc::new(listener));
     }
 
     pub fn on_prompt_change(&self, listener: impl Fn() + Send + Sync + 'static) {
@@ -381,7 +394,8 @@ impl Database {
     }
 
     pub fn on_sync_conflict_change(&self, listener: impl Fn() + Send + Sync + 'static) {
-        self.changes.listen(ChangeFeed::SyncConflicts, Arc::new(listener));
+        self.changes
+            .listen(ChangeFeed::SyncConflicts, Arc::new(listener));
     }
 
     pub fn on_model_change(&self, listener: impl Fn() + Send + Sync + 'static) {
@@ -422,32 +436,47 @@ mod sync_feed_tests {
     fn assert_feed(tables: &[&str]) {
         let connection = rusqlite::Connection::open_in_memory().expect("connection");
         for table in tables {
-            connection.execute_batch(&format!("CREATE TABLE {table} (id INTEGER PRIMARY KEY, value INTEGER);")).expect("schema");
+            connection
+                .execute_batch(&format!(
+                    "CREATE TABLE {table} (id INTEGER PRIMARY KEY, value INTEGER);"
+                ))
+                .expect("schema");
         }
         let signal = ChangeSignal::install(&connection).expect("hooks");
         let feed = ChangeFeed::of_table(tables[0]).expect("registered feed");
         let calls = Arc::new(AtomicU64::new(0));
         let observed = calls.clone();
-        signal.listen(feed, Arc::new(move || {
-            observed.fetch_add(1, Ordering::Relaxed);
-        }));
+        signal.listen(
+            feed,
+            Arc::new(move || {
+                observed.fetch_add(1, Ordering::Relaxed);
+            }),
+        );
         connection.execute_batch("BEGIN").expect("begin");
         for table in tables {
             assert_eq!(ChangeFeed::of_table(table), Some(feed));
-            connection.execute_batch(&format!("INSERT INTO {table} VALUES (1, 1); UPDATE {table} SET value = 2;")).expect("write");
+            connection
+                .execute_batch(&format!(
+                    "INSERT INTO {table} VALUES (1, 1); UPDATE {table} SET value = 2;"
+                ))
+                .expect("write");
         }
         assert_eq!(calls.load(Ordering::Relaxed), 0);
         connection.execute_batch("COMMIT").expect("commit");
         assert_eq!(calls.load(Ordering::Relaxed), 1);
         connection.execute_batch("BEGIN").expect("begin rollback");
         for table in tables {
-            connection.execute_batch(&format!("DELETE FROM {table};")).expect("delete");
+            connection
+                .execute_batch(&format!("DELETE FROM {table};"))
+                .expect("delete");
         }
         connection.execute_batch("ROLLBACK").expect("rollback");
         assert_eq!(calls.load(Ordering::Relaxed), 1);
         connection.execute_batch("BEGIN").expect("begin delete");
         for table in tables {
-            connection.execute_batch(&format!("DELETE FROM {table};")).expect("delete");
+            connection
+                .execute_batch(&format!("DELETE FROM {table};"))
+                .expect("delete");
         }
         connection.execute_batch("COMMIT").expect("commit delete");
         assert_eq!(calls.load(Ordering::Relaxed), 2);
@@ -465,7 +494,11 @@ mod sync_feed_tests {
 
     #[test]
     fn conflict_fork_and_legacy_commits_refresh_once_and_rollback_is_silent() {
-        assert_feed(&["sync_conflicts", "sync_conversation_forks", "legacy_import_preserved_rows"]);
+        assert_feed(&[
+            "sync_conflicts",
+            "sync_conversation_forks",
+            "legacy_import_preserved_rows",
+        ]);
     }
 
     #[test]
@@ -543,12 +576,6 @@ mod sync_feed_tests {
 #[cfg(test)]
 mod library_tests {
     use super::*;
-
-
-
-
-
-
 
     #[test]
     fn changing_the_default_refreshes_both_personas() {
@@ -642,8 +669,6 @@ mod library_tests {
             ]
         );
     }
-
-
 }
 
 #[cfg(test)]
@@ -653,9 +678,18 @@ mod detach_tests {
         let database = crate::Database::open_in_memory().expect("database");
         let calls = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
         let listener = calls.clone();
-        database.on_job_change(move || { listener.fetch_add(1, std::sync::atomic::Ordering::Relaxed); });
+        database.on_job_change(move || {
+            listener.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        });
         database.remove_change_listeners();
-        assert!(database.changes.listeners.lock().expect("listeners").is_empty());
+        assert!(
+            database
+                .changes
+                .listeners
+                .lock()
+                .expect("listeners")
+                .is_empty()
+        );
         assert_eq!(calls.load(std::sync::atomic::Ordering::Relaxed), 0);
     }
 }

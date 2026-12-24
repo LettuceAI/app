@@ -188,7 +188,8 @@ impl<'a, E: MemoryEmbeddingEngine + ?Sized, R: MemoryEmbeddingRepository + ?Size
         let (dedup_revision, dedup_dimensions) =
             dedup_space.unwrap_or((source_revision, self.engine.dimensions()));
         let effective_duplicate_threshold = duplicate_threshold.map(|threshold| {
-            if threshold.basis_points() == lettuce_settings::DEFAULT_DUPLICATE_THRESHOLD_BASIS_POINTS
+            if threshold.basis_points()
+                == lettuce_settings::DEFAULT_DUPLICATE_THRESHOLD_BASIS_POINTS
                 && let Some(model_threshold) = self.engine.dedup_threshold()
                 && let Ok(score) = lettuce_memory::Score::from_ratio(f64::from(model_threshold))
             {
@@ -740,12 +741,10 @@ mod tests {
                 .iter()
                 .all(|create| create.preparation.semantic_duplicates.is_empty())
         );
-        assert!(
-            prepared.iter().all(|create| matches!(
-                create.projection,
-                Some(PreparedMemoryProjection::Ready { .. })
-            ))
-        );
+        assert!(prepared.iter().all(|create| matches!(
+            create.projection,
+            Some(PreparedMemoryProjection::Ready { .. })
+        )));
     }
 
     #[test]
@@ -844,10 +843,9 @@ mod tests {
             created_at: TimestampMillis::new(4),
         });
         let (claim, handle) = admitted_embedding_job();
-        let default_threshold = Score::from_basis_points(
-            lettuce_settings::DEFAULT_DUPLICATE_THRESHOLD_BASIS_POINTS,
-        )
-        .expect("score");
+        let default_threshold =
+            Score::from_basis_points(lettuce_settings::DEFAULT_DUPLICATE_THRESHOLD_BASIS_POINTS)
+                .expect("score");
         let prepared = DynamicMemoryCreatePreparer::new(&DualBranchFakeEngine, backend.database())
             .prepare_background_calls(
                 space_id,

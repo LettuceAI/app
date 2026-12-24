@@ -1,5 +1,5 @@
-use lettuce_characters::RepositoryError;
 use crate::Database;
+use lettuce_characters::RepositoryError;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct LibraryCounts {
@@ -31,7 +31,19 @@ mod tests {
 
     #[test]
     fn empty_library_counts_every_category() {
-        let counts = Database::open_in_memory().expect("database").library_counts().expect("counts");
-        assert_eq!([counts.characters, counts.personas, counts.lorebooks, counts.images, counts.audio], [0; 5]);
+        let counts = Database::open_in_memory()
+            .expect("database")
+            .library_counts()
+            .expect("counts");
+        assert_eq!(
+            [
+                counts.characters,
+                counts.personas,
+                counts.lorebooks,
+                counts.images,
+                counts.audio
+            ],
+            [0; 5]
+        );
     }
 }

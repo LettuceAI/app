@@ -1,6 +1,4 @@
-use lettuce_model_hub::{
-    KokoroInstallError, KokoroVoiceInstallStore, RemoteKokoroVoice,
-};
+use lettuce_model_hub::{KokoroInstallError, KokoroVoiceInstallStore, RemoteKokoroVoice};
 use lettuce_speech::{
     KokoroVoiceBlend, KokoroVoiceBlendSpec, KokoroVoiceError, KokoroVoiceMaterial,
     blend_kokoro_voices, normalize_kokoro_voice_blend,

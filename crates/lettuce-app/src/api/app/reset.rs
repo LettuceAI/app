@@ -29,9 +29,11 @@ pub trait AppResetHost: Send + Sync {
     async fn prepare_restart(&self) -> Result<(), ApiError>;
     fn exit_for_restart(&self);
     async fn reload_database(&self, _job: &str) -> Result<Arc<ApiContext>, ApiError> {
-        Err(crate::api::backup::error(ApiErrorCode::Unsupported, dto::BackupFailureReason::Unsupported))
+        Err(crate::api::backup::error(
+            ApiErrorCode::Unsupported,
+            dto::BackupFailureReason::Unsupported,
+        ))
     }
-
 }
 
 #[derive(Default)]
@@ -43,8 +45,21 @@ pub(in crate::api) struct ResetState {
 impl ApiContext {
     pub fn bind_reloaded_job(&self, job: &str) -> Result<(), ApiError> {
         let id = parse_id(job, "job_id")?;
-        let path = &self.database_files().ok_or_else(|| crate::api::backup::error(ApiErrorCode::Unavailable, dto::BackupFailureReason::RecoveryRequired))?.active;
-        let database = Arc::new(Database::open(path).map_err(|_| crate::api::backup::error(ApiErrorCode::Unavailable, dto::BackupFailureReason::RecoveryRequired))?);
+        let path = &self
+            .database_files()
+            .ok_or_else(|| {
+                crate::api::backup::error(
+                    ApiErrorCode::Unavailable,
+                    dto::BackupFailureReason::RecoveryRequired,
+                )
+            })?
+            .active;
+        let database = Arc::new(Database::open(path).map_err(|_| {
+            crate::api::backup::error(
+                ApiErrorCode::Unavailable,
+                dto::BackupFailureReason::RecoveryRequired,
+            )
+        })?);
         self.track_reloaded_job(id, database)
     }
 
@@ -53,12 +68,22 @@ impl ApiContext {
     }
 
     pub fn track_reloaded_job(&self, id: JobId, database: Arc<Database>) -> Result<(), ApiError> {
-        *self.reset_state().current.lock().map_err(|_| crate::api::backup::error(ApiErrorCode::Unavailable, dto::BackupFailureReason::RecoveryRequired))? = Some((id, database));
+        *self.reset_state().current.lock().map_err(|_| {
+            crate::api::backup::error(
+                ApiErrorCode::Unavailable,
+                dto::BackupFailureReason::RecoveryRequired,
+            )
+        })? = Some((id, database));
         Ok(())
     }
 
     pub fn finish_reloaded_job(&self) -> Result<(), ApiError> {
-        *self.reset_state().current.lock().map_err(|_| crate::api::backup::error(ApiErrorCode::Unavailable, dto::BackupFailureReason::RecoveryRequired))? = None;
+        *self.reset_state().current.lock().map_err(|_| {
+            crate::api::backup::error(
+                ApiErrorCode::Unavailable,
+                dto::BackupFailureReason::RecoveryRequired,
+            )
+        })? = None;
         Ok(())
     }
 

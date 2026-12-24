@@ -13,10 +13,9 @@ use lettuce_conversations::{
 
 use crate::effect::CompanionTurnEffectSeed;
 use crate::feelings::{
-    ConflictBehavior, EmotionRegulation, Emotionality, FeelingBucket, FeelingLevels,
-    MessageAuthor, Openness, advance_feelings, advance_relationship, companion_drivers,
-    fading_buckets, label_steps, message_steps, relationship_delta_from_drivers,
-    user_message_drivers,
+    ConflictBehavior, EmotionRegulation, Emotionality, FeelingBucket, FeelingLevels, MessageAuthor,
+    Openness, advance_feelings, advance_relationship, companion_drivers, fading_buckets,
+    label_steps, message_steps, relationship_delta_from_drivers, user_message_drivers,
 };
 
 /// Decay of turns stored before feelings moved per message; only [`replay_stored_turn`] still uses it.
@@ -128,9 +127,13 @@ impl From<RegulationStyleRecord> for RegulationStyle {
             record.emotional_transparency.unwrap_or(0.55),
         );
         Self {
-            emotion_regulation: record.emotion_regulation.unwrap_or(sliders.emotion_regulation),
+            emotion_regulation: record
+                .emotion_regulation
+                .unwrap_or(sliders.emotion_regulation),
             emotionality: record.emotionality.unwrap_or(sliders.emotionality),
-            conflict_behavior: record.conflict_behavior.unwrap_or(sliders.conflict_behavior),
+            conflict_behavior: record
+                .conflict_behavior
+                .unwrap_or(sliders.conflict_behavior),
             openness: record.openness.unwrap_or(sliders.openness),
         }
     }
@@ -180,7 +183,11 @@ pub struct EmotionalState {
 impl EmotionalState {
     #[must_use]
     pub fn resting(updated_at: TimestampMillis) -> Self {
-        Self { levels: FeelingLevels::default(), fading: Vec::new(), updated_at }
+        Self {
+            levels: FeelingLevels::default(),
+            fading: Vec::new(),
+            updated_at,
+        }
     }
 }
 
@@ -209,7 +216,11 @@ struct EmotionalStateRecord {
 
 impl From<EmotionalStateRecord> for EmotionalState {
     fn from(record: EmotionalStateRecord) -> Self {
-        Self { levels: record.levels, fading: record.fading, updated_at: record.updated_at }
+        Self {
+            levels: record.levels,
+            fading: record.fading,
+            updated_at: record.updated_at,
+        }
     }
 }
 
@@ -472,12 +483,7 @@ impl PreparedCompanionSend {
         CompanionStateReplacement,
         CompanionTurnEffectSeed,
     ) {
-        (
-            self.command,
-            self.owner,
-            self.replacement,
-            self.effect_seed,
-        )
+        (self.command, self.owner, self.replacement, self.effect_seed)
     }
 }
 
@@ -532,11 +538,7 @@ impl PreparedCompanionReply {
         CompanionStateReplacement,
         CompanionTurnEffectSeed,
     ) {
-        (
-            self.owner,
-            self.replacement,
-            self.effect_seed,
-        )
+        (self.owner, self.replacement, self.effect_seed)
     }
 }
 
@@ -739,7 +741,11 @@ pub fn move_axis(axis: RelationshipAxis, current: f64, raw_delta: f64, start: f6
     }
     let moved = current + raw_delta * (1.0 - current).max(0.0);
     let gap = moved - start;
-    let recovered = if gap < 0.0 { moved - cfg.recovery_rate * RECOVERY_SHARE * gap } else { moved };
+    let recovered = if gap < 0.0 {
+        moved - cfg.recovery_rate * RECOVERY_SHARE * gap
+    } else {
+        moved
+    };
     clamp_signed(recovered)
 }
 
@@ -845,7 +851,11 @@ pub fn apply_turn(
         .cloned()
         .collect();
     current.updated_at = input.now;
-    CompanionTurnTransition { effect_baseline: previous.clone(), previous, current }
+    CompanionTurnTransition {
+        effect_baseline: previous.clone(),
+        previous,
+        current,
+    }
 }
 
 /// Rebuilds the relationship a turn of an older version left, from the state before it and its stored deltas. Those deltas sit on that version's time-based decay, so it is repeated here; the feelings of such a turn are not carried over and rest.
@@ -859,25 +869,33 @@ pub fn replay_stored_turn(
     let elapsed_minutes = elapsed_minutes(previous.updated_at, now);
     let before = &previous.relationship_state;
     let tension = clamp01(before.tension * (-elapsed_minutes / (DECAY_MINUTES * 2.0)).exp());
-    let stability = clamp01(
-        before.stability + ((0.55 - tension) * 0.02) + (elapsed_minutes / 180.0).min(0.05),
-    );
+    let stability =
+        clamp01(before.stability + ((0.55 - tension) * 0.02) + (elapsed_minutes / 180.0).min(0.05));
     let settled = |axis, value, start| apply_bipolar_delta(axis, value, 0.0, start);
     let delta = &seed.relationship_delta;
     CompanionRuntimeState {
         emotional_state: EmotionalState::resting(now),
         relationship_state: RelationshipState {
             closeness: clamp_signed(
-                settled(RelationshipAxis::Closeness, before.closeness, relationship_defaults.closeness)
-                    + delta.closeness,
+                settled(
+                    RelationshipAxis::Closeness,
+                    before.closeness,
+                    relationship_defaults.closeness,
+                ) + delta.closeness,
             ),
             trust: clamp_signed(
-                settled(RelationshipAxis::Trust, before.trust, relationship_defaults.trust)
-                    + delta.trust,
+                settled(
+                    RelationshipAxis::Trust,
+                    before.trust,
+                    relationship_defaults.trust,
+                ) + delta.trust,
             ),
             affection: clamp_signed(
-                settled(RelationshipAxis::Affection, before.affection, relationship_defaults.affection)
-                    + delta.affection,
+                settled(
+                    RelationshipAxis::Affection,
+                    before.affection,
+                    relationship_defaults.affection,
+                ) + delta.affection,
             ),
             tension: clamp01(tension + delta.tension),
             stability: clamp01(stability + delta.stability),
@@ -939,7 +957,11 @@ mod tests {
         }
     }
 
-    fn turn(state: &CompanionRuntimeState, author: MessageAuthor, fired: &[&str]) -> CompanionRuntimeState {
+    fn turn(
+        state: &CompanionRuntimeState,
+        author: MessageAuthor,
+        fired: &[&str],
+    ) -> CompanionRuntimeState {
         apply_turn(
             state,
             &RegulationStyle::default(),
@@ -950,18 +972,31 @@ mod tests {
     }
 
     fn close(actual: f64, expected: f64) {
-        assert!((actual - expected).abs() < 1e-9, "{actual} is not {expected}");
+        assert!(
+            (actual - expected).abs() < 1e-9,
+            "{actual} is not {expected}"
+        );
     }
 
     #[test]
     fn a_fresh_state_rests_and_starts_from_the_authored_relationship() {
-        let defaults = RelationshipDefaults { closeness: 0.3, trust: -0.2, affection: 0.1, tension: 0.4 };
+        let defaults = RelationshipDefaults {
+            closeness: 0.3,
+            trust: -0.2,
+            affection: 0.1,
+            tension: 0.4,
+        };
         let state = initial_runtime_state(&defaults);
         assert_eq!(state.emotional_state.levels, FeelingLevels::default());
         assert!(state.emotional_state.fading.is_empty());
         let relationship = &state.relationship_state;
         assert_eq!(
-            (relationship.closeness, relationship.trust, relationship.affection, relationship.tension),
+            (
+                relationship.closeness,
+                relationship.trust,
+                relationship.affection,
+                relationship.tension
+            ),
             (0.3, -0.2, 0.1, 0.4)
         );
         assert_eq!(relationship.stability, 0.5);
@@ -1000,8 +1035,14 @@ mod tests {
             let read = style(&format!(r#"{{"conflictAvoidance":{avoidance}}}"#));
             assert_eq!(read.conflict_behavior, expected, "{avoidance}");
         }
-        assert_eq!(style(r#"{"emotionalTransparency":0.66}"#).openness, Openness::Standard);
-        assert_eq!(style(r#"{"emotionalTransparency":0.67}"#).openness, Openness::Vocal);
+        assert_eq!(
+            style(r#"{"emotionalTransparency":0.66}"#).openness,
+            Openness::Standard
+        );
+        assert_eq!(
+            style(r#"{"emotionalTransparency":0.67}"#).openness,
+            Openness::Vocal
+        );
 
         // The defaults of the nine sliders are the four middle settings; the five dropped sliders are read and ignored.
         let old_default = style(
@@ -1010,9 +1051,16 @@ mod tests {
         assert_eq!(old_default, RegulationStyle::default());
         assert_eq!(style("{}"), RegulationStyle::default());
         assert!(serde_json::from_str::<RegulationStyle>(r#"{"unknown":1}"#).is_err());
-        for style in [old_default, RegulationStyle::from_sliders(0.1, 0.9, 0.1, 0.9), RegulationStyle::from_sliders(0.9, 0.0, 0.9, 0.0)] {
+        for style in [
+            old_default,
+            RegulationStyle::from_sliders(0.1, 0.9, 0.1, 0.9),
+            RegulationStyle::from_sliders(0.9, 0.0, 0.9, 0.0),
+        ] {
             let [recovery, volatility, conflict, transparency] = style.to_sliders();
-            assert_eq!(RegulationStyle::from_sliders(recovery, volatility, conflict, transparency), style);
+            assert_eq!(
+                RegulationStyle::from_sliders(recovery, volatility, conflict, transparency),
+                style
+            );
         }
     }
 
@@ -1034,9 +1082,13 @@ mod tests {
                 "openness": "vocal"
             })
         );
-        assert_eq!(serde_json::from_value::<RegulationStyle>(json).expect("style"), style);
+        assert_eq!(
+            serde_json::from_value::<RegulationStyle>(json).expect("style"),
+            style
+        );
         let both: RegulationStyle =
-            serde_json::from_str(r#"{"emotionRegulation":"fast","recoverySpeed":0.1}"#).expect("style");
+            serde_json::from_str(r#"{"emotionRegulation":"fast","recoverySpeed":0.1}"#)
+                .expect("style");
         assert_eq!(both.emotion_regulation, EmotionRegulation::Fast);
     }
 
@@ -1047,12 +1099,16 @@ mod tests {
             r#"{{"emotional_state":{{"felt":{vector},"expressed":{vector},"blocked":{vector},"momentum":{vector},"active_drivers":["warmth"],"confidence":0.7,"updated_at":5000}},"relationship_state":{{"closeness":0.42,"trust":-0.1,"affection":0.3,"tension":0.2,"stability":0.6,"interaction_count":12,"last_interaction_at":5000}},"active_signals":["warmth"],"updated_at":5000}}"#
         );
         let state: CompanionRuntimeState = serde_json::from_str(&stored).expect("older state");
-        assert_eq!(state.emotional_state, EmotionalState::resting(TimestampMillis::new(5000)));
+        assert_eq!(
+            state.emotional_state,
+            EmotionalState::resting(TimestampMillis::new(5000))
+        );
         assert_eq!(state.relationship_state.closeness, 0.42);
         assert_eq!(state.relationship_state.interaction_count, 12);
         validate_runtime_state(&state).expect("valid state");
         let again: CompanionRuntimeState =
-            serde_json::from_str(&serde_json::to_string(&state).expect("json")).expect("round trip");
+            serde_json::from_str(&serde_json::to_string(&state).expect("json"))
+                .expect("round trip");
         assert_eq!(again, state);
         assert!(serde_json::from_str::<EmotionalState>(r#"{"updated_at":1,"mood":1}"#).is_err());
     }
@@ -1061,7 +1117,15 @@ mod tests {
     fn the_companions_own_message_moves_its_feelings_and_the_users_does_not() {
         let start = initial_runtime_state(&RelationshipDefaults::default());
         let own = turn(&start, MessageAuthor::Companion, &["joy", "neutral"]);
-        assert_eq!(own.emotional_state.levels, FeelingLevels { joy: 30.0, warmth: 10.0, affection: 10.0, ..FeelingLevels::default() });
+        assert_eq!(
+            own.emotional_state.levels,
+            FeelingLevels {
+                joy: 30.0,
+                warmth: 10.0,
+                affection: 10.0,
+                ..FeelingLevels::default()
+            }
+        );
         assert_eq!(own.active_signals, ["joy"]);
         assert_eq!(own.relationship_state.interaction_count, 1);
         assert_eq!(own.updated_at, TimestampMillis::new(1_000));
@@ -1093,7 +1157,11 @@ mod tests {
     #[test]
     fn a_message_that_lowers_a_bucket_marks_it_as_fading() {
         let mut state = initial_runtime_state(&RelationshipDefaults::default());
-        state.emotional_state.levels = FeelingLevels { sadness: 40.0, fear: 8.0, ..FeelingLevels::default() };
+        state.emotional_state.levels = FeelingLevels {
+            sadness: 40.0,
+            fear: 8.0,
+            ..FeelingLevels::default()
+        };
         let after = turn(&state, MessageAuthor::Companion, &["joy"]);
         assert_eq!(after.emotional_state.fading, [FeelingBucket::Sadness]);
         let quiet = turn(&after, MessageAuthor::Companion, &[]);
@@ -1116,8 +1184,14 @@ mod tests {
 
         // The user's message counts with the two buckets it raises most, at 0.7.
         let thanked = turn(&start, MessageAuthor::User, &["gratitude"]);
-        close(thanked.relationship_state.closeness, 0.1 + 0.003 * 0.7 * 0.9);
-        close(thanked.relationship_state.affection, 0.05 + 0.0021 * 0.7 * 0.95);
+        close(
+            thanked.relationship_state.closeness,
+            0.1 + 0.003 * 0.7 * 0.9,
+        );
+        close(
+            thanked.relationship_state.affection,
+            0.05 + 0.0021 * 0.7 * 0.95,
+        );
 
         // Harm weighs more than gain and raises the tension.
         let angry = turn(&start, MessageAuthor::User, &["anger"]);
@@ -1127,13 +1201,18 @@ mod tests {
     }
 
     #[test]
-    fn a_stored_turn_of_an_older_version_replays_its_relationship_and_leaves_the_feelings_at_rest() {
+    fn a_stored_turn_of_an_older_version_replays_its_relationship_and_leaves_the_feelings_at_rest()
+    {
         let defaults = RelationshipDefaults::default();
         let mut previous = initial_runtime_state(&defaults);
         previous.relationship_state.tension = 0.4;
         previous.updated_at = TimestampMillis::new(60_000);
         let seed = CompanionTurnEffectSeed {
-            relationship_delta: RelationshipDelta { closeness: 0.05, tension: 0.1, ..RelationshipDelta::default() },
+            relationship_delta: RelationshipDelta {
+                closeness: 0.05,
+                tension: 0.1,
+                ..RelationshipDelta::default()
+            },
             ..CompanionTurnEffectSeed::default()
         };
         let now = TimestampMillis::new(60_000 + 90 * 60_000);
@@ -1141,7 +1220,10 @@ mod tests {
         // Ninety minutes are one time constant of the old tension decay.
         let tension = 0.4 * (-1.0f64).exp();
         close(replayed.relationship_state.tension, tension + 0.1);
-        close(replayed.relationship_state.stability, 0.5 + (0.55 - tension) * 0.02 + 0.05);
+        close(
+            replayed.relationship_state.stability,
+            0.5 + (0.55 - tension) * 0.02 + 0.05,
+        );
         close(replayed.relationship_state.closeness, 0.15);
         assert_eq!(replayed.relationship_state.interaction_count, 1);
         assert_eq!(replayed.emotional_state, EmotionalState::resting(now));
@@ -1150,19 +1232,40 @@ mod tests {
 
     #[test]
     fn bipolar_axes_copy_legacy_damage_recovery_and_saturation() {
-        close(apply_bipolar_delta(RelationshipAxis::Trust, 0.5, 0.2, 0.0), 0.6);
-        close(apply_bipolar_delta(RelationshipAxis::Trust, 0.5, -0.2, 0.0), 0.5 - 0.2 * 1.6 * 1.5);
+        close(
+            apply_bipolar_delta(RelationshipAxis::Trust, 0.5, 0.2, 0.0),
+            0.6,
+        );
+        close(
+            apply_bipolar_delta(RelationshipAxis::Trust, 0.5, -0.2, 0.0),
+            0.5 - 0.2 * 1.6 * 1.5,
+        );
         let below = apply_bipolar_delta(RelationshipAxis::Closeness, -0.2, 0.0, 0.1);
         close(below, -0.2 + 0.02 * 0.3);
-        assert_eq!(apply_bipolar_delta(RelationshipAxis::Affection, 1.0, 0.5, 0.0), 1.0);
+        assert_eq!(
+            apply_bipolar_delta(RelationshipAxis::Affection, 1.0, 0.5, 0.0),
+            1.0
+        );
     }
 
     #[test]
     fn an_axis_below_its_start_recovers_only_on_a_message_that_does_not_lower_it() {
-        close(move_axis(RelationshipAxis::Closeness, -0.2, 0.0, 0.1), -0.2 + 0.005 * 0.3);
-        close(move_axis(RelationshipAxis::Trust, -0.2, 0.0, 0.1), -0.2 + 0.003 * 0.3);
-        close(move_axis(RelationshipAxis::Affection, -0.2, 0.0, 0.1), -0.2 + 0.0045 * 0.3);
-        close(move_axis(RelationshipAxis::Closeness, -0.2, -0.003, 0.1), -0.2 - 0.003 * 1.3 * 0.8);
+        close(
+            move_axis(RelationshipAxis::Closeness, -0.2, 0.0, 0.1),
+            -0.2 + 0.005 * 0.3,
+        );
+        close(
+            move_axis(RelationshipAxis::Trust, -0.2, 0.0, 0.1),
+            -0.2 + 0.003 * 0.3,
+        );
+        close(
+            move_axis(RelationshipAxis::Affection, -0.2, 0.0, 0.1),
+            -0.2 + 0.0045 * 0.3,
+        );
+        close(
+            move_axis(RelationshipAxis::Closeness, -0.2, -0.003, 0.1),
+            -0.2 - 0.003 * 1.3 * 0.8,
+        );
         close(move_axis(RelationshipAxis::Closeness, 0.5, 0.0, 0.1), 0.5);
         close(move_axis(RelationshipAxis::Trust, 0.5, 0.2, 0.0), 0.6);
         assert_eq!(move_axis(RelationshipAxis::Affection, 1.0, 0.5, 0.0), 1.0);
@@ -1176,7 +1279,11 @@ mod tests {
             state = turn(&state, MessageAuthor::Companion, &["anger"]);
         }
         let relationship = &state.relationship_state;
-        assert!(relationship.closeness < -0.6 && relationship.trust < -0.6 && relationship.affection < -0.6);
+        assert!(
+            relationship.closeness < -0.6
+                && relationship.trust < -0.6
+                && relationship.affection < -0.6
+        );
     }
 
     #[test]

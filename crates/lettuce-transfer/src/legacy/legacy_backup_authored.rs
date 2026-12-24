@@ -4,10 +4,10 @@ use std::{
 };
 
 use lettuce_characters::{
-    CardStyle, CharacterPresentationV1, CharacterProfile, CharacterProvenance,
-    ConversationStarter, Crop, GradientSource, GroupMember, GroupProfile, InteractionMode,
-    LifecycleStatus, MemoryPolicy, SceneDocumentV1, ScenePart, Selection, SpeakerSelection,
-    StarterMessage, StarterRole,
+    CardStyle, CharacterPresentationV1, CharacterProfile, CharacterProvenance, ConversationStarter,
+    Crop, GradientSource, GroupMember, GroupProfile, InteractionMode, LifecycleStatus,
+    MemoryPolicy, SceneDocumentV1, ScenePart, Selection, SpeakerSelection, StarterMessage,
+    StarterRole,
 };
 use lettuce_context::{LorebookBinding, PromptPurpose};
 use lettuce_types::{

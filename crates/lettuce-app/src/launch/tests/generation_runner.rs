@@ -54,7 +54,9 @@ impl crate::ReplyMediaStore for NoReplyMedia {
         _origin: crate::ReplyImageOrigin,
         _bytes: &[u8],
     ) -> Result<lettuce_types::AssetId, lettuce_media::MediaStoreError> {
-        Err(lettuce_media::MediaStoreError::CatalogFailure { reason: "simulated failure" })
+        Err(lettuce_media::MediaStoreError::CatalogFailure {
+            reason: "simulated failure",
+        })
     }
 
     fn discard_reply_image(
@@ -328,16 +330,25 @@ fn admit_and_claim(
     claim(database, scenario, scenario.attempt_id, now + 1)
 }
 
-async fn conversation_outgrows_its_context_window(dynamic_memory: bool, model_override: Option<u32>) {
+async fn conversation_outgrows_its_context_window(
+    dynamic_memory: bool,
+    model_override: Option<u32>,
+) {
     let backend = AppBackend::open_in_memory(TimestampMillis::new(1)).expect("backend");
     let database = backend.database();
     let stored = GlobalSettingsStore::load(database).expect("settings");
     let mut settings = stored.settings;
     settings.dynamic_memory.enabled = dynamic_memory;
     let default_window = settings.message_context_window as usize;
-    GlobalSettingsStore::save(database, settings, stored.default_model_profile_id, stored.revision)
-        .expect("enable memory without changing the default window");
-    let mut scenario = scenario_with_resolvable_profile(database, dynamic_memory, "long-history", true);
+    GlobalSettingsStore::save(
+        database,
+        settings,
+        stored.default_model_profile_id,
+        stored.revision,
+    )
+    .expect("enable memory without changing the default window");
+    let mut scenario =
+        scenario_with_resolvable_profile(database, dynamic_memory, "long-history", true);
     // A per-model override on a local provider (the scenario uses `ollama`) takes
     // precedence over the app-wide window for this model's transcript.
     let limit = match model_override {
@@ -354,43 +365,100 @@ async fn conversation_outgrows_its_context_window(dynamic_memory: bool, model_ov
         None => default_window,
     };
     let rounds = limit / 2 + 4;
-    let inference = scripted((0..rounds).map(|index| {
-        text_outcome(&format!("long-history-{index}"), &format!("History reply {index}"), 5, 2)
-    }).collect());
+    let inference = scripted(
+        (0..rounds)
+            .map(|index| {
+                text_outcome(
+                    &format!("long-history-{index}"),
+                    &format!("History reply {index}"),
+                    5,
+                    2,
+                )
+            })
+            .collect(),
+    );
     let engine = ScenarioEmbeddingEngine;
-    let runner = backend.prepared_conversation_generation_runner(&engine, &inference, &NoReplyMedia);
+    let runner =
+        backend.prepared_conversation_generation_runner(&engine, &inference, &NoReplyMedia);
     for index in 0..rounds {
         let now = 2_000 + index as i64 * 10;
         let work = admit_and_claim(database, &scenario, now);
-        runner.run(&work, ConversationGenerationRuntimeInput::default(), TimestampMillis::new(now + 2))
-            .await.unwrap_or_else(|error| panic!("ordinary send {index} failed with history limit {limit}: {error:?}"));
+        runner
+            .run(
+                &work,
+                ConversationGenerationRuntimeInput::default(),
+                TimestampMillis::new(now + 2),
+            )
+            .await
+            .unwrap_or_else(|error| {
+                panic!("ordinary send {index} failed with history limit {limit}: {error:?}")
+            });
         if index + 1 < rounds {
             let conversation = ConversationReader::get(database, scenario.conversation_id)
-                .expect("conversation").conversation;
-            let next = database.begin_send(
-                &direct_send_command(&conversation, &format!("long-history-send-{index}"), &format!("History user {}", index + 1)),
-                TimestampMillis::new(now + 3),
-            ).expect("next ordinary send").value;
+                .expect("conversation")
+                .conversation;
+            let next = database
+                .begin_send(
+                    &direct_send_command(
+                        &conversation,
+                        &format!("long-history-send-{index}"),
+                        &format!("History user {}", index + 1),
+                    ),
+                    TimestampMillis::new(now + 3),
+                )
+                .expect("next ordinary send")
+                .value;
             scenario.turn_id = next.turn.id;
             scenario.attempt_id = next.attempt.id;
         }
     }
     let preview_id = seed_prompt(database, "Long history preview", PromptPurpose::DirectChat);
-    let document = PromptRepository::get(database, preview_id).expect("preview prompt").expect("prompt exists");
-    runner.prompt_preview_context(scenario.conversation_id, &document, None, TimestampMillis::new(3_000))
-        .await.expect("prompt preview also validates the complete history");
+    let document = PromptRepository::get(database, preview_id)
+        .expect("preview prompt")
+        .expect("prompt exists");
+    runner
+        .prompt_preview_context(
+            scenario.conversation_id,
+            &document,
+            None,
+            TimestampMillis::new(3_000),
+        )
+        .await
+        .expect("prompt preview also validates the complete history");
     let requests = inference.requests.lock().expect("requests");
     assert_eq!(requests.len(), rounds, "every send reaches the provider");
     let final_request = requests.last().expect("last request");
-    let history = final_request.context.messages.iter().flat_map(|message| &message.parts)
+    let history = final_request
+        .context
+        .messages
+        .iter()
+        .flat_map(|message| &message.parts)
         .filter_map(|part| match part {
-            ProviderContextPart::Text { text } if text.starts_with("History ") || text == "Remember tea." => Some(text.as_str()),
+            ProviderContextPart::Text { text }
+                if text.starts_with("History ") || text == "Remember tea." =>
+            {
+                Some(text.as_str())
+            }
             _ => None,
-        }).collect::<Vec<_>>();
-    assert_eq!(history.len(), limit, "the provider still receives only the configured history window");
-    assert_eq!(history.last().copied(), Some(format!("History user {}", rounds - 1).as_str()));
-    assert!(!history.contains(&"Remember tea."), "old history stays out of the provider context");
-    assert_eq!(final_request.context.budget.omitted_messages as usize, rounds * 2 - 1 - limit);
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(
+        history.len(),
+        limit,
+        "the provider still receives only the configured history window"
+    );
+    assert_eq!(
+        history.last().copied(),
+        Some(format!("History user {}", rounds - 1).as_str())
+    );
+    assert!(
+        !history.contains(&"Remember tea."),
+        "old history stays out of the provider context"
+    );
+    assert_eq!(
+        final_request.context.budget.omitted_messages as usize,
+        rounds * 2 - 1 - limit
+    );
 }
 
 #[tokio::test]
@@ -778,53 +846,98 @@ async fn conversation_model_overrides_follow_current_profile_revisions() {
         let backend = AppBackend::open_in_memory(TimestampMillis::new(1)).expect("backend");
         let database = backend.database();
         let scenario = if group {
-            group_scenario(&backend, "edited-override", lettuce_characters::SpeakerSelection::RoundRobin, true).0
+            group_scenario(
+                &backend,
+                "edited-override",
+                lettuce_characters::SpeakerSelection::RoundRobin,
+                true,
+            )
+            .0
         } else {
             scenario_with_resolvable_profile(database, false, "edited-override", true)
         };
-        database.update_settings(
-            lettuce_conversations::PreparedConversationSettingsUpdate::new(
-                lettuce_conversations::UpdateConversationSettings {
-                    conversation_id: scenario.conversation_id,
-                    expected_settings_revision: None,
-                    operation: OperationToken {
-                        key: IdempotencyKey::new("pin-edited-model").expect("key"),
-                        request_digest: ContentHash::parse("ab".repeat(32)).expect("digest"),
+        database
+            .update_settings(
+                lettuce_conversations::PreparedConversationSettingsUpdate::new(
+                    lettuce_conversations::UpdateConversationSettings {
+                        conversation_id: scenario.conversation_id,
+                        expected_settings_revision: None,
+                        operation: OperationToken {
+                            key: IdempotencyKey::new("pin-edited-model").expect("key"),
+                            request_digest: ContentHash::parse("ab".repeat(32)).expect("digest"),
+                        },
+                        patch: lettuce_conversations::CurrentConversationSettingsPatch {
+                            model_override: lettuce_conversations::PatchValue::Set(
+                                scenario.model.clone(),
+                            ),
+                            ..Default::default()
+                        },
                     },
-                    patch: lettuce_conversations::CurrentConversationSettingsPatch {
-                        model_override: lettuce_conversations::PatchValue::Set(scenario.model.clone()),
-                        ..Default::default()
-                    },
-                }, Vec::new(),
-            ).expect("prepared model override"),
-            TimestampMillis::new(1_011),
-        ).expect("select model in chat");
+                    Vec::new(),
+                )
+                .expect("prepared model override"),
+                TimestampMillis::new(1_011),
+            )
+            .expect("select model in chat");
         let mut profile = ModelProfileRepository::get(database, scenario.model.source_id)
-            .expect("model").expect("model exists");
+            .expect("model")
+            .expect("model exists");
         let previous = profile.revision;
         profile.config.chat_parameters.temperature = Some(0.25);
-        let saved = ModelProfileRepository::upsert(database, profile, Some(previous)).expect("edit model");
-        let mut account = ProviderAccountRepository::get(database, scenario.model.provider_account_id)
-            .expect("account").expect("account exists");
+        let saved =
+            ModelProfileRepository::upsert(database, profile, Some(previous)).expect("edit model");
+        let mut account =
+            ProviderAccountRepository::get(database, scenario.model.provider_account_id)
+                .expect("account")
+                .expect("account exists");
         let account_revision = account.revision;
         account.label = "Edited provider".into();
         let account = ProviderAccountRepository::upsert(database, account, Some(account_revision))
             .expect("edit provider");
-        let inference = scripted(vec![text_outcome("edited-override", "Updated settings.", 12, 3)]);
+        let inference = scripted(vec![text_outcome(
+            "edited-override",
+            "Updated settings.",
+            12,
+            3,
+        )]);
         let engine = ScenarioEmbeddingEngine;
         let clock = FakeClock::new(TimestampMillis::new(1_020));
-        let outcome = backend.prepared_conversation_generation_runner(&engine, &inference, &NoReplyMedia)
-            .execute(execution_request(&scenario, CancellationToken::new()), &clock)
-            .await.expect("execute generation");
+        let outcome = backend
+            .prepared_conversation_generation_runner(&engine, &inference, &NoReplyMedia)
+            .execute(
+                execution_request(&scenario, CancellationToken::new()),
+                &clock,
+            )
+            .await
+            .expect("execute generation");
         let ConversationGenerationExecutionOutcome::Settled(
             ConversationGenerationSettledWork::Succeeded { result, .. },
-        ) = outcome else { panic!("an edited selected model still generates: {outcome:?}"); };
+        ) = outcome
+        else {
+            panic!("an edited selected model still generates: {outcome:?}");
+        };
         let requests = inference.requests.lock().expect("requests");
         assert_eq!(requests.len(), 1);
-        assert_eq!(requests[0].profile.chat_profile.model_revision, saved.revision);
-        assert_eq!(requests[0].profile.chat_profile.provider_account_revision, account.revision);
-        assert_eq!(requests[0].profile.chat_profile.parameters.temperature, Some(0.25));
-        assert_eq!(result.turn.resolved_model.as_ref().map(|model| model.source_revision), Some(saved.revision));
+        assert_eq!(
+            requests[0].profile.chat_profile.model_revision,
+            saved.revision
+        );
+        assert_eq!(
+            requests[0].profile.chat_profile.provider_account_revision,
+            account.revision
+        );
+        assert_eq!(
+            requests[0].profile.chat_profile.parameters.temperature,
+            Some(0.25)
+        );
+        assert_eq!(
+            result
+                .turn
+                .resolved_model
+                .as_ref()
+                .map(|model| model.source_revision),
+            Some(saved.revision)
+        );
     }
 }
 
@@ -834,26 +947,48 @@ async fn preparation_failure_settles_created_turn_instead_of_requeueing() {
     let database = backend.database();
     let scenario = scenario_with_resolvable_profile(database, false, "preparation-failure", true);
     let mut account = ProviderAccountRepository::get(database, scenario.model.provider_account_id)
-        .expect("account").expect("account exists");
+        .expect("account")
+        .expect("account exists");
     let revision = account.revision;
     account.enabled = false;
     ProviderAccountRepository::upsert(database, account, Some(revision)).expect("disable account");
     let inference = scripted(Vec::new());
     let engine = ScenarioEmbeddingEngine;
     let clock = FakeClock::new(TimestampMillis::new(1_020));
-    let runner = backend.prepared_conversation_generation_runner(&engine, &inference, &NoReplyMedia);
-    let outcome = runner.execute(execution_request(&scenario, CancellationToken::new()), &clock)
-        .await.expect("execute generation");
+    let runner =
+        backend.prepared_conversation_generation_runner(&engine, &inference, &NoReplyMedia);
+    let outcome = runner
+        .execute(
+            execution_request(&scenario, CancellationToken::new()),
+            &clock,
+        )
+        .await
+        .expect("execute generation");
     let ConversationGenerationExecutionOutcome::Settled(
         ConversationGenerationSettledWork::Failed { job, .. },
-    ) = outcome else { panic!("preparation failure must settle once: {outcome:?}"); };
+    ) = outcome
+    else {
+        panic!("preparation failure must settle once: {outcome:?}");
+    };
     assert_eq!(job.state, JobState::Failed);
     let turn = ConversationReader::get_turn(database, scenario.turn_id).expect("turn");
     assert_eq!(turn.status, GenerationTurnStatus::Failed);
     assert_eq!(turn.failure, Some(GenerationFailureCode::MissingModel));
-    assert!(lettuce_conversations::ConversationOverviewReader::live_turn(database, scenario.conversation_id).expect("live turn").is_none());
+    assert!(
+        lettuce_conversations::ConversationOverviewReader::live_turn(
+            database,
+            scenario.conversation_id
+        )
+        .expect("live turn")
+        .is_none()
+    );
     assert!(inference.requests.lock().expect("requests").is_empty());
-    assert!(runner.next_queued(&ResourceAvailability::all(), TimestampMillis::new(1_021)).expect("next queued").is_none());
+    assert!(
+        runner
+            .next_queued(&ResourceAvailability::all(), TimestampMillis::new(1_021))
+            .expect("next queued")
+            .is_none()
+    );
 }
 
 #[tokio::test]
@@ -2126,18 +2261,32 @@ async fn llm_selection_attempts_tools_when_support_is_unknown() {
     let engine = ScenarioEmbeddingEngine;
     let result = backend
         .prepared_conversation_generation_runner(&engine, &inference, &NoReplyMedia)
-        .run(&work, ConversationGenerationRuntimeInput::default(), TimestampMillis::new(1_020))
+        .run(
+            &work,
+            ConversationGenerationRuntimeInput::default(),
+            TimestampMillis::new(1_020),
+        )
         .await
         .expect("run group generation with unknown tool support");
     let decision = result.turn.selected_speaker.expect("speaker decision");
     assert_eq!(decision.participant_id, speakers[1]);
     assert_eq!(decision.fallback, SpeakerFallback::None);
-    assert_eq!(decision.rationale_summary.as_deref(), Some("This participant was asked to respond."));
+    assert_eq!(
+        decision.rationale_summary.as_deref(),
+        Some("This participant was asked to respond.")
+    );
     let requests = inference.requests.lock().expect("requests");
-    assert_eq!(requests.len(), 2, "selection must call the provider before generation");
+    assert_eq!(
+        requests.len(),
+        2,
+        "selection must call the provider before generation"
+    );
     assert_eq!(requests[0].profile.chat_profile.model_profile_id, model_id);
     assert!(requests[0].tools.is_some());
-    assert_eq!(requests[0].profile.chat_profile.capabilities.tools, lettuce_models::CapabilityStatus::Unknown);
+    assert_eq!(
+        requests[0].profile.chat_profile.capabilities.tools,
+        lettuce_models::CapabilityStatus::Unknown
+    );
 }
 
 #[tokio::test]
@@ -3536,9 +3685,19 @@ async fn app_backend_builds_dynamic_memory_input_and_replays_exactly() {
     for sources in [
         recovered_build.attributions.used_sources.as_mut(),
         recovered_build.context.attributions.used_sources.as_mut(),
-    ].into_iter().flatten() {
-        assert!(sources.memories.iter().any(|memory| memory.match_score_basis_points.is_some()));
-        for memory in &mut sources.memories { memory.match_score_basis_points = None; }
+    ]
+    .into_iter()
+    .flatten()
+    {
+        assert!(
+            sources
+                .memories
+                .iter()
+                .any(|memory| memory.match_score_basis_points.is_some())
+        );
+        for memory in &mut sources.memories {
+            memory.match_score_basis_points = None;
+        }
     }
     assert_eq!(rebuilt, recovered_build);
     let result = runner
@@ -6913,7 +7072,11 @@ async fn post_turn_memory_host_admits_only_this_companion_conversation_effects()
     assert_eq!(work.len(), 1);
     assert_eq!(work[0].admission.batch.conversation_id, first);
     assert_eq!(
-        work[0].admission.batch.source_messages().map(|messages| messages.len()),
+        work[0]
+            .admission
+            .batch
+            .source_messages()
+            .map(|messages| messages.len()),
         Some(2)
     );
     let inputs = host
@@ -7649,7 +7812,9 @@ async fn invalid_input_settlement_fails_the_job_and_closes_the_turn() {
     let settled = ConversationGenerationDispatchCoordinator::new(&database, &database)
         .settle(
             work,
-            Err(ConversationGenerationRunError::InvalidInput { reason: "simulated failure" }),
+            Err(ConversationGenerationRunError::InvalidInput {
+                reason: "simulated failure",
+            }),
             CancellationReason::User,
             TimestampMillis::new(1_021),
         )
@@ -7695,7 +7860,9 @@ async fn identity_and_input_guards_reject_before_any_mutation() {
     assert!(matches!(
         dispatcher.settle(
             foreign,
-            Err(ConversationGenerationRunError::InvalidWork { reason: "simulated failure" }),
+            Err(ConversationGenerationRunError::InvalidWork {
+                reason: "simulated failure"
+            }),
             CancellationReason::User,
             TimestampMillis::new(1_021),
         ),
@@ -9849,10 +10016,21 @@ async fn a_group_reasoning_condition_reads_only_the_models_own_setting() {
         "Hello cast.",
         |group| {
             for member in &group.members {
-                let character = lettuce_characters::CharacterRepository::get(database, member.character_id).expect("character").expect("exists").character;
+                let character =
+                    lettuce_characters::CharacterRepository::get(database, member.character_id)
+                        .expect("character")
+                        .expect("exists")
+                        .character;
                 let mut defaults = character.defaults;
                 defaults.group_roleplay_prompt_id = Some(prompt_id);
-                lettuce_characters::CharacterRepository::update_defaults(database, member.character_id, character.revision, defaults, TimestampMillis::new(1_001)).expect("member group prompt");
+                lettuce_characters::CharacterRepository::update_defaults(
+                    database,
+                    member.character_id,
+                    character.revision,
+                    defaults,
+                    TimestampMillis::new(1_001),
+                )
+                .expect("member group prompt");
             }
             group.group_roleplay_prompt_id = Some(prompt_id);
             let model_id = GlobalSettingsStore::load(database)
@@ -10282,7 +10460,11 @@ async fn a_one_to_one_chat_that_is_not_a_companion_takes_time_awareness_from_its
         "{}",
         texts[0]
     );
-    assert!(texts[0].contains("# Time\nThe app attaches"), "{}", texts[0]);
+    assert!(
+        texts[0].contains("# Time\nThe app attaches"),
+        "{}",
+        texts[0]
+    );
     assert!(texts[1].contains("Remember tea."));
     assert!(!texts[1].contains("<time>"), "{}", texts[1]);
     assert!(!texts[1].contains("# Time\n"), "{}", texts[1]);
@@ -10345,7 +10527,10 @@ async fn a_frozen_clock_changes_the_time_a_one_to_one_chat_that_is_not_a_compani
         .expect("second turn");
     let text = request_text(&inference, 0);
     let stamp = crate::companion::companion_memory_inference::format_message_timestamp(anchor);
-    assert!(text.contains("Right now it is Friday, March 14, 1890"), "{text}");
+    assert!(
+        text.contains("Right now it is Friday, March 14, 1890"),
+        "{text}"
+    );
     assert!(text.contains(&format!("{stamp} What day is it?")), "{text}");
 }
 
@@ -10412,9 +10597,15 @@ async fn a_group_chat_takes_time_awareness_from_its_stored_clock_and_stamps_ever
     };
     let third = &requests[2];
     assert!(third.contains("# Time\nThe app attaches"), "{third}");
-    assert!(third.contains("right after the speaker's name label"), "{third}");
     assert!(
-        third.contains(&format!("]: {} Hello cast.", stamp(by(MessageRole::User, None)))),
+        third.contains("right after the speaker's name label"),
+        "{third}"
+    );
+    assert!(
+        third.contains(&format!(
+            "]: {} Hello cast.",
+            stamp(by(MessageRole::User, None))
+        )),
         "{third}"
     );
     assert!(
@@ -10432,12 +10623,18 @@ async fn a_group_chat_takes_time_awareness_from_its_stored_clock_and_stamps_ever
     assert!(!third.contains(&format!("[Ada]: {own}")), "{third}");
     assert!(!third.contains("[Ada]: "), "{third}");
     for item in timeline.iter().filter(|item| {
-        matches!(item.message.role, MessageRole::User | MessageRole::Assistant)
-            && item.message.created_at.get() < 1_200
+        matches!(
+            item.message.role,
+            MessageRole::User | MessageRole::Assistant
+        ) && item.message.created_at.get() < 1_200
     }) {
         assert!(third.contains(&stamp(item)), "{third}");
     }
-    assert!(requests[0].contains("# Time\nThe app attaches"), "{}", requests[0]);
+    assert!(
+        requests[0].contains("# Time\nThe app attaches"),
+        "{}",
+        requests[0]
+    );
 }
 
 #[tokio::test]
@@ -10467,7 +10664,12 @@ async fn a_group_memory_run_takes_time_awareness_from_the_conversations_clock() 
     backend
         .prepared_conversation_generation_runner(
             &engine,
-            &scripted(vec![text_outcome("group-memory-time", "Ada answers.", 10, 3)]),
+            &scripted(vec![text_outcome(
+                "group-memory-time",
+                "Ada answers.",
+                10,
+                3,
+            )]),
             &NoReplyMedia,
         )
         .run(
@@ -10554,7 +10756,12 @@ async fn plain_memory_cycles_cover_all_unsummarized_messages_past_the_interval()
         space_id: scenario.space_id,
     };
     let next_work = admit_and_claim(database, &next_scenario, 1_045);
-    let next_reply = scripted(vec![text_outcome("plain-over-interval-reply-2", "Second reply", 8, 3)]);
+    let next_reply = scripted(vec![text_outcome(
+        "plain-over-interval-reply-2",
+        "Second reply",
+        8,
+        3,
+    )]);
     ConversationGenerationJobRunner::new(database, &next_reply)
         .run(
             &next_work,
@@ -10609,7 +10816,12 @@ async fn plain_memory_cycles_cover_all_unsummarized_messages_past_the_interval()
             serde_json::json!({"summary": "Both turns summarized together."}),
             (10, 4),
         ),
-        call_outcome("plain-over-interval-done", "done", serde_json::json!({}), (3, 1)),
+        call_outcome(
+            "plain-over-interval-done",
+            "done",
+            serde_json::json!({}),
+            (3, 1),
+        ),
     ]);
     let host = backend.companion_memory_host(&engine, &memory);
     let claimed = host
@@ -10637,7 +10849,11 @@ async fn plain_memory_cycles_cover_all_unsummarized_messages_past_the_interval()
         4
     );
     let settled = host
-        .run_claimed(claimed, CancellationReason::User, TimestampMillis::new(1_075))
+        .run_claimed(
+            claimed,
+            CancellationReason::User,
+            TimestampMillis::new(1_075),
+        )
         .await
         .expect("run over-interval cycle");
     assert!(matches!(
@@ -10668,12 +10884,9 @@ async fn plain_memory_cycles_split_large_backlogs_at_twice_the_interval() {
         .expect("user participant")
         .id;
 
-    for (idx, (prompt, reply)) in [
-        ("Turn two", "Reply two"),
-        ("Turn three", "Reply three"),
-    ]
-    .into_iter()
-    .enumerate()
+    for (idx, (prompt, reply)) in [("Turn two", "Reply two"), ("Turn three", "Reply three")]
+        .into_iter()
+        .enumerate()
     {
         let current = ConversationReader::get(database, scenario.conversation_id).expect("conv");
         let sent = lettuce_conversations::ConversationRepository::begin_send(
@@ -10690,7 +10903,9 @@ async fn plain_memory_cycles_split_large_backlogs_at_twice_the_interval() {
                 message: lettuce_conversations::MessageDraft {
                     role: MessageRole::User,
                     author_participant_id: Some(user_participant),
-                    parts: vec![MessagePart::Text { text: prompt.into() }],
+                    parts: vec![MessagePart::Text {
+                        text: prompt.into(),
+                    }],
                     visibility: MessageVisibility::Visible,
                     pinned: false,
                     scene_edited: false,
@@ -10708,11 +10923,7 @@ async fn plain_memory_cycles_split_large_backlogs_at_twice_the_interval() {
             profile: scenario.profile.clone(),
             space_id: scenario.space_id,
         };
-        let next_work = admit_and_claim(
-            database,
-            &next_scenario,
-            1_045 + (idx as i64) * 20,
-        );
+        let next_work = admit_and_claim(database, &next_scenario, 1_045 + (idx as i64) * 20);
         let next_reply = scripted(vec![text_outcome(
             &format!("plain-chunked-reply-{idx}"),
             reply,
@@ -10737,14 +10948,24 @@ async fn plain_memory_cycles_split_large_backlogs_at_twice_the_interval() {
             serde_json::json!({"summary": "First four messages."}),
             (10, 4),
         ),
-        call_outcome("plain-chunked-done-1", "done", serde_json::json!({}), (3, 1)),
+        call_outcome(
+            "plain-chunked-done-1",
+            "done",
+            serde_json::json!({}),
+            (3, 1),
+        ),
         call_outcome(
             "plain-chunked-summary-2",
             "write_summary",
             serde_json::json!({"summary": "All six messages."}),
             (10, 4),
         ),
-        call_outcome("plain-chunked-done-2", "done", serde_json::json!({}), (3, 1)),
+        call_outcome(
+            "plain-chunked-done-2",
+            "done",
+            serde_json::json!({}),
+            (3, 1),
+        ),
     ]);
     let host = backend.companion_memory_host(&engine, &memory);
 
@@ -10788,7 +11009,10 @@ async fn plain_memory_cycles_split_large_backlogs_at_twice_the_interval() {
     let first_summary = MemorySummaryRepository::get_summary(database, space_id)
         .expect("summary after first chunk")
         .expect("stored first summary");
-    assert_eq!((first_summary.window_start, first_summary.window_end), (0, 4));
+    assert_eq!(
+        (first_summary.window_start, first_summary.window_end),
+        (0, 4)
+    );
 
     let second_admission = host
         .trigger_remaining_chunk_admit(
@@ -10820,7 +11044,11 @@ async fn plain_memory_cycles_split_large_backlogs_at_twice_the_interval() {
         .pop()
         .expect("claimed second chunk");
     let settled_second = host
-        .run_claimed(second, CancellationReason::User, TimestampMillis::new(1_115))
+        .run_claimed(
+            second,
+            CancellationReason::User,
+            TimestampMillis::new(1_115),
+        )
         .await
         .expect("run second chunk");
     assert!(matches!(
@@ -10830,7 +11058,10 @@ async fn plain_memory_cycles_split_large_backlogs_at_twice_the_interval() {
     let second_summary = MemorySummaryRepository::get_summary(database, space_id)
         .expect("summary after second chunk")
         .expect("stored second summary");
-    assert_eq!((second_summary.window_start, second_summary.window_end), (4, 6));
+    assert_eq!(
+        (second_summary.window_start, second_summary.window_end),
+        (4, 6)
+    );
 
     assert!(
         host.trigger_remaining_chunk_admit(

@@ -276,19 +276,50 @@ fn apply(
             "companion_soul_writer"
         }
         dto::SettingsPatch::ImageGeneration { value } => {
-            let value: lettuce_settings::ImageGenerationSettings = convert(value, "image_generation")?;
+            let value: lettuce_settings::ImageGenerationSettings =
+                convert(value, "image_generation")?;
             for (id, purpose, field) in [
-                (value.avatar_prompt_id, crate::BuiltInPromptId::AvatarGeneration, "image_generation.avatar_prompt_id"),
-                (value.avatar_edit_prompt_id, crate::BuiltInPromptId::AvatarEdit, "image_generation.avatar_edit_prompt_id"),
-                (value.scene_prompt_id, crate::BuiltInPromptId::SceneGeneration, "image_generation.scene_prompt_id"),
-                (value.scene_writer_prompt_id, crate::BuiltInPromptId::ScenePromptWriter, "image_generation.scene_writer_prompt_id"),
-                (value.design_reference_prompt_id, crate::BuiltInPromptId::DesignReference, "image_generation.design_reference_prompt_id"),
+                (
+                    value.avatar_prompt_id,
+                    crate::BuiltInPromptId::AvatarGeneration,
+                    "image_generation.avatar_prompt_id",
+                ),
+                (
+                    value.avatar_edit_prompt_id,
+                    crate::BuiltInPromptId::AvatarEdit,
+                    "image_generation.avatar_edit_prompt_id",
+                ),
+                (
+                    value.scene_prompt_id,
+                    crate::BuiltInPromptId::SceneGeneration,
+                    "image_generation.scene_prompt_id",
+                ),
+                (
+                    value.scene_writer_prompt_id,
+                    crate::BuiltInPromptId::ScenePromptWriter,
+                    "image_generation.scene_writer_prompt_id",
+                ),
+                (
+                    value.design_reference_prompt_id,
+                    crate::BuiltInPromptId::DesignReference,
+                    "image_generation.design_reference_prompt_id",
+                ),
             ] {
                 if let Some(id) = id {
-                    match lettuce_context::PromptRepository::lookup_exact(context.backend().database(), id, purpose.purpose())
-                        .map_err(|_| api_error(ApiErrorCode::Internal, "prompt lookup failed"))? {
-                        lettuce_context::PromptLookupResult::Available { .. } => {},
-                        _ => return Err(invalid_field(field, "choose an active prompt of the matching kind")),
+                    match lettuce_context::PromptRepository::lookup_exact(
+                        context.backend().database(),
+                        id,
+                        purpose.purpose(),
+                    )
+                    .map_err(|_| api_error(ApiErrorCode::Internal, "prompt lookup failed"))?
+                    {
+                        lettuce_context::PromptLookupResult::Available { .. } => {}
+                        _ => {
+                            return Err(invalid_field(
+                                field,
+                                "choose an active prompt of the matching kind",
+                            ));
+                        }
                     }
                 }
             }
@@ -307,7 +338,12 @@ fn apply(
             settings.embedding = convert(value, "embedding")?;
             "embedding"
         }
-        dto::SettingsPatch::DeviceOnnx { .. } => return Err(invalid_field("device_onnx", "device patch requires its own revision")),
+        dto::SettingsPatch::DeviceOnnx { .. } => {
+            return Err(invalid_field(
+                "device_onnx",
+                "device patch requires its own revision",
+            ));
+        }
         dto::SettingsPatch::DeviceEmbedding {
             model_version,
             max_tokens,
@@ -335,11 +371,27 @@ fn apply(
             "local_runtime"
         }
         dto::SettingsPatch::UiPreferences { changes } => {
-            if changes.iter().any(|change| matches!(change, dto::UiPreferenceChange::ChatAppearance { .. } | dto::UiPreferenceChange::GroupChatAppearance { .. }))
-                && !settings.ui_preferences.0.contains_key("appearanceInheritanceBaseline")
+            if changes.iter().any(|change| {
+                matches!(
+                    change,
+                    dto::UiPreferenceChange::ChatAppearance { .. }
+                        | dto::UiPreferenceChange::GroupChatAppearance { .. }
+                )
+            }) && !settings
+                .ui_preferences
+                .0
+                .contains_key("appearanceInheritanceBaseline")
             {
-                let baseline = settings.ui_preferences.0.get("chatAppearance").cloned().unwrap_or_else(|| serde_json::json!({}));
-                settings.ui_preferences.0.insert("appearanceInheritanceBaseline".to_owned(), baseline);
+                let baseline = settings
+                    .ui_preferences
+                    .0
+                    .get("chatAppearance")
+                    .cloned()
+                    .unwrap_or_else(|| serde_json::json!({}));
+                settings
+                    .ui_preferences
+                    .0
+                    .insert("appearanceInheritanceBaseline".to_owned(), baseline);
             }
             for mut change in changes {
                 if let dto::UiPreferenceChange::LlamaSamplerPresets {
@@ -419,7 +471,10 @@ pub async fn settings_update(
             let database = context.backend().database();
             let (mut stored, sampler, _, device_revision) =
                 database.settings_snapshot().map_err(settings_error)?;
-            let is_device = matches!(&request.patch, dto::SettingsPatch::DeviceEmbedding { .. } | dto::SettingsPatch::DeviceOnnx { .. });
+            let is_device = matches!(
+                &request.patch,
+                dto::SettingsPatch::DeviceEmbedding { .. } | dto::SettingsPatch::DeviceOnnx { .. }
+            );
             let expected = if is_device {
                 device_revision
             } else {
@@ -431,15 +486,24 @@ pub async fn settings_update(
                     "settings revision is stale",
                 ));
             }
-            if let dto::SettingsPatch::DeviceOnnx { model, keep_model_loaded } = request.patch {
+            if let dto::SettingsPatch::DeviceOnnx {
+                model,
+                keep_model_loaded,
+            } = request.patch
+            {
                 let model = match model {
                     dto::SettingsOnnxModel::Eidos => lettuce_settings::OnnxModelKind::Eidos,
                     dto::SettingsOnnxModel::Thymos => lettuce_settings::OnnxModelKind::Thymos,
                     dto::SettingsOnnxModel::Kokoro => lettuce_settings::OnnxModelKind::Kokoro,
                 };
-                let result = view(database.save_device_onnx_retention(model, keep_model_loaded, device_revision)
-                    .map_err(settings_error)?)?;
-                return Ok(finish_committed(result, || super::content_filter::publish_settings_changes(context)));
+                let result = view(
+                    database
+                        .save_device_onnx_retention(model, keep_model_loaded, device_revision)
+                        .map_err(settings_error)?,
+                )?;
+                return Ok(finish_committed(result, || {
+                    super::content_filter::publish_settings_changes(context)
+                }));
             }
             let mut device_embedding = None;
             let section = apply(context, &mut stored, request.patch, &mut device_embedding)?;
@@ -588,7 +652,9 @@ fn validate_ui_change(change: &dto::UiPreferenceChange) -> Result<(), ApiError> 
         }
         UiPreferenceChange::ThemeAccent { value: Some(value) } => {
             let digits = value.strip_prefix('#').unwrap_or_default();
-            if !matches!(digits.len(), 3 | 6) || !digits.chars().all(|digit| digit.is_ascii_hexdigit()) {
+            if !matches!(digits.len(), 3 | 6)
+                || !digits.chars().all(|digit| digit.is_ascii_hexdigit())
+            {
                 return Err(invalid_field(
                     "themeAccent",
                     "accent must be a hex color such as #65c789",

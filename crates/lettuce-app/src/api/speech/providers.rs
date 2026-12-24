@@ -123,27 +123,25 @@ impl AudioProviderVerifier for Control {
             AudioProviderKind::OpenRouterTts
             | AudioProviderKind::NanoGptTts
             | AudioProviderKind::GeminiAudio => {
-                let account_id = provider
-                    .config
-                    .linked_provider_account_id()
-                    .ok_or(AudioProviderVerificationError::InvalidInput {
+                let account_id = provider.config.linked_provider_account_id().ok_or(
+                    AudioProviderVerificationError::InvalidInput {
                         reason: "provider has no linked provider account",
-                    })?;
-                let resolved =
-                    lettuce_speech::LinkedProviderCredentials::resolve_linked_provider(
-                        &self.linked,
-                        account_id,
-                    )
-                    .await
-                    .map_err(|error| match error {
-                        lettuce_speech::TtsRuntimeError::Rejected { reason }
-                        | lettuce_speech::TtsRuntimeError::Unauthorized { reason } => {
-                            AudioProviderVerificationError::InvalidInput { reason }
-                        }
-                        _ => AudioProviderVerificationError::Unavailable {
-                            reason: "linked provider account is unavailable",
-                        },
-                    })?;
+                    },
+                )?;
+                let resolved = lettuce_speech::LinkedProviderCredentials::resolve_linked_provider(
+                    &self.linked,
+                    account_id,
+                )
+                .await
+                .map_err(|error| match error {
+                    lettuce_speech::TtsRuntimeError::Rejected { reason }
+                    | lettuce_speech::TtsRuntimeError::Unauthorized { reason } => {
+                        AudioProviderVerificationError::InvalidInput { reason }
+                    }
+                    _ => AudioProviderVerificationError::Unavailable {
+                        reason: "linked provider account is unavailable",
+                    },
+                })?;
                 lettuce_speech::CloudTtsRuntime::new(self.network.clone())
                     .verify(
                         resolved.endpoint.as_deref(),
@@ -186,25 +184,24 @@ impl VoiceDiscovery for Control {
             AudioProviderKind::OpenRouterTts
             | AudioProviderKind::NanoGptTts
             | AudioProviderKind::GeminiAudio => {
-                let account_id = provider
-                    .config
-                    .linked_provider_account_id()
-                    .ok_or(VoiceDiscoveryError::InvalidData {
+                let account_id = provider.config.linked_provider_account_id().ok_or(
+                    VoiceDiscoveryError::InvalidData {
                         reason: "provider has no linked provider account",
-                    })?;
-                let (account, _) = self
-                    .linked
-                    .resolve_account(account_id)
-                    .await
-                    .map_err(|error| match error {
-                        lettuce_speech::TtsRuntimeError::Rejected { reason }
-                        | lettuce_speech::TtsRuntimeError::Unauthorized { reason } => {
-                            VoiceDiscoveryError::InvalidData { reason }
-                        }
-                        _ => VoiceDiscoveryError::Unavailable {
-                            reason: "linked provider account is unavailable",
-                        },
-                    })?;
+                    },
+                )?;
+                let (account, _) =
+                    self.linked
+                        .resolve_account(account_id)
+                        .await
+                        .map_err(|error| match error {
+                            lettuce_speech::TtsRuntimeError::Rejected { reason }
+                            | lettuce_speech::TtsRuntimeError::Unauthorized { reason } => {
+                                VoiceDiscoveryError::InvalidData { reason }
+                            }
+                            _ => VoiceDiscoveryError::Unavailable {
+                                reason: "linked provider account is unavailable",
+                            },
+                        })?;
                 let catalog = lettuce_speech::CloudTtsRuntime::new(self.network.clone())
                     .fetch_catalog(
                         account.endpoint.as_deref(),

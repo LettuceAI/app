@@ -1,4 +1,6 @@
-use super::jobs::{failure, prompt, request_id, text_model, text_profile, with_api_replay, with_job_replay};
+use super::jobs::{
+    failure, prompt, request_id, text_model, text_profile, with_api_replay, with_job_replay,
+};
 use super::revision;
 use crate::api::{
     ApiContext,
@@ -953,7 +955,11 @@ pub async fn lorebook_generator_defaults(
                 GlobalSettingsStore::load(context.backend().database()).map_err(failure)?;
             let model_problem = match text_model(
                 context,
-                settings.settings.lorebook_generator.selection.model_profile_id,
+                settings
+                    .settings
+                    .lorebook_generator
+                    .selection
+                    .model_profile_id,
             ) {
                 Ok(_) => None,
                 Err(error) => match error.details {

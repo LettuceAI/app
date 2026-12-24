@@ -61,30 +61,48 @@ mod tests {
             .build(tauri::test::mock_context(tauri::test::noop_assets()))
             .expect("mock shell");
         let webview = tauri::WebviewWindowBuilder::new(&app, "main", Default::default())
-            .build().expect("webview before backend setup");
+            .build()
+            .expect("webview before backend setup");
         let first_webview = webview.clone();
         let mut first = tokio::task::spawn_blocking(move || {
             tauri::test::get_ipc_response(&first_webview, status_request())
         });
         let early = tokio::time::timeout(Duration::from_millis(100), &mut first).await;
         let context = ApiContext::open_desktop(
-            &root, None, Arc::new(lettuce_settings::InMemorySecretStore::new()),
+            &root,
+            None,
+            Arc::new(lettuce_settings::InMemorySecretStore::new()),
             Arc::new(crate::events::TauriEventSink(app.handle().clone())),
             crate::files::file_access(app.handle()),
-            crate::asset_protocol::ASSET_URL_BASE.into(), crate::microphone::capture(app.handle()),
-        ).expect("open backend");
+            crate::asset_protocol::ASSET_URL_BASE.into(),
+            crate::microphone::capture(app.handle()),
+        )
+        .expect("open backend");
         app.manage(ApiContextSlot::new(Arc::new(context)));
         app.state::<BackendStartup>().finish(Ok(()));
-        assert!(early.is_err(), "status must wait for setup instead of rejecting: {early:?}");
-        let status = tokio::time::timeout(Duration::from_secs(5), first).await
-            .expect("status wakes after startup").expect("IPC task").expect("status succeeds");
-        let status = status.deserialize::<lettuce_contracts::AppStatus>().expect("app status");
+        assert!(
+            early.is_err(),
+            "status must wait for setup instead of rejecting: {early:?}"
+        );
+        let status = tokio::time::timeout(Duration::from_secs(5), first)
+            .await
+            .expect("status wakes after startup")
+            .expect("IPC task")
+            .expect("status succeeds");
+        let status = status
+            .deserialize::<lettuce_contracts::AppStatus>()
+            .expect("app status");
         assert!(!status.version.is_empty());
         let later = tokio::task::spawn_blocking(move || {
             tauri::test::get_ipc_response(&webview, status_request())
         });
-        assert!(tokio::time::timeout(Duration::from_secs(5), later).await
-            .expect("later status does not wait").expect("IPC task").is_ok());
+        assert!(
+            tokio::time::timeout(Duration::from_secs(5), later)
+                .await
+                .expect("later status does not wait")
+                .expect("IPC task")
+                .is_ok()
+        );
         drop(app);
         std::fs::remove_dir_all(root).expect("cleanup");
     }
@@ -97,7 +115,8 @@ mod tests {
             .build(tauri::test::mock_context(tauri::test::noop_assets()))
             .expect("mock shell");
         let webview = tauri::WebviewWindowBuilder::new(&app, "main", Default::default())
-            .build().expect("webview");
+            .build()
+            .expect("webview");
         let failure = ApiError {
             code: ApiErrorCode::Internal,
             message: "startup database recovery failed".into(),
@@ -107,8 +126,11 @@ mod tests {
             tauri::test::get_ipc_response(&webview, status_request())
         });
         app.state::<BackendStartup>().finish(Err(failure.clone()));
-        let error = tokio::time::timeout(Duration::from_secs(5), request).await
-            .expect("startup failure wakes status").expect("IPC task").expect_err("startup failed");
+        let error = tokio::time::timeout(Duration::from_secs(5), request)
+            .await
+            .expect("startup failure wakes status")
+            .expect("IPC task")
+            .expect_err("startup failed");
         assert_eq!(error, serde_json::to_value(failure).expect("API error"));
     }
 }

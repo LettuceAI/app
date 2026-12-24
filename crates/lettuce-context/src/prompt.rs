@@ -3146,7 +3146,10 @@ mod tests {
         document.purpose = PromptPurpose::SceneGeneration;
         let recent = "🌍".repeat(512 * 1024);
         let mut context = PromptRenderContext::default();
-        context.values.purpose_values.insert(PromptVariable::RecentMessages, recent.clone());
+        context
+            .values
+            .purpose_values
+            .insert(PromptVariable::RecentMessages, recent.clone());
         let rendered = render_prompt(&document, &context).expect("render large context");
         assert_eq!(rendered.relative[0].content, recent);
     }

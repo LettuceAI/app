@@ -40,7 +40,14 @@ impl CompanionEmotionDelta {
 
     #[must_use]
     pub const fn to_array(&self) -> [f64; FEELING_BUCKET_COUNT] {
-        [self.joy, self.warmth, self.affection, self.sadness, self.anger, self.fear]
+        [
+            self.joy,
+            self.warmth,
+            self.affection,
+            self.sadness,
+            self.anger,
+            self.fear,
+        ]
     }
 }
 
@@ -83,9 +90,7 @@ pub struct CompanionSignalChanges {
 }
 
 /// Whose message a log row belongs to.
-#[derive(
-    Debug, Clone, Copy, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize,
-)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum EffectActor {
     #[default]
@@ -116,7 +121,16 @@ impl EffectActor {
 
 /// What wrote a log row.
 #[derive(
-    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Default, serde::Serialize, serde::Deserialize,
+    Debug,
+    Clone,
+    Copy,
+    PartialEq,
+    Eq,
+    PartialOrd,
+    Ord,
+    Default,
+    serde::Serialize,
+    serde::Deserialize,
 )]
 #[serde(rename_all = "snake_case")]
 pub enum EffectSource {
@@ -186,9 +200,11 @@ impl MessageEffectOrigin {
             "a log row's counterpart is its own character"
         } else if self.source == EffectSource::Turn && self.ordinal != 0 {
             "a message has only one turn row per character"
-        } else if self.event_json.as_deref().is_some_and(|event| {
-            serde_json::from_str::<serde::de::IgnoredAny>(event).is_err()
-        }) {
+        } else if self
+            .event_json
+            .as_deref()
+            .is_some_and(|event| serde_json::from_str::<serde::de::IgnoredAny>(event).is_err())
+        {
             "a log row's event is not valid JSON"
         } else {
             return Ok(());
@@ -425,7 +441,11 @@ pub enum CompanionTurnEffectRepositoryError {
 /// The labels a message fired, from the states around it; none while the chat was paused, where the state stays as it was.
 #[must_use]
 pub fn fired_between(before: &CompanionRuntimeState, after: &CompanionRuntimeState) -> Vec<String> {
-    if before == after { Vec::new() } else { after.active_signals.clone() }
+    if before == after {
+        Vec::new()
+    } else {
+        after.active_signals.clone()
+    }
 }
 
 /// What one message did to the companion, read from its log row.
@@ -503,7 +523,6 @@ pub trait CompanionTurnEffectRepository: Send + Sync {
             reason: "this repository cannot read memory progress".to_owned(),
         })
     }
-
 }
 
 #[cfg(test)]
@@ -533,9 +552,15 @@ mod tests {
     fn the_states_around_a_message_name_the_labels_it_fired_and_none_under_a_pause() {
         let start = initial_runtime_state(&RelationshipDefaults::default());
         let first = turn(&start, &["gratitude", "annoyance"]);
-        assert_eq!(fired_between(&first.previous, &first.current), ["gratitude"]);
+        assert_eq!(
+            fired_between(&first.previous, &first.current),
+            ["gratitude"]
+        );
         let again = turn(&first.current, &["gratitude"]);
-        assert_eq!(fired_between(&again.previous, &again.current), ["gratitude"]);
+        assert_eq!(
+            fired_between(&again.previous, &again.current),
+            ["gratitude"]
+        );
         assert!(fired_between(&first.current, &first.current).is_empty());
     }
 
@@ -588,7 +613,12 @@ mod tests {
             .expect("a checkpoint from a real transition is valid");
 
         // A level must stay between 0 and 100; a corrupt checkpoint must be rejected.
-        seed.pre_state.as_mut().expect("checkpoint").emotional_state.levels.warmth = 150.0;
+        seed.pre_state
+            .as_mut()
+            .expect("checkpoint")
+            .emotional_state
+            .levels
+            .warmth = 150.0;
         assert!(seed.validate().is_err());
     }
 
@@ -611,7 +641,11 @@ mod tests {
         assert_eq!(EffectActor::default(), EffectActor::User);
         assert_eq!(EffectActor::User.as_db_str(), "user");
         assert_eq!(EffectActor::Companion.as_db_str(), "companion");
-        for actor in [EffectActor::User, EffectActor::Companion, EffectActor::Member] {
+        for actor in [
+            EffectActor::User,
+            EffectActor::Companion,
+            EffectActor::Member,
+        ] {
             let json = serde_json::to_string(&actor).expect("serialize actor");
             assert_eq!(json, format!("\"{}\"", actor.as_db_str()));
             assert_eq!(EffectActor::from_db_str(actor.as_db_str()), Some(actor));

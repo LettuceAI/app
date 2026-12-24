@@ -382,7 +382,10 @@ fn embedding_session_builder(
     }
 
     builder
-        .with_config_entry("optimization.disable_specified_optimizers", "ConstantFolding")
+        .with_config_entry(
+            "optimization.disable_specified_optimizers",
+            "ConstantFolding",
+        )
         .map_err(ort::Error::<()>::from)?
         .with_memory_pattern(false)
         .map_err(ort::Error::<()>::from)?
@@ -487,8 +490,7 @@ impl OnnxEmbeddingRuntime {
     /// legacy v4/v5 default.
     #[must_use]
     pub fn dedup_threshold(&self) -> Option<f32> {
-        self.config
-            .effective_dedup_threshold(self.artifacts.family)
+        self.config.effective_dedup_threshold(self.artifacts.family)
     }
 
     /// Summary archive recall grounding thresholds `(unit_threshold, chunk_threshold)`
@@ -668,10 +670,17 @@ impl OnnxEmbeddingRuntime {
                 self.artifacts.family.dedup_vector_space(),
                 self.artifacts.family.dedup_dimensions(),
             ) {
-            let dedup_output = outputs.get(name).ok_or_else(|| EmbeddingError::InvalidOutput {
-                reason: "model lacks the expected dedup output tensor".to_owned(),
-            })?;
-            Some(extract_vector(dedup_output, dedup_dim, dedup_dim, dedup_space)?)
+            let dedup_output = outputs
+                .get(name)
+                .ok_or_else(|| EmbeddingError::InvalidOutput {
+                    reason: "model lacks the expected dedup output tensor".to_owned(),
+                })?;
+            Some(extract_vector(
+                dedup_output,
+                dedup_dim,
+                dedup_dim,
+                dedup_space,
+            )?)
         } else {
             None
         };
@@ -944,10 +953,7 @@ mod tests {
             EmbeddingDimensions::D768
         );
         assert_eq!(
-            EmbeddingDimensions::resolve_for_family(
-                EmbeddingModelFamily::LettuceEidosV6,
-                Some(64)
-            ),
+            EmbeddingDimensions::resolve_for_family(EmbeddingModelFamily::LettuceEidosV6, Some(64)),
             EmbeddingDimensions::D64
         );
     }
@@ -1035,24 +1041,30 @@ mod tests {
     #[test]
     #[ignore = "run alone with an installed Eidos 2 Pro manifest and ONNX Runtime"]
     fn live_eidos_pro_keeps_quantized_weights_compact() {
-        let manifest_path = std::env::var_os("LETTUCE_TEST_EIDOS_PRO_MANIFEST")
-            .expect("Eidos 2 Pro manifest");
+        let manifest_path =
+            std::env::var_os("LETTUCE_TEST_EIDOS_PRO_MANIFEST").expect("Eidos 2 Pro manifest");
         let manifest: InstalledEmbeddingManifest =
             serde_json::from_slice(&std::fs::read(manifest_path).expect("manifest file"))
                 .expect("manifest");
         assert_eq!(manifest.family, EmbeddingModelFamily::LettuceEidosV6Pro);
         let link = OnnxRuntimeLink::Dynamic(
-            std::env::var_os("LETTUCE_TEST_ONNX_RUNTIME").expect("runtime path").into(),
+            std::env::var_os("LETTUCE_TEST_ONNX_RUNTIME")
+                .expect("runtime path")
+                .into(),
         );
-        let mut runtime = OnnxEmbeddingRuntime::load(manifest.verify().expect("artifacts"), &link, None)
-            .expect("runtime");
+        let mut runtime =
+            OnnxEmbeddingRuntime::load(manifest.verify().expect("artifacts"), &link, None)
+                .expect("runtime");
         for repeats in [1, 4, 16, 1] {
-            let text = "Elara hid the sword in the old stone well behind the mill, under a loose slab. "
-                .repeat(repeats);
-            let document = runtime.embed_document(
-                &EmbeddingRequest::document(text, EmbeddingDimensions::D1024),
-                &CancellationToken::new(),
-            ).expect("document");
+            let text =
+                "Elara hid the sword in the old stone well behind the mill, under a loose slab. "
+                    .repeat(repeats);
+            let document = runtime
+                .embed_document(
+                    &EmbeddingRequest::document(text, EmbeddingDimensions::D1024),
+                    &CancellationToken::new(),
+                )
+                .expect("document");
             let dedup = document.dedup.expect("dedup vector");
             assert_eq!(document.retrieval.values.len(), 1024);
             assert_eq!(dedup.values.len(), 256);
@@ -1064,7 +1076,8 @@ mod tests {
         }
         // Linux reports peak resident memory in KiB. Allow headroom above
         // the observed 1.4 GiB while catching the previous 5.6 GiB peak.
-        let peak_kib = std::fs::read_to_string("/proc/self/status").expect("process status")
+        let peak_kib = std::fs::read_to_string("/proc/self/status")
+            .expect("process status")
             .lines()
             .find_map(|line| line.strip_prefix("VmHWM:"))
             .and_then(|line| line.split_whitespace().next())

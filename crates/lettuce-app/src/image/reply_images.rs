@@ -183,10 +183,22 @@ mod tests {
         let facts = ReplyImageFacts {
             scene_mode: Some(SceneGenerationMode::Auto),
             cast_names: vec![
-                CastName { name: "mira".into(), character_id: Some(mira) },
-                CastName { name: "captain mira".into(), character_id: Some(mira) },
-                CastName { name: "tom".into(), character_id: Some(tom) },
-                CastName { name: "sol".into(), character_id: None },
+                CastName {
+                    name: "mira".into(),
+                    character_id: Some(mira),
+                },
+                CastName {
+                    name: "captain mira".into(),
+                    character_id: Some(mira),
+                },
+                CastName {
+                    name: "tom".into(),
+                    character_id: Some(tom),
+                },
+                CastName {
+                    name: "sol".into(),
+                    character_id: None,
+                },
             ],
         };
         let take = |text: &str| {

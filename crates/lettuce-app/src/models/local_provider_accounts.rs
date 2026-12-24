@@ -1,7 +1,6 @@
 use lettuce_models::{
-    LOCAL_DIFFUSION_PROVIDER_KIND, LOCAL_DIFFUSION_PROVIDER_LABEL,
-    LOCAL_LLAMA_PROVIDER_KIND, LOCAL_LLAMA_PROVIDER_LABEL,
-    LEGACY_LOCAL_DIFFUSION_PROVIDER_LABEL,
+    LEGACY_LOCAL_DIFFUSION_PROVIDER_LABEL, LOCAL_DIFFUSION_PROVIDER_KIND,
+    LOCAL_DIFFUSION_PROVIDER_LABEL, LOCAL_LLAMA_PROVIDER_KIND, LOCAL_LLAMA_PROVIDER_LABEL,
     ModelLookup, ModelRepositoryError, ProviderAccount, ProviderAccountRepository, ProviderConfig,
     ProviderProtocol,
 };
@@ -43,7 +42,8 @@ impl LocalModelProvider {
         match self {
             Self::LlamaCpp => &[LOCAL_LLAMA_PROVIDER_LABEL],
             Self::StableDiffusion => &[
-                LOCAL_DIFFUSION_PROVIDER_LABEL, LEGACY_LOCAL_DIFFUSION_PROVIDER_LABEL,
+                LOCAL_DIFFUSION_PROVIDER_LABEL,
+                LEGACY_LOCAL_DIFFUSION_PROVIDER_LABEL,
             ],
         }
     }

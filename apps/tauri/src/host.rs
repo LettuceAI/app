@@ -188,7 +188,8 @@ pub(crate) fn plugin<R: Runtime>() -> TauriPlugin<R> {
 
 #[cfg(target_os = "android")]
 pub(crate) use android::{
-    finish_startup, follow_active_work, request_local_network_permission, request_microphone_permission,
+    finish_startup, follow_active_work, request_local_network_permission,
+    request_microphone_permission,
 };
 
 #[cfg(not(target_os = "android"))]
@@ -225,14 +226,24 @@ mod android {
         app: &AppHandle<R>,
     ) -> Result<(), lettuce_app::MicrophoneError> {
         use lettuce_app::MicrophoneError;
-        let host = app.try_state::<AndroidHost<R>>().ok_or(MicrophoneError::Failed)?;
-        let permission = host.0.run_mobile_plugin::<PermissionResult>(
-            "requestMicrophonePermission", serde_json::json!({}),
-        ).map_err(|error| {
-            tracing::warn!(%error, "the Android microphone permission could not be requested");
-            MicrophoneError::Failed
-        })?;
-        if permission.granted { Ok(()) } else { Err(MicrophoneError::PermissionDenied) }
+        let host = app
+            .try_state::<AndroidHost<R>>()
+            .ok_or(MicrophoneError::Failed)?;
+        let permission = host
+            .0
+            .run_mobile_plugin::<PermissionResult>(
+                "requestMicrophonePermission",
+                serde_json::json!({}),
+            )
+            .map_err(|error| {
+                tracing::warn!(%error, "the Android microphone permission could not be requested");
+                MicrophoneError::Failed
+            })?;
+        if permission.granted {
+            Ok(())
+        } else {
+            Err(MicrophoneError::PermissionDenied)
+        }
     }
 
     pub(crate) async fn request_local_network_permission<R: Runtime>(
@@ -245,7 +256,9 @@ mod android {
             message: "Local network access could not be requested".into(),
             details: None,
         };
-        let host = app.try_state::<AndroidHost<R>>().ok_or_else(request_failed)?;
+        let host = app
+            .try_state::<AndroidHost<R>>()
+            .ok_or_else(request_failed)?;
         let permission = host
             .0
             .run_mobile_plugin_async::<PermissionResult>(
@@ -279,14 +292,24 @@ mod android {
         let channel = Channel::<serde_json::Value>::new(move |body| {
             match body {
                 InvokeResponseBody::Json(json) => {
-                    let pressure = serde_json::from_str::<serde_json::Value>(&json).ok()
-                        .is_some_and(|value| value.get("memoryPressure").and_then(serde_json::Value::as_bool) == Some(true));
+                    let pressure = serde_json::from_str::<serde_json::Value>(&json)
+                        .ok()
+                        .is_some_and(|value| {
+                            value
+                                .get("memoryPressure")
+                                .and_then(serde_json::Value::as_bool)
+                                == Some(true)
+                        });
                     if pressure {
                         if let Some(slot) = target.try_state::<lettuce_app::api::ApiContextSlot>()
                             && let Ok(context) = slot.snapshot()
-                        { context.memory_warning(); }
-                    } else { deliver(&target, parse_batch(&json)); }
-                },
+                        {
+                            context.memory_warning();
+                        }
+                    } else {
+                        deliver(&target, parse_batch(&json));
+                    }
+                }
                 InvokeResponseBody::Raw(_) => {
                     tracing::warn!("an Android opened-items message was not JSON");
                 }
@@ -321,9 +344,11 @@ mod android {
             tracing::warn!("the Android host plugin is not registered at startup");
             return;
         };
-        if let Err(error) = host.0.run_mobile_plugin_async::<()>(
-            "finishStartup", serde_json::json!({}),
-        ).await {
+        if let Err(error) = host
+            .0
+            .run_mobile_plugin_async::<()>("finishStartup", serde_json::json!({}))
+            .await
+        {
             tracing::warn!(%error, "the Android startup splash could not be dismissed");
         }
     }

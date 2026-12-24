@@ -400,11 +400,7 @@ async fn group_chat_places_recalled_summaries_runtime_section_without_placeholde
     let database = backend.database();
     let sent = ConversationRepository::begin_send(
         database,
-        &direct_send_command(
-            &conversation,
-            "group-recalled-send",
-            "Remember the harbor?",
-        ),
+        &direct_send_command(&conversation, "group-recalled-send", "Remember the harbor?"),
         TimestampMillis::new(NOW.get() + 1),
     )
     .expect("send");
@@ -935,7 +931,10 @@ async fn a_perspective_memory_is_kept_by_its_member_in_the_group_chat() {
             .map(|item| item.text)
             .collect::<Vec<_>>()
     };
-    assert_eq!(texts(perspective), ["Ada thinks Bea was covering for Cole."]);
+    assert_eq!(
+        texts(perspective),
+        ["Ada thinks Bea was covering for Cole."]
+    );
 }
 
 #[tokio::test]
@@ -1034,16 +1033,8 @@ async fn group_companion_turn_start_skips_away_members_until_they_speak() {
     let rows = database
         .group_log_rows(conversation.id, &[second_user_message_id])
         .expect("second user message rows");
-    assert!(
-        !rows
-            .iter()
-            .any(|row| row.character_id == ada)
-    );
-    assert!(
-        rows
-            .iter()
-            .any(|row| row.character_id == bea)
-    );
+    assert!(!rows.iter().any(|row| row.character_id == ada));
+    assert!(rows.iter().any(|row| row.character_id == bea));
 
     let current = ConversationReader::get(database, conversation.id)
         .expect("conversation before Ada speaks")
@@ -1072,16 +1063,8 @@ async fn group_companion_turn_start_skips_away_members_until_they_speak() {
     let rows = database
         .group_log_rows(conversation.id, &[assistant_message_id])
         .expect("assistant message rows");
-    assert!(
-        rows
-            .iter()
-            .any(|row| row.character_id == ada)
-    );
-    assert!(
-        rows
-            .iter()
-            .any(|row| row.character_id == bea)
-    );
+    assert!(rows.iter().any(|row| row.character_id == ada));
+    assert!(rows.iter().any(|row| row.character_id == bea));
 }
 
 fn growth_group_fixture(

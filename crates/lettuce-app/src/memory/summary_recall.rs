@@ -117,9 +117,7 @@ where
         .recallable_summary_units(params.scope)
         .map_err(|_| SummaryRecallError::Storage)?
         .into_iter()
-        .filter(|unit| {
-            unit.kind != MemorySummaryUnitKind::Reset && !unit.text.trim().is_empty()
-        })
+        .filter(|unit| unit.kind != MemorySummaryUnitKind::Reset && !unit.text.trim().is_empty())
         .filter(|unit| match params.temporal_range {
             None => true,
             Some((range_start, range_end)) => match (unit.time_start, unit.time_end) {
@@ -372,7 +370,10 @@ mod tests {
             recall_chunks("First line\nSecond line"),
             vec!["First line\nSecond line", "First line", "Second line"]
         );
-        assert_eq!(recall_chunks("Only one sentence."), vec!["Only one sentence."]);
+        assert_eq!(
+            recall_chunks("Only one sentence."),
+            vec!["Only one sentence."]
+        );
         assert_eq!(
             recall_chunks("Wait… Then she ran."),
             vec!["Wait… Then she ran.", "Wait…", "Then she ran."]
@@ -441,15 +442,11 @@ mod tests {
             if self.unavailable {
                 return Err(EmbeddingGenerationError::Unavailable);
             }
-            let values = self
-                .vectors
-                .get(&request.text)
-                .cloned()
-                .unwrap_or_else(|| {
-                    let mut v = vec![0.0; 64];
-                    v[63] = 1.0;
-                    v
-                });
+            let values = self.vectors.get(&request.text).cloned().unwrap_or_else(|| {
+                let mut v = vec![0.0; 64];
+                v[63] = 1.0;
+                v
+            });
             Ok(EmbeddingVector {
                 source_revision: self.revision.to_owned(),
                 values,
@@ -651,7 +648,8 @@ mod tests {
     }
 
     #[test]
-    fn recall_uses_asymmetric_requests_best_chunk_score_distinct_thresholds_budget_skip_and_chronology() {
+    fn recall_uses_asymmetric_requests_best_chunk_score_distinct_thresholds_budget_skip_and_chronology()
+     {
         let scope = scope();
         let older = unit(
             scope,
@@ -660,9 +658,27 @@ mod tests {
             60,
             Some((100, 200)),
         );
-        let too_big = unit(scope, (10, 20), "Huge chapter detail.", 130, Some((200, 300)));
-        let newer = unit(scope, (20, 30), "Hid the sword in the well.", 50, Some((300, 400)));
-        let unit_pass = unit(scope, (30, 40), "Single whole unit match.", 10, Some((400, 500)));
+        let too_big = unit(
+            scope,
+            (10, 20),
+            "Huge chapter detail.",
+            130,
+            Some((200, 300)),
+        );
+        let newer = unit(
+            scope,
+            (20, 30),
+            "Hid the sword in the well.",
+            50,
+            Some((300, 400)),
+        );
+        let unit_pass = unit(
+            scope,
+            (30, 40),
+            "Single whole unit match.",
+            10,
+            Some((400, 500)),
+        );
         let chunk_fail = unit(
             scope,
             (40, 50),
@@ -708,9 +724,8 @@ mod tests {
             now: TimestampMillis::new(10),
         };
 
-        let recalled =
-            recall_summary_archive(&engine, &repo, &params, &CancellationToken::new())
-                .expect("recall");
+        let recalled = recall_summary_archive(&engine, &repo, &params, &CancellationToken::new())
+            .expect("recall");
         assert_eq!(
             recalled.iter().map(|r| r.unit_id).collect::<Vec<_>>(),
             vec![older.id, newer.id, unit_pass.id]
@@ -787,7 +802,12 @@ mod tests {
         unavail_optional.unavailable = true;
         unavail_optional.required = false;
         assert_eq!(
-            recall_summary_archive(&unavail_optional, &repo, &preview, &CancellationToken::new()),
+            recall_summary_archive(
+                &unavail_optional,
+                &repo,
+                &preview,
+                &CancellationToken::new()
+            ),
             Err(SummaryRecallError::EmbeddingUnavailable)
         );
         let with_work = SummaryRecallParams {

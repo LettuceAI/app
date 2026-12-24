@@ -1,6 +1,6 @@
 use lettuce_conversations::{
-    InitialMessageOrigin, InitialTimelineDraft, MemoryModeSnapshot,
-    MessageRole, SnapshotArtifactDraft, SnapshotSource,
+    InitialMessageOrigin, InitialTimelineDraft, MemoryModeSnapshot, MessageRole,
+    SnapshotArtifactDraft, SnapshotSource,
 };
 use lettuce_types::{
     CharacterId, ContentHash, ConversationStarterId, GroupId, LorebookId, ModelProfileId,

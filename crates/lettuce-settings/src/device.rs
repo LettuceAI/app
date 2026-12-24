@@ -98,7 +98,10 @@ pub struct DeviceOnnxSettings {
 
 impl Default for DeviceOnnxSettings {
     fn default() -> Self {
-        Self { thymos_keep_model_loaded: true, kokoro_keep_model_loaded: false }
+        Self {
+            thymos_keep_model_loaded: true,
+            kokoro_keep_model_loaded: false,
+        }
     }
 }
 
@@ -201,7 +204,10 @@ impl DeviceSettings {
 }
 
 pub trait DeviceSettingsStore: Send + Sync {
-    fn update_device_settings(&self, update: &dyn Fn(&mut DeviceSettings)) -> Result<(), GlobalSettingsStoreError>;
+    fn update_device_settings(
+        &self,
+        update: &dyn Fn(&mut DeviceSettings),
+    ) -> Result<(), GlobalSettingsStoreError>;
 
     fn load_device_settings(&self) -> Result<DeviceSettings, GlobalSettingsStoreError>;
 }
@@ -213,8 +219,14 @@ mod tests {
     #[test]
     fn oversized_certificate_pem_is_rejected() {
         let mut settings = DeviceSettings::default();
-        settings.trusted_certificates.push(certificate(&format!("-----BEGIN CERTIFICATE-----\n{}\n-----END CERTIFICATE-----", "A".repeat(1024*1024))));
-        assert!(matches!(settings.validate(), Err(GlobalSettingsStoreError::InvalidData { .. })));
+        settings.trusted_certificates.push(certificate(&format!(
+            "-----BEGIN CERTIFICATE-----\n{}\n-----END CERTIFICATE-----",
+            "A".repeat(1024 * 1024)
+        )));
+        assert!(matches!(
+            settings.validate(),
+            Err(GlobalSettingsStoreError::InvalidData { .. })
+        ));
     }
 
     fn certificate(pem: &str) -> TrustedCertificate {
@@ -287,11 +299,16 @@ mod onnx_settings_tests {
     use super::*;
     #[test]
     fn older_device_settings_keep_existing_embedding_and_emotion_defaults() {
-        let settings: DeviceSettings = serde_json::from_str(r#"{"embedding":{"keep_model_loaded":true}}"#).expect("legacy settings");
+        let settings: DeviceSettings =
+            serde_json::from_str(r#"{"embedding":{"keep_model_loaded":true}}"#)
+                .expect("legacy settings");
         assert!(settings.embedding.keep_model_loaded);
         assert!(settings.onnx.thymos_keep_model_loaded);
         assert!(!settings.onnx.kokoro_keep_model_loaded);
         let stored = serde_json::to_string(&settings).expect("write");
-        assert_eq!(serde_json::from_str::<DeviceSettings>(&stored).expect("read"), settings);
+        assert_eq!(
+            serde_json::from_str::<DeviceSettings>(&stored).expect("read"),
+            settings
+        );
     }
 }

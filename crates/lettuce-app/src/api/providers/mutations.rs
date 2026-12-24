@@ -94,7 +94,10 @@ async fn replay<T: DeserializeOwned + Send + 'static>(
         })
         .await
 }
-pub(in crate::api) async fn cleanup_secrets(context: &ApiContext, staged: bool) -> Result<(), ApiError> {
+pub(in crate::api) async fn cleanup_secrets(
+    context: &ApiContext,
+    staged: bool,
+) -> Result<(), ApiError> {
     if let Err(error) = cleanup_secrets_inner(context, staged).await {
         tracing::warn!(code = ?error.code, "provider credential cleanup deferred");
     }
@@ -127,7 +130,11 @@ async fn cleanup_secrets_inner(context: &ApiContext, staged: bool) -> Result<(),
         })
         .await?;
     for record in records {
-        if let Err(error) = context.secret_store().delete(&record.reference, &record.purpose, None).await {
+        if let Err(error) = context
+            .secret_store()
+            .delete(&record.reference, &record.purpose, None)
+            .await
+        {
             tracing::warn!(%error, "provider credential deletion deferred");
             continue;
         }
@@ -164,7 +171,12 @@ async fn stage_credential(
         .put(record, value, None)
         .await
         .map(|_| ())
-        .map_err(|_| api_error(ApiErrorCode::Unavailable, "provider credential cannot be stored"))
+        .map_err(|_| {
+            api_error(
+                ApiErrorCode::Unavailable,
+                "provider credential cannot be stored",
+            )
+        })
 }
 
 async fn check_replayed_credential(
@@ -172,13 +184,20 @@ async fn check_replayed_credential(
     record: SecretRecord,
     key: &str,
 ) -> Result<(), ApiError> {
-    match context.secret_store().load(&record.reference, &record.purpose).await {
+    match context
+        .secret_store()
+        .load(&record.reference, &record.purpose)
+        .await
+    {
         Ok(stored) if !stored.with(|stored| stored == key) => Err(api_error(
             ApiErrorCode::Conflict,
             "operation id was already used with another credential",
         )),
         Ok(_) | Err(lettuce_settings::SecretStoreError::Missing) => Ok(()),
-        Err(_) => Err(api_error(ApiErrorCode::Unavailable, "replay credential cannot be read")),
+        Err(_) => Err(api_error(
+            ApiErrorCode::Unavailable,
+            "replay credential cannot be read",
+        )),
     }
 }
 
@@ -193,15 +212,23 @@ pub async fn provider_account_save(
             "application is shutting down",
         ));
     }
-    let key = request.api_key.as_deref().map(str::trim).filter(|key| !key.is_empty());
+    let key = request
+        .api_key
+        .as_deref()
+        .map(str::trim)
+        .filter(|key| !key.is_empty());
     let sprout_key = match &request.sprout_credential {
         Some(dto::SproutCredentialEdit::Set { api_key }) if api_key.trim().is_empty() => {
-            return Err(invalid_field("sprout_credential.api_key", "Sprout API key is empty"));
+            return Err(invalid_field(
+                "sprout_credential.api_key",
+                "Sprout API key is empty",
+            ));
         }
         Some(dto::SproutCredentialEdit::Set { api_key }) => Some(api_key.trim()),
         _ => None,
     };
-    let mut keyless = serde_json::to_value(&request).map_err(|_| api_error(ApiErrorCode::Internal, "provider request cannot be encoded"))?;
+    let mut keyless = serde_json::to_value(&request)
+        .map_err(|_| api_error(ApiErrorCode::Internal, "provider request cannot be encoded"))?;
     keyless["api_key"] = serde_json::json!(key.is_some());
     if sprout_key.is_some() {
         keyless["sprout_credential"]["api_key"] = serde_json::json!(true);
@@ -222,11 +249,17 @@ pub async fn provider_account_save(
                 Ok(account) => {
                     let owner = account.secret_owner_id;
                     if let Some(key) = key {
-                        let record = SecretRecord::new(reference("key"), SecretPurpose::ProviderApiKey { owner });
+                        let record = SecretRecord::new(
+                            reference("key"),
+                            SecretPurpose::ProviderApiKey { owner },
+                        );
                         check_replayed_credential(context, record, key).await?;
                     }
                     if let Some(key) = sprout_key {
-                        let record = SecretRecord::new(reference("sprout-key"), SecretPurpose::SproutApiKey { owner });
+                        let record = SecretRecord::new(
+                            reference("sprout-key"),
+                            SecretPurpose::SproutApiKey { owner },
+                        );
                         check_replayed_credential(context, record, key).await?;
                     }
                 }
@@ -242,16 +275,31 @@ pub async fn provider_account_save(
     }
     let descriptor = lettuce_providers::provider_descriptor(&request.account.provider_kind)
         .ok_or_else(|| invalid_field("account.provider_kind", "unknown provider kind"))?;
-    let keep_sprout_config = request.account.config.as_object()
+    let keep_sprout_config = request
+        .account
+        .config
+        .as_object()
         .is_some_and(|config| !config.contains_key("sprout"));
     let config = super::provider_config(&request.account.provider_kind, request.account.config)
         .map_err(|_| invalid_field("account.config", "invalid provider configuration"))?;
     if let ProviderConfig::ComfyUi(workflows) = &config {
-        for (field, workflow) in [("account.config.txt2img_workflow", &workflows.txt2img_workflow), ("account.config.img2img_workflow", &workflows.img2img_workflow)] {
+        for (field, workflow) in [
+            (
+                "account.config.txt2img_workflow",
+                &workflows.txt2img_workflow,
+            ),
+            (
+                "account.config.img2img_workflow",
+                &workflows.img2img_workflow,
+            ),
+        ] {
             if let Some(workflow) = workflow.as_deref().filter(|value| !value.trim().is_empty())
                 && !lettuce_providers::valid_comfyui_workflow(workflow)
             {
-                return Err(invalid_field(field, "expected an API-format ComfyUI workflow"));
+                return Err(invalid_field(
+                    field,
+                    "expected an API-format ComfyUI workflow",
+                ));
             }
         }
     }
@@ -274,12 +322,12 @@ pub async fn provider_account_save(
             .sprout
             .as_ref()
             .is_some_and(|sprout| sprout.api_key_ref.is_some())
-        {
-            return Err(invalid_field(
-                "account.config",
-                "secret references cannot be supplied",
-            ));
-        }
+    {
+        return Err(invalid_field(
+            "account.config",
+            "secret references cannot be supplied",
+        ));
+    }
     if key.is_some() && request.clear_api_key {
         return Err(invalid_field(
             "api_key",
@@ -342,19 +390,36 @@ pub async fn provider_account_save(
             None => previous_sprout.and_then(|sprout| sprout.api_key_ref),
         };
     } else if request.sprout_credential.is_some() {
-        return Err(invalid_field("sprout_credential", "Sprout settings are required"));
+        return Err(invalid_field(
+            "sprout_credential",
+            "Sprout settings are required",
+        ));
     }
     lettuce_models::validate_provider_connection(&account)
         .map_err(|_| invalid_field("account", "invalid provider connection"))?;
-    let key = key.map(SecretValue::new).transpose()
+    let key = key
+        .map(SecretValue::new)
+        .transpose()
         .map_err(|_| invalid_field("api_key", "invalid API key"))?;
-    let sprout_key = sprout_key.map(SecretValue::new).transpose()
+    let sprout_key = sprout_key
+        .map(SecretValue::new)
+        .transpose()
         .map_err(|_| invalid_field("sprout_credential.api_key", "invalid Sprout API key"))?;
     if let (Some(reference), Some(key)) = (provider_reference, key) {
-        stage_credential(context, SecretRecord::new(reference, SecretPurpose::ProviderApiKey { owner }), key).await?;
+        stage_credential(
+            context,
+            SecretRecord::new(reference, SecretPurpose::ProviderApiKey { owner }),
+            key,
+        )
+        .await?;
     }
     if let (Some(reference), Some(key)) = (sprout_reference, sprout_key) {
-        stage_credential(context, SecretRecord::new(reference, SecretPurpose::SproutApiKey { owner }), key).await?;
+        stage_credential(
+            context,
+            SecretRecord::new(reference, SecretPurpose::SproutApiKey { owner }),
+            key,
+        )
+        .await?;
     }
     if context.shutdown_token().is_cancelled() {
         return Err(api_error(
@@ -490,7 +555,10 @@ pub async fn certificates_import(
                 .map_err(IntoApiError::into_api_error)?;
             let cap = lettuce_settings::MAX_CERTIFICATE_PEM_BYTES;
             if description.size > cap as u64 {
-                return Err(invalid_field("source", "certificate exceeds the PEM size limit"));
+                return Err(invalid_field(
+                    "source",
+                    "certificate exceeds the PEM size limit",
+                ));
             }
             let mut pem = String::new();
             context
@@ -501,20 +569,25 @@ pub async fn certificates_import(
                 .read_to_string(&mut pem)
                 .map_err(|_| invalid_field("source", "certificate is not UTF-8 PEM"))?;
             if pem.len() > cap {
-                return Err(invalid_field("source", "certificate exceeds the PEM size limit"));
+                return Err(invalid_field(
+                    "source",
+                    "certificate exceeds the PEM size limit",
+                ));
             }
             lettuce_network::validate_tls_policy(&lettuce_network::TlsPolicy {
                 trusted_roots_pem: vec![pem.clone()],
             })
             .map_err(|_| invalid_field("source", "invalid PEM certificate"))?;
-            Ok(
-                TrustedCertificate {
-                    id: identity("certificate", &request.client_operation_id, &certificate_digest),
-                    name: description.name,
-                    pem,
-                    imported_at: context.now().get(),
-                }
-            )
+            Ok(TrustedCertificate {
+                id: identity(
+                    "certificate",
+                    &request.client_operation_id,
+                    &certificate_digest,
+                ),
+                name: description.name,
+                pem,
+                imported_at: context.now().get(),
+            })
         })
         .await?;
     let result = context
@@ -528,16 +601,25 @@ pub async fn certificates_import(
                     &digest,
                     context.now(),
                     |scope| {
-                        let (certificates, revision) = scope
-                            .import_certificate(certificate)
-                            .map_err(|error| Failure(match error {
-                                lettuce_database::CertificateImportError::Model(error) => model_error(error),
-                                lettuce_database::CertificateImportError::AlreadyImported { certificate_id } => ApiError {
-                                    code: ApiErrorCode::Conflict,
-                                    message: "certificate is already imported".into(),
-                                    details: Some(dto::ApiErrorDetails::CertificateAlreadyImported { certificate_id: certificate_id.to_string() }),
-                                },
-                            }))?;
+                        let (certificates, revision) =
+                            scope.import_certificate(certificate).map_err(|error| {
+                                Failure(match error {
+                                    lettuce_database::CertificateImportError::Model(error) => {
+                                        model_error(error)
+                                    }
+                                    lettuce_database::CertificateImportError::AlreadyImported {
+                                        certificate_id,
+                                    } => ApiError {
+                                        code: ApiErrorCode::Conflict,
+                                        message: "certificate is already imported".into(),
+                                        details: Some(
+                                            dto::ApiErrorDetails::CertificateAlreadyImported {
+                                                certificate_id: certificate_id.to_string(),
+                                            },
+                                        ),
+                                    },
+                                })
+                            })?;
                         Ok::<_, Failure>(super::certificate_view(certificates, revision))
                     },
                 )

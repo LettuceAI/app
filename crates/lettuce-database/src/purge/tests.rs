@@ -126,7 +126,9 @@ fn persona_purge_retains_helper_receipts_and_rolls_back_late_failure() {
         connection.execute_batch("CREATE TEMP TRIGGER fail_persona_receipt BEFORE INSERT ON api_operation_receipts BEGIN SELECT RAISE(ABORT,'late failure'); END;").expect("fault");
     }
     let delete = || {
-        database.purge_library_operation(crate::LibraryKind::Persona, &id.to_string(),
+        database.purge_library_operation(
+            crate::LibraryKind::Persona,
+            &id.to_string(),
             Revision::new(1),
             "delete-persona",
             "digest",
@@ -160,7 +162,9 @@ fn persona_purge_retains_helper_receipts_and_rolls_back_late_failure() {
     delete().expect("purge");
     delete().expect("replay");
     assert_eq!(
-        database.purge_library_operation(crate::LibraryKind::Persona, &id.to_string(),
+        database.purge_library_operation(
+            crate::LibraryKind::Persona,
+            &id.to_string(),
             Revision::new(1),
             "delete-persona",
             "changed",
@@ -243,7 +247,9 @@ fn persona_purge_process_exit_preserves_the_default_and_replay_state() {
         id.to_string()
     );
     database
-        .purge_library_operation(crate::LibraryKind::Persona, &id.to_string(),
+        .purge_library_operation(
+            crate::LibraryKind::Persona,
+            &id.to_string(),
             Revision::INITIAL,
             "crash",
             "digest",
@@ -279,7 +285,9 @@ fn persona_purge_crash_child() {
         connection.execute_batch("CREATE TEMP TRIGGER crash_persona_receipt BEFORE INSERT ON api_operation_receipts BEGIN SELECT crash_persona_purge(); END;").expect("crash trigger");
     }
     database
-        .purge_library_operation(crate::LibraryKind::Persona, &id.to_string(),
+        .purge_library_operation(
+            crate::LibraryKind::Persona,
+            &id.to_string(),
             Revision::INITIAL,
             "crash",
             "digest",
@@ -299,8 +307,31 @@ fn persona_purge_preserves_replica_timestamps() {
             connection.execute("INSERT INTO personas(id,status,title,normalized_title,description,revision,created_at,updated_at) VALUES (?1,'active','Persona','persona','Description',1,1,1)", [id.to_string()]).expect("persona");
             connection.execute("UPDATE persona_defaults SET default_persona_id=?1,revision=revision+1,updated_at=1", [id.to_string()]).expect("default");
         }
-        database.purge_library_operation(crate::LibraryKind::Persona, &id.to_string(), Revision::INITIAL, "delete", "digest", TimestampMillis::new(now)).expect("purge");
-        database.connection().expect("lock").query_row("SELECT default_persona_id,revision,updated_at FROM persona_defaults", [], |row| Ok((row.get::<_, Option<String>>(0)?, row.get::<_, i64>(1)?, row.get::<_, i64>(2)?))).expect("row")
+        database
+            .purge_library_operation(
+                crate::LibraryKind::Persona,
+                &id.to_string(),
+                Revision::INITIAL,
+                "delete",
+                "digest",
+                TimestampMillis::new(now),
+            )
+            .expect("purge");
+        database
+            .connection()
+            .expect("lock")
+            .query_row(
+                "SELECT default_persona_id,revision,updated_at FROM persona_defaults",
+                [],
+                |row| {
+                    Ok((
+                        row.get::<_, Option<String>>(0)?,
+                        row.get::<_, i64>(1)?,
+                        row.get::<_, i64>(2)?,
+                    ))
+                },
+            )
+            .expect("row")
     };
     assert_eq!(apply(20), apply(30));
 }
@@ -313,7 +344,8 @@ fn persona_purge_failure_notice_is_a_sync_entity() {
         let connection = database.connection().expect("lock");
         connection.execute("INSERT INTO purge_queue(entity_kind,entity_id,change_id,queued_at) VALUES ('persona',?1,?2,1)", params![id, uuid::Uuid::new_v4().to_string()]).expect("queue");
         for _ in 0..MAX_QUEUED_PURGE_FAILURES {
-            give_up_after_failures(&connection, "persona", &id, TimestampMillis::new(20)).expect("failure");
+            give_up_after_failures(&connection, "persona", &id, TimestampMillis::new(20))
+                .expect("failure");
         }
     }
     let notices = database.purge_notices().expect("notices");
@@ -327,9 +359,7 @@ fn persona_purge_failure_notice_is_a_sync_entity() {
 fn purging_a_member_leaves_the_state_of_the_others_as_it_was() {
     use crate::conversation::group_companion_log as log;
     use crate::group_companion_chat_state_migration::tests::{Chat, companion, warm_config};
-    use lettuce_companions::{
-        GroupCompanionRepository, PreparedGroupMessage,
-    };
+    use lettuce_companions::{GroupCompanionRepository, PreparedGroupMessage};
 
     let database = Database::open_in_memory().expect("database");
     let members = ["Ada", "Bea", "Cas"].map(|name| companion(&database, name, warm_config()));
@@ -349,7 +379,8 @@ fn purging_a_member_leaves_the_state_of_the_others_as_it_was() {
         };
         let mut connection = database.connection().expect("connection");
         let tx = connection.transaction().expect("transaction");
-        log::write_group_message_in(&tx, &prepared, message, TimestampMillis::new(2_000)).expect("turn");
+        log::write_group_message_in(&tx, &prepared, message, TimestampMillis::new(2_000))
+            .expect("turn");
         tx.commit().expect("commit");
         message
     };
@@ -358,10 +389,15 @@ fn purging_a_member_leaves_the_state_of_the_others_as_it_was() {
     let m3 = say(Some(m2), Some(bea), &[deleted], "love");
     let m4 = say(Some(m3), None, &[bea, cas], "joy");
     let messages = [m1, m2, m3, m4];
-    let before = messages
-        .map(|message| database.group_member_states_at(chat.conversation, message).expect("states"));
+    let before = messages.map(|message| {
+        database
+            .group_member_states_at(chat.conversation, message)
+            .expect("states")
+    });
     let rows = || {
-        let mut rows = database.group_log_rows(chat.conversation, &messages).expect("rows");
+        let mut rows = database
+            .group_log_rows(chat.conversation, &messages)
+            .expect("rows");
         rows.retain(|row| row.character_id != deleted);
         rows
     };
@@ -369,7 +405,9 @@ fn purging_a_member_leaves_the_state_of_the_others_as_it_was() {
     // Parked: no social event and no relationship between members is calculated; what the others heard of the deleted member stays.
     assert!(kept.iter().any(|row| row.counterpart == Some(deleted)));
 
-    database.purge_character(deleted, TimestampMillis::new(5_000)).expect("purge character");
+    database
+        .purge_character(deleted, TimestampMillis::new(5_000))
+        .expect("purge character");
 
     assert_eq!(rows(), kept);
     let left: i64 = database
@@ -386,15 +424,21 @@ fn purging_a_member_leaves_the_state_of_the_others_as_it_was() {
     for (message, mut expected) in messages.into_iter().zip(before) {
         expected.remove(&deleted);
         for state in expected.values_mut() {
-            state.member_relationships.retain(|stance| stance.target_character_id != deleted);
+            state
+                .member_relationships
+                .retain(|stance| stance.target_character_id != deleted);
         }
-        let read = database.group_member_states_at(chat.conversation, message).expect("states");
+        let read = database
+            .group_member_states_at(chat.conversation, message)
+            .expect("states");
         assert_eq!(read, expected);
     }
     // What was calculated on top of the deleted member still is when a later message changes.
     let last = messages[3];
     let trust = |database: &Database| {
-        database.group_member_states_at(chat.conversation, last).expect("states")[&bea]
+        database
+            .group_member_states_at(chat.conversation, last)
+            .expect("states")[&bea]
             .persona_relationships[0]
             .state
             .interaction_count
@@ -402,12 +446,20 @@ fn purging_a_member_leaves_the_state_of_the_others_as_it_was() {
     let counted = trust(&database);
     let mut connection = database.connection().expect("connection");
     let tx = connection.transaction().expect("transaction");
-    log::forget_group_message_in(&tx, chat.conversation, last, TimestampMillis::new(6_000)).expect("forget");
+    log::forget_group_message_in(&tx, chat.conversation, last, TimestampMillis::new(6_000))
+        .expect("forget");
     tx.commit().expect("commit");
     drop(connection);
     assert!(trust(&database) < counted);
-    let after = database.group_member_states_at(chat.conversation, last).expect("states");
-    assert_eq!(after, database.group_member_states_at(chat.conversation, m3).expect("states"));
+    let after = database
+        .group_member_states_at(chat.conversation, last)
+        .expect("states");
+    assert_eq!(
+        after,
+        database
+            .group_member_states_at(chat.conversation, m3)
+            .expect("states")
+    );
 }
 
 /// Since migration 0072 there is no shared relationship and no persona application to delete: a companion chat, its persona and its character go without them.
@@ -515,7 +567,10 @@ fn a_companion_chat_its_persona_and_its_character_are_purged_without_the_retired
         .purge_character(character, TimestampMillis::new(30))
         .expect("purge character");
 
-    assert_eq!(remaining_rows(&database, "character_id", &character.to_string()), Vec::new());
+    assert_eq!(
+        remaining_rows(&database, "character_id", &character.to_string()),
+        Vec::new()
+    );
     for chat in chats {
         // The change feed keeps the deletion itself.
         assert_eq!(
@@ -533,16 +588,23 @@ fn a_companion_chat_its_persona_and_its_character_are_purged_without_the_retired
         )
         .expect("left");
     assert_eq!(left, 0);
-    let mut check = connection.prepare("PRAGMA foreign_key_check").expect("check");
-    assert!(check.query([]).expect("rows").next().expect("row").is_none());
+    let mut check = connection
+        .prepare("PRAGMA foreign_key_check")
+        .expect("check");
+    assert!(
+        check
+            .query([])
+            .expect("rows")
+            .next()
+            .expect("row")
+            .is_none()
+    );
 }
 
 #[test]
 fn perspective_memory_spaces_are_purged_with_their_conversation_and_character() {
     use lettuce_memory::{MemoryCategory, MemoryItem, MemorySpaceSnapshot, Score};
-    use lettuce_types::{
-        ConversationBranchId, ConversationId, MemoryId, MemorySpaceId, Revision,
-    };
+    use lettuce_types::{ConversationBranchId, ConversationId, MemoryId, MemorySpaceId, Revision};
 
     let database = Database::open_in_memory().expect("database");
     let deleted = CharacterId::new();

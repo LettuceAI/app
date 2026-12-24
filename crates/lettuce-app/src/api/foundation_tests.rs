@@ -34,7 +34,13 @@ async fn open_desktop_creates_missing_app_data_directory() {
     let root = temp_root("desktop-root");
     let app_data = root.join("missing/app-data");
     let context = open_desktop_context(&app_data).expect("open new app data directory");
-    assert!(app_status(&context).await.expect("status").ui_state.is_empty());
+    assert!(
+        app_status(&context)
+            .await
+            .expect("status")
+            .ui_state
+            .is_empty()
+    );
     drop(context);
     std::fs::remove_dir_all(root).expect("cleanup");
 }
@@ -43,11 +49,14 @@ async fn open_desktop_creates_missing_app_data_directory() {
 #[tokio::test]
 async fn desktop_restore_keeps_local_provider_access_from_a_backup_without_it() {
     use lettuce_image_generation::sd_runtime::layout::{DiffusionPaths, server_executable_name};
-    use lettuce_models::{LOCAL_DIFFUSION_PROVIDER_KIND, LOCAL_LLAMA_PROVIDER_KIND, ProviderProtocol};
+    use lettuce_models::{
+        LOCAL_DIFFUSION_PROVIDER_KIND, LOCAL_LLAMA_PROVIDER_KIND, ProviderProtocol,
+    };
 
     let root = temp_root("restore-desktop-llama");
     let source_path = root.join("source.sqlite3");
-    let source = crate::AppBackend::open(&source_path, TimestampMillis::new(1)).expect("source backend");
+    let source =
+        crate::AppBackend::open(&source_path, TimestampMillis::new(1)).expect("source backend");
     crate::launch::tests::seed_model(source.database(), ProviderProtocol::Ollama, "ollama");
     let secrets = lettuce_settings::InMemorySecretStore::new();
     let media = lettuce_media::LocalSyncMediaStore::open(
@@ -64,7 +73,10 @@ async fn desktop_restore_keeps_local_provider_access_from_a_backup_without_it() 
     drop(media);
     drop(source);
 
-    let app_data = root.canonicalize().expect("canonical temp directory").join("desktop");
+    let app_data = root
+        .canonicalize()
+        .expect("canonical temp directory")
+        .join("desktop");
     let paths = DiffusionPaths::legacy_layout(&app_data, app_data.join("models/image"));
     let release = "master-778-a";
     let asset = "a.zip";
@@ -76,21 +88,35 @@ async fn desktop_restore_keeps_local_provider_access_from_a_backup_without_it() 
         .expect("catalog variant");
     for component in profile.components(variant) {
         let path = paths.component_path(component);
-        std::fs::create_dir_all(path.parent().expect("component parent")).expect("component folder");
+        std::fs::create_dir_all(path.parent().expect("component parent"))
+            .expect("component folder");
         std::fs::File::create(path)
             .and_then(|file| file.set_len(component.bytes))
             .expect("sparse component fixture");
     }
     let desktop = open_desktop_context(&app_data).expect("open desktop");
-    let desktop_accounts = super::provider_accounts_list(&desktop).await.expect("desktop providers");
-    let diffusion = desktop_accounts.iter().find(|account| account.provider_kind == LOCAL_DIFFUSION_PROVIDER_KIND)
+    let desktop_accounts = super::provider_accounts_list(&desktop)
+        .await
+        .expect("desktop providers");
+    let diffusion = desktop_accounts
+        .iter()
+        .find(|account| account.provider_kind == LOCAL_DIFFUSION_PROVIDER_KIND)
         .expect("installed stable-diffusion.cpp runtime has a provider");
     let image = crate::register_catalog_model(
-        desktop.backend().database(), &paths, &profile.id, &variant.id, release, asset,
+        desktop.backend().database(),
+        &paths,
+        &profile.id,
+        &variant.id,
+        release,
+        asset,
         TimestampMillis::new(2),
     )
     .expect("register installed image model");
-    let location = desktop.database_files().expect("database files").location.clone();
+    let location = desktop
+        .database_files()
+        .expect("database files")
+        .location
+        .clone();
     drop(desktop);
     crate::BackupRestoreCoordinator::new(
         &location,
@@ -98,20 +124,38 @@ async fn desktop_restore_keeps_local_provider_access_from_a_backup_without_it() 
         &app_data.join("platform-v2/media-blobs"),
         &secrets,
     )
-    .restore(OperationId::new(), std::io::Cursor::new(archive.output), "password", TimestampMillis::new(3))
+    .restore(
+        OperationId::new(),
+        std::io::Cursor::new(archive.output),
+        "password",
+        TimestampMillis::new(3),
+    )
     .await
     .expect("restore backup");
 
     let restored = open_desktop_context(&app_data).expect("open restored database");
-    let accounts = super::provider_accounts_list(&restored).await.expect("restored providers");
-    let llama = accounts.iter().find(|account| account.provider_kind == LOCAL_LLAMA_PROVIDER_KIND)
+    let accounts = super::provider_accounts_list(&restored)
+        .await
+        .expect("restored providers");
+    let llama = accounts
+        .iter()
+        .find(|account| account.provider_kind == LOCAL_LLAMA_PROVIDER_KIND)
         .expect("llama.cpp is available on the destination desktop");
     assert_eq!(llama.protocol, dto::ProviderProtocolContract::LlamaCpp);
     assert!(llama.enabled);
-    assert!(accounts.iter().any(|account| account.provider_kind == "ollama"));
+    assert!(
+        accounts
+            .iter()
+            .any(|account| account.provider_kind == "ollama")
+    );
     assert!(accounts.contains(diffusion));
-    let installed = restored.backend().installed_local_image_models().expect("installed models");
-    let installed = installed.iter().find(|model| model.variant_id == variant.id && model.profile_id == profile.id)
+    let installed = restored
+        .backend()
+        .installed_local_image_models()
+        .expect("installed models");
+    let installed = installed
+        .iter()
+        .find(|model| model.variant_id == variant.id && model.profile_id == profile.id)
         .expect("image model is still installed");
     assert_eq!(installed.model_id, Some(image.id));
     assert_eq!(installed.runtime_release.as_deref(), Some(release));
@@ -119,8 +163,16 @@ async fn desktop_restore_keeps_local_provider_access_from_a_backup_without_it() 
     drop(restored);
 
     let reopened = open_desktop_context(&app_data).expect("reopen restored database");
-    let accounts = super::provider_accounts_list(&reopened).await.expect("reopened providers");
-    assert_eq!(accounts.iter().filter(|account| account.provider_kind == LOCAL_LLAMA_PROVIDER_KIND).collect::<Vec<_>>(), vec![llama]);
+    let accounts = super::provider_accounts_list(&reopened)
+        .await
+        .expect("reopened providers");
+    assert_eq!(
+        accounts
+            .iter()
+            .filter(|account| account.provider_kind == LOCAL_LLAMA_PROVIDER_KIND)
+            .collect::<Vec<_>>(),
+        vec![llama]
+    );
     drop(reopened);
     std::fs::remove_dir_all(root).expect("cleanup");
 }

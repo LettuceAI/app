@@ -24,9 +24,12 @@ use super::{ApiContext, engine, image_error, internal};
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 use crate::api::error::api_error;
 use crate::api::error::invalid_field;
-#[cfg(not(any(target_os = "android", target_os = "ios")))]
-use crate::api::jobs::{admit_install_with_detail, local::{LocalModelJobDetail, encode}};
 use crate::api::jobs::{ImageToolDetail, admit_tool};
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+use crate::api::jobs::{
+    admit_install_with_detail,
+    local::{LocalModelJobDetail, encode},
+};
 use crate::api::models::local::local_path;
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 use crate::api::models::local::models_root;

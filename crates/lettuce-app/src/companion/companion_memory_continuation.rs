@@ -567,18 +567,29 @@ mod tests {
 
     #[test]
     fn continuation_preserves_visible_text_with_tool_calls_and_omits_reasoning() {
-        let (mut round, results) = round_and_results("done", json!({}), MemoryToolOutcome::Done { summary: None });
+        let (mut round, results) =
+            round_and_results("done", json!({}), MemoryToolOutcome::Done { summary: None });
         round.parts = vec![
-            lettuce_conversations::MessagePart::ReasoningSummary { text: "Internal reasoning.".into() },
-            lettuce_conversations::MessagePart::Text { text: "Saving the memories.".into() },
+            lettuce_conversations::MessagePart::ReasoningSummary {
+                text: "Internal reasoning.".into(),
+            },
+            lettuce_conversations::MessagePart::Text {
+                text: "Saving the memories.".into(),
+            },
             lettuce_conversations::MessagePart::Text { text: "\n".into() },
         ];
-        let text = crate::generation::runtime_text::RuntimeText::from_seed(crate::BuiltInPromptId::MemoryRuntime);
-        let context = context_after_settlement(&text, &round, &results).expect("mixed content continuation");
+        let text = crate::generation::runtime_text::RuntimeText::from_seed(
+            crate::BuiltInPromptId::MemoryRuntime,
+        );
+        let context =
+            context_after_settlement(&text, &round, &results).expect("mixed content continuation");
         assert!(matches!(&context.messages[1].parts[..],
             [ProviderContextPart::Text { text }, ProviderContextPart::ToolCall(_)]
                 if text == "Saving the memories."));
-        assert!(matches!(&context.messages[2].parts[..], [ProviderContextPart::ToolResult(_)]));
+        assert!(matches!(
+            &context.messages[2].parts[..],
+            [ProviderContextPart::ToolResult(_)]
+        ));
     }
 
     #[test]

@@ -11,7 +11,11 @@ pub(crate) fn summarize_turn_effect(
     if let Some((key, value)) = largest_relationship_delta(effect)
         && (value * 1000.0).round() != 0.0
     {
-        parts.push(format!("{} {}", humanize_key(key), format_points(value * 1000.0)));
+        parts.push(format!(
+            "{} {}",
+            humanize_key(key),
+            format_points(value * 1000.0)
+        ));
     }
     if let Some((key, value)) = largest_emotion_delta(effect)
         && value.round() != 0.0
@@ -78,7 +82,11 @@ fn compare_absolute_delta<T>((_, left): &(T, f64), (_, right): &(T, f64)) -> Ord
 fn format_points(value: f64) -> String {
     #[allow(clippy::cast_possible_truncation)]
     let points = value.round() as i64;
-    if points >= 0 { format!("+{points}") } else { format!("{points}") }
+    if points >= 0 {
+        format!("+{points}")
+    } else {
+        format!("{points}")
+    }
 }
 
 fn humanize_key(key: &str) -> String {
@@ -88,4 +96,3 @@ fn humanize_key(key: &str) -> String {
 const fn plural_suffix(count: usize) -> &'static str {
     if count == 1 { "" } else { "s" }
 }
-

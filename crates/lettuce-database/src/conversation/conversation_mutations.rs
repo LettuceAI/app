@@ -23,8 +23,7 @@ use lettuce_conversations::{
     GenerationFinalizationResult, GenerationInput, GenerationInterruptionResult,
     GenerationOperation, GenerationRecovery, GenerationRecoveryResult, GenerationTarget,
     GenerationTurn, GenerationTurnStatus, Message, MessageCandidate, MessageDraft, MessagePart,
-    OperationKind,
-    OperationResultRef, OperationToken, ParticipantPolicyResult, PrepareGeneration,
+    OperationKind, OperationResultRef, OperationToken, ParticipantPolicyResult, PrepareGeneration,
     PreparedConversationSettingsUpdate, RegenerateCandidate, RegenerateCandidateResult,
     RenameConversation, RenameConversationResult, RequestCancellationResult, ResolveGroupSpeaker,
     ResolveGroupSpeakerResult, RestoreConversation, RestoreConversationResult, RetryGeneration,
@@ -850,9 +849,11 @@ fn candidate_deltas(
             state: match state.as_str() {
                 "active" => AssetReferenceState::Active,
                 "historical" => AssetReferenceState::Historical,
-                _ => return Err(ConversationRepositoryError::Storage {
-                    reason: "candidate deltas: a stored value is not recognised".to_owned(),
-                }),
+                _ => {
+                    return Err(ConversationRepositoryError::Storage {
+                        reason: "candidate deltas: a stored value is not recognised".to_owned(),
+                    });
+                }
             },
         });
     }
@@ -1163,13 +1164,13 @@ fn recovery_value(
     turn_id: GenerationTurnId,
 ) -> Result<GenerationRecovery, ConversationRepositoryError> {
     let turn = load_turn(transaction, conversation_id, turn_id)?;
-    let attempt = turn
-        .attempts
-        .last()
-        .cloned()
-        .ok_or_else(|| ConversationRepositoryError::Storage {
-            reason: "recovery value: a required value is missing".to_owned(),
-        })?;
+    let attempt =
+        turn.attempts
+            .last()
+            .cloned()
+            .ok_or_else(|| ConversationRepositoryError::Storage {
+                reason: "recovery value: a required value is missing".to_owned(),
+            })?;
     Ok(GenerationRecovery { turn, attempt })
 }
 
@@ -1513,10 +1514,13 @@ fn take_participant_overrides(
         return Ok(None);
     }
     if let Some(current) = &current {
-        next.revision = current
-            .revision
-            .next()
-            .map_err(|error| ConversationRepositoryError::Storage { reason: error.to_string() })?;
+        next.revision =
+            current
+                .revision
+                .next()
+                .map_err(|error| ConversationRepositoryError::Storage {
+                    reason: error.to_string(),
+                })?;
     }
     next.validate_against_kind(&conversation.kind)
         .map_err(ConversationRepositoryError::Invalid)?;
@@ -2301,13 +2305,13 @@ fn begin_generation(
     let conversation =
         slice::hydrate_conversation(transaction, conversation_id, || {})?.conversation;
     let turn = load_turn(transaction, conversation_id, turn_id)?;
-    let attempt = turn
-        .attempts
-        .first()
-        .cloned()
-        .ok_or_else(|| ConversationRepositoryError::Storage {
-            reason: "begin generation: a required value is missing".to_owned(),
-        })?;
+    let attempt =
+        turn.attempts
+            .first()
+            .cloned()
+            .ok_or_else(|| ConversationRepositoryError::Storage {
+                reason: "begin generation: a required value is missing".to_owned(),
+            })?;
     Ok(BeginGeneration {
         conversation,
         turn,
@@ -2700,9 +2704,11 @@ impl Database {
         &self,
         turn_id: GenerationTurnId,
     ) -> Result<ConversationId, ConversationRepositoryError> {
-        let connection = self
-            .connection()
-            .map_err(|error| ConversationRepositoryError::Storage { reason: error.to_string() })?;
+        let connection =
+            self.connection()
+                .map_err(|error| ConversationRepositoryError::Storage {
+                    reason: error.to_string(),
+                })?;
         let mut statement = connection
             .prepare("SELECT conversation_id FROM conversation_turns WHERE id = ?1 LIMIT 2")
             .map_err(slice::db)?;
@@ -2829,8 +2835,7 @@ where
                     reason: lettuce_conversations::COMPANION_EDIT_ONLY_LAST,
                 });
             }
-            let state =
-                message_state(transaction, context.conversation_id, command.message_id)?;
+            let state = message_state(transaction, context.conversation_id, command.message_id)?;
             if state.visibility == "tombstoned" {
                 return Err(ConversationRepositoryError::Conflict);
             }
@@ -2867,12 +2872,7 @@ where
             hook(transaction, command.message_id)?;
             let mut owned_deltas = Vec::new();
             if let Some(retired) = retired {
-                set_owner_media_state(
-                    transaction,
-                    context.conversation_id,
-                    retired,
-                    "historical",
-                )?;
+                set_owner_media_state(transaction, context.conversation_id, retired, "historical")?;
                 let assets = owner_assets(transaction, context.conversation_id, retired)?;
                 owned_deltas.push((
                     retired,
@@ -3328,8 +3328,11 @@ fn tombstone_staged(
     let value = TombstoneResult {
         conversation: conversation_value(transaction, context.conversation_id)?,
         message: load_message(transaction, context.conversation_id, command.message_id)?,
-        descendant_count: u32::try_from(descendants.len())
-            .map_err(|error| ConversationRepositoryError::Storage { reason: error.to_string() })?,
+        descendant_count: u32::try_from(descendants.len()).map_err(|error| {
+            ConversationRepositoryError::Storage {
+                reason: error.to_string(),
+            }
+        })?,
         asset_reference_deltas: asset_reference_deltas.clone(),
         forked_branch: forked_branch.clone(),
     };
@@ -3397,10 +3400,11 @@ fn tombstone_replayed(
                 affected_message_ids,
                 ..
             } => {
-                descendant_count = u32::try_from(affected_message_ids.len())
-                    .map_err(|error| ConversationRepositoryError::Storage {
+                descendant_count = u32::try_from(affected_message_ids.len()).map_err(|error| {
+                    ConversationRepositoryError::Storage {
                         reason: error.to_string(),
-                    })?;
+                    }
+                })?;
             }
             ConversationOutboxEvent::BranchForked { branch_id, .. } => {
                 forked_branch = Some(load_branch(
@@ -4096,9 +4100,11 @@ impl ConversationRepository for Database {
         turn_id: GenerationTurnId,
         attempt_id: GenerationAttemptId,
     ) -> Result<Option<u64>, ConversationRepositoryError> {
-        let connection = self
-            .connection()
-            .map_err(|error| ConversationRepositoryError::Storage { reason: error.to_string() })?;
+        let connection =
+            self.connection()
+                .map_err(|error| ConversationRepositoryError::Storage {
+                    reason: error.to_string(),
+                })?;
         let sequence: Option<Option<i64>> = connection
             .query_row(
                 "SELECT MAX(checkpoint.sequence) FROM generation_attempts AS attempt LEFT JOIN generation_checkpoints AS checkpoint ON checkpoint.conversation_id = attempt.conversation_id AND checkpoint.turn_id = attempt.turn_id AND checkpoint.attempt_id = attempt.id WHERE attempt.turn_id = ?1 AND attempt.id = ?2 GROUP BY attempt.conversation_id, attempt.turn_id, attempt.id",
@@ -4111,7 +4117,9 @@ impl ConversationRepository for Database {
             .ok_or(ConversationRepositoryError::NotFound)?
             .map(u64::try_from)
             .transpose()
-            .map_err(|error| ConversationRepositoryError::Storage { reason: error.to_string() })
+            .map_err(|error| ConversationRepositoryError::Storage {
+                reason: error.to_string(),
+            })
     }
 
     fn append_event(
@@ -4176,10 +4184,11 @@ impl ConversationRepository for Database {
                     }
                     _ => None,
                 };
-                let sequence = i64::try_from(event.sequence)
-                    .map_err(|error| ConversationRepositoryError::Storage {
+                let sequence = i64::try_from(event.sequence).map_err(|error| {
+                    ConversationRepositoryError::Storage {
                         reason: error.to_string(),
-                    })?;
+                    }
+                })?;
                 if sequence < 1 {
                     return Err(invalid("checkpoint.sequence"));
                 }
@@ -4972,24 +4981,21 @@ impl ConversationRepository for Database {
                 if interrupted.status != GenerationTurnStatus::Interrupted {
                     return Err(ConversationRepositoryError::Conflict);
                 }
-                let previous = interrupted
-                    .attempts
-                    .last()
-                    .cloned()
-                    .ok_or_else(|| ConversationRepositoryError::Storage {
+                let previous = interrupted.attempts.last().cloned().ok_or_else(|| {
+                    ConversationRepositoryError::Storage {
                         reason: "recover generation: a required value is missing".to_owned(),
-                    })?;
+                    }
+                })?;
                 if previous.id != attempt_id
                     || previous.status != GenerationAttemptStatus::Interrupted
                 {
                     return Err(ConversationRepositoryError::Conflict);
                 }
-                let ordinal = previous
-                    .ordinal
-                    .checked_add(1)
-                    .ok_or_else(|| ConversationRepositoryError::Storage {
+                let ordinal = previous.ordinal.checked_add(1).ok_or_else(|| {
+                    ConversationRepositoryError::Storage {
                         reason: "recover generation: a required value is missing".to_owned(),
-                    })?;
+                    }
+                })?;
                 insert_attempt(
                     transaction,
                     context.conversation_id,
@@ -5447,11 +5453,11 @@ impl ConversationRepository for Database {
                     kernel::bump_conversation(transaction, context.conversation_id, context.now)?;
                 let mut events = Vec::new();
                 for id in messages {
-                    let message_id = id
-                        .parse()
-                        .map_err(|error| ConversationRepositoryError::Storage {
-                            reason: format!("{error}"),
-                        })?;
+                    let message_id =
+                        id.parse()
+                            .map_err(|error| ConversationRepositoryError::Storage {
+                                reason: format!("{error}"),
+                            })?;
                     if conversation_query::any_on_other_branches(
                         transaction,
                         context.conversation_id,
@@ -5629,11 +5635,11 @@ impl ConversationRepository for Database {
                 let conversation = kernel::cas_conversation(
                     transaction,
                     context.conversation_id,
-                    Revision::new(
-                        u64::try_from(current).map_err(|error| ConversationRepositoryError::Storage {
+                    Revision::new(u64::try_from(current).map_err(|error| {
+                        ConversationRepositoryError::Storage {
                             reason: error.to_string(),
-                        })?,
-                    ),
+                        }
+                    })?),
                 )?;
                 kernel::require_writable(&conversation)?;
                 let (written, awaiting_turn) =
@@ -6127,9 +6133,11 @@ impl ConversationRepository for Database {
                                 reference.artifact_id,
                             )?;
                         }
-                        let ordinal = i64::try_from(current.participants.len())
-                            .map_err(|error| ConversationRepositoryError::Storage {
-                                reason: error.to_string(),
+                        let ordinal =
+                            i64::try_from(current.participants.len()).map_err(|error| {
+                                ConversationRepositoryError::Storage {
+                                    reason: error.to_string(),
+                                }
                             })?;
                         transaction
                             .execute(
@@ -6424,7 +6432,9 @@ impl Database {
                         } => parent_message_id,
                         GenerationTarget::ExistingCandidate { .. } => {
                             return Err(ConversationRepositoryError::Storage {
-                                reason: "finalize generation: stored data failed a consistency check".to_owned(),
+                                reason:
+                                    "finalize generation: stored data failed a consistency check"
+                                        .to_owned(),
                             });
                         }
                     };
@@ -6566,7 +6576,8 @@ impl Database {
             |transaction, operation| {
                 let OperationResultRef::Candidate(candidate_id) = operation.result else {
                     return Err(ConversationRepositoryError::Storage {
-                        reason: "finalize generation: stored data failed a consistency check".to_owned(),
+                        reason: "finalize generation: stored data failed a consistency check"
+                            .to_owned(),
                     });
                 };
                 let deltas = recorded_deltas(transaction, conversation_id, operation)?;
@@ -6727,7 +6738,10 @@ pub(crate) mod tests {
         direct_fixture_for(database, CharacterId::new())
     }
 
-    pub(crate) fn direct_fixture_for(database: std::rc::Rc<Database>, character_id: CharacterId) -> Fixture {
+    pub(crate) fn direct_fixture_for(
+        database: std::rc::Rc<Database>,
+        character_id: CharacterId,
+    ) -> Fixture {
         let conversation_id = ConversationId::new();
         let (character_ref, character_draft) =
             artifact(SnapshotSource::Character(character_id), b"character");
@@ -6824,13 +6838,24 @@ pub(crate) mod tests {
             }
             connection.execute("UPDATE conversation_participants SET enabled=?3 WHERE conversation_id=?1 AND id=?2", params![fixture.conversation_id.to_string(), fixture.characters[0].to_string(), enabled]).expect("override");
         }
-        let work = database.character_delete_conversations(character, Revision::INITIAL, "delete", "digest").expect("work").expect("not replay");
-        assert_eq!(work.group_conversations, if enabled { vec![fixture.conversation_id] } else { Vec::new() });
+        let work = database
+            .character_delete_conversations(character, Revision::INITIAL, "delete", "digest")
+            .expect("work")
+            .expect("not replay");
+        assert_eq!(
+            work.group_conversations,
+            if enabled {
+                vec![fixture.conversation_id]
+            } else {
+                Vec::new()
+            }
+        );
     }
 
     #[test]
     fn persona_purge_keeps_all_dependent_rows_identical_across_devices() {
-        let root = std::env::temp_dir().join(format!("slice5-persona-replicas-{}", uuid::Uuid::new_v4()));
+        let root =
+            std::env::temp_dir().join(format!("slice5-persona-replicas-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir(&root).expect("directory");
         let first = root.join("first.sqlite3");
         let second = root.join("second.sqlite3");
@@ -6842,18 +6867,45 @@ pub(crate) mod tests {
             connection.execute("INSERT INTO personas(id,status,title,normalized_title,description,revision,created_at,updated_at) VALUES (?1,'active','Persona','persona','Description',1,1,1)", [persona.to_string()]).expect("persona");
             connection.execute("UPDATE persona_defaults SET default_persona_id=?1,revision=revision+1,updated_at=1", [persona.to_string()]).expect("default");
             connection.execute("INSERT INTO groups(id,status,name,normalized_name,chat_mode,persona_selection_kind,persona_id,speaker_selection,memory_policy,disable_character_lorebooks,presentation_json,revision,created_at,updated_at) VALUES (?1,'active','Group','group','conversation','explicit',?2,'round_robin','manual',0,'{}',1,1,1)", params![GroupId::new().to_string(), persona.to_string()]).expect("group");
-            let snapshot = serde_json::json!({"format_version":1,"value":{"source_id":persona.to_string()}}).to_string();
+            let snapshot =
+                serde_json::json!({"format_version":1,"value":{"source_id":persona.to_string()}})
+                    .to_string();
             connection.execute("INSERT INTO conversation_settings(conversation_id,revision,author_note_provenance,memory_provenance,model_provenance,voice_provenance,prompt_provenance,lorebooks_provenance,persona_json,persona_provenance,scene_provenance,created_at,updated_at) VALUES (?1,1,'launch_inherited','launch_inherited','launch_inherited','launch_inherited','launch_inherited','launch_inherited',?2,'current_override','launch_inherited',10,10)", params![fixture.conversation_id.to_string(), snapshot]).expect("override");
         }
         std::fs::copy(&first, &second).expect("replicate");
         let apply = |path: &std::path::Path, now| {
             let database = Database::open(path).expect("database");
-            database.purge_library_operation(crate::LibraryKind::Persona, &persona.to_string(), Revision::INITIAL, "delete", "digest", TimestampMillis::new(now)).expect("purge");
+            database
+                .purge_library_operation(
+                    crate::LibraryKind::Persona,
+                    &persona.to_string(),
+                    Revision::INITIAL,
+                    "delete",
+                    "digest",
+                    TimestampMillis::new(now),
+                )
+                .expect("purge");
             let connection = database.connection().expect("lock");
-            ["persona_defaults", "groups", "conversations", "conversation_settings"].map(|table| {
-                let mut statement = connection.prepare(&format!("SELECT * FROM {table}")).expect("query");
+            [
+                "persona_defaults",
+                "groups",
+                "conversations",
+                "conversation_settings",
+            ]
+            .map(|table| {
+                let mut statement = connection
+                    .prepare(&format!("SELECT * FROM {table}"))
+                    .expect("query");
                 let columns = statement.column_count();
-                statement.query_map([], |row| (0..columns).map(|index| row.get::<_, rusqlite::types::Value>(index)).collect::<rusqlite::Result<Vec<_>>>()).expect("rows").collect::<rusqlite::Result<Vec<_>>>().expect("values")
+                statement
+                    .query_map([], |row| {
+                        (0..columns)
+                            .map(|index| row.get::<_, rusqlite::types::Value>(index))
+                            .collect::<rusqlite::Result<Vec<_>>>()
+                    })
+                    .expect("rows")
+                    .collect::<rusqlite::Result<Vec<_>>>()
+                    .expect("values")
             })
         };
         assert_eq!(apply(&first, 40), apply(&second, 50));
@@ -6868,7 +6920,9 @@ pub(crate) mod tests {
         let database = std::rc::Rc::new(Database::open(&path).expect("database"));
         let group = GroupId::new();
         let fixture = group_fixture_for(database.clone(), group);
-        let presentation = crate::encode_versioned(&lettuce_characters::ChatAppearanceV1::default(), 1).expect("presentation");
+        let presentation =
+            crate::encode_versioned(&lettuce_characters::ChatAppearanceV1::default(), 1)
+                .expect("presentation");
         database.connection().expect("connection").execute(
             "INSERT INTO groups(id,status,name,normalized_name,chat_mode,persona_selection_kind,persona_id,speaker_selection,memory_policy,disable_character_lorebooks,group_conversation_prompt_id,group_roleplay_prompt_id,presentation_json,background_asset_id,background_blob_kind,starting_scene_id,revision,created_at,updated_at) VALUES (?1,'active','Group','group','conversation','inherit',NULL,'round_robin','manual',0,NULL,NULL,?2,NULL,'image',NULL,1,1,1)",
             params![group.to_string(), presentation],
@@ -6876,62 +6930,179 @@ pub(crate) mod tests {
         database.connection().expect("connection").execute_batch(
             "CREATE TEMP TRIGGER fail_group_receipt BEFORE INSERT ON api_operation_receipts BEGIN SELECT RAISE(ABORT,'fault'); END;",
         ).expect("fault");
-        assert!(matches!(database.purge_library_operation(crate::LibraryKind::Group, &group.to_string(), Revision::INITIAL, "delete", "digest", TimestampMillis::new(20)), Err(crate::PurgeError::Storage { .. })));
+        assert!(matches!(
+            database.purge_library_operation(
+                crate::LibraryKind::Group,
+                &group.to_string(),
+                Revision::INITIAL,
+                "delete",
+                "digest",
+                TimestampMillis::new(20)
+            ),
+            Err(crate::PurgeError::Storage { .. })
+        ));
         assert!(ConversationReader::get(database.as_ref(), fixture.conversation_id).is_ok());
-        assert!(lettuce_characters::GroupRepository::get(database.as_ref(), group).expect("group").is_some());
-        assert!(database.lookup_api_operation("group_delete", "delete").expect("receipt").is_none());
-        database.connection().expect("connection").execute_batch("DROP TRIGGER fail_group_receipt").expect("clear fault");
-        assert_eq!(database.purge_library_operation(crate::LibraryKind::Group, &group.to_string(), Revision::new(2), "stale", "digest", TimestampMillis::new(20)), Err(crate::PurgeError::Conflict));
-        database.purge_library_operation(crate::LibraryKind::Group, &group.to_string(), Revision::INITIAL, "delete", "digest", TimestampMillis::new(20)).expect("delete");
-        assert!(matches!(ConversationReader::get(database.as_ref(), fixture.conversation_id), Err(ConversationRepositoryError::NotFound)));
+        assert!(
+            lettuce_characters::GroupRepository::get(database.as_ref(), group)
+                .expect("group")
+                .is_some()
+        );
+        assert!(
+            database
+                .lookup_api_operation("group_delete", "delete")
+                .expect("receipt")
+                .is_none()
+        );
+        database
+            .connection()
+            .expect("connection")
+            .execute_batch("DROP TRIGGER fail_group_receipt")
+            .expect("clear fault");
+        assert_eq!(
+            database.purge_library_operation(
+                crate::LibraryKind::Group,
+                &group.to_string(),
+                Revision::new(2),
+                "stale",
+                "digest",
+                TimestampMillis::new(20)
+            ),
+            Err(crate::PurgeError::Conflict)
+        );
+        database
+            .purge_library_operation(
+                crate::LibraryKind::Group,
+                &group.to_string(),
+                Revision::INITIAL,
+                "delete",
+                "digest",
+                TimestampMillis::new(20),
+            )
+            .expect("delete");
+        assert!(matches!(
+            ConversationReader::get(database.as_ref(), fixture.conversation_id),
+            Err(ConversationRepositoryError::NotFound)
+        ));
         drop(fixture);
         drop(database);
         let database = Database::open(&path).expect("reopen");
-        database.purge_library_operation(crate::LibraryKind::Group, &group.to_string(), Revision::INITIAL, "delete", "digest", TimestampMillis::new(21)).expect("replay");
-        assert_eq!(database.purge_library_operation(crate::LibraryKind::Group, &group.to_string(), Revision::INITIAL, "delete", "changed", TimestampMillis::new(21)), Err(crate::PurgeError::Conflict));
+        database
+            .purge_library_operation(
+                crate::LibraryKind::Group,
+                &group.to_string(),
+                Revision::INITIAL,
+                "delete",
+                "digest",
+                TimestampMillis::new(21),
+            )
+            .expect("replay");
+        assert_eq!(
+            database.purge_library_operation(
+                crate::LibraryKind::Group,
+                &group.to_string(),
+                Revision::INITIAL,
+                "delete",
+                "changed",
+                TimestampMillis::new(21)
+            ),
+            Err(crate::PurgeError::Conflict)
+        );
         drop(database);
         std::fs::remove_dir_all(root).expect("cleanup");
     }
 
     #[test]
     fn group_purge_process_exit_keeps_the_group_chat_and_receipt_atomic() {
-        let root = std::env::temp_dir().join(format!("slice5-group-crash-{}", uuid::Uuid::new_v4()));
+        let root =
+            std::env::temp_dir().join(format!("slice5-group-crash-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir(&root).expect("directory");
         let path = root.join("library.sqlite3");
         let database = std::rc::Rc::new(Database::open(&path).expect("database"));
         let group = GroupId::new();
         let fixture = group_fixture_for(database.clone(), group);
         let chat = fixture.conversation_id;
-        let presentation = crate::encode_versioned(&lettuce_characters::ChatAppearanceV1::default(), 1).expect("presentation");
+        let presentation =
+            crate::encode_versioned(&lettuce_characters::ChatAppearanceV1::default(), 1)
+                .expect("presentation");
         database.connection().expect("lock").execute("INSERT INTO groups(id,status,name,normalized_name,chat_mode,persona_selection_kind,speaker_selection,memory_policy,disable_character_lorebooks,presentation_json,background_blob_kind,revision,created_at,updated_at) VALUES (?1,'active','Group','group','conversation','inherit','round_robin','manual',0,?2,'image',1,1,1)", params![group.to_string(), presentation]).expect("group");
         drop(fixture);
         drop(database);
         let output = std::process::Command::new(std::env::current_exe().expect("executable"))
-            .args(["--exact", "conversation::conversation_mutations::tests::group_purge_crash_child"])
+            .args([
+                "--exact",
+                "conversation::conversation_mutations::tests::group_purge_crash_child",
+            ])
             .env("LETTUCE_GROUP_PURGE_CRASH_DATABASE", &path)
             .env("LETTUCE_GROUP_PURGE_CRASH_ID", group.to_string())
-            .output().expect("child");
-        assert_eq!(output.status.code(), Some(77), "{}", String::from_utf8_lossy(&output.stdout));
+            .output()
+            .expect("child");
+        assert_eq!(
+            output.status.code(),
+            Some(77),
+            "{}",
+            String::from_utf8_lossy(&output.stdout)
+        );
         let database = Database::open(&path).expect("reopen");
-        assert!(lettuce_characters::GroupRepository::get(&database, group).expect("group").is_some());
+        assert!(
+            lettuce_characters::GroupRepository::get(&database, group)
+                .expect("group")
+                .is_some()
+        );
         assert!(ConversationReader::get(&database, chat).is_ok());
-        assert!(database.lookup_api_operation("group_delete", "crash").expect("receipt").is_none());
-        database.purge_library_operation(crate::LibraryKind::Group, &group.to_string(), Revision::INITIAL, "crash", "digest", TimestampMillis::new(20)).expect("retry");
+        assert!(
+            database
+                .lookup_api_operation("group_delete", "crash")
+                .expect("receipt")
+                .is_none()
+        );
+        database
+            .purge_library_operation(
+                crate::LibraryKind::Group,
+                &group.to_string(),
+                Revision::INITIAL,
+                "crash",
+                "digest",
+                TimestampMillis::new(20),
+            )
+            .expect("retry");
         drop(database);
         std::fs::remove_dir_all(root).expect("cleanup");
     }
 
     #[test]
     fn group_purge_crash_child() {
-        let Some(path) = std::env::var_os("LETTUCE_GROUP_PURGE_CRASH_DATABASE") else { return; };
-        let group: GroupId = std::env::var("LETTUCE_GROUP_PURGE_CRASH_ID").expect("id").parse().expect("group id");
+        let Some(path) = std::env::var_os("LETTUCE_GROUP_PURGE_CRASH_DATABASE") else {
+            return;
+        };
+        let group: GroupId = std::env::var("LETTUCE_GROUP_PURGE_CRASH_ID")
+            .expect("id")
+            .parse()
+            .expect("group id");
         let database = Database::open(path).expect("database");
         {
             let connection = database.connection().expect("lock");
-            connection.create_scalar_function("crash_group_purge", 0, rusqlite::functions::FunctionFlags::SQLITE_UTF8, |_| -> rusqlite::Result<i64> { std::process::exit(77); }).expect("crash function");
+            connection
+                .create_scalar_function(
+                    "crash_group_purge",
+                    0,
+                    rusqlite::functions::FunctionFlags::SQLITE_UTF8,
+                    |_| -> rusqlite::Result<i64> {
+                        std::process::exit(77);
+                    },
+                )
+                .expect("crash function");
             connection.execute_batch("CREATE TEMP TRIGGER crash_group_receipt BEFORE INSERT ON api_operation_receipts BEGIN SELECT crash_group_purge(); END;").expect("crash trigger");
         }
-        database.purge_library_operation(crate::LibraryKind::Group, &group.to_string(), Revision::INITIAL, "crash", "digest", TimestampMillis::new(20)).expect("purge");
+        database
+            .purge_library_operation(
+                crate::LibraryKind::Group,
+                &group.to_string(),
+                Revision::INITIAL,
+                "crash",
+                "digest",
+                TimestampMillis::new(20),
+            )
+            .expect("purge");
         panic!("crash hook was not reached");
     }
 
@@ -7625,11 +7796,16 @@ pub(crate) mod tests {
             fixture.database.as_ref(),
             &command,
             TimestampMillis::new(20),
-            |_, _, _| Err(ConversationRepositoryError::Storage {
-                reason: "injected failure".to_owned(),
-            }),
+            |_, _, _| {
+                Err(ConversationRepositoryError::Storage {
+                    reason: "injected failure".to_owned(),
+                })
+            },
         );
-        assert!(matches!(result, Err(ConversationRepositoryError::Storage { .. })));
+        assert!(matches!(
+            result,
+            Err(ConversationRepositoryError::Storage { .. })
+        ));
         assert_eq!(conversation_revision(&fixture), Revision::INITIAL);
 
         let connection = fixture.database.connection().expect("connection");
@@ -8608,8 +8784,8 @@ pub(crate) mod tests {
             tools: None,
             prompt_cache_key: None,
         };
-        let mut stored_profile = serde_json::value::to_raw_value(&request.profile)
-            .expect("stored profile");
+        let mut stored_profile =
+            serde_json::value::to_raw_value(&request.profile).expect("stored profile");
         if let Some(settings) = stored_chat_settings {
             type Fields = std::collections::BTreeMap<String, Box<serde_json::value::RawValue>>;
             let mut profile: Fields =
@@ -8621,17 +8797,18 @@ pub(crate) mod tests {
                 "chat_profile".into(),
                 serde_json::value::to_raw_value(&chat).expect("historical chat profile"),
             );
-            stored_profile =
-                serde_json::value::to_raw_value(&profile).expect("historical profile");
+            stored_profile = serde_json::value::to_raw_value(&profile).expect("historical profile");
             request.profile =
                 serde_json::from_str(stored_profile.get()).expect("normalized profile");
         }
         let usage_event_id = UsageEventId::new();
         let mut binding = InitialInferenceBinding::from_request(fixture.conversation_id, &request)
             .expect("request binding");
-        let mut stored_request: std::collections::BTreeMap<String, Box<serde_json::value::RawValue>> =
-            serde_json::from_str(&serde_json::to_string(&request).expect("request JSON"))
-                .expect("stored request fields");
+        let mut stored_request: std::collections::BTreeMap<
+            String,
+            Box<serde_json::value::RawValue>,
+        > = serde_json::from_str(&serde_json::to_string(&request).expect("request JSON"))
+            .expect("stored request fields");
         stored_request.insert("profile".into(), stored_profile.clone());
         let request_json = slice::encode(&stored_request).expect("stored request JSON");
         let encoded = serde_json::to_vec(&(
@@ -8656,11 +8833,14 @@ pub(crate) mod tests {
             params![binding.conversation_id.to_string(), binding.turn_id.to_string(), binding.attempt_id.to_string(), job_id.to_string(), &fingerprint[..], &request_json, usage_event_id.to_string()],
         )
         };
-        assert!(insert(
-            &fixture.database.connection().expect("connection"),
-            job.id,
-            &binding.request_fingerprint,
-        ).is_err());
+        assert!(
+            insert(
+                &fixture.database.connection().expect("connection"),
+                job.id,
+                &binding.request_fingerprint,
+            )
+            .is_err()
+        );
         drive(
             &fixture,
             sent.turn.id,
@@ -8695,11 +8875,14 @@ pub(crate) mod tests {
             "initial-sql-running",
             25,
         );
-        assert!(insert(
-            &fixture.database.connection().expect("connection"),
-            JobId::new(),
-            &binding.request_fingerprint,
-        ).is_err());
+        assert!(
+            insert(
+                &fixture.database.connection().expect("connection"),
+                JobId::new(),
+                &binding.request_fingerprint,
+            )
+            .is_err()
+        );
         {
             let mut connection = fixture.database.connection().expect("connection");
             let transaction = connection.transaction().expect("transaction");
@@ -8716,15 +8899,20 @@ pub(crate) mod tests {
                 ),
                 Err(ConversationRepositoryError::Conflict)
             );
-            transaction.rollback().expect("discard inconsistent admission");
+            transaction
+                .rollback()
+                .expect("discard inconsistent admission");
         }
         insert(
             &fixture.database.connection().expect("connection"),
             job.id,
             &binding.request_fingerprint,
-        ).expect("pending admission");
-        lettuce_transfer::ProviderBackupSource::read_provider_backup_graph(fixture.database.as_ref())
-            .expect("export pending historical dispatch");
+        )
+        .expect("pending admission");
+        lettuce_transfer::ProviderBackupSource::read_provider_backup_graph(
+            fixture.database.as_ref(),
+        )
+        .expect("export pending historical dispatch");
         let pending = fixture
             .database
             .initial_inference(&binding)
@@ -8789,7 +8977,8 @@ pub(crate) mod tests {
                 .expect("normalized binding")
         );
         assert_eq!(
-            fixture.database
+            fixture
+                .database
                 .initial_inference_for_attempt(
                     fixture.conversation_id,
                     sent.turn.id,
@@ -10221,11 +10410,16 @@ pub(crate) mod tests {
             fixture.database.as_ref(),
             &send_command(&fixture, "send-archived-fails", "cd", text("hello")),
             TimestampMillis::new(20),
-            |_, _, _| Err(ConversationRepositoryError::Storage {
-                reason: "injected failure".to_owned(),
-            }),
+            |_, _, _| {
+                Err(ConversationRepositoryError::Storage {
+                    reason: "injected failure".to_owned(),
+                })
+            },
         );
-        assert!(matches!(result, Err(ConversationRepositoryError::Storage { .. })));
+        assert!(matches!(
+            result,
+            Err(ConversationRepositoryError::Storage { .. })
+        ));
         assert_eq!(lifecycle_of(&fixture), ConversationLifecycle::Archived);
         assert_eq!(conversation_revision(&fixture), archived_revision);
         let lifecycle_events = |lifecycle: &str| -> i64 {
@@ -12257,7 +12451,8 @@ pub(crate) mod tests {
             )
             .expect("failure trigger");
         let usage_event_id = UsageEventId::new();
-        assert!(matches!(fixture.database.finalize_generation(
+        assert!(matches!(
+            fixture.database.finalize_generation(
                 turn_id,
                 attempt_id,
                 conversation_revision(&fixture),
@@ -12266,7 +12461,9 @@ pub(crate) mod tests {
                 finalization_draft(text("generated"), 0),
                 usage_event_id,
                 TimestampMillis::new(30),
-            ), Err(ConversationRepositoryError::Storage { .. })));
+            ),
+            Err(ConversationRepositoryError::Storage { .. })
+        ));
         for table in [
             "conversation_message_candidates",
             "conversation_usage_refs",
@@ -13681,7 +13878,10 @@ pub(crate) mod tests {
 
     /// send → finalize, twice, leaving user/assistant/user/assistant on the
     /// root branch.
-    pub(crate) fn conversation_with_two_exchanges(fixture: &mut Fixture, key: &str) -> Vec<MessageId> {
+    pub(crate) fn conversation_with_two_exchanges(
+        fixture: &mut Fixture,
+        key: &str,
+    ) -> Vec<MessageId> {
         let mut ids = Vec::new();
         for round in 0..2 {
             let send = fixture
@@ -14229,8 +14429,12 @@ pub(crate) mod tests {
         let original = ConversationReader::get(fixture.database.as_ref(), fixture.conversation_id)
             .expect("conversation");
         assert_eq!(
-            original.branches.iter().find(|branch| branch.id == root_branch)
-                .expect("root").head_message_id,
+            original
+                .branches
+                .iter()
+                .find(|branch| branch.id == root_branch)
+                .expect("root")
+                .head_message_id,
             Some(messages[3])
         );
     }
@@ -14560,7 +14764,14 @@ pub(crate) mod tests {
         {
             let connection = source.database.connection().expect("connection");
             assert!(connection.execute("UPDATE conversation_message_scene_sources SET snapshot_artifact_id = snapshot_artifact_id WHERE conversation_id = ?1", [target.conversation_id.to_string()]).is_err());
-            assert!(connection.execute("DELETE FROM conversation_message_scene_sources WHERE conversation_id = ?1", [target.conversation_id.to_string()]).is_err());
+            assert!(
+                connection
+                    .execute(
+                        "DELETE FROM conversation_message_scene_sources WHERE conversation_id = ?1",
+                        [target.conversation_id.to_string()]
+                    )
+                    .is_err()
+            );
         }
         let next = direct_fixture_on(source.database.clone());
         let recopied: Vec<MessageId> = source.database.commit_api_operation("scene-recopy", "scene-recopy", "ab", TimestampMillis::new(180), |scope| scope.copy_selected_conversation_content(&lettuce_conversations::ConversationContentCopy {
@@ -14574,21 +14785,53 @@ pub(crate) mod tests {
             reason: "injected failure",
         } })).expect("recopied scene");
         assert_eq!(recopied.len(), 1);
-        let mut graph = lettuce_transfer::ProviderBackupSource::read_provider_backup_graph(source.database.as_ref()).expect("graph");
-        graph.conversation_history.canonicalize_and_validate(&std::collections::BTreeSet::new()).expect("valid copied scene");
-        let backup = graph.conversation_history.conversations.iter().find(|value| value.aggregate.conversation.id == target.conversation_id).expect("copy backup");
+        let mut graph = lettuce_transfer::ProviderBackupSource::read_provider_backup_graph(
+            source.database.as_ref(),
+        )
+        .expect("graph");
+        graph
+            .conversation_history
+            .canonicalize_and_validate(&std::collections::BTreeSet::new())
+            .expect("valid copied scene");
+        let backup = graph
+            .conversation_history
+            .conversations
+            .iter()
+            .find(|value| value.aggregate.conversation.id == target.conversation_id)
+            .expect("copy backup");
         assert!(backup.messages[0].initial_origin.is_none());
         assert!(backup.messages[0].copied_scene_source.is_some());
         crate::backup::restore_writer::tests::assert_backup_round_trip(source.database.as_ref());
         let peer = Database::open_in_memory().expect("peer");
         sync_all(source.database.as_ref(), &peer, 200);
-        let timeline = ConversationReader::timeline_page(&peer, target.conversation_id, target.branch_id, &PageRequest { cursor: None, limit: PageLimit::new(20) }).expect("synced scene");
+        let timeline = ConversationReader::timeline_page(
+            &peer,
+            target.conversation_id,
+            target.branch_id,
+            &PageRequest {
+                cursor: None,
+                limit: PageLimit::new(20),
+            },
+        )
+        .expect("synced scene");
         assert_eq!(timeline.items[0].message.role, MessageRole::Scene);
-        source.database.purge_conversation(source.conversation_id, TimestampMillis::new(210)).expect("purge source");
+        source
+            .database
+            .purge_conversation(source.conversation_id, TimestampMillis::new(210))
+            .expect("purge source");
         crate::backup::restore_writer::tests::assert_backup_round_trip(source.database.as_ref());
         let fresh = Database::open_in_memory().expect("fresh peer");
         sync_all(source.database.as_ref(), &fresh, 220);
-        let timeline = ConversationReader::timeline_page(&fresh, target.conversation_id, target.branch_id, &PageRequest { cursor: None, limit: PageLimit::new(20) }).expect("scene survives source purge");
+        let timeline = ConversationReader::timeline_page(
+            &fresh,
+            target.conversation_id,
+            target.branch_id,
+            &PageRequest {
+                cursor: None,
+                limit: PageLimit::new(20),
+            },
+        )
+        .expect("scene survives source purge");
         assert_eq!(timeline.items[0].message.role, MessageRole::Scene);
     }
 
@@ -14730,7 +14973,8 @@ pub(crate) mod tests {
         assert_eq!(copied.len(), page.items.len());
         for (original, target) in source_page.items.iter().zip(&page.items) {
             assert_ne!(original.message.id, target.message.id);
-            let mut copied_parts = crate::conversation::conversation_mutations::shown_parts(target).0;
+            let mut copied_parts =
+                crate::conversation::conversation_mutations::shown_parts(target).0;
             if original.message.role == MessageRole::Assistant {
                 let historical: Vec<_> = copied_parts.iter().filter(|part| matches!(part, MessagePart::Annotation { annotation } if matches!(annotation.payload, lettuce_conversations::AnnotationPayload::HistoricalSpeaker { .. }))).collect();
                 assert_eq!(historical.len(), 1);
@@ -14978,7 +15222,10 @@ pub(crate) mod tests {
                     })
                 },
             );
-        assert!(matches!(failed, Err(crate::ApiOperationError::Storage { .. })));
+        assert!(matches!(
+            failed,
+            Err(crate::ApiOperationError::Storage { .. })
+        ));
         assert_eq!(
             scalar::<i64>(
                 source.database.as_ref(),
@@ -15249,7 +15496,10 @@ pub(crate) mod tests {
                         })
                     },
                 );
-            assert!(matches!(failed, Err(crate::ApiOperationError::Storage { .. })));
+            assert!(matches!(
+                failed,
+                Err(crate::ApiOperationError::Storage { .. })
+            ));
             assert_eq!(
                 scalar::<i64>(
                     source.database.as_ref(),
@@ -19055,27 +19305,82 @@ pub(crate) mod tests {
     fn backup_round_trips_usage_after_its_conversation_is_purged() {
         let mut fixture = direct_fixture();
         conversation_with_two_exchanges(&mut fixture, "purged-backup");
-        fixture.database.purge_conversation(fixture.conversation_id, TimestampMillis::new(700)).expect("purge");
-        let (graph, restored) = crate::backup::restore_writer::tests::backup_round_trip(fixture.database.as_ref(), |_| {});
+        fixture
+            .database
+            .purge_conversation(fixture.conversation_id, TimestampMillis::new(700))
+            .expect("purge");
+        let (graph, restored) = crate::backup::restore_writer::tests::backup_round_trip(
+            fixture.database.as_ref(),
+            |_| {},
+        );
         assert_eq!(graph.conversation_usage.events.len(), 2);
         let id = fixture.conversation_id.to_string();
-        assert_eq!(scalar::<i64>(&restored, "SELECT count(*) FROM usage_events WHERE conversation_id = ?1", &id), 2);
-        assert_eq!(scalar::<i64>(&restored, "SELECT count(*) FROM conversations WHERE id = ?1", &id), 0);
+        assert_eq!(
+            scalar::<i64>(
+                &restored,
+                "SELECT count(*) FROM usage_events WHERE conversation_id = ?1",
+                &id
+            ),
+            2
+        );
+        assert_eq!(
+            scalar::<i64>(
+                &restored,
+                "SELECT count(*) FROM conversations WHERE id = ?1",
+                &id
+            ),
+            0
+        );
         let guard = "usage_events_require_attempt";
-        let trigger = scalar::<String>(&fixture.database, "SELECT sql FROM sqlite_master WHERE name = ?1", guard);
-        assert_eq!(scalar::<String>(&restored, "SELECT sql FROM sqlite_master WHERE name = ?1", guard), trigger);
+        let trigger = scalar::<String>(
+            &fixture.database,
+            "SELECT sql FROM sqlite_master WHERE name = ?1",
+            guard,
+        );
+        assert_eq!(
+            scalar::<String>(
+                &restored,
+                "SELECT sql FROM sqlite_master WHERE name = ?1",
+                guard
+            ),
+            trigger
+        );
         let failing = Database::open_in_memory().expect("failing target");
         failing.connection().expect("connection").execute_batch("CREATE TRIGGER fail_restore_usage BEFORE INSERT ON usage_events BEGIN SELECT RAISE(ABORT, 'test restore rollback'); END;").expect("failure trigger");
-        assert!(lettuce_transfer::ProviderBackupRestoreWriter::restore_provider_backup_graph(&failing, &graph, &[]).is_err());
-        assert_eq!(scalar::<String>(&failing, "SELECT sql FROM sqlite_master WHERE name = ?1", guard), trigger);
-        assert_eq!(scalar::<i64>(&failing, "SELECT count(*) FROM usage_events WHERE conversation_id = ?1", &id), 0);
+        assert!(
+            lettuce_transfer::ProviderBackupRestoreWriter::restore_provider_backup_graph(
+                &failing,
+                &graph,
+                &[]
+            )
+            .is_err()
+        );
+        assert_eq!(
+            scalar::<String>(
+                &failing,
+                "SELECT sql FROM sqlite_master WHERE name = ?1",
+                guard
+            ),
+            trigger
+        );
+        assert_eq!(
+            scalar::<i64>(
+                &failing,
+                "SELECT count(*) FROM usage_events WHERE conversation_id = ?1",
+                &id
+            ),
+            0
+        );
     }
 
     #[test]
     fn backup_rejects_usage_with_a_wrong_or_missing_retained_owner() {
         let mut fixture = direct_fixture();
         conversation_with_two_exchanges(&mut fixture, "usage-owner");
-        let graph = lettuce_transfer::ProviderBackupSource::read_provider_backup_graph(fixture.database.as_ref()).expect("graph");
+        let graph = lettuce_transfer::ProviderBackupSource::read_provider_backup_graph(
+            fixture.database.as_ref(),
+        )
+        .expect("graph");
         let mut wrong = graph.clone();
         wrong.conversation_usage.events[0].conversation_id = Some(ConversationId::new());
         assert!(lettuce_transfer::canonicalize_and_validate(&mut wrong).is_err());
@@ -19091,15 +19396,25 @@ pub(crate) mod tests {
     fn older_usage_backups_resolve_their_conversation_from_retained_attempts() {
         let mut fixture = direct_fixture();
         conversation_with_two_exchanges(&mut fixture, "older-usage");
-        let graph = lettuce_transfer::ProviderBackupSource::read_provider_backup_graph(fixture.database.as_ref()).expect("graph");
+        let graph = lettuce_transfer::ProviderBackupSource::read_provider_backup_graph(
+            fixture.database.as_ref(),
+        )
+        .expect("graph");
         for version in [1, 2, 3] {
             let mut older = graph.clone();
             older.conversation_usage.version = version;
             for event in &mut older.conversation_usage.events {
                 event.conversation_id = None;
             }
-            lettuce_transfer::canonicalize_and_validate(&mut older).expect("older usage remains valid");
-            assert!(older.conversation_usage.events.iter().all(|event| event.conversation_id == Some(fixture.conversation_id)));
+            lettuce_transfer::canonicalize_and_validate(&mut older)
+                .expect("older usage remains valid");
+            assert!(
+                older
+                    .conversation_usage
+                    .events
+                    .iter()
+                    .all(|event| event.conversation_id == Some(fixture.conversation_id))
+            );
         }
     }
 
@@ -19109,34 +19424,57 @@ pub(crate) mod tests {
             let mut fixture = direct_fixture();
             let messages = conversation_with_two_exchanges(&mut fixture, "backup-continue");
             let branch_id = if inherited {
-                fixture.database.fork_branch(&ForkBranch {
-                    conversation_id: fixture.conversation_id,
-                    source_branch_id: fixture.branch_id,
-                    at_message_id: Some(messages[1]),
-                    expected_revision: fixture.revision,
-                    operation: token("backup-continue-fork", "cd"),
-                }, TimestampMillis::new(300)).expect("fork").value.branch.id
+                fixture
+                    .database
+                    .fork_branch(
+                        &ForkBranch {
+                            conversation_id: fixture.conversation_id,
+                            source_branch_id: fixture.branch_id,
+                            at_message_id: Some(messages[1]),
+                            expected_revision: fixture.revision,
+                            operation: token("backup-continue-fork", "cd"),
+                        },
+                        TimestampMillis::new(300),
+                    )
+                    .expect("fork")
+                    .value
+                    .branch
+                    .id
             } else {
-                fixture.database.tombstone_message(&TombstoneMessage {
-                    conversation_id: fixture.conversation_id,
-                    message_id: messages[2],
-                    expected_revision: fixture.revision,
-                    operation: token("backup-continue-rewind", "cd"),
-                    descendants: DescendantPolicy::Tombstone,
-                }, TimestampMillis::new(300)).expect("rewind");
+                fixture
+                    .database
+                    .tombstone_message(
+                        &TombstoneMessage {
+                            conversation_id: fixture.conversation_id,
+                            message_id: messages[2],
+                            expected_revision: fixture.revision,
+                            operation: token("backup-continue-rewind", "cd"),
+                            descendants: DescendantPolicy::Tombstone,
+                        },
+                        TimestampMillis::new(300),
+                    )
+                    .expect("rewind");
                 fixture.branch_id
             };
-            let continued = fixture.database.begin_continue(&ContinueConversation {
-                conversation_id: fixture.conversation_id,
-                branch_id,
-                expected_revision: conversation_revision(&fixture),
-                forced_speaker: None,
-                swap_roles: false,
-                operation: token("backup-continue", "cd"),
-            }, TimestampMillis::new(301)).expect("continue");
+            let continued = fixture
+                .database
+                .begin_continue(
+                    &ContinueConversation {
+                        conversation_id: fixture.conversation_id,
+                        branch_id,
+                        expected_revision: conversation_revision(&fixture),
+                        forced_speaker: None,
+                        swap_roles: false,
+                        operation: token("backup-continue", "cd"),
+                    },
+                    TimestampMillis::new(301),
+                )
+                .expect("continue");
             settle_succeeded(&fixture, &continued.value.turn, 302);
             store_fixture_model_snapshots(&fixture.database);
-            crate::backup::restore_writer::tests::assert_backup_round_trip(fixture.database.as_ref());
+            crate::backup::restore_writer::tests::assert_backup_round_trip(
+                fixture.database.as_ref(),
+            );
         }
     }
 
@@ -19194,7 +19532,12 @@ pub(crate) mod tests {
         remember_in(&fixture.database, &space, message_id, role, text);
     }
 
-    fn delete_message_on(fixture: &mut Fixture, message_id: MessageId, key: &str, now: i64) -> DeleteMessageOutcome {
+    fn delete_message_on(
+        fixture: &mut Fixture,
+        message_id: MessageId,
+        key: &str,
+        now: i64,
+    ) -> DeleteMessageOutcome {
         let outcome = fixture
             .database
             .delete_message(
@@ -19213,7 +19556,12 @@ pub(crate) mod tests {
         outcome
     }
 
-    fn delete_branch_on(fixture: &mut Fixture, branch_id: ConversationBranchId, key: &str, now: i64) {
+    fn delete_branch_on(
+        fixture: &mut Fixture,
+        branch_id: ConversationBranchId,
+        key: &str,
+        now: i64,
+    ) {
         fixture
             .database
             .delete_branch(
@@ -19289,12 +19637,19 @@ pub(crate) mod tests {
     }
 
     fn manual_add(fixture: &Fixture, space_id: lettuce_types::MemorySpaceId, text: &str) {
-        use lettuce_memory::{MemoryItem, MemoryManualEdit, MemoryManualMutation, MemoryRepository, MemoryShortId};
+        use lettuce_memory::{
+            MemoryItem, MemoryManualEdit, MemoryManualMutation, MemoryRepository, MemoryShortId,
+        };
         let space = MemoryRepository::get(fixture.database.as_ref(), space_id)
             .expect("memory")
             .expect("space");
         let id = lettuce_types::MemoryId::new();
-        let item = MemoryItem::written(id, MemoryShortId::derived(id), text.into(), TimestampMillis::new(60));
+        let item = MemoryItem::written(
+            id,
+            MemoryShortId::derived(id),
+            text.into(),
+            TimestampMillis::new(60),
+        );
         let edit = MemoryManualEdit {
             id: lettuce_types::OperationId::new(),
             conversation_id: fixture.conversation_id,
@@ -19317,13 +19672,18 @@ pub(crate) mod tests {
                     scope
                         .apply_memory_manual_edit(&edit, None)
                         .map(|_| ())
-                        .map_err(|_| crate::ApiOperationError::Storage { reason: "manual edit" })
+                        .map_err(|_| crate::ApiOperationError::Storage {
+                            reason: "manual edit",
+                        })
                 },
             )
             .expect("manual edit");
     }
 
-    fn own_space(fixture: &Fixture, branch_id: ConversationBranchId) -> lettuce_types::MemorySpaceId {
+    fn own_space(
+        fixture: &Fixture,
+        branch_id: ConversationBranchId,
+    ) -> lettuce_types::MemorySpaceId {
         use lettuce_memory::MemoryRepository;
         fixture
             .database
@@ -19359,7 +19719,9 @@ pub(crate) mod tests {
                 scope
                     .duplicate_conversation(&command, TimestampMillis::new(now))
                     .map(|value| value.value.conversation.id)
-                    .map_err(|_| crate::ApiOperationError::Storage { reason: "duplicate" })
+                    .map_err(|_| crate::ApiOperationError::Storage {
+                        reason: "duplicate",
+                    })
             })
             .expect("duplicate")
     }
@@ -19390,9 +19752,21 @@ pub(crate) mod tests {
                 .expect("memory")
                 .expect("space")
         };
-        remember_in(&fixture.database, &snapshot(perspective), messages[0], MessageRole::User, "Ada saw the letter");
+        remember_in(
+            &fixture.database,
+            &snapshot(perspective),
+            messages[0],
+            MessageRole::User,
+            "Ada saw the letter",
+        );
         remember(&fixture, root, messages[1], "The group met at noon");
-        summarize(&fixture.database, own_space(&fixture, root), root, &messages[..2], "Group summary");
+        summarize(
+            &fixture.database,
+            own_space(&fixture, root),
+            root,
+            &messages[..2],
+            "Group summary",
+        );
         round_trip_twice(&fixture.database);
 
         let child = fork_at(&mut fixture, root, messages[2], "perspective-fork", 300);
@@ -19480,10 +19854,19 @@ pub(crate) mod tests {
         let root = fixture.branch_id;
         remember(&fixture, root, messages[1], "First reply fact");
         remember(&fixture, root, messages[3], "Last reply fact");
-        summarize(&fixture.database, own_space(&fixture, root), root, &messages, "Two exchanges");
+        summarize(
+            &fixture.database,
+            own_space(&fixture, root),
+            root,
+            &messages,
+            "Two exchanges",
+        );
         let regenerated = fixture
             .database
-            .begin_regenerate(&regenerate_command(&fixture, messages[3], "regenerated-again"), TimestampMillis::new(400))
+            .begin_regenerate(
+                &regenerate_command(&fixture, messages[3], "regenerated-again"),
+                TimestampMillis::new(400),
+            )
             .expect("regenerate");
         settle_succeeded(&fixture, &regenerated.value.turn, 401);
         fixture.revision = conversation_revision(&fixture);
@@ -19523,8 +19906,14 @@ pub(crate) mod tests {
         };
         assert!(!refused(own, MessageRole::User));
         assert!(refused(own, MessageRole::Assistant), "another role");
-        assert!(refused(foreign, MessageRole::User), "a message of another chat");
-        assert!(refused(MessageId::new(), MessageRole::User), "a message that does not exist");
+        assert!(
+            refused(foreign, MessageRole::User),
+            "a message of another chat"
+        );
+        assert!(
+            refused(MessageId::new(), MessageRole::User),
+            "a message that does not exist"
+        );
     }
 
     fn round_trip_twice(database: &Database) {
@@ -19538,8 +19927,18 @@ pub(crate) mod tests {
         let mut scenario = inherited_scenario();
         let (root, parent, child) = (scenario.root, scenario.parent, scenario.child);
         remember(&scenario.fixture, root, scenario.root_last, "Root fact");
-        remember(&scenario.fixture, parent, scenario.parent_user, "Parent fact");
-        remember(&scenario.fixture, child, scenario.parent_assistant, "Fact from the parent branch");
+        remember(
+            &scenario.fixture,
+            parent,
+            scenario.parent_user,
+            "Parent fact",
+        );
+        remember(
+            &scenario.fixture,
+            child,
+            scenario.parent_assistant,
+            "Fact from the parent branch",
+        );
         remember(&scenario.fixture, child, scenario.child_user, "Child fact");
         round_trip_twice(&scenario.fixture.database);
 
@@ -19551,20 +19950,39 @@ pub(crate) mod tests {
         ));
         round_trip_twice(&fixture.database);
 
-        let DeleteMessageOutcome::Branched(around) =
-            delete_message_on(fixture, scenario.parent_assistant, "history-delete-shared", 402)
-        else {
+        let DeleteMessageOutcome::Branched(around) = delete_message_on(
+            fixture,
+            scenario.parent_assistant,
+            "history-delete-shared",
+            402,
+        ) else {
             panic!("the parent branch still shows the message");
         };
-        remember(fixture, around.branch.id, scenario.parent_user, "Fact on the branch around a delete");
+        remember(
+            fixture,
+            around.branch.id,
+            scenario.parent_user,
+            "Fact on the branch around a delete",
+        );
         round_trip_twice(&fixture.database);
 
         select(fixture, root, "history-select-root", 403);
         delete_branch_on(fixture, parent, "history-delete-parent", 404);
         round_trip_twice(&fixture.database);
 
-        let orphan = fork_at(fixture, child, scenario.parent_assistant, "history-orphan", 405);
-        remember(fixture, orphan, scenario.parent_user, "Fact under a deleted parent");
+        let orphan = fork_at(
+            fixture,
+            child,
+            scenario.parent_assistant,
+            "history-orphan",
+            405,
+        );
+        remember(
+            fixture,
+            orphan,
+            scenario.parent_user,
+            "Fact under a deleted parent",
+        );
         delete_branch_on(fixture, child, "history-delete-child", 406);
         round_trip_twice(&fixture.database);
     }
@@ -19573,7 +19991,12 @@ pub(crate) mod tests {
     fn backup_round_trips_a_copy_of_a_forked_conversation_after_its_source_is_purged() {
         let mut scenario = inherited_scenario();
         let child = scenario.child;
-        remember(&scenario.fixture, child, scenario.parent_assistant, "Fact from the parent branch");
+        remember(
+            &scenario.fixture,
+            child,
+            scenario.parent_assistant,
+            "Fact from the parent branch",
+        );
         remember(&scenario.fixture, child, scenario.child_user, "Child fact");
         select(&mut scenario.fixture, child, "copy-select-child", 400);
         let source = &scenario.fixture;
@@ -19586,12 +20009,20 @@ pub(crate) mod tests {
         };
         source
             .database
-            .commit_api_operation("duplicate", "duplicate", "ab", TimestampMillis::new(410), |scope| {
-                scope
-                    .duplicate_conversation(&command, TimestampMillis::new(410))
-                    .map(|_| ())
-                    .map_err(|_| crate::ApiOperationError::Storage { reason: "duplicate" })
-            })
+            .commit_api_operation(
+                "duplicate",
+                "duplicate",
+                "ab",
+                TimestampMillis::new(410),
+                |scope| {
+                    scope
+                        .duplicate_conversation(&command, TimestampMillis::new(410))
+                        .map(|_| ())
+                        .map_err(|_| crate::ApiOperationError::Storage {
+                            reason: "duplicate",
+                        })
+                },
+            )
             .expect("duplicate");
         round_trip_twice(&source.database);
         source
@@ -19606,8 +20037,11 @@ pub(crate) mod tests {
         use lettuce_memory::MemoryRepository;
         let mut scenario = inherited_scenario();
         delete_inherited_parent(&mut scenario);
-        let (conversation_id, root, child) =
-            (scenario.fixture.conversation_id, scenario.root, scenario.child);
+        let (conversation_id, root, child) = (
+            scenario.fixture.conversation_id,
+            scenario.root,
+            scenario.child,
+        );
         let database = scenario.fixture.database.clone();
         let root_space = database
             .get_for_branch(conversation_id, root)
@@ -19643,10 +20077,9 @@ pub(crate) mod tests {
             .expect("stray root summary");
             transaction.commit().expect("commit");
         }
-        let mut graph = lettuce_transfer::ProviderBackupSource::read_provider_backup_graph(
-            database.as_ref(),
-        )
-        .expect("graph");
+        let mut graph =
+            lettuce_transfer::ProviderBackupSource::read_provider_backup_graph(database.as_ref())
+                .expect("graph");
         assert!(lettuce_transfer::canonicalize_and_validate(&mut graph).is_err());
         database
             .connection()

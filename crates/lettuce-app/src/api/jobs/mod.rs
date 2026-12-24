@@ -2,8 +2,8 @@
 //! feed behind `ApiEvent::JobUpdated`, and the runner for every job kind the
 //! conversation generation worker does not run.
 
-mod feed;
 mod creator;
+mod feed;
 pub use creator::CreatorHandler;
 mod image;
 mod image_tools;
@@ -261,7 +261,11 @@ pub(crate) fn job_view(context: &ApiContext, job: &JobSnapshot) -> Result<dto::J
         id: job.id.to_string(),
         kind: job_kind_dto(job.kind),
         subject: dto::JobSubjectDto {
-            display_name: job.subject.display.as_ref().map(|name| name.as_str().to_owned()),
+            display_name: job
+                .subject
+                .display
+                .as_ref()
+                .map(|name| name.as_str().to_owned()),
             kind: subject_kind_dto(job.subject.kind),
             id: job.subject.id.to_string(),
         },
@@ -439,7 +443,9 @@ pub(super) fn failure_reason(label: &str) -> Option<dto::JobFailureReason> {
         "backup-cancelled" => return Some(dto::JobFailureReason::BackupCancelled),
         "backup-retry-required" => return Some(dto::JobFailureReason::BackupRetryRequired),
         "backup-recovery-required" => return Some(dto::JobFailureReason::BackupRecoveryRequired),
-        "backup-verification-failed" => return Some(dto::JobFailureReason::BackupVerificationFailed),
+        "backup-verification-failed" => {
+            return Some(dto::JobFailureReason::BackupVerificationFailed);
+        }
         "reset-workers" => return Some(dto::JobFailureReason::ResetWorkers),
         "reset-database" => return Some(dto::JobFailureReason::ResetDatabase),
         "reset-webview-storage" => return Some(dto::JobFailureReason::ResetWebviewStorage),

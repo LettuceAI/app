@@ -69,7 +69,14 @@ async fn a_companion_chat_starts_no_turn_while_dynamic_memory_is_switched_off() 
     let character = companion(&harness, "Gated");
     let chat = launch_companion(&harness, character, "gated-launch").await;
     let database = harness.context.backend().database();
-    assert!(!database.load().expect("settings").settings.dynamic_memory.enabled);
+    assert!(
+        !database
+            .load()
+            .expect("settings")
+            .settings
+            .dynamic_memory
+            .enabled
+    );
 
     let refused = crate::api::tests::send(
         &harness,
@@ -83,7 +90,9 @@ async fn a_companion_chat_starts_no_turn_while_dynamic_memory_is_switched_off() 
     assert_eq!(refused.code, ApiErrorCode::Unsupported);
     assert_eq!(
         refused.details,
-        Some(dto::ApiErrorDetails::MemoryGate { gate: dto::MemoryGateReason::Disabled })
+        Some(dto::ApiErrorDetails::MemoryGate {
+            gate: dto::MemoryGateReason::Disabled
+        })
     );
     let plain = crate::api::tests::launch(&harness, "plain-launch").await;
     crate::api::tests::send(
@@ -1008,33 +1017,59 @@ async fn source_free_user_summaries_sync_to_fresh_direct_and_companion_peers() {
             &harness.context,
             dto::MemorySummaryUpdateRequest {
                 conversation_id: chat.clone(),
-                summary: dto::MemorySummaryEdit::Set { text: "My source-free summary".into() },
+                summary: dto::MemorySummaryEdit::Set {
+                    text: "My source-free summary".into(),
+                },
                 expected_revision: 1,
                 client_operation_id: "source-free-summary".into(),
             },
-        ).await.expect("summary edit");
+        )
+        .await
+        .expect("summary edit");
         let source = harness.context.backend().database();
         let peer = lettuce_database::Database::open_in_memory().expect("fresh peer");
-        source.journal_current_state(harness.context.now()).expect("journal");
+        source
+            .journal_current_state(harness.context.now())
+            .expect("journal");
         loop {
-            let batch = source.outbound_changes(
-                &peer.local_frontier().expect("frontier"),
-                lettuce_sync::MAX_OUTBOUND_CHANGES,
-                lettuce_sync::MAX_OUTBOUND_PAYLOAD_BYTES,
-            ).expect("batch");
-            if batch.changes.is_empty() { break; }
+            let batch = source
+                .outbound_changes(
+                    &peer.local_frontier().expect("frontier"),
+                    lettuce_sync::MAX_OUTBOUND_CHANGES,
+                    lettuce_sync::MAX_OUTBOUND_PAYLOAD_BYTES,
+                )
+                .expect("batch");
+            if batch.changes.is_empty() {
+                break;
+            }
             let id = lettuce_types::OperationId::new();
             peer.stage_incoming_batch(
-                lettuce_sync::SyncDeviceId::new(), id,
-                &lettuce_sync::canonical_batch_hash(&batch.changes), &batch.changes,
+                lettuce_sync::SyncDeviceId::new(),
+                id,
+                &lettuce_sync::canonical_batch_hash(&batch.changes),
+                &batch.changes,
                 harness.context.now(),
-            ).expect("stage");
-            assert_eq!(peer.apply_incoming_batch(id, harness.context.now()).expect("apply").state,
-                IncomingBatchState::Committed);
+            )
+            .expect("stage");
+            assert_eq!(
+                peer.apply_incoming_batch(id, harness.context.now())
+                    .expect("apply")
+                    .state,
+                IncomingBatchState::Committed
+            );
         }
-        let conversation = lettuce_conversations::ConversationReader::get(&peer, chat.parse().expect("chat id")).expect("conversation").conversation;
-        let space = peer.get_for_branch(conversation.id, conversation.active_branch_id).expect("memory").expect("space");
-        let summary = peer.get_summary(space.id).expect("summary").expect("synced");
+        let conversation =
+            lettuce_conversations::ConversationReader::get(&peer, chat.parse().expect("chat id"))
+                .expect("conversation")
+                .conversation;
+        let space = peer
+            .get_for_branch(conversation.id, conversation.active_branch_id)
+            .expect("memory")
+            .expect("space");
+        let summary = peer
+            .get_summary(space.id)
+            .expect("summary")
+            .expect("synced");
         assert_eq!(summary.text, "My source-free summary");
         assert_eq!(summary.origin, lettuce_memory::MemoryOrigin::User);
         assert!(summary.source_message_ids.is_empty());

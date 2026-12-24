@@ -28,7 +28,15 @@ mod tests {
 
     #[test]
     fn recognizes_local_text_providers_case_insensitively() {
-        for kind in ["llamacpp", "ollama", "lmstudio", "intenserp", "custom", "LlamaCpp", "OLLAMA"] {
+        for kind in [
+            "llamacpp",
+            "ollama",
+            "lmstudio",
+            "intenserp",
+            "custom",
+            "LlamaCpp",
+            "OLLAMA",
+        ] {
             assert!(is_local_text_provider(kind), "{kind} should be local");
         }
         for kind in ["openrouter", "anthropic", "openai", "groq", "sdcpp", ""] {

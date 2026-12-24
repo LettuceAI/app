@@ -1,10 +1,6 @@
-
-use lettuce_companions::{
-    CompanionTurnEffectRepository, CompanionTurnEffectRepositoryError,
-};
+use lettuce_companions::{CompanionTurnEffectRepository, CompanionTurnEffectRepositoryError};
 use lettuce_conversations::{
-    ConversationReader, ConversationRepositoryError, MessageRole,
-    MessageVisibility,
+    ConversationReader, ConversationRepositoryError, MessageRole, MessageVisibility,
 };
 use lettuce_jobs::{
     CancellationPolicy, IdempotencyKey, JobKind, JobPriority, JobQuery, JobSnapshot, JobSpec,
@@ -132,7 +128,6 @@ pub trait MemoryAdmissionStore: JobStore {
             reason: "this store does not admit memory jobs".to_owned(),
         })
     }
-
 }
 
 #[derive(serde::Serialize, serde::Deserialize)]
@@ -191,9 +186,11 @@ fn admit_database_memory_batch(
     let key = batch.idempotency_key.as_str().to_owned();
     let conversation_id = batch.conversation_id;
     let branch_id = batch.branch_id;
-    let detail = serde_json::to_value(FrozenMemoryAdmission { version: 1, batch })
-        .map_err(|error| StoreError::InvalidData {
-            reason: format!("memory admission could not be encoded: {error}"),
+    let detail =
+        serde_json::to_value(FrozenMemoryAdmission { version: 1, batch }).map_err(|error| {
+            StoreError::InvalidData {
+                reason: format!("memory admission could not be encoded: {error}"),
+            }
         })?;
     let admitted = database.admit_memory_job_with_api_receipt(
         conversation_id,
@@ -202,7 +199,14 @@ fn admit_database_memory_batch(
         &key,
         &key,
         &detail,
-        operation.map(|op| (op.command.as_str(), op.key.as_str(), op.digest.as_str(), op.at)),
+        operation.map(|op| {
+            (
+                op.command.as_str(),
+                op.key.as_str(),
+                op.digest.as_str(),
+                op.at,
+            )
+        }),
     )?;
     let stored = database
         .job_detail(admitted.job.id)
@@ -261,7 +265,11 @@ impl<
 {
     #[must_use]
     pub const fn new(effects: &'a R, jobs: &'a J) -> Self {
-        Self { effects, jobs, operation: None }
+        Self {
+            effects,
+            jobs,
+            operation: None,
+        }
     }
 
     pub(crate) fn with_operation(mut self, operation: &'a MemoryControlOperation) -> Self {
@@ -364,7 +372,9 @@ impl<
         let interval = usize::try_from(summary_message_interval)
             .ok()
             .filter(|interval| *interval >= 1)
-            .ok_or(CompanionPostTurnMemoryAdmissionError::InvalidBatch { reason: "summary message interval is zero or does not fit in usize".to_owned() })?;
+            .ok_or(CompanionPostTurnMemoryAdmissionError::InvalidBatch {
+                reason: "summary message interval is zero or does not fit in usize".to_owned(),
+            })?;
         let branch_id = ConversationReader::get(self.effects, conversation_id)
             .map_err(CompanionPostTurnMemoryAdmissionError::Conversation)?
             .conversation
@@ -376,7 +386,9 @@ impl<
             branch_id,
         )
         .map_err(CompanionPostTurnMemoryAdmissionError::Memory)?
-        .ok_or(CompanionPostTurnMemoryAdmissionError::InvalidBatch { reason: "the conversation has no memory space for the branch".to_owned() })?;
+        .ok_or(CompanionPostTurnMemoryAdmissionError::InvalidBatch {
+            reason: "the conversation has no memory space for the branch".to_owned(),
+        })?;
         let cursor = lettuce_memory::MemorySummaryRepository::summary_cursor(
             self.effects,
             space.id,
@@ -384,8 +396,11 @@ impl<
             branch_id,
         )
         .map_err(CompanionPostTurnMemoryAdmissionError::Memory)?;
-        let cursor = usize::try_from(cursor)
-            .map_err(|_| CompanionPostTurnMemoryAdmissionError::InvalidBatch { reason: "memory summary cursor does not fit in usize".to_owned() })?;
+        let cursor = usize::try_from(cursor).map_err(|_| {
+            CompanionPostTurnMemoryAdmissionError::InvalidBatch {
+                reason: "memory summary cursor does not fit in usize".to_owned(),
+            }
+        })?;
         if messages.is_empty() {
             self.effects
                 .clear_dynamic_memory_pending_approval(conversation_id, branch_id)
@@ -396,8 +411,11 @@ impl<
         if unsummarized_only && unsummarized == 0 {
             return Ok(None);
         }
-        let unsummarized_message_count = u64::try_from(unsummarized)
-            .map_err(|_| CompanionPostTurnMemoryAdmissionError::InvalidBatch { reason: "unsummarized message count does not fit in u64".to_owned() })?;
+        let unsummarized_message_count = u64::try_from(unsummarized).map_err(|_| {
+            CompanionPostTurnMemoryAdmissionError::InvalidBatch {
+                reason: "unsummarized message count does not fit in u64".to_owned(),
+            }
+        })?;
         let max_cycle = interval.saturating_mul(2);
         let (window_selection, source_messages) = if unsummarized > max_cycle {
             (
@@ -477,7 +495,9 @@ impl<
         let interval = usize::try_from(summary_message_interval)
             .ok()
             .filter(|interval| *interval >= 1)
-            .ok_or(CompanionPostTurnMemoryAdmissionError::InvalidBatch { reason: "summary message interval is zero or does not fit in usize".to_owned() })?;
+            .ok_or(CompanionPostTurnMemoryAdmissionError::InvalidBatch {
+                reason: "summary message interval is zero or does not fit in usize".to_owned(),
+            })?;
         if run_mode == DynamicMemoryRunMode::Manual {
             return Ok(None);
         }
@@ -494,7 +514,9 @@ impl<
             branch_id,
         )
         .map_err(CompanionPostTurnMemoryAdmissionError::Memory)?
-        .ok_or(CompanionPostTurnMemoryAdmissionError::InvalidBatch { reason: "the conversation has no memory space for the branch".to_owned() })?;
+        .ok_or(CompanionPostTurnMemoryAdmissionError::InvalidBatch {
+            reason: "the conversation has no memory space for the branch".to_owned(),
+        })?;
         let cursor = lettuce_memory::MemorySummaryRepository::summary_cursor(
             self.effects,
             space.id,
@@ -502,14 +524,20 @@ impl<
             branch_id,
         )
         .map_err(CompanionPostTurnMemoryAdmissionError::Memory)?;
-        let cursor = usize::try_from(cursor)
-            .map_err(|_| CompanionPostTurnMemoryAdmissionError::InvalidBatch { reason: "memory summary cursor does not fit in usize".to_owned() })?;
+        let cursor = usize::try_from(cursor).map_err(|_| {
+            CompanionPostTurnMemoryAdmissionError::InvalidBatch {
+                reason: "memory summary cursor does not fit in usize".to_owned(),
+            }
+        })?;
         let unsummarized = messages.len().saturating_sub(cursor);
         if unsummarized < interval {
             return Ok(None);
         }
-        let unsummarized_message_count = u64::try_from(unsummarized)
-            .map_err(|_| CompanionPostTurnMemoryAdmissionError::InvalidBatch { reason: "unsummarized message count does not fit in u64".to_owned() })?;
+        let unsummarized_message_count = u64::try_from(unsummarized).map_err(|_| {
+            CompanionPostTurnMemoryAdmissionError::InvalidBatch {
+                reason: "unsummarized message count does not fit in u64".to_owned(),
+            }
+        })?;
         if run_mode == DynamicMemoryRunMode::AskFirst {
             self.effects
                 .prompt_dynamic_memory_if_due(
@@ -645,7 +673,9 @@ impl<
         };
         let spec = job_spec(conversation_id, idempotency_key)?;
         let result = match self.operation {
-            Some(operation) => self.jobs.admit_controlled_memory_batch(spec, batch, operation),
+            Some(operation) => self
+                .jobs
+                .admit_controlled_memory_batch(spec, batch, operation),
             None => self.jobs.admit_memory_batch(spec, batch),
         };
         match result {
@@ -708,7 +738,9 @@ fn batch_idempotency_key(
     let PostTurnMemorySource::Messages(messages) = source;
     let valid = !messages.is_empty();
     if !valid {
-        return Err(CompanionPostTurnMemoryAdmissionError::InvalidBatch { reason: "batch source is empty or has effects of another conversation".to_owned() });
+        return Err(CompanionPostTurnMemoryAdmissionError::InvalidBatch {
+            reason: "batch source is empty or has effects of another conversation".to_owned(),
+        });
     }
     let mut digest = blake3::Hasher::new();
     digest.update(conversation_id.to_string().as_bytes());
@@ -729,10 +761,11 @@ fn batch_idempotency_key(
     for (message_id, _) in messages {
         digest.update(message_id.to_string().as_bytes());
     }
-    IdempotencyKey::new(format!("companion-memory-{}", digest.finalize().to_hex()))
-        .map_err(|error| CompanionPostTurnMemoryAdmissionError::InvalidBatch {
+    IdempotencyKey::new(format!("companion-memory-{}", digest.finalize().to_hex())).map_err(
+        |error| CompanionPostTurnMemoryAdmissionError::InvalidBatch {
             reason: format!("batch idempotency key is invalid: {error}"),
-        })
+        },
+    )
 }
 
 /// Key for retrying a window whose job failed or was cancelled.
@@ -743,20 +776,22 @@ fn retry_idempotency_key(
     let mut digest = blake3::Hasher::new();
     digest.update(key.as_str().as_bytes());
     digest.update(ended.to_string().as_bytes());
-    IdempotencyKey::new(format!("companion-memory-{}", digest.finalize().to_hex()))
-        .map_err(|error| CompanionPostTurnMemoryAdmissionError::InvalidBatch {
+    IdempotencyKey::new(format!("companion-memory-{}", digest.finalize().to_hex())).map_err(
+        |error| CompanionPostTurnMemoryAdmissionError::InvalidBatch {
             reason: format!("batch idempotency key is invalid: {error}"),
-        })
+        },
+    )
 }
 
 pub(crate) fn job_spec(
     conversation_id: ConversationId,
     idempotency_key: IdempotencyKey,
 ) -> Result<JobSpec, CompanionPostTurnMemoryAdmissionError> {
-    let subject = JobSubject::new(SubjectKind::Conversation, conversation_id.to_string())
-        .map_err(|error| CompanionPostTurnMemoryAdmissionError::InvalidBatch {
+    let subject = JobSubject::new(SubjectKind::Conversation, conversation_id.to_string()).map_err(
+        |error| CompanionPostTurnMemoryAdmissionError::InvalidBatch {
             reason: format!("job subject is invalid: {error}"),
-        })?;
+        },
+    )?;
     Ok(JobSpec::new(
         JobKind::MemoryExtraction,
         subject,
@@ -901,8 +936,14 @@ mod tests {
         let database = lettuce_database::Database::open_in_memory().expect("database");
         let (cancellation_batch, failure_batch, retry_batch) = (batch(), batch(), batch());
         let cancellation_jobs = InMemoryJobStore::new();
-        let cancellation_coordinator = crate::CompanionMemoryDispatchCoordinator::new(&database, &cancellation_jobs);
-        let cancellation_work = claim(&cancellation_coordinator, &cancellation_jobs, cancellation_batch.clone(), 20);
+        let cancellation_coordinator =
+            crate::CompanionMemoryDispatchCoordinator::new(&database, &cancellation_jobs);
+        let cancellation_work = claim(
+            &cancellation_coordinator,
+            &cancellation_jobs,
+            cancellation_batch.clone(),
+            20,
+        );
         cancellation_work.handle.request_cancel();
         cancellation_jobs
             .append_and_transition(lettuce_jobs::JobMutation::RequestCancellation {
@@ -930,7 +971,12 @@ mod tests {
         let failure_jobs = InMemoryJobStore::new();
         let failure_coordinator =
             crate::CompanionMemoryDispatchCoordinator::new(&database, &failure_jobs);
-        let failure_work = claim(&failure_coordinator, &failure_jobs, failure_batch.clone(), 40);
+        let failure_work = claim(
+            &failure_coordinator,
+            &failure_jobs,
+            failure_batch.clone(),
+            40,
+        );
         let failure = failure_coordinator
             .settle_run(
                 failure_work,
@@ -961,7 +1007,9 @@ mod tests {
             .settle_run(
                 retry_work,
                 Err(crate::CompanionMemoryJobRunError::Admission(
-                    crate::CompanionPostTurnMemoryRunError::InvalidAdmission { reason: "simulated failure".to_owned() },
+                    crate::CompanionPostTurnMemoryRunError::InvalidAdmission {
+                        reason: "simulated failure".to_owned(),
+                    },
                 )),
                 CancellationReason::Recovery,
                 TimestampMillis::new(61),

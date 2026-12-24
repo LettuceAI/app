@@ -112,17 +112,26 @@ fn legacy_model_reasoning_flags_import_without_changing_new_exports() {
     for (legacy, expected) in [(true, Some(ForcedReasoningPrefill::Gemma)), (false, None)] {
         let wire: uec3::PortableLlamaCppSettings = serde_json::from_value(json!({
             "forceGemma4Reasoning": legacy,
-        })).expect("old settings");
+        }))
+        .expect("old settings");
         let native = LlamaCppSettings::from(wire);
         assert_eq!(native.reasoning_prefill, expected);
-        let exported = serde_json::to_value(uec3::PortableLlamaCppSettings::from(&native)).expect("export");
+        let exported =
+            serde_json::to_value(uec3::PortableLlamaCppSettings::from(&native)).expect("export");
         assert!(exported.get("forceGemma4Reasoning").is_none());
-        assert_eq!(exported.get("reasoningPrefill"), expected.map(|_| json!("gemma")).as_ref());
+        assert_eq!(
+            exported.get("reasoningPrefill"),
+            expected.map(|_| json!("gemma")).as_ref()
+        );
     }
     let wire: uec3::PortableLlamaCppSettings = serde_json::from_value(json!({
         "forceGemma4Reasoning": true, "reasoningPrefill": "think",
-    })).expect("mixed settings");
-    assert_eq!(LlamaCppSettings::from(wire).reasoning_prefill, Some(ForcedReasoningPrefill::Think));
+    }))
+    .expect("mixed settings");
+    assert_eq!(
+        LlamaCppSettings::from(wire).reasoning_prefill,
+        Some(ForcedReasoningPrefill::Think)
+    );
 }
 
 #[test]

@@ -273,7 +273,8 @@ impl lettuce_conversations::InferencePort for KeywordInference<'_> {
         match tokio::time::timeout_at(self.deadline, self.inference.run(request)).await {
             Ok(result) => result,
             Err(_) => {
-                self.timed_out.store(true, std::sync::atomic::Ordering::Relaxed);
+                self.timed_out
+                    .store(true, std::sync::atomic::Ordering::Relaxed);
                 self.handle.request_cancel();
                 Err(lettuce_conversations::PortError::Cancelled)
             }

@@ -1266,14 +1266,19 @@ pub trait ConversationRepository: ConversationCreator {
         command: &SendConversation,
         now: TimestampMillis,
     ) -> Result<AppendUserMessageResult, ConversationRepositoryError> {
-        command.validate().map_err(ConversationRepositoryError::Invalid)?;
-        self.append_message(&crate::AppendMessage {
-            conversation_id: command.conversation_id,
-            branch_id: command.branch_id,
-            expected_revision: command.expected_revision,
-            operation: command.operation.clone(),
-            message: command.message.clone(),
-        }, now)
+        command
+            .validate()
+            .map_err(ConversationRepositoryError::Invalid)?;
+        self.append_message(
+            &crate::AppendMessage {
+                conversation_id: command.conversation_id,
+                branch_id: command.branch_id,
+                expected_revision: command.expected_revision,
+                operation: command.operation.clone(),
+                message: command.message.clone(),
+            },
+            now,
+        )
     }
     /// Appends a user or visible system message without creating a generation turn.
     fn append_message(
@@ -1933,11 +1938,7 @@ impl MemoryContribution {
                 false,
             )?;
         }
-        for line in self
-            .key_memories
-            .iter()
-            .chain(&self.perspective_memories)
-        {
+        for line in self.key_memories.iter().chain(&self.perspective_memories) {
             crate::validation::validate_text(
                 "memory_contribution.memory",
                 &line.text,
@@ -2136,13 +2137,28 @@ pub struct UsedMemory {
 impl UsedContextSources {
     fn validate(&self) -> Result<(), crate::ValidationError> {
         for entry in &self.lorebook_entries {
-            crate::validation::validate_text("used_sources.lorebook_text", &entry.text, crate::validation::MAX_AUTHORED_TEXT_BYTES, false)?;
+            crate::validation::validate_text(
+                "used_sources.lorebook_text",
+                &entry.text,
+                crate::validation::MAX_AUTHORED_TEXT_BYTES,
+                false,
+            )?;
         }
         for memory in &self.memories {
-            crate::validation::validate_text("used_sources.memory_text", &memory.text, crate::validation::MAX_GUIDANCE_BYTES, false)?;
+            crate::validation::validate_text(
+                "used_sources.memory_text",
+                &memory.text,
+                crate::validation::MAX_GUIDANCE_BYTES,
+                false,
+            )?;
         }
         if let Some(summary) = &self.memory_summary {
-            crate::validation::validate_text("used_sources.memory_summary", summary, crate::validation::MAX_GUIDANCE_BYTES, false)?;
+            crate::validation::validate_text(
+                "used_sources.memory_summary",
+                summary,
+                crate::validation::MAX_GUIDANCE_BYTES,
+                false,
+            )?;
         }
         Ok(())
     }

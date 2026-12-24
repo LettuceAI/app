@@ -182,7 +182,11 @@ struct TreeMessage {
     tombstoned: bool,
 }
 
-fn stored_draft(effect: &CompanionTurnEffect, actor: EffectActor, carries_seed: bool) -> StoredDraft {
+fn stored_draft(
+    effect: &CompanionTurnEffect,
+    actor: EffectActor,
+    carries_seed: bool,
+) -> StoredDraft {
     let mut seed = if carries_seed {
         effect.seed.clone()
     } else {
@@ -251,7 +255,13 @@ pub(crate) fn rebuild_log_from_turn_effects_in(
             tracing::warn!(%conversation_id, "skipped companion effects of a chat without a character");
             continue;
         };
-        if !chain_conversation_in(tx, owner, &effects, current.map(|(_, state)| state), deleted)? {
+        if !chain_conversation_in(
+            tx,
+            owner,
+            &effects,
+            current.map(|(_, state)| state),
+            deleted,
+        )? {
             tracing::warn!(%conversation_id, "skipped companion effects of a chat whose character is missing");
             continue;
         }
@@ -272,7 +282,11 @@ fn chain_conversation_in(
     else {
         return Ok(false);
     };
-    let config = details.character.defaults.companion_soul.unwrap_or_default();
+    let config = details
+        .character
+        .defaults
+        .companion_soul
+        .unwrap_or_default();
     let defaults = config.relationship_defaults.clone();
     let state_0 = lettuce_companions::initial_runtime_state(&defaults);
 
@@ -289,7 +303,12 @@ fn chain_conversation_in(
                     // A restore marks its deleted messages last; until then deleted names them.
                     let tombstoned =
                         row.get::<_, String>(3)? == "tombstoned" || deleted.contains(&id);
-                    Ok(TreeMessage { id, parent: row.get(1)?, ordinal: row.get(2)?, tombstoned })
+                    Ok(TreeMessage {
+                        id,
+                        parent: row.get(1)?,
+                        ordinal: row.get(2)?,
+                        tombstoned,
+                    })
                 })?
                 .collect::<rusqlite::Result<Vec<_>>>()
         })
@@ -305,7 +324,11 @@ fn chain_conversation_in(
     let mut children = vec![Vec::new(); messages.len()];
     let mut roots = Vec::new();
     for (index, message) in messages.iter().enumerate() {
-        match message.parent.as_deref().and_then(|parent| index_of.get(parent)) {
+        match message
+            .parent
+            .as_deref()
+            .and_then(|parent| index_of.get(parent))
+        {
             Some(&parent) => children[parent].push(index),
             None => roots.push(index),
         }
@@ -328,7 +351,11 @@ fn chain_conversation_in(
         }
         drafts.insert(
             effect.assistant_message_id.to_string(),
-            stored_draft(effect, EffectActor::Companion, effect.user_message_id.is_none()),
+            stored_draft(
+                effect,
+                EffectActor::Companion,
+                effect.user_message_id.is_none(),
+            ),
         );
     }
 

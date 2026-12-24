@@ -45,10 +45,14 @@ fn snapshot(connection: &Connection) -> Result<Snapshot, GlobalSettingsStoreErro
                 |row| row.get::<_, i64>(0),
             )
             .optional()
-            .map_err(|error| GlobalSettingsStoreError::Storage { reason: error.to_string() })?
+            .map_err(|error| GlobalSettingsStoreError::Storage {
+                reason: error.to_string(),
+            })?
             .map(crate::to_revision)
             .transpose()
-            .map_err(|error| GlobalSettingsStoreError::InvalidData { reason: error.to_string() })?
+            .map_err(|error| GlobalSettingsStoreError::InvalidData {
+                reason: error.to_string(),
+            })?
             .unwrap_or(lettuce_types::Revision::INITIAL),
     ))
 }
@@ -66,12 +70,16 @@ impl Database {
     pub fn settings_filter_state(
         &self,
     ) -> Result<(u64, bool, lettuce_settings::PureMode), GlobalSettingsStoreError> {
-        let mut connection = self
-            .connection()
-            .map_err(|error| GlobalSettingsStoreError::Storage { reason: error.to_string() })?;
+        let mut connection =
+            self.connection()
+                .map_err(|error| GlobalSettingsStoreError::Storage {
+                    reason: error.to_string(),
+                })?;
         let transaction = connection
             .transaction_with_behavior(TransactionBehavior::Deferred)
-            .map_err(|error| GlobalSettingsStoreError::Storage { reason: error.to_string() })?;
+            .map_err(|error| GlobalSettingsStoreError::Storage {
+                reason: error.to_string(),
+            })?;
         let result = filter_state_ordered(
             || self.changes.settings_generation(),
             || {
@@ -84,7 +92,9 @@ impl Database {
         )?;
         transaction
             .commit()
-            .map_err(|error| GlobalSettingsStoreError::Storage { reason: error.to_string() })?;
+            .map_err(|error| GlobalSettingsStoreError::Storage {
+                reason: error.to_string(),
+            })?;
         Ok(result)
     }
 
@@ -93,12 +103,16 @@ impl Database {
         embedding: lettuce_settings::DeviceEmbeddingSettings,
         expected: lettuce_types::Revision,
     ) -> Result<Snapshot, GlobalSettingsStoreError> {
-        let mut connection = self
-            .connection()
-            .map_err(|error| GlobalSettingsStoreError::Storage { reason: error.to_string() })?;
+        let mut connection =
+            self.connection()
+                .map_err(|error| GlobalSettingsStoreError::Storage {
+                    reason: error.to_string(),
+                })?;
         let transaction = connection
             .transaction_with_behavior(TransactionBehavior::Immediate)
-            .map_err(|error| GlobalSettingsStoreError::Storage { reason: error.to_string() })?;
+            .map_err(|error| GlobalSettingsStoreError::Storage {
+                reason: error.to_string(),
+            })?;
         let (_, _, mut device, revision) = snapshot(&transaction)?;
         if revision != expected {
             return Err(GlobalSettingsStoreError::StaleRevision);
@@ -106,12 +120,17 @@ impl Database {
         device.embedding = embedding;
         device.validate()?;
         self.changes.settings_section("device");
-        crate::replace_device_settings_in(&transaction, &device)
-            .map_err(|error| GlobalSettingsStoreError::Storage { reason: error.to_string() })?;
+        crate::replace_device_settings_in(&transaction, &device).map_err(|error| {
+            GlobalSettingsStoreError::Storage {
+                reason: error.to_string(),
+            }
+        })?;
         let result = snapshot(&transaction)?;
         transaction
             .commit()
-            .map_err(|error| GlobalSettingsStoreError::Storage { reason: error.to_string() })?;
+            .map_err(|error| GlobalSettingsStoreError::Storage {
+                reason: error.to_string(),
+            })?;
         Ok(result)
     }
 
@@ -121,11 +140,16 @@ impl Database {
         keep: bool,
         expected: lettuce_types::Revision,
     ) -> Result<Snapshot, GlobalSettingsStoreError> {
-        let mut connection = self.connection().map_err(|error| GlobalSettingsStoreError::Storage {
-            reason: error.to_string(),
-        })?;
-        let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate)
-            .map_err(|error| GlobalSettingsStoreError::Storage { reason: error.to_string() })?;
+        let mut connection =
+            self.connection()
+                .map_err(|error| GlobalSettingsStoreError::Storage {
+                    reason: error.to_string(),
+                })?;
+        let transaction = connection
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(|error| GlobalSettingsStoreError::Storage {
+                reason: error.to_string(),
+            })?;
         let (_, _, mut device, revision) = snapshot(&transaction)?;
         if revision != expected {
             return Err(GlobalSettingsStoreError::StaleRevision);
@@ -133,26 +157,37 @@ impl Database {
         device.set_keep_onnx_model_loaded(model, keep);
         device.validate()?;
         self.changes.settings_section("device");
-        crate::replace_device_settings_in(&transaction, &device)
-            .map_err(|error| GlobalSettingsStoreError::Storage { reason: error.to_string() })?;
-        let result = snapshot(&transaction)?;
-        transaction.commit().map_err(|error| GlobalSettingsStoreError::Storage {
-            reason: error.to_string(),
+        crate::replace_device_settings_in(&transaction, &device).map_err(|error| {
+            GlobalSettingsStoreError::Storage {
+                reason: error.to_string(),
+            }
         })?;
+        let result = snapshot(&transaction)?;
+        transaction
+            .commit()
+            .map_err(|error| GlobalSettingsStoreError::Storage {
+                reason: error.to_string(),
+            })?;
         Ok(result)
     }
 
     pub fn settings_snapshot(&self) -> Result<Snapshot, GlobalSettingsStoreError> {
-        let mut connection = self
-            .connection()
-            .map_err(|error| GlobalSettingsStoreError::Storage { reason: error.to_string() })?;
+        let mut connection =
+            self.connection()
+                .map_err(|error| GlobalSettingsStoreError::Storage {
+                    reason: error.to_string(),
+                })?;
         let transaction = connection
             .transaction_with_behavior(TransactionBehavior::Deferred)
-            .map_err(|error| GlobalSettingsStoreError::Storage { reason: error.to_string() })?;
+            .map_err(|error| GlobalSettingsStoreError::Storage {
+                reason: error.to_string(),
+            })?;
         let result = snapshot(&transaction)?;
         transaction
             .commit()
-            .map_err(|error| GlobalSettingsStoreError::Storage { reason: error.to_string() })?;
+            .map_err(|error| GlobalSettingsStoreError::Storage {
+                reason: error.to_string(),
+            })?;
         Ok(result)
     }
 
@@ -168,12 +203,16 @@ impl Database {
                 reason: "save settings snapshot: a value failed validation".to_owned(),
             });
         }
-        let mut connection = self
-            .connection()
-            .map_err(|error| GlobalSettingsStoreError::Storage { reason: error.to_string() })?;
+        let mut connection =
+            self.connection()
+                .map_err(|error| GlobalSettingsStoreError::Storage {
+                    reason: error.to_string(),
+                })?;
         let transaction = connection
             .transaction_with_behavior(TransactionBehavior::Immediate)
-            .map_err(|error| GlobalSettingsStoreError::Storage { reason: error.to_string() })?;
+            .map_err(|error| GlobalSettingsStoreError::Storage {
+                reason: error.to_string(),
+            })?;
         if snapshot(&transaction)?.0.revision != stored.revision {
             return Err(GlobalSettingsStoreError::StaleRevision);
         }
@@ -198,7 +237,9 @@ impl Database {
                     [id.to_string()],
                     |row| row.get(0),
                 )
-                .map_err(|error| GlobalSettingsStoreError::Storage { reason: error.to_string() })?;
+                .map_err(|error| GlobalSettingsStoreError::Storage {
+                    reason: error.to_string(),
+                })?;
             if !exists {
                 return Err(GlobalSettingsStoreError::ModelProfileMissing);
             }
@@ -217,7 +258,9 @@ impl Database {
                     [id.to_string()],
                     |row| row.get(0),
                 )
-                .map_err(|error| GlobalSettingsStoreError::Storage { reason: error.to_string() })?;
+                .map_err(|error| GlobalSettingsStoreError::Storage {
+                    reason: error.to_string(),
+                })?;
             if !exists {
                 return Err(GlobalSettingsStoreError::InvalidData {
                     reason: "save settings snapshot: a value failed validation".to_owned(),
@@ -227,11 +270,19 @@ impl Database {
         let next = stored
             .revision
             .next()
-            .map_err(|error| GlobalSettingsStoreError::Storage { reason: error.to_string() })?;
-        let payload = serde_json::to_string(&stored.settings)
-            .map_err(|error| GlobalSettingsStoreError::InvalidData { reason: error.to_string() })?;
-        let layer = crate::encode_global_model_settings(&sampler)
-            .map_err(|error| GlobalSettingsStoreError::InvalidData { reason: error.to_string() })?;
+            .map_err(|error| GlobalSettingsStoreError::Storage {
+                reason: error.to_string(),
+            })?;
+        let payload = serde_json::to_string(&stored.settings).map_err(|error| {
+            GlobalSettingsStoreError::InvalidData {
+                reason: error.to_string(),
+            }
+        })?;
+        let layer = crate::encode_global_model_settings(&sampler).map_err(|error| {
+            GlobalSettingsStoreError::InvalidData {
+                reason: error.to_string(),
+            }
+        })?;
         self.changes.settings_section(section);
         transaction.execute("UPDATE app_settings SET payload_json=?1,model_settings_json=?2,default_model_profile_id=?3,default_prompt_document_id=?4,dynamic_memory_model_profile_id=?5,group_speaker_model_profile_id=?6,revision=?7,updated_at=?8 WHERE id=1 AND revision=?9", params![payload,layer,stored.default_model_profile_id.map(|id| id.to_string()),stored.default_prompt_document_id.map(|id| id.to_string()),stored.dynamic_memory_model_profile_id.map(|id| id.to_string()),stored.group_speaker_model_profile_id.map(|id| id.to_string()),crate::to_i64(next.get()).map_err(|error| GlobalSettingsStoreError::Storage {
             reason: error.to_string(),
@@ -248,7 +299,9 @@ impl Database {
         let result = snapshot(&transaction)?;
         transaction
             .commit()
-            .map_err(|error| GlobalSettingsStoreError::Storage { reason: error.to_string() })?;
+            .map_err(|error| GlobalSettingsStoreError::Storage {
+                reason: error.to_string(),
+            })?;
         Ok(result)
     }
 }
@@ -262,15 +315,24 @@ mod tests {
         use lettuce_settings::{DeviceSettingsStore, OnnxModelKind};
         let database = Database::open_in_memory().expect("database");
         let before = database.settings_snapshot().expect("snapshot");
-        let after = database.save_device_onnx_retention(OnnxModelKind::Eidos, true, before.3).expect("retain Eidos");
+        let after = database
+            .save_device_onnx_retention(OnnxModelKind::Eidos, true, before.3)
+            .expect("retain Eidos");
         assert!(after.2.embedding.keep_model_loaded);
         assert!(after.2.onnx.thymos_keep_model_loaded);
         assert!(!after.2.onnx.kokoro_keep_model_loaded);
         assert_eq!(before.0, after.0);
-        assert_eq!(database.save_device_onnx_retention(OnnxModelKind::Kokoro, true, before.3), Err(GlobalSettingsStoreError::StaleRevision));
+        assert_eq!(
+            database.save_device_onnx_retention(OnnxModelKind::Kokoro, true, before.3),
+            Err(GlobalSettingsStoreError::StaleRevision)
+        );
         assert_eq!(database.load_device_settings().expect("unchanged"), after.2);
-        let after = database.save_device_onnx_retention(OnnxModelKind::Kokoro, true, after.3).expect("retain Kokoro");
-        let after = database.save_device_onnx_retention(OnnxModelKind::Thymos, false, after.3).expect("release Thymos");
+        let after = database
+            .save_device_onnx_retention(OnnxModelKind::Kokoro, true, after.3)
+            .expect("retain Kokoro");
+        let after = database
+            .save_device_onnx_retention(OnnxModelKind::Thymos, false, after.3)
+            .expect("release Thymos");
         assert!(after.2.embedding.keep_model_loaded);
         assert!(!after.2.onnx.thymos_keep_model_loaded);
         assert!(after.2.onnx.kokoro_keep_model_loaded);

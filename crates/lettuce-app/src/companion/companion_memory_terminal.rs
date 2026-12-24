@@ -13,7 +13,8 @@ use lettuce_types::{DynamicMemoryAttemptId, DynamicMemoryRunId, TimestampMillis}
 
 use crate::{
     CompanionMemoryContinuationError, CompanionMemoryInferenceError, CompanionMemoryLoopError,
-    CompanionMemoryRoundExecutionError, CompanionPostTurnMemoryBatch, DynamicMemoryPreparationError,
+    CompanionMemoryRoundExecutionError, CompanionPostTurnMemoryBatch,
+    DynamicMemoryPreparationError,
 };
 
 /// Failed memory cycles after which an effect settles failed.
@@ -50,7 +51,9 @@ impl CompanionMemoryTerminalFailure {
             CompanionMemoryInferenceError::Inference(PortError::Unavailable) => {
                 Self::ProviderUnavailable
             }
-            CompanionMemoryInferenceError::Inference(PortError::InvalidResponse) => Self::InvalidResponse,
+            CompanionMemoryInferenceError::Inference(PortError::InvalidResponse) => {
+                Self::InvalidResponse
+            }
             CompanionMemoryInferenceError::Inference(PortError::Rejected) => Self::ProviderRejected,
             CompanionMemoryInferenceError::Inference(PortError::Provider(failure)) => {
                 match failure.kind {
@@ -172,12 +175,8 @@ impl<'a, R: ?Sized> CompanionMemoryTerminalCoordinator<'a, R> {
     }
 }
 
-impl<
-    R: DynamicMemoryRunRepository
-        + MemoryRepository
-        + GlobalSettingsStore
-        + ?Sized,
-> CompanionMemoryTerminalCoordinator<'_, R>
+impl<R: DynamicMemoryRunRepository + MemoryRepository + GlobalSettingsStore + ?Sized>
+    CompanionMemoryTerminalCoordinator<'_, R>
 {
     pub fn settle_success(
         &self,
@@ -324,14 +323,27 @@ fn fresh_growth_memories(
         .iter()
         .map(|memory| memory.id)
         .collect::<HashSet<_>>();
-    let fresh = after.items.iter().filter(|memory| !previous.contains(&memory.id) && memory.superseded_by.is_none() && !memory.text.trim().is_empty()).collect::<Vec<_>>();
+    let fresh = after
+        .items
+        .iter()
+        .filter(|memory| {
+            !previous.contains(&memory.id)
+                && memory.superseded_by.is_none()
+                && !memory.text.trim().is_empty()
+        })
+        .collect::<Vec<_>>();
     let mut selected = Vec::new();
     let mut groups = HashSet::new();
     for memory in &fresh {
         if memory.supersedes.len() == 1 {
             let base = memory.supersedes[0];
-            if !groups.insert(base) { continue; }
-            let members = fresh.iter().filter(|item| item.supersedes == [base]).collect::<Vec<_>>();
+            if !groups.insert(base) {
+                continue;
+            }
+            let members = fresh
+                .iter()
+                .filter(|item| item.supersedes == [base])
+                .collect::<Vec<_>>();
             if selected.len() + members.len() <= MAX_GROWTH_MEMORIES {
                 selected.extend(members.into_iter().map(|item| (*item).clone()));
             }
@@ -390,23 +402,43 @@ mod tests {
     fn response_validation_failures_are_distinct_from_request_rejections() {
         for error in [
             CompanionMemoryInferenceError::Inference(PortError::InvalidResponse),
-            CompanionMemoryInferenceError::InvalidResponse { reason: "malformed operations".into() },
-            CompanionMemoryInferenceError::MultipleCandidates { reason: "two candidates".into() },
-            CompanionMemoryInferenceError::InvalidSignedReplay { reason: "replay mismatch" },
+            CompanionMemoryInferenceError::InvalidResponse {
+                reason: "malformed operations".into(),
+            },
+            CompanionMemoryInferenceError::MultipleCandidates {
+                reason: "two candidates".into(),
+            },
+            CompanionMemoryInferenceError::InvalidSignedReplay {
+                reason: "replay mismatch",
+            },
         ] {
-            assert_eq!(CompanionMemoryTerminalFailure::from_inference_error(&error),
-                CompanionMemoryTerminalFailure::InvalidResponse);
-            assert_eq!(CompanionMemoryTerminalFailure::from_loop_error(
-                &CompanionMemoryLoopError::Continuation(
-                    CompanionMemoryContinuationError::InvalidOutcome(error))),
-                CompanionMemoryTerminalFailure::InvalidResponse);
+            assert_eq!(
+                CompanionMemoryTerminalFailure::from_inference_error(&error),
+                CompanionMemoryTerminalFailure::InvalidResponse
+            );
+            assert_eq!(
+                CompanionMemoryTerminalFailure::from_loop_error(
+                    &CompanionMemoryLoopError::Continuation(
+                        CompanionMemoryContinuationError::InvalidOutcome(error)
+                    )
+                ),
+                CompanionMemoryTerminalFailure::InvalidResponse
+            );
         }
-        assert_eq!(CompanionMemoryTerminalFailure::from_inference_error(
-            &CompanionMemoryInferenceError::Inference(PortError::Rejected)),
-            CompanionMemoryTerminalFailure::ProviderRejected);
-        assert_eq!(CompanionMemoryTerminalFailure::from_inference_error(
-            &CompanionMemoryInferenceError::NoToolCalls { reason: "no content".into() }),
-            CompanionMemoryTerminalFailure::EmptyResponse);
+        assert_eq!(
+            CompanionMemoryTerminalFailure::from_inference_error(
+                &CompanionMemoryInferenceError::Inference(PortError::Rejected)
+            ),
+            CompanionMemoryTerminalFailure::ProviderRejected
+        );
+        assert_eq!(
+            CompanionMemoryTerminalFailure::from_inference_error(
+                &CompanionMemoryInferenceError::NoToolCalls {
+                    reason: "no content".into()
+                }
+            ),
+            CompanionMemoryTerminalFailure::EmptyResponse
+        );
     }
 
     #[test]
@@ -444,20 +476,38 @@ mod tests {
     #[test]
     fn growth_followup_never_takes_only_part_of_a_replacement_set() {
         let base = memory("historical base");
-        let before = MemorySpaceSnapshot { id: MemorySpaceId::new(), revision: Revision::INITIAL, items: vec![base.clone()] };
-        let mut items = (0..15).map(|index| memory(&format!("new {index}"))).collect::<Vec<_>>();
-        let mut history = base.clone(); history.superseded_by = Some(MemoryId::new());
+        let before = MemorySpaceSnapshot {
+            id: MemorySpaceId::new(),
+            revision: Revision::INITIAL,
+            items: vec![base.clone()],
+        };
+        let mut items = (0..15)
+            .map(|index| memory(&format!("new {index}")))
+            .collect::<Vec<_>>();
+        let mut history = base.clone();
+        history.superseded_by = Some(MemoryId::new());
         items.push(history);
         for index in 0..4 {
             let mut replacement = memory(&format!("replacement {index}"));
-            replacement.supersedes = vec![base.id]; items.push(replacement);
+            replacement.supersedes = vec![base.id];
+            items.push(replacement);
         }
-        let after = MemorySpaceSnapshot { id: before.id, revision: Revision::new(2), items };
+        let after = MemorySpaceSnapshot {
+            id: before.id,
+            revision: Revision::new(2),
+            items,
+        };
         let selected = fresh_growth_memories(&before, &after);
         assert_eq!(selected.len(), 15);
         assert!(selected.iter().all(|item| item.supersedes.is_empty()));
-        let empty = MemorySpaceSnapshot { items: vec![base], ..before };
-        let after = MemorySpaceSnapshot { items: after.items.into_iter().skip(15).collect(), ..after };
+        let empty = MemorySpaceSnapshot {
+            items: vec![base],
+            ..before
+        };
+        let after = MemorySpaceSnapshot {
+            items: after.items.into_iter().skip(15).collect(),
+            ..after
+        };
         assert_eq!(fresh_growth_memories(&empty, &after).len(), 4);
     }
 

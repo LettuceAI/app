@@ -38,7 +38,8 @@ use lettuce_settings::GlobalSettingsStore;
 
 use crate::companion::companion_turn::{CompanionLogWrite, prepare_reply_log};
 use crate::{
-    CompanionEmotionEngine, ConversationInitialInferenceCoordinator, ConversationInitialInferenceError,
+    CompanionEmotionEngine, ConversationInitialInferenceCoordinator,
+    ConversationInitialInferenceError,
 };
 
 const STAGE_LABEL: &str = "conversation-generation";
@@ -606,10 +607,7 @@ impl<'a, R: ?Sized, I: ?Sized> ConversationGenerationJobRunner<'a, R, I> {
     /// committed with the reply. Without it a reply commits with no companion
     /// effect (the plain finalize path).
     #[must_use]
-    pub const fn with_emotion(
-        mut self,
-        emotion: Option<&'a dyn CompanionEmotionEngine>,
-    ) -> Self {
+    pub const fn with_emotion(mut self, emotion: Option<&'a dyn CompanionEmotionEngine>) -> Self {
         self.emotion = emotion;
         self
     }

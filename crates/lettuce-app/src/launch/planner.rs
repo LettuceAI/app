@@ -209,16 +209,15 @@ where
         &self,
         request: &DirectConversationLaunchRequest,
     ) -> Result<PreparedConversationLaunch, ConversationLaunchError> {
-        self.prepare_direct_parts(request).map(|(launch, ..)| launch)
+        self.prepare_direct_parts(request)
+            .map(|(launch, ..)| launch)
     }
 
     pub(crate) fn prepare_direct_parts(
         &self,
         request: &DirectConversationLaunchRequest,
-    ) -> Result<
-        (PreparedConversationLaunch, Option<LaunchCompanion>, bool),
-        ConversationLaunchError,
-    > {
+    ) -> Result<(PreparedConversationLaunch, Option<LaunchCompanion>, bool), ConversationLaunchError>
+    {
         if request.format_version != DIRECT_LAUNCH_REQUEST_FORMAT_V1 {
             return Err(ConversationLaunchError::InvalidRequest {
                 field: "format_version",
@@ -1495,7 +1494,8 @@ where
             lettuce_characters::Selection::Explicit(persona_id) => {
                 let persona_id = *persona_id;
                 let Some(persona) = PersonaRepository::get(self.sources, persona_id)
-                    .map_err(LaunchSourceError::Persona)? else {
+                    .map_err(LaunchSourceError::Persona)?
+                else {
                     return self.resolve_persona(LaunchSelection::Inherit);
                 };
                 if persona.status == lettuce_characters::LifecycleStatus::Archived {

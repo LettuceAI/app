@@ -7,9 +7,7 @@ use lettuce_transfer::{
     CharacterExportRecord, CharacterFileImport, CharacterFileReferences, CharacterFileRepository,
     CharacterFileRepositoryError,
 };
-use lettuce_types::{
-    CharacterId, LorebookId, ModelProfileId, PersonaId, VoiceProfileId,
-};
+use lettuce_types::{CharacterId, LorebookId, ModelProfileId, PersonaId, VoiceProfileId};
 use rusqlite::{Connection, TransactionBehavior, params};
 
 use crate::Database;

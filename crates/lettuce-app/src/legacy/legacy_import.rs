@@ -1,12 +1,12 @@
 use lettuce_transfer::{
-    LegacyAsrMaterializationRequest, LegacyAsrPlan,
-    LegacyAsrReceipt, LegacyCrop, LegacyDatabaseInventory, LegacyImageRecommendation,
-    LegacyImportAdmission, LegacyImportAdmissionRequest, LegacyImportExecutionRequest,
-    LegacyImportPlan, LegacyImportProviderSecretSource, LegacyImportReceipt,
-    LegacyImportRepository, LegacyImportRepositoryError, LegacyImportSources,
-    LegacyKeywordMatchMode, LegacyLorebookDetectionPolicy, LegacyLorebookPlan, LegacyMediaPlan,
-    LegacyMediaUse, LegacyPendingProviderSecret, LegacyPersonaPlan, LegacyPromptPlan,
-    LegacyProviderAccountOrigin, LegacyProviderModelPlan,
+    LegacyAsrMaterializationRequest, LegacyAsrPlan, LegacyAsrReceipt, LegacyCrop,
+    LegacyDatabaseInventory, LegacyImageRecommendation, LegacyImportAdmission,
+    LegacyImportAdmissionRequest, LegacyImportExecutionRequest, LegacyImportPlan,
+    LegacyImportProviderSecretSource, LegacyImportReceipt, LegacyImportRepository,
+    LegacyImportRepositoryError, LegacyImportSources, LegacyKeywordMatchMode,
+    LegacyLorebookDetectionPolicy, LegacyLorebookPlan, LegacyMediaPlan, LegacyMediaUse,
+    LegacyPendingProviderSecret, LegacyPersonaPlan, LegacyPromptPlan, LegacyProviderAccountOrigin,
+    LegacyProviderModelPlan,
 };
 use lettuce_types::{ContentHash, LegacyImportRunId, TimestampMillis};
 
@@ -284,7 +284,10 @@ fn legacy_value_skip(skip: &lettuce_transfer::LegacyImportSkip, prefixes: &[&str
     use lettuce_transfer::LegacyImportSkipReason::{MalformedLegacyValue, UnknownLegacyValue};
     const FALLBACKS: [(&str, lettuce_transfer::LegacyImportSkipReason); 15] = [
         ("provider_credentials.config", MalformedLegacyValue),
-        ("provider_credentials.config.sproutUrl", MalformedLegacyValue),
+        (
+            "provider_credentials.config.sproutUrl",
+            MalformedLegacyValue,
+        ),
         ("provider_credentials.headers", MalformedLegacyValue),
         ("provider_credentials.provider_id", UnknownLegacyValue),
         ("models.provider_id", UnknownLegacyValue),
@@ -411,9 +414,9 @@ fn valid_asr_media_plan(asr: &LegacyAsrPlan, media: &LegacyMediaPlan) -> bool {
             if let LegacyMediaUse::AsrVoiceExample { source_id } = media_use
                 && (examples.get(source_id).copied() != Some(candidate.source_locator.as_str())
                     || !found.insert(*source_id))
-                {
-                    return false;
-                }
+            {
+                return false;
+            }
         }
     }
     found.len() == examples.len()
@@ -535,33 +538,33 @@ fn valid_media_skips(
         && media.skipped.iter().all(|skip| {
             recorded_conversation_or_playground_media(skip)
                 || skip.reason == lettuce_transfer::LegacyImportSkipReason::MissingMediaFile
-                && match skip.kind {
-                    PersonaAvatar => persona(&skip.source_key).is_some_and(|persona| {
-                        persona.avatar.is_none() && persona.avatar_crop.is_none()
-                    }),
-                    PersonaDesignReference => {
-                        skip.source_key
-                            .split_once(':')
-                            .is_some_and(|(id, locator)| {
-                                persona(id).is_some_and(|persona| {
-                                    persona
-                                        .design_references
-                                        .iter()
-                                        .all(|reference| reference.locator != locator)
+                    && match skip.kind {
+                        PersonaAvatar => persona(&skip.source_key).is_some_and(|persona| {
+                            persona.avatar.is_none() && persona.avatar_crop.is_none()
+                        }),
+                        PersonaDesignReference => {
+                            skip.source_key
+                                .split_once(':')
+                                .is_some_and(|(id, locator)| {
+                                    persona(id).is_some_and(|persona| {
+                                        persona
+                                            .design_references
+                                            .iter()
+                                            .all(|reference| reference.locator != locator)
+                                    })
                                 })
+                        }
+                        LorebookAvatar => lorebooks.lorebooks.iter().any(|lorebook| {
+                            lorebook.id.to_string() == skip.source_key && lorebook.avatar.is_none()
+                        }),
+                        lettuce_transfer::LegacyImportSkipKind::CharacterMedia
+                        | lettuce_transfer::LegacyImportSkipKind::GroupMedia => {
+                            skip.source_key.split_once(':').is_some_and(|(id, slot)| {
+                                uuid::Uuid::parse_str(id).is_ok() && !slot.is_empty()
                             })
+                        }
+                        _ => false,
                     }
-                    LorebookAvatar => lorebooks.lorebooks.iter().any(|lorebook| {
-                        lorebook.id.to_string() == skip.source_key && lorebook.avatar.is_none()
-                    }),
-                    lettuce_transfer::LegacyImportSkipKind::CharacterMedia
-                    | lettuce_transfer::LegacyImportSkipKind::GroupMedia => {
-                        skip.source_key.split_once(':').is_some_and(|(id, slot)| {
-                            uuid::Uuid::parse_str(id).is_ok() && !slot.is_empty()
-                        })
-                    }
-                    _ => false,
-                }
         })
 }
 
@@ -1706,7 +1709,11 @@ mod tests {
             skipped: Vec::new(),
             prompts: vec![
                 candidate("prompt_app_default", PromptPurpose::DirectChat, 5),
-                candidate("prompt_app_group_chat_roleplay", PromptPurpose::GroupChatRoleplay, 9),
+                candidate(
+                    "prompt_app_group_chat_roleplay",
+                    PromptPurpose::GroupChatRoleplay,
+                    9,
+                ),
             ],
             default_prompt_source_id: Some("prompt_app_default".to_owned()),
             deprecated_system_prompt: None,
@@ -1760,18 +1767,24 @@ mod tests {
             .execute(&admission, &plan, TimestampMillis::new(40))
             .await
             .expect("materialize prompts");
-        let lookup = |id, purpose| match PromptRepository::lookup_exact(backend.database(), id, purpose)
-            .expect("read prompt")
-        {
-            PromptLookupResult::Available { document } => document,
-            other => panic!("unexpected prompt lookup: {other:?}"),
-        };
+        let lookup =
+            |id, purpose| match PromptRepository::lookup_exact(backend.database(), id, purpose)
+                .expect("read prompt")
+            {
+                PromptLookupResult::Available { document } => document,
+                other => panic!("unexpected prompt lookup: {other:?}"),
+            };
         let unedited = lookup(destination("prompt_app_default"), PromptPurpose::DirectChat);
         assert!(matches!(
             &unedited.provenance,
             lettuce_context::PromptProvenance::BuiltIn { key, .. } if key == "prompt_app_default"
         ));
-        assert!(unedited.entries.iter().all(|entry| entry.content != "Legacy text"));
+        assert!(
+            unedited
+                .entries
+                .iter()
+                .all(|entry| entry.content != "Legacy text")
+        );
         let edited = lookup(
             destination("prompt_app_group_chat_roleplay"),
             PromptPurpose::GroupChatRoleplay,
@@ -2621,8 +2634,9 @@ mod tests {
             &[],
         )
         .expect("restore graph");
-        let round_trip = lettuce_transfer::ProviderBackupSource::read_provider_backup_graph(&restored)
-            .expect("read restored graph");
+        let round_trip =
+            lettuce_transfer::ProviderBackupSource::read_provider_backup_graph(&restored)
+                .expect("read restored graph");
         assert_eq!(round_trip.legacy_imports, graph.legacy_imports);
     }
 

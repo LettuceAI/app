@@ -564,10 +564,19 @@ mod tests {
             "top_n_sigma".to_owned(),
             "temp".to_owned(),
         ];
-        assert_eq!(normalize_sampler_order(Some(&stages)), vec!["top_n_sigma", "temp"]);
+        assert_eq!(
+            normalize_sampler_order(Some(&stages)),
+            vec!["top_n_sigma", "temp"]
+        );
         let order = normalize_sampler_order(None);
-        let sigma = order.iter().position(|s| *s == "top_n_sigma").expect("sigma stage");
-        let top_k = order.iter().position(|s| *s == "top_k").expect("top-k stage");
+        let sigma = order
+            .iter()
+            .position(|s| *s == "top_n_sigma")
+            .expect("sigma stage");
+        let top_k = order
+            .iter()
+            .position(|s| *s == "top_k")
+            .expect("top-k stage");
         assert!(sigma < top_k);
     }
 

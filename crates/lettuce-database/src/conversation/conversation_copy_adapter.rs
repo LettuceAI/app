@@ -53,7 +53,10 @@ fn replace_copy_placeholders(parts: &mut [MessagePart], kind: &SelectedConversat
     }
 }
 
-fn preserve_speaker(parts: &mut Vec<MessagePart>, participant: Option<&lettuce_conversations::ConversationParticipant>) {
+fn preserve_speaker(
+    parts: &mut Vec<MessagePart>,
+    participant: Option<&lettuce_conversations::ConversationParticipant>,
+) {
     use lettuce_conversations::{Annotation, AnnotationKind, AnnotationPayload, ParticipantSource};
     parts.retain(|part| !matches!(part, MessagePart::Annotation { annotation } if matches!(annotation.payload, AnnotationPayload::CompanionEffect { .. })));
     if parts.iter().any(|part| matches!(part, MessagePart::Annotation { annotation } if matches!(annotation.payload, AnnotationPayload::HistoricalSpeaker { .. }))) {
@@ -62,11 +65,16 @@ fn preserve_speaker(parts: &mut Vec<MessagePart>, participant: Option<&lettuce_c
     if let Some(participant) = participant
         && let ParticipantSource::Character(character_id) = participant.source
     {
-        parts.push(MessagePart::Annotation { annotation: Annotation {
-            version: 1,
-            kind: AnnotationKind::HistoricalSpeaker,
-            payload: AnnotationPayload::HistoricalSpeaker { character_id, name: participant.display_name.clone() },
-        } });
+        parts.push(MessagePart::Annotation {
+            annotation: Annotation {
+                version: 1,
+                kind: AnnotationKind::HistoricalSpeaker,
+                payload: AnnotationPayload::HistoricalSpeaker {
+                    character_id,
+                    name: participant.display_name.clone(),
+                },
+            },
+        });
     }
 }
 
@@ -221,7 +229,12 @@ fn copy_candidates_in(
         candidate.turn_id = turn_id;
         candidate.attempt_id = attempt_id;
         if !matches!(command.kind, SelectedConversationCopyKind::Duplicate) {
-            preserve_speaker(&mut candidate.parts, source_participants.iter().find(|participant| participant.id == candidate.author_participant_id));
+            preserve_speaker(
+                &mut candidate.parts,
+                source_participants
+                    .iter()
+                    .find(|participant| participant.id == candidate.author_participant_id),
+            );
         }
         candidate.author_participant_id = author;
         candidate.provider_replay = None;
@@ -412,7 +425,12 @@ impl crate::ApiOperationTransaction<'_, '_> {
             if item.message.role == lettuce_conversations::MessageRole::Assistant
                 && !matches!(command.kind, SelectedConversationCopyKind::Duplicate)
             {
-                preserve_speaker(&mut parts, source.conversation.participants.iter().find(|participant| Some(participant.id) == item.message.author_participant_id));
+                preserve_speaker(
+                    &mut parts,
+                    source.conversation.participants.iter().find(|participant| {
+                        Some(participant.id) == item.message.author_participant_id
+                    }),
+                );
             }
             let author = if item.message.role == lettuce_conversations::MessageRole::Assistant
                 && !matches!(command.kind, SelectedConversationCopyKind::Duplicate)
@@ -969,7 +987,9 @@ impl crate::ApiOperationTransaction<'_, '_> {
             SelectedConversationCopyKind::GroupToCharacter { .. }
                 | SelectedConversationCopyKind::GroupToCharacterFromMessage { .. }
         );
-        let group_error = |error| ConversationRepositoryError::Storage { reason: format!("{error:?}") };
+        let group_error = |error| ConversationRepositoryError::Storage {
+            reason: format!("{error:?}"),
+        };
         let end = match draft.through_message_id {
             Some(message_id) => Some(message_id),
             None => super::group_companion_log::branch_end_in(
@@ -1017,11 +1037,15 @@ impl crate::ApiOperationTransaction<'_, '_> {
                 .map_err(super::state_adapter::conversation_state_error)?;
         }
         if !matches!(draft.kind, SelectedConversationCopyKind::Duplicate) {
-            let message = draft.through_message_id.or_else(|| source.branches.iter()
-                .find(|branch| branch.id == draft.source_branch_id)
-                .and_then(|branch| branch.head_message_id.or(branch.fork_message_id)));
+            let message = draft.through_message_id.or_else(|| {
+                source
+                    .branches
+                    .iter()
+                    .find(|branch| branch.id == draft.source_branch_id)
+                    .and_then(|branch| branch.head_message_id.or(branch.fork_message_id))
+            });
             if let Some(message) = message {
-            self.transaction.execute("UPDATE conversations SET origin_conversation_id = ?2,origin_message_id = ?3 WHERE id = ?1",rusqlite::params![target.to_string(),draft.source_conversation_id.to_string(),message.to_string()]).map_err(slice::db)?;
+                self.transaction.execute("UPDATE conversations SET origin_conversation_id = ?2,origin_message_id = ?3 WHERE id = ?1",rusqlite::params![target.to_string(),draft.source_conversation_id.to_string(),message.to_string()]).map_err(slice::db)?;
             }
         }
         commit.value.conversation =
@@ -1231,12 +1255,11 @@ mod tests {
             .expect("copied rows");
         assert_eq!(copied.len(), 2);
         assert!(copied.iter().all(|row| row.source == EffectSource::Turn));
-        assert!(
-            copied
-                .iter()
-                .any(|row| row.character_id == first_character
-                    && row.event.kind == GroupLogEventKind::Message { hearing: GroupHearing::Addressed })
-        );
+        assert!(copied.iter().any(|row| row.character_id == first_character
+            && row.event.kind
+                == GroupLogEventKind::Message {
+                    hearing: GroupHearing::Addressed
+                }));
         let expected = source_rows
             .into_iter()
             .map(|mut row| {

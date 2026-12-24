@@ -515,12 +515,23 @@ mod tests {
     fn banner_media_round_trips_and_rejects_multiple_banners() {
         let slot: CharacterMediaSlot = serde_json::from_str("\"banner\"").expect("banner slot");
         let mut media = CharacterMedia {
-            links: vec![CharacterMediaLink { asset_id: AssetId::new(), slot, ordinal: 0 }],
+            links: vec![CharacterMediaLink {
+                asset_id: AssetId::new(),
+                slot,
+                ordinal: 0,
+            }],
         };
         media.validate().expect("single banner");
         let encoded = serde_json::to_string(&media).expect("encode");
-        assert_eq!(serde_json::from_str::<CharacterMedia>(&encoded).expect("decode"), media);
-        media.links.push(CharacterMediaLink { asset_id: AssetId::new(), slot, ordinal: 1 });
+        assert_eq!(
+            serde_json::from_str::<CharacterMedia>(&encoded).expect("decode"),
+            media
+        );
+        media.links.push(CharacterMediaLink {
+            asset_id: AssetId::new(),
+            slot,
+            ordinal: 1,
+        });
         assert!(media.validate().is_err());
     }
 
@@ -646,7 +657,11 @@ mod tests {
         assert!(!off.time_awareness);
         assert_eq!(off.companion_soul, Some(CompanionSoulConfig::default()));
         let reencoded = serde_json::to_value(&off).expect("encode without the switch");
-        assert!(reencoded["companion_soul"].get("shareMemoryAcrossChats").is_none());
+        assert!(
+            reencoded["companion_soul"]
+                .get("shareMemoryAcrossChats")
+                .is_none()
+        );
 
         let both: CharacterDefaults = serde_json::from_value(defaults_json(
             Some(serde_json::json!({"timeAwareness": false})),

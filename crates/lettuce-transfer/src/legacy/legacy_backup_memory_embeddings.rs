@@ -138,7 +138,10 @@ struct MemoryRow {
     match_score: Option<f32>,
     #[serde(default)]
     category: Option<String>,
-    #[serde(default, deserialize_with = "crate::deserialize_optional_legacy_timestamp")]
+    #[serde(
+        default,
+        deserialize_with = "crate::deserialize_optional_legacy_timestamp"
+    )]
     observed_at: Option<i64>,
     #[serde(default)]
     observed_time_precision: Option<String>,
@@ -154,7 +157,10 @@ struct MemoryRow {
     source_message_id: Option<String>,
     #[serde(default)]
     superseded_by: Option<String>,
-    #[serde(default, deserialize_with = "crate::deserialize_optional_legacy_timestamp")]
+    #[serde(
+        default,
+        deserialize_with = "crate::deserialize_optional_legacy_timestamp"
+    )]
     superseded_at: Option<i64>,
     #[serde(default)]
     supersedes: Vec<String>,
@@ -457,12 +463,19 @@ fn map_memories(
     for memory in &mut memories {
         let links = memory.supersedes.len() + usize::from(memory.superseded_by.is_some());
         memory.supersedes.retain(|id| ids.contains(id));
-        if memory.superseded_by.take_if(|id| !ids.contains(id)).is_some() {
+        if memory
+            .superseded_by
+            .take_if(|id| !ids.contains(id))
+            .is_some()
+        {
             memory.superseded_at = None;
         }
         if memory.supersedes.len() + usize::from(memory.superseded_by.is_some()) != links {
             skip_reference(
-                &format!("{parent_path}.memory_embeddings[{}].supersession", memory.ordinal),
+                &format!(
+                    "{parent_path}.memory_embeddings[{}].supersession",
+                    memory.ordinal
+                ),
                 crate::LegacyImportSkipReason::IncompatibleReference,
                 skipped,
                 notices,
@@ -541,12 +554,24 @@ fn repair_memory(row: &mut MemoryRow) -> Vec<&'static str> {
     let mut repaired = Vec::new();
     for (field, value, default) in [
         ("importance_score", &mut row.importance_score, full_score()),
-        ("persistence_importance", &mut row.persistence_importance, full_score()),
-        ("prompt_importance", &mut row.prompt_importance, full_score()),
+        (
+            "persistence_importance",
+            &mut row.persistence_importance,
+            full_score(),
+        ),
+        (
+            "prompt_importance",
+            &mut row.prompt_importance,
+            full_score(),
+        ),
         ("volatility", &mut row.volatility, legacy_volatility()),
     ] {
         if !value.is_finite() || !(0.0..=1.0).contains(value) {
-            *value = if value.is_finite() { value.clamp(0.0, 1.0) } else { default };
+            *value = if value.is_finite() {
+                value.clamp(0.0, 1.0)
+            } else {
+                default
+            };
             repaired.push(field);
         }
     }
@@ -564,13 +589,25 @@ fn repair_memory(row: &mut MemoryRow) -> Vec<&'static str> {
         row.embedding_dimensions = None;
         repaired.push("embedding");
     }
-    if row.match_score.take_if(|value| !value.is_finite()).is_some() {
+    if row
+        .match_score
+        .take_if(|value| !value.is_finite())
+        .is_some()
+    {
         repaired.push("match_score");
     }
-    if row.category.take_if(|value| !known_category(value)).is_some() {
+    if row
+        .category
+        .take_if(|value| !known_category(value))
+        .is_some()
+    {
         repaired.push("category");
     }
-    if row.source_role.take_if(|value| !matches!(value.as_str(), "user" | "assistant")).is_some() {
+    if row
+        .source_role
+        .take_if(|value| !matches!(value.as_str(), "user" | "assistant"))
+        .is_some()
+    {
         row.source_message_id = None;
         repaired.push("source_role");
     }
@@ -582,14 +619,21 @@ fn repair_memory(row: &mut MemoryRow) -> Vec<&'static str> {
         repaired.push("observed_time_precision");
     }
     for (field, value) in [
-        ("embedding_source_version", &mut row.embedding_source_version),
+        (
+            "embedding_source_version",
+            &mut row.embedding_source_version,
+        ),
         ("fact_signature", &mut row.fact_signature),
     ] {
         if value.take_if(|value| !valid_text(value)).is_some() {
             repaired.push(field);
         }
     }
-    if row.fact_polarity.take_if(|value| !(-1..=1).contains(value)).is_some() {
+    if row
+        .fact_polarity
+        .take_if(|value| !(-1..=1).contains(value))
+        .is_some()
+    {
         repaired.push("fact_polarity");
     }
     let id = row.id.as_str();
@@ -910,7 +954,10 @@ mod tests {
                 LegacyBackupMemoryMaterialization::InitialItemAndProjection
             );
         }
-        assert_eq!(plan.owners[0].memories[0].superseded_by.as_deref(), Some("654321"));
+        assert_eq!(
+            plan.owners[0].memories[0].superseded_by.as_deref(),
+            Some("654321")
+        );
         assert_eq!(plan.owners[0].memories[1].supersedes, ["123456"]);
     }
 
@@ -1025,12 +1072,21 @@ mod tests {
                 row["observedTimePrecision"] = json!("user");
                 let raw = serde_json::to_string(&json!([row])).expect("JSON");
                 let standalone = json!([{ "session_id": session, "session_kind": "session", "memory_embeddings": raw }]);
-                let plan = plan_legacy_backup_memory_embeddings(source(Some(standalone), &raw, &character, &session)).expect("signed memory dates");
+                let plan = plan_legacy_backup_memory_embeddings(source(
+                    Some(standalone),
+                    &raw,
+                    &character,
+                    &session,
+                ))
+                .expect("signed memory dates");
                 let stored = &plan.owners[0].memories[0];
                 assert_eq!(stored.created_at, date);
                 assert_eq!(stored.last_accessed_at, date);
                 assert_eq!(stored.observed_at, Some(date));
-                assert_eq!(stored.materialization, LegacyBackupMemoryMaterialization::InitialItemAndProjection);
+                assert_eq!(
+                    stored.materialization,
+                    LegacyBackupMemoryMaterialization::InitialItemAndProjection
+                );
                 assert_eq!(plan.owners[0].memory_embeddings_json, raw);
             }
         }
@@ -1076,14 +1132,23 @@ mod tests {
         ));
     }
 
-    fn plan_memories(rows: Value, character_id: &str, session_id: &str) -> LegacyBackupMemoryEmbeddingPlan {
+    fn plan_memories(
+        rows: Value,
+        character_id: &str,
+        session_id: &str,
+    ) -> LegacyBackupMemoryEmbeddingPlan {
         let raw = rows.to_string();
         let standalone = json!([
             { "session_id": session_id, "session_kind": "session", "memory_embeddings": raw },
             { "session_id": id(999), "session_kind": "session", "memory_embeddings": raw }
         ]);
-        plan_legacy_backup_memory_embeddings(source(Some(standalone), &raw, character_id, session_id))
-            .expect("embedding plan")
+        plan_legacy_backup_memory_embeddings(source(
+            Some(standalone),
+            &raw,
+            character_id,
+            session_id,
+        ))
+        .expect("embedding plan")
     }
 
     #[test]
@@ -1097,14 +1162,28 @@ mod tests {
         let mut no_text = memory("no-text", 64);
         no_text["text"] = json!("  ");
         let plan = plan_memories(
-            json!([memory("a", 64), memory("a", 64), wrong_dimensions, broken_vector, no_text, 5]),
+            json!([
+                memory("a", 64),
+                memory("a", 64),
+                wrong_dimensions,
+                broken_vector,
+                no_text,
+                5
+            ]),
             &id(20),
             &id(21),
         );
-        assert_eq!(plan.owners.len(), 1, "memories of a missing chat have no owner");
+        assert_eq!(
+            plan.owners.len(),
+            1,
+            "memories of a missing chat have no owner"
+        );
         let memories = &plan.owners[0].memories;
         assert_eq!(
-            memories.iter().map(|memory| memory.id.as_str()).collect::<Vec<_>>(),
+            memories
+                .iter()
+                .map(|memory| memory.id.as_str())
+                .collect::<Vec<_>>(),
             ["a", "wrong-dimensions", "broken-vector"]
         );
         assert_eq!(memories[1].importance_score, 1.0);
@@ -1117,9 +1196,19 @@ mod tests {
                 LegacyBackupMemoryMaterialization::InitialItemNeedsProjection
             );
         }
-        for field in ["[1].id", "[2].embedding", "[2].volatility", "[3].embedding", "[4].text", "[5]"] {
+        for field in [
+            "[1].id",
+            "[2].embedding",
+            "[2].volatility",
+            "[3].embedding",
+            "[4].text",
+            "[5]",
+        ] {
             let key = format!("memory_embeddings:[0].memory_embeddings{field}");
-            assert!(plan.skipped.iter().any(|skip| skip.source_key == key), "{key}");
+            assert!(
+                plan.skipped.iter().any(|skip| skip.source_key == key),
+                "{key}"
+            );
         }
     }
 
@@ -1143,18 +1232,30 @@ mod tests {
         let memories = &plan.owners[0].memories;
         assert_eq!(memories.len(), 2);
         for memory in memories {
-            assert_eq!((&memory.source_role, &memory.source_message_id), (&None, &None));
+            assert_eq!(
+                (&memory.source_role, &memory.source_message_id),
+                (&None, &None)
+            );
             assert_eq!((&memory.superseded_by, memory.superseded_at), (&None, None));
             assert_eq!(
                 memory.materialization,
                 LegacyBackupMemoryMaterialization::InitialItemAndProjection
             );
         }
-        assert_eq!((memories[0].observed_at, &memories[0].observed_time_precision), (None, &None));
+        assert_eq!(
+            (
+                memories[0].observed_at,
+                &memories[0].observed_time_precision
+            ),
+            (None, &None)
+        );
         assert_eq!(memories[1].observed_at, Some(16));
         assert_eq!(memories[1].supersedes, ["turn"]);
         assert_eq!(
-            plan.skipped.iter().map(|skip| skip.source_key.as_str()).collect::<Vec<_>>(),
+            plan.skipped
+                .iter()
+                .map(|skip| skip.source_key.as_str())
+                .collect::<Vec<_>>(),
             [
                 "memory_embeddings:[0].memory_embeddings[0].source_message_id",
                 "memory_embeddings:[0].memory_embeddings[0].supersession",

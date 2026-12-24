@@ -149,15 +149,17 @@ fn prepare_uec3_model(
     context: &ApiContext,
     model: &lettuce_transfer::uec3::ModelProfile,
     warnings: &mut Vec<dto::FileWarning>,
-) -> Result<(lettuce_models::ModelProfile, lettuce_models::ProviderAccount), ApiError> {
+) -> Result<
+    (
+        lettuce_models::ModelProfile,
+        lettuce_models::ProviderAccount,
+    ),
+    ApiError,
+> {
     let account = context
         .backend()
         .model_files()
-        .account_for_import(
-            &model.provider.kind,
-            &model.provider.label,
-            context.now(),
-        )
+        .account_for_import(&model.provider.kind, &model.provider.label, context.now())
         .map_err(IntoApiError::into_api_error)?;
     let local = matches!(
         account.protocol,
@@ -197,9 +199,15 @@ fn drop_missing_local_files(
     }
     let cpp = &mut profile.config.stable_diffusion.cpp;
     for (path, field) in [
-        (&mut cpp.text_encoder_path, "stableDiffusion.cpp.textEncoderPath"),
+        (
+            &mut cpp.text_encoder_path,
+            "stableDiffusion.cpp.textEncoderPath",
+        ),
         (&mut cpp.vae_path, "stableDiffusion.cpp.vaePath"),
-        (&mut cpp.vision_encoder_path, "stableDiffusion.cpp.visionEncoderPath"),
+        (
+            &mut cpp.vision_encoder_path,
+            "stableDiffusion.cpp.visionEncoderPath",
+        ),
     ] {
         clear_missing_file(path, field, warnings);
     }
@@ -219,7 +227,11 @@ fn drop_missing_local_files(
     }
 }
 
-fn clear_missing_file(path: &mut Option<String>, field: &str, warnings: &mut Vec<dto::FileWarning>) {
+fn clear_missing_file(
+    path: &mut Option<String>,
+    field: &str,
+    warnings: &mut Vec<dto::FileWarning>,
+) {
     if path.as_deref().is_some_and(|path| !is_existing_file(path)) {
         *path = None;
         warnings.push(warning(dto::FileWarningCode::FieldSkipped, field));
@@ -1254,7 +1266,10 @@ pub async fn import_commit(
                     lettuce_types::Revision,
                     lettuce_characters::ConversationStarter,
                 ),
-                Model(Box<lettuce_models::ModelProfile>, Box<lettuce_models::ProviderAccount>),
+                Model(
+                    Box<lettuce_models::ModelProfile>,
+                    Box<lettuce_models::ProviderAccount>,
+                ),
             }
             let mut uploads = Vec::new();
             let mut pins = Vec::new();
@@ -1403,7 +1418,8 @@ pub async fn import_commit(
                         .as_deref()
                         .map(|value| uec3_asset(&assets, value))
                         .transpose()?;
-                    let (metadata, entries) = book.drafts(lorebook_cover.or(icon)).map_err(uec3_error)?;
+                    let (metadata, entries) =
+                        book.drafts(lorebook_cover.or(icon)).map_err(uec3_error)?;
                     WritePlan::Lorebook(metadata, entries)
                 }
                 (dto::FileKind::Lorebook, _) => {

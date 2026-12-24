@@ -140,7 +140,9 @@ impl Database {
 }
 
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
-fn carry_local_diffusion_registrations(transaction: &rusqlite::Transaction<'_>) -> rusqlite::Result<()> {
+fn carry_local_diffusion_registrations(
+    transaction: &rusqlite::Transaction<'_>,
+) -> rusqlite::Result<()> {
     let kind = lettuce_models::LOCAL_DIFFUSION_PROVIDER_KIND;
     let restored: bool = transaction.query_row(
         "SELECT EXISTS(SELECT 1 FROM main.provider_accounts WHERE provider_kind = ?1 AND protocol = 'stable_diffusion')",
@@ -369,7 +371,11 @@ mod tests {
             .update_device_settings(&|current| current.clone_from(&device))
             .expect("save device settings");
         device.llm_models_dir = Some("  ".into());
-        assert!(previous.update_device_settings(&|current| current.clone_from(&device)).is_err());
+        assert!(
+            previous
+                .update_device_settings(&|current| current.clone_from(&device))
+                .is_err()
+        );
         let restored = Database::open(root.join("restored.sqlite3")).expect("restored database");
         restored
             .carry_device_local_state_from(&previous_path)

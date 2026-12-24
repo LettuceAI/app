@@ -11,9 +11,10 @@ use lettuce_transfer::{
     CONVERSATION_RUNTIME_BACKUP_VERSION, CONVERSATION_USAGE_BACKUP_VERSION, CompanionEffectBackup,
     CompanionStateBackup, ConversationHistoryBackup, ConversationOutboxBackup,
     ConversationRuntimeBackup, ConversationUsageBackup, DYNAMIC_MEMORY_BACKUP_VERSION,
-    DynamicMemoryBackup, GroupCompanionBackup, JOB_BACKUP_VERSION, JobBackup, MEMORY_BACKUP_VERSION, MEMORY_PROJECTION_BACKUP_VERSION, MemoryBackup,
-    MemoryProjectionBackup, PROVIDER_BACKUP_GRAPH_VERSION, ProviderBackupGraph,
-    ProviderBackupSelections, ProviderBackupSource, ProviderBackupSourceError,
+    DynamicMemoryBackup, GroupCompanionBackup, JOB_BACKUP_VERSION, JobBackup,
+    MEMORY_BACKUP_VERSION, MEMORY_PROJECTION_BACKUP_VERSION, MemoryBackup, MemoryProjectionBackup,
+    PROVIDER_BACKUP_GRAPH_VERSION, ProviderBackupGraph, ProviderBackupSelections,
+    ProviderBackupSource, ProviderBackupSourceError,
 };
 use lettuce_types::{
     AssetId, CharacterId, ContentHash, ConversationId, GenerationAttemptId, GroupId, LorebookId,
@@ -26,7 +27,9 @@ use crate::{Database, model_from_row, parse_id, provider_from_row};
 fn backup_error(error: rusqlite::Error) -> ProviderBackupSourceError {
     tracing::warn!(%error, "backup graph read: a storage query failed");
     if error == rusqlite::Error::InvalidQuery {
-        ProviderBackupSourceError::InvalidData { reason: "backup error: a value failed validation" }
+        ProviderBackupSourceError::InvalidData {
+            reason: "backup error: a value failed validation",
+        }
     } else {
         ProviderBackupSourceError::Storage {
             reason: "backup error: stored data failed a consistency check",
@@ -70,11 +73,14 @@ fn read_creation(
                     .ok_or(ProviderBackupSourceError::InvalidData {
                         reason: "read creation: a required value is missing",
                     })?,
-                attempts: crate::lorebook::lorebook_entry_run_adapter::load_attempts_in(transaction, id)
-                    .map_err(invalid)?
-                    .ok_or(ProviderBackupSourceError::InvalidData {
-                        reason: "read creation: a required value is missing",
-                    })?,
+                attempts: crate::lorebook::lorebook_entry_run_adapter::load_attempts_in(
+                    transaction,
+                    id,
+                )
+                .map_err(invalid)?
+                .ok_or(ProviderBackupSourceError::InvalidData {
+                    reason: "read creation: a required value is missing",
+                })?,
             });
     }
     for id in request_ids("creation_lorebook_keyword_runs")? {
@@ -91,16 +97,19 @@ fn read_creation(
                     .ok_or(ProviderBackupSourceError::InvalidData {
                         reason: "read creation: a required value is missing",
                     })?,
-                attempts: crate::lorebook::lorebook_keyword_run_adapter::load_attempts_in(transaction, id)
-                    .map_err(|error| {
-                        tracing::warn!(%error, "read creation failed");
-                        ProviderBackupSourceError::InvalidData {
-                            reason: "read creation: a value could not be read or converted",
-                        }
-                    })?
-                    .ok_or(ProviderBackupSourceError::InvalidData {
-                        reason: "read creation: a required value is missing",
-                    })?,
+                attempts: crate::lorebook::lorebook_keyword_run_adapter::load_attempts_in(
+                    transaction,
+                    id,
+                )
+                .map_err(|error| {
+                    tracing::warn!(%error, "read creation failed");
+                    ProviderBackupSourceError::InvalidData {
+                        reason: "read creation: a value could not be read or converted",
+                    }
+                })?
+                .ok_or(ProviderBackupSourceError::InvalidData {
+                    reason: "read creation: a required value is missing",
+                })?,
             });
     }
     for id in request_ids("creation_staged_lorebook_runs")? {
@@ -131,8 +140,8 @@ fn read_creation(
                 })?,
         );
     }
-    creation.workflows = crate::catalog::creation_adapter::read_workflows_in(transaction)
-        .map_err(|error| {
+    creation.workflows =
+        crate::catalog::creation_adapter::read_workflows_in(transaction).map_err(|error| {
             tracing::warn!(%error, "read creation failed");
             ProviderBackupSourceError::InvalidData {
                 reason: "read creation: a value could not be read or converted",
@@ -169,23 +178,19 @@ fn read_companion_effects(
         .map_err(backup_error)?;
     let mut rewinds = Vec::with_capacity(rows.len());
     for row in rows {
-        let operation_id: lettuce_types::OperationId = row
-            .0
-            .parse()
-            .map_err(|error| {
-                tracing::warn!(%error, "read companion effects failed");
+        let operation_id: lettuce_types::OperationId = row.0.parse().map_err(|error| {
+            tracing::warn!(%error, "read companion effects failed");
+            ProviderBackupSourceError::InvalidData {
+                reason: "read companion effects: a value could not be read or converted",
+            }
+        })?;
+        let resulting_memory: lettuce_memory::MemorySpaceSnapshot =
+            crate::decode_versioned(&row.8, 1).map_err(|error| {
+                tracing::warn!(?error, "read companion effects failed");
                 ProviderBackupSourceError::InvalidData {
                     reason: "read companion effects: a value could not be read or converted",
                 }
             })?;
-        let resulting_memory: lettuce_memory::MemorySpaceSnapshot =
-            crate::decode_versioned(&row.8, 1)
-                .map_err(|error| {
-                    tracing::warn!(?error, "read companion effects failed");
-                    ProviderBackupSourceError::InvalidData {
-                        reason: "read companion effects: a value could not be read or converted",
-                    }
-                })?;
         let resulting_summary = row
             .9
             .map(|value| crate::decode_versioned(&value, 1))
@@ -210,36 +215,28 @@ fn read_companion_effects(
             .unwrap_or_default()
             .into_iter()
             .map(|value| {
-                value
-                    .parse()
-                    .map_err(|error| {
-                        tracing::warn!(%error, "read companion effects failed");
-                        ProviderBackupSourceError::InvalidData {
-                            reason: "read companion effects: a value could not be read or converted",
-                        }
-                    })
+                value.parse().map_err(|error| {
+                    tracing::warn!(%error, "read companion effects failed");
+                    ProviderBackupSourceError::InvalidData {
+                        reason: "read companion effects: a value could not be read or converted",
+                    }
+                })
             })
             .collect::<Result<Vec<_>, _>>()?;
         rewinds.push(lettuce_transfer::BackupDynamicMemoryRewind {
             operation_id,
-            request_digest: row
-                .1
-                .parse()
-                .map_err(|error| {
-                    tracing::warn!(%error, "read companion effects failed");
-                    ProviderBackupSourceError::InvalidData {
-                        reason: "read companion effects: a value could not be read or converted",
-                    }
-                })?,
-            conversation_id: row
-                .2
-                .parse()
-                .map_err(|error| {
-                    tracing::warn!(%error, "read companion effects failed");
-                    ProviderBackupSourceError::InvalidData {
-                        reason: "read companion effects: a value could not be read or converted",
-                    }
-                })?,
+            request_digest: row.1.parse().map_err(|error| {
+                tracing::warn!(%error, "read companion effects failed");
+                ProviderBackupSourceError::InvalidData {
+                    reason: "read companion effects: a value could not be read or converted",
+                }
+            })?,
+            conversation_id: row.2.parse().map_err(|error| {
+                tracing::warn!(%error, "read companion effects failed");
+                ProviderBackupSourceError::InvalidData {
+                    reason: "read companion effects: a value could not be read or converted",
+                }
+            })?,
             invalid_run_id: row
                 .3
                 .map(|value| value.parse())
@@ -250,27 +247,22 @@ fn read_companion_effects(
                         reason: "read companion effects: a value could not be read or converted",
                     }
                 })?,
-            space_id: row
-                .4
-                .parse()
-                .map_err(|error| {
-                    tracing::warn!(%error, "read companion effects failed");
-                    ProviderBackupSourceError::InvalidData {
-                        reason: "read companion effects: a value could not be read or converted",
-                    }
-                })?,
+            space_id: row.4.parse().map_err(|error| {
+                tracing::warn!(%error, "read companion effects failed");
+                ProviderBackupSourceError::InvalidData {
+                    reason: "read companion effects: a value could not be read or converted",
+                }
+            })?,
             source_memory_revision: backup_revision(row.5)?,
             resulting_memory_revision: backup_revision(row.6)?,
-            restored_summary_run_id: row
-                .7
-                .map(|value| value.parse())
-                .transpose()
-                .map_err(|error| {
+            restored_summary_run_id: row.7.map(|value| value.parse()).transpose().map_err(
+                |error| {
                     tracing::warn!(%error, "read companion effects failed");
                     ProviderBackupSourceError::InvalidData {
                         reason: "read companion effects: a value could not be read or converted",
                     }
-                })?,
+                },
+            )?,
             resulting_memory,
             resulting_summary,
             invalidated_effect_ids,
@@ -288,14 +280,15 @@ fn read_companion_effects(
             })?;
         }
     }
-    let message_effects =
-        crate::conversation::companion_log_transfer::read_message_effects_in(transaction)
-            .map_err(|error| {
-                tracing::warn!(?error, "read companion effects failed");
-                ProviderBackupSourceError::InvalidData {
-                    reason: "read companion effects: a value could not be read or converted",
-                }
-            })?;
+    let message_effects = crate::conversation::companion_log_transfer::read_message_effects_in(
+        transaction,
+    )
+    .map_err(|error| {
+        tracing::warn!(?error, "read companion effects failed");
+        ProviderBackupSourceError::InvalidData {
+            reason: "read companion effects: a value could not be read or converted",
+        }
+    })?;
     Ok(CompanionEffectBackup {
         version: COMPANION_EFFECT_BACKUP_VERSION,
         effects: Vec::new(),
@@ -326,16 +319,8 @@ fn read_memory(
     for (conversation_id, space_id, branch_id) in owners {
         own_branches.insert(
             space_id.clone(),
-            branch_id.parse::<lettuce_types::ConversationBranchId>().map_err(|error| {
-                tracing::warn!(%error, "read memory failed");
-                ProviderBackupSourceError::InvalidData {
-                    reason: "read memory: a value could not be read or converted",
-                }
-            })?,
-        );
-        bound.entry(space_id).or_default().push(
-            conversation_id
-                .parse()
+            branch_id
+                .parse::<lettuce_types::ConversationBranchId>()
                 .map_err(|error| {
                     tracing::warn!(%error, "read memory failed");
                     ProviderBackupSourceError::InvalidData {
@@ -343,6 +328,15 @@ fn read_memory(
                     }
                 })?,
         );
+        bound
+            .entry(space_id)
+            .or_default()
+            .push(conversation_id.parse().map_err(|error| {
+                tracing::warn!(%error, "read memory failed");
+                ProviderBackupSourceError::InvalidData {
+                    reason: "read memory: a value could not be read or converted",
+                }
+            })?);
     }
     let perspective_owners = transaction
         .prepare("SELECT conversation_id,space_id,branch_id,character_id FROM group_companion_memory_spaces ORDER BY conversation_id, branch_id, character_id")
@@ -412,14 +406,12 @@ fn read_memory(
                 })?;
             let branch_id = own_branches.get(&space_id).copied();
             let perspective_character_id = perspective_characters.get(&space_id).copied();
-            let space_id = space_id
-                .parse()
-                .map_err(|error| {
-                    tracing::warn!(%error, "read memory failed");
-                    ProviderBackupSourceError::InvalidData {
-                        reason: "read memory: a value could not be read or converted",
-                    }
-                })?;
+            let space_id = space_id.parse().map_err(|error| {
+                tracing::warn!(%error, "read memory failed");
+                ProviderBackupSourceError::InvalidData {
+                    reason: "read memory: a value could not be read or converted",
+                }
+            })?;
             let owner_index = summary_owner
                 .and_then(|owner| conversations.iter().position(|id| *id == owner))
                 .unwrap_or(0);
@@ -493,60 +485,46 @@ fn read_memory(
         .map(|row| {
             Ok(lettuce_memory::MemoryRetrievalAccessReceipt {
                 access: lettuce_memory::MemoryRetrievalAccess {
-                    conversation_id: row
-                        .0
-                        .parse()
-                        .map_err(|error| {
-                            tracing::warn!(%error, "read memory failed");
-                            ProviderBackupSourceError::InvalidData {
-                                reason: "read memory: a value could not be read or converted",
-                            }
-                        })?,
-                    turn_id: row
-                        .1
-                        .parse()
-                        .map_err(|error| {
-                            tracing::warn!(%error, "read memory failed");
-                            ProviderBackupSourceError::InvalidData {
-                                reason: "read memory: a value could not be read or converted",
-                            }
-                        })?,
-                    attempt_id: row
-                        .2
-                        .parse()
-                        .map_err(|error| {
-                            tracing::warn!(%error, "read memory failed");
-                            ProviderBackupSourceError::InvalidData {
-                                reason: "read memory: a value could not be read or converted",
-                            }
-                        })?,
-                    space_id: row
-                        .3
-                        .parse()
-                        .map_err(|error| {
-                            tracing::warn!(%error, "read memory failed");
-                            ProviderBackupSourceError::InvalidData {
-                                reason: "read memory: a value could not be read or converted",
-                            }
-                        })?,
-                    expected_revision: backup_revision(row.4)?,
-                    selected_memory_ids: serde_json::from_str(&row.6)
-                        .map_err(|error| {
-                            tracing::warn!(%error, "read memory failed");
-                            ProviderBackupSourceError::InvalidData {
-                                reason: "read memory: a value could not be read or converted",
-                            }
-                        })?,
-                    accessed_at: TimestampMillis::new(row.7),
-                },
-                resulting_revision: backup_revision(row.5)?,
-                promoted_memory_ids: serde_json::from_str(&row.8)
-                    .map_err(|error| {
+                    conversation_id: row.0.parse().map_err(|error| {
                         tracing::warn!(%error, "read memory failed");
                         ProviderBackupSourceError::InvalidData {
                             reason: "read memory: a value could not be read or converted",
                         }
                     })?,
+                    turn_id: row.1.parse().map_err(|error| {
+                        tracing::warn!(%error, "read memory failed");
+                        ProviderBackupSourceError::InvalidData {
+                            reason: "read memory: a value could not be read or converted",
+                        }
+                    })?,
+                    attempt_id: row.2.parse().map_err(|error| {
+                        tracing::warn!(%error, "read memory failed");
+                        ProviderBackupSourceError::InvalidData {
+                            reason: "read memory: a value could not be read or converted",
+                        }
+                    })?,
+                    space_id: row.3.parse().map_err(|error| {
+                        tracing::warn!(%error, "read memory failed");
+                        ProviderBackupSourceError::InvalidData {
+                            reason: "read memory: a value could not be read or converted",
+                        }
+                    })?,
+                    expected_revision: backup_revision(row.4)?,
+                    selected_memory_ids: serde_json::from_str(&row.6).map_err(|error| {
+                        tracing::warn!(%error, "read memory failed");
+                        ProviderBackupSourceError::InvalidData {
+                            reason: "read memory: a value could not be read or converted",
+                        }
+                    })?,
+                    accessed_at: TimestampMillis::new(row.7),
+                },
+                resulting_revision: backup_revision(row.5)?,
+                promoted_memory_ids: serde_json::from_str(&row.8).map_err(|error| {
+                    tracing::warn!(%error, "read memory failed");
+                    ProviderBackupSourceError::InvalidData {
+                        reason: "read memory: a value could not be read or converted",
+                    }
+                })?,
             })
         })
         .collect::<Result<Vec<_>, ProviderBackupSourceError>>()?;
@@ -602,24 +580,23 @@ fn read_memory(
                 undone_at: undone_at.map(TimestampMillis::new),
             })
         }).collect::<Result<Vec<_>, ProviderBackupSourceError>>()?;
-    let error_dismissals = crate::memory::memory_cycle_revert_adapter::dismissal_records_in(
-        transaction,
-    )
-    .map_err(|error| {
-        tracing::warn!(%error, "read memory failed");
-        ProviderBackupSourceError::InvalidData {
-            reason: "read memory: a value could not be read or converted",
-        }
-    })?
-    .into_iter()
-    .map(
-        |(space_id, job_id, dismissed_at)| lettuce_transfer::BackupMemoryErrorDismissal {
-            space_id,
-            job_id,
-            dismissed_at,
-        },
-    )
-    .collect();
+    let error_dismissals =
+        crate::memory::memory_cycle_revert_adapter::dismissal_records_in(transaction)
+            .map_err(|error| {
+                tracing::warn!(%error, "read memory failed");
+                ProviderBackupSourceError::InvalidData {
+                    reason: "read memory: a value could not be read or converted",
+                }
+            })?
+            .into_iter()
+            .map(
+                |(space_id, job_id, dismissed_at)| lettuce_transfer::BackupMemoryErrorDismissal {
+                    space_id,
+                    job_id,
+                    dismissed_at,
+                },
+            )
+            .collect();
     Ok(MemoryBackup {
         error_dismissals,
         manual_edits,
@@ -666,37 +643,32 @@ fn read_memory_projections(
                     BackupMemoryProjectionState::Ready { vector_le_hex }
                 }
                 ("repair_needed", None) => BackupMemoryProjectionState::RepairNeeded,
-                _ => return Err(ProviderBackupSourceError::InvalidData {
-                    reason: "read memory projections: a stored value is not recognised",
-                }),
+                _ => {
+                    return Err(ProviderBackupSourceError::InvalidData {
+                        reason: "read memory projections: a stored value is not recognised",
+                    });
+                }
             };
             Ok(BackupMemoryProjection {
-                space_id: row
-                    .0
-                    .parse()
-                    .map_err(|error| {
-                        tracing::warn!(%error, "read memory projections failed");
-                        ProviderBackupSourceError::InvalidData {
-                            reason: "read memory projections: a value could not be read or converted",
-                        }
-                    })?,
-                memory_id: row
-                    .1
-                    .parse()
-                    .map_err(|error| {
-                        tracing::warn!(%error, "read memory projections failed");
-                        ProviderBackupSourceError::InvalidData {
-                            reason: "read memory projections: a value could not be read or converted",
-                        }
-                    })?,
+                space_id: row.0.parse().map_err(|error| {
+                    tracing::warn!(%error, "read memory projections failed");
+                    ProviderBackupSourceError::InvalidData {
+                        reason: "read memory projections: a value could not be read or converted",
+                    }
+                })?,
+                memory_id: row.1.parse().map_err(|error| {
+                    tracing::warn!(%error, "read memory projections failed");
+                    ProviderBackupSourceError::InvalidData {
+                        reason: "read memory projections: a value could not be read or converted",
+                    }
+                })?,
                 source_revision: row.2,
-                dimensions: u16::try_from(row.3)
-                    .map_err(|error| {
-                        tracing::warn!(%error, "read memory projections failed");
-                        ProviderBackupSourceError::InvalidData {
-                            reason: "read memory projections: a value could not be read or converted",
-                        }
-                    })?,
+                dimensions: u16::try_from(row.3).map_err(|error| {
+                    tracing::warn!(%error, "read memory projections failed");
+                    ProviderBackupSourceError::InvalidData {
+                        reason: "read memory projections: a value could not be read or converted",
+                    }
+                })?,
                 source_text: row.4,
                 state,
                 updated_at: TimestampMillis::new(row.7),
@@ -733,31 +705,24 @@ pub(crate) fn read_dynamic_memory(
         .into_iter()
         .map(|row| {
             Ok(lettuce_memory::DynamicMemoryPendingApproval {
-                conversation_id: row
-                    .0
-                    .parse()
-                    .map_err(|error| {
-                        tracing::warn!(%error, "read dynamic memory failed");
-                        ProviderBackupSourceError::InvalidData {
-                            reason: "read dynamic memory: a value could not be read or converted",
-                        }
-                    })?,
-                branch_id: row
-                    .5
-                    .parse()
-                    .map_err(|error| {
-                        tracing::warn!(%error, "read dynamic memory failed");
-                        ProviderBackupSourceError::InvalidData {
-                            reason: "read dynamic memory: a value could not be read or converted",
-                        }
-                    })?,
-                prompted_message_count: u64::try_from(row.1)
-                    .map_err(|error| {
-                        tracing::warn!(%error, "read dynamic memory failed");
-                        ProviderBackupSourceError::InvalidData {
-                            reason: "read dynamic memory: a value could not be read or converted",
-                        }
-                    })?,
+                conversation_id: row.0.parse().map_err(|error| {
+                    tracing::warn!(%error, "read dynamic memory failed");
+                    ProviderBackupSourceError::InvalidData {
+                        reason: "read dynamic memory: a value could not be read or converted",
+                    }
+                })?,
+                branch_id: row.5.parse().map_err(|error| {
+                    tracing::warn!(%error, "read dynamic memory failed");
+                    ProviderBackupSourceError::InvalidData {
+                        reason: "read dynamic memory: a value could not be read or converted",
+                    }
+                })?,
+                prompted_message_count: u64::try_from(row.1).map_err(|error| {
+                    tracing::warn!(%error, "read dynamic memory failed");
+                    ProviderBackupSourceError::InvalidData {
+                        reason: "read dynamic memory: a value could not be read or converted",
+                    }
+                })?,
                 pending: row.2,
                 skipped: row.3,
                 updated_at: TimestampMillis::new(row.4),
@@ -787,7 +752,9 @@ pub(crate) fn read_dynamic_memory(
         })
         .collect::<Result<Vec<_>, ProviderBackupSourceError>>()?;
     let run_ids = transaction
-        .prepare(&format!("SELECT id FROM dynamic_memory_runs WHERE space_id NOT IN {PARKED_SPACES} ORDER BY id"))
+        .prepare(&format!(
+            "SELECT id FROM dynamic_memory_runs WHERE space_id NOT IN {PARKED_SPACES} ORDER BY id"
+        ))
         .and_then(|mut statement| {
             statement
                 .query_map([], |row| row.get::<_, String>(0))?
@@ -796,14 +763,12 @@ pub(crate) fn read_dynamic_memory(
         .map_err(backup_error)?;
     let mut runs = Vec::with_capacity(run_ids.len());
     for run_id in run_ids {
-        let run_id = run_id
-            .parse()
-            .map_err(|error| {
-                tracing::warn!(%error, "read dynamic memory failed");
-                ProviderBackupSourceError::InvalidData {
-                    reason: "read dynamic memory: a value could not be read or converted",
-                }
-            })?;
+        let run_id = run_id.parse().map_err(|error| {
+            tracing::warn!(%error, "read dynamic memory failed");
+            ProviderBackupSourceError::InvalidData {
+                reason: "read dynamic memory: a value could not be read or converted",
+            }
+        })?;
         let run = crate::memory::dynamic_memory_run_adapter::load_run_in(transaction, run_id)
             .map_err(|error| {
                 tracing::warn!(%error, "read dynamic memory failed");
@@ -821,14 +786,12 @@ pub(crate) fn read_dynamic_memory(
             .map_err(backup_error)?;
         let mut attempts = Vec::with_capacity(attempt_ids.len());
         for attempt_id in attempt_ids {
-            let attempt_id = attempt_id
-                .parse()
-                .map_err(|error| {
-                    tracing::warn!(%error, "read dynamic memory failed");
-                    ProviderBackupSourceError::InvalidData {
-                        reason: "read dynamic memory: a value could not be read or converted",
-                    }
-                })?;
+            let attempt_id = attempt_id.parse().map_err(|error| {
+                tracing::warn!(%error, "read dynamic memory failed");
+                ProviderBackupSourceError::InvalidData {
+                    reason: "read dynamic memory: a value could not be read or converted",
+                }
+            })?;
             let attempt =
                 crate::memory::dynamic_memory_run_adapter::load_attempt_in(transaction, attempt_id)
                     .map_err(|error| {
@@ -837,14 +800,17 @@ pub(crate) fn read_dynamic_memory(
                             reason: "read dynamic memory: a value could not be read or converted",
                         }
                     })?;
-            let round_values =
-                crate::memory::dynamic_memory_run_adapter::list_rounds_in(transaction, run_id, attempt_id)
-                    .map_err(|error| {
-                        tracing::warn!(%error, "read dynamic memory failed");
-                        ProviderBackupSourceError::InvalidData {
-                            reason: "read dynamic memory: a value could not be read or converted",
-                        }
-                    })?;
+            let round_values = crate::memory::dynamic_memory_run_adapter::list_rounds_in(
+                transaction,
+                run_id,
+                attempt_id,
+            )
+            .map_err(|error| {
+                tracing::warn!(%error, "read dynamic memory failed");
+                ProviderBackupSourceError::InvalidData {
+                    reason: "read dynamic memory: a value could not be read or converted",
+                }
+            })?;
             let rounds = round_values
                 .into_iter()
                 .map(|round| {
@@ -871,26 +837,37 @@ pub(crate) fn read_dynamic_memory(
             attempts.push(BackupDynamicMemoryAttempt { attempt, rounds });
         }
         let summary_checkpoint =
-            crate::memory::dynamic_memory_run_adapter::load_summary_checkpoint_in(transaction, run_id)
-                .map_err(|error| {
-                    tracing::warn!(%error, "read dynamic memory failed");
-                    ProviderBackupSourceError::InvalidData {
-                        reason: "read dynamic memory: a value could not be read or converted",
-                    }
-                })?;
+            crate::memory::dynamic_memory_run_adapter::load_summary_checkpoint_in(
+                transaction,
+                run_id,
+            )
+            .map_err(|error| {
+                tracing::warn!(%error, "read dynamic memory failed");
+                ProviderBackupSourceError::InvalidData {
+                    reason: "read dynamic memory: a value could not be read or converted",
+                }
+            })?;
         runs.push(BackupDynamicMemoryRun {
-            duplicate_consolidation: crate::memory::duplicate_consolidation_adapter::load(transaction, run_id)
-                .map_err(|_| ProviderBackupSourceError::InvalidData { reason: "duplicate consolidation receipt could not be read" })?,
+            duplicate_consolidation: crate::memory::duplicate_consolidation_adapter::load(
+                transaction,
+                run_id,
+            )
+            .map_err(|_| ProviderBackupSourceError::InvalidData {
+                reason: "duplicate consolidation receipt could not be read",
+            })?,
             run,
             attempts,
             summary_checkpoint,
-            changed_item_ids: crate::memory::dynamic_memory_run_adapter::changed_items_in(transaction, run_id)
-                .map_err(|error| {
-                    tracing::warn!(%error, "read dynamic memory failed");
-                    ProviderBackupSourceError::InvalidData {
-                        reason: "read dynamic memory: a value could not be read or converted",
-                    }
-                })?,
+            changed_item_ids: crate::memory::dynamic_memory_run_adapter::changed_items_in(
+                transaction,
+                run_id,
+            )
+            .map_err(|error| {
+                tracing::warn!(%error, "read dynamic memory failed");
+                ProviderBackupSourceError::InvalidData {
+                    reason: "read dynamic memory: a value could not be read or converted",
+                }
+            })?,
         });
     }
     Ok(DynamicMemoryBackup {
@@ -900,11 +877,11 @@ pub(crate) fn read_dynamic_memory(
         runs,
         cycle_reverts: crate::memory::memory_cycle_revert_adapter::revert_records_in(transaction)
             .map_err(|error| {
-                tracing::warn!(%error, "read dynamic memory failed");
-                ProviderBackupSourceError::InvalidData {
-                    reason: "read dynamic memory: a value could not be read or converted",
-                }
-            })?,
+            tracing::warn!(%error, "read dynamic memory failed");
+            ProviderBackupSourceError::InvalidData {
+                reason: "read dynamic memory: a value could not be read or converted",
+            }
+        })?,
     })
 }
 
@@ -931,15 +908,12 @@ fn read_companion_state(
         .map_err(backup_error)?;
     let mut sessions = Vec::with_capacity(session_rows.len());
     for row in session_rows {
-        let conversation_id: ConversationId = row
-            .0
-            .parse()
-            .map_err(|error| {
-                tracing::warn!(%error, "read companion state failed");
-                ProviderBackupSourceError::InvalidData {
-                    reason: "read companion state: a value could not be read or converted",
-                }
-            })?;
+        let conversation_id: ConversationId = row.0.parse().map_err(|error| {
+            tracing::warn!(%error, "read companion state failed");
+            ProviderBackupSourceError::InvalidData {
+                reason: "read companion state: a value could not be read or converted",
+            }
+        })?;
         let persona_id = row
             .3
             .map(|value| value.parse::<PersonaId>())
@@ -964,16 +938,14 @@ fn read_companion_state(
         };
         // Emotion from the single source of truth (log tail, else soul baseline),
         // not the vector/signal cache (plan 5b.3 step 4).
-        let state = crate::conversation::state_adapter::current_runtime_emotion_in(
-            transaction,
-            owner,
-        )
-        .map_err(|error| {
-            tracing::warn!(?error, "read companion state failed");
-            ProviderBackupSourceError::InvalidData {
-                reason: "read companion state: a value could not be read or converted",
-            }
-        })?;
+        let state =
+            crate::conversation::state_adapter::current_runtime_emotion_in(transaction, owner)
+                .map_err(|error| {
+                    tracing::warn!(?error, "read companion state failed");
+                    ProviderBackupSourceError::InvalidData {
+                        reason: "read companion state: a value could not be read or converted",
+                    }
+                })?;
         sessions.push(lettuce_transfer::BackupCompanionSession {
             owner,
             initial_state_hash: backup_hash(&row.4)?,
@@ -1021,42 +993,33 @@ fn read_companion_state(
                 })?;
             validate_persona_key(&row.2, persona_id)?;
             Ok(lettuce_companions::CompanionContinuityEpisode {
-                conversation_id: row
-                    .0
-                    .parse()
-                    .map_err(|error| {
-                        tracing::warn!(%error, "read companion state failed");
-                        ProviderBackupSourceError::InvalidData {
-                            reason: "read companion state: a value could not be read or converted",
-                        }
-                    })?,
-                character_id: row
-                    .1
-                    .parse()
-                    .map_err(|error| {
-                        tracing::warn!(%error, "read companion state failed");
-                        ProviderBackupSourceError::InvalidData {
-                            reason: "read companion state: a value could not be read or converted",
-                        }
-                    })?,
+                conversation_id: row.0.parse().map_err(|error| {
+                    tracing::warn!(%error, "read companion state failed");
+                    ProviderBackupSourceError::InvalidData {
+                        reason: "read companion state: a value could not be read or converted",
+                    }
+                })?,
+                character_id: row.1.parse().map_err(|error| {
+                    tracing::warn!(%error, "read companion state failed");
+                    ProviderBackupSourceError::InvalidData {
+                        reason: "read companion state: a value could not be read or converted",
+                    }
+                })?,
                 persona_id,
-                episode_index: u32::try_from(row.4)
-                    .map_err(|error| {
+                episode_index: u32::try_from(row.4).map_err(|error| {
+                    tracing::warn!(%error, "read companion state failed");
+                    ProviderBackupSourceError::InvalidData {
+                        reason: "read companion state: a value could not be read or converted",
+                    }
+                })?,
+                previous_conversation_id: row.5.map(|value| value.parse()).transpose().map_err(
+                    |error| {
                         tracing::warn!(%error, "read companion state failed");
                         ProviderBackupSourceError::InvalidData {
                             reason: "read companion state: a value could not be read or converted",
                         }
-                    })?,
-                previous_conversation_id: row
-                    .5
-                    .map(|value| value.parse())
-                    .transpose()
-                    .map_err(|error| {
-                        tracing::warn!(%error, "read companion state failed");
-                        ProviderBackupSourceError::InvalidData {
-                            reason: "read companion state: a value could not be read or converted",
-                        }
-                    })?,
+                    },
+                )?,
                 started_at: TimestampMillis::new(row.6),
                 ended_at: row.7.map(TimestampMillis::new),
                 updated_at: TimestampMillis::new(row.8),
@@ -1083,14 +1046,12 @@ fn read_companion_state(
         .map_err(backup_error)?;
     let mut souls = Vec::with_capacity(soul_rows.len());
     for (character_id, created_at, updated_at, scope) in soul_rows {
-        let character_id: CharacterId = character_id
-            .parse()
-            .map_err(|error| {
-                tracing::warn!(%error, "read companion state failed");
-                ProviderBackupSourceError::InvalidData {
-                    reason: "read companion state: a value could not be read or converted",
-                }
-            })?;
+        let character_id: CharacterId = character_id.parse().map_err(|error| {
+            tracing::warn!(%error, "read companion state failed");
+            ProviderBackupSourceError::InvalidData {
+                reason: "read companion state: a value could not be read or converted",
+            }
+        })?;
         let owner = lettuce_companions::SoulOwner {
             character_id,
             conversation_id: scope.parse().map_err(|error| {
@@ -1276,21 +1237,18 @@ fn backup_revision(value: i64) -> Result<Revision, ProviderBackupSourceError> {
 }
 
 fn backup_hash(value: &[u8]) -> Result<ContentHash, ProviderBackupSourceError> {
-    let bytes: [u8; 32] = value
-        .try_into()
-        .map_err(|error| {
-            tracing::warn!(%error, "backup hash failed");
-            ProviderBackupSourceError::InvalidData {
-                reason: "backup hash: a value could not be read or converted",
-            }
-        })?;
-    ContentHash::parse(blake3::Hash::from_bytes(bytes).to_hex().to_string())
-        .map_err(|error| {
-            tracing::warn!(%error, "backup hash failed");
-            ProviderBackupSourceError::InvalidData {
-                reason: "backup hash: a value could not be read or converted",
-            }
-        })
+    let bytes: [u8; 32] = value.try_into().map_err(|error| {
+        tracing::warn!(%error, "backup hash failed");
+        ProviderBackupSourceError::InvalidData {
+            reason: "backup hash: a value could not be read or converted",
+        }
+    })?;
+    ContentHash::parse(blake3::Hash::from_bytes(bytes).to_hex().to_string()).map_err(|error| {
+        tracing::warn!(%error, "backup hash failed");
+        ProviderBackupSourceError::InvalidData {
+            reason: "backup hash: a value could not be read or converted",
+        }
+    })
 }
 
 fn validate_persona_key(
@@ -1311,14 +1269,12 @@ fn validate_persona_key(
 
 impl ProviderBackupSource for Database {
     fn read_provider_backup_graph(&self) -> Result<ProviderBackupGraph, ProviderBackupSourceError> {
-        let mut connection = self
-            .connection()
-            .map_err(|error| {
-                tracing::warn!(%error, "read provider backup graph failed");
-                ProviderBackupSourceError::Storage {
-                    reason: "read provider backup graph: a storage step failed",
-                }
-            })?;
+        let mut connection = self.connection().map_err(|error| {
+            tracing::warn!(%error, "read provider backup graph failed");
+            ProviderBackupSourceError::Storage {
+                reason: "read provider backup graph: a storage step failed",
+            }
+        })?;
         let transaction = connection
             .transaction_with_behavior(TransactionBehavior::Deferred)
             .map_err(backup_error)?;
@@ -1417,17 +1373,18 @@ impl ProviderBackupSource for Database {
             })
             .map_err(backup_error)?;
         let user_voices = transaction
-            .prepare(&format!("{} ORDER BY id", crate::media::tts_adapter::VOICE_SELECT))
+            .prepare(&format!(
+                "{} ORDER BY id",
+                crate::media::tts_adapter::VOICE_SELECT
+            ))
             .and_then(|mut statement| {
                 statement
                     .query_map([], crate::media::tts_adapter::voice_from_row)?
                     .collect::<rusqlite::Result<Vec<_>>>()
             })
             .map_err(backup_error)?;
-        let persona_ids = read_ids::<PersonaId>(
-            &transaction,
-            "SELECT id FROM personas ORDER BY id",
-        )?;
+        let persona_ids =
+            read_ids::<PersonaId>(&transaction, "SELECT id FROM personas ORDER BY id")?;
         let personas = persona_ids
             .iter()
             .copied()
@@ -1439,10 +1396,8 @@ impl ProviderBackupSource for Database {
             .map_err(backup_error)?;
         let persona_default =
             crate::catalog::persona_adapter::read_default(&transaction).map_err(backup_error)?;
-        let lorebook_ids = read_ids::<LorebookId>(
-            &transaction,
-            "SELECT id FROM lorebooks ORDER BY id",
-        )?;
+        let lorebook_ids =
+            read_ids::<LorebookId>(&transaction, "SELECT id FROM lorebooks ORDER BY id")?;
         let lorebooks = lorebook_ids
             .iter()
             .copied()
@@ -1452,10 +1407,8 @@ impl ProviderBackupSource for Database {
             })
             .collect::<rusqlite::Result<Vec<_>>>()
             .map_err(backup_error)?;
-        let character_ids = read_ids::<CharacterId>(
-            &transaction,
-            "SELECT id FROM characters ORDER BY id",
-        )?;
+        let character_ids =
+            read_ids::<CharacterId>(&transaction, "SELECT id FROM characters ORDER BY id")?;
         let characters = character_ids
             .iter()
             .copied()
@@ -1465,10 +1418,7 @@ impl ProviderBackupSource for Database {
             })
             .collect::<rusqlite::Result<Vec<_>>>()
             .map_err(backup_error)?;
-        let group_ids = read_ids::<GroupId>(
-            &transaction,
-            "SELECT id FROM groups ORDER BY id",
-        )?;
+        let group_ids = read_ids::<GroupId>(&transaction, "SELECT id FROM groups ORDER BY id")?;
         let groups = group_ids
             .iter()
             .copied()
@@ -1493,10 +1443,8 @@ impl ProviderBackupSource for Database {
             crate::lorebook::lorebook_adapter::OwnerKind::Group,
             &group_ids,
         )?;
-        let asset_ids = read_ids::<AssetId>(
-            &transaction,
-            "SELECT id FROM media_assets ORDER BY id",
-        )?;
+        let asset_ids =
+            read_ids::<AssetId>(&transaction, "SELECT id FROM media_assets ORDER BY id")?;
         let mut media_assets = asset_ids
             .into_iter()
             .map(|id| {
@@ -1510,9 +1458,16 @@ impl ProviderBackupSource for Database {
                 reason: "read provider backup graph: a storage step failed",
             }
         })?;
-        let omitted_blobs = media_assets.iter().filter(|asset| omitted.contains(&asset.id.to_string())).map(|asset| asset.blob_id).collect::<std::collections::BTreeSet<_>>();
+        let omitted_blobs = media_assets
+            .iter()
+            .filter(|asset| omitted.contains(&asset.id.to_string()))
+            .map(|asset| asset.blob_id)
+            .collect::<std::collections::BTreeSet<_>>();
         media_assets.retain(|asset| !omitted.contains(&asset.id.to_string()));
-        let retained_blobs = media_assets.iter().map(|asset| asset.blob_id).collect::<std::collections::BTreeSet<_>>();
+        let retained_blobs = media_assets
+            .iter()
+            .map(|asset| asset.blob_id)
+            .collect::<std::collections::BTreeSet<_>>();
         let mut media_blobs = transaction
             .prepare(&format!(
                 "SELECT {} FROM media_blobs ORDER BY id",
@@ -1524,19 +1479,18 @@ impl ProviderBackupSource for Database {
                     .collect::<rusqlite::Result<Vec<_>>>()
             })
             .map_err(backup_error)?;
-        media_blobs.retain(|blob| !omitted_blobs.contains(&blob.id) || retained_blobs.contains(&blob.id));
-        let learning =
-            crate::media::speech_learning_adapter::read_all_learning(&transaction).map_err(|error| {
-                match error {
-                    lettuce_speech::AsrLearningRepositoryError::InvalidData { .. } => {
-                        ProviderBackupSourceError::InvalidData {
-                            reason: "read provider backup graph: a value failed validation",
-                        }
+        media_blobs
+            .retain(|blob| !omitted_blobs.contains(&blob.id) || retained_blobs.contains(&blob.id));
+        let learning = crate::media::speech_learning_adapter::read_all_learning(&transaction)
+            .map_err(|error| match error {
+                lettuce_speech::AsrLearningRepositoryError::InvalidData { .. } => {
+                    ProviderBackupSourceError::InvalidData {
+                        reason: "read provider backup graph: a value failed validation",
                     }
-                    _ => ProviderBackupSourceError::Storage {
-                        reason: "read provider backup graph: a stored value is not recognised",
-                    },
                 }
+                _ => ProviderBackupSourceError::Storage {
+                    reason: "read provider backup graph: a stored value is not recognised",
+                },
             })?;
         let media_assets_by_id = media_assets
             .iter()
@@ -1553,16 +1507,16 @@ impl ProviderBackupSource for Database {
             .collect::<std::collections::BTreeSet<_>>()
             .into_iter()
             .map(|asset_id| {
-                let asset = media_assets_by_id
-                    .get(&asset_id)
-                    .ok_or(ProviderBackupSourceError::InvalidData {
+                let asset = media_assets_by_id.get(&asset_id).ok_or(
+                    ProviderBackupSourceError::InvalidData {
                         reason: "read provider backup graph: a required value is missing",
-                    })?;
-                let blob = media_blobs_by_id
-                    .get(&asset.blob_id)
-                    .ok_or(ProviderBackupSourceError::InvalidData {
+                    },
+                )?;
+                let blob = media_blobs_by_id.get(&asset.blob_id).ok_or(
+                    ProviderBackupSourceError::InvalidData {
                         reason: "read provider backup graph: a required value is missing",
-                    })?;
+                    },
+                )?;
                 if blob.state != lettuce_media::BlobState::Ready
                     || blob.kind != lettuce_media::MediaKind::Audio
                 {
@@ -1590,14 +1544,12 @@ impl ProviderBackupSource for Database {
             voice_examples: learning.voice_examples,
             audio_assets,
         };
-        asr_learning
-            .validate()
-            .map_err(|error| {
-                tracing::warn!(%error, "read provider backup graph failed");
-                ProviderBackupSourceError::InvalidData {
-                    reason: "read provider backup graph: a value could not be read or converted",
-                }
-            })?;
+        asr_learning.validate().map_err(|error| {
+            tracing::warn!(%error, "read provider backup graph failed");
+            ProviderBackupSourceError::InvalidData {
+                reason: "read provider backup graph: a value could not be read or converted",
+            }
+        })?;
         let conversation_history = read_conversation_history(&transaction)?;
         let conversation_runtime = read_conversation_runtime(&transaction, &conversation_history)?;
         let job_backup = read_job_backup(&transaction)?;
@@ -1749,29 +1701,28 @@ fn read_conversation_outbox(
             result_json,
             created_at,
         ) = row.map_err(backup_error)?;
-        let conversation_id: ConversationId = conversation_id
-            .parse()
-            .map_err(|error| {
-                tracing::warn!(%error, "read conversation outbox failed");
-                ProviderBackupSourceError::InvalidData {
-                    reason: "read conversation outbox: a value could not be read or converted",
-                }
-            })?;
-        let kind = crate::conversation::conversation_query::operation_kind(&kind)
-            .map_err(|error| {
+        let conversation_id: ConversationId = conversation_id.parse().map_err(|error| {
+            tracing::warn!(%error, "read conversation outbox failed");
+            ProviderBackupSourceError::InvalidData {
+                reason: "read conversation outbox: a value could not be read or converted",
+            }
+        })?;
+        let kind =
+            crate::conversation::conversation_query::operation_kind(&kind).map_err(|error| {
                 tracing::warn!(%error, "read conversation outbox failed");
                 ProviderBackupSourceError::InvalidData {
                     reason: "read conversation outbox: a value could not be read or converted",
                 }
             })?;
         let result: lettuce_conversations::OperationResultRef =
-            crate::conversation::conversation_vertical_slice::decode(&result_json)
-                .map_err(|error| {
+            crate::conversation::conversation_vertical_slice::decode(&result_json).map_err(
+                |error| {
                     tracing::warn!(%error, "read conversation outbox failed");
                     ProviderBackupSourceError::InvalidData {
                         reason: "read conversation outbox: a value could not be read or converted",
                     }
-                })?;
+                },
+            )?;
         let (expected_kind, expected_id) = match &result {
             lettuce_conversations::OperationResultRef::Conversation(id) => {
                 ("conversation", id.to_string())
@@ -1858,67 +1809,59 @@ fn read_conversation_outbox(
     for row in rows {
         let (conversation_id, id, sequence, revision, operation_id, at, event_json) =
             row.map_err(backup_error)?;
-        let conversation_id: ConversationId = conversation_id
-            .parse()
-            .map_err(|error| {
-                tracing::warn!(%error, "read conversation outbox failed");
-                ProviderBackupSourceError::InvalidData {
-                    reason: "read conversation outbox: a value could not be read or converted",
-                }
-            })?;
+        let conversation_id: ConversationId = conversation_id.parse().map_err(|error| {
+            tracing::warn!(%error, "read conversation outbox failed");
+            ProviderBackupSourceError::InvalidData {
+                reason: "read conversation outbox: a value could not be read or converted",
+            }
+        })?;
         let record = lettuce_conversations::ConversationOutboxRecord {
             format_version: 1,
-            id: id
-                .parse()
-                .map_err(|error| {
-                    tracing::warn!(%error, "read conversation outbox failed");
-                    ProviderBackupSourceError::InvalidData {
-                        reason: "read conversation outbox: a value could not be read or converted",
-                    }
-                })?,
-            conversation_id,
-            conversation_revision: Revision::new(
-                u64::try_from(revision).map_err(|error| {
-                    tracing::warn!(%error, "read conversation outbox failed");
-                    ProviderBackupSourceError::InvalidData {
-                        reason: "read conversation outbox: a value could not be read or converted",
-                    }
-                })?,
-            ),
-            sequence: u64::try_from(sequence)
-                .map_err(|error| {
-                    tracing::warn!(%error, "read conversation outbox failed");
-                    ProviderBackupSourceError::InvalidData {
-                        reason: "read conversation outbox: a value could not be read or converted",
-                    }
-                })?,
-            operation_record_id: operation_id
-                .parse()
-                .map_err(|error| {
-                    tracing::warn!(%error, "read conversation outbox failed");
-                    ProviderBackupSourceError::InvalidData {
-                        reason: "read conversation outbox: a value could not be read or converted",
-                    }
-                })?,
-            at: TimestampMillis::new(at),
-            event: crate::conversation::conversation_vertical_slice::decode(&event_json)
-                .map_err(|error| {
-                    tracing::warn!(%error, "read conversation outbox failed");
-                    ProviderBackupSourceError::InvalidData {
-                        reason: "read conversation outbox: a value could not be read or converted",
-                    }
-                })?,
-        };
-        record
-            .validate()
-            .map_err(|error| {
+            id: id.parse().map_err(|error| {
                 tracing::warn!(%error, "read conversation outbox failed");
                 ProviderBackupSourceError::InvalidData {
                     reason: "read conversation outbox: a value could not be read or converted",
                 }
-            })?;
+            })?,
+            conversation_id,
+            conversation_revision: Revision::new(u64::try_from(revision).map_err(|error| {
+                tracing::warn!(%error, "read conversation outbox failed");
+                ProviderBackupSourceError::InvalidData {
+                    reason: "read conversation outbox: a value could not be read or converted",
+                }
+            })?),
+            sequence: u64::try_from(sequence).map_err(|error| {
+                tracing::warn!(%error, "read conversation outbox failed");
+                ProviderBackupSourceError::InvalidData {
+                    reason: "read conversation outbox: a value could not be read or converted",
+                }
+            })?,
+            operation_record_id: operation_id.parse().map_err(|error| {
+                tracing::warn!(%error, "read conversation outbox failed");
+                ProviderBackupSourceError::InvalidData {
+                    reason: "read conversation outbox: a value could not be read or converted",
+                }
+            })?,
+            at: TimestampMillis::new(at),
+            event: crate::conversation::conversation_vertical_slice::decode(&event_json).map_err(
+                |error| {
+                    tracing::warn!(%error, "read conversation outbox failed");
+                    ProviderBackupSourceError::InvalidData {
+                        reason: "read conversation outbox: a value could not be read or converted",
+                    }
+                },
+            )?,
+        };
+        record.validate().map_err(|error| {
+            tracing::warn!(%error, "read conversation outbox failed");
+            ProviderBackupSourceError::InvalidData {
+                reason: "read conversation outbox: a value could not be read or converted",
+            }
+        })?;
         crate::conversation::conversation_query::validate_outbox_event_timestamp(&record)
-            .and_then(|()| crate::conversation::conversation_query::validate_outbox_event(transaction, &record))
+            .and_then(|()| {
+                crate::conversation::conversation_query::validate_outbox_event(transaction, &record)
+            })
             .map_err(|error| {
                 tracing::warn!(%error, "read conversation outbox failed");
                 ProviderBackupSourceError::InvalidData {
@@ -1943,16 +1886,23 @@ fn read_conversation_usage(
     transaction: &rusqlite::Transaction<'_>,
     jobs: &JobBackup,
 ) -> Result<ConversationUsageBackup, ProviderBackupSourceError> {
-    let usage = crate::usage_adapter::load_all_usage_in(transaction)
-        .map_err(|error| {
-            tracing::warn!(%error, "read conversation usage failed");
-            ProviderBackupSourceError::InvalidData {
-                reason: "read conversation usage: a value could not be read or converted",
-            }
-        })?;
-    let owners = transaction.prepare("SELECT id, conversation_id FROM usage_events ORDER BY id")
-        .and_then(|mut statement| statement.query_map([], |row| Ok((parse_id(row.get(0)?)?, parse_id(row.get(1)?)?)))?
-            .collect::<rusqlite::Result<std::collections::BTreeMap<lettuce_types::UsageEventId, ConversationId>>>())
+    let usage = crate::usage_adapter::load_all_usage_in(transaction).map_err(|error| {
+        tracing::warn!(%error, "read conversation usage failed");
+        ProviderBackupSourceError::InvalidData {
+            reason: "read conversation usage: a value could not be read or converted",
+        }
+    })?;
+    let owners = transaction
+        .prepare("SELECT id, conversation_id FROM usage_events ORDER BY id")
+        .and_then(|mut statement| {
+            statement
+                .query_map([], |row| {
+                    Ok((parse_id(row.get(0)?)?, parse_id(row.get(1)?)?))
+                })?
+                .collect::<rusqlite::Result<
+                    std::collections::BTreeMap<lettuce_types::UsageEventId, ConversationId>,
+                >>()
+        })
         .map_err(backup_error)?;
     let mut costs = std::collections::BTreeMap::new();
     let mut statement = transaction
@@ -1965,34 +1915,30 @@ fn read_conversation_usage(
         .map_err(backup_error)?;
     for row in rows {
         let (event_id, basis) = row.map_err(backup_error)?;
-        let event_id: lettuce_types::UsageEventId = event_id
-            .parse()
-            .map_err(|error| {
-                tracing::warn!(%error, "read conversation usage failed");
-                ProviderBackupSourceError::InvalidData {
-                    reason: "read conversation usage: a value could not be read or converted",
-                }
-            })?;
-        let basis = crate::decode_versioned(&basis, 1)
-            .map_err(|error| {
-                tracing::warn!(?error, "read conversation usage failed");
-                ProviderBackupSourceError::InvalidData {
-                    reason: "read conversation usage: a value could not be read or converted",
-                }
-            })?;
+        let event_id: lettuce_types::UsageEventId = event_id.parse().map_err(|error| {
+            tracing::warn!(%error, "read conversation usage failed");
+            ProviderBackupSourceError::InvalidData {
+                reason: "read conversation usage: a value could not be read or converted",
+            }
+        })?;
+        let basis = crate::decode_versioned(&basis, 1).map_err(|error| {
+            tracing::warn!(?error, "read conversation usage failed");
+            ProviderBackupSourceError::InvalidData {
+                reason: "read conversation usage: a value could not be read or converted",
+            }
+        })?;
         if costs.insert(event_id, basis).is_some() {
             return Err(ProviderBackupSourceError::InvalidData {
                 reason: "read conversation usage: a value failed validation",
             });
         }
     }
-    let tombstones = crate::usage_clear::tombstones_in(transaction)
-        .map_err(|error| {
-            tracing::warn!(%error, "read conversation usage failed");
-            ProviderBackupSourceError::InvalidData {
-                reason: "read conversation usage: a value could not be read or converted",
-            }
-        })?;
+    let tombstones = crate::usage_clear::tombstones_in(transaction).map_err(|error| {
+        tracing::warn!(%error, "read conversation usage failed");
+        ProviderBackupSourceError::InvalidData {
+            reason: "read conversation usage: a value could not be read or converted",
+        }
+    })?;
     let mut overlaps = jobs.inference.iter().fold(
         std::collections::BTreeMap::<_, Vec<_>>::new(),
         |mut values, dispatch| {
@@ -2004,23 +1950,32 @@ fn read_conversation_usage(
         },
     );
     for proof in &tombstones {
-        if let lettuce_usage::UsageTombstone::Dispatch { event_id, attempt_id, .. } = proof {
+        if let lettuce_usage::UsageTombstone::Dispatch {
+            event_id,
+            attempt_id,
+            ..
+        } = proof
+        {
             overlaps.entry(*attempt_id).or_default().push(*event_id);
         }
     }
     let events = usage
         .into_iter()
-        .map(|event| Ok(BackupConversationUsage {
-            conversation_id: Some(*owners.get(&event.id).ok_or(ProviderBackupSourceError::InvalidData {
-                reason: "read conversation usage: a required value is missing",
-            })?),
-            cost_basis: costs.remove(&event.id),
-            overlapping_job_inference_ids: overlaps
-                .get(&event.record.attempt_id)
-                .cloned()
-                .unwrap_or_default(),
-            event,
-        }))
+        .map(|event| {
+            Ok(BackupConversationUsage {
+                conversation_id: Some(*owners.get(&event.id).ok_or(
+                    ProviderBackupSourceError::InvalidData {
+                        reason: "read conversation usage: a required value is missing",
+                    },
+                )?),
+                cost_basis: costs.remove(&event.id),
+                overlapping_job_inference_ids: overlaps
+                    .get(&event.record.attempt_id)
+                    .cloned()
+                    .unwrap_or_default(),
+                event,
+            })
+        })
         .collect::<Result<Vec<_>, ProviderBackupSourceError>>()?;
     if !costs.is_empty() {
         return Err(ProviderBackupSourceError::InvalidData {
@@ -2111,52 +2066,60 @@ fn read_job_backup(
         version: JOB_BACKUP_VERSION,
         jobs: records,
         inference,
-        speech_transcriptions: crate::media::speech_adapter::list_in(transaction)
-            .map_err(|error| {
+        speech_transcriptions: crate::media::speech_adapter::list_in(transaction).map_err(
+            |error| {
                 tracing::warn!(%error, "read job backup failed");
                 ProviderBackupSourceError::InvalidData {
                     reason: "read job backup: a value could not be read or converted",
                 }
-            })?,
-        speech_syntheses: crate::media::tts_synthesis_adapter::list_in(transaction)
-            .map_err(|error| {
+            },
+        )?,
+        speech_syntheses: crate::media::tts_synthesis_adapter::list_in(transaction).map_err(
+            |error| {
                 tracing::warn!(%error, "read job backup failed");
                 ProviderBackupSourceError::InvalidData {
                     reason: "read job backup: a value could not be read or converted",
                 }
-            })?,
-        image_generations: crate::media::image_generation_adapter::list_in(transaction)
-            .map_err(|error| {
+            },
+        )?,
+        image_generations: crate::media::image_generation_adapter::list_in(transaction).map_err(
+            |error| {
                 tracing::warn!(%error, "read job backup failed");
                 ProviderBackupSourceError::InvalidData {
                     reason: "read job backup: a value could not be read or converted",
                 }
-            })?,
+            },
+        )?,
         job_details: crate::job_details_adapter::jobs_in(transaction).map_err(|error| {
             tracing::warn!(%error, "read job backup failed");
             ProviderBackupSourceError::InvalidData {
                 reason: "read job backup: a value could not be read or converted",
             }
         })?,
-        api_operation_receipts: crate::api_operation_adapter::receipts_in(transaction).map_err(|error| {
-            tracing::warn!(%error, "read job backup failed");
-            ProviderBackupSourceError::InvalidData {
-                reason: "read job backup: a value could not be read or converted",
-            }
-        })?,
-        job_operations: crate::job_details_adapter::operations_in(transaction).map_err(|error| {
-            tracing::warn!(%error, "read job backup failed");
-            ProviderBackupSourceError::InvalidData {
-                reason: "read job backup: a value could not be read or converted",
-            }
-        })?,
-        local_model_jobs: crate::models::local_model_jobs_adapter::jobs_in(transaction)
-            .map_err(|error| {
+        api_operation_receipts: crate::api_operation_adapter::receipts_in(transaction).map_err(
+            |error| {
                 tracing::warn!(%error, "read job backup failed");
                 ProviderBackupSourceError::InvalidData {
                     reason: "read job backup: a value could not be read or converted",
                 }
-            })?,
+            },
+        )?,
+        job_operations: crate::job_details_adapter::operations_in(transaction).map_err(
+            |error| {
+                tracing::warn!(%error, "read job backup failed");
+                ProviderBackupSourceError::InvalidData {
+                    reason: "read job backup: a value could not be read or converted",
+                }
+            },
+        )?,
+        local_model_jobs: crate::models::local_model_jobs_adapter::jobs_in(transaction).map_err(
+            |error| {
+                tracing::warn!(%error, "read job backup failed");
+                ProviderBackupSourceError::InvalidData {
+                    reason: "read job backup: a value could not be read or converted",
+                }
+            },
+        )?,
         local_model_operations: crate::models::local_model_jobs_adapter::operations_in(transaction)
             .map_err(|error| {
                 tracing::warn!(%error, "read job backup failed");
@@ -2334,22 +2297,18 @@ fn read_speaker_inference(
     let Some((job_id, fingerprint, admitted_at, decision, settled_at, usage_event_id)) = row else {
         return Ok(None);
     };
-    let job_id = job_id
-        .parse()
-        .map_err(|error| {
-            tracing::warn!(%error, "read speaker inference failed");
-            ProviderBackupSourceError::InvalidData {
-                reason: "read speaker inference: a value could not be read or converted",
-            }
-        })?;
-    let request_fingerprint: [u8; 32] = fingerprint
-        .try_into()
-        .map_err(|error| {
-            tracing::warn!(?error, "read speaker inference failed");
-            ProviderBackupSourceError::InvalidData {
-                reason: "read speaker inference: a value could not be read or converted",
-            }
-        })?;
+    let job_id = job_id.parse().map_err(|error| {
+        tracing::warn!(%error, "read speaker inference failed");
+        ProviderBackupSourceError::InvalidData {
+            reason: "read speaker inference: a value could not be read or converted",
+        }
+    })?;
+    let request_fingerprint: [u8; 32] = fingerprint.try_into().map_err(|error| {
+        tracing::warn!(?error, "read speaker inference failed");
+        ProviderBackupSourceError::InvalidData {
+            reason: "read speaker inference: a value could not be read or converted",
+        }
+    })?;
     let decision = decision
         .as_deref()
         .map(crate::conversation::conversation_vertical_slice::decode)
@@ -2373,14 +2332,12 @@ fn read_speaker_inference(
             job_id,
             request_fingerprint,
         },
-        usage_event_id: usage_event_id
-            .parse()
-            .map_err(|error| {
-                tracing::warn!(%error, "read speaker inference failed");
-                ProviderBackupSourceError::InvalidData {
-                    reason: "read speaker inference: a value could not be read or converted",
-                }
-            })?,
+        usage_event_id: usage_event_id.parse().map_err(|error| {
+            tracing::warn!(%error, "read speaker inference failed");
+            ProviderBackupSourceError::InvalidData {
+                reason: "read speaker inference: a value could not be read or converted",
+            }
+        })?,
         admitted_at: TimestampMillis::new(admitted_at),
         decision,
         settled_at: settled_at.map(TimestampMillis::new),
@@ -2390,10 +2347,7 @@ fn read_speaker_inference(
 fn read_conversation_history(
     transaction: &rusqlite::Transaction<'_>,
 ) -> Result<ConversationHistoryBackup, ProviderBackupSourceError> {
-    let ids = read_ids::<ConversationId>(
-        transaction,
-        "SELECT id FROM conversations ORDER BY id",
-    )?;
+    let ids = read_ids::<ConversationId>(transaction, "SELECT id FROM conversations ORDER BY id")?;
     let conversations = ids
         .into_iter()
         .map(|conversation_id| {
@@ -2416,12 +2370,13 @@ fn read_conversation_history(
         })
         .collect::<Result<Vec<_>, _>>()?;
     Ok(ConversationHistoryBackup {
-        scene_follow_ups: crate::conversation::scene_follow_up_adapter::all_in(transaction).map_err(|error| {
-            tracing::warn!(%error, "read conversation history failed");
-            ProviderBackupSourceError::InvalidData {
-                reason: "read conversation history: a value could not be read or converted",
-            }
-        })?,
+        scene_follow_ups: crate::conversation::scene_follow_up_adapter::all_in(transaction)
+            .map_err(|error| {
+                tracing::warn!(%error, "read conversation history failed");
+                ProviderBackupSourceError::InvalidData {
+                    reason: "read conversation history: a value could not be read or converted",
+                }
+            })?,
         version: CONVERSATION_HISTORY_BACKUP_VERSION,
         conversations,
     })
@@ -2514,25 +2469,25 @@ fn backup_message(
             item.message.id
         ),
     )?;
-    let copied_scene_source =
-        crate::conversation::conversation_query::hydrate_copied_scene_source(
-            transaction, conversation_id, item.message.id,
-        )
-        .map_err(|error| {
+    let copied_scene_source = crate::conversation::conversation_query::hydrate_copied_scene_source(
+        transaction,
+        conversation_id,
+        item.message.id,
+    )
+    .map_err(|error| {
+        tracing::warn!(%error, "backup message failed");
+        ProviderBackupSourceError::InvalidData {
+            reason: "backup message: a value could not be read or converted",
+        }
+    })?;
+    Ok(BackupMessage {
+        message: item.message,
+        timeline_ordinal: u64::try_from(ordinal).map_err(|error| {
             tracing::warn!(%error, "backup message failed");
             ProviderBackupSourceError::InvalidData {
                 reason: "backup message: a value could not be read or converted",
             }
-        })?;
-    Ok(BackupMessage {
-        message: item.message,
-        timeline_ordinal: u64::try_from(ordinal)
-            .map_err(|error| {
-                tracing::warn!(%error, "backup message failed");
-                ProviderBackupSourceError::InvalidData {
-                    reason: "backup message: a value could not be read or converted",
-                }
-            })?,
+        })?,
         initial_origin: item.initial_origin,
         copied_scene_source,
         revisions,
@@ -2615,14 +2570,18 @@ where
         .iter()
         .copied()
         .map(|owner_id| {
-            crate::lorebook::lorebook_adapter::read_bindings(transaction, kind, &owner_id.to_string())
-                .map(|bindings| BackupLorebookBindings { owner_id, bindings })
-                .map_err(|error| {
-                    tracing::warn!(%error, "read bindings failed");
-                    ProviderBackupSourceError::InvalidData {
-                        reason: "read bindings: a value could not be read or converted",
-                    }
-                })
+            crate::lorebook::lorebook_adapter::read_bindings(
+                transaction,
+                kind,
+                &owner_id.to_string(),
+            )
+            .map(|bindings| BackupLorebookBindings { owner_id, bindings })
+            .map_err(|error| {
+                tracing::warn!(%error, "read bindings failed");
+                ProviderBackupSourceError::InvalidData {
+                    reason: "read bindings: a value could not be read or converted",
+                }
+            })
         })
         .collect()
 }

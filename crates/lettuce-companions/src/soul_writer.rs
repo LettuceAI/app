@@ -42,8 +42,16 @@ const TEXT_FIELDS: &[&str] = &[
 /// The four regulation settings, each with its choices and the one a new draft starts with.
 const REGULATION_STYLE_CHOICES: &[(&str, &[&str], &str)] = &[
     ("emotionRegulation", &["fast", "medium", "slow"], "medium"),
-    ("emotionality", &["even", "standard", "spirited"], "standard"),
-    ("conflictBehavior", &["stand_ground", "standard", "diplomatic"], "standard"),
+    (
+        "emotionality",
+        &["even", "standard", "spirited"],
+        "standard",
+    ),
+    (
+        "conflictBehavior",
+        &["stand_ground", "standard", "diplomatic"],
+        "standard",
+    ),
     ("openness", &["standard", "vocal"], "standard"),
 ];
 
@@ -187,7 +195,11 @@ fn choices_from_sliders(style: &mut Map<String, Value>) {
     let slider = |index: usize| {
         style
             .get(OLDER_REGULATION_SLIDERS[index].0)
-            .and_then(|value| value.as_f64().or_else(|| value.as_str()?.trim().parse().ok()))
+            .and_then(|value| {
+                value
+                    .as_f64()
+                    .or_else(|| value.as_str()?.trim().parse().ok())
+            })
             .filter(|value| value.is_finite())
     };
     let sliders = [slider(0), slider(1), slider(2), slider(3)];
@@ -203,7 +215,8 @@ fn choices_from_sliders(style: &mut Map<String, Value>) {
         json!(translated.conflict_behavior),
         json!(translated.openness),
     ];
-    for (((_, choice), value), slider) in OLDER_REGULATION_SLIDERS.iter().zip(choices).zip(sliders) {
+    for (((_, choice), value), slider) in OLDER_REGULATION_SLIDERS.iter().zip(choices).zip(sliders)
+    {
         if slider.is_some() && !style.get(*choice).is_some_and(Value::is_string) {
             style.insert((*choice).to_owned(), value);
         }
@@ -707,7 +720,10 @@ fn append_text_field(arguments: &mut Map<String, Value>, key: &str, fragment: &s
 }
 
 fn coerce_numeric_strings(arguments: &mut Map<String, Value>) {
-    let numeric_fields = RELATIONSHIP_DEFAULTS_FIELDS.iter().copied().collect::<HashSet<_>>();
+    let numeric_fields = RELATIONSHIP_DEFAULTS_FIELDS
+        .iter()
+        .copied()
+        .collect::<HashSet<_>>();
     for (key, value) in arguments.iter_mut() {
         if !numeric_fields.contains(key.as_str()) {
             if let Value::String(text) = value {
@@ -822,7 +838,12 @@ pub fn soul_writer_tool_request(text: &dyn Fn(&str) -> String) -> ToolRequest {
 fn choice_parameters(choices: &[(&str, &[&str], &str)]) -> Value {
     let properties = choices
         .iter()
-        .map(|(field, options, _)| ((*field).to_owned(), json!({ "type": "string", "enum": options })))
+        .map(|(field, options, _)| {
+            (
+                (*field).to_owned(),
+                json!({ "type": "string", "enum": options }),
+            )
+        })
         .collect::<Map<_, _>>();
     json!({ "type": "object", "properties": properties })
 }
@@ -1111,7 +1132,9 @@ fn apply_choices(style: &mut Value, arguments: &Value) -> Vec<String> {
     };
     for (field, options, _) in REGULATION_STYLE_CHOICES {
         if let Some(choice) = arguments.get(*field).and_then(Value::as_str)
-            && let Some(option) = options.iter().find(|option| option.eq_ignore_ascii_case(choice.trim()))
+            && let Some(option) = options
+                .iter()
+                .find(|option| option.eq_ignore_ascii_case(choice.trim()))
         {
             target.insert((*field).to_owned(), json!(option));
             applied.push((*field).to_owned());
@@ -1189,13 +1212,20 @@ mod tests {
         }
     }
 
-    fn round(ordinal: u32, target: SoulWriterProfileTarget, calls: Vec<ProposedToolCall>, resulting_draft: Value) -> CompanionSoulWriterRoundCheckpoint {
+    fn round(
+        ordinal: u32,
+        target: SoulWriterProfileTarget,
+        calls: Vec<ProposedToolCall>,
+        resulting_draft: Value,
+    ) -> CompanionSoulWriterRoundCheckpoint {
         CompanionSoulWriterRoundCheckpoint {
             usage: None,
             fallback_usage: None,
             ordinal,
             profile_target: target,
-            completed: calls.iter().any(|call| call.name == SOUL_WRITER_DONE_TOOL_NAME),
+            completed: calls
+                .iter()
+                .any(|call| call.name == SOUL_WRITER_DONE_TOOL_NAME),
             calls,
             resulting_draft,
             reduced_at: TimestampMillis::new(5),
@@ -1216,14 +1246,27 @@ mod tests {
         });
         let older_result = starting.clone();
         let mut rounds = vec![
-            round(0, SoulWriterProfileTarget::Primary, vec![
-                call("set_baseline_affect", json!({ "warmth": 0.9 })),
-                call("set_regulation_style", json!({ "recoverySpeed": 0.8, "volatility": "0.7" })),
-            ], older_result.clone()),
-            round(1, SoulWriterProfileTarget::Fallback, vec![
-                call("set_identity", json!({ "traits": "Careful" })),
-                call("done", json!({})),
-            ], older_result),
+            round(
+                0,
+                SoulWriterProfileTarget::Primary,
+                vec![
+                    call("set_baseline_affect", json!({ "warmth": 0.9 })),
+                    call(
+                        "set_regulation_style",
+                        json!({ "recoverySpeed": 0.8, "volatility": "0.7" }),
+                    ),
+                ],
+                older_result.clone(),
+            ),
+            round(
+                1,
+                SoulWriterProfileTarget::Fallback,
+                vec![
+                    call("set_identity", json!({ "traits": "Careful" })),
+                    call("done", json!({})),
+                ],
+                older_result,
+            ),
         ];
         carry_over_older_soul_writer_run(&mut starting, &mut rounds);
 
@@ -1239,7 +1282,10 @@ mod tests {
             json!({ "emotionRegulation": "fast", "emotionality": "spirited", "conflictBehavior": "standard", "openness": "vocal" })
         );
         // The fallback starts over from the starting draft, as it did when the run was written.
-        assert_eq!(rounds[1].resulting_draft["soul"]["regulationStyle"]["emotionRegulation"], "slow");
+        assert_eq!(
+            rounds[1].resulting_draft["soul"]["regulationStyle"]["emotionRegulation"],
+            "slow"
+        );
         assert_eq!(rounds[1].resulting_draft["soul"]["traits"], "Careful");
         assert!(rounds[1].completed);
 
@@ -1249,8 +1295,12 @@ mod tests {
 
         // A current run keeps even a draft that does not follow from its calls: that is for validation to say.
         let mut current = normalize_soul_writer_draft(None);
-        let mut current_rounds = vec![round(0, SoulWriterProfileTarget::Primary,
-            vec![call("set_regulation_style", json!({ "volatility": 0.9 }))], json!({ "soul": {} }))];
+        let mut current_rounds = vec![round(
+            0,
+            SoulWriterProfileTarget::Primary,
+            vec![call("set_regulation_style", json!({ "volatility": 0.9 }))],
+            json!({ "soul": {} }),
+        )];
         let untouched = (current.clone(), current_rounds.clone());
         carry_over_older_soul_writer_run(&mut current, &mut current_rounds);
         assert_eq!((current, current_rounds), untouched);
@@ -1344,7 +1394,10 @@ mod tests {
             TimestampMillis::new(7),
         );
         assert_eq!(reduction.results[0]["error"], "unknown_tool");
-        assert_eq!(reduction.results[1]["applied"], json!(["emotionRegulation", "conflictBehavior"]));
+        assert_eq!(
+            reduction.results[1]["applied"],
+            json!(["emotionRegulation", "conflictBehavior"])
+        );
         assert_eq!(
             reduction.draft["soul"]["regulationStyle"],
             json!({
@@ -1356,7 +1409,10 @@ mod tests {
         );
         let config: crate::CompanionSoulConfig =
             serde_json::from_value(reduction.draft.clone()).expect("the draft is a soul config");
-        assert_eq!(config.soul.regulation_style.emotion_regulation, crate::EmotionRegulation::Slow);
+        assert_eq!(
+            config.soul.regulation_style.emotion_regulation,
+            crate::EmotionRegulation::Slow
+        );
         assert_eq!(reduction.draft["relationshipDefaults"]["closeness"], -1.0);
         assert_eq!(reduction.draft["relationshipDefaults"]["trust"], 1.0);
         assert_eq!(reduction.draft["relationshipDefaults"]["tension"], 0.0);

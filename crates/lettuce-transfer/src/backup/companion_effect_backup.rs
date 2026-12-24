@@ -1,9 +1,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use lettuce_companions::{
-    CompanionRuntimeState,
-    CompanionTurnEffect, CompanionTurnEffectOutcome, CompanionTurnEffectSeed,
-    CompanionTurnEffectStatus, EffectActor, MessageEffectOrigin, validate_runtime_state,
+    CompanionRuntimeState, CompanionTurnEffect, CompanionTurnEffectOutcome,
+    CompanionTurnEffectSeed, CompanionTurnEffectStatus, EffectActor, MessageEffectOrigin,
+    validate_runtime_state,
 };
 use lettuce_conversations::{ConversationKind, MessageRole};
 use lettuce_memory::{DynamicMemorySuffixRewind, MemorySpaceSnapshot, MemorySummary};
@@ -166,11 +166,15 @@ impl CompanionEffectBackup {
             } else if messages.get(&effect.assistant_message_id)
                 != Some(&(effect.conversation_id, MessageRole::Assistant))
             {
-                Some("effect's assistant message is missing or is not an assistant message in its conversation")
+                Some(
+                    "effect's assistant message is missing or is not an assistant message in its conversation",
+                )
             } else if effect.user_message_id.is_some_and(|id| {
                 messages.get(&id) != Some(&(effect.conversation_id, MessageRole::User))
             }) {
-                Some("effect's user message is missing or is not a user message in its conversation")
+                Some(
+                    "effect's user message is missing or is not a user message in its conversation",
+                )
             } else if effect.created_at > effect.updated_at {
                 Some("effect's created_at is after its updated_at")
             } else if effect.seed.validate().is_err() {
@@ -190,9 +194,10 @@ impl CompanionEffectBackup {
             {
                 Some("effect's source window was enqueued before the effect was created")
             } else if effect.source_window.as_ref().is_some_and(|source| {
-                source.message_ids.iter().any(|id| {
-                    messages.get(id).map(|value| value.0) != Some(effect.conversation_id)
-                })
+                source
+                    .message_ids
+                    .iter()
+                    .any(|id| messages.get(id).map(|value| value.0) != Some(effect.conversation_id))
             }) {
                 Some("effect's source window references a message from another conversation")
             } else {
@@ -290,7 +295,9 @@ impl CompanionEffectBackup {
         let mut keys = BTreeSet::new();
         for row in &self.message_effects {
             // A group message has one row per member and kind, whichever persona it names.
-            let persona = row.persona_id.filter(|_| !groups.contains(&row.conversation_id));
+            let persona = row
+                .persona_id
+                .filter(|_| !groups.contains(&row.conversation_id));
             let reason = if !keys.insert((
                 row.message_id,
                 row.character_id,

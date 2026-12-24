@@ -2,20 +2,19 @@ use lettuce_characters::{CharacterRepository, RepositoryError as CharacterReposi
 use lettuce_companions::{
     CompanionContinueRepositoryError, CompanionConversationContinuer, CompanionConversationSender,
     CompanionEditRepositoryError, CompanionFinalizeRepositoryError, CompanionSendRepositoryError,
-    CompanionStateReplacement, CompanionStateRepository,
-    CompanionStateRepositoryError, CompanionTurnEffectRepository,
-    CompanionTurnEffectRepositoryError, CompanionTurnEffectSeed,
+    CompanionStateReplacement, CompanionStateRepository, CompanionStateRepositoryError,
+    CompanionTurnEffectRepository, CompanionTurnEffectRepositoryError, CompanionTurnEffectSeed,
     CompanionTurnInput, EffectActor, GroupCompanionTurnWriter, MessageAuthor,
-    PreparedCompanionContinue,
-    PreparedCompanionEdit, PreparedCompanionReply, PreparedCompanionSend, PreparedGroupMessage,
-    apply_turn,
+    PreparedCompanionContinue, PreparedCompanionEdit, PreparedCompanionReply,
+    PreparedCompanionSend, PreparedGroupMessage, apply_turn,
 };
 use lettuce_conversations::{
-    ContinueConversation, ContinueConversationResult, ConversationReader, ConversationRepository, ConversationRepositoryError, MessagePart,
-    MessageRole, OperationKind, SendConversation, SendConversationResult,
+    ContinueConversation, ContinueConversationResult, ConversationReader, ConversationRepository,
+    ConversationRepositoryError, MessagePart, MessageRole, OperationKind, SendConversation,
+    SendConversationResult,
 };
-use lettuce_types::MessageId;
 use lettuce_jobs::handle::CancellationToken;
+use lettuce_types::MessageId;
 use lettuce_types::{ConversationId, TimestampMillis};
 
 use super::group_companion_turn::prepare_group_message;
@@ -96,7 +95,10 @@ where
         let Some(owner) =
             crate::companion::companion_clock::companion_state_owner(&aggregate.conversation)
         else {
-            return self.sources.begin_continue(command, now).map_err(Into::into);
+            return self
+                .sources
+                .begin_continue(command, now)
+                .map_err(Into::into);
         };
         let companion =
             companion_state(self.sources, &aggregate.conversation, owner, now)?.is_some();
@@ -303,7 +305,10 @@ where
 
 /// Whether the chat's "pause relationship and emotions" switch is on.
 pub(crate) fn companion_paused(conversation: &lettuce_conversations::Conversation) -> bool {
-    conversation.current_settings.as_ref().is_some_and(|settings| settings.companion_pause)
+    conversation
+        .current_settings
+        .as_ref()
+        .is_some_and(|settings| settings.companion_pause)
 }
 
 /// Classifies one message and applies it to the companion state: the user's at send, the companion's own at finalize. A paused chat keeps its state and is not classified.
@@ -334,7 +339,11 @@ where
         state,
         &config.soul.regulation_style,
         &config.relationship_defaults,
-        &CompanionTurnInput { fired, author, now: effective_now },
+        &CompanionTurnInput {
+            fired,
+            author,
+            now: effective_now,
+        },
     ))
 }
 
@@ -362,8 +371,9 @@ where
     let Some(owner) = crate::companion::companion_clock::companion_state_owner(conversation) else {
         return Ok(None);
     };
-    let clock = crate::companion::companion_clock::conversation_clock_context(sources, conversation)
-        .map_err(|_| CompanionTurnError::CharacterMissing)?;
+    let clock =
+        crate::companion::companion_clock::conversation_clock_context(sources, conversation)
+            .map_err(|_| CompanionTurnError::CharacterMissing)?;
     // Read, never create: the send already initialised the state. If it is gone
     // (reset between send and this reply), skip the companion effect rather than
     // resurrect initial state as a side effect outside the finalize transaction.
@@ -373,9 +383,7 @@ where
     // A swipe starts from the message's stored pre-state so it never stacks.
     let base_state = match existing_message_id {
         Some(message_id) => match CompanionTurnEffectRepository::companion_pre_state_for_message(
-            sources,
-            owner,
-            message_id,
+            sources, owner, message_id,
         )? {
             Some(pre_state) => pre_state,
             None => snapshot.state.clone(),
@@ -406,7 +414,11 @@ where
         state: transition.current,
         applied_at: now,
     };
-    Ok(Some(PreparedCompanionReply::new(owner, replacement, effect_seed)?))
+    Ok(Some(PreparedCompanionReply::new(
+        owner,
+        replacement,
+        effect_seed,
+    )?))
 }
 
 /// Recomputes the log row of the branch's last message (user or companion) from its
@@ -453,8 +465,9 @@ where
     let Some(snapshot) = CompanionStateRepository::get(sources, owner)? else {
         return Ok(None);
     };
-    let clock = crate::companion::companion_clock::conversation_clock_context(sources, conversation)
-        .map_err(|_| CompanionTurnError::CharacterMissing)?;
+    let clock =
+        crate::companion::companion_clock::conversation_clock_context(sources, conversation)
+            .map_err(|_| CompanionTurnError::CharacterMissing)?;
     let config = CharacterRepository::get(sources, owner.character_id)?
         .ok_or(CompanionTurnError::CharacterMissing)?
         .character
@@ -462,12 +475,9 @@ where
         .companion_soul
         .unwrap_or_default();
     // A logged message is recomputed from its stored pre-state; one without a row starts from the current state.
-    let base_state = CompanionTurnEffectRepository::companion_pre_state_for_message(
-        sources,
-        owner,
-        message_id,
-    )?
-    .unwrap_or_else(|| snapshot.state.clone());
+    let base_state =
+        CompanionTurnEffectRepository::companion_pre_state_for_message(sources, owner, message_id)?
+            .unwrap_or_else(|| snapshot.state.clone());
     let effective_now = clock.effective_now(now);
     let transition = companion_turn_transition(
         emotion,
@@ -489,7 +499,11 @@ where
         state: transition.current,
         applied_at: now,
     };
-    Ok(Some(PreparedCompanionEdit::new(owner, replacement, effect_seed)?))
+    Ok(Some(PreparedCompanionEdit::new(
+        owner,
+        replacement,
+        effect_seed,
+    )?))
 }
 
 /// What a finished reply or a changed last message writes to the companion log besides itself.
@@ -524,7 +538,12 @@ where
 {
     if conversation.kind.is_group() {
         return Ok(prepare_group_message(
-            sources, emotion, conversation, reply_text, now, cancellation,
+            sources,
+            emotion,
+            conversation,
+            reply_text,
+            now,
+            cancellation,
         )?
         .map(CompanionLogWrite::Group));
     }
@@ -576,7 +595,12 @@ where
             return Ok(None);
         }
         return Ok(prepare_group_message(
-            sources, emotion, conversation, new_text, now, cancellation,
+            sources,
+            emotion,
+            conversation,
+            new_text,
+            now,
+            cancellation,
         )?
         .map(CompanionLogWrite::Group));
     }

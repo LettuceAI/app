@@ -109,7 +109,10 @@ fn trimmed(text: Option<&str>) -> Option<String> {
         .map(str::to_owned)
 }
 
-pub(crate) fn character_media(details: &CharacterDetails, slot: CharacterMediaSlot) -> Vec<AssetId> {
+pub(crate) fn character_media(
+    details: &CharacterDetails,
+    slot: CharacterMediaSlot,
+) -> Vec<AssetId> {
     let mut links = details
         .character
         .media
@@ -310,8 +313,8 @@ pub(crate) fn scene_cast<R: SceneCastSources + ?Sized>(
     let load = |id: CharacterId| CharacterRepository::get(repository, id).map_err(storage);
     let (characters, background) = match &conversation.kind {
         ConversationKind::Direct(details) => {
-            let character = load(details.character.source_id)?
-                .ok_or(SceneCastError::CharacterNotFound)?;
+            let character =
+                load(details.character.source_id)?.ok_or(SceneCastError::CharacterNotFound)?;
             if let Some(selection) = selection
                 && selection
                     .character_ids
@@ -331,9 +334,7 @@ pub(crate) fn scene_cast<R: SceneCastSources + ?Sized>(
             let mut members = conversation
                 .participants
                 .iter()
-                .filter_map(|participant| {
-                    member_character(participant).map(|id| (participant, id))
-                })
+                .filter_map(|participant| member_character(participant).map(|id| (participant, id)))
                 .collect::<Vec<_>>();
             members.sort_by_key(|(participant, _)| participant.ordinal);
             let mut chosen = Vec::new();

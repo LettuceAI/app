@@ -576,7 +576,11 @@ pub async fn prompt_create(
         &[b"prompt_create", &bytes],
     )?;
     let input = input(request.prompt)?;
-    let source = request.source_prompt_id.as_deref().map(|id| parse_id::<PromptDocumentId>(id, "source_prompt_id")).transpose()?;
+    let source = request
+        .source_prompt_id
+        .as_deref()
+        .map(|id| parse_id::<PromptDocumentId>(id, "source_prompt_id"))
+        .transpose()?;
     if input.edits.iter().any(|edit| edit.entry_id.is_some()) {
         return Err(invalid_field("entry_id", "a new prompt has no entries yet"));
     }
@@ -596,10 +600,12 @@ pub async fn prompt_create(
                     |scope| {
                         let entries = input.edits.into_iter().map(|edit| edit.draft).collect();
                         let document = match source {
-                            Some(source) => scope.create_prompt_copy(source, input.metadata, entries, now),
+                            Some(source) => {
+                                scope.create_prompt_copy(source, input.metadata, entries, now)
+                            }
                             None => scope.create_prompt(input.metadata, entries, now),
                         }
-                            .map_err(|error| Failure(error.into_api_error()))?;
+                        .map_err(|error| Failure(error.into_api_error()))?;
                         transaction_view(context, scope, &document)
                     },
                 )
@@ -1023,7 +1029,10 @@ fn sample_context(
         .as_ref()
         .and_then(|character| {
             let profile = &character.character.profile;
-            profile.definition.as_deref().or(profile.description.as_deref())
+            profile
+                .definition
+                .as_deref()
+                .or(profile.description.as_deref())
         })
         .map(str::trim)
         .unwrap_or_default()

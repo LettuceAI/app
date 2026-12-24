@@ -1,11 +1,10 @@
 use lettuce_companions::{CompanionRuntimeState, CompanionStateOwner};
 use lettuce_transfer::{
-    ChatImportRepositoryError, LegacyCompanionConversation,
-    LegacyCompanionEpisodeRecord, LegacyConversationRecord,
+    ChatImportRepositoryError, LegacyCompanionConversation, LegacyCompanionEpisodeRecord,
+    LegacyConversationRecord,
 };
 use lettuce_types::{ContentHash, TimestampMillis};
 use rusqlite::{OptionalExtension, Transaction, params};
-
 
 fn storage<E>(_: E) -> ChatImportRepositoryError {
     ChatImportRepositoryError::Storage {

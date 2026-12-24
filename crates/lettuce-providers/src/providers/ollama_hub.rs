@@ -417,7 +417,10 @@ mod tests {
             OllamaHubError::CredentialsRefused { status: 401 }
         );
         assert_eq!(
-            returned(404, br#"{"error":"pull model manifest: file does not exist"}"#),
+            returned(
+                404,
+                br#"{"error":"pull model manifest: file does not exist"}"#
+            ),
             OllamaHubError::Server("pull model manifest: file does not exist".to_owned())
         );
         assert_eq!(

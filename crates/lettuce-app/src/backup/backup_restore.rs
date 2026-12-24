@@ -211,7 +211,8 @@ impl<S: ?Sized> fmt::Debug for BackupRestoreCoordinator<'_, S> {
     }
 }
 
-type RestoreCheck<'a> = dyn Fn(&str, Option<(&Database, &Path)>) -> Result<(), BackupRestoreError> + Send + Sync + 'a;
+type RestoreCheck<'a> =
+    dyn Fn(&str, Option<(&Database, &Path)>) -> Result<(), BackupRestoreError> + Send + Sync + 'a;
 
 impl<'a, S: SecretStore + ?Sized> BackupRestoreCoordinator<'a, S> {
     #[must_use]
@@ -236,7 +237,8 @@ impl<'a, S: SecretStore + ?Sized> BackupRestoreCoordinator<'a, S> {
         password: &str,
         restored_at: TimestampMillis,
     ) -> Result<BackupRestoreReceipt, BackupRestoreError> {
-        self.restore_controlled(restore_id, backup, password, restored_at, &|_, _| Ok(())).await
+        self.restore_controlled(restore_id, backup, password, restored_at, &|_, _| Ok(()))
+            .await
     }
 
     pub async fn restore_controlled(
@@ -324,7 +326,10 @@ impl<'a, S: SecretStore + ?Sized> BackupRestoreCoordinator<'a, S> {
                 let cutover = (|| {
                     lifecycle.prepare_cutover(&name, restored_at)?;
                     let database = Database::open(&database_path)?;
-                    if previous_database_path.try_exists().map_err(|_| BackupRestoreError::TargetDirectory)? {
+                    if previous_database_path
+                        .try_exists()
+                        .map_err(|_| BackupRestoreError::TargetDirectory)?
+                    {
                         database.carry_device_local_state_from(&previous_database_path)?;
                     }
                     check("switch", Some((&database, &database_path)))?;

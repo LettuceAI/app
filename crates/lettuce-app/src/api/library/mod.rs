@@ -1,4 +1,3 @@
-pub(super) mod counts;
 pub(super) mod bindings;
 #[cfg(test)]
 mod bindings_tests;
@@ -6,6 +5,7 @@ pub(super) mod character_list;
 pub(super) mod characters;
 #[cfg(test)]
 mod characters_tests;
+pub(super) mod counts;
 pub(super) mod delete;
 #[cfg(test)]
 mod delete_tests;

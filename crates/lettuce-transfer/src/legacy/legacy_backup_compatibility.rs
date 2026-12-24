@@ -12,10 +12,9 @@ use crate::{
     LegacyBackupPricingError, LegacyBackupScheduledNoteError, LegacyBackupSessionError,
     LegacyBackupUsageError, plan_legacy_backup_asr, plan_legacy_backup_authored,
     plan_legacy_backup_authored_media, plan_legacy_backup_companion_shared_memory,
-    plan_legacy_backup_configuration,
-    plan_legacy_backup_direct_sessions, plan_legacy_backup_group_sessions,
-    plan_legacy_backup_memory_embeddings, plan_legacy_backup_pricing,
-    plan_legacy_backup_scheduled_notes, plan_legacy_backup_usage,
+    plan_legacy_backup_configuration, plan_legacy_backup_direct_sessions,
+    plan_legacy_backup_group_sessions, plan_legacy_backup_memory_embeddings,
+    plan_legacy_backup_pricing, plan_legacy_backup_scheduled_notes, plan_legacy_backup_usage,
 };
 
 const DOCUMENT_KINDS: [LegacyBackupDocumentKind; 26] = [
@@ -654,7 +653,8 @@ mod tests {
         let malformed_session = serde_json::to_vec(&serde_json::json!([{
             "session_json": "{\"messages\":[{\"toolCalls\":[{\"id\":null}]}]}",
             "uploaded_images_json": "not JSON"
-        }])).expect("creation helper document");
+        }]))
+        .expect("creation helper document");
         for bytes in [b"not JSON".to_vec(), malformed_session] {
             let mut source = inventory();
             source.documents.push(LegacyBackupDocument {
@@ -671,7 +671,10 @@ mod tests {
                     && notice.field == "$"
             }));
             assert_eq!(plan.coverage.present_document_count, 1);
-            assert_eq!(plan.inventory().documents[0].bytes.as_slice(), bytes.as_slice());
+            assert_eq!(
+                plan.inventory().documents[0].bytes.as_slice(),
+                bytes.as_slice()
+            );
             assert_ne!(plan.fingerprint, empty.fingerprint);
             plan.verify_seal().expect("ignored document remains sealed");
         }

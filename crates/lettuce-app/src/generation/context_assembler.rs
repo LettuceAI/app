@@ -12,14 +12,12 @@ use lettuce_characters::{CharacterRepository, GroupRepository, PersonaRepository
 // Parked with the member stance block of the prompt.
 #[cfg(any())]
 use lettuce_companions::group_member_stances;
-#[cfg(any())]
-use lettuce_conversations::ParticipantSource;
 use lettuce_companions::{
     CompanionPromptStateInput, CompanionScheduledNoteError, CompanionScheduledNoteRepository,
     CompanionStateRepository, CompanionTurnEffectRepository, GroupCompanionRepository,
     GroupScheduledNoteError, GroupScheduledNoteRepository, SoulOwner, SoulRepository,
-    active_group_scheduled_notes, active_scheduled_notes,
-    group_member_runtime_state, initial_group_member_state, prompt_state,
+    active_group_scheduled_notes, active_scheduled_notes, group_member_runtime_state,
+    initial_group_member_state, prompt_state,
 };
 use lettuce_context::{
     CharacterLorebookBindingRepository, GroupLorebookBindingRepository, LorebookActivationSource,
@@ -31,14 +29,16 @@ use lettuce_context::{
     render_prompt_snapshot, resolve_lorebook_activation,
 };
 use lettuce_context::{PromptRepository, RenderedPrompt, render_prompt};
+#[cfg(any())]
+use lettuce_conversations::ParticipantSource;
 use lettuce_conversations::{
     AnnotationPayload, BranchStatus, ContextAssemblyError, ContextAttributions,
     ContextBudgetReport, ContextRequest, ContextSection, ContextSectionKind, ConversationAggregate,
     ConversationKind, ConversationReader, ConversationSnapshotMaterializer,
     EffectiveConversationSettings, GenerationOperation, LorebookAttribution, MemoryPromptLine,
-    MessagePart, MessageRenderSource, MessageRole, PromptAttribution,
-    ProviderContextPart, ProviderNeutralContext, ProviderNeutralMessage, SettingProvenance,
-    SnapshotDocumentBody, SnapshotDocumentKind, SnapshotSelection, TimelineItem,
+    MessagePart, MessageRenderSource, MessageRole, PromptAttribution, ProviderContextPart,
+    ProviderNeutralContext, ProviderNeutralMessage, SettingProvenance, SnapshotDocumentBody,
+    SnapshotDocumentKind, SnapshotSelection, TimelineItem,
 };
 use lettuce_conversations::{
     CharacterSnapshotBodyV1, ConversationParticipant, PersonaSnapshotBodyV1,
@@ -701,11 +701,16 @@ where
             !memory_summary.is_empty() || !key_lines.is_empty()
         };
         let uses_memory_value = |placeholders: &[&str]| {
-            rendered_prompt.relative.iter().chain(&rendered_prompt.in_chat).any(|message| {
-                message.substitutions.iter().any(|value| {
-                    placeholders.contains(&value.placeholder.as_str()) && value.start < value.end
+            rendered_prompt
+                .relative
+                .iter()
+                .chain(&rendered_prompt.in_chat)
+                .any(|message| {
+                    message.substitutions.iter().any(|value| {
+                        placeholders.contains(&value.placeholder.as_str())
+                            && value.start < value.end
+                    })
                 })
-            })
         };
         let mut memory_items_used = !key_lines.is_empty()
             && uses_memory_value(&["{{key_memories}}", "{{selected_memories}}"]);
@@ -898,7 +903,9 @@ where
                         text: if group {
                             source_values.resolve_names(entry.entry.content.trim())
                         } else {
-                            names.resolve_names(&source_values.resolve_identity(entry.entry.content.trim()))
+                            names.resolve_names(
+                                &source_values.resolve_identity(entry.entry.content.trim()),
+                            )
                         },
                     })
                     .collect(),
@@ -1022,10 +1029,12 @@ where
         let ConversationKind::Direct(details) = &conversation.kind else {
             return Ok(None);
         };
-        let companion =
-            crate::companion::companion_clock::conversation_clock_context(self.sources, conversation)
-                .map_err(|_| ContextAssemblyError::ConversationUnavailable)?
-                .companion;
+        let companion = crate::companion::companion_clock::conversation_clock_context(
+            self.sources,
+            conversation,
+        )
+        .map_err(|_| ContextAssemblyError::ConversationUnavailable)?
+        .companion;
         let character = CharacterRepository::get(self.sources, details.character.source_id)
             .map_err(|_| ContextAssemblyError::ConversationUnavailable)?
             .ok_or(ContextAssemblyError::ConversationUnavailable)?;
@@ -1563,9 +1572,7 @@ where
             None => CompanionStateRepository::get(self.sources, owner)
                 .map_err(|_| ContextAssemblyError::ConversationUnavailable)?
                 .map_or_else(
-                    || {
-                        lettuce_companions::initial_runtime_state(&config.relationship_defaults)
-                    },
+                    || lettuce_companions::initial_runtime_state(&config.relationship_defaults),
                     |snapshot| snapshot.state,
                 ),
         };
@@ -1743,14 +1750,12 @@ where
                     Err(GroupScheduledNoteError::GroupNotFound) => Vec::new(),
                     Err(_) => return Err(ContextAssemblyError::ConversationUnavailable),
                 };
-                let own_notes_off =
-                    live_group.is_some_and(|group| group.disable_character_notes);
+                let own_notes_off = live_group.is_some_and(|group| group.disable_character_notes);
                 (speaker.filter(|_| !own_notes_off), notes)
             }
         };
-        let group_active =
-            active_group_scheduled_notes(group_notes, reference_time, speaker)
-                .map_err(|_| ContextAssemblyError::ConversationUnavailable)?;
+        let group_active = active_group_scheduled_notes(group_notes, reference_time, speaker)
+            .map_err(|_| ContextAssemblyError::ConversationUnavailable)?;
         let character_notes = match character {
             Some(id) => match self.sources.list_scheduled_notes(id) {
                 Ok(notes) => notes,
@@ -1759,9 +1764,8 @@ where
             },
             None => Vec::new(),
         };
-        let character_active =
-            active_scheduled_notes(character_notes, reference_time)
-                .map_err(|_| ContextAssemblyError::ConversationUnavailable)?;
+        let character_active = active_scheduled_notes(character_notes, reference_time)
+            .map_err(|_| ContextAssemblyError::ConversationUnavailable)?;
         let contents = group_active
             .iter()
             .map(|note| note.content.as_str())
@@ -3590,12 +3594,26 @@ fn provider_message(
         },
         _ => None,
     });
-    let selected_author = historical_character.map_or(item.message.author_participant_id == selected_speaker, |character_id| {
-        aggregate.conversation.participants.iter().any(|participant| Some(participant.id) == selected_speaker
-            && participant.source == lettuce_conversations::ParticipantSource::Character(character_id))
-    });
+    let selected_author = historical_character.map_or(
+        item.message.author_participant_id == selected_speaker,
+        |character_id| {
+            aggregate
+                .conversation
+                .participants
+                .iter()
+                .any(|participant| {
+                    Some(participant.id) == selected_speaker
+                        && participant.source
+                            == lettuce_conversations::ParticipantSource::Character(character_id)
+                })
+        },
+    );
     let role = match (&aggregate.conversation.kind, item.message.role) {
-        (ConversationKind::Direct(_), MessageRole::Assistant) if copied_other_character && !swap_roles => MessageRole::User,
+        (ConversationKind::Direct(_), MessageRole::Assistant)
+            if copied_other_character && !swap_roles =>
+        {
+            MessageRole::User
+        }
         (ConversationKind::Direct(_), MessageRole::User) if swap_roles => MessageRole::Assistant,
         (ConversationKind::Direct(_), MessageRole::Assistant) if swap_roles => MessageRole::User,
         (ConversationKind::Group(_), MessageRole::Assistant | MessageRole::User) => {
@@ -3609,7 +3627,12 @@ fn provider_message(
     };
     let mut context_parts = provider_context_parts(parts(item))?;
     if let Some(name) = &historical_speaker {
-        context_parts.insert(0, ProviderContextPart::Text { text: format!("{name}: ") });
+        context_parts.insert(
+            0,
+            ProviderContextPart::Text {
+                text: format!("{name}: "),
+            },
+        );
     }
     if time_stamps
         && matches!(
@@ -3629,7 +3652,8 @@ fn provider_message(
             None => context_parts.insert(0, ProviderContextPart::Text { text: stamp }),
         }
     }
-    if historical_speaker.is_none() && matches!(aggregate.conversation.kind, ConversationKind::Group(_))
+    if historical_speaker.is_none()
+        && matches!(aggregate.conversation.kind, ConversationKind::Group(_))
         && role == MessageRole::User
         && matches!(
             item.message.role,
@@ -3691,7 +3715,11 @@ fn provider_context_parts(
             }
             MessagePart::ReasoningSummary { .. } => {}
             MessagePart::Annotation { annotation }
-                if matches!(annotation.payload, AnnotationPayload::SceneEdited { .. } | AnnotationPayload::HistoricalSpeaker { .. }) => {}
+                if matches!(
+                    annotation.payload,
+                    AnnotationPayload::SceneEdited { .. }
+                        | AnnotationPayload::HistoricalSpeaker { .. }
+                ) => {}
             MessagePart::ToolCall { .. }
             | MessagePart::ToolResult { .. }
             | MessagePart::Annotation { .. } => {
@@ -4002,7 +4030,10 @@ fn placed_sections(sources: Vec<SectionSource>, history_text: String) -> Vec<Con
         .collect();
     // The chat history is counted whole: the last messages are one section, not
     // one per turn.
-    let history_tokens = section_tokens(&[history_text]).first().copied().unwrap_or(0);
+    let history_tokens = section_tokens(&[history_text])
+        .first()
+        .copied()
+        .unwrap_or(0);
     if history_tokens > 0 {
         sections.push(ContextSection {
             kind: ContextSectionKind::History,
@@ -4515,48 +4546,98 @@ mod tests {
         );
     }
 
-    fn history_chain(count: usize, limit: usize) -> (ContextRequest, Vec<lettuce_conversations::ConversationBranch>) {
-        use lettuce_conversations::{ConversationBranch, ContextWindowPolicy, Message, MessageRevision, MessageVisibility};
+    fn history_chain(
+        count: usize,
+        limit: usize,
+    ) -> (
+        ContextRequest,
+        Vec<lettuce_conversations::ConversationBranch>,
+    ) {
+        use lettuce_conversations::{
+            ContextWindowPolicy, ConversationBranch, Message, MessageRevision, MessageVisibility,
+        };
         use lettuce_types::{ConversationBranchId, MessageRevisionId, Revision, TimestampMillis};
         let conversation_id = ConversationId::new();
         let branch_id = ConversationBranchId::new();
         let ids = (0..count).map(|_| MessageId::new()).collect::<Vec<_>>();
-        let timeline = ids.iter().enumerate().map(|(index, &id)| {
-            let revision_id = MessageRevisionId::new();
-            let at = TimestampMillis::new(index as i64);
-            TimelineItem {
-                message: Message {
-                    id, conversation_id, branch_id,
-                    parent_message_id: index.checked_sub(1).map(|parent| ids[parent]),
-                    author_participant_id: None, role: MessageRole::User,
-                    logical_time: at, effective_time: at, visibility: MessageVisibility::Visible,
-                    pinned: false, scene_edited: false,
-                    active_render_source: MessageRenderSource::Revision(revision_id),
-                    revision: Revision::INITIAL, created_at: at, updated_at: at,
-                },
-                active_revision: Some(MessageRevision {
-                    id: revision_id, message_id: id, sequence: Revision::INITIAL,
-                    parts: vec![MessagePart::Text { text: format!("Line {index}") }], authored_at: at,
-                    source_turn_id: None, provider_replay: None, supersedes_candidate_id: None,
-                }),
-                active_candidate: None, initial_origin: None,
-            }
-        }).collect();
+        let timeline = ids
+            .iter()
+            .enumerate()
+            .map(|(index, &id)| {
+                let revision_id = MessageRevisionId::new();
+                let at = TimestampMillis::new(index as i64);
+                TimelineItem {
+                    message: Message {
+                        id,
+                        conversation_id,
+                        branch_id,
+                        parent_message_id: index.checked_sub(1).map(|parent| ids[parent]),
+                        author_participant_id: None,
+                        role: MessageRole::User,
+                        logical_time: at,
+                        effective_time: at,
+                        visibility: MessageVisibility::Visible,
+                        pinned: false,
+                        scene_edited: false,
+                        active_render_source: MessageRenderSource::Revision(revision_id),
+                        revision: Revision::INITIAL,
+                        created_at: at,
+                        updated_at: at,
+                    },
+                    active_revision: Some(MessageRevision {
+                        id: revision_id,
+                        message_id: id,
+                        sequence: Revision::INITIAL,
+                        parts: vec![MessagePart::Text {
+                            text: format!("Line {index}"),
+                        }],
+                        authored_at: at,
+                        source_turn_id: None,
+                        provider_replay: None,
+                        supersedes_candidate_id: None,
+                    }),
+                    active_candidate: None,
+                    initial_origin: None,
+                }
+            })
+            .collect();
         let head = *ids.last().expect("nonempty chain");
-        (ContextRequest {
-            conversation_id, branch_id, branch_path: vec![branch_id], source_message_id: head,
-            operation: GenerationOperation::Send, swap_roles: false, guidance: None,
-            window: ContextWindowPolicy { recent_non_pinned_limit: limit }, selected_speaker: None,
-            capabilities: lettuce_models::ModelCapabilities::default(),
-            safety: lettuce_conversations::SafetyContext::Standard,
-            prompt_runtime: Default::default(), prompt_values: Default::default(),
-            reference_time: TimestampMillis::UNIX_EPOCH, usage_snapshot: None, memory: None, timeline,
-        }, vec![ConversationBranch {
-            label: None, label_updated_at: None, id: branch_id, conversation_id,
-            parent_branch_id: None, fork_message_id: None, head_message_id: Some(head),
-            status: BranchStatus::Active, revision: Revision::INITIAL,
-            created_at: TimestampMillis::UNIX_EPOCH, updated_at: TimestampMillis::UNIX_EPOCH,
-        }])
+        (
+            ContextRequest {
+                conversation_id,
+                branch_id,
+                branch_path: vec![branch_id],
+                source_message_id: head,
+                operation: GenerationOperation::Send,
+                swap_roles: false,
+                guidance: None,
+                window: ContextWindowPolicy {
+                    recent_non_pinned_limit: limit,
+                },
+                selected_speaker: None,
+                capabilities: lettuce_models::ModelCapabilities::default(),
+                safety: lettuce_conversations::SafetyContext::Standard,
+                prompt_runtime: Default::default(),
+                prompt_values: Default::default(),
+                reference_time: TimestampMillis::UNIX_EPOCH,
+                usage_snapshot: None,
+                memory: None,
+                timeline,
+            },
+            vec![ConversationBranch {
+                label: None,
+                label_updated_at: None,
+                id: branch_id,
+                conversation_id,
+                parent_branch_id: None,
+                fork_message_id: None,
+                head_message_id: Some(head),
+                status: BranchStatus::Active,
+                revision: Revision::INITIAL,
+                created_at: TimestampMillis::UNIX_EPOCH,
+                updated_at: TimestampMillis::UNIX_EPOCH,
+            }],
+        )
     }
 
     #[test]
@@ -4565,8 +4646,14 @@ mod tests {
         validate_message_ancestry(&branches, &request).expect("complete ancestry");
         let selection = select_timeline(&branches, &request).expect("bounded history");
         assert_eq!(selection.window.len(), 1_000);
-        assert_eq!(selection.window.first().expect("first").message.id, request.timeline[200].message.id);
-        assert_eq!(selection.window.last().expect("last").message.id, request.source_message_id);
+        assert_eq!(
+            selection.window.first().expect("first").message.id,
+            request.timeline[200].message.id
+        );
+        assert_eq!(
+            selection.window.last().expect("last").message.id,
+            request.source_message_id
+        );
         assert_eq!(selection.omitted_messages, 200);
     }
 
@@ -4575,29 +4662,51 @@ mod tests {
         let (mut request, branches) = history_chain(600, 64);
         request.timeline[5].message.role = MessageRole::Scene;
         request.timeline[598].message.visibility = lettuce_conversations::MessageVisibility::Hidden;
-        for index in (0..600).step_by(100) { request.timeline[index].message.pinned = true; }
-        validate_message_ancestry(&branches, &request).expect("hidden records still connect the chain");
+        for index in (0..600).step_by(100) {
+            request.timeline[index].message.pinned = true;
+        }
+        validate_message_ancestry(&branches, &request)
+            .expect("hidden records still connect the chain");
         let selection = select_timeline(&branches, &request).expect("bounded history");
-        let positions = selection.window.iter().map(|item| item.message.created_at.get()).collect::<Vec<_>>();
+        let positions = selection
+            .window
+            .iter()
+            .map(|item| item.message.created_at.get())
+            .collect::<Vec<_>>();
         let mut expected = vec![0, 100, 200, 300, 400, 500];
         expected.extend(535..=597);
         expected.push(599);
         assert_eq!(positions, expected);
-        assert_eq!(selection.scenes.iter().map(|item| item.message.id).collect::<Vec<_>>(), vec![request.timeline[5].message.id]);
+        assert_eq!(
+            selection
+                .scenes
+                .iter()
+                .map(|item| item.message.id)
+                .collect::<Vec<_>>(),
+            vec![request.timeline[5].message.id]
+        );
         assert_eq!(selection.omitted_messages, 528);
     }
 
     #[test]
     fn lorebook_scans_can_exceed_the_prompt_window_and_keep_the_latest_user() {
         let (mut request, branches) = history_chain(21, 1);
-        for item in &mut request.timeline[1..] { item.message.role = MessageRole::Assistant; }
+        for item in &mut request.timeline[1..] {
+            item.message.role = MessageRole::Assistant;
+        }
         request.operation = GenerationOperation::Continue;
         validate_message_ancestry(&branches, &request).expect("complete ancestry");
         let selection = select_timeline(&branches, &request).expect("one-message window");
         assert_eq!(selection.window.len(), 1);
         for depth in [10, 20] {
-            let (scan, latest_user) = lore_scan_text(&selection.visible, &selection.history, None, depth);
-            assert_eq!(scan, ((21 - depth)..21).map(|index| format!("Line {index}")).collect::<Vec<_>>());
+            let (scan, latest_user) =
+                lore_scan_text(&selection.visible, &selection.history, None, depth);
+            assert_eq!(
+                scan,
+                ((21 - depth)..21)
+                    .map(|index| format!("Line {index}"))
+                    .collect::<Vec<_>>()
+            );
             assert_eq!(latest_user.as_deref(), Some("Line 0"));
         }
     }

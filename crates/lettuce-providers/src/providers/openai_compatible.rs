@@ -840,7 +840,10 @@ fn parse_tool_call(
 ) -> Result<ProposedToolCall, AdapterError> {
     let (arguments, raw_arguments) = crate::common::checked_tool_argument_value(arguments)
         .inspect_err(|_| {
-            tracing::warn!(reason = "invalid_tool_arguments", "provider tool arguments are incomplete or not an object");
+            tracing::warn!(
+                reason = "invalid_tool_arguments",
+                "provider tool arguments are incomplete or not an object"
+            );
         })?;
     let call = ProposedToolCall {
         provider_call_id: Some(
@@ -1839,7 +1842,10 @@ mod tests {
             r#"{"choices":[{"message":{"content":"Saving this.","reasoning":"Check lasting facts.","tool_calls":[{"id":"a","function":{"name":"done","arguments":{"summary":"Complete"}}}]},"finish_reason":"tool_calls"}]}"#,
         )).expect("mixed tool response");
         assert_eq!(outcome.candidates[0].parts.len(), 2);
-        assert_eq!(outcome.candidates[0].tool_calls[0].arguments, serde_json::json!({"summary":"Complete"}));
+        assert_eq!(
+            outcome.candidates[0].tool_calls[0].arguments,
+            serde_json::json!({"summary":"Complete"})
+        );
         assert!(outcome.candidates[0].provider_replay.is_none());
         assert_eq!(parse_response(response(
             r#"{"choices":[{"message":{"tool_calls":[{"function":{"name":"done","arguments":"{\"summary\":"}}]},"finish_reason":"tool_calls"}]}"#,

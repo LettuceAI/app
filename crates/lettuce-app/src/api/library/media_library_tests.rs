@@ -534,7 +534,10 @@ async fn partial_import_missing_a_stage_keeps_media_through_gc_and_api_remove_un
     .await
     .expect("library includes temporary media");
     assert_eq!(page.items.len(), 1);
-    assert_eq!(page.items[0].asset, h.context.image_asset_ref(object.asset.id));
+    assert_eq!(
+        page.items[0].asset,
+        h.context.image_asset_ref(object.asset.id)
+    );
     assert_eq!(
         page.items[0].retention,
         dto::MediaLibraryRetention::Temporary
@@ -545,15 +548,41 @@ async fn partial_import_missing_a_stage_keeps_media_through_gc_and_api_remove_un
             .iter()
             .any(|reference| reference.owner_id == run.to_string())
     );
-    let metadata = crate::api::media_library_list(&h.context, dto::MediaLibraryListRequest {
-        include_references: Some(false), query: None, kind: Some(dto::MediaLibraryRole::Image), cursor: None, limit: Some(32),
-    }).await.expect("metadata page");
-    assert!(metadata.items.iter().all(|entry| entry.references.is_empty()));
-    let usage = crate::api::media_references(&h.context, dto::MediaReferencesRequest { asset_id: object.asset.id.to_string() })
-        .await.expect("usage on demand");
+    let metadata = crate::api::media_library_list(
+        &h.context,
+        dto::MediaLibraryListRequest {
+            include_references: Some(false),
+            query: None,
+            kind: Some(dto::MediaLibraryRole::Image),
+            cursor: None,
+            limit: Some(32),
+        },
+    )
+    .await
+    .expect("metadata page");
+    assert!(
+        metadata
+            .items
+            .iter()
+            .all(|entry| entry.references.is_empty())
+    );
+    let usage = crate::api::media_references(
+        &h.context,
+        dto::MediaReferencesRequest {
+            asset_id: object.asset.id.to_string(),
+        },
+    )
+    .await
+    .expect("usage on demand");
     assert_eq!(usage, page.items[0].references);
-    let missing = crate::api::media_references(&h.context, dto::MediaReferencesRequest { asset_id: lettuce_types::AssetId::new().to_string() })
-        .await.expect_err("missing asset");
+    let missing = crate::api::media_references(
+        &h.context,
+        dto::MediaReferencesRequest {
+            asset_id: lettuce_types::AssetId::new().to_string(),
+        },
+    )
+    .await
+    .expect_err("missing asset");
     assert_eq!(missing.code, ApiErrorCode::NotFound);
     let fingerprint = ContentHash::parse(fingerprint).expect("fingerprint");
     h.context
@@ -766,7 +795,9 @@ fn a_writer_remaining_open_after_restore_cannot_lose_its_new_media_to_active_swe
     guard
         .prepare_cutover(&name, TimestampMillis::new(20))
         .expect("prepare cutover");
-    guard.finish_cutover(&name).expect("cutover while prior writer remains open");
+    guard
+        .finish_cutover(&name)
+        .expect("cutover while prior writer remains open");
     drop(guard);
     let mut bytes = crate::api::tests::png_bytes();
     bytes.extend_from_slice(b"late-media-after-cutover");
@@ -780,7 +811,10 @@ fn a_writer_remaining_open_after_restore_cannot_lose_its_new_media_to_active_swe
         ),
     );
     assert!(
-        matches!(late, Err(lettuce_media::MediaStoreError::CatalogFailure { .. })),
+        matches!(
+            late,
+            Err(lettuce_media::MediaStoreError::CatalogFailure { .. })
+        ),
         "kept database refuses new writes: {late:?}"
     );
     let active = harness(&root);

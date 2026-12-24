@@ -12,7 +12,9 @@ pub(crate) async fn app_status<R: Runtime>(
     startup: State<'_, crate::startup::BackendStartup>,
 ) -> Result<AppStatus, ApiError> {
     startup.ready().await?;
-    let slot = app.try_state::<ApiContextSlot>().ok_or_else(crate::reload_failure)?;
+    let slot = app
+        .try_state::<ApiContextSlot>()
+        .ok_or_else(crate::reload_failure)?;
     let context = slot.snapshot()?;
     api::app_status(&context).await
 }

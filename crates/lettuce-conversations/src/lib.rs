@@ -13,12 +13,12 @@ mod document;
 mod effective_settings;
 mod error;
 mod generation;
-mod scene_follow_up;
-mod scene_tag;
 mod initial_inference;
 mod membership;
 mod model;
 mod ports;
+mod scene_follow_up;
+mod scene_tag;
 mod service;
 mod snapshot;
 mod speaker_inference;
@@ -34,12 +34,12 @@ pub use document::*;
 pub use effective_settings::*;
 pub use error::*;
 pub use generation::*;
-pub use scene_follow_up::*;
-pub use scene_tag::*;
 pub use initial_inference::*;
 pub use membership::*;
 pub use model::*;
 pub use ports::*;
+pub use scene_follow_up::*;
+pub use scene_tag::*;
 pub use service::*;
 pub use snapshot::*;
 pub use speaker_inference::*;
@@ -1240,10 +1240,11 @@ mod tests {
         ));
 
         if let ConversationKind::Group(details) = &mut group.kind
-            && let SnapshotSelection::Explicit(books) = &mut details.group.members[0].lorebooks {
-                books[0].snapshot_ref.source =
-                    SnapshotSource::Lorebook(lettuce_types::LorebookId::new());
-            }
+            && let SnapshotSelection::Explicit(books) = &mut details.group.members[0].lorebooks
+        {
+            books[0].snapshot_ref.source =
+                SnapshotSource::Lorebook(lettuce_types::LorebookId::new());
+        }
         assert!(
             group.validate().is_err(),
             "nested lorebook refs are validated"
@@ -2406,7 +2407,10 @@ mod tests {
                 )
                 .is_err()
         );
-        let mut deleted = message(conversation_id, MessageRenderSource::Candidate(candidate_id));
+        let mut deleted = message(
+            conversation_id,
+            MessageRenderSource::Candidate(candidate_id),
+        );
         deleted.visibility = MessageVisibility::Tombstoned;
         assert!(
             command

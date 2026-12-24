@@ -278,10 +278,8 @@ pub fn decode_provider_backup_restore_plan(
     let asr_learning = take_json(sections, "data/asr-learning.json", "asr-learning.v3")?;
     let group_companion: crate::GroupCompanionBackup =
         take_json(sections, "data/group-companion.json", "group-companion.v1")?;
-    let history_bytes = sections.read_document(
-        "data/conversation-history.json",
-        "conversation-history.v1",
-    )?;
+    let history_bytes =
+        sections.read_document("data/conversation-history.json", "conversation-history.v1")?;
     let conversation_history = decode_json(&history_bytes)?;
     if group_companion.version < crate::GROUP_COMPANION_BACKUP_CHAT_OWNED_VERSION {
         // Only an older backup's group chats still take their members' pool memory along on restore.

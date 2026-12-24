@@ -15,6 +15,10 @@ pub(crate) mod local_runtime_events;
 mod local_runtime_review_tests;
 #[cfg(test)]
 mod local_tests;
+#[cfg(test)]
+mod memory_capacity_tests;
+#[cfg(test)]
+mod memory_cycle_tests;
 pub(super) mod nanogpt;
 #[cfg(test)]
 mod nanogpt_tests;
@@ -24,10 +28,6 @@ pub(super) mod profiles;
 mod profiles_tests;
 #[cfg(test)]
 pub(super) mod tests;
-#[cfg(test)]
-mod memory_cycle_tests;
-#[cfg(test)]
-mod memory_capacity_tests;
 
 use std::{
     path::{Path, PathBuf},
@@ -260,22 +260,33 @@ struct EmbeddingCacheKey {
 pub(crate) struct ModelSlots {
     loader: Arc<dyn ModelLoader>,
     manager: Arc<crate::onnx_models::OnnxModelManager>,
-    embedding: Arc<crate::onnx_models::OnnxSessionCache<EmbeddingCacheKey, dyn MemoryEmbeddingEngine>>,
+    embedding:
+        Arc<crate::onnx_models::OnnxSessionCache<EmbeddingCacheKey, dyn MemoryEmbeddingEngine>>,
     emotion: Arc<crate::onnx_models::OnnxSessionCache<Option<String>, dyn CompanionEmotionEngine>>,
 }
 
 impl ModelSlots {
-    pub(crate) fn new(loader: Arc<dyn ModelLoader>, manager: Arc<crate::onnx_models::OnnxModelManager>) -> Self {
+    pub(crate) fn new(
+        loader: Arc<dyn ModelLoader>,
+        manager: Arc<crate::onnx_models::OnnxModelManager>,
+    ) -> Self {
         Self {
             loader,
-            embedding: crate::onnx_models::OnnxSessionCache::new(lettuce_settings::OnnxModelKind::Eidos, manager.clone()),
-            emotion: crate::onnx_models::OnnxSessionCache::new(lettuce_settings::OnnxModelKind::Thymos, manager.clone()),
+            embedding: crate::onnx_models::OnnxSessionCache::new(
+                lettuce_settings::OnnxModelKind::Eidos,
+                manager.clone(),
+            ),
+            emotion: crate::onnx_models::OnnxSessionCache::new(
+                lettuce_settings::OnnxModelKind::Thymos,
+                manager.clone(),
+            ),
             manager,
         }
     }
 
     pub(crate) fn unload_embedding(&self) {
-        self.manager.invalidate(lettuce_settings::OnnxModelKind::Eidos);
+        self.manager
+            .invalidate(lettuce_settings::OnnxModelKind::Eidos);
     }
 
     pub(crate) async fn prepare_embedding(&self, context: &ApiContext) -> Result<(), ApiError> {
@@ -308,7 +319,11 @@ impl ModelSlots {
     }
 
     pub(crate) fn forget(&self) {
-        for kind in [lettuce_settings::OnnxModelKind::Eidos, lettuce_settings::OnnxModelKind::Thymos, lettuce_settings::OnnxModelKind::Kokoro] {
+        for kind in [
+            lettuce_settings::OnnxModelKind::Eidos,
+            lettuce_settings::OnnxModelKind::Thymos,
+            lettuce_settings::OnnxModelKind::Kokoro,
+        ] {
             self.manager.invalidate(kind);
         }
     }
@@ -349,20 +364,30 @@ impl ModelSlots {
                 {
                     super::jobs::local::folder_move_active(context)?;
                 }
-                let (stored, _, device, _) = context.backend().database().settings_snapshot()
+                let (stored, _, device, _) = context
+                    .backend()
+                    .database()
+                    .settings_snapshot()
                     .map_err(super::app::settings_error)?;
                 Ok(match model {
-                    RequiredModel::Embedding => context.models().embedding.contains(&EmbeddingCacheKey {
-                        version: device.embedding.model_version,
-                        max_tokens: device.embedding.max_tokens,
-                        dimensions: stored.settings.embedding.dimensions,
-                        root: device.retained_model_roots.embedding,
-                    }),
-                    RequiredModel::Emotion => context.models().emotion.contains(&device.retained_model_roots.thymos),
+                    RequiredModel::Embedding => {
+                        context.models().embedding.contains(&EmbeddingCacheKey {
+                            version: device.embedding.model_version,
+                            max_tokens: device.embedding.max_tokens,
+                            dimensions: stored.settings.embedding.dimensions,
+                            root: device.retained_model_roots.embedding,
+                        })
+                    }
+                    RequiredModel::Emotion => context
+                        .models()
+                        .emotion
+                        .contains(&device.retained_model_roots.thymos),
                 })
             })
             .await?;
-        if current { return Ok(()); }
+        if current {
+            return Ok(());
+        }
         let loader = Arc::clone(&self.loader);
         let installed = context
             .blocking(move |context| Ok(loader.installed(context, model)))
@@ -411,12 +436,17 @@ impl ModelSlots {
     }
 
     pub(crate) fn resolve_embedding(
-        &self, context: &ApiContext,
+        &self,
+        context: &ApiContext,
     ) -> ModelLoad<crate::onnx_models::OnnxModelLease<dyn MemoryEmbeddingEngine>> {
         let Ok((stored, _, device, _)) = context.backend().database().settings_snapshot() else {
             return ModelLoad::Unavailable;
         };
-        if self.manager.refresh_settings(|| context.backend().database().load_device_settings()).is_err() {
+        if self
+            .manager
+            .refresh_settings(|| context.backend().database().load_device_settings())
+            .is_err()
+        {
             return ModelLoad::Unavailable;
         }
         let key = EmbeddingCacheKey {
@@ -425,13 +455,13 @@ impl ModelSlots {
             dimensions: stored.settings.embedding.dimensions,
             root: device.retained_model_roots.embedding,
         };
-        match self.embedding.acquire(key, || {
-            match self.loader.embedding(context) {
+        match self
+            .embedding
+            .acquire(key, || match self.loader.embedding(context) {
                 ModelLoad::Loaded(engine) => Ok(engine),
                 ModelLoad::NotInstalled => Err(false),
                 ModelLoad::Unavailable => Err(true),
-            }
-        }) {
+            }) {
             Ok(engine) => ModelLoad::Loaded(engine),
             Err(crate::onnx_models::OnnxAcquireError::Load(false)) => ModelLoad::NotInstalled,
             Err(_) => ModelLoad::Unavailable,
@@ -439,21 +469,28 @@ impl ModelSlots {
     }
 
     fn resolve_emotion(
-        &self, context: &ApiContext,
+        &self,
+        context: &ApiContext,
     ) -> ModelLoad<crate::onnx_models::OnnxModelLease<dyn CompanionEmotionEngine>> {
         let Ok(device) = context.backend().database().load_device_settings() else {
             return ModelLoad::Unavailable;
         };
-        if self.manager.refresh_settings(|| context.backend().database().load_device_settings()).is_err() {
+        if self
+            .manager
+            .refresh_settings(|| context.backend().database().load_device_settings())
+            .is_err()
+        {
             return ModelLoad::Unavailable;
         }
-        match self.emotion.acquire(device.retained_model_roots.thymos, || {
-            match self.loader.emotion(context) {
-                ModelLoad::Loaded(engine) => Ok(engine),
-                ModelLoad::NotInstalled => Err(false),
-                ModelLoad::Unavailable => Err(true),
-            }
-        }) {
+        match self
+            .emotion
+            .acquire(device.retained_model_roots.thymos, || {
+                match self.loader.emotion(context) {
+                    ModelLoad::Loaded(engine) => Ok(engine),
+                    ModelLoad::NotInstalled => Err(false),
+                    ModelLoad::Unavailable => Err(true),
+                }
+            }) {
             Ok(engine) => ModelLoad::Loaded(engine),
             Err(crate::onnx_models::OnnxAcquireError::Load(false)) => ModelLoad::NotInstalled,
             Err(_) => ModelLoad::Unavailable,
@@ -470,9 +507,12 @@ pub(crate) fn required_models(
     conversation: &Conversation,
 ) -> Result<Vec<RequiredModel>, ApiError> {
     let companion =
-        match crate::companion::companion_clock::conversation_clock_context(database, conversation) {
+        match crate::companion::companion_clock::conversation_clock_context(database, conversation)
+        {
             Ok(clock) => clock.companion,
-            Err(crate::companion::companion_clock::ConversationClockError::MissingCharacter) => false,
+            Err(crate::companion::companion_clock::ConversationClockError::MissingCharacter) => {
+                false
+            }
             Err(_) => {
                 return Err(api_error(
                     ApiErrorCode::Internal,
@@ -643,18 +683,34 @@ struct ApiEmbeddingMetadata {
 
 impl ApiEmbedding {
     pub(crate) fn new(context: ApiContext) -> Self {
-        Self { context, metadata: OnceLock::new(), resolved: Mutex::new(None) }
+        Self {
+            context,
+            metadata: OnceLock::new(),
+            resolved: Mutex::new(None),
+        }
     }
 
-    fn engine(&self) -> Result<crate::onnx_models::OnnxModelLease<dyn MemoryEmbeddingEngine>, EmbeddingGenerationError> {
-        let mut resolved = self.resolved.lock().map_err(|_| EmbeddingGenerationError::Unavailable)?;
-        if let Some(engine) = resolved.as_ref() { return Ok(engine.clone()); }
+    fn engine(
+        &self,
+    ) -> Result<
+        crate::onnx_models::OnnxModelLease<dyn MemoryEmbeddingEngine>,
+        EmbeddingGenerationError,
+    > {
+        let mut resolved = self
+            .resolved
+            .lock()
+            .map_err(|_| EmbeddingGenerationError::Unavailable)?;
+        if let Some(engine) = resolved.as_ref() {
+            return Ok(engine.clone());
+        }
         match self.context.models().resolve_embedding(&self.context) {
             ModelLoad::Loaded(engine) => {
                 *resolved = Some(engine.clone());
                 Ok(engine)
             }
-            ModelLoad::NotInstalled | ModelLoad::Unavailable => Err(EmbeddingGenerationError::Unavailable),
+            ModelLoad::NotInstalled | ModelLoad::Unavailable => {
+                Err(EmbeddingGenerationError::Unavailable)
+            }
         }
     }
 
@@ -719,8 +775,7 @@ impl MemoryEmbeddingEngine for ApiEmbedding {
         request: &EmbeddingRequest,
         cancellation: &CancellationToken,
     ) -> Result<EmbeddingVector, EmbeddingGenerationError> {
-        self.engine()?
-            .embed_memory(request, cancellation)
+        self.engine()?.embed_memory(request, cancellation)
     }
 
     fn embed_document(
@@ -759,14 +814,22 @@ impl CompanionEmotionEngine for ApiEmotion {
         cancellation: &CancellationToken,
     ) -> Result<Option<EmotionClassification>, CompanionEmotionGenerationError> {
         let engine = {
-            let mut resolved = self.resolved.lock().map_err(|_| CompanionEmotionGenerationError::Unavailable)?;
+            let mut resolved = self
+                .resolved
+                .lock()
+                .map_err(|_| CompanionEmotionGenerationError::Unavailable)?;
             if resolved.is_none() {
                 match self.context.models().resolve_emotion(&self.context) {
                     ModelLoad::Loaded(engine) => *resolved = Some(engine),
-                    ModelLoad::NotInstalled | ModelLoad::Unavailable => return Err(CompanionEmotionGenerationError::Unavailable),
+                    ModelLoad::NotInstalled | ModelLoad::Unavailable => {
+                        return Err(CompanionEmotionGenerationError::Unavailable);
+                    }
                 }
             }
-            resolved.as_ref().cloned().ok_or(CompanionEmotionGenerationError::Unavailable)?
+            resolved
+                .as_ref()
+                .cloned()
+                .ok_or(CompanionEmotionGenerationError::Unavailable)?
         };
         engine.classify_emotion(text, cancellation)
     }

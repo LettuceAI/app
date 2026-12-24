@@ -5,9 +5,8 @@ use std::collections::HashMap;
 use lettuce_characters::{Character, CharacterMediaSlot, CharacterRepository};
 use lettuce_contracts as dto;
 use lettuce_conversations::{
-    ConversationKind, ConversationKindTag, ConversationParticipant,
-    MediaAssetRole, MessagePart, MessageRenderSource, MessageRole, ParticipantRole,
-    ParticipantSource, TimelineItem,
+    ConversationKind, ConversationKindTag, ConversationParticipant, MediaAssetRole, MessagePart,
+    MessageRenderSource, MessageRole, ParticipantRole, ParticipantSource, TimelineItem,
 };
 use lettuce_types::{AssetId, CharacterId, MessageId, PageLimit};
 
@@ -243,9 +242,21 @@ pub(crate) fn part_views(
                 kind: media_part_kind(context, *asset_id),
             }),
             MessagePart::ReasoningSummary { text } => reasoning.push(text.as_str()),
-            MessagePart::Annotation { annotation } if matches!(annotation.payload, lettuce_conversations::AnnotationPayload::HistoricalSpeaker { .. }) => {
-                if let lettuce_conversations::AnnotationPayload::HistoricalSpeaker { character_id, name } = &annotation.payload {
-                    parts.push(dto::MessagePartView::HistoricalSpeaker { character_id: character_id.to_string(), name: name.clone() });
+            MessagePart::Annotation { annotation }
+                if matches!(
+                    annotation.payload,
+                    lettuce_conversations::AnnotationPayload::HistoricalSpeaker { .. }
+                ) =>
+            {
+                if let lettuce_conversations::AnnotationPayload::HistoricalSpeaker {
+                    character_id,
+                    name,
+                } = &annotation.payload
+                {
+                    parts.push(dto::MessagePartView::HistoricalSpeaker {
+                        character_id: character_id.to_string(),
+                        name: name.clone(),
+                    });
                 }
             }
             MessagePart::ToolCall { .. }

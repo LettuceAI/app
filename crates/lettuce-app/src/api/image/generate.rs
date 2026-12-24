@@ -34,22 +34,34 @@ pub async fn image_asset_prompt(
     request: dto::ImageAssetPromptRequest,
 ) -> Result<Option<String>, ApiError> {
     let asset_id: AssetId = parse_id(&request.asset_id, "asset_id")?;
-    context.blocking(move |context| {
-        let database = context.backend().database();
-        let asset = MediaAssetRepository::get(database, asset_id)
-            .map_err(internal)?
-            .ok_or_else(|| api_error(ApiErrorCode::NotFound, "the image asset was not found"))?;
-        let Some(job_id) = asset.provenance.producing_job_id else { return Ok(None); };
-        let record = match ImageGenerationRepository::get(database, job_id) {
-            Ok(record) => record,
-            Err(ImageGenerationRepositoryError::NotFound) => return Ok(None),
-            Err(error) => return Err(internal(error)),
-        };
-        match record.state {
-            ImageGenerationState::Succeeded { result } if result.images.iter().any(|image| image.asset_id == asset_id) => Ok(Some(record.request.shown_prompt.unwrap_or(record.request.prompt))),
-            _ => Ok(None),
-        }
-    }).await
+    context
+        .blocking(move |context| {
+            let database = context.backend().database();
+            let asset = MediaAssetRepository::get(database, asset_id)
+                .map_err(internal)?
+                .ok_or_else(|| {
+                    api_error(ApiErrorCode::NotFound, "the image asset was not found")
+                })?;
+            let Some(job_id) = asset.provenance.producing_job_id else {
+                return Ok(None);
+            };
+            let record = match ImageGenerationRepository::get(database, job_id) {
+                Ok(record) => record,
+                Err(ImageGenerationRepositoryError::NotFound) => return Ok(None),
+                Err(error) => return Err(internal(error)),
+            };
+            match record.state {
+                ImageGenerationState::Succeeded { result }
+                    if result.images.iter().any(|image| image.asset_id == asset_id) =>
+                {
+                    Ok(Some(
+                        record.request.shown_prompt.unwrap_or(record.request.prompt),
+                    ))
+                }
+                _ => Ok(None),
+            }
+        })
+        .await
 }
 
 pub(super) fn lora(value: &dto::ImageLora) -> StableDiffusionLora {
@@ -236,29 +248,37 @@ pub async fn image_capabilities(
                 }
             };
             let values = image_capability_catalog().values(&provider_kind, model.as_deref());
-            Ok((dto::ImageCapabilities {
-                local: provider_kind
-                    .eq_ignore_ascii_case(lettuce_image_generation::LOCAL_DIFFUSION_PROVIDER_KIND),
-                provider_kind,
-                sizes: values.sizes,
-                default_size,
-                samplers: values.samplers,
-                schedulers: values.schedulers,
-                negative_prompt: values.negative_prompt,
-                quality: values.quality,
-                styles: values.styles,
-                max_count: values.max_count,
-            }, model))
+            Ok((
+                dto::ImageCapabilities {
+                    local: provider_kind.eq_ignore_ascii_case(
+                        lettuce_image_generation::LOCAL_DIFFUSION_PROVIDER_KIND,
+                    ),
+                    provider_kind,
+                    sizes: values.sizes,
+                    default_size,
+                    samplers: values.samplers,
+                    schedulers: values.schedulers,
+                    negative_prompt: values.negative_prompt,
+                    quality: values.quality,
+                    styles: values.styles,
+                    max_count: values.max_count,
+                },
+                model,
+            ))
         })
         .await?;
     if capabilities.provider_kind.eq_ignore_ascii_case("nanogpt")
         && let Some(model) = model.as_deref().filter(|model| !model.trim().is_empty())
     {
         let values = super::super::models::ollama::remote_providers(context)?
-            .nanogpt_image_capabilities(model).await.map_err(super::super::providers::request_error)?;
+            .nanogpt_image_capabilities(model)
+            .await
+            .map_err(super::super::providers::request_error)?;
         capabilities.sizes = values.sizes;
         capabilities.quality = values.quality;
-        if let Some(max_count) = values.max_count { capabilities.max_count = max_count.min(lettuce_image_generation::MAX_IMAGE_COUNT); }
+        if let Some(max_count) = values.max_count {
+            capabilities.max_count = max_count.min(lettuce_image_generation::MAX_IMAGE_COUNT);
+        }
     }
     Ok(capabilities)
 }

@@ -134,8 +134,8 @@ impl<
             }
             if round.kind == DynamicMemoryRoundKind::Repair {
                 return Ok(CompanionMemoryLoopResult {
-                            duplicate_candidates: Default::default(),
-                            consolidation_groups: Vec::new(),
+                    duplicate_candidates: Default::default(),
+                    consolidation_groups: Vec::new(),
                     summary: None,
                     completed_rounds: round.ordinal.saturating_add(1),
                     projection_repairs_pending,
@@ -156,8 +156,8 @@ impl<
             {
                 CompanionMemoryContinuationResult::Done { summary } => {
                     return Ok(CompanionMemoryLoopResult {
-                            duplicate_candidates: Default::default(),
-                            consolidation_groups: Vec::new(),
+                        duplicate_candidates: Default::default(),
+                        consolidation_groups: Vec::new(),
                         summary,
                         completed_rounds: round.ordinal.saturating_add(1),
                         projection_repairs_pending,

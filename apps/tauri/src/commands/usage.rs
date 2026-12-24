@@ -4,7 +4,10 @@ use tauri::State;
 
 #[tauri::command]
 #[specta::specta]
-pub async fn usage_get(context: State<'_, ApiContextSlot>, request: dto::UsageGetRequest) -> Result<Option<dto::UsageRow>, ApiError> {
+pub async fn usage_get(
+    context: State<'_, ApiContextSlot>,
+    request: dto::UsageGetRequest,
+) -> Result<Option<dto::UsageRow>, ApiError> {
     let context = context.snapshot()?;
     api::usage_get(&context, request).await
 }

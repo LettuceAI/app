@@ -472,7 +472,10 @@ mod tests {
             state.fainter_feelings,
             vec![reading(FeelingBucket::Sadness, FeelingStrength::Slight)]
         );
-        assert_eq!(state.fading_feelings, vec![FeelingBucket::Anger, FeelingBucket::Fear]);
+        assert_eq!(
+            state.fading_feelings,
+            vec![FeelingBucket::Anger, FeelingBucket::Fear]
+        );
         assert_eq!(state.conflict_behavior, ConflictBehavior::Diplomatic);
         assert_eq!(state.openness, Openness::Vocal);
     }
@@ -480,10 +483,17 @@ mod tests {
     #[test]
     fn a_fading_feeling_keeps_its_strength_while_it_is_still_clear() {
         let mut runtime = state();
-        runtime.emotional_state.levels =
-            FeelingLevels { anger: 60.0, sadness: 30.0, fear: 29.0, ..FeelingLevels::default() };
-        runtime.emotional_state.fading =
-            vec![FeelingBucket::Sadness, FeelingBucket::Anger, FeelingBucket::Fear];
+        runtime.emotional_state.levels = FeelingLevels {
+            anger: 60.0,
+            sadness: 30.0,
+            fear: 29.0,
+            ..FeelingLevels::default()
+        };
+        runtime.emotional_state.fading = vec![
+            FeelingBucket::Sadness,
+            FeelingBucket::Anger,
+            FeelingBucket::Fear,
+        ];
         let soul = CompanionSoulIdentity::default();
         let soul_state = soul_state(Vec::new());
         let state = prompt_state(&CompanionPromptStateInput {
@@ -504,7 +514,11 @@ mod tests {
         assert!(state.fainter_feelings.is_empty());
         assert_eq!(
             state.fading_feelings,
-            vec![FeelingBucket::Sadness, FeelingBucket::Anger, FeelingBucket::Fear]
+            vec![
+                FeelingBucket::Sadness,
+                FeelingBucket::Anger,
+                FeelingBucket::Fear
+            ]
         );
     }
 
@@ -569,7 +583,11 @@ mod tests {
 
     #[test]
     fn a_feeling_below_slight_is_not_named() {
-        let levels = FeelingLevels { joy: 9.9, warmth: 10.0, ..FeelingLevels::default() };
+        let levels = FeelingLevels {
+            joy: 9.9,
+            warmth: 10.0,
+            ..FeelingLevels::default()
+        };
         assert_eq!(
             feeling_readings(&levels, &[]),
             vec![reading(FeelingBucket::Warmth, FeelingStrength::Slight)]

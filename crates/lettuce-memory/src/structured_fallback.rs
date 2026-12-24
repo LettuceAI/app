@@ -120,9 +120,11 @@ fn parse_json(raw: &str) -> Result<Vec<ProposedToolCall>, StructuredFallbackErro
         .iter()
         .enumerate()
         .map(|(index, item)| {
-            let item = item.as_object().ok_or(StructuredFallbackError::InvalidJson {
-                reason: "operation is not an object",
-            })?;
+            let item = item
+                .as_object()
+                .ok_or(StructuredFallbackError::InvalidJson {
+                    reason: "operation is not an object",
+                })?;
             let name = item
                 .get("name")
                 .or_else(|| item.get("tool"))
@@ -133,11 +135,11 @@ fn parse_json(raw: &str) -> Result<Vec<ProposedToolCall>, StructuredFallbackErro
                 .filter(|name| !name.is_empty())
                 .ok_or(StructuredFallbackError::MissingOperationName)?;
             let arguments = match item.get("arguments") {
-                Some(Value::String(raw)) => serde_json::from_str(raw).map_err(|_| {
-                    StructuredFallbackError::InvalidJson {
+                Some(Value::String(raw)) => {
+                    serde_json::from_str(raw).map_err(|_| StructuredFallbackError::InvalidJson {
                         reason: "operation arguments are not valid JSON",
-                    }
-                })?,
+                    })?
+                }
                 Some(value) => value.clone(),
                 None => Value::Object(
                     item.iter()
@@ -155,9 +157,10 @@ fn parse_json(raw: &str) -> Result<Vec<ProposedToolCall>, StructuredFallbackErro
                 raw_arguments: None,
                 provider_replay: None,
             };
-            call.validate().map_err(|_| StructuredFallbackError::InvalidJson {
-                reason: "operation name or arguments are invalid",
-            })?;
+            call.validate()
+                .map_err(|_| StructuredFallbackError::InvalidJson {
+                    reason: "operation name or arguments are invalid",
+                })?;
             Ok(call)
         })
         .collect()
@@ -344,7 +347,10 @@ fn parse_xml(raw: &str) -> Result<Vec<ProposedToolCall>, StructuredFallbackError
                         }
                     })?;
                     append(&mut current_arguments, field, &text);
-                } else if root_seen && !root_closed && !event.as_ref().iter().all(u8::is_ascii_whitespace) {
+                } else if root_seen
+                    && !root_closed
+                    && !event.as_ref().iter().all(u8::is_ascii_whitespace)
+                {
                     return Err(StructuredFallbackError::InvalidXml {
                         reason: "operations contain text outside an argument field",
                     });
@@ -589,19 +595,26 @@ mod tests {
             r#"{"operations":[{"name":"done","arguments":[]}] }"#,
             r#"{"operations":[{"name":"done","arguments":"{"}]}"#,
         ] {
-            assert!(parse_memory_operations_from_text(raw, DynamicMemoryStructuredFallbackFormat::Json).is_err(), "{raw}");
+            assert!(
+                parse_memory_operations_from_text(raw, DynamicMemoryStructuredFallbackFormat::Json)
+                    .is_err(),
+                "{raw}"
+            );
         }
         let calls = parse_memory_operations_from_text(
             r#"{"operations":[{"name":"done","arguments":"{\"summary\":\"Complete\"}"}]}"#,
             DynamicMemoryStructuredFallbackFormat::Json,
-        ).expect("JSON-encoded arguments");
-        assert_eq!(calls[0].arguments, json!({"summary":"Complete"}));
-        assert!(parse_memory_operations_from_text(
-            r#"{"operations":[]}"#,
-            DynamicMemoryStructuredFallbackFormat::Json,
         )
-        .expect("valid empty JSON operations")
-        .is_empty());
+        .expect("JSON-encoded arguments");
+        assert_eq!(calls[0].arguments, json!({"summary":"Complete"}));
+        assert!(
+            parse_memory_operations_from_text(
+                r#"{"operations":[]}"#,
+                DynamicMemoryStructuredFallbackFormat::Json,
+            )
+            .expect("valid empty JSON operations")
+            .is_empty()
+        );
     }
 
     #[test]
@@ -617,12 +630,18 @@ mod tests {
             "<memory_ops><![CDATA[not an operation]]></memory_ops>",
             "<memory_ops>&amp;</memory_ops>",
         ] {
-            assert!(parse_memory_operations_from_text(raw, DynamicMemoryStructuredFallbackFormat::Xml).is_err(), "{raw}");
+            assert!(
+                parse_memory_operations_from_text(raw, DynamicMemoryStructuredFallbackFormat::Xml)
+                    .is_err(),
+                "{raw}"
+            );
         }
         for raw in ["<memory_ops />", "<memory_ops></memory_ops>"] {
-            assert!(parse_memory_operations_from_text(raw, DynamicMemoryStructuredFallbackFormat::Xml)
-                .expect("valid empty XML operations")
-                .is_empty());
+            assert!(
+                parse_memory_operations_from_text(raw, DynamicMemoryStructuredFallbackFormat::Xml)
+                    .expect("valid empty XML operations")
+                    .is_empty()
+            );
         }
     }
 

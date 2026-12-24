@@ -84,9 +84,10 @@ impl crate::ApiOperationTransaction<'_, '_> {
             .summary
             .as_ref()
             .and_then(|summary| summary.as_ref())
-            && (summary.space_id != edit.space_id || summary.branch_id != edit.branch_id) {
-                return Err(MemoryRepositoryError::Conflict);
-            }
+            && (summary.space_id != edit.space_id || summary.branch_id != edit.branch_id)
+        {
+            return Err(MemoryRepositoryError::Conflict);
+        }
         let updated = super::memory_adapter::compare_and_apply_in(
             tx,
             &MemoryChangeSet {
@@ -200,11 +201,13 @@ pub(crate) fn retained_history_in(
     let rows = tx.prepare("SELECT history_json FROM memory_manual_edits WHERE space_id = ?1 AND undone_at IS NULL ORDER BY sequence")
         .and_then(|mut statement| statement.query_map([space_id.to_string()], |row| row.get::<_, String>(0))?.collect::<rusqlite::Result<Vec<_>>>())
         .map_err(storage)?;
-    rows.into_iter().map(|json| serde_json::from_str::<MemoryManualHistory>(&json).map_err(storage))
+    rows.into_iter()
+        .map(|json| serde_json::from_str::<MemoryManualHistory>(&json).map_err(storage))
         .filter_map(|result| match result {
             Ok(edit) if undone.iter().any(|undo| undo.edit.id == edit.edit.id) => None,
             result => Some(result),
-        }).collect()
+        })
+        .collect()
 }
 
 #[cfg(test)]

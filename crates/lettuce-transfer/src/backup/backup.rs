@@ -98,9 +98,7 @@ pub fn read_backup_header_bytes(
     input: &mut impl Read,
 ) -> Result<(BackupHeader, Vec<u8>), BackupEnvelopeError> {
     let mut header = [0_u8; HEADER_BYTES];
-    input
-        .read_exact(&mut header)
-        .map_err(read_error)?;
+    input.read_exact(&mut header).map_err(read_error)?;
     decode_header(&header).map(|(_, metadata)| (metadata, header.to_vec()))
 }
 
@@ -509,9 +507,7 @@ impl<R: Read + Seek> BackupReader<R> {
                 reason: format!("seeking to the manifest failed: {error}"),
             })?;
         let mut encrypted = vec![0u8; layout.manifest_len];
-        input
-            .read_exact(&mut encrypted)
-            .map_err(read_error)?;
+        input.read_exact(&mut encrypted).map_err(read_error)?;
         let manifest_bytes = Zeroizing::new(
             cipher
                 .decrypt(
@@ -650,9 +646,7 @@ impl<R: Read + Seek> BackupReader<R> {
             })?;
             let last = remaining <= CHUNK_BYTES as u64;
             let buffer = &mut encrypted[..chunk + TAG_BYTES];
-            self.input
-                .read_exact(buffer)
-                .map_err(read_error)?;
+            self.input.read_exact(buffer).map_err(read_error)?;
             let plaintext = Zeroizing::new(
                 self.cipher
                     .decrypt(
@@ -766,9 +760,7 @@ fn read_layout(input: &mut (impl Read + Seek)) -> Result<BackupLayout, BackupEnv
             reason: format!("seeking to the start of the backup failed: {error}"),
         })?;
     let mut header = [0u8; HEADER_BYTES];
-    input
-        .read_exact(&mut header)
-        .map_err(read_error)?;
+    input.read_exact(&mut header).map_err(read_error)?;
     let (kdf, metadata) = decode_header(&header)?;
     input
         .seek(SeekFrom::Start(total - FOOTER_BYTES as u64))
@@ -776,9 +768,7 @@ fn read_layout(input: &mut (impl Read + Seek)) -> Result<BackupLayout, BackupEnv
             reason: format!("seeking to the footer failed: {error}"),
         })?;
     let mut footer = [0u8; FOOTER_BYTES];
-    input
-        .read_exact(&mut footer)
-        .map_err(read_error)?;
+    input.read_exact(&mut footer).map_err(read_error)?;
     if footer[NONCE_BYTES + 4..] != FOOTER_MAGIC {
         return Err(BackupEnvelopeError::InvalidEnvelope {
             reason: "footer magic is missing",
@@ -1277,7 +1267,8 @@ mod tests {
     fn review_nonempty_passwords_preserve_legacy_bytes() {
         for password in ["foo\tbar".to_owned(), "a".repeat(1025)] {
             let bytes = envelope(&password);
-            let reader = BackupReader::open(std::io::Cursor::new(bytes), &password).expect("password accepted");
+            let reader = BackupReader::open(std::io::Cursor::new(bytes), &password)
+                .expect("password accepted");
             assert_eq!(reader.sections().len(), sections().len());
         }
     }

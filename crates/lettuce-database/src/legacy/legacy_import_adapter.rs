@@ -15,13 +15,12 @@ use lettuce_models::{ModelProfile, ProviderAccount, SecretHeader};
 use lettuce_settings::{HeaderName, SecretOwnerId, SecretRef};
 use lettuce_speech::{AsrCorrectionRule, AsrIgnoredSuggestion, AsrVocabularyTerm, AsrVoiceExample};
 use lettuce_transfer::{
-    LegacyAsrMaterializationRequest, LegacyAsrReceipt,
-    LegacyImportAdmission, LegacyImportAdmissionRequest, LegacyImportAssignment,
-    LegacyImportExecutionRequest, LegacyImportMediaCompletion, LegacyImportMediaCompletionRequest,
-    LegacyImportMediaSource, LegacyImportProviderSecretSource, LegacyImportReceipt,
-    LegacyImportRepository, LegacyImportRepositoryError, LegacyImportRunStatus,
-    LegacyImportSecretCompletion, LegacyImportSecretCompletionRequest, LegacyImportSources,
-    LegacyMediaUse,
+    LegacyAsrMaterializationRequest, LegacyAsrReceipt, LegacyImportAdmission,
+    LegacyImportAdmissionRequest, LegacyImportAssignment, LegacyImportExecutionRequest,
+    LegacyImportMediaCompletion, LegacyImportMediaCompletionRequest, LegacyImportMediaSource,
+    LegacyImportProviderSecretSource, LegacyImportReceipt, LegacyImportRepository,
+    LegacyImportRepositoryError, LegacyImportRunStatus, LegacyImportSecretCompletion,
+    LegacyImportSecretCompletionRequest, LegacyImportSources, LegacyMediaUse,
     LegacyPendingProviderSecret, LegacyProviderModelMaterializationRequest,
     LegacyProviderModelReceipt,
 };
@@ -828,7 +827,9 @@ impl LegacyImportRepository for Database {
             insert_owner_lorebook_bindings(
                 &transaction,
                 "INSERT INTO character_lorebook_bindings (character_id,lorebook_id,enabled,ordinal,revision,created_at,updated_at) VALUES (?1,?2,?3,?4,?5,?6,?7)",
-                &scope.uuid("character", owner.owner_id.as_uuid()).to_string(),
+                &scope
+                    .uuid("character", owner.owner_id.as_uuid())
+                    .to_string(),
                 &owner.bindings,
                 &assignments.lorebooks,
             )?;
@@ -2335,32 +2336,45 @@ impl lettuce_transfer::CharacterPlanResolver for LegacyCharacterResolver<'_> {
     }
 
     fn variant(&self, planned: lettuce_types::SceneVariantId) -> lettuce_types::SceneVariantId {
-        lettuce_types::SceneVariantId::from_uuid(self.scope.uuid("scene_variant", planned.as_uuid()))
+        lettuce_types::SceneVariantId::from_uuid(
+            self.scope.uuid("scene_variant", planned.as_uuid()),
+        )
     }
 
     fn starter(
         &self,
         planned: lettuce_types::ConversationStarterId,
     ) -> lettuce_types::ConversationStarterId {
-        lettuce_types::ConversationStarterId::from_uuid(self.scope.uuid("conversation_starter", planned.as_uuid()))
+        lettuce_types::ConversationStarterId::from_uuid(
+            self.scope.uuid("conversation_starter", planned.as_uuid()),
+        )
     }
 
     fn starter_message(
         &self,
         planned: lettuce_types::StarterMessageId,
     ) -> lettuce_types::StarterMessageId {
-        lettuce_types::StarterMessageId::from_uuid(self.scope.uuid("starter_message", planned.as_uuid()))
+        lettuce_types::StarterMessageId::from_uuid(
+            self.scope.uuid("starter_message", planned.as_uuid()),
+        )
     }
 
     fn voice_profile(
         &self,
         planned: lettuce_types::VoiceProfileId,
     ) -> lettuce_types::VoiceProfileId {
-        lettuce_types::VoiceProfileId::from_uuid(self.scope.uuid("voice_profile", planned.as_uuid()))
+        lettuce_types::VoiceProfileId::from_uuid(
+            self.scope.uuid("voice_profile", planned.as_uuid()),
+        )
     }
 
-    fn audio_provider(&self, planned: lettuce_types::AudioProviderId) -> lettuce_types::AudioProviderId {
-        lettuce_types::AudioProviderId::from_uuid(self.scope.uuid("audio_provider", planned.as_uuid()))
+    fn audio_provider(
+        &self,
+        planned: lettuce_types::AudioProviderId,
+    ) -> lettuce_types::AudioProviderId {
+        lettuce_types::AudioProviderId::from_uuid(
+            self.scope.uuid("audio_provider", planned.as_uuid()),
+        )
     }
 
     fn model(
@@ -2519,9 +2533,11 @@ fn legacy_group_plan(
     scope: lettuce_transfer::LegacyIdScope,
 ) -> Result<lettuce_characters::CreateGroupPlan, LegacyImportRepositoryError> {
     let group_id = candidate.id;
-    let destination_group = lettuce_types::GroupId::from_uuid(scope.uuid("group", group_id.as_uuid()));
-    let scene_id =
-        |id: lettuce_types::SceneId| lettuce_types::SceneId::from_uuid(scope.uuid("scene", id.as_uuid()));
+    let destination_group =
+        lettuce_types::GroupId::from_uuid(scope.uuid("group", group_id.as_uuid()));
+    let scene_id = |id: lettuce_types::SceneId| {
+        lettuce_types::SceneId::from_uuid(scope.uuid("scene", id.as_uuid()))
+    };
     let asset = |media_use: LegacyMediaUse| {
         media_by_use
             .get(&media_use)
@@ -2683,7 +2699,12 @@ fn materialize_conversations(
     let mut companion_chats = Vec::new();
     let mut group_chats = Vec::new();
     for record in request.conversations {
-        companion_chats.extend(record.companion.iter().map(|companion| companion.owner.conversation_id));
+        companion_chats.extend(
+            record
+                .companion
+                .iter()
+                .map(|companion| companion.owner.conversation_id),
+        );
         let conversation_id = record.history.aggregate.conversation.id;
         if matches!(
             record.history.aggregate.conversation.kind,
@@ -2706,9 +2727,10 @@ fn materialize_conversations(
                 turns: &record.turns,
                 usage: &record.usage,
                 snapshots: record.snapshots,
-                creation: crate::conversation::conversation_history_writer::HistoricalCreation::Generated(
-                    operation,
-                ),
+                creation:
+                    crate::conversation::conversation_history_writer::HistoricalCreation::Generated(
+                        operation,
+                    ),
                 memory: record.memory.as_ref(),
                 memory_projections: &record.memory_projections,
                 runtime: &[],
@@ -2760,7 +2782,8 @@ fn materialize_conversations(
                 .map_err(|_| LegacyImportRepositoryError::InvalidInput)?;
         }
     }
-    if !companion_chats.is_empty() || !group_chats.is_empty() || !request.companion_pools.is_empty() {
+    if !companion_chats.is_empty() || !group_chats.is_empty() || !request.companion_pools.is_empty()
+    {
         hand_out_shared_state(
             &transaction,
             &companion_chats,
@@ -2794,14 +2817,21 @@ fn hand_out_shared_state(
     transaction: &rusqlite::Transaction<'_>,
     companion_chats: &[lettuce_types::ConversationId],
     group_chats: &[lettuce_types::ConversationId],
-    souls: &[(lettuce_types::CharacterId, Vec<lettuce_companions::SoulFact>)],
+    souls: &[(
+        lettuce_types::CharacterId,
+        Vec<lettuce_companions::SoulFact>,
+    )],
     pools: &[lettuce_transfer::LegacyCompanionPool],
     completed_at: lettuce_types::TimestampMillis,
 ) -> Result<(), LegacyImportRepositoryError> {
     let staging = crate::companion_pool_retirement::PoolStaging::open(transaction)
         .map_err(|_| LegacyImportRepositoryError::Storage)?;
     let chats = serde_json::to_string(
-        &companion_chats.iter().chain(group_chats).map(ToString::to_string).collect::<Vec<_>>(),
+        &companion_chats
+            .iter()
+            .chain(group_chats)
+            .map(ToString::to_string)
+            .collect::<Vec<_>>(),
     )
     .map_err(|_| LegacyImportRepositoryError::Storage)?;
     let companions = transaction
@@ -2821,12 +2851,13 @@ fn hand_out_shared_state(
         })
         .map_err(|_| LegacyImportRepositoryError::Storage)?;
     for id in companions {
-        let id = id.parse().map_err(|_| LegacyImportRepositoryError::Storage)?;
-        let character =
-            crate::catalog::character_adapter::load_character_details(transaction, id)
-                .map_err(|_| LegacyImportRepositoryError::Storage)?
-                .ok_or(LegacyImportRepositoryError::Storage)?
-                .character;
+        let id = id
+            .parse()
+            .map_err(|_| LegacyImportRepositoryError::Storage)?;
+        let character = crate::catalog::character_adapter::load_character_details(transaction, id)
+            .map_err(|_| LegacyImportRepositoryError::Storage)?
+            .ok_or(LegacyImportRepositoryError::Storage)?
+            .character;
         crate::companion::soul_adapter::stage_retired_character_baseline_in(
             transaction,
             id,
@@ -2879,7 +2910,9 @@ fn hand_out_shared_state(
     // A chat imported without memory of its own still takes the companion's along.
     crate::companion_memory_run_rehang_migration::rehang_restored_in(transaction)
         .map_err(|_| LegacyImportRepositoryError::Storage)?;
-    staging.close(transaction).map_err(|_| LegacyImportRepositoryError::Storage)
+    staging
+        .close(transaction)
+        .map_err(|_| LegacyImportRepositoryError::Storage)
 }
 
 type HeldLlmMetric = (i64, Option<String>, String, String);
@@ -3411,8 +3444,14 @@ fn insert_assignments(
             "provider_account",
             &source_id.to_string(),
             "",
-            lettuce_transfer::LegacyIdScope.source("provider_account", &source_id.to_string()).to_string(),
-            Some(lettuce_transfer::LegacyIdScope.source("secret_owner", &source_id.to_string()).to_string()),
+            lettuce_transfer::LegacyIdScope
+                .source("provider_account", &source_id.to_string())
+                .to_string(),
+            Some(
+                lettuce_transfer::LegacyIdScope
+                    .source("secret_owner", &source_id.to_string())
+                    .to_string(),
+            ),
         )?;
     }
     for source_id in &sources.model_profile_ids {
@@ -3422,7 +3461,9 @@ fn insert_assignments(
             "model_profile",
             &source_id.to_string(),
             "",
-            lettuce_transfer::LegacyIdScope.source("model_profile", &source_id.to_string()).to_string(),
+            lettuce_transfer::LegacyIdScope
+                .source("model_profile", &source_id.to_string())
+                .to_string(),
             None,
         )?;
     }
@@ -3430,9 +3471,19 @@ fn insert_assignments(
         let destination = if sources.built_in_prompt_ids.contains(source_id) {
             crate::catalog::prompt_adapter::built_in_document_id(source_id).to_string()
         } else {
-            lettuce_transfer::LegacyIdScope.source("prompt", source_id).to_string()
+            lettuce_transfer::LegacyIdScope
+                .source("prompt", source_id)
+                .to_string()
         };
-        insert_assignment(transaction, run_id, "prompt", source_id, "", destination, None)?;
+        insert_assignment(
+            transaction,
+            run_id,
+            "prompt",
+            source_id,
+            "",
+            destination,
+            None,
+        )?;
     }
     for source in &sources.provider_secrets {
         let (source_kind, source_detail) = match &source.secret {
@@ -3459,7 +3510,9 @@ fn insert_assignments(
             "persona",
             &source_id.to_string(),
             "",
-            lettuce_transfer::LegacyIdScope.source("persona", &source_id.to_string()).to_string(),
+            lettuce_transfer::LegacyIdScope
+                .source("persona", &source_id.to_string())
+                .to_string(),
             None,
         )?;
     }
@@ -3470,7 +3523,9 @@ fn insert_assignments(
             "lorebook",
             &source_id.to_string(),
             "",
-            lettuce_transfer::LegacyIdScope.source("lorebook", &source_id.to_string()).to_string(),
+            lettuce_transfer::LegacyIdScope
+                .source("lorebook", &source_id.to_string())
+                .to_string(),
             None,
         )?;
     }
@@ -3481,7 +3536,9 @@ fn insert_assignments(
             "lorebook_entry",
             &source_id.to_string(),
             "",
-            lettuce_transfer::LegacyIdScope.source("lorebook_entry", &source_id.to_string()).to_string(),
+            lettuce_transfer::LegacyIdScope
+                .source("lorebook_entry", &source_id.to_string())
+                .to_string(),
             None,
         )?;
     }
@@ -3492,7 +3549,9 @@ fn insert_assignments(
             "asr_vocabulary",
             &source_id.to_string(),
             "",
-            lettuce_transfer::LegacyIdScope.source("asr_vocabulary", &source_id.to_string()).to_string(),
+            lettuce_transfer::LegacyIdScope
+                .source("asr_vocabulary", &source_id.to_string())
+                .to_string(),
             None,
         )?;
     }
@@ -3503,7 +3562,9 @@ fn insert_assignments(
             "asr_correction",
             &source_id.to_string(),
             "",
-            lettuce_transfer::LegacyIdScope.source("asr_correction", &source_id.to_string()).to_string(),
+            lettuce_transfer::LegacyIdScope
+                .source("asr_correction", &source_id.to_string())
+                .to_string(),
             None,
         )?;
     }
@@ -3514,7 +3575,9 @@ fn insert_assignments(
             "asr_ignored_suggestion",
             &source_id.to_string(),
             "",
-            lettuce_transfer::LegacyIdScope.source("asr_ignored_suggestion", &source_id.to_string()).to_string(),
+            lettuce_transfer::LegacyIdScope
+                .source("asr_ignored_suggestion", &source_id.to_string())
+                .to_string(),
             None,
         )?;
     }
@@ -3525,7 +3588,9 @@ fn insert_assignments(
             "asr_voice_example",
             &source_id.to_string(),
             "",
-            lettuce_transfer::LegacyIdScope.source("asr_voice_example", &source_id.to_string()).to_string(),
+            lettuce_transfer::LegacyIdScope
+                .source("asr_voice_example", &source_id.to_string())
+                .to_string(),
             None,
         )?;
     }
@@ -3534,7 +3599,9 @@ fn insert_assignments(
             transaction,
             run_id,
             &source.relative_path,
-            lettuce_transfer::LegacyIdScope.source("media", &source.relative_path).to_string(),
+            lettuce_transfer::LegacyIdScope
+                .source("media", &source.relative_path)
+                .to_string(),
             source.byte_len,
             &source.content_hash,
         )?;
@@ -4048,7 +4115,9 @@ fn assignment_sources(assignments: &[LegacyImportAssignment]) -> LegacyImportSou
                 destination_id,
             } => {
                 sources.prompt_ids.push(legacy_id.clone());
-                if *destination_id == crate::catalog::prompt_adapter::built_in_document_id(legacy_id) {
+                if *destination_id
+                    == crate::catalog::prompt_adapter::built_in_document_id(legacy_id)
+                {
                     sources.built_in_prompt_ids.push(legacy_id.clone());
                 }
             }
@@ -4226,13 +4295,26 @@ mod tests {
         let first_request = request(LegacyImportRunId::new());
         let mut second_request = first_request.clone();
         second_request.run_id = LegacyImportRunId::new();
-        second_request.source_fingerprint = Some(ContentHash::parse("12".repeat(32)).expect("fingerprint"));
+        second_request.source_fingerprint =
+            Some(ContentHash::parse("12".repeat(32)).expect("fingerprint"));
         database.admit(first_request.clone()).expect("first source");
-        database.admit(second_request.clone()).expect("second source");
+        database
+            .admit(second_request.clone())
+            .expect("second source");
         let connection = database.connection().expect("database lock");
         let ids = |run: LegacyImportRunId| {
             let mut statement = connection.prepare("SELECT source_kind,source_key,destination_id FROM legacy_import_assignments WHERE run_id=?1 AND source_kind NOT IN ('provider_api_key','provider_secret_header','provider_sprout_api_key') ORDER BY source_kind,source_key").expect("statement");
-            statement.query_map([run.to_string()], |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?, row.get::<_, String>(2)?))).expect("rows").collect::<Result<Vec<_>, _>>().expect("ids")
+            statement
+                .query_map([run.to_string()], |row| {
+                    Ok((
+                        row.get::<_, String>(0)?,
+                        row.get::<_, String>(1)?,
+                        row.get::<_, String>(2)?,
+                    ))
+                })
+                .expect("rows")
+                .collect::<Result<Vec<_>, _>>()
+                .expect("ids")
         };
         assert_eq!(ids(first_request.run_id), ids(second_request.run_id));
         drop(connection);

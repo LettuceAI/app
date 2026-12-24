@@ -897,7 +897,9 @@ impl CharacterPresentationV1 {
             crop.validate()?;
         }
         if self.banner_source_asset_id.is_some() && self.banner_crop.is_none() {
-            return Err(ValidationError::InvalidValue { field: "banner_crop" });
+            return Err(ValidationError::InvalidValue {
+                field: "banner_crop",
+            });
         }
         for color in &self.custom_gradient_colors {
             validate_color("custom_gradient_color", color)?;
@@ -905,9 +907,18 @@ impl CharacterPresentationV1 {
         validate_optional_color("primary_text_color", self.primary_text_color.as_ref())?;
         validate_optional_color("secondary_text_color", self.secondary_text_color.as_ref())?;
         if let Some(fields) = &self.chat_appearance_overrides {
-            let value = serde_json::to_value(&self.chat_appearance).map_err(|_| ValidationError::InvalidValue { field: "chat_appearance_overrides" })?;
-            if fields.iter().any(|key| key == "format_version" || value.get(key).is_none()) {
-                return Err(ValidationError::InvalidValue { field: "chat_appearance_overrides" });
+            let value = serde_json::to_value(&self.chat_appearance).map_err(|_| {
+                ValidationError::InvalidValue {
+                    field: "chat_appearance_overrides",
+                }
+            })?;
+            if fields
+                .iter()
+                .any(|key| key == "format_version" || value.get(key).is_none())
+            {
+                return Err(ValidationError::InvalidValue {
+                    field: "chat_appearance_overrides",
+                });
             }
         }
         self.chat_appearance.validate()
@@ -1031,17 +1042,36 @@ mod customization_tests {
         assert_eq!(appearance.chat_column_width, ChatColumnWidth::Full);
         assert_eq!(appearance.bubble_blur, BubbleBlur::Medium);
         assert_eq!(appearance.bubble_style, BubbleStyle::Filled);
-        assert_eq!(appearance.message_header_placement, MessageHeaderPlacement::Below);
-        assert_eq!(serde_json::to_value(appearance).expect("appearance")["message_header_placement"], "below");
-        assert_eq!(serde_json::from_value::<MessageHeaderPlacement>(serde_json::json!("inside")).expect("old placement"), MessageHeaderPlacement::Inside);
+        assert_eq!(
+            appearance.message_header_placement,
+            MessageHeaderPlacement::Below
+        );
+        assert_eq!(
+            serde_json::to_value(appearance).expect("appearance")["message_header_placement"],
+            "below"
+        );
+        assert_eq!(
+            serde_json::from_value::<MessageHeaderPlacement>(serde_json::json!("inside"))
+                .expect("old placement"),
+            MessageHeaderPlacement::Inside
+        );
     }
 
     #[test]
     fn customization_new_presentations_inherit_and_old_json_stays_recognizable() {
         let presentation = CharacterPresentationV1::default();
-        assert_eq!(presentation.chat_appearance_overrides.as_ref().map(BTreeSet::len), Some(0));
+        assert_eq!(
+            presentation
+                .chat_appearance_overrides
+                .as_ref()
+                .map(BTreeSet::len),
+            Some(0)
+        );
         let mut value = serde_json::to_value(&presentation).expect("presentation");
-        value.as_object_mut().expect("object").remove("chat_appearance_overrides");
+        value
+            .as_object_mut()
+            .expect("object")
+            .remove("chat_appearance_overrides");
         let old: CharacterPresentationV1 = serde_json::from_value(value).expect("old presentation");
         assert!(old.chat_appearance_overrides.is_none());
         old.validate().expect("valid old presentation");
@@ -1054,7 +1084,8 @@ mod customization_tests {
             ..Default::default()
         };
         presentation.validate().expect("known field");
-        presentation.chat_appearance_overrides = Some(["format_version".to_owned()].into_iter().collect());
+        presentation.chat_appearance_overrides =
+            Some(["format_version".to_owned()].into_iter().collect());
         assert!(presentation.validate().is_err());
     }
 }

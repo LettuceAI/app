@@ -32,10 +32,7 @@ impl KokoroVoiceBlend {
     }
 
     #[must_use]
-    pub fn style_for_token_count(
-        &self,
-        token_count: usize,
-    ) -> [f32; KOKORO_STYLE_DIMENSIONS] {
+    pub fn style_for_token_count(&self, token_count: usize) -> [f32; KOKORO_STYLE_DIMENSIONS] {
         self.styles[token_count.min(self.styles.len().saturating_sub(1))]
     }
 }
@@ -163,9 +160,7 @@ pub fn blend_kokoro_voices(
     })
 }
 
-fn load_voice(
-    bytes: &[u8],
-) -> Result<Vec<[f32; KOKORO_STYLE_DIMENSIONS]>, KokoroVoiceError> {
+fn load_voice(bytes: &[u8]) -> Result<Vec<[f32; KOKORO_STYLE_DIMENSIONS]>, KokoroVoiceError> {
     if bytes.is_empty() || !bytes.len().is_multiple_of(STYLE_ROW_BYTES) {
         return Err(KokoroVoiceError::InvalidVoiceData {
             reason: "voice data is empty or not a whole number of style rows",
@@ -195,8 +190,7 @@ mod tests {
         values
             .iter()
             .flat_map(|value| {
-                std::iter::repeat_n(*value, KOKORO_STYLE_DIMENSIONS)
-                    .flat_map(f32::to_le_bytes)
+                std::iter::repeat_n(*value, KOKORO_STYLE_DIMENSIONS).flat_map(f32::to_le_bytes)
             })
             .collect()
     }
@@ -240,8 +234,14 @@ mod tests {
         assert_eq!(blend.row_count(), 2);
         assert_eq!(blend.normalized_specs()[0].voice_id, "af_heart");
         assert_eq!(blend.normalized_specs()[0].weight, 0.5);
-        assert_eq!(blend.style_for_token_count(0), [3.0; KOKORO_STYLE_DIMENSIONS]);
-        assert_eq!(blend.style_for_token_count(999), [5.0; KOKORO_STYLE_DIMENSIONS]);
+        assert_eq!(
+            blend.style_for_token_count(0),
+            [3.0; KOKORO_STYLE_DIMENSIONS]
+        );
+        assert_eq!(
+            blend.style_for_token_count(999),
+            [5.0; KOKORO_STYLE_DIMENSIONS]
+        );
     }
 
     #[test]

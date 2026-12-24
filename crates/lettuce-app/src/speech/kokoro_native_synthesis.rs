@@ -1,4 +1,3 @@
-use std::sync::{Arc, Mutex};
 use lettuce_jobs::handle::CancellationToken;
 use lettuce_model_hub::{
     KokoroArtifactRole, KokoroInstallError, KokoroInstallStore, RemoteKokoroModel,
@@ -7,6 +6,7 @@ use lettuce_speech::{
     KokoroPhonemization, KokoroRuntimeError, KokoroVoiceBlend, OnnxKokoroRuntime,
     OnnxRuntimeCommitted, synthesize_kokoro_tokens,
 };
+use std::sync::{Arc, Mutex};
 
 #[derive(Debug, thiserror::Error)]
 pub enum KokoroNativeSynthesisError {
@@ -19,7 +19,8 @@ pub enum KokoroNativeSynthesisError {
 }
 
 type KokoroSessionCache = crate::onnx_models::OnnxSessionCache<
-    (std::path::PathBuf, u64, Option<std::time::SystemTime>), Mutex<OnnxKokoroRuntime>,
+    (std::path::PathBuf, u64, Option<std::time::SystemTime>),
+    Mutex<OnnxKokoroRuntime>,
 >;
 
 pub struct KokoroNativeSynthesisCoordinator {
@@ -31,7 +32,11 @@ pub struct KokoroNativeSynthesisCoordinator {
 impl KokoroNativeSynthesisCoordinator {
     #[must_use]
     pub fn new(installs: KokoroInstallStore) -> Self {
-        Self::with_cache(installs, crate::onnx_models::OnnxModelManager::new(|_| {}), None)
+        Self::with_cache(
+            installs,
+            crate::onnx_models::OnnxModelManager::new(|_| {}),
+            None,
+        )
     }
 
     pub(crate) fn with_cache(
@@ -39,7 +44,14 @@ impl KokoroNativeSynthesisCoordinator {
         manager: Arc<crate::onnx_models::OnnxModelManager>,
         settings: Option<Arc<dyn lettuce_settings::DeviceSettingsStore>>,
     ) -> Self {
-        Self { installs, cache: crate::onnx_models::OnnxSessionCache::new(lettuce_settings::OnnxModelKind::Kokoro, manager), settings }
+        Self {
+            installs,
+            cache: crate::onnx_models::OnnxSessionCache::new(
+                lettuce_settings::OnnxModelKind::Kokoro,
+                manager,
+            ),
+            settings,
+        }
     }
 
     pub(crate) fn synthesize(
@@ -64,22 +76,36 @@ impl KokoroNativeSynthesisCoordinator {
             .ok_or(KokoroNativeSynthesisError::MissingAssets)?;
         let metadata = std::fs::metadata(&model.path).map_err(|error| {
             tracing::warn!(%error, "Kokoro model file metadata could not be read");
-            KokoroRuntimeError::ModelLoad { reason: "Kokoro model file metadata could not be read" }
+            KokoroRuntimeError::ModelLoad {
+                reason: "Kokoro model file metadata could not be read",
+            }
         })?;
         if let Some(settings) = &self.settings {
-            self.cache.refresh_settings(|| settings.load_device_settings())
+            self.cache
+                .refresh_settings(|| settings.load_device_settings())
                 .map_err(|error| {
                     tracing::warn!(%error, "Kokoro runtime settings could not be loaded");
-                    KokoroRuntimeError::Unavailable { reason: "Kokoro runtime settings could not be loaded" }
+                    KokoroRuntimeError::Unavailable {
+                        reason: "Kokoro runtime settings could not be loaded",
+                    }
                 })?;
         }
-        let loaded = self.cache.acquire((model.path.clone(), metadata.len(), metadata.modified().ok()), || {
-            OnnxKokoroRuntime::load(&model.path, runtime).map(|runtime| Arc::new(Mutex::new(runtime)))
-        }).map_err(|error| match error {
-            crate::onnx_models::OnnxAcquireError::ShuttingDown => KokoroRuntimeError::Cancelled,
-            crate::onnx_models::OnnxAcquireError::Load(error) => error,
+        let loaded = self
+            .cache
+            .acquire(
+                (model.path.clone(), metadata.len(), metadata.modified().ok()),
+                || {
+                    OnnxKokoroRuntime::load(&model.path, runtime)
+                        .map(|runtime| Arc::new(Mutex::new(runtime)))
+                },
+            )
+            .map_err(|error| match error {
+                crate::onnx_models::OnnxAcquireError::ShuttingDown => KokoroRuntimeError::Cancelled,
+                crate::onnx_models::OnnxAcquireError::Load(error) => error,
+            })?;
+        let mut runtime = loaded.lock().map_err(|_| KokoroRuntimeError::Unavailable {
+            reason: "Kokoro runtime lock is poisoned",
         })?;
-        let mut runtime = loaded.lock().map_err(|_| KokoroRuntimeError::Unavailable { reason: "Kokoro runtime lock is poisoned" })?;
         synthesize_kokoro_tokens(
             &mut *runtime,
             &phonemization.token_ids,
@@ -93,7 +119,8 @@ impl KokoroNativeSynthesisCoordinator {
 
 impl std::fmt::Debug for KokoroNativeSynthesisCoordinator {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("KokoroNativeSynthesisCoordinator").finish_non_exhaustive()
+        f.debug_struct("KokoroNativeSynthesisCoordinator")
+            .finish_non_exhaustive()
     }
 }
 
@@ -129,7 +156,10 @@ mod tests {
             &CancellationToken::new(),
         );
 
-        assert!(matches!(result, Err(KokoroNativeSynthesisError::MissingAssets)));
+        assert!(matches!(
+            result,
+            Err(KokoroNativeSynthesisError::MissingAssets)
+        ));
         std::fs::remove_dir_all(root).expect("cleanup");
     }
 

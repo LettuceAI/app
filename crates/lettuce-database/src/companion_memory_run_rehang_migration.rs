@@ -65,7 +65,11 @@ fn unexpected(what: &str) -> DatabaseError {
 pub(crate) fn run(transaction: &Transaction<'_>) -> Result<(), DatabaseError> {
     // Messages deleted after migration 0067 were deleted while the pool runs were out of sight.
     let deleted_since = transaction
-        .query_row("SELECT applied_at FROM schema_migrations WHERE id = 67", [], |row| row.get(0))
+        .query_row(
+            "SELECT applied_at FROM schema_migrations WHERE id = 67",
+            [],
+            |row| row.get(0),
+        )
         .optional()
         .ok()
         .flatten();
@@ -77,7 +81,10 @@ pub(crate) fn rehang_restored_in(transaction: &Transaction<'_>) -> Result<(), Da
     hand_out(transaction, None)
 }
 
-fn hand_out(transaction: &Transaction<'_>, deleted_since: Option<i64>) -> Result<(), DatabaseError> {
+fn hand_out(
+    transaction: &Transaction<'_>,
+    deleted_since: Option<i64>,
+) -> Result<(), DatabaseError> {
     match pooled_chats(transaction) {
         Ok(chats) => {
             let secured = secure_chats(transaction, &chats)?;
@@ -85,27 +92,39 @@ fn hand_out(transaction: &Transaction<'_>, deleted_since: Option<i64>) -> Result
             Ok(())
         }
         Err(error) => {
-            tracing::warn!(?error, "memory run rehang skipped: the chats could not be listed");
+            tracing::warn!(
+                ?error,
+                "memory run rehang skipped: the chats could not be listed"
+            );
             keep_pools_in(transaction, None)
         }
     }
 }
 
 /// Gives every chat its own spaces with the memories it read, and names the chats that have them; the pool of any other chat is kept.
-fn secure_chats(transaction: &Transaction<'_>, chats: &[String]) -> Result<Vec<String>, DatabaseError> {
+fn secure_chats(
+    transaction: &Transaction<'_>,
+    chats: &[String],
+) -> Result<Vec<String>, DatabaseError> {
     if chats.is_empty() {
         return Ok(Vec::new());
     }
     let found = || violations(transaction).unwrap_or(usize::MAX);
     let before = found();
-    transaction.execute_batch("SAVEPOINT memory_secure").map_err(storage)?;
+    transaction
+        .execute_batch("SAVEPOINT memory_secure")
+        .map_err(storage)?;
     let mut secured = secure_each(transaction, chats, false)?;
     if found() > before {
         // Only the chat that leaves a violation may lose its copy, so each one is checked by itself.
-        transaction.execute_batch("ROLLBACK TO memory_secure").map_err(storage)?;
+        transaction
+            .execute_batch("ROLLBACK TO memory_secure")
+            .map_err(storage)?;
         secured = secure_each(transaction, chats, true)?;
     }
-    transaction.execute_batch("RELEASE memory_secure").map_err(storage)?;
+    transaction
+        .execute_batch("RELEASE memory_secure")
+        .map_err(storage)?;
     Ok(secured)
 }
 
@@ -125,21 +144,37 @@ fn secure_each(
             }
             Ok(())
         };
-        transaction.execute_batch("SAVEPOINT memory_secure_chat").map_err(storage)?;
+        transaction
+            .execute_batch("SAVEPOINT memory_secure_chat")
+            .map_err(storage)?;
         match attempt(true) {
             Ok(()) => secured.push(chat.clone()),
             Err(error) => {
-                tracing::warn!(conversation = chat, ?error, "a chat could not take its companion's memories along; the pool is kept");
-                transaction.execute_batch("ROLLBACK TO memory_secure_chat").map_err(storage)?;
+                tracing::warn!(
+                    conversation = chat,
+                    ?error,
+                    "a chat could not take its companion's memories along; the pool is kept"
+                );
+                transaction
+                    .execute_batch("ROLLBACK TO memory_secure_chat")
+                    .map_err(storage)?;
                 // The chat goes on with an empty space.
                 if let Err(error) = attempt(false) {
-                    tracing::warn!(conversation = chat, ?error, "a chat could not get its own memory space");
-                    transaction.execute_batch("ROLLBACK TO memory_secure_chat").map_err(storage)?;
+                    tracing::warn!(
+                        conversation = chat,
+                        ?error,
+                        "a chat could not get its own memory space"
+                    );
+                    transaction
+                        .execute_batch("ROLLBACK TO memory_secure_chat")
+                        .map_err(storage)?;
                 }
                 keep_pools_in(transaction, Some(chat))?;
             }
         }
-        transaction.execute_batch("RELEASE memory_secure_chat").map_err(storage)?;
+        transaction
+            .execute_batch("RELEASE memory_secure_chat")
+            .map_err(storage)?;
     }
     Ok(secured)
 }
@@ -222,7 +257,9 @@ fn lift_guards(transaction: &Transaction<'_>) -> Result<Vec<String>, DatabaseErr
             .optional()
             .map_err(storage)?;
         if let Some(sql) = sql {
-            transaction.execute_batch(&format!("DROP TRIGGER {name}")).map_err(storage)?;
+            transaction
+                .execute_batch(&format!("DROP TRIGGER {name}"))
+                .map_err(storage)?;
             lifted.push(sql);
         }
     }
@@ -242,11 +279,19 @@ fn rehang_guarded(
     conversation: &str,
     deleted_since: Option<i64>,
 ) -> Result<(), DatabaseError> {
-    transaction.execute_batch("SAVEPOINT memory_run_rehang_chat").map_err(storage)?;
+    transaction
+        .execute_batch("SAVEPOINT memory_run_rehang_chat")
+        .map_err(storage)?;
     match rehang_chat(transaction, conversation, deleted_since) {
-        Ok(()) => transaction.execute_batch("RELEASE memory_run_rehang_chat").map_err(storage),
+        Ok(()) => transaction
+            .execute_batch("RELEASE memory_run_rehang_chat")
+            .map_err(storage),
         Err(error) => {
-            tracing::warn!(conversation, ?error, "memory runs of a chat stay in the pool");
+            tracing::warn!(
+                conversation,
+                ?error,
+                "memory runs of a chat stay in the pool"
+            );
             transaction
                 .execute_batch("ROLLBACK TO memory_run_rehang_chat; RELEASE memory_run_rehang_chat")
                 .map_err(storage)
@@ -280,8 +325,14 @@ fn rehang_chat(
         branches.entry(branch).or_default().push(operation);
     }
     for (branch, rewinds) in &branches {
-        if deleted_since.is_some_and(|since| deleted_unseen(transaction, conversation, branch, since).unwrap_or(true)) {
-            tracing::warn!(conversation, branch, "memory runs of a branch stay in the pool: messages were deleted since");
+        if deleted_since.is_some_and(|since| {
+            deleted_unseen(transaction, conversation, branch, since).unwrap_or(true)
+        }) {
+            tracing::warn!(
+                conversation,
+                branch,
+                "memory runs of a branch stay in the pool: messages were deleted since"
+            );
             continue;
         }
         rehang_branch(transaction, conversation, branch, rewinds)?;
@@ -368,7 +419,11 @@ fn complete_own_spaces(
     Ok(())
 }
 
-fn create_space(transaction: &Transaction<'_>, conversation: &str, branch: &str) -> Result<String, DatabaseError> {
+fn create_space(
+    transaction: &Transaction<'_>,
+    conversation: &str,
+    branch: &str,
+) -> Result<String, DatabaseError> {
     let known: bool = transaction
         .query_row(
             "SELECT EXISTS(SELECT 1 FROM conversation_branches WHERE conversation_id = ?1 AND id = ?2)",
@@ -377,12 +432,17 @@ fn create_space(transaction: &Transaction<'_>, conversation: &str, branch: &str)
         )
         .map_err(storage)?;
     if !known {
-        return Err(unexpected("a pool run names a branch the chat does not have"));
+        return Err(unexpected(
+            "a pool run names a branch the chat does not have",
+        ));
     }
     let name = format!("lettuce/chat-own-memory-space/{conversation}/{branch}");
     let space = uuid::Uuid::new_v5(&uuid::Uuid::NAMESPACE_OID, name.as_bytes()).to_string();
     transaction
-        .execute("INSERT INTO memory_spaces (id, revision) VALUES (?1, 1)", [&space])
+        .execute(
+            "INSERT INTO memory_spaces (id, revision) VALUES (?1, 1)",
+            [&space],
+        )
         .map_err(storage)?;
     transaction
         .execute(
@@ -394,7 +454,10 @@ fn create_space(transaction: &Transaction<'_>, conversation: &str, branch: &str)
     Ok(space)
 }
 
-fn pool_branches(transaction: &Transaction<'_>, conversation: &str) -> Result<Vec<String>, DatabaseError> {
+fn pool_branches(
+    transaction: &Transaction<'_>,
+    conversation: &str,
+) -> Result<Vec<String>, DatabaseError> {
     let mut statement = transaction
         .prepare(&format!(
             "SELECT branch_id FROM dynamic_memory_runs WHERE conversation_id = ?1 AND space_id IN {POOLS}
@@ -410,7 +473,10 @@ fn pool_branches(transaction: &Transaction<'_>, conversation: &str) -> Result<Ve
 }
 
 /// A rewind receipt names no branch: it is the branch of the run it undid, of the manual edits it undid, or the active one.
-fn pool_rewinds(transaction: &Transaction<'_>, conversation: &str) -> Result<Vec<(String, String)>, DatabaseError> {
+fn pool_rewinds(
+    transaction: &Transaction<'_>,
+    conversation: &str,
+) -> Result<Vec<(String, String)>, DatabaseError> {
     let mut statement = transaction
         .prepare(&format!(
             "SELECT rewind.operation_id, COALESCE(
@@ -547,7 +613,9 @@ impl Rehang<'_, '_> {
             ] {
                 self.transaction
                     .execute(
-                        &format!("UPDATE {table} SET space_id = ?1 WHERE run_id = ?2 AND space_id = ?3"),
+                        &format!(
+                            "UPDATE {table} SET space_id = ?1 WHERE run_id = ?2 AND space_id = ?3"
+                        ),
                         params![self.space, run, pool],
                     )
                     .map_err(storage)?;
@@ -696,7 +764,10 @@ impl Rehang<'_, '_> {
             let edit = field(&mut history, "edit")?;
             *field(edit, "space_id")? = Value::String(self.space.clone());
             let mutation = field(edit, "mutation")?;
-            let kind = mutation.get("type").and_then(Value::as_str).map(str::to_owned);
+            let kind = mutation
+                .get("type")
+                .and_then(Value::as_str)
+                .map(str::to_owned);
             match kind.as_deref() {
                 Some("add") => self.item(field(mutation, "item")?)?,
                 Some("summary") => self.summary(field(mutation, "summary")?)?,
@@ -831,7 +902,10 @@ impl Rehang<'_, '_> {
             return Ok(());
         }
         self.transaction
-            .execute("DELETE FROM memory_summary_source_messages WHERE space_id = ?1", [&self.space])
+            .execute(
+                "DELETE FROM memory_summary_source_messages WHERE space_id = ?1",
+                [&self.space],
+            )
             .map_err(storage)?;
         self.transaction
             .execute(
@@ -894,7 +968,10 @@ impl Rehang<'_, '_> {
     }
 
     fn memory_id(&self, id: &mut Value) -> Result<(), DatabaseError> {
-        let copied = self.copied(id.as_str().ok_or_else(|| unexpected("a memory id that is no text"))?);
+        let copied = self.copied(
+            id.as_str()
+                .ok_or_else(|| unexpected("a memory id that is no text"))?,
+        );
         *id = Value::String(copied);
         Ok(())
     }
@@ -954,7 +1031,9 @@ impl Rehang<'_, '_> {
                 |row| row.get(0),
             )
             .map_err(storage)?;
-        self.own_messages.borrow_mut().insert(message.to_owned(), own);
+        self.own_messages
+            .borrow_mut()
+            .insert(message.to_owned(), own);
         Ok(own)
     }
 
@@ -977,7 +1056,9 @@ fn field<'a>(value: &'a mut Value, key: &str) -> Result<&'a mut Value, DatabaseE
 }
 
 fn list(value: &mut Value) -> Result<&mut Vec<Value>, DatabaseError> {
-    value.as_array_mut().ok_or_else(|| unexpected("a list was expected"))
+    value
+        .as_array_mut()
+        .ok_or_else(|| unexpected("a list was expected"))
 }
 
 #[cfg(test)]
@@ -1034,7 +1115,11 @@ mod tests {
     }
 
     fn execute(database: &Database, sql: &str, parameters: impl rusqlite::Params) {
-        database.connection().expect("connection").execute(sql, parameters).expect(sql);
+        database
+            .connection()
+            .expect("connection")
+            .execute(sql, parameters)
+            .expect(sql);
     }
 
     fn text(database: &Database, sql: &str, parameters: impl rusqlite::Params) -> String {
@@ -1061,7 +1146,10 @@ mod tests {
         statement
             .query_map([], |row| {
                 (0..columns)
-                    .map(|index| row.get::<_, rusqlite::types::Value>(index).map(|value| format!("{value:?}")))
+                    .map(|index| {
+                        row.get::<_, rusqlite::types::Value>(index)
+                            .map(|value| format!("{value:?}"))
+                    })
                     .collect::<Result<Vec<_>, _>>()
                     .map(|values| values.join("|"))
             })
@@ -1071,11 +1159,17 @@ mod tests {
     }
 
     fn triggers(database: &Database) -> Vec<String> {
-        dump(database, "SELECT name, tbl_name, sql FROM sqlite_master WHERE type = 'trigger' AND tbl_name LIKE '%memory%' ORDER BY name")
+        dump(
+            database,
+            "SELECT name, tbl_name, sql FROM sqlite_master WHERE type = 'trigger' AND tbl_name LIKE '%memory%' ORDER BY name",
+        )
     }
 
     fn assert_foreign_keys_hold(database: &Database) {
-        assert_eq!(dump(database, "PRAGMA foreign_key_check"), Vec::<String>::new());
+        assert_eq!(
+            dump(database, "PRAGMA foreign_key_check"),
+            Vec::<String>::new()
+        );
     }
 
     fn companion(database: &Database) -> (CharacterId, MemorySpaceId) {
@@ -1093,7 +1187,11 @@ mod tests {
              VALUES (?1, '__default__', NULL, 0.3, 0.7, 0.2, 0.1, 0.5, 4, 5, 1, 1, 5)",
             [character.to_string()],
         );
-        execute(database, "INSERT INTO memory_spaces (id,revision) VALUES (?1,1)", [pool.to_string()]);
+        execute(
+            database,
+            "INSERT INTO memory_spaces (id,revision) VALUES (?1,1)",
+            [pool.to_string()],
+        );
         execute(
             database,
             "INSERT INTO companion_memory_pools (character_id,space_id) VALUES (?1,?2)",
@@ -1105,8 +1203,9 @@ mod tests {
     /// A companion whose character a backup can carry.
     fn stored_character(database: &Database) -> CharacterId {
         use lettuce_characters::{
-            Character, CharacterDefaults, CharacterMedia, CharacterPresentationV1, CharacterProfile,
-            CharacterProvenance, CharacterRepository, CreateCharacterPlan, InteractionMode, MemoryPolicy,
+            Character, CharacterDefaults, CharacterMedia, CharacterPresentationV1,
+            CharacterProfile, CharacterProvenance, CharacterRepository, CreateCharacterPlan,
+            InteractionMode, MemoryPolicy,
         };
         let id = CharacterId::new();
         let character = Character::new(
@@ -1134,7 +1233,12 @@ mod tests {
         .expect("character");
         CharacterRepository::create(
             database,
-            CreateCharacterPlan { character, scenes: Vec::new(), variants: Vec::new(), starters: Vec::new() },
+            CreateCharacterPlan {
+                character,
+                scenes: Vec::new(),
+                variants: Vec::new(),
+                starters: Vec::new(),
+            },
         )
         .expect("create character");
         id
@@ -1144,7 +1248,11 @@ mod tests {
     fn stored_companion(database: &Database) -> (CharacterId, MemorySpaceId) {
         let id = stored_character(database);
         let pool = MemorySpaceId::new();
-        execute(database, "INSERT INTO memory_spaces (id,revision) VALUES (?1,1)", [pool.to_string()]);
+        execute(
+            database,
+            "INSERT INTO memory_spaces (id,revision) VALUES (?1,1)",
+            [pool.to_string()],
+        );
         execute(
             database,
             "INSERT INTO companion_memory_pools (character_id,space_id) VALUES (?1,?2)",
@@ -1154,14 +1262,28 @@ mod tests {
     }
 
     /// A 1:1 chat of the companion that is bound to its pool next to its own space.
-    fn chat(database: &Database, character: CharacterId, pool: MemorySpaceId, messages: usize) -> Chat {
-        let (conversation, own, messages) = conversation_fixture_with_message_count(database, messages);
-        let branch: ConversationBranchId =
-            text(database, "SELECT active_branch_id FROM conversations WHERE id = ?1", [conversation.to_string()])
-                .parse()
-                .expect("branch");
+    fn chat(
+        database: &Database,
+        character: CharacterId,
+        pool: MemorySpaceId,
+        messages: usize,
+    ) -> Chat {
+        let (conversation, own, messages) =
+            conversation_fixture_with_message_count(database, messages);
+        let branch: ConversationBranchId = text(
+            database,
+            "SELECT active_branch_id FROM conversations WHERE id = ?1",
+            [conversation.to_string()],
+        )
+        .parse()
+        .expect("branch");
         bind(database, conversation, branch, character, pool);
-        Chat { conversation, branch, own, messages }
+        Chat {
+            conversation,
+            branch,
+            own,
+            messages,
+        }
     }
 
     fn bind(
@@ -1174,7 +1296,11 @@ mod tests {
         execute(
             database,
             "INSERT INTO conversation_memory_spaces (conversation_id,branch_id,space_id,pooled) VALUES (?1,?2,?3,1)",
-            params![conversation.to_string(), branch.to_string(), pool.to_string()],
+            params![
+                conversation.to_string(),
+                branch.to_string(),
+                pool.to_string()
+            ],
         );
         execute(
             database,
@@ -1205,7 +1331,13 @@ mod tests {
                 .expect("messages");
             statement
                 .query_map([fixture.conversation_id.to_string()], |row| {
-                    Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?, row.get(4)?))
+                    Ok((
+                        row.get(0)?,
+                        row.get(1)?,
+                        row.get(2)?,
+                        row.get(3)?,
+                        row.get(4)?,
+                    ))
                 })
                 .expect("rows")
                 .collect::<Result<_, _>>()
@@ -1213,24 +1345,30 @@ mod tests {
         };
         let messages = rows
             .into_iter()
-            .map(|(id, role, revision, candidate, time)| DynamicMemorySourceMessage {
-                message_id: id.parse().expect("message"),
-                role: if role == "user" {
-                    lettuce_conversations::MessageRole::User
-                } else {
-                    lettuce_conversations::MessageRole::Assistant
+            .map(
+                |(id, role, revision, candidate, time)| DynamicMemorySourceMessage {
+                    message_id: id.parse().expect("message"),
+                    role: if role == "user" {
+                        lettuce_conversations::MessageRole::User
+                    } else {
+                        lettuce_conversations::MessageRole::Assistant
+                    },
+                    render_source: match (revision, candidate) {
+                        (_, Some(candidate)) => {
+                            lettuce_conversations::MessageRenderSource::Candidate(
+                                candidate.parse().expect("candidate"),
+                            )
+                        }
+                        (Some(revision), None) => {
+                            lettuce_conversations::MessageRenderSource::Revision(
+                                revision.parse().expect("revision"),
+                            )
+                        }
+                        (None, None) => panic!("a message without content"),
+                    },
+                    effective_time: TimestampMillis::new(time),
                 },
-                render_source: match (revision, candidate) {
-                    (_, Some(candidate)) => {
-                        lettuce_conversations::MessageRenderSource::Candidate(candidate.parse().expect("candidate"))
-                    }
-                    (Some(revision), None) => {
-                        lettuce_conversations::MessageRenderSource::Revision(revision.parse().expect("revision"))
-                    }
-                    (None, None) => panic!("a message without content"),
-                },
-                effective_time: TimestampMillis::new(time),
-            })
+            )
             .collect::<Vec<_>>();
         assert_eq!(messages.len(), 4);
         if stored {
@@ -1242,27 +1380,54 @@ mod tests {
                 execute(
                     database,
                     "INSERT INTO conversation_memory_spaces (conversation_id,branch_id,space_id,pooled) VALUES (?1,?2,?3,1)",
-                    params![fixture.conversation_id.to_string(), fixture.branch_id.to_string(), pool.to_string()],
+                    params![
+                        fixture.conversation_id.to_string(),
+                        fixture.branch_id.to_string(),
+                        pool.to_string()
+                    ],
                 );
             }
             CompanionStateRepository::create(
                 database.as_ref(),
-                CompanionStateOwner { conversation_id: fixture.conversation_id, character_id: character, persona_id: None },
+                CompanionStateOwner {
+                    conversation_id: fixture.conversation_id,
+                    character_id: character,
+                    persona_id: None,
+                },
                 initial_runtime_state(&RelationshipDefaults::default()),
                 TimestampMillis::new(10),
             )
             .expect("companion session");
         } else {
-            bind(database, fixture.conversation_id, fixture.branch_id, character, pool.expect("pool"));
+            bind(
+                database,
+                fixture.conversation_id,
+                fixture.branch_id,
+                character,
+                pool.expect("pool"),
+            );
         }
         let own = MemorySpaceId::new();
-        execute(database, "INSERT INTO memory_spaces (id,revision) VALUES (?1,1)", [own.to_string()]);
+        execute(
+            database,
+            "INSERT INTO memory_spaces (id,revision) VALUES (?1,1)",
+            [own.to_string()],
+        );
         execute(
             database,
             "INSERT INTO conversation_memory_spaces (conversation_id,branch_id,space_id) VALUES (?1,?2,?3)",
-            params![fixture.conversation_id.to_string(), fixture.branch_id.to_string(), own.to_string()],
+            params![
+                fixture.conversation_id.to_string(),
+                fixture.branch_id.to_string(),
+                own.to_string()
+            ],
         );
-        Chat { conversation: fixture.conversation_id, branch: fixture.branch_id, own, messages }
+        Chat {
+            conversation: fixture.conversation_id,
+            branch: fixture.branch_id,
+            own,
+            messages,
+        }
     }
 
     /// Settles one round of an open attempt with the given change.
@@ -1323,22 +1488,43 @@ mod tests {
                     round_ordinal: ordinal,
                     space_id: space,
                     expected_memory_revision: memory.revision,
-                    change: Some(MemoryChangeSet { space_id: space, expected_revision: memory.revision, items }),
-                    results: vec![MemoryToolResult { execution_id: call, outcome }],
+                    change: Some(MemoryChangeSet {
+                        space_id: space,
+                        expected_revision: memory.revision,
+                        items,
+                    }),
+                    results: vec![MemoryToolResult {
+                        execution_id: call,
+                        outcome,
+                    }],
                 },
                 TimestampMillis::new(at + 1),
             )
             .expect("settle");
     }
 
-    fn create(items: &mut Vec<MemoryItem>, id: MemoryId, fact: &str, source: Option<MessageId>, at: i64) -> MemoryToolOutcome {
-        let mut item = MemoryItem::written(id, MemoryShortId::derived(id), fact.into(), TimestampMillis::new(at));
+    fn create(
+        items: &mut Vec<MemoryItem>,
+        id: MemoryId,
+        fact: &str,
+        source: Option<MessageId>,
+        at: i64,
+    ) -> MemoryToolOutcome {
+        let mut item = MemoryItem::written(
+            id,
+            MemoryShortId::derived(id),
+            fact.into(),
+            TimestampMillis::new(at),
+        );
         item.source_message_id = source;
         items.push(item.clone());
         MemoryToolOutcome::Created {
             id,
             short_id: item.short_id,
-            memories: vec![ListedMemory { short_id: item.short_id, text: fact.into() }],
+            memories: vec![ListedMemory {
+                short_id: item.short_id,
+                text: fact.into(),
+            }],
         }
     }
 
@@ -1363,7 +1549,16 @@ mod tests {
             at,
             u64::try_from(window.start).expect("start"),
         );
-        settle_round(database, space, attempt.run_id, attempt.id, 0, at + 2, tool, change);
+        settle_round(
+            database,
+            space,
+            attempt.run_id,
+            attempt.id,
+            0,
+            at + 2,
+            tool,
+            change,
+        );
         finish(database, &attempt, true, at + 4);
         attempt.run_id
     }
@@ -1380,9 +1575,16 @@ mod tests {
     ) -> Cycle {
         let item = MemoryId::new();
         let source = chat.messages[window.start].message_id;
-        let run = cycle_with(database, chat, space, window, summary, at, "create_memory", |items| {
-            create(items, item, fact, Some(source), at + 3)
-        });
+        let run = cycle_with(
+            database,
+            chat,
+            space,
+            window,
+            summary,
+            at,
+            "create_memory",
+            |items| create(items, item, fact, Some(source), at + 3),
+        );
         Cycle { run, item }
     }
 
@@ -1396,11 +1598,28 @@ mod tests {
         target: MemoryId,
         at: i64,
     ) -> DynamicMemoryRunId {
-        cycle_with(database, chat, space, window, summary, at, "delete_memory", |items| {
-            let index = items.iter().position(|item| item.id == target).expect("target");
-            let gone = items.remove(index);
-            MemoryToolOutcome::Deleted { id: gone.id, short_id: gone.short_id, text: gone.text, memories: vec![] }
-        })
+        cycle_with(
+            database,
+            chat,
+            space,
+            window,
+            summary,
+            at,
+            "delete_memory",
+            |items| {
+                let index = items
+                    .iter()
+                    .position(|item| item.id == target)
+                    .expect("target");
+                let gone = items.remove(index);
+                MemoryToolOutcome::Deleted {
+                    id: gone.id,
+                    short_id: gone.short_id,
+                    text: gone.text,
+                    memories: vec![],
+                }
+            },
+        )
     }
 
     /// A second branch of the chat, forked after its second message, with or without an own space.
@@ -1414,14 +1633,27 @@ mod tests {
             params![chat.conversation.to_string(), branch.to_string(), chat.branch.to_string(), chat.messages[1].message_id.to_string()],
         );
         if own_space {
-            execute(database, "INSERT INTO memory_spaces (id,revision) VALUES (?1,1)", [own.to_string()]);
+            execute(
+                database,
+                "INSERT INTO memory_spaces (id,revision) VALUES (?1,1)",
+                [own.to_string()],
+            );
             execute(
                 database,
                 "INSERT INTO conversation_memory_spaces (conversation_id,branch_id,space_id) VALUES (?1,?2,?3)",
-                params![chat.conversation.to_string(), branch.to_string(), own.to_string()],
+                params![
+                    chat.conversation.to_string(),
+                    branch.to_string(),
+                    own.to_string()
+                ],
             );
         }
-        Chat { conversation: chat.conversation, branch, own, messages: chat.messages.clone() }
+        Chat {
+            conversation: chat.conversation,
+            branch,
+            own,
+            messages: chat.messages.clone(),
+        }
     }
 
     /// Runs made while the given branch is the selected one belong to it.
@@ -1447,37 +1679,62 @@ mod tests {
         copied_in(chat.conversation, chat.branch, item)
     }
 
-    fn copied_in(conversation: ConversationId, branch: ConversationBranchId, item: MemoryId) -> MemoryId {
-        copied_memory_id(&conversation.to_string(), &branch.to_string(), &item.to_string())
-            .parse()
-            .expect("copied id")
+    fn copied_in(
+        conversation: ConversationId,
+        branch: ConversationBranchId,
+        item: MemoryId,
+    ) -> MemoryId {
+        copied_memory_id(
+            &conversation.to_string(),
+            &branch.to_string(),
+            &item.to_string(),
+        )
+        .parse()
+        .expect("copied id")
     }
 
     fn texts(database: &Database, space: MemorySpaceId) -> Vec<String> {
-        let mut texts: Vec<String> =
-            database.get(space).expect("memory").expect("space").items.into_iter().map(|item| item.text).collect();
+        let mut texts: Vec<String> = database
+            .get(space)
+            .expect("memory")
+            .expect("space")
+            .items
+            .into_iter()
+            .map(|item| item.text)
+            .collect();
         texts.sort();
         texts
     }
 
     fn summary(database: &Database, space: MemorySpaceId) -> Option<String> {
-        MemorySummaryRepository::get_summary(database, space).expect("summary").map(|summary| summary.text)
+        MemorySummaryRepository::get_summary(database, space)
+            .expect("summary")
+            .map(|summary| summary.text)
     }
 
     fn cursor(database: &Database, chat: &Chat) -> u64 {
-        MemorySummaryRepository::summary_cursor(database, chat.own, chat.conversation, chat.branch).expect("cursor")
+        MemorySummaryRepository::summary_cursor(database, chat.own, chat.conversation, chat.branch)
+            .expect("cursor")
     }
 
     fn run_space(database: &Database, run: DynamicMemoryRunId) -> MemorySpaceId {
-        text(database, "SELECT space_id FROM dynamic_memory_runs WHERE id = ?1", [run.to_string()])
-            .parse()
-            .expect("space")
+        text(
+            database,
+            "SELECT space_id FROM dynamic_memory_runs WHERE id = ?1",
+            [run.to_string()],
+        )
+        .parse()
+        .expect("space")
     }
 
     fn revision(database: &Database, conversation: ConversationId) -> Revision {
         Revision::new(
-            u64::try_from(count(database, "SELECT revision FROM conversations WHERE id = ?1", [conversation.to_string()]))
-                .expect("revision"),
+            u64::try_from(count(
+                database,
+                "SELECT revision FROM conversations WHERE id = ?1",
+                [conversation.to_string()],
+            ))
+            .expect("revision"),
         )
     }
 
@@ -1491,18 +1748,33 @@ mod tests {
             .collect()
     }
 
-    fn revert(database: &Database, chat: &Chat, run: DynamicMemoryRunId, at: i64) -> Result<MemoryCycleRevertRecord, Failure> {
-        let expected = database.get(run_space(database, run)).expect("memory").expect("space").revision;
-        database.commit_api_operation("memory_cycle_revert", &run.to_string(), "digest", TimestampMillis::new(at), |scope| {
-            scope
-                .revert_memory_cycle(&MemoryCycleRevert {
-                    conversation_id: chat.conversation,
-                    run_id: run,
-                    expected_revision: expected,
-                    at: TimestampMillis::new(at),
-                })
-                .map_err(Failure::from)
-        })
+    fn revert(
+        database: &Database,
+        chat: &Chat,
+        run: DynamicMemoryRunId,
+        at: i64,
+    ) -> Result<MemoryCycleRevertRecord, Failure> {
+        let expected = database
+            .get(run_space(database, run))
+            .expect("memory")
+            .expect("space")
+            .revision;
+        database.commit_api_operation(
+            "memory_cycle_revert",
+            &run.to_string(),
+            "digest",
+            TimestampMillis::new(at),
+            |scope| {
+                scope
+                    .revert_memory_cycle(&MemoryCycleRevert {
+                        conversation_id: chat.conversation,
+                        run_id: run,
+                        expected_revision: expected,
+                        at: TimestampMillis::new(at),
+                    })
+                    .map_err(Failure::from)
+            },
+        )
     }
 
     fn token(key: &str) -> OperationToken {
@@ -1512,7 +1784,12 @@ mod tests {
         }
     }
 
-    fn owed(database: &Database, chat: &Chat, first_removed: usize, key: &str) -> PendingSuffixRewind {
+    fn owed(
+        database: &Database,
+        chat: &Chat,
+        first_removed: usize,
+        key: &str,
+    ) -> PendingSuffixRewind {
         PendingSuffixRewind {
             after_message_id: chat.messages[first_removed - 1].message_id,
             tombstone: TombstoneMessage {
@@ -1534,14 +1811,24 @@ mod tests {
         operation: OperationId,
         at: i64,
     ) -> Option<DynamicMemorySuffixRewindReceipt> {
-        let memory = database.get_for_branch(chat.conversation, chat.branch).expect("memory").expect("own space");
-        let removed: Vec<MessageId> = chat.messages[first_removed..].iter().map(|message| message.message_id).collect();
+        let memory = database
+            .get_for_branch(chat.conversation, chat.branch)
+            .expect("memory")
+            .expect("own space");
+        let removed: Vec<MessageId> = chat.messages[first_removed..]
+            .iter()
+            .map(|message| message.message_id)
+            .collect();
         let invalid = database
             .list_dynamic_memory_runs(chat.conversation)
             .expect("runs")
             .into_iter()
             .filter(|run| run.space_id == memory.id && run.branch_id == chat.branch)
-            .find(|run| run.source_messages.iter().any(|source| removed.contains(&source.message_id)))?;
+            .find(|run| {
+                run.source_messages
+                    .iter()
+                    .any(|source| removed.contains(&source.message_id))
+            })?;
         Some(
             database
                 .rewind_dynamic_memory_suffix(DynamicMemorySuffixRewind {
@@ -1601,8 +1888,24 @@ mod tests {
         let database = Database::open_in_memory_before_migration(67).expect("database");
         let (character, pool) = companion(&database);
         let chat = chat(&database, character, pool, 4);
-        let first = cycle(&database, &chat, pool, 0..2, "First summary", "First fact", 100);
-        let second = cycle(&database, &chat, pool, 2..4, "Second summary", "Second fact", 200);
+        let first = cycle(
+            &database,
+            &chat,
+            pool,
+            0..2,
+            "First summary",
+            "First fact",
+            100,
+        );
+        let second = cycle(
+            &database,
+            &chat,
+            pool,
+            2..4,
+            "Second summary",
+            "Second fact",
+            200,
+        );
         let guards = triggers(&database);
         let pooled = database.get(pool).expect("pool").expect("space");
 
@@ -1611,22 +1914,45 @@ mod tests {
         assert_eq!(triggers(&database), guards);
         assert_foreign_keys_hold(&database);
         assert_eq!(database.get(pool).expect("pool").expect("space"), pooled);
-        assert_eq!(count(&database, "SELECT count(*) FROM conversation_memory_spaces WHERE pooled = 1", []), 1);
+        assert_eq!(
+            count(
+                &database,
+                "SELECT count(*) FROM conversation_memory_spaces WHERE pooled = 1",
+                []
+            ),
+            1
+        );
         for run in [first.run, second.run] {
             assert_eq!(run_space(&database, run), chat.own);
         }
         assert_eq!(history(&database, &chat), vec![first.run, second.run]);
-        let runs = database.list_dynamic_memory_runs(chat.conversation).expect("runs load");
+        let runs = database
+            .list_dynamic_memory_runs(chat.conversation)
+            .expect("runs load");
         assert!(runs.iter().all(|run| run.starting_memory.id == chat.own));
-        let before_second = &runs.iter().find(|run| run.id == second.run).expect("second").starting_memory;
-        assert_eq!(before_second.items.iter().map(|item| item.id).collect::<Vec<_>>(), vec![copied(&chat, first.item)]);
+        let before_second = &runs
+            .iter()
+            .find(|run| run.id == second.run)
+            .expect("second")
+            .starting_memory;
+        assert_eq!(
+            before_second
+                .items
+                .iter()
+                .map(|item| item.id)
+                .collect::<Vec<_>>(),
+            vec![copied(&chat, first.item)]
+        );
         let own = database.get(chat.own).expect("own").expect("space");
         assert!(own.revision >= pooled.revision);
         assert_eq!(
             own.items.iter().map(|item| item.id).collect::<Vec<_>>(),
             vec![copied(&chat, first.item), copied(&chat, second.item)]
         );
-        assert_eq!(summary(&database, chat.own).as_deref(), Some("Second summary"));
+        assert_eq!(
+            summary(&database, chat.own).as_deref(),
+            Some("Second summary")
+        );
         assert_eq!(cursor(&database, &chat), 4);
 
         let state = memory_state(&database);
@@ -1642,7 +1968,10 @@ mod tests {
         assert_eq!(record.space_id, chat.own);
         assert_eq!(record.restored_summary_run_id, Some(first.run));
         assert_eq!(texts(&database, chat.own), vec!["First fact"]);
-        assert_eq!(summary(&database, chat.own).as_deref(), Some("First summary"));
+        assert_eq!(
+            summary(&database, chat.own).as_deref(),
+            Some("First summary")
+        );
         assert_eq!(cursor(&database, &chat), 2);
         assert_eq!(texts(&database, pool), vec!["First fact", "Second fact"]);
         assert_foreign_keys_hold(&database);
@@ -1654,8 +1983,24 @@ mod tests {
         let database = Database::open_in_memory_before_migration(71).expect("database");
         let (character, pool) = companion(&database);
         let chat = chat(&database, character, pool, 6);
-        let first = cycle(&database, &chat, pool, 0..2, "First summary", "First fact", 100);
-        let second = cycle(&database, &chat, pool, 2..4, "Second summary", "Second fact", 200);
+        let first = cycle(
+            &database,
+            &chat,
+            pool,
+            0..2,
+            "First summary",
+            "First fact",
+            100,
+        );
+        let second = cycle(
+            &database,
+            &chat,
+            pool,
+            2..4,
+            "Second summary",
+            "Second fact",
+            200,
+        );
         adopt(&database, &chat);
         let manual = MemoryId::new();
         let edit = MemoryManualEdit {
@@ -1663,20 +2008,39 @@ mod tests {
             conversation_id: chat.conversation,
             branch_id: chat.branch,
             conversation_revision: revision(&database, chat.conversation),
-            expected_revision: database.get(chat.own).expect("own").expect("space").revision,
+            expected_revision: database
+                .get(chat.own)
+                .expect("own")
+                .expect("space")
+                .revision,
             space_id: chat.own,
             context_revisions: vec![],
             mutation: MemoryManualMutation::Add {
-                item: MemoryItem::written(manual, MemoryShortId::derived(manual), "A manual memory".into(), TimestampMillis::new(250)),
+                item: MemoryItem::written(
+                    manual,
+                    MemoryShortId::derived(manual),
+                    "A manual memory".into(),
+                    TimestampMillis::new(250),
+                ),
             },
             at: TimestampMillis::new(250),
         };
         database
             .commit_api_operation("memory_add", "manual", "digest", edit.at, |scope| {
-                scope.apply_memory_manual_edit(&edit, None).map_err(Failure::from)
+                scope
+                    .apply_memory_manual_edit(&edit, None)
+                    .map_err(Failure::from)
             })
             .expect("manual edit");
-        let third = cycle(&database, &chat, chat.own, 4..6, "Third summary", "Third fact", 300);
+        let third = cycle(
+            &database,
+            &chat,
+            chat.own,
+            4..6,
+            "Third summary",
+            "Third fact",
+            300,
+        );
         // A growth run that named the fresh memories of a pool cycle.
         execute(
             &database,
@@ -1691,8 +2055,20 @@ mod tests {
         );
         let own_rows = |database: &Database| {
             (
-                dump(database, &format!("SELECT * FROM dynamic_memory_runs WHERE id = '{}'", third.run)),
-                dump(database, &format!("SELECT * FROM dynamic_memory_background_tool_results WHERE run_id = '{}'", third.run)),
+                dump(
+                    database,
+                    &format!(
+                        "SELECT * FROM dynamic_memory_runs WHERE id = '{}'",
+                        third.run
+                    ),
+                ),
+                dump(
+                    database,
+                    &format!(
+                        "SELECT * FROM dynamic_memory_background_tool_results WHERE run_id = '{}'",
+                        third.run
+                    ),
+                ),
                 dump(database, "SELECT * FROM memory_manual_edits"),
                 dump(database, "SELECT * FROM memory_items ORDER BY space_id, id"),
             )
@@ -1705,45 +2081,107 @@ mod tests {
         assert_eq!(own_rows(&database), since);
         assert_eq!(triggers(&database), guards);
         assert_foreign_keys_hold(&database);
-        assert_eq!(history(&database, &chat), vec![first.run, second.run, third.run]);
         assert_eq!(
-            text(&database, "SELECT json_extract(run_json, '$.value.fresh_memories[0].id') FROM companion_growth_runs", []),
+            history(&database, &chat),
+            vec![first.run, second.run, third.run]
+        );
+        assert_eq!(
+            text(
+                &database,
+                "SELECT json_extract(run_json, '$.value.fresh_memories[0].id') FROM companion_growth_runs",
+                []
+            ),
             copied(&chat, second.item).to_string()
         );
-        assert_eq!(summary(&database, chat.own).as_deref(), Some("Third summary"));
+        assert_eq!(
+            summary(&database, chat.own).as_deref(),
+            Some("Third summary")
+        );
         assert_eq!(cursor(&database, &chat), 6);
         let own = database.get(chat.own).expect("own").expect("space");
         assert!(own.revision >= database.get(pool).expect("pool").expect("space").revision);
 
         let record = revert(&database, &chat, third.run, 400).expect("revert the chat's own cycle");
         assert_eq!(record.restored_summary_run_id, Some(second.run));
-        assert_eq!(summary(&database, chat.own).as_deref(), Some("Second summary"));
-        assert_eq!(texts(&database, chat.own), vec!["A manual memory", "First fact", "Second fact"]);
+        assert_eq!(
+            summary(&database, chat.own).as_deref(),
+            Some("Second summary")
+        );
+        assert_eq!(
+            texts(&database, chat.own),
+            vec!["A manual memory", "First fact", "Second fact"]
+        );
         revert(&database, &chat, second.run, 500).expect("revert the moved cycle");
-        assert_eq!(texts(&database, chat.own), vec!["A manual memory", "First fact"]);
-        assert_eq!(summary(&database, chat.own).as_deref(), Some("First summary"));
+        assert_eq!(
+            texts(&database, chat.own),
+            vec!["A manual memory", "First fact"]
+        );
+        assert_eq!(
+            summary(&database, chat.own).as_deref(),
+            Some("First summary")
+        );
     }
 
     /// Deleting messages rewinds the moved run that read them, also when the delete was still owed at the upgrade.
     #[test]
     fn deleting_messages_takes_back_what_a_moved_run_learned() {
-        let database = std::rc::Rc::new(Database::open_in_memory_before_migration(71).expect("database"));
+        let database =
+            std::rc::Rc::new(Database::open_in_memory_before_migration(71).expect("database"));
         let (character, pool) = companion(&database);
         let owing = launched_chat(&database, character, pool, false);
         let later = launched_chat(&database, character, pool, false);
-        cycle(&database, &owing, pool, 0..2, "First summary", "First fact", 1000);
-        let undone = cycle(&database, &owing, pool, 2..4, "Second summary", "Second fact", 2000);
-        cycle(&database, &later, pool, 0..2, "Early summary", "Early fact", 3000);
-        let late = cycle(&database, &later, pool, 2..4, "Late summary", "Late fact", 4000);
+        cycle(
+            &database,
+            &owing,
+            pool,
+            0..2,
+            "First summary",
+            "First fact",
+            1000,
+        );
+        let undone = cycle(
+            &database,
+            &owing,
+            pool,
+            2..4,
+            "Second summary",
+            "Second fact",
+            2000,
+        );
+        cycle(
+            &database,
+            &later,
+            pool,
+            0..2,
+            "Early summary",
+            "Early fact",
+            3000,
+        );
+        let late = cycle(
+            &database,
+            &later,
+            pool,
+            2..4,
+            "Late summary",
+            "Late fact",
+            4000,
+        );
         for chat in [&owing, &later] {
             adopt(&database, chat);
         }
         let pending = owed(&database, &owing, 2, "owed-delete");
-        let tombstone = database.tombstone_suffix(&pending, TimestampMillis::new(5000)).expect("tombstone");
+        let tombstone = database
+            .tombstone_suffix(&pending, TimestampMillis::new(5000))
+            .expect("tombstone");
 
         database.apply_migrations_before(73).expect("upgrade");
 
-        assert_eq!(database.pending_suffix_rewinds(Some(owing.conversation)).expect("owed"), vec![pending.clone()]);
+        assert_eq!(
+            database
+                .pending_suffix_rewinds(Some(owing.conversation))
+                .expect("owed"),
+            vec![pending.clone()]
+        );
         let receipt = rewind_removed(
             &database,
             &owing,
@@ -1753,33 +2191,80 @@ mod tests {
         )
         .expect("the moved run is found in the chat's own space");
         assert_eq!(receipt.invalid_run_id, Some(undone.run));
-        database.clear_pending_suffix_rewind(&pending).expect("clear");
-        assert!(database.pending_suffix_rewinds(None).expect("owed").is_empty());
-        assert_eq!(texts(&database, owing.own), vec!["Early fact", "First fact", "Late fact"]);
-        assert_eq!(summary(&database, owing.own).as_deref(), Some("First summary"));
+        database
+            .clear_pending_suffix_rewind(&pending)
+            .expect("clear");
+        assert!(
+            database
+                .pending_suffix_rewinds(None)
+                .expect("owed")
+                .is_empty()
+        );
+        assert_eq!(
+            texts(&database, owing.own),
+            vec!["Early fact", "First fact", "Late fact"]
+        );
+        assert_eq!(
+            summary(&database, owing.own).as_deref(),
+            Some("First summary")
+        );
         assert_eq!(cursor(&database, &owing), 2);
 
         let fresh = owed(&database, &later, 2, "fresh-delete");
-        let tombstone = database.tombstone_suffix(&fresh, TimestampMillis::new(6000)).expect("tombstone");
-        let receipt = rewind_removed(&database, &later, 2, OperationId::from_uuid(tombstone.operation.id.as_uuid()), 6000)
-            .expect("the moved run is found");
+        let tombstone = database
+            .tombstone_suffix(&fresh, TimestampMillis::new(6000))
+            .expect("tombstone");
+        let receipt = rewind_removed(
+            &database,
+            &later,
+            2,
+            OperationId::from_uuid(tombstone.operation.id.as_uuid()),
+            6000,
+        )
+        .expect("the moved run is found");
         assert_eq!(receipt.invalid_run_id, Some(late.run));
         database.clear_pending_suffix_rewind(&fresh).expect("clear");
-        assert_eq!(texts(&database, later.own), vec!["Early fact", "First fact", "Second fact"]);
-        assert_eq!(summary(&database, later.own).as_deref(), Some("Early summary"));
+        assert_eq!(
+            texts(&database, later.own),
+            vec!["Early fact", "First fact", "Second fact"]
+        );
+        assert_eq!(
+            summary(&database, later.own).as_deref(),
+            Some("Early summary")
+        );
         assert_eq!(cursor(&database, &later), 2);
-        assert_eq!(texts(&database, pool), vec!["Early fact", "First fact", "Late fact", "Second fact"]);
+        assert_eq!(
+            texts(&database, pool),
+            vec!["Early fact", "First fact", "Late fact", "Second fact"]
+        );
         assert_foreign_keys_hold(&database);
     }
 
     /// A branch forked before a moved run starts from the memory that run started from.
     #[test]
     fn a_fork_before_a_moved_run_starts_from_the_memory_before_it() {
-        let database = std::rc::Rc::new(Database::open_in_memory_before_migration(71).expect("database"));
+        let database =
+            std::rc::Rc::new(Database::open_in_memory_before_migration(71).expect("database"));
         let (character, pool) = companion(&database);
         let chat = launched_chat(&database, character, pool, false);
-        cycle(&database, &chat, pool, 0..2, "First summary", "First fact", 1000);
-        cycle(&database, &chat, pool, 2..4, "Second summary", "Second fact", 2000);
+        cycle(
+            &database,
+            &chat,
+            pool,
+            0..2,
+            "First summary",
+            "First fact",
+            1000,
+        );
+        cycle(
+            &database,
+            &chat,
+            pool,
+            2..4,
+            "Second summary",
+            "Second fact",
+            2000,
+        );
         adopt(&database, &chat);
         database.apply_migrations_before(73).expect("upgrade");
 
@@ -1799,13 +2284,28 @@ mod tests {
             .get_for_branch(chat.conversation, forked.value.branch.id)
             .expect("memory")
             .expect("the fork has its own space");
-        assert_eq!(seeded.items.iter().map(|item| item.text.as_str()).collect::<Vec<_>>(), vec!["First fact"]);
         assert_eq!(
-            MemorySummaryRepository::summary_cursor(database.as_ref(), seeded.id, chat.conversation, forked.value.branch.id)
-                .expect("cursor"),
+            seeded
+                .items
+                .iter()
+                .map(|item| item.text.as_str())
+                .collect::<Vec<_>>(),
+            vec!["First fact"]
+        );
+        assert_eq!(
+            MemorySummaryRepository::summary_cursor(
+                database.as_ref(),
+                seeded.id,
+                chat.conversation,
+                forked.value.branch.id
+            )
+            .expect("cursor"),
             2
         );
-        assert_eq!(texts(&database, chat.own), vec!["First fact", "Second fact"]);
+        assert_eq!(
+            texts(&database, chat.own),
+            vec!["First fact", "Second fact"]
+        );
         assert_foreign_keys_hold(&database);
     }
 
@@ -1816,10 +2316,42 @@ mod tests {
         let (character, pool) = companion(&database);
         let model = chat(&database, character, pool, 4);
         let user = chat(&database, character, pool, 4);
-        let own = cycle(&database, &model, model.own, 0..2, "Own summary", "Own fact", 100);
-        let pooled = cycle(&database, &model, pool, 2..4, "Pool summary", "Pool fact", 200);
-        cycle(&database, &user, pool, 0..2, "User chat first", "User chat fact", 300);
-        cycle(&database, &user, pool, 2..4, "User chat second", "User chat later fact", 400);
+        let own = cycle(
+            &database,
+            &model,
+            model.own,
+            0..2,
+            "Own summary",
+            "Own fact",
+            100,
+        );
+        let pooled = cycle(
+            &database,
+            &model,
+            pool,
+            2..4,
+            "Pool summary",
+            "Pool fact",
+            200,
+        );
+        cycle(
+            &database,
+            &user,
+            pool,
+            0..2,
+            "User chat first",
+            "User chat fact",
+            300,
+        );
+        cycle(
+            &database,
+            &user,
+            pool,
+            2..4,
+            "User chat second",
+            "User chat later fact",
+            400,
+        );
         execute(
             &database,
             "INSERT INTO memory_summaries (space_id, conversation_id, branch_id, origin, text, token_count, window_start, window_end, updated_at)
@@ -1829,15 +2361,27 @@ mod tests {
 
         database.apply_migrations_before(73).expect("upgrade");
 
-        assert_eq!(summary(&database, model.own).as_deref(), Some("Pool summary"));
+        assert_eq!(
+            summary(&database, model.own).as_deref(),
+            Some("Pool summary")
+        );
         assert_eq!(cursor(&database, &model), 4);
-        assert_eq!(cursor(&database, &model), u64::try_from(model.messages.len()).expect("count"));
-        assert_eq!(summary(&database, user.own).as_deref(), Some("My own words"));
+        assert_eq!(
+            cursor(&database, &model),
+            u64::try_from(model.messages.len()).expect("count")
+        );
+        assert_eq!(
+            summary(&database, user.own).as_deref(),
+            Some("My own words")
+        );
         assert_eq!(cursor(&database, &user), 4);
         assert_eq!(history(&database, &model), vec![own.run, pooled.run]);
         let record = revert(&database, &model, pooled.run, 500).expect("revert");
         assert_eq!(record.restored_summary_run_id, Some(own.run));
-        assert_eq!(summary(&database, model.own).as_deref(), Some("Own summary"));
+        assert_eq!(
+            summary(&database, model.own).as_deref(),
+            Some("Own summary")
+        );
         assert_eq!(cursor(&database, &model), 2);
         assert_foreign_keys_hold(&database);
     }
@@ -1850,10 +2394,42 @@ mod tests {
         let first = chat(&database, character, pool, 4);
         let second = chat(&database, character, pool, 4);
         let branch = sibling(&database, &first, true);
-        let mine = cycle(&database, &first, pool, 0..2, "First chat", "First chat fact", 100);
-        let theirs = cycle(&database, &second, pool, 0..2, "Second chat", "Second chat fact", 200);
-        let first_deletes = deleting_cycle(&database, &first, pool, 2..4, "First chat deletes", theirs.item, 300);
-        let second_deletes = deleting_cycle(&database, &second, pool, 2..4, "Second chat deletes", mine.item, 400);
+        let mine = cycle(
+            &database,
+            &first,
+            pool,
+            0..2,
+            "First chat",
+            "First chat fact",
+            100,
+        );
+        let theirs = cycle(
+            &database,
+            &second,
+            pool,
+            0..2,
+            "Second chat",
+            "Second chat fact",
+            200,
+        );
+        let first_deletes = deleting_cycle(
+            &database,
+            &first,
+            pool,
+            2..4,
+            "First chat deletes",
+            theirs.item,
+            300,
+        );
+        let second_deletes = deleting_cycle(
+            &database,
+            &second,
+            pool,
+            2..4,
+            "Second chat deletes",
+            mine.item,
+            400,
+        );
         select(&database, &branch);
         let forked = cycle(&database, &branch, pool, 0..2, "Branch", "Branch fact", 500);
         select(&database, &first);
@@ -1870,22 +2446,38 @@ mod tests {
             assert_eq!(run_space(&database, run), space);
         }
         assert_eq!(history(&database, &first), vec![mine.run, first_deletes]);
-        assert_eq!(history(&database, &second), vec![theirs.run, second_deletes]);
+        assert_eq!(
+            history(&database, &second),
+            vec![theirs.run, second_deletes]
+        );
         for chat in [&first, &second] {
             assert!(database.list_dynamic_memory_runs(chat.conversation).is_ok());
         }
         revert(&database, &first, first_deletes, 600).expect("undo the delete in the first chat");
-        revert(&database, &second, second_deletes, 700).expect("undo the delete in the second chat");
+        revert(&database, &second, second_deletes, 700)
+            .expect("undo the delete in the second chat");
         let restored = database.get(first.own).expect("memory").expect("space");
-        let back = restored.items.iter().find(|item| item.text == "Second chat fact").expect("restored");
+        let back = restored
+            .items
+            .iter()
+            .find(|item| item.text == "Second chat fact")
+            .expect("restored");
         assert_eq!(back.id, copied(&first, theirs.item));
         assert_eq!(back.source_message_id, None);
         let restored = database.get(second.own).expect("memory").expect("space");
-        let back = restored.items.iter().find(|item| item.text == "First chat fact").expect("restored");
+        let back = restored
+            .items
+            .iter()
+            .find(|item| item.text == "First chat fact")
+            .expect("restored");
         assert_eq!(back.id, copied(&second, mine.item));
         assert_eq!(texts(&database, branch.own), vec!["Branch fact"]);
         assert_eq!(
-            count(&database, "SELECT count(*) - count(DISTINCT id) FROM memory_items", []),
+            count(
+                &database,
+                "SELECT count(*) - count(DISTINCT id) FROM memory_items",
+                []
+            ),
             0
         );
         assert_eq!(texts(&database, pool), vec!["Branch fact"]);
@@ -1907,20 +2499,50 @@ mod tests {
         let parent = chat(&database, character, pool, 4);
         let deleted = sibling(&database, &parent, false);
         let bare_run = cycle(&database, &bare, pool, 0..2, "Bare", "Bare fact", 100);
-        let trashed_run = cycle(&database, &trashed, pool, 0..2, "Trashed", "Trashed fact", 200);
+        let trashed_run = cycle(
+            &database,
+            &trashed,
+            pool,
+            0..2,
+            "Trashed",
+            "Trashed fact",
+            200,
+        );
         select(&database, &deleted);
-        let deleted_run = cycle(&database, &deleted, pool, 0..2, "Deleted branch", "Deleted branch fact", 300);
+        let deleted_run = cycle(
+            &database,
+            &deleted,
+            pool,
+            0..2,
+            "Deleted branch",
+            "Deleted branch fact",
+            300,
+        );
         select(&database, &parent);
-        execute(&database, "UPDATE conversations SET lifecycle = 'tombstoned' WHERE id = ?1", [trashed.conversation.to_string()]);
-        execute(&database, "UPDATE conversation_branches SET status = 'tombstoned' WHERE id = ?1", [deleted.branch.to_string()]);
+        execute(
+            &database,
+            "UPDATE conversations SET lifecycle = 'tombstoned' WHERE id = ?1",
+            [trashed.conversation.to_string()],
+        );
+        execute(
+            &database,
+            "UPDATE conversation_branches SET status = 'tombstoned' WHERE id = ?1",
+            [deleted.branch.to_string()],
+        );
 
         database.apply_migrations_before(73).expect("upgrade");
 
         let created = own_space(&database, &bare);
         assert_eq!(run_space(&database, bare_run.run), created);
-        assert_eq!(texts(&database, created), vec!["Bare fact", "Deleted branch fact", "Trashed fact"]);
+        assert_eq!(
+            texts(&database, created),
+            vec!["Bare fact", "Deleted branch fact", "Trashed fact"]
+        );
         assert_eq!(summary(&database, created).as_deref(), Some("Bare"));
-        let bare = Chat { own: created, ..bare };
+        let bare = Chat {
+            own: created,
+            ..bare
+        };
         assert_eq!(cursor(&database, &bare), 2);
         assert_eq!(history(&database, &bare), vec![bare_run.run]);
         assert_eq!(run_space(&database, trashed_run.run), trashed.own);
@@ -1928,7 +2550,17 @@ mod tests {
         let branch_space = own_space(&database, &deleted);
         assert_eq!(run_space(&database, deleted_run.run), branch_space);
         assert!(texts(&database, branch_space).is_empty());
-        assert_eq!(count(&database, &format!("SELECT count(*) FROM dynamic_memory_runs WHERE space_id IN {}", super::POOLS), []), 0);
+        assert_eq!(
+            count(
+                &database,
+                &format!(
+                    "SELECT count(*) FROM dynamic_memory_runs WHERE space_id IN {}",
+                    super::POOLS
+                ),
+                []
+            ),
+            0
+        );
         assert_foreign_keys_hold(&database);
     }
 
@@ -1941,21 +2573,48 @@ mod tests {
         let broken = chat(&database, character, pool, 4);
         let group = chat(&database, character, pool, 4);
         let moved = cycle(&database, &sound, pool, 0..2, "Sound", "Sound fact", 100);
-        cycle(&database, &broken, pool, 0..2, "Broken first", "Broken fact", 200);
-        let stuck = cycle(&database, &broken, pool, 2..4, "Broken second", "Broken later fact", 300);
+        cycle(
+            &database,
+            &broken,
+            pool,
+            0..2,
+            "Broken first",
+            "Broken fact",
+            200,
+        );
+        let stuck = cycle(
+            &database,
+            &broken,
+            pool,
+            2..4,
+            "Broken second",
+            "Broken later fact",
+            300,
+        );
         // A group run stores a perspective memory in a group space and names the pool copy it wrote back.
-        execute(&database, "UPDATE conversations SET kind = 'group' WHERE id = ?1", [group.conversation.to_string()]);
+        execute(
+            &database,
+            "UPDATE conversations SET kind = 'group' WHERE id = ?1",
+            [group.conversation.to_string()],
+        );
         let perspective = MemoryId::new();
         let pool_copy = moved.item;
-        let group_run = cycle_with(&database, &group, group.own, 0..2, "Group", 400, "create_memory", |_| {
-            MemoryToolOutcome::PerspectiveCreated {
+        let group_run = cycle_with(
+            &database,
+            &group,
+            group.own,
+            0..2,
+            "Group",
+            400,
+            "create_memory",
+            |_| MemoryToolOutcome::PerspectiveCreated {
                 character_id: character,
                 id: perspective,
                 short_id: MemoryShortId::derived(perspective),
                 text: "A perspective".into(),
                 pool_id: Some(pool_copy),
-            }
-        });
+            },
+        );
         for chat in [&sound, &broken] {
             adopt(&database, chat);
         }
@@ -1967,14 +2626,54 @@ mod tests {
         let of_chat = |database: &Database, chat: &Chat, run: Option<DynamicMemoryRunId>| {
             let conversation = chat.conversation;
             let mut state = vec![
-                dump(database, &format!("SELECT * FROM dynamic_memory_runs WHERE conversation_id = '{conversation}' ORDER BY id")),
-                dump(database, &format!("SELECT * FROM dynamic_memory_background_tool_results WHERE run_id IN (SELECT id FROM dynamic_memory_runs WHERE conversation_id = '{conversation}') ORDER BY run_id, call_id")),
-                dump(database, &format!("SELECT * FROM dynamic_memory_summary_checkpoints WHERE run_id IN (SELECT id FROM dynamic_memory_runs WHERE conversation_id = '{conversation}') ORDER BY run_id")),
-                dump(database, &format!("SELECT * FROM dynamic_memory_background_round_settlements WHERE run_id IN (SELECT id FROM dynamic_memory_runs WHERE conversation_id = '{conversation}') ORDER BY run_id")),
-                dump(database, &format!("SELECT * FROM memory_spaces WHERE id = '{}'", chat.own)),
-                dump(database, &format!("SELECT * FROM memory_items WHERE space_id = '{}' ORDER BY id", chat.own)),
-                dump(database, &format!("SELECT * FROM memory_summaries WHERE space_id = '{}'", chat.own)),
-                dump(database, &format!("SELECT * FROM memory_synced_cursors WHERE conversation_id = '{conversation}'")),
+                dump(
+                    database,
+                    &format!(
+                        "SELECT * FROM dynamic_memory_runs WHERE conversation_id = '{conversation}' ORDER BY id"
+                    ),
+                ),
+                dump(
+                    database,
+                    &format!(
+                        "SELECT * FROM dynamic_memory_background_tool_results WHERE run_id IN (SELECT id FROM dynamic_memory_runs WHERE conversation_id = '{conversation}') ORDER BY run_id, call_id"
+                    ),
+                ),
+                dump(
+                    database,
+                    &format!(
+                        "SELECT * FROM dynamic_memory_summary_checkpoints WHERE run_id IN (SELECT id FROM dynamic_memory_runs WHERE conversation_id = '{conversation}') ORDER BY run_id"
+                    ),
+                ),
+                dump(
+                    database,
+                    &format!(
+                        "SELECT * FROM dynamic_memory_background_round_settlements WHERE run_id IN (SELECT id FROM dynamic_memory_runs WHERE conversation_id = '{conversation}') ORDER BY run_id"
+                    ),
+                ),
+                dump(
+                    database,
+                    &format!("SELECT * FROM memory_spaces WHERE id = '{}'", chat.own),
+                ),
+                dump(
+                    database,
+                    &format!(
+                        "SELECT * FROM memory_items WHERE space_id = '{}' ORDER BY id",
+                        chat.own
+                    ),
+                ),
+                dump(
+                    database,
+                    &format!(
+                        "SELECT * FROM memory_summaries WHERE space_id = '{}'",
+                        chat.own
+                    ),
+                ),
+                dump(
+                    database,
+                    &format!(
+                        "SELECT * FROM memory_synced_cursors WHERE conversation_id = '{conversation}'"
+                    ),
+                ),
             ];
             if let Some(run) = run {
                 state.push(dump(database, &format!("SELECT * FROM dynamic_memory_duplicate_consolidations WHERE run_id = '{run}'")));
@@ -1986,7 +2685,9 @@ mod tests {
         let pool_before = database.get(pool).expect("pool").expect("space");
         let guards = triggers(&database);
 
-        database.apply_migrations_before(73).expect("the start is never blocked");
+        database
+            .apply_migrations_before(73)
+            .expect("the start is never blocked");
 
         assert_eq!(of_chat(&database, &broken, Some(stuck.run)), broken_before);
         assert_eq!(run_space(&database, stuck.run), pool);
@@ -1994,7 +2695,10 @@ mod tests {
         assert_eq!(run_space(&database, group_run), group.own);
         assert_eq!(run_space(&database, moved.run), sound.own);
         assert_eq!(history(&database, &sound), vec![moved.run]);
-        assert_eq!(database.get(pool).expect("pool").expect("space"), pool_before);
+        assert_eq!(
+            database.get(pool).expect("pool").expect("space"),
+            pool_before
+        );
         assert_eq!(triggers(&database), guards);
         assert_foreign_keys_hold(&database);
         let state = memory_state(&database);
@@ -2009,8 +2713,24 @@ mod tests {
         let database = Database::open_in_memory_before_migration(71).expect("database");
         let (character, pool) = companion(&database);
         let chat = chat(&database, character, pool, 4);
-        cycle(&database, &chat, pool, 0..2, "First summary", "First fact", 100);
-        let unseen = cycle(&database, &chat, pool, 2..4, "Second summary", "Second fact", 200);
+        cycle(
+            &database,
+            &chat,
+            pool,
+            0..2,
+            "First summary",
+            "First fact",
+            100,
+        );
+        let unseen = cycle(
+            &database,
+            &chat,
+            pool,
+            2..4,
+            "Second summary",
+            "Second fact",
+            200,
+        );
         adopt(&database, &chat);
         execute(
             &database,
@@ -2031,11 +2751,26 @@ mod tests {
         let database = Database::open_in_memory_before_migration(67).expect("database");
         let (character, pool) = companion(&database);
         let chat = chat(&database, character, pool, 4);
-        let attempt = checkpointed_window(&database, chat.conversation, pool, &chat.messages[0..2], "Open summary", 100, 0);
+        let attempt = checkpointed_window(
+            &database,
+            chat.conversation,
+            pool,
+            &chat.messages[0..2],
+            "Open summary",
+            100,
+            0,
+        );
         let early = MemoryId::new();
-        settle_round(&database, pool, attempt.run_id, attempt.id, 0, 102, "create_memory", |items| {
-            create(items, early, "Early fact", None, 103)
-        });
+        settle_round(
+            &database,
+            pool,
+            attempt.run_id,
+            attempt.id,
+            0,
+            102,
+            "create_memory",
+            |items| create(items, early, "Early fact", None, 103),
+        );
 
         database.apply_migrations_before(73).expect("upgrade");
 
@@ -2061,13 +2796,23 @@ mod tests {
             })
             .expect("recover the interrupted attempt");
         let late = MemoryId::new();
-        settle_round(&database, chat.own, attempt.run_id, child, 1, 202, "create_memory", |items| {
-            create(items, late, "Late fact", None, 203)
-        });
+        settle_round(
+            &database,
+            chat.own,
+            attempt.run_id,
+            child,
+            1,
+            202,
+            "create_memory",
+            |items| create(items, late, "Late fact", None, 203),
+        );
         finish(&database, &recovered.child, true, 210);
         assert_eq!(texts(&database, chat.own), vec!["Early fact", "Late fact"]);
         assert_eq!(texts(&database, pool), vec!["Early fact"]);
-        assert_eq!(summary(&database, chat.own).as_deref(), Some("Open summary"));
+        assert_eq!(
+            summary(&database, chat.own).as_deref(),
+            Some("Open summary")
+        );
         assert_eq!(cursor(&database, &chat), 2);
         assert_eq!(history(&database, &chat), vec![attempt.run_id]);
         revert(&database, &chat, attempt.run_id, 300).expect("revert the continued cycle");
@@ -2079,7 +2824,9 @@ mod tests {
     #[test]
     fn an_older_backup_restores_its_shared_relationship_into_the_log_of_the_chat() {
         use crate::backup::restore_writer::tests::{assert_backup_round_trip, restore_adjusted};
-        use lettuce_companions::{CompanionStateOwner, CompanionStateRepository, RelationshipState};
+        use lettuce_companions::{
+            CompanionStateOwner, CompanionStateRepository, RelationshipState,
+        };
 
         let database = std::rc::Rc::new(Database::open_in_memory().expect("database"));
         let character = stored_character(&database);
@@ -2097,23 +2844,38 @@ mod tests {
         let (graph, restored) = restore_adjusted(&database, |graph| {
             // What the export writes today: no shared relationship, none beside a session.
             assert!(graph.companion_state.relationships.is_empty());
-            assert!(graph.companion_state.sessions.iter().all(|session| session.private_relationships.is_none()));
+            assert!(
+                graph
+                    .companion_state
+                    .sessions
+                    .iter()
+                    .all(|session| session.private_relationships.is_none())
+            );
             graph.companion_state.version = 3;
             graph.companion_effects.version = 3;
             graph.companion_effects.message_effects.clear();
-            graph.companion_state.relationships.push(lettuce_transfer::BackupCompanionRelationship {
-                character_id: character,
-                persona_id: None,
-                state: shared.clone(),
-                revision: Revision::INITIAL,
-                created_at: TimestampMillis::new(1),
-                updated_at: TimestampMillis::new(5),
-            });
+            graph.companion_state.relationships.push(
+                lettuce_transfer::BackupCompanionRelationship {
+                    character_id: character,
+                    persona_id: None,
+                    state: shared.clone(),
+                    revision: Revision::INITIAL,
+                    created_at: TimestampMillis::new(1),
+                    updated_at: TimestampMillis::new(5),
+                },
+            );
         });
         assert_eq!(graph.companion_state.relationships.len(), 1);
 
-        let owner = CompanionStateOwner { conversation_id: chat.conversation, character_id: character, persona_id: None };
-        let state = CompanionStateRepository::get(&restored, owner).expect("read").expect("state").state;
+        let owner = CompanionStateOwner {
+            conversation_id: chat.conversation,
+            character_id: character,
+            persona_id: None,
+        };
+        let state = CompanionStateRepository::get(&restored, owner)
+            .expect("read")
+            .expect("state")
+            .state;
         assert_eq!(state.relationship_state, shared);
         assert_eq!(
             dump(
@@ -2135,18 +2897,30 @@ mod tests {
         assert_foreign_keys_hold(&restored);
         let exported = assert_backup_round_trip(&restored);
         assert!(exported.companion_state.relationships.is_empty());
-        assert!(exported.companion_state.sessions.iter().all(|session| session.private_relationships.is_none()));
+        assert!(
+            exported
+                .companion_state
+                .sessions
+                .iter()
+                .all(|session| session.private_relationships.is_none())
+        );
         assert!(exported.group_companion.persona_applications.is_empty());
-        let restored_again = CompanionStateRepository::get(&restored, owner).expect("read").expect("state").state;
+        let restored_again = CompanionStateRepository::get(&restored, owner)
+            .expect("read")
+            .expect("state")
+            .state;
         assert_eq!(restored_again.relationship_state, shared);
     }
 
     /// The moved state exports as a valid backup, and an older backup with pool runs, edits and rewinds is moved while it is restored.
     #[test]
     fn a_backup_round_trips_after_the_move_and_an_older_backup_is_moved_on_restore() {
-        use crate::backup::restore_writer::tests::{assert_backup_round_trip, assert_nothing_shared, carry_pools, restore_adjusted};
+        use crate::backup::restore_writer::tests::{
+            assert_backup_round_trip, assert_nothing_shared, carry_pools, restore_adjusted,
+        };
 
-        let database = std::rc::Rc::new(Database::open_in_memory_before_migration(71).expect("database"));
+        let database =
+            std::rc::Rc::new(Database::open_in_memory_before_migration(71).expect("database"));
         let (character, pool) = stored_companion(&database);
         let chat = launched_chat(&database, character, pool, true);
         // A manual edit from the time the chat wrote to the pool.
@@ -2160,13 +2934,20 @@ mod tests {
             space_id: chat.own,
             context_revisions: vec![],
             mutation: MemoryManualMutation::Add {
-                item: MemoryItem::written(manual, MemoryShortId::derived(manual), "A manual memory".into(), TimestampMillis::new(900)),
+                item: MemoryItem::written(
+                    manual,
+                    MemoryShortId::derived(manual),
+                    "A manual memory".into(),
+                    TimestampMillis::new(900),
+                ),
             },
             at: TimestampMillis::new(900),
         };
         database
             .commit_api_operation("memory_add", "manual", "digest", edit.at, |scope| {
-                scope.apply_memory_manual_edit(&edit, None).map_err(Failure::from)
+                scope
+                    .apply_memory_manual_edit(&edit, None)
+                    .map_err(Failure::from)
             })
             .expect("manual edit");
         execute(
@@ -2179,32 +2960,74 @@ mod tests {
             "UPDATE memory_items SET space_id = ?2 WHERE space_id = ?1",
             params![chat.own.to_string(), pool.to_string()],
         );
-        let first = cycle(&database, &chat, pool, 0..2, "First summary", "First fact", 1000);
-        let second = cycle(&database, &chat, pool, 2..4, "Second summary", "Second fact", 2000);
+        let first = cycle(
+            &database,
+            &chat,
+            pool,
+            0..2,
+            "First summary",
+            "First fact",
+            1000,
+        );
+        let second = cycle(
+            &database,
+            &chat,
+            pool,
+            2..4,
+            "Second summary",
+            "Second fact",
+            2000,
+        );
         let rewound = OperationId::new();
         database
             .rewind_dynamic_memory_suffix(DynamicMemorySuffixRewind {
                 operation_id: rewound,
                 conversation_id: chat.conversation,
                 invalid_run_id: Some(second.run),
-                expected_memory_revision: database.get(pool).expect("pool").expect("space").revision,
+                expected_memory_revision: database
+                    .get(pool)
+                    .expect("pool")
+                    .expect("space")
+                    .revision,
                 invalidated_effect_ids: Vec::new(),
                 at: TimestampMillis::new(2500),
             })
             .expect("a rewind in the pool");
-        let third = cycle(&database, &chat, pool, 2..4, "Third summary", "Third fact", 3000);
+        let third = cycle(
+            &database,
+            &chat,
+            pool,
+            2..4,
+            "Third summary",
+            "Third fact",
+            3000,
+        );
         store_fixture_model_snapshots(&database);
         let moved = |database: &Database| {
-            assert_eq!(history(database, &chat), vec![first.run, second.run, third.run]);
+            assert_eq!(
+                history(database, &chat),
+                vec![first.run, second.run, third.run]
+            );
             let own = database.get(chat.own).expect("own").expect("space");
             assert_eq!(
                 own.items.iter().map(|item| item.id).collect::<Vec<_>>(),
-                vec![copied(&chat, manual), copied(&chat, first.item), copied(&chat, third.item)]
+                vec![
+                    copied(&chat, manual),
+                    copied(&chat, first.item),
+                    copied(&chat, third.item)
+                ]
             );
             assert_eq!(cursor(database, &chat), 4);
-            assert_eq!(summary(database, chat.own).as_deref(), Some("Third summary"));
             assert_eq!(
-                text(database, "SELECT space_id || '/' || json_extract(history_json, '$.after_item.id') FROM memory_manual_edits", []),
+                summary(database, chat.own).as_deref(),
+                Some("Third summary")
+            );
+            assert_eq!(
+                text(
+                    database,
+                    "SELECT space_id || '/' || json_extract(history_json, '$.after_item.id') FROM memory_manual_edits",
+                    []
+                ),
                 format!("{}/{}", chat.own, copied(&chat, manual))
             );
             let receipt = database
@@ -2222,8 +3045,14 @@ mod tests {
         moved(&restored);
         assert_backup_round_trip(&restored);
         revert(&restored, &chat, third.run, 4000).expect("revert in the restored database");
-        assert_eq!(texts(&restored, chat.own), vec!["A manual memory", "First fact"]);
-        assert_eq!(summary(&restored, chat.own).as_deref(), Some("First summary"));
+        assert_eq!(
+            texts(&restored, chat.own),
+            vec!["A manual memory", "First fact"]
+        );
+        assert_eq!(
+            summary(&restored, chat.own).as_deref(),
+            Some("First summary")
+        );
         assert_backup_round_trip(&restored);
 
         adopt(&database, &chat);
@@ -2246,8 +3075,13 @@ mod tests {
     fn stop_sharing(database: &Database, character: CharacterId) {
         let mut connection = database.connection().expect("connection");
         let transaction = connection.transaction().expect("transaction");
-        crate::companion_chat_state_migration::state_sharing_in(&transaction, character, Some(false), None)
-            .expect("stored switch");
+        crate::companion_chat_state_migration::state_sharing_in(
+            &transaction,
+            character,
+            Some(false),
+            None,
+        )
+        .expect("stored switch");
         transaction.commit().expect("commit");
         drop(connection);
         assert_eq!(
@@ -2267,9 +3101,25 @@ mod tests {
         let (character, pool) = stored_companion(&database);
         shared_relationship(&database, character);
         let chat = chat(&database, character, pool, 6);
-        let shared_time = cycle(&database, &chat, pool, 0..4, "Pool summary", "Pool fact", 100);
+        let shared_time = cycle(
+            &database,
+            &chat,
+            pool,
+            0..4,
+            "Pool summary",
+            "Pool fact",
+            100,
+        );
         stop_sharing(&database, character);
-        let own_time = cycle(&database, &chat, chat.own, 0..2, "Own summary", "Own fact", 200);
+        let own_time = cycle(
+            &database,
+            &chat,
+            chat.own,
+            0..2,
+            "Own summary",
+            "Own fact",
+            200,
+        );
         let state = memory_state(&database);
         let guards = triggers(&database);
 
@@ -2316,7 +3166,15 @@ mod tests {
         cycle(&database, &other, pool, 0..2, "Other", "Other fact", 100);
         let mine = cycle(&database, &with_space, pool, 0..2, "Mine", "My fact", 200);
         let bare_run = cycle(&database, &bare, pool, 0..2, "Bare", "Bare fact", 300);
-        let unshared_run = cycle(&database, &unshared, private_pool, 0..2, "Private", "Private fact", 400);
+        let unshared_run = cycle(
+            &database,
+            &unshared,
+            private_pool,
+            0..2,
+            "Private",
+            "Private fact",
+            400,
+        );
         let guards = triggers(&database);
 
         database.apply_migrations_before(73).expect("upgrade");
@@ -2328,7 +3186,11 @@ mod tests {
         assert_eq!(cursor(&database, &with_space), 2);
         assert_eq!(history(&database, &with_space), vec![mine.run]);
         let own = database.get(with_space.own).expect("own").expect("space");
-        assert!(own.items.iter().any(|item| item.id == copied(&with_space, mine.item)));
+        assert!(
+            own.items
+                .iter()
+                .any(|item| item.id == copied(&with_space, mine.item))
+        );
         let created = own_space(&database, &bare);
         assert_eq!(texts(&database, created), pooled);
         assert_eq!(run_space(&database, bare_run.run), created);
@@ -2342,19 +3204,33 @@ mod tests {
         rerun(&database);
         assert_eq!(memory_state(&database), state);
         revert(&database, &with_space, mine.run, 500).expect("revert the moved cycle");
-        assert_eq!(texts(&database, with_space.own), vec!["Bare fact", "Other fact"]);
+        assert_eq!(
+            texts(&database, with_space.own),
+            vec!["Bare fact", "Other fact"]
+        );
     }
 
     /// An older backup of a companion that had stopped sharing restores like the upgrade leaves it: nothing of the pool reaches the chat, not even a branch that gets its own space only now.
     #[test]
     fn restoring_an_older_backup_of_an_unshared_companion_ends_like_the_upgrade() {
-        use crate::backup::restore_writer::tests::{assert_nothing_shared, carry_pools, restore_adjusted};
+        use crate::backup::restore_writer::tests::{
+            assert_nothing_shared, carry_pools, restore_adjusted,
+        };
         use lettuce_transfer::LegacyCharacterSharing;
 
-        let database = std::rc::Rc::new(Database::open_in_memory_before_migration(71).expect("database"));
+        let database =
+            std::rc::Rc::new(Database::open_in_memory_before_migration(71).expect("database"));
         let (character, pool) = stored_companion(&database);
         let chat = launched_chat(&database, character, pool, true);
-        let pooled = cycle(&database, &chat, pool, 0..2, "Pool summary", "Pool fact", 1000);
+        let pooled = cycle(
+            &database,
+            &chat,
+            pool,
+            0..2,
+            "Pool summary",
+            "Pool fact",
+            1000,
+        );
         let forked = database
             .fork_branch(
                 &ForkBranch {
@@ -2393,7 +3269,11 @@ mod tests {
             (
                 texts(database, chat.own),
                 texts(database, branch_space),
-                count(database, "SELECT count(*) FROM dynamic_memory_runs WHERE id = ?1", [pooled.run.to_string()]),
+                count(
+                    database,
+                    "SELECT count(*) FROM dynamic_memory_runs WHERE id = ?1",
+                    [pooled.run.to_string()],
+                ),
                 database.get(pool).expect("memory").is_none(),
                 summary(database, chat.own),
                 cursor(database, &chat),
@@ -2403,16 +3283,16 @@ mod tests {
         let (_, restored) = restore_adjusted(&database, |graph| {
             carry_pools(&database, graph);
             graph.companion_state.version = 3;
-            graph
-                .legacy_sharing
-                .characters
-                .insert(character, LegacyCharacterSharing { memory: Some(false), soul_growth: None });
+            graph.legacy_sharing.characters.insert(
+                character,
+                LegacyCharacterSharing {
+                    memory: Some(false),
+                    soul_growth: None,
+                },
+            );
         });
         let after_restore = outcome(&restored);
-        assert_eq!(
-            after_restore,
-            (Vec::new(), Vec::new(), 0, true, None, 0)
-        );
+        assert_eq!(after_restore, (Vec::new(), Vec::new(), 0, true, None, 0));
 
         stop_sharing(&database, character);
         adopt(&database, &chat);
@@ -2424,8 +3304,8 @@ mod tests {
     #[test]
     fn one_upgrade_across_all_chat_owned_steps_hands_a_direct_and_a_group_chat_their_state() {
         use lettuce_companions::{
-            CompanionSoulConfig, CompanionStateOwner, CompanionStateRepository, initial_group_member_state,
-            initial_group_relationship,
+            CompanionSoulConfig, CompanionStateOwner, CompanionStateRepository,
+            initial_group_member_state, initial_group_relationship,
         };
 
         let database = Database::open_in_memory_before_migration(67).expect("database");
@@ -2444,14 +3324,37 @@ mod tests {
             [character.to_string()],
         );
         let direct = chat(&database, character, pool, 4);
-        let first = cycle(&database, &direct, pool, 0..2, "First summary", "First fact", 100);
-        let second = cycle(&database, &direct, pool, 2..4, "Second summary", "Second fact", 200);
+        let first = cycle(
+            &database,
+            &direct,
+            pool,
+            0..2,
+            "First summary",
+            "First fact",
+            100,
+        );
+        let second = cycle(
+            &database,
+            &direct,
+            pool,
+            2..4,
+            "Second summary",
+            "Second fact",
+            200,
+        );
 
         // A group chat in companion mode with the same companion, stored as that schema held it.
-        let (group, conversation, branch, message) =
-            (GroupId::new(), ConversationId::new(), ConversationBranchId::new(), MessageId::new());
-        let (user, member, message_revision) =
-            (ConversationParticipantId::new(), ConversationParticipantId::new(), MessageRevisionId::new());
+        let (group, conversation, branch, message) = (
+            GroupId::new(),
+            ConversationId::new(),
+            ConversationBranchId::new(),
+            MessageId::new(),
+        );
+        let (user, member, message_revision) = (
+            ConversationParticipantId::new(),
+            ConversationParticipantId::new(),
+            MessageRevisionId::new(),
+        );
         let mut connection = database.connection().expect("connection");
         let stored = connection.transaction().expect("transaction");
         stored.execute(
@@ -2482,7 +3385,13 @@ mod tests {
         .expect("older group chat");
         for (participant, role, ordinal, kind, source) in [
             (user, "user", 0, "user", None),
-            (member, "character", 1, "character", Some(character.to_string())),
+            (
+                member,
+                "character",
+                1,
+                "character",
+                Some(character.to_string()),
+            ),
         ] {
             stored.execute(
                 "INSERT INTO conversation_participants (conversation_id, id, role, ordinal, source_kind, source_id, enabled, muted, display_name, model_selection_json, revision, created_at, updated_at)
@@ -2556,22 +3465,35 @@ mod tests {
             )
         };
         assert_eq!(grown(direct.conversation.to_string()), 1);
-        assert_eq!(texts(&database, direct.own), vec!["First fact", "Second fact"]);
+        assert_eq!(
+            texts(&database, direct.own),
+            vec!["First fact", "Second fact"]
+        );
         for run in [first.run, second.run] {
             assert_eq!(run_space(&database, run), direct.own);
         }
         assert_eq!(history(&database, &direct), vec![first.run, second.run]);
-        assert_eq!(summary(&database, direct.own).as_deref(), Some("Second summary"));
+        assert_eq!(
+            summary(&database, direct.own).as_deref(),
+            Some("Second summary")
+        );
         assert_eq!(cursor(&database, &direct), 4);
         let relationship = CompanionStateRepository::get(
             &database,
-            CompanionStateOwner { conversation_id: direct.conversation, character_id: character, persona_id: None },
+            CompanionStateOwner {
+                conversation_id: direct.conversation,
+                character_id: character,
+                persona_id: None,
+            },
         )
         .expect("read")
         .expect("state")
         .state
         .relationship_state;
-        assert_eq!((relationship.trust, relationship.interaction_count), (0.7, 4));
+        assert_eq!(
+            (relationship.trust, relationship.interaction_count),
+            (0.7, 4)
+        );
         // The group chat: the same Soul, the pool in the member's perspective space, and the relationship its own effects produce.
         assert_eq!(grown(conversation.to_string()), 1);
         assert_eq!(
@@ -2601,7 +3523,11 @@ mod tests {
         let trust = relationship.state.trust;
         let baseline = initial_group_relationship(&CompanionSoulConfig::default());
         assert!((trust - (baseline.trust + 0.25)).abs() < 1e-9);
-        assert!(MemoryRepository::get(&database, pool).expect("memory").is_none());
+        assert!(
+            MemoryRepository::get(&database, pool)
+                .expect("memory")
+                .is_none()
+        );
         assert_eq!(
             count(
                 &database,
@@ -2631,7 +3557,9 @@ mod tests {
             state
         };
         let settled = state(&database);
-        database.apply_remaining_migrations().expect("a second start changes nothing");
+        database
+            .apply_remaining_migrations()
+            .expect("a second start changes nothing");
         assert_eq!(state(&database), settled);
         assert_foreign_keys_hold(&database);
     }
@@ -2642,7 +3570,8 @@ mod tests {
 
     impl tracing::Subscriber for Warnings {
         fn enabled(&self, metadata: &tracing::Metadata<'_>) -> bool {
-            *metadata.level() == tracing::Level::WARN && metadata.target().ends_with("companion_pool_retirement")
+            *metadata.level() == tracing::Level::WARN
+                && metadata.target().ends_with("companion_pool_retirement")
         }
         fn new_span(&self, _: &tracing::span::Attributes<'_>) -> tracing::span::Id {
             tracing::span::Id::from_u64(1)
@@ -2652,7 +3581,11 @@ mod tests {
         fn event(&self, event: &tracing::Event<'_>) {
             struct Fields(String);
             impl tracing::field::Visit for Fields {
-                fn record_debug(&mut self, field: &tracing::field::Field, value: &dyn std::fmt::Debug) {
+                fn record_debug(
+                    &mut self,
+                    field: &tracing::field::Field,
+                    value: &dyn std::fmt::Debug,
+                ) {
                     self.0.push_str(&format!("{}={value:?};", field.name()));
                 }
             }
@@ -2667,14 +3600,20 @@ mod tests {
     fn upgrade_logged(database: &Database) -> Vec<String> {
         let warnings = Warnings::default();
         tracing::subscriber::with_default(warnings.clone(), || {
-            database.apply_remaining_migrations().expect("the start is never blocked");
+            database
+                .apply_remaining_migrations()
+                .expect("the start is never blocked");
         });
         let logged = warnings.0.lock().expect("warnings").clone();
         logged
     }
 
     fn run_count(database: &Database, run: DynamicMemoryRunId) -> i64 {
-        count(database, "SELECT count(*) FROM dynamic_memory_runs WHERE id = ?1", [run.to_string()])
+        count(
+            database,
+            "SELECT count(*) FROM dynamic_memory_runs WHERE id = ?1",
+            [run.to_string()],
+        )
     }
 
     /// Migration 0073 on a chat whose runs could not be moved: the runs go with the pool and are logged, the memories the chat took along stay, and the other chat loses nothing.
@@ -2685,8 +3624,24 @@ mod tests {
         let sound = chat(&database, character, pool, 4);
         let broken = chat(&database, character, pool, 4);
         let moved = cycle(&database, &sound, pool, 0..2, "Sound", "Sound fact", 100);
-        let first = cycle(&database, &broken, pool, 0..2, "Broken first", "Broken fact", 200);
-        let stuck = cycle(&database, &broken, pool, 2..4, "Broken second", "Broken later fact", 300);
+        let first = cycle(
+            &database,
+            &broken,
+            pool,
+            0..2,
+            "Broken first",
+            "Broken fact",
+            200,
+        );
+        let stuck = cycle(
+            &database,
+            &broken,
+            pool,
+            2..4,
+            "Broken second",
+            "Broken later fact",
+            300,
+        );
         for chat in [&sound, &broken] {
             adopt(&database, chat);
         }
@@ -2712,7 +3667,10 @@ mod tests {
             assert!(logged[0].contains(&part), "{part} in {logged:?}");
         }
         assert!(!logged[0].contains("Broken fact"), "only ids are logged");
-        assert_eq!([first.run, stuck.run].map(|run| run_count(&database, run)), [0, 0]);
+        assert_eq!(
+            [first.run, stuck.run].map(|run| run_count(&database, run)),
+            [0, 0]
+        );
         assert_eq!(run_space(&database, moved.run), sound.own);
         assert_eq!(history(&database, &sound), vec![moved.run]);
         // The moved run brings its summary along; the chat whose runs stayed behind keeps exactly what it had.
@@ -2721,7 +3679,10 @@ mod tests {
         crate::backup::restore_writer::tests::assert_nothing_shared(&database);
         let schema = crate::backup::restore_writer::tests::schema(&database);
         assert!(upgrade_logged(&database).is_empty());
-        assert_eq!(crate::backup::restore_writer::tests::schema(&database), schema);
+        assert_eq!(
+            crate::backup::restore_writer::tests::schema(&database),
+            schema
+        );
     }
 
     /// Migration 0073 on a chat whose companion had stopped sharing: what it has itself stays, its old runs in the pool go and are logged.
@@ -2731,14 +3692,34 @@ mod tests {
         let (character, pool) = stored_companion(&database);
         shared_relationship(&database, character);
         let chat = chat(&database, character, pool, 6);
-        let shared_time = cycle(&database, &chat, pool, 0..4, "Pool summary", "Pool fact", 100);
+        let shared_time = cycle(
+            &database,
+            &chat,
+            pool,
+            0..4,
+            "Pool summary",
+            "Pool fact",
+            100,
+        );
         stop_sharing(&database, character);
-        let own_time = cycle(&database, &chat, chat.own, 0..2, "Own summary", "Own fact", 200);
+        let own_time = cycle(
+            &database,
+            &chat,
+            chat.own,
+            0..2,
+            "Own summary",
+            "Own fact",
+            200,
+        );
 
         let logged = upgrade_logged(&database);
 
         assert_eq!(logged.len(), 1, "{logged:?}");
-        assert!(logged[0].contains("reason=NotShared") && logged[0].contains(&shared_time.run.to_string()), "{logged:?}");
+        assert!(
+            logged[0].contains("reason=NotShared")
+                && logged[0].contains(&shared_time.run.to_string()),
+            "{logged:?}"
+        );
         assert_eq!(run_count(&database, shared_time.run), 0);
         assert_eq!(history(&database, &chat), vec![own_time.run]);
         assert_eq!(texts(&database, chat.own), vec!["Own fact"]);
@@ -2753,10 +3734,25 @@ mod tests {
         let database = Database::open_in_memory_before_migration(71).expect("database");
         let (character, pool) = companion(&database);
         let chat = chat(&database, character, pool, 4);
-        let learned = cycle(&database, &chat, pool, 0..2, "First summary", "First fact", 100);
+        let learned = cycle(
+            &database,
+            &chat,
+            pool,
+            0..2,
+            "First summary",
+            "First fact",
+            100,
+        );
         adopt(&database, &chat);
-        assert_eq!(summary(&database, chat.own).as_deref(), Some("First summary"));
-        execute(&database, "DELETE FROM memory_summary_source_messages WHERE space_id = ?1", [pool.to_string()]);
+        assert_eq!(
+            summary(&database, chat.own).as_deref(),
+            Some("First summary")
+        );
+        execute(
+            &database,
+            "DELETE FROM memory_summary_source_messages WHERE space_id = ?1",
+            [pool.to_string()],
+        );
         execute(
             &database,
             "UPDATE memory_summaries SET origin = 'user', text = 'Written by the user', window_start = 0, window_end = 0, updated_at = 9000000
@@ -2783,10 +3779,21 @@ mod tests {
 
         database.apply_remaining_migrations().expect("upgrade");
 
-        assert_eq!(summary(&database, chat.own).as_deref(), Some("Written by the user"));
-        assert_eq!(cursor(&database, &chat), 2, "the user's text covers no messages, the progress stays");
         assert_eq!(
-            text(&database, "SELECT memory_id FROM companion_soul_fact_sources WHERE scope = ?1 AND fact_id = 'grown'", [scope]),
+            summary(&database, chat.own).as_deref(),
+            Some("Written by the user")
+        );
+        assert_eq!(
+            cursor(&database, &chat),
+            2,
+            "the user's text covers no messages, the progress stays"
+        );
+        assert_eq!(
+            text(
+                &database,
+                "SELECT memory_id FROM companion_soul_fact_sources WHERE scope = ?1 AND fact_id = 'grown'",
+                [scope]
+            ),
             copied(&chat, learned.item).to_string()
         );
         crate::backup::restore_writer::tests::assert_nothing_shared(&database);
@@ -2799,7 +3806,15 @@ mod tests {
         let (character, pool) = companion(&database);
         let first = chat(&database, character, pool, 4);
         let other = chat(&database, character, pool, 4);
-        let learned = cycle(&database, &first, pool, 0..2, "First summary", "First fact", 100);
+        let learned = cycle(
+            &database,
+            &first,
+            pool,
+            0..2,
+            "First summary",
+            "First fact",
+            100,
+        );
         database.apply_remaining_migrations().expect("upgrade");
 
         let refused = |sql: &str, parameters: &[&dyn rusqlite::ToSql]| {
@@ -2811,27 +3826,44 @@ mod tests {
                 .to_string()
         };
         let space = MemorySpaceId::new().to_string();
-        execute(&database, "INSERT INTO memory_spaces (id, revision) VALUES (?1, 1)", [&space]);
+        execute(
+            &database,
+            "INSERT INTO memory_spaces (id, revision) VALUES (?1, 1)",
+            [&space],
+        );
         let (conversation, branch) = (first.conversation.to_string(), first.branch.to_string());
         let error = refused(
             "INSERT INTO conversation_memory_spaces (conversation_id, branch_id, space_id, pooled) VALUES (?1, ?2, ?3, 1)",
             &[&conversation, &branch, &space],
         );
-        assert!(error.contains("never shared across conversations"), "{error}");
+        assert!(
+            error.contains("never shared across conversations"),
+            "{error}"
+        );
         let error = refused(
             "UPDATE conversation_memory_spaces SET pooled = 1 WHERE conversation_id = ?1",
             &[&conversation],
         );
-        assert!(error.contains("never shared across conversations"), "{error}");
+        assert!(
+            error.contains("never shared across conversations"),
+            "{error}"
+        );
 
         // A run belongs to the space of its own branch.
-        execute(&database, "CREATE TEMP TABLE foreign_run AS SELECT * FROM dynamic_memory_runs WHERE id = ?1", [learned.run.to_string()]);
+        execute(
+            &database,
+            "CREATE TEMP TABLE foreign_run AS SELECT * FROM dynamic_memory_runs WHERE id = ?1",
+            [learned.run.to_string()],
+        );
         execute(
             &database,
             "UPDATE foreign_run SET id = ?1, space_id = ?2",
             params![DynamicMemoryRunId::new().to_string(), other.own.to_string()],
         );
-        let error = refused("INSERT INTO dynamic_memory_runs SELECT * FROM foreign_run", &[]);
+        let error = refused(
+            "INSERT INTO dynamic_memory_runs SELECT * FROM foreign_run",
+            &[],
+        );
         assert!(error.contains("memory-space ownership mismatch"), "{error}");
 
         // Undoing the cycle removes the memory, and sync learns which one is gone.
@@ -2840,7 +3872,10 @@ mod tests {
             count(
                 &database,
                 "SELECT count(*) FROM sync_deleted_entities WHERE entity_kind = 'memory_item' AND entity_id = ?1",
-                [format!("conversation:{conversation}:branch:{branch}/{}", copied(&first, learned.item))],
+                [format!(
+                    "conversation:{conversation}:branch:{branch}/{}",
+                    copied(&first, learned.item)
+                )],
             ),
             1
         );
@@ -2851,19 +3886,35 @@ mod tests {
     #[test]
     fn restoring_an_older_direct_backup_hands_out_the_pool_and_the_soul_and_keeps_the_schema() {
         use crate::backup::restore_writer::tests::{
-            assert_nothing_shared, backed_up_character_soul, carry_pools, restore_adjusted, schema, try_restore_adjusted,
+            assert_nothing_shared, backed_up_character_soul, carry_pools, restore_adjusted, schema,
+            try_restore_adjusted,
         };
 
-        let database = std::rc::Rc::new(Database::open_in_memory_before_migration(71).expect("database"));
+        let database =
+            std::rc::Rc::new(Database::open_in_memory_before_migration(71).expect("database"));
         let (character, pool) = stored_companion(&database);
         let chat = launched_chat(&database, character, pool, true);
-        let learned = cycle(&database, &chat, pool, 0..2, "First summary", "First fact", 1000);
+        let learned = cycle(
+            &database,
+            &chat,
+            pool,
+            0..2,
+            "First summary",
+            "First fact",
+            1000,
+        );
         store_fixture_model_snapshots(&database);
         let older = |graph: &mut lettuce_transfer::ProviderBackupGraph| {
             carry_pools(&database, graph);
             graph.companion_state.version = 3;
-            graph.companion_state.souls.retain(|soul| soul.conversation_id.is_some());
-            graph.companion_state.souls.push(backed_up_character_soul(character));
+            graph
+                .companion_state
+                .souls
+                .retain(|soul| soul.conversation_id.is_some());
+            graph
+                .companion_state
+                .souls
+                .push(backed_up_character_soul(character));
         };
         let untouched = schema(&Database::open_in_memory().expect("database"));
 
@@ -2872,7 +3923,10 @@ mod tests {
         assert_eq!(schema(&restored), untouched);
         assert_eq!(texts(&restored, chat.own), vec!["First fact"]);
         assert_eq!(run_space(&restored, learned.run), chat.own);
-        assert_eq!(summary(&restored, chat.own).as_deref(), Some("First summary"));
+        assert_eq!(
+            summary(&restored, chat.own).as_deref(),
+            Some("First summary")
+        );
         assert_eq!(
             count(
                 &restored,
@@ -2925,8 +3979,24 @@ mod tests {
         let sessionless = chat(&database, character, pool, 4);
         let branched = chat(&database, character, pool, 4);
         forget_session(&database, &sessionless);
-        let first = cycle(&database, &sessionless, pool, 0..2, "First", "First fact", 100);
-        let second = cycle(&database, &branched, pool, 0..2, "Second", "Second fact", 200);
+        let first = cycle(
+            &database,
+            &sessionless,
+            pool,
+            0..2,
+            "First",
+            "First fact",
+            100,
+        );
+        let second = cycle(
+            &database,
+            &branched,
+            pool,
+            0..2,
+            "Second",
+            "Second fact",
+            200,
+        );
         adopt(&database, &branched);
         let side = sibling(&database, &branched, false);
         break_run(&database, first.run);
@@ -2935,8 +4005,14 @@ mod tests {
         let logged = upgrade_logged(&database);
 
         assert_eq!(logged.len(), 2, "{logged:?}");
-        assert!(logged.iter().all(|entry| entry.contains("reason=NotMoved")), "{logged:?}");
-        assert_eq!([first.run, second.run].map(|run| run_count(&database, run)), [0, 0]);
+        assert!(
+            logged.iter().all(|entry| entry.contains("reason=NotMoved")),
+            "{logged:?}"
+        );
+        assert_eq!(
+            [first.run, second.run].map(|run| run_count(&database, run)),
+            [0, 0]
+        );
         let memories = vec!["First fact", "Second fact"];
         assert_eq!(texts(&database, sessionless.own), memories);
         assert_eq!(texts(&database, branched.own), memories);
@@ -2951,7 +4027,15 @@ mod tests {
         let (character, pool) = companion(&database);
         let sessionless = chat(&database, character, pool, 4);
         forget_session(&database, &sessionless);
-        let learned = cycle(&database, &sessionless, pool, 0..2, "First", "First fact", 100);
+        let learned = cycle(
+            &database,
+            &sessionless,
+            pool,
+            0..2,
+            "First",
+            "First fact",
+            100,
+        );
         let side = sibling(&database, &sessionless, false);
         // Every moved run leaves a binding to a branch that does not exist, which only the final check sees.
         let (spare, missing) = (MemorySpaceId::new(), ConversationBranchId::new());
@@ -2968,7 +4052,11 @@ mod tests {
         );
 
         database.apply_migrations_before(73).expect("upgrade");
-        assert_eq!(run_space(&database, learned.run), pool, "the move was taken back");
+        assert_eq!(
+            run_space(&database, learned.run),
+            pool,
+            "the move was taken back"
+        );
         assert_eq!(texts(&database, sessionless.own), vec!["First fact"]);
 
         let logged = upgrade_logged(&database);
@@ -2976,14 +4064,18 @@ mod tests {
         assert_eq!(logged.len(), 1, "{logged:?}");
         assert_eq!(run_count(&database, learned.run), 0);
         assert_eq!(texts(&database, sessionless.own), vec!["First fact"]);
-        assert_eq!(texts(&database, own_space(&database, &side)), vec!["First fact"]);
+        assert_eq!(
+            texts(&database, own_space(&database, &side)),
+            vec!["First fact"]
+        );
         crate::backup::restore_writer::tests::assert_nothing_shared(&database);
     }
 
     /// A chat that cannot take the memories along goes on with an empty space; the pool is kept, logged and read by nothing, and goes with the chat.
     #[test]
     fn the_pool_of_a_chat_that_cannot_take_its_memories_along_is_kept_unread() {
-        let database = std::rc::Rc::new(Database::open_in_memory_before_migration(71).expect("database"));
+        let database =
+            std::rc::Rc::new(Database::open_in_memory_before_migration(71).expect("database"));
         let (character, pool) = stored_companion(&database);
         let (other_character, other_pool) = stored_companion(&database);
         let stuck = launched_chat(&database, character, pool, false);
@@ -2991,7 +4083,15 @@ mod tests {
         forget_session(&database, &stuck);
         let side = sibling(&database, &stuck, false);
         let unread = cycle(&database, &stuck, pool, 0..2, "Stuck", "Stuck fact", 1000);
-        cycle(&database, &sound, other_pool, 0..2, "Sound", "Sound fact", 2000);
+        cycle(
+            &database,
+            &sound,
+            other_pool,
+            0..2,
+            "Sound",
+            "Sound fact",
+            2000,
+        );
         adopt(&database, &sound);
         store_fixture_model_snapshots(&database);
         execute(
@@ -3004,12 +4104,19 @@ mod tests {
         execute(&database, "DROP TRIGGER fail_copy", []);
 
         assert_eq!(logged.len(), 1, "{logged:?}");
-        assert!(logged[0].contains(&pool.to_string()) && !logged[0].contains("Stuck fact"), "{logged:?}");
+        assert!(
+            logged[0].contains(&pool.to_string()) && !logged[0].contains("Stuck fact"),
+            "{logged:?}"
+        );
         assert!(texts(&database, stuck.own).is_empty());
         assert!(texts(&database, own_space(&database, &side)).is_empty());
         assert_eq!(texts(&database, sound.own), vec!["Sound fact"]);
         let kept = |space: MemorySpaceId| {
-            count(&database, "SELECT count(*) FROM memory_items WHERE space_id = ?1", [space.to_string()])
+            count(
+                &database,
+                "SELECT count(*) FROM memory_items WHERE space_id = ?1",
+                [space.to_string()],
+            )
         };
         assert_eq!((kept(pool), kept(other_pool)), (1, 0));
         assert_eq!(run_count(&database, unread.run), 1);
@@ -3017,12 +4124,37 @@ mod tests {
         assert_eq!(authorizations(&database), 0);
         assert_foreign_keys_hold(&database);
         let schema = crate::backup::restore_writer::tests::schema(&database);
-        assert_eq!(schema, crate::backup::restore_writer::tests::schema(&Database::open_in_memory().expect("database")));
+        assert_eq!(
+            schema,
+            crate::backup::restore_writer::tests::schema(
+                &Database::open_in_memory().expect("database")
+            )
+        );
 
-        let graph = lettuce_transfer::ProviderBackupSource::read_provider_backup_graph(database.as_ref()).expect("export");
-        assert!(graph.dynamic_memory.runs.iter().all(|entry| entry.run.id != unread.run));
-        assert!(graph.memory.spaces.iter().all(|space| space.snapshot.id != pool));
-        assert!(graph.memory_projections.projections.iter().all(|projection| projection.space_id != pool));
+        let graph =
+            lettuce_transfer::ProviderBackupSource::read_provider_backup_graph(database.as_ref())
+                .expect("export");
+        assert!(
+            graph
+                .dynamic_memory
+                .runs
+                .iter()
+                .all(|entry| entry.run.id != unread.run)
+        );
+        assert!(
+            graph
+                .memory
+                .spaces
+                .iter()
+                .all(|space| space.snapshot.id != pool)
+        );
+        assert!(
+            graph
+                .memory_projections
+                .projections
+                .iter()
+                .all(|projection| projection.space_id != pool)
+        );
 
         database
             .purge_conversation(stuck.conversation, TimestampMillis::new(5000))
@@ -3045,11 +4177,17 @@ mod tests {
             [pool.to_string()],
         );
 
-        database.apply_remaining_migrations().expect("the start is never blocked");
+        database
+            .apply_remaining_migrations()
+            .expect("the start is never blocked");
 
         assert_eq!(texts(&database, chat.own), vec!["First fact"]);
         assert_eq!(
-            text(&database, "SELECT supersedes_json FROM memory_items WHERE space_id = ?1", [chat.own.to_string()]),
+            text(
+                &database,
+                "SELECT supersedes_json FROM memory_items WHERE space_id = ?1",
+                [chat.own.to_string()]
+            ),
             "[]"
         );
         crate::backup::restore_writer::tests::assert_nothing_shared(&database);
@@ -3065,7 +4203,15 @@ mod tests {
         let stuck = chat(&database, character, pool, 4);
         let sound = chat(&database, other_character, other_pool, 4);
         cycle(&database, &stuck, pool, 0..2, "Stuck", "Stuck fact", 100);
-        cycle(&database, &sound, other_pool, 0..2, "Sound", "Sound fact", 200);
+        cycle(
+            &database,
+            &sound,
+            other_pool,
+            0..2,
+            "Sound",
+            "Sound fact",
+            200,
+        );
         execute(
             &database,
             "CREATE TRIGGER fail_copy BEFORE INSERT ON memory_synced_cursors WHEN NEW.conversation_id = (SELECT conversation_id FROM dynamic_memory_runs ORDER BY created_at, id LIMIT 1)
@@ -3073,12 +4219,18 @@ mod tests {
             [],
         );
 
-        database.apply_remaining_migrations().expect("the start is never blocked");
+        database
+            .apply_remaining_migrations()
+            .expect("the start is never blocked");
 
         assert!(texts(&database, stuck.own).is_empty());
         assert_eq!(texts(&database, sound.own), vec!["Sound fact"]);
         let kept = |space: MemorySpaceId| {
-            count(&database, "SELECT count(*) FROM memory_items WHERE space_id = ?1", [space.to_string()])
+            count(
+                &database,
+                "SELECT count(*) FROM memory_items WHERE space_id = ?1",
+                [space.to_string()],
+            )
         };
         assert_eq!((kept(pool), kept(other_pool)), (1, 0));
         assert_foreign_keys_hold(&database);
@@ -3097,7 +4249,11 @@ mod tests {
                  VALUES (?1,'active','Pool',?1,'{}','{}','{}','companion','dynamic',0,'{}',1,1,1)",
                 [character.to_string()],
             );
-            execute(&database, "INSERT INTO memory_spaces (id,revision) VALUES (?1,1)", [pool.to_string()]);
+            execute(
+                &database,
+                "INSERT INTO memory_spaces (id,revision) VALUES (?1,1)",
+                [pool.to_string()],
+            );
             execute(
                 &database,
                 "INSERT INTO companion_memory_pools (character_id,space_id) VALUES (?1,?2)",
@@ -3106,15 +4262,30 @@ mod tests {
             (character, pool)
         };
         let chat = chat(&database, character, pool, 4);
-        execute(&database, "DELETE FROM conversation_memory_spaces WHERE space_id = ?1", [chat.own.to_string()]);
-        execute(&database, "DELETE FROM memory_spaces WHERE id = ?1", [chat.own.to_string()]);
-        execute(&database, "INSERT INTO memory_spaces (id,revision) VALUES ('not-an-id',1)", []);
+        execute(
+            &database,
+            "DELETE FROM conversation_memory_spaces WHERE space_id = ?1",
+            [chat.own.to_string()],
+        );
+        execute(
+            &database,
+            "DELETE FROM memory_spaces WHERE id = ?1",
+            [chat.own.to_string()],
+        );
+        execute(
+            &database,
+            "INSERT INTO memory_spaces (id,revision) VALUES ('not-an-id',1)",
+            [],
+        );
         execute(
             &database,
             "INSERT INTO conversation_memory_spaces (conversation_id,branch_id,space_id) VALUES (?1,?2,'not-an-id')",
             params![chat.conversation.to_string(), chat.branch.to_string()],
         );
-        for (space, origin, end, at) in [("not-an-id".to_owned(), "model", 2, 10), (pool.to_string(), "user", 0, 20)] {
+        for (space, origin, end, at) in [
+            ("not-an-id".to_owned(), "model", 2, 10),
+            (pool.to_string(), "user", 0, 20),
+        ] {
             execute(
                 &database,
                 "INSERT INTO memory_summaries (space_id, conversation_id, branch_id, origin, text, window_start, window_end, updated_at)
@@ -3126,8 +4297,14 @@ mod tests {
         let logged = upgrade_logged(&database);
 
         assert_eq!(logged.len(), 1, "{logged:?}");
-        assert!(logged[0].contains(&chat.conversation.to_string()), "{logged:?}");
-        assert_eq!(text(&database, "SELECT text FROM memory_summaries", []), "model");
+        assert!(
+            logged[0].contains(&chat.conversation.to_string()),
+            "{logged:?}"
+        );
+        assert_eq!(
+            text(&database, "SELECT text FROM memory_summaries", []),
+            "model"
+        );
         assert_eq!(authorizations(&database), 0);
         crate::backup::restore_writer::tests::assert_nothing_shared(&database);
     }
@@ -3150,21 +4327,48 @@ mod tests {
         assert_eq!(logged.len(), 1, "{logged:?}");
         assert!(logged[0].contains(&pool.to_string()), "{logged:?}");
         assert_eq!(authorizations(&database), 0);
-        assert_eq!(count(&database, "SELECT count(*) FROM conversation_memory_spaces WHERE pooled = 1", []), 1);
-        assert_eq!(count(&database, "SELECT count(*) FROM memory_items WHERE space_id = ?1", [pool.to_string()]), 1);
-        assert_eq!(count(&database, "SELECT count(*) FROM companion_soul_states WHERE scope = ''", []), 0);
+        assert_eq!(
+            count(
+                &database,
+                "SELECT count(*) FROM conversation_memory_spaces WHERE pooled = 1",
+                []
+            ),
+            1
+        );
+        assert_eq!(
+            count(
+                &database,
+                "SELECT count(*) FROM memory_items WHERE space_id = ?1",
+                [pool.to_string()]
+            ),
+            1
+        );
+        assert_eq!(
+            count(
+                &database,
+                "SELECT count(*) FROM companion_soul_states WHERE scope = ''",
+                []
+            ),
+            0
+        );
         assert_eq!(texts(&database, chat.own), vec!["First fact"]);
         assert_eq!(history(&database, &chat), vec![moved.run]);
         assert_foreign_keys_hold(&database);
         execute(&database, "DROP TRIGGER fail_deletion", []);
         let schema = crate::backup::restore_writer::tests::schema;
-        assert_eq!(schema(&database), schema(&Database::open_in_memory().expect("database")));
+        assert_eq!(
+            schema(&database),
+            schema(&Database::open_in_memory().expect("database"))
+        );
         assert!(upgrade_logged(&database).is_empty());
 
         database
             .purge_conversation(chat.conversation, TimestampMillis::new(5000))
             .expect("the rows left behind do not hold up deleting the chat");
-        assert_eq!(count(&database, "SELECT count(*) FROM memory_spaces", []), 0);
+        assert_eq!(
+            count(&database, "SELECT count(*) FROM memory_spaces", []),
+            0
+        );
         assert_foreign_keys_hold(&database);
     }
 
@@ -3173,7 +4377,8 @@ mod tests {
     fn a_pool_that_cannot_be_deleted_fails_the_restore() {
         use crate::backup::restore_writer::tests::{carry_pools, schema, try_restore_adjusted};
 
-        let database = std::rc::Rc::new(Database::open_in_memory_before_migration(71).expect("database"));
+        let database =
+            std::rc::Rc::new(Database::open_in_memory_before_migration(71).expect("database"));
         let (character, pool) = stored_companion(&database);
         let chat = launched_chat(&database, character, pool, true);
         cycle(&database, &chat, pool, 0..2, "First", "First fact", 1000);
@@ -3194,8 +4399,16 @@ mod tests {
         assert!(outcome.is_err());
         assert_eq!(schema(&target), before);
         assert_eq!(authorizations(&target), 0);
-        for table in ["conversations", "memory_spaces", "conversation_memory_spaces"] {
-            assert_eq!(count(&target, &format!("SELECT count(*) FROM {table}"), []), 0, "{table}");
+        for table in [
+            "conversations",
+            "memory_spaces",
+            "conversation_memory_spaces",
+        ] {
+            assert_eq!(
+                count(&target, &format!("SELECT count(*) FROM {table}"), []),
+                0,
+                "{table}"
+            );
         }
     }
 }

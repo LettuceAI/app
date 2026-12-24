@@ -256,8 +256,9 @@ fn map_normalize(error: StreamNormalizeError, request_id: Option<String>) -> Ada
     };
     tracing::warn!(reason, %error, "provider stream normalization failed");
     match error {
-        StreamNormalizeError::MalformedJson { .. }
-        | StreamNormalizeError::DataAfterTerminal => AdapterError::MalformedResponse,
+        StreamNormalizeError::MalformedJson { .. } | StreamNormalizeError::DataAfterTerminal => {
+            AdapterError::MalformedResponse
+        }
         StreamNormalizeError::PrematureEof => AdapterError::Transport,
         StreamNormalizeError::OutputTooLarge { .. } => AdapterError::Transport,
         StreamNormalizeError::EmptyResponse => AdapterError::EmptyResponse,

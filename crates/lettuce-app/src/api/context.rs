@@ -351,10 +351,18 @@ impl ApiContext {
         microphone: Option<Arc<dyn crate::MicrophoneCapture>>,
     ) -> Result<Self, ApiError> {
         let clock: Arc<dyn Clock> = Arc::new(SystemClock);
-        std::fs::create_dir_all(app_data_dir)
-            .map_err(|error| storage_error("app data directory", lettuce_platform::PlatformError::from(error)))?;
-        let app_data_dir = std::fs::canonicalize(app_data_dir)
-            .map_err(|error| storage_error("app data directory", lettuce_platform::PlatformError::from(error)))?;
+        std::fs::create_dir_all(app_data_dir).map_err(|error| {
+            storage_error(
+                "app data directory",
+                lettuce_platform::PlatformError::from(error),
+            )
+        })?;
+        let app_data_dir = std::fs::canonicalize(app_data_dir).map_err(|error| {
+            storage_error(
+                "app data directory",
+                lettuce_platform::PlatformError::from(error),
+            )
+        })?;
         let app_data_dir = app_data_dir.as_path();
         let snapshot = DirectorySnapshot::with_private_persistent(
             app_data_dir,
@@ -383,21 +391,26 @@ impl ApiContext {
             .map_err(|error| super::app::storage::file_error(error, None))?;
         #[cfg(not(any(target_os = "android", target_os = "ios")))]
         let backend = {
+            use crate::models::local_provider_accounts::LocalModelProvider;
             use lettuce_models::{
                 LOCAL_DIFFUSION_PROVIDER_KIND, LOCAL_LLAMA_PROVIDER_KIND, ModelCatalog,
                 ProviderAccountRepository, ProviderProtocol,
             };
             use lettuce_settings::DeviceSettingsStore;
-            use crate::models::local_provider_accounts::LocalModelProvider;
             let database = backend.database();
             let accounts = database
                 .provider_accounts()
                 .map_err(|error| storage_error("provider accounts", error))?;
             if !accounts.iter().any(|account| {
-                account.provider_kind == LOCAL_LLAMA_PROVIDER_KIND && account.protocol == ProviderProtocol::LlamaCpp
+                account.provider_kind == LOCAL_LLAMA_PROVIDER_KIND
+                    && account.protocol == ProviderProtocol::LlamaCpp
             }) {
-                ProviderAccountRepository::upsert(database, LocalModelProvider::LlamaCpp.new_account(clock.now()), None)
-                    .map_err(|error| storage_error("local llama.cpp provider", error))?;
+                ProviderAccountRepository::upsert(
+                    database,
+                    LocalModelProvider::LlamaCpp.new_account(clock.now()),
+                    None,
+                )
+                .map_err(|error| storage_error("local llama.cpp provider", error))?;
             }
             let device = database
                 .load_device_settings()
@@ -416,7 +429,10 @@ impl ApiContext {
             if !accounts.iter().any(|account| {
                 account.provider_kind == LOCAL_DIFFUSION_PROVIDER_KIND
                     && account.protocol == ProviderProtocol::StableDiffusion
-            }) && backend.local_diffusion().is_some_and(|engine| engine.effective_runtime().is_some()) {
+            }) && backend
+                .local_diffusion()
+                .is_some_and(|engine| engine.effective_runtime().is_some())
+            {
                 ProviderAccountRepository::upsert(
                     backend.database(),
                     LocalModelProvider::StableDiffusion.new_account(clock.now()),

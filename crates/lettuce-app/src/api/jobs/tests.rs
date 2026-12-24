@@ -497,32 +497,64 @@ async fn embedding_install_admission_preserves_detail_and_conflicts_with_changed
 async fn engine_install_targets_survive_reopen_in_list_and_watch_views() {
     let targets = [
         (
-            local::LocalModelJobDetail::WhisperModelInstall { model_id: "small".into(), filename: "ggml-small.bin".into() },
-            dto::JobSubjectDetail::WhisperModelInstall { model_id: "small".into(), filename: "ggml-small.bin".into() },
+            local::LocalModelJobDetail::WhisperModelInstall {
+                model_id: "small".into(),
+                filename: "ggml-small.bin".into(),
+            },
+            dto::JobSubjectDetail::WhisperModelInstall {
+                model_id: "small".into(),
+                filename: "ggml-small.bin".into(),
+            },
         ),
         (
             local::LocalModelJobDetail::SdRuntimeInstall {
-                release: "test-release".into(), asset: "vulkan.zip".into(), backend: "Vulkan".into(),
+                release: "test-release".into(),
+                asset: "vulkan.zip".into(),
+                backend: "Vulkan".into(),
             },
             dto::JobSubjectDetail::SdRuntimeInstall {
-                release: "test-release".into(), asset: "vulkan.zip".into(), backend: "Vulkan".into(),
+                release: "test-release".into(),
+                asset: "vulkan.zip".into(),
+                backend: "Vulkan".into(),
             },
         ),
         (
-            local::LocalModelJobDetail::SdUpscalerInstall { filename: "upscaler.pth".into() },
-            dto::JobSubjectDetail::SdUpscalerInstall { filename: "upscaler.pth".into() },
+            local::LocalModelJobDetail::SdUpscalerInstall {
+                filename: "upscaler.pth".into(),
+            },
+            dto::JobSubjectDetail::SdUpscalerInstall {
+                filename: "upscaler.pth".into(),
+            },
         ),
         (
             local::LocalModelJobDetail::SdModelInstall {
-                profile_id: "flux".into(), variant_id: "q4".into(), runtime_release: "test-release".into(), runtime_asset: "vulkan.zip".into(), display_name: "FLUX · Q4".into(),
+                profile_id: "flux".into(),
+                variant_id: "q4".into(),
+                runtime_release: "test-release".into(),
+                runtime_asset: "vulkan.zip".into(),
+                display_name: "FLUX · Q4".into(),
             },
             dto::JobSubjectDetail::SdModelInstall {
-                profile_id: "flux".into(), variant_id: "q4".into(), runtime_release: "test-release".into(), runtime_asset: "vulkan.zip".into(), display_name: "FLUX · Q4".into(),
+                profile_id: "flux".into(),
+                variant_id: "q4".into(),
+                runtime_release: "test-release".into(),
+                runtime_asset: "vulkan.zip".into(),
+                display_name: "FLUX · Q4".into(),
             },
         ),
         (
-            local::LocalModelJobDetail::SdLoraInstall { model_id: 10, version_id: 20, file_id: 30, filename: "style.safetensors".into() },
-            dto::JobSubjectDetail::SdLoraInstall { model_id: 10, version_id: 20, file_id: 30, filename: "style.safetensors".into() },
+            local::LocalModelJobDetail::SdLoraInstall {
+                model_id: 10,
+                version_id: 20,
+                file_id: 30,
+                filename: "style.safetensors".into(),
+            },
+            dto::JobSubjectDetail::SdLoraInstall {
+                model_id: 10,
+                version_id: 20,
+                file_id: 30,
+                filename: "style.safetensors".into(),
+            },
         ),
     ];
     for (detail, expected) in targets {
@@ -539,11 +571,25 @@ async fn engine_install_targets_survive_reopen_in_list_and_watch_views() {
         .await
         .expect("admit");
         let reopened = harness.context.restarted();
-        let listed = jobs_list(&reopened, dto::JobsListRequest::default()).await.expect("list");
-        let job = listed.items.iter().find(|job| job.id == accepted.job_id).expect("install");
+        let listed = jobs_list(&reopened, dto::JobsListRequest::default())
+            .await
+            .expect("list");
+        let job = listed
+            .items
+            .iter()
+            .find(|job| job.id == accepted.job_id)
+            .expect("install");
         assert_eq!(job.subject_detail.as_ref(), Some(&expected));
         let stream = Arc::new(RecordingJob::default());
-        let watched = job_watch(&reopened, dto::JobWatchRequest { job_id: accepted.job_id }, stream).await.expect("watch");
+        let watched = job_watch(
+            &reopened,
+            dto::JobWatchRequest {
+                job_id: accepted.job_id,
+            },
+            stream,
+        )
+        .await
+        .expect("watch");
         assert_eq!(watched.subject_detail, Some(expected));
         std::fs::remove_dir_all(root).ok();
     }
@@ -1304,10 +1350,7 @@ async fn embedding_install_worker_checks_health_before_activating_dynamic_memory
             .settings;
         assert_eq!(settings.dynamic_memory.enabled, !bad_health && enable);
         if !bad_health && enable {
-            assert_eq!(
-                settings.dynamic_memory.min_similarity_basis_points,
-                None
-            );
+            assert_eq!(settings.dynamic_memory.min_similarity_basis_points, None);
         }
         assert!(
             crate::EmbeddingModelCoordinator::new(&root, harness.context.backend().database())
@@ -1322,12 +1365,35 @@ async fn embedding_install_worker_checks_health_before_activating_dynamic_memory
 async fn install_subject_display_survives_get_list_and_watch() {
     let harness = harness(Reply::Text("Hello."));
     let mut request = spec(JobKind::ArtifactInstall, "runtime", "runtime-display");
-    request.subject = request.subject.with_display("ONNX Runtime").expect("display");
+    request.subject = request
+        .subject
+        .with_display("ONNX Runtime")
+        .expect("display");
     let id = create(&harness, request);
-    let loaded = job_get(&harness.context, dto::JobGetRequest { job_id: id.to_string() }).await.expect("get");
+    let loaded = job_get(
+        &harness.context,
+        dto::JobGetRequest {
+            job_id: id.to_string(),
+        },
+    )
+    .await
+    .expect("get");
     assert_eq!(loaded.subject.display_name.as_deref(), Some("ONNX Runtime"));
-    let listed = jobs_list(&harness.context, dto::JobsListRequest::default()).await.expect("list");
-    assert_eq!(listed.items[0].subject.display_name, loaded.subject.display_name);
-    let watched = job_watch(&harness.context, dto::JobWatchRequest { job_id: id.to_string() }, Arc::new(RecordingJob::default())).await.expect("watch");
+    let listed = jobs_list(&harness.context, dto::JobsListRequest::default())
+        .await
+        .expect("list");
+    assert_eq!(
+        listed.items[0].subject.display_name,
+        loaded.subject.display_name
+    );
+    let watched = job_watch(
+        &harness.context,
+        dto::JobWatchRequest {
+            job_id: id.to_string(),
+        },
+        Arc::new(RecordingJob::default()),
+    )
+    .await
+    .expect("watch");
     assert_eq!(watched.subject.display_name, loaded.subject.display_name);
 }

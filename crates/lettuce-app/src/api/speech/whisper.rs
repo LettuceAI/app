@@ -78,16 +78,17 @@ pub(super) fn installed(context: &ApiContext) -> Result<Vec<InstalledWhisperMani
     Ok(models)
 }
 
-fn dictation_settings(
-    context: &ApiContext,
-) -> Result<(Option<String>, Option<String>), ApiError> {
+fn dictation_settings(context: &ApiContext) -> Result<(Option<String>, Option<String>), ApiError> {
     let speech = context
         .backend()
         .database()
         .load_device_settings()
         .map_err(|error| api_error(ApiErrorCode::Internal, error.to_string()))?
         .speech;
-    Ok((speech.dictation_model_id, speech.dictation_provider_account_id))
+    Ok((
+        speech.dictation_model_id,
+        speech.dictation_provider_account_id,
+    ))
 }
 
 fn dictation_model_id(context: &ApiContext) -> Result<Option<String>, ApiError> {
@@ -101,11 +102,9 @@ fn resolve_cloud_model(
 ) -> Result<Option<AsrModelDescriptor>, ApiError> {
     let account_id: lettuce_types::ProviderAccountId =
         crate::api::error::parse_id(account_id_str, "provider_account_id")?;
-    let Some(account) = lettuce_models::ProviderAccountRepository::get(
-        context.backend().database(),
-        account_id,
-    )
-    .map_err(|error| api_error(ApiErrorCode::Internal, error.to_string()))?
+    let Some(account) =
+        lettuce_models::ProviderAccountRepository::get(context.backend().database(), account_id)
+            .map_err(|error| api_error(ApiErrorCode::Internal, error.to_string()))?
     else {
         return Ok(None);
     };
@@ -234,14 +233,23 @@ pub async fn whisper_models_list(
 ) -> Result<dto::WhisperInstalledModels, ApiError> {
     context
         .blocking(|context| {
-            let resident = context.backend().whisper_runtime().resident_files().map_err(unavailable)?;
+            let resident = context
+                .backend()
+                .whisper_runtime()
+                .resident_files()
+                .map_err(unavailable)?;
             let chosen = dictation_model_id(context)?;
             let models = installed(context)?;
             let dictation = chosen
                 .filter(|chosen| models.iter().any(|model| &model.model_id == chosen))
                 .or_else(|| models.first().map(|model| model.model_id.clone()));
             Ok(dto::WhisperInstalledModels {
-                gpu_supported: cfg!(any(feature = "asr-cuda", feature = "asr-vulkan", feature = "asr-metal", feature = "asr-rocm")),
+                gpu_supported: cfg!(any(
+                    feature = "asr-cuda",
+                    feature = "asr-vulkan",
+                    feature = "asr-metal",
+                    feature = "asr-rocm"
+                )),
                 models: models
                     .into_iter()
                     .map(|manifest| dto::WhisperInstalledModel {
@@ -282,9 +290,13 @@ pub async fn whisper_download(
             Ok(root)
         })
         .await?;
-    let detail = serde_json::to_value(crate::api::jobs::local::LocalModelJobDetail::WhisperModelInstall {
-        filename: model.filename.clone(), model_id: model.model_id.clone(),
-    }).map_err(unavailable)?;
+    let detail = serde_json::to_value(
+        crate::api::jobs::local::LocalModelJobDetail::WhisperModelInstall {
+            filename: model.filename.clone(),
+            model_id: model.model_id.clone(),
+        },
+    )
+    .map_err(unavailable)?;
     crate::api::jobs::install::admit_install_with_detail(
         context,
         InstallWork::Whisper {
@@ -315,11 +327,15 @@ pub async fn whisper_delete(
                 .remove_managed_whisper_model(&root, &request.model_id)
                 .map_err(IntoApiError::into_api_error)?;
             let database = context.backend().database();
-            database.update_device_settings(&|device| {
-                if device.speech.dictation_model_id.as_deref() == Some(request.model_id.as_str()) {
-                    device.speech.dictation_model_id = None;
-                }
-            }).map_err(|error| api_error(ApiErrorCode::Internal, error.to_string()))?;
+            database
+                .update_device_settings(&|device| {
+                    if device.speech.dictation_model_id.as_deref()
+                        == Some(request.model_id.as_str())
+                    {
+                        device.speech.dictation_model_id = None;
+                    }
+                })
+                .map_err(|error| api_error(ApiErrorCode::Internal, error.to_string()))?;
             Ok(())
         })
         .await

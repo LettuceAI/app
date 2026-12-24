@@ -46,7 +46,8 @@ use crate::{
 };
 
 pub const GENERATION_CANCELLED_MESSAGE: &str = "Local image generation was cancelled.";
-pub(super) const DESKTOP_ONLY_MESSAGE: &str = "Local stable-diffusion.cpp image generation is desktop-only.";
+pub(super) const DESKTOP_ONLY_MESSAGE: &str =
+    "Local stable-diffusion.cpp image generation is desktop-only.";
 const READINESS_ATTEMPTS: u32 = 300;
 const READINESS_INTERVAL: Duration = Duration::from_secs(1);
 /// stable-diffusion.cpp turned `--auto-fit` from a bare flag into an option
@@ -412,13 +413,16 @@ impl LocalDiffusionEngine {
         if backend == "cpu" {
             return Ok(Vec::new());
         }
-        let devices = self.runtime_devices(release, asset).await.inspect_err(|error| {
-            tracing::warn!(
-                component = "sdcpp_gpu",
-                %error,
-                "the selected engine could not list its GPU devices",
-            );
-        })?;
+        let devices = self
+            .runtime_devices(release, asset)
+            .await
+            .inspect_err(|error| {
+                tracing::warn!(
+                    component = "sdcpp_gpu",
+                    %error,
+                    "the selected engine could not list its GPU devices",
+                );
+            })?;
         tracing::info!(
             component = "sdcpp_gpu",
             backend,

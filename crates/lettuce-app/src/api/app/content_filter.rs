@@ -91,9 +91,14 @@ pub async fn content_filter_clear(context: &ApiContext) -> Result<(), ApiError> 
 pub(super) fn publish_settings_changes(context: &ApiContext) -> Result<(), ApiError> {
     let sections = context.take_settings_sections();
     if sections.contains(&"device") || sections.contains(&"embedding") {
-        context.onnx_models().refresh_settings(||
-            lettuce_settings::DeviceSettingsStore::load_device_settings(context.backend().database())
-        ).map_err(settings_error)?;
+        context
+            .onnx_models()
+            .refresh_settings(|| {
+                lettuce_settings::DeviceSettingsStore::load_device_settings(
+                    context.backend().database(),
+                )
+            })
+            .map_err(settings_error)?;
     }
     let refreshed = refresh_logging(context).map(|_| ());
     for section in sections {

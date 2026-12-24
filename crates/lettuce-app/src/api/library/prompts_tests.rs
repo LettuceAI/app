@@ -17,37 +17,110 @@ const DIRECT_PLACEHOLDERS: &str = "{{char.name}} is {{char.desc}}. {{persona.nam
 #[tokio::test]
 async fn prompt_copy_preserves_its_source_and_replays_after_source_deletion() {
     let harness = harness(Reply::Text("unused"));
-    let legacy = dto::PromptCreateRequest { client_operation_id: "legacy".into(), source_prompt_id: None, prompt: input("Legacy", DIRECT_PLACEHOLDERS) };
-    assert_eq!(serde_json::to_string(&legacy).expect("legacy request"), format!("{{\"client_operation_id\":\"legacy\",\"prompt\":{}}}", serde_json::to_string(&legacy.prompt).expect("legacy input")));
+    let legacy = dto::PromptCreateRequest {
+        client_operation_id: "legacy".into(),
+        source_prompt_id: None,
+        prompt: input("Legacy", DIRECT_PLACEHOLDERS),
+    };
+    assert_eq!(
+        serde_json::to_string(&legacy).expect("legacy request"),
+        format!(
+            "{{\"client_operation_id\":\"legacy\",\"prompt\":{}}}",
+            serde_json::to_string(&legacy.prompt).expect("legacy input")
+        )
+    );
     let source = create(&harness, "copy-source", "Source").await;
     let request: dto::PromptCreateRequest = serde_json::from_value(serde_json::json!({
         "client_operation_id": "copy", "source_prompt_id": source.prompt.id,
         "prompt": input("Copy", DIRECT_PLACEHOLDERS),
-    })).expect("copy request");
-    let copy = prompt_create(&harness.context, request.clone()).await.expect("copy");
-    assert!(matches!(&copy.prompt.origin, dto::PromptOrigin::Derived { source_id, source_name, source_deleted: false } if source_id == &source.prompt.id && source_name == "Source"));
+    }))
+    .expect("copy request");
+    let copy = prompt_create(&harness.context, request.clone())
+        .await
+        .expect("copy");
+    assert!(
+        matches!(&copy.prompt.origin, dto::PromptOrigin::Derived { source_id, source_name, source_deleted: false } if source_id == &source.prompt.id && source_name == "Source")
+    );
     assert_ne!(copy.entries[0].id, source.entries[0].id);
-    prompt_delete(&harness.context, dto::PromptDeleteRequest { client_operation_id: "delete-copy-source".into(), prompt_id: source.prompt.id, expected_revision: source.prompt.revision }).await.expect("delete source");
-    assert_eq!(prompt_create(&harness.context, request).await.expect("replay"), copy);
-    let current = prompt_get(&harness.context, dto::PromptGetRequest { prompt_id: copy.prompt.id }).await.expect("copy remains");
-    assert!(matches!(current.prompt.origin, dto::PromptOrigin::Derived { source_deleted: true, .. }));
+    prompt_delete(
+        &harness.context,
+        dto::PromptDeleteRequest {
+            client_operation_id: "delete-copy-source".into(),
+            prompt_id: source.prompt.id,
+            expected_revision: source.prompt.revision,
+        },
+    )
+    .await
+    .expect("delete source");
+    assert_eq!(
+        prompt_create(&harness.context, request)
+            .await
+            .expect("replay"),
+        copy
+    );
+    let current = prompt_get(
+        &harness.context,
+        dto::PromptGetRequest {
+            prompt_id: copy.prompt.id,
+        },
+    )
+    .await
+    .expect("copy remains");
+    assert!(matches!(
+        current.prompt.origin,
+        dto::PromptOrigin::Derived {
+            source_deleted: true,
+            ..
+        }
+    ));
 }
 
 #[tokio::test]
 async fn prompt_preview_renders_an_unsaved_draft_without_writes_or_events() {
     let harness = harness(Reply::Text("unused"));
-    let before = harness.context.backend().database().read_provider_backup_graph().expect("before");
+    let before = harness
+        .context
+        .backend()
+        .database()
+        .read_provider_backup_graph()
+        .expect("before");
     let events = harness.events.events().len();
     let id = PromptDocumentId::new().to_string();
     let request: dto::PromptPreviewRequest = serde_json::from_value(serde_json::json!({
         "prompt_id": id, "draft": input("Unsaved", &format!("Draft marker {DIRECT_PLACEHOLDERS}")),
         "conversation_id": null, "character_id": harness.character_id.to_string(), "persona_id": null,
     })).expect("draft preview request");
-    let preview = prompt_preview(&harness.context, request).await.expect("draft preview");
-    assert!(preview.entries.iter().any(|entry| entry.text.contains("Draft marker")));
-    assert!(preview.entries.iter().any(|entry| entry.text.contains("A meticulous engineer")));
-    assert_eq!(prompt_get(&harness.context, dto::PromptGetRequest { prompt_id: id }).await.expect_err("not stored").code, ApiErrorCode::NotFound);
-    assert_eq!(harness.context.backend().database().read_provider_backup_graph().expect("after"), before);
+    let preview = prompt_preview(&harness.context, request)
+        .await
+        .expect("draft preview");
+    assert!(
+        preview
+            .entries
+            .iter()
+            .any(|entry| entry.text.contains("Draft marker"))
+    );
+    assert!(
+        preview
+            .entries
+            .iter()
+            .any(|entry| entry.text.contains("A meticulous engineer"))
+    );
+    assert_eq!(
+        prompt_get(&harness.context, dto::PromptGetRequest { prompt_id: id })
+            .await
+            .expect_err("not stored")
+            .code,
+        ApiErrorCode::NotFound
+    );
+    assert_eq!(
+        harness
+            .context
+            .backend()
+            .database()
+            .read_provider_backup_graph()
+            .expect("after"),
+        before
+    );
     assert_eq!(harness.events.events().len(), events);
 }
 
@@ -639,7 +712,10 @@ async fn preview_renders_live_conversation_values_samples_and_group_values() {
     .await
     .expect("sample preview");
     let text = &sample.entries[0].text;
-    assert!(text.contains(" is Patient and precise with every answer. "), "{text}");
+    assert!(
+        text.contains(" is Patient and precise with every answer. "),
+        "{text}"
+    );
     assert!(!text.contains("A short card intro"), "{text}");
     assert!(text.contains("This is a placeholder for the context summary"));
     assert!(text.contains("Memory 1 (Preview)"));
@@ -675,7 +751,11 @@ async fn preview_renders_live_conversation_values_samples_and_group_values() {
             .profile
             .name;
     assert!(live.entries[0].text.contains(&character_name));
-    assert!(live.entries[0].text.contains(" is Patient and precise with every answer. "));
+    assert!(
+        live.entries[0]
+            .text
+            .contains(" is Patient and precise with every answer. ")
+    );
     assert!(!live.entries[0].text.contains("A short card intro"));
     assert!(!live.entries[0].text.contains("Memory 1 (Preview)"));
 

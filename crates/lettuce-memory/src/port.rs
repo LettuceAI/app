@@ -1,7 +1,7 @@
 use lettuce_types::{
     CompanionEffectId, ConversationBranchId, ConversationId, DynamicMemoryRunId,
-    GenerationAttemptId, GenerationTurnId, MemoryId, MemorySpaceId, MemorySummaryUnitId,
-    MessageId, OperationId, Revision, TimestampMillis,
+    GenerationAttemptId, GenerationTurnId, MemoryId, MemorySpaceId, MemorySummaryUnitId, MessageId,
+    OperationId, Revision, TimestampMillis,
 };
 use serde::{Deserialize, Serialize};
 
@@ -281,7 +281,9 @@ pub trait DynamicMemoryRunRepository: Send + Sync {
     fn load_duplicate_consolidation(
         &self,
         _run_id: lettuce_types::DynamicMemoryRunId,
-    ) -> Result<Option<crate::ConsolidationPhase>, DynamicMemoryRunRepositoryError> { Ok(None) }
+    ) -> Result<Option<crate::ConsolidationPhase>, DynamicMemoryRunRepositoryError> {
+        Ok(None)
+    }
 
     /// Freeze once per logical run, across attempts. A repository without the
     /// durable phase capability returns None and does no optional enrichment.
@@ -291,14 +293,18 @@ pub trait DynamicMemoryRunRepository: Send + Sync {
         _attempt_id: lettuce_types::DynamicMemoryAttemptId,
         _phase: crate::ConsolidationPhase,
         _at: TimestampMillis,
-    ) -> Result<Option<crate::ConsolidationPhase>, DynamicMemoryRunRepositoryError> { Ok(None) }
+    ) -> Result<Option<crate::ConsolidationPhase>, DynamicMemoryRunRepositoryError> {
+        Ok(None)
+    }
 
     fn commit_duplicate_consolidation(
         &self,
         _commit: crate::ConsolidationCommit,
         _at: TimestampMillis,
     ) -> Result<crate::ConsolidationGroup, DynamicMemoryRunRepositoryError> {
-        Err(DynamicMemoryRunRepositoryError::Invalid { reason: "duplicate consolidation is unsupported" })
+        Err(DynamicMemoryRunRepositoryError::Invalid {
+            reason: "duplicate consolidation is unsupported",
+        })
     }
 
     fn apply_dynamic_memory_cycle_finish(

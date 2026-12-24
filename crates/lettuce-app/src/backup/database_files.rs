@@ -955,8 +955,13 @@ mod timestamp_tests {
             .begin_file(&name, DatabaseFileKind::Reset, TimestampMillis::new(20))
             .expect("new intent");
         drop(Database::open(&new_path).expect("new database"));
-        guard.prepare_cutover(&name, TimestampMillis::new(30)).expect("prepare cutover");
-        assert_eq!(guard.finish_cutover("invalid"), Err(AppDatabaseLocationError::Corrupt));
+        guard
+            .prepare_cutover(&name, TimestampMillis::new(30))
+            .expect("prepare cutover");
+        assert_eq!(
+            guard.finish_cutover("invalid"),
+            Err(AppDatabaseLocationError::Corrupt)
+        );
         assert_eq!(location.active_path().expect("pointer"), active);
         assert!(
             !database

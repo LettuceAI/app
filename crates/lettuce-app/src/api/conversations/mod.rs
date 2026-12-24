@@ -1,8 +1,8 @@
+#[cfg(test)]
+mod branch_targets_tests;
 pub(super) mod branches;
 #[cfg(test)]
 mod branches_tests;
-#[cfg(test)]
-mod branch_targets_tests;
 pub(super) mod copies;
 #[cfg(test)]
 mod copy_scene_tests;
@@ -32,9 +32,9 @@ pub(super) mod settings;
 #[cfg(test)]
 mod settings_model_tests;
 #[cfg(test)]
-mod settings_time_tests;
-#[cfg(test)]
 mod settings_tests;
+#[cfg(test)]
+mod settings_time_tests;
 pub(super) mod turns;
 #[cfg(test)]
 pub(crate) mod turns_tests;
@@ -560,7 +560,8 @@ where
         + 'static,
 {
     let conversation_id: ConversationId = parse_id(&request.conversation_id, "conversation_id")?;
-    let client_revision = request.expected_revision
+    let client_revision = request
+        .expected_revision
         .map(self::messages::expected_revision)
         .transpose()?;
     let media = self::send_media::parse_media(&request.media)?;
@@ -622,7 +623,11 @@ where
             let database = context.backend().database();
             let now = context.now();
             let expected = if !replay && let Some(client) = client_revision {
-                Some(self::turns::begin_revision(context, conversation_id, client)?)
+                Some(self::turns::begin_revision(
+                    context,
+                    conversation_id,
+                    client,
+                )?)
             } else {
                 if !replay {
                     crate::conversation::ensure_group_members(database, conversation_id, now)

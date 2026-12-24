@@ -141,7 +141,8 @@ impl EspeakNgProcess {
             })?;
         if !status.success() || stderr_exceeded {
             return Err(EspeakNgError::Execution {
-                reason: "espeak exited with a failure status or wrote too much to stderr".to_owned(),
+                reason: "espeak exited with a failure status or wrote too much to stderr"
+                    .to_owned(),
             });
         }
         if stdout_exceeded {
@@ -155,10 +156,7 @@ impl EspeakNgProcess {
     }
 }
 
-fn read_bounded(
-    mut reader: impl Read,
-    limit: usize,
-) -> Result<(Vec<u8>, bool), std::io::Error> {
+fn read_bounded(mut reader: impl Read, limit: usize) -> Result<(Vec<u8>, bool), std::io::Error> {
     let mut retained = Vec::with_capacity(limit.min(8192));
     let mut exceeded = false;
     let mut buffer = [0_u8; 8192];
@@ -231,10 +229,20 @@ mod tests {
 
     #[test]
     fn unavailable_process_preserves_the_underlying_io_error() {
-        let executable = std::env::temp_dir().join(format!("missing-espeak-{}", uuid::Uuid::new_v4()));
-        let expected = Command::new(&executable).spawn().expect_err("executable is missing").to_string();
-        let process = EspeakNgProcess { executable, data_directory: None };
-        assert_eq!(process.phonemize("hello", "en"), Err(EspeakNgError::Unavailable { reason: expected }));
+        let executable =
+            std::env::temp_dir().join(format!("missing-espeak-{}", uuid::Uuid::new_v4()));
+        let expected = Command::new(&executable)
+            .spawn()
+            .expect_err("executable is missing")
+            .to_string();
+        let process = EspeakNgProcess {
+            executable,
+            data_directory: None,
+        };
+        assert_eq!(
+            process.phonemize("hello", "en"),
+            Err(EspeakNgError::Unavailable { reason: expected })
+        );
     }
 
     #[test]

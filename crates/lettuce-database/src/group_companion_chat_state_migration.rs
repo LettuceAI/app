@@ -91,7 +91,11 @@ pub(crate) fn adopt_shared_in(
     conversation_id: ConversationId,
 ) -> Result<(), DatabaseError> {
     let mut members: HashMap<String, Member> = HashMap::new();
-    for chat in group_chats(transaction, Some(&conversation_id.to_string()), STAGED_PERSONAL_MEMORIES)? {
+    for chat in group_chats(
+        transaction,
+        Some(&conversation_id.to_string()),
+        STAGED_PERSONAL_MEMORIES,
+    )? {
         adopt(transaction, &chat, &mut members, false)?;
     }
     Ok(())
@@ -201,7 +205,10 @@ pub(crate) fn chat_persona_in(
     transaction: &Transaction<'_>,
     conversation: &str,
 ) -> Result<Option<PersonaId>, DatabaseError> {
-    Ok(group_chats(transaction, Some(conversation), "0")?.into_iter().next().and_then(|chat| chat.persona))
+    Ok(group_chats(transaction, Some(conversation), "0")?
+        .into_iter()
+        .next()
+        .and_then(|chat| chat.persona))
 }
 
 fn character_participants(
@@ -256,7 +263,10 @@ fn read_member(transaction: &Transaction<'_>, character: &str) -> Member {
             .unwrap_or(false),
     };
     // An unreadable or missing config shared its memory and its Soul, as the default did.
-    let stored = match defaults.as_ref().and_then(|defaults| defaults.companion_soul.as_ref()) {
+    let stored = match defaults
+        .as_ref()
+        .and_then(|defaults| defaults.companion_soul.as_ref())
+    {
         Some(_) => crate::companion_chat_state_migration::stored_sharing_in(transaction, character),
         None => crate::companion_chat_state_migration::StoredSharing::SHARED,
     };
@@ -264,8 +274,7 @@ fn read_member(transaction: &Transaction<'_>, character: &str) -> Member {
         .and_then(|defaults| defaults.companion_soul)
         .unwrap_or_default();
     Member {
-        baseline: initial_runtime_state(&config.relationship_defaults)
-        .relationship_state,
+        baseline: initial_runtime_state(&config.relationship_defaults).relationship_state,
         shares_memory: companion && stored.memory,
         shares_soul: stored.soul,
         config,
@@ -342,13 +351,16 @@ fn recompute_relationships(
             }
             let emotional_updated_at = serde_json::from_str::<StoredClock>(&emotional)
                 .map_or(TimestampMillis::new(created_at), |clock| clock.updated_at);
-            checkpoints.entry(message).or_default().push(StoredCheckpoint {
-                character,
-                created_at,
-                emotional_updated_at,
-                stored,
-                effects: Vec::new(),
-            });
+            checkpoints
+                .entry(message)
+                .or_default()
+                .push(StoredCheckpoint {
+                    character,
+                    created_at,
+                    emotional_updated_at,
+                    stored,
+                    effects: Vec::new(),
+                });
         }
     }
     if checkpoints.is_empty() {
@@ -434,14 +446,18 @@ fn recompute_relationships(
                     apply_effect(state, effect, checkpoint, owner, chat.persona);
                 }
                 state.updated_at = Some(checkpoint.emotional_updated_at);
-                let relationships =
-                    serde_json::to_string(&state.relationships).map_err(storage)?;
+                let relationships = serde_json::to_string(&state.relationships).map_err(storage)?;
                 if relationships != checkpoint.stored {
                     transaction
                         .execute(
                             "UPDATE group_companion_checkpoints SET persona_relationships_json = ?4
                               WHERE conversation_id = ?1 AND message_id = ?2 AND character_id = ?3",
-                            params![chat.conversation, message, checkpoint.character, relationships],
+                            params![
+                                chat.conversation,
+                                message,
+                                checkpoint.character,
+                                relationships
+                            ],
                         )
                         .map_err(storage)?;
                 }
@@ -449,7 +465,11 @@ fn recompute_relationships(
         }
         let mut next = children.remove(&message).unwrap_or_default();
         while let Some(child) = next.pop() {
-            let state = if next.is_empty() { std::mem::take(&mut carried) } else { carried.clone() };
+            let state = if next.is_empty() {
+                std::mem::take(&mut carried)
+            } else {
+                carried.clone()
+            };
             walk.push((child, state));
         }
     }
@@ -472,12 +492,19 @@ fn apply_effect(
     };
     let social = effect.social_event.is_some();
     // A social event was stored without its persona; it changed the relationship to the persona of the chat.
-    let persona_id = if social { persona_id.or(chat_persona) } else { *persona_id };
+    let persona_id = if social {
+        persona_id.or(chat_persona)
+    } else {
+        *persona_id
+    };
     let before = state
         .relationships
         .iter()
         .find(|relationship| relationship.persona_id == persona_id)
-        .map_or_else(|| member.baseline.clone(), |relationship| relationship.state.clone());
+        .map_or_else(
+            || member.baseline.clone(),
+            |relationship| relationship.state.clone(),
+        );
     let after = if social {
         // A social event moved the five axes and nothing else.
         RelationshipState {
@@ -505,9 +532,15 @@ fn apply_effect(
         );
         replayed.relationship_state
     };
-    if ![after.closeness, after.trust, after.affection, after.tension, after.stability]
-        .into_iter()
-        .all(f64::is_finite)
+    if ![
+        after.closeness,
+        after.trust,
+        after.affection,
+        after.tension,
+        after.stability,
+    ]
+    .into_iter()
+    .all(f64::is_finite)
     {
         return;
     }
@@ -517,7 +550,10 @@ fn apply_effect(
         .find(|relationship| relationship.persona_id == persona_id)
     {
         Some(relationship) => relationship.state = after,
-        None => state.relationships.push(GroupPersonaRelationship { persona_id, state: after }),
+        None => state.relationships.push(GroupPersonaRelationship {
+            persona_id,
+            state: after,
+        }),
     }
 }
 
@@ -577,9 +613,8 @@ fn copy_character_soul(
 
 /// The copy's id follows from its origin, so two devices that migrate the same chat produce the same memory.
 fn copied_memory_id(conversation: &str, branch: &str, character: &str, pool_item: &str) -> String {
-    let name = format!(
-        "lettuce/group-perspective-memory/{conversation}/{branch}/{character}/{pool_item}"
-    );
+    let name =
+        format!("lettuce/group-perspective-memory/{conversation}/{branch}/{character}/{pool_item}");
     uuid::Uuid::new_v5(&uuid::Uuid::NAMESPACE_OID, name.as_bytes()).to_string()
 }
 
@@ -620,7 +655,9 @@ fn copy_pool_memory(
             )
             .map_err(storage)?;
         statement
-            .query_map(params![chat.conversation, character], |row| Ok((row.get(0)?, row.get(1)?)))
+            .query_map(params![chat.conversation, character], |row| {
+                Ok((row.get(0)?, row.get(1)?))
+            })
             .map_err(storage)?
             .collect::<Result<Vec<_>, _>>()
             .map_err(storage)?
@@ -631,7 +668,10 @@ fn copy_pool_memory(
             None => {
                 let space = perspective_space_id(&chat.conversation, &branch, character);
                 transaction
-                    .execute("INSERT INTO memory_spaces (id, revision) VALUES (?1, 1)", [&space])
+                    .execute(
+                        "INSERT INTO memory_spaces (id, revision) VALUES (?1, 1)",
+                        [&space],
+                    )
                     .map_err(storage)?;
                 transaction
                     .execute(
@@ -644,9 +684,13 @@ fn copy_pool_memory(
                 space
             }
         };
-        copy_items_as(transaction, &chat.conversation, &pool, &space, &|pool_item| {
-            copied_memory_id(&chat.conversation, &branch, character, pool_item)
-        })?;
+        copy_items_as(
+            transaction,
+            &chat.conversation,
+            &pool,
+            &space,
+            &|pool_item| copied_memory_id(&chat.conversation, &branch, character, pool_item),
+        )?;
     }
     Ok(())
 }
@@ -656,13 +700,11 @@ pub(crate) mod tests {
     use std::collections::BTreeMap;
 
     use lettuce_companions::{
-        CompanionEmotionDelta, CompanionSignalChanges,
-        GroupCompanionCheckpoint, GroupCompanionEffect,
-        GroupCompanionEffectReason, GroupCompanionMember,
+        CompanionEmotionDelta, CompanionSignalChanges, GroupCompanionCheckpoint,
+        GroupCompanionEffect, GroupCompanionEffectReason, GroupCompanionMember,
         GroupCompanionMemberState, GroupCompanionMessageSource, GroupCompanionRelationshipChange,
-        GroupMemberRelationship, RelationshipDefaults,
-        group_member_runtime_state, group_persona_relationship, initial_group_member_state,
-        initial_group_relationship,
+        GroupMemberRelationship, RelationshipDefaults, group_member_runtime_state,
+        group_persona_relationship, initial_group_member_state, initial_group_relationship,
     };
     use lettuce_types::{
         ConversationBranchId, ConversationParticipantId, GroupId, MemoryId, MemorySpaceId,
@@ -672,13 +714,17 @@ pub(crate) mod tests {
 
     use super::*;
     use crate::Database;
-    use crate::group_companion_checkpoints::replace_message_checkpoints_in;
     use crate::conversation::group_companion_older::{
         GroupCompanionAuthor, GroupCompanionEvent, OlderGroupReads, older_relationship_delta,
         older_relationship_turn,
     };
+    use crate::group_companion_checkpoints::replace_message_checkpoints_in;
 
-    pub(crate) fn companion(database: &Database, name: &str, config: CompanionSoulConfig) -> CharacterId {
+    pub(crate) fn companion(
+        database: &Database,
+        name: &str,
+        config: CompanionSoulConfig,
+    ) -> CharacterId {
         let id = CharacterId::new();
         let character = lettuce_characters::Character::new(
             id,
@@ -821,7 +867,14 @@ pub(crate) mod tests {
             }
             connection.commit().expect("commit");
             drop(guard);
-            Self { database, conversation, root, user, cast, ordinal: std::cell::Cell::new(0) }
+            Self {
+                database,
+                conversation,
+                root,
+                user,
+                cast,
+                ordinal: std::cell::Cell::new(0),
+            }
         }
 
         /// The same on a chat launched by the app, which a backup can export.
@@ -917,7 +970,11 @@ pub(crate) mod tests {
             tx.execute(
                 "UPDATE conversation_branches SET head_message_id = ?3
                   WHERE conversation_id = ?1 AND id = ?2",
-                params![self.conversation.to_string(), branch.to_string(), message.to_string()],
+                params![
+                    self.conversation.to_string(),
+                    branch.to_string(),
+                    message.to_string()
+                ],
             )
             .expect("branch head");
             tx.execute(
@@ -964,7 +1021,11 @@ pub(crate) mod tests {
             tx.commit().expect("commit");
         }
 
-        fn stored(&self, message: MessageId, character: CharacterId) -> Vec<GroupPersonaRelationship> {
+        fn stored(
+            &self,
+            message: MessageId,
+            character: CharacterId,
+        ) -> Vec<GroupPersonaRelationship> {
             let stored: String = self
                 .database
                 .connection()
@@ -972,7 +1033,11 @@ pub(crate) mod tests {
                 .query_row(
                     "SELECT persona_relationships_json FROM group_companion_checkpoints
                       WHERE conversation_id = ?1 AND message_id = ?2 AND character_id = ?3",
-                    params![self.conversation.to_string(), message.to_string(), character.to_string()],
+                    params![
+                        self.conversation.to_string(),
+                        message.to_string(),
+                        character.to_string()
+                    ],
                     |row| row.get(0),
                 )
                 .expect("stored checkpoint");
@@ -987,7 +1052,10 @@ pub(crate) mod tests {
         event: &GroupCompanionEvent,
     ) -> Vec<GroupCompanionCheckpoint> {
         let mut checkpoints = Vec::new();
-        for member in members.iter().filter(|member| event.present.contains(&member.character_id)) {
+        for member in members
+            .iter()
+            .filter(|member| event.present.contains(&member.character_id))
+        {
             let (character_id, config) = (member.character_id, member.config);
             let state = states
                 .entry(character_id)
@@ -997,12 +1065,16 @@ pub(crate) mod tests {
             if event.author != speaker {
                 let addressed = event.addressed.contains(&character_id);
                 let (counterpart, persona, target) = match event.author {
-                    GroupCompanionAuthor::Persona { persona_id } => {
-                        (None, persona_id, GroupCompanionTarget::Persona { persona_id })
-                    }
-                    GroupCompanionAuthor::Member { character_id } => {
-                        (Some(character_id), None, GroupCompanionTarget::Character { character_id })
-                    }
+                    GroupCompanionAuthor::Persona { persona_id } => (
+                        None,
+                        persona_id,
+                        GroupCompanionTarget::Persona { persona_id },
+                    ),
+                    GroupCompanionAuthor::Member { character_id } => (
+                        Some(character_id),
+                        None,
+                        GroupCompanionTarget::Character { character_id },
+                    ),
                 };
                 let before = group_member_runtime_state(state, counterpart, persona, config);
                 let input = if addressed {
@@ -1027,7 +1099,10 @@ pub(crate) mod tests {
                     Some(target_character_id) => {
                         let list = &mut state.member_relationships;
                         list.retain(|entry| entry.target_character_id != target_character_id);
-                        list.push(GroupMemberRelationship { target_character_id, state: relationship });
+                        list.push(GroupMemberRelationship {
+                            target_character_id,
+                            state: relationship,
+                        });
                         list.sort_by_key(|entry| entry.target_character_id);
                     }
                 }
@@ -1059,8 +1134,12 @@ pub(crate) mod tests {
         checkpoints
     }
 
-    fn decayed_by_time(state: &CompanionRuntimeState, now: TimestampMillis) -> CompanionRuntimeState {
-        let minutes = if state.updated_at == TimestampMillis::UNIX_EPOCH || now <= state.updated_at {
+    fn decayed_by_time(
+        state: &CompanionRuntimeState,
+        now: TimestampMillis,
+    ) -> CompanionRuntimeState {
+        let minutes = if state.updated_at == TimestampMillis::UNIX_EPOCH || now <= state.updated_at
+        {
             0.0
         } else {
             (now.get() - state.updated_at.get()) as f64 / 60_000.0
@@ -1104,7 +1183,10 @@ pub(crate) mod tests {
                 &mut self.states,
                 &GroupCompanionEvent {
                     message_id: message,
-                    source: GroupCompanionMessageSource { revision_id: None, candidate_id: None },
+                    source: GroupCompanionMessageSource {
+                        revision_id: None,
+                        candidate_id: None,
+                    },
                     author,
                     present: self.members.iter().map(|(id, _)| *id).collect(),
                     addressed: addressed.to_vec(),
@@ -1128,7 +1210,11 @@ pub(crate) mod tests {
     }
 
     fn assert_same(actual: &[GroupPersonaRelationship], expected: &[GroupPersonaRelationship]) {
-        assert_eq!(actual.len(), expected.len(), "{actual:?} against {expected:?}");
+        assert_eq!(
+            actual.len(),
+            expected.len(),
+            "{actual:?} against {expected:?}"
+        );
         for (actual, expected) in actual.iter().zip(expected) {
             assert_eq!(actual.persona_id, expected.persona_id);
             let (actual, expected) = (&actual.state, &expected.state);
@@ -1139,7 +1225,10 @@ pub(crate) mod tests {
                 (actual.tension, expected.tension),
                 (actual.stability, expected.stability),
             ] {
-                assert!((actual - expected).abs() < 1e-9, "{actual} against {expected}");
+                assert!(
+                    (actual - expected).abs() < 1e-9,
+                    "{actual} against {expected}"
+                );
             }
             assert_eq!(actual.interaction_count, expected.interaction_count);
             assert_eq!(actual.last_interaction_at, expected.last_interaction_at);
@@ -1177,7 +1266,10 @@ pub(crate) mod tests {
         GroupCompanionCheckpoint {
             message_id: message,
             character_id: character,
-            source: GroupCompanionMessageSource { revision_id: None, candidate_id: None },
+            source: GroupCompanionMessageSource {
+                revision_id: None,
+                candidate_id: None,
+            },
             emotional_state: initial_group_member_state(&CompanionSoulConfig::default())
                 .emotional_state,
             member_relationships: Vec::new(),
@@ -1203,12 +1295,50 @@ pub(crate) mod tests {
         let mut parent = None;
         let mut path = Vec::new();
         let turns: [(GroupCompanionAuthor, &[CharacterId], &str, i64); 6] = [
-            (GroupCompanionAuthor::Persona { persona_id: first_persona }, &[ada], "love", 60_000),
-            (GroupCompanionAuthor::Member { character_id: bea }, &[ada], "caring", 400_000),
-            (GroupCompanionAuthor::Persona { persona_id: second_persona }, &[ada, bea], "anger", 2_000_000),
-            (GroupCompanionAuthor::Member { character_id: ada }, &[bea], "love", 2_100_000),
-            (GroupCompanionAuthor::Persona { persona_id: first_persona }, &[ada], "anger", 9_000_000),
-            (GroupCompanionAuthor::Persona { persona_id: first_persona }, &[bea], "love", 9_500_000),
+            (
+                GroupCompanionAuthor::Persona {
+                    persona_id: first_persona,
+                },
+                &[ada],
+                "love",
+                60_000,
+            ),
+            (
+                GroupCompanionAuthor::Member { character_id: bea },
+                &[ada],
+                "caring",
+                400_000,
+            ),
+            (
+                GroupCompanionAuthor::Persona {
+                    persona_id: second_persona,
+                },
+                &[ada, bea],
+                "anger",
+                2_000_000,
+            ),
+            (
+                GroupCompanionAuthor::Member { character_id: ada },
+                &[bea],
+                "love",
+                2_100_000,
+            ),
+            (
+                GroupCompanionAuthor::Persona {
+                    persona_id: first_persona,
+                },
+                &[ada],
+                "anger",
+                9_000_000,
+            ),
+            (
+                GroupCompanionAuthor::Persona {
+                    persona_id: first_persona,
+                },
+                &[bea],
+                "love",
+                9_500_000,
+            ),
         ];
         for (author, addressed, label, at) in turns {
             let speaker = match author {
@@ -1233,8 +1363,9 @@ pub(crate) mod tests {
         let ada_last = last(ada);
         // Both personas, each with its own turns; the baseline is Ada's own.
         assert_eq!(ada_last.persona_relationships.len(), 2);
-        let toward_first = group_persona_relationship(&ada_last.persona_relationships, first_persona)
-            .expect("first persona");
+        let toward_first =
+            group_persona_relationship(&ada_last.persona_relationships, first_persona)
+                .expect("first persona");
         assert_eq!(toward_first.interaction_count, 2);
         assert_ne!(toward_first, &initial_group_relationship(&warm_config()));
         assert_eq!(
@@ -1290,8 +1421,10 @@ pub(crate) mod tests {
         let ada = companion(&database, "Ada", CompanionSoulConfig::default());
         let chat = Chat::new(&database, &[ada], None, None);
         let persona = GroupCompanionAuthor::Persona { persona_id: None };
-        let mut play =
-            Play { members: vec![(ada, CompanionSoulConfig::default())], states: BTreeMap::new() };
+        let mut play = Play {
+            members: vec![(ada, CompanionSoulConfig::default())],
+            states: BTreeMap::new(),
+        };
         let first = chat.message(chat.root, None, None, 60_000);
         let mut common = play.turn(&chat, first, persona, &[ada], "love", 60_000);
         let second = chat.message(chat.root, Some(first), None, 120_000);
@@ -1300,8 +1433,10 @@ pub(crate) mod tests {
         let third = chat.message(chat.root, Some(second), None, 600_000);
         let main = play.turn(&chat, third, persona, &[ada], "anger", 600_000);
         let branch = chat.fork(second);
-        let mut side_play =
-            Play { members: vec![(ada, CompanionSoulConfig::default())], states: at_fork };
+        let mut side_play = Play {
+            members: vec![(ada, CompanionSoulConfig::default())],
+            states: at_fork,
+        };
         let side_first = chat.message(branch, Some(second), None, 700_000);
         let mut side = side_play.turn(&chat, side_first, persona, &[ada], "love", 700_000);
         let side_second = chat.message(branch, Some(side_first), None, 800_000);
@@ -1314,11 +1449,17 @@ pub(crate) mod tests {
             &[carrying_checkpoint(
                 dead_message,
                 ada,
-                vec![social_effect(RelationshipDelta { trust: 0.5, ..RelationshipDelta::default() })],
+                vec![social_effect(RelationshipDelta {
+                    trust: 0.5,
+                    ..RelationshipDelta::default()
+                })],
             )],
         );
         let after_dead = chat.message(dead, Some(dead_message), None, 950_000);
-        chat.store(after_dead, &[carrying_checkpoint(after_dead, ada, Vec::new())]);
+        chat.store(
+            after_dead,
+            &[carrying_checkpoint(after_dead, ada, Vec::new())],
+        );
         {
             let connection = database.connection().expect("connection");
             connection
@@ -1350,9 +1491,8 @@ pub(crate) mod tests {
             (vec![first, second, third], &main),
             (vec![first, second, side_first, side_second], &side),
         ] {
-            let latest =
-                OlderGroupReads::latest_checkpoints(&database, chat.conversation, &path)
-                    .expect("latest checkpoints");
+            let latest = OlderGroupReads::latest_checkpoints(&database, chat.conversation, &path)
+                .expect("latest checkpoints");
             assert_same(
                 &latest[0].persona_relationships,
                 &expected.last().expect("checkpoint").persona_relationships,
@@ -1377,11 +1517,22 @@ pub(crate) mod tests {
         );
         let unset = Chat::new(&database, &[ada], Some(launch_persona), None);
         unset.settings("persona_provenance", "'disabled'");
-        let delta = RelationshipDelta { trust: 0.2, tension: -0.5, ..RelationshipDelta::default() };
+        let delta = RelationshipDelta {
+            trust: 0.2,
+            tension: -0.5,
+            ..RelationshipDelta::default()
+        };
         let mut messages = Vec::new();
         for chat in [&launched, &switched, &unset] {
             let first = chat.message(chat.root, None, None, 10);
-            chat.store(first, &[carrying_checkpoint(first, ada, vec![social_effect(delta.clone())])]);
+            chat.store(
+                first,
+                &[carrying_checkpoint(
+                    first,
+                    ada,
+                    vec![social_effect(delta.clone())],
+                )],
+            );
             let second = chat.message(chat.root, Some(first), None, 20);
             chat.store(second, &[carrying_checkpoint(second, ada, Vec::new())]);
             messages.push((first, second));
@@ -1414,7 +1565,10 @@ pub(crate) mod tests {
         let ada = companion(&database, "Ada", CompanionSoulConfig::default());
         let bea = companion(&database, "Bea", warm_config());
         let chat = Chat::new(&database, &[ada, bea], None, None);
-        let delta = RelationshipDelta { trust: 0.2, ..RelationshipDelta::default() };
+        let delta = RelationshipDelta {
+            trust: 0.2,
+            ..RelationshipDelta::default()
+        };
         let first = chat.message(chat.root, None, None, 10);
         chat.store(
             first,
@@ -1447,7 +1601,8 @@ pub(crate) mod tests {
                 )
                 .expect("unreadable settings");
             assert!(
-                crate::catalog::character_adapter::load_character_details(&connection, bea).is_err()
+                crate::catalog::character_adapter::load_character_details(&connection, bea)
+                    .is_err()
             );
         }
 
@@ -1462,7 +1617,10 @@ pub(crate) mod tests {
             &chat.stored(second, bea),
             &[GroupPersonaRelationship {
                 persona_id: None,
-                state: RelationshipState { trust: baseline.trust + 0.4, ..baseline },
+                state: RelationshipState {
+                    trust: baseline.trust + 0.4,
+                    ..baseline
+                },
             }],
         );
     }
@@ -1538,7 +1696,10 @@ pub(crate) mod tests {
 
         assert_eq!(facts(&scope, ada), facts("", ada));
         assert!(facts(&scope, ada).contains(&("grown".to_owned(), "Learned to juggle".to_owned())));
-        assert_eq!(facts(&scope, bea), [("own".to_owned(), "Whistles here".to_owned())]);
+        assert_eq!(
+            facts(&scope, bea),
+            [("own".to_owned(), "Whistles here".to_owned())]
+        );
         let connection = database.connection().expect("connection");
         let count = |table: &str, character: CharacterId| -> i64 {
             connection
@@ -1637,7 +1798,10 @@ pub(crate) mod tests {
         assert_eq!(grown(current), ["unshared"]);
         let read = lettuce_companions::SoulRepository::get(
             &database,
-            lettuce_companions::SoulOwner { character_id: stale, conversation_id: chat.conversation },
+            lettuce_companions::SoulOwner {
+                character_id: stale,
+                conversation_id: chat.conversation,
+            },
         )
         .expect("read soul")
         .expect("chat soul");
@@ -1666,7 +1830,10 @@ pub(crate) mod tests {
         let stuck = companion(&database, "Ada", CompanionSoulConfig::default());
         let sound = companion(&database, "Bea", CompanionSoulConfig::default());
         let chat = Chat::new(&database, &[stuck, sound], None, None);
-        chat.settings("persona_provenance, companion_mode, companion_personal_memories", "'launch_inherited', 1, 1");
+        chat.settings(
+            "persona_provenance, companion_mode, companion_personal_memories",
+            "'launch_inherited', 1, 1",
+        );
         let pools = [(stuck, "Stuck fact"), (sound, "Sound fact")].map(|(character, text)| {
             let pool = MemorySpaceId::new();
             let connection = database.connection().expect("connection");
@@ -1714,7 +1881,10 @@ pub(crate) mod tests {
             ),
             ["Sound fact[]"]
         );
-        assert_eq!(list("SELECT space_id FROM temp.companion_memory_kept_pools"), [pools[0].to_string()]);
+        assert_eq!(
+            list("SELECT space_id FROM temp.companion_memory_kept_pools"),
+            [pools[0].to_string()]
+        );
     }
 
     #[test]
@@ -1741,13 +1911,27 @@ pub(crate) mod tests {
             )
             .expect("group");
         // Companion mode and personal memories from the group, from the chat, or switched off.
-        let by_group = Chat::new(&database, &[ada, private, stated, unreadable], None, Some(group));
+        let by_group = Chat::new(
+            &database,
+            &[ada, private, stated, unreadable],
+            None,
+            Some(group),
+        );
         let by_chat = Chat::new(&database, &[ada], None, None);
-        by_chat.settings("persona_provenance, companion_mode, companion_personal_memories", "'launch_inherited', 1, 1");
+        by_chat.settings(
+            "persona_provenance, companion_mode, companion_personal_memories",
+            "'launch_inherited', 1, 1",
+        );
         let mode_off = Chat::new(&database, &[ada], None, Some(group));
-        mode_off.settings("persona_provenance, companion_mode", "'launch_inherited', 0");
+        mode_off.settings(
+            "persona_provenance, companion_mode",
+            "'launch_inherited', 0",
+        );
         let memories_off = Chat::new(&database, &[ada], None, Some(group));
-        memories_off.settings("persona_provenance, companion_personal_memories", "'launch_inherited', 0");
+        memories_off.settings(
+            "persona_provenance, companion_personal_memories",
+            "'launch_inherited', 0",
+        );
         let first = by_group.message(by_group.root, None, None, 10);
         let fork = by_group.fork(first);
         let dead = by_group.fork(first);
@@ -1762,7 +1946,10 @@ pub(crate) mod tests {
                 )
                 .expect("deleted branch");
             connection
-                .execute("INSERT INTO memory_spaces (id, revision) VALUES (?1, 1)", [existing.to_string()])
+                .execute(
+                    "INSERT INTO memory_spaces (id, revision) VALUES (?1, 1)",
+                    [existing.to_string()],
+                )
                 .expect("existing space");
             connection
                 .execute(
@@ -1780,7 +1967,10 @@ pub(crate) mod tests {
             for character in [ada, private, stated, unreadable] {
                 let pool = MemorySpaceId::new();
                 connection
-                    .execute("INSERT INTO memory_spaces (id, revision) VALUES (?1, 1)", [pool.to_string()])
+                    .execute(
+                        "INSERT INTO memory_spaces (id, revision) VALUES (?1, 1)",
+                        [pool.to_string()],
+                    )
                     .expect("pool space");
                 connection
                     .execute(
@@ -1788,7 +1978,8 @@ pub(crate) mod tests {
                         params![character.to_string(), pool.to_string()],
                     )
                     .expect("pool");
-                for (ordinal, text) in ["Likes green tea", "Fears thunder"].into_iter().enumerate() {
+                for (ordinal, text) in ["Likes green tea", "Fears thunder"].into_iter().enumerate()
+                {
                     let item = MemoryId::new();
                     connection
                         .execute(
@@ -1803,7 +1994,10 @@ pub(crate) mod tests {
                 }
             }
         }
-        let texts = |chat: &Chat<'_>, branch: ConversationBranchId, character: CharacterId| -> Option<Vec<String>> {
+        let texts = |chat: &Chat<'_>,
+                     branch: ConversationBranchId,
+                     character: CharacterId|
+         -> Option<Vec<String>> {
             let space = lettuce_companions::GroupCompanionRepository::perspective_space(
                 &database,
                 chat.conversation,
@@ -1837,8 +2031,14 @@ pub(crate) mod tests {
         assert_eq!(texts(&by_group, dead, ada), None);
         assert_eq!(texts(&by_group, by_group.root, private), None);
         // A stated true shares like an unstated switch, and so do settings that cannot be read.
-        assert_eq!(texts(&by_group, by_group.root, stated), Some(pool_texts.clone()));
-        assert_eq!(texts(&by_group, by_group.root, unreadable), Some(pool_texts.clone()));
+        assert_eq!(
+            texts(&by_group, by_group.root, stated),
+            Some(pool_texts.clone())
+        );
+        assert_eq!(
+            texts(&by_group, by_group.root, unreadable),
+            Some(pool_texts.clone())
+        );
         assert_eq!(texts(&by_chat, by_chat.root, ada), Some(pool_texts));
         assert_eq!(texts(&mode_off, mode_off.root, ada), None);
         assert_eq!(texts(&memories_off, memories_off.root, ada), None);

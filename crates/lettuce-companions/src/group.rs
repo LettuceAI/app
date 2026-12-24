@@ -13,9 +13,8 @@ use lettuce_types::{
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    CompanionEmotionDelta, CompanionSignalChanges,
-    EmotionalState, GroupBranchAudience, GroupCompanionMemberState, GroupLogRow,
-    RelationshipDelta, RelationshipState,
+    CompanionEmotionDelta, CompanionSignalChanges, EmotionalState, GroupBranchAudience,
+    GroupCompanionMemberState, GroupLogRow, RelationshipDelta, RelationshipState,
 };
 
 const MAX_SIGNAL_BYTES: usize = 256;
@@ -289,7 +288,13 @@ impl GroupCompanionCheckpoint {
         if self
             .effects
             .iter()
-            .flat_map(|effect| effect.signal_changes.added.iter().chain(&effect.signal_changes.removed))
+            .flat_map(|effect| {
+                effect
+                    .signal_changes
+                    .added
+                    .iter()
+                    .chain(&effect.signal_changes.removed)
+            })
             .any(|signal| signal.trim().is_empty() || signal.len() > MAX_SIGNAL_BYTES)
         {
             return Err(invalid("a signal is blank or longer than the limit"));
@@ -306,8 +311,7 @@ impl GroupCompanionCheckpoint {
         }
         let mut personas = HashSet::new();
         if self.persona_relationships.iter().any(|relationship| {
-            !personas.insert(relationship.persona_id)
-                || !relationship_in_range(&relationship.state)
+            !personas.insert(relationship.persona_id) || !relationship_in_range(&relationship.state)
         }) {
             return Err(invalid(
                 "a persona relationship repeats a persona or has an out-of-range value",
@@ -409,7 +413,10 @@ mod tests {
                 candidate_id: None,
             },
             emotional_state: EmotionalState {
-                levels: FeelingLevels { warmth: 50.0, ..FeelingLevels::default() },
+                levels: FeelingLevels {
+                    warmth: 50.0,
+                    ..FeelingLevels::default()
+                },
                 fading: Vec::new(),
                 updated_at: TimestampMillis::new(5),
             },

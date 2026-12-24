@@ -362,8 +362,7 @@ fn map_states(
             && relationship_states.iter().all(|relationship| {
                 relationship.materialization
                     == LegacyBackupCompanionMaterialization::ExactInitialSnapshot
-            })
-        {
+            }) {
             LegacyBackupCompanionMaterialization::ExactInitialSnapshot
         } else {
             LegacyBackupCompanionMaterialization::RetainedEvidence
@@ -431,11 +430,20 @@ fn map_relationships(
             skip_value(&field, skipped, notices);
             continue;
         };
-        for key in value.as_object().into_iter().flat_map(|object| object.keys()) {
+        for key in value
+            .as_object()
+            .into_iter()
+            .flat_map(|object| object.keys())
+        {
             if !matches!(
                 key.as_str(),
-                "closeness" | "trust" | "affection" | "tension" | "stability"
-                    | "interactionCount" | "lastInteractionAt"
+                "closeness"
+                    | "trust"
+                    | "affection"
+                    | "tension"
+                    | "stability"
+                    | "interactionCount"
+                    | "lastInteractionAt"
             ) {
                 notices.push(notice(
                     LegacyBackupConversionNoticeKind::Unsupported,
@@ -523,15 +531,17 @@ fn map_episodes(
             skip_value(&format!("{path}.episode_index"), skipped, notices);
             continue;
         };
-        if let Some(reason) = row.previous_session_id.as_deref().and_then(|previous| {
-            match sessions.get(previous) {
+        if let Some(reason) = row
+            .previous_session_id
+            .as_deref()
+            .and_then(|previous| match sessions.get(previous) {
                 None => Some(crate::LegacyImportSkipReason::MissingSession),
                 Some(owner) if *owner != character_source_id => {
                     Some(crate::LegacyImportSkipReason::IncompatibleReference)
                 }
                 Some(_) => None,
-            }
-        }) {
+            })
+        {
             skip_reference(
                 &format!("{path}.previous_session_id"),
                 crate::LegacyImportSkipKind::SessionLink,
@@ -541,7 +551,12 @@ fn map_episodes(
             );
             row.previous_session_id = None;
         }
-        let EpisodeRow { started_at, ended_at, updated_at, .. } = row;
+        let EpisodeRow {
+            started_at,
+            ended_at,
+            updated_at,
+            ..
+        } = row;
         if ended_at.is_some_and(|value| value < started_at) || updated_at < started_at {
             skip_value(&format!("{path}.timestamps"), skipped, notices);
             continue;
@@ -566,7 +581,10 @@ fn map_episodes(
     let by_session = episodes
         .iter()
         .map(|episode| {
-            (episode.conversation_source_id.clone(), (episode.persona_id, episode.episode_index))
+            (
+                episode.conversation_source_id.clone(),
+                (episode.persona_id, episode.episode_index),
+            )
         })
         .collect::<BTreeMap<_, _>>();
     for episode in &mut episodes {
@@ -669,12 +687,9 @@ fn validate_soul_fact(value: &Value, field: &str) -> Result<(), String> {
         }
     }
     for key in ["createdAt", "supersededAt"] {
-        if object
-            .get(key)
-            .is_some_and(|value| {
-                !value.is_null() && value.as_i64().is_none() && value.as_u64().is_none()
-            })
-        {
+        if object.get(key).is_some_and(|value| {
+            !value.is_null() && value.as_i64().is_none() && value.as_u64().is_none()
+        }) {
             return Err(format!("{field}.{key}"));
         }
     }
@@ -961,9 +976,13 @@ mod tests {
         session_id: &str,
         companion: bool,
     ) -> LegacyBackupScheduledNotePlan {
-        let configuration =
-            plan_legacy_backup_configuration(inventory(shared, character_id, session_id, companion))
-                .expect("configuration plan");
+        let configuration = plan_legacy_backup_configuration(inventory(
+            shared,
+            character_id,
+            session_id,
+            companion,
+        ))
+        .expect("configuration plan");
         let authored = plan_legacy_backup_authored(configuration).expect("authored plan");
         let media = plan_legacy_backup_authored_media(authored).expect("media plan");
         let asr = plan_legacy_backup_asr(media).expect("ASR plan");
@@ -1082,10 +1101,13 @@ mod tests {
             "[1].character_id",
             "[2]",
         ] {
-            assert!(plan.skipped.iter().any(|skip| {
-                skip.reason == crate::LegacyImportSkipReason::MalformedLegacyValue
-                    && skip.source_key == format!("companion_shared_memory:{field}")
-            }), "{field}");
+            assert!(
+                plan.skipped.iter().any(|skip| {
+                    skip.reason == crate::LegacyImportSkipReason::MalformedLegacyValue
+                        && skip.source_key == format!("companion_shared_memory:{field}")
+                }),
+                "{field}"
+            );
         }
     }
 
@@ -1110,7 +1132,10 @@ mod tests {
         ))
         .expect("a deleted character's leftover shared memory");
         for (plan, reason) in [
-            (roleplay, crate::LegacyImportSkipReason::IncompatibleReference),
+            (
+                roleplay,
+                crate::LegacyImportSkipReason::IncompatibleReference,
+            ),
             (deleted, crate::LegacyImportSkipReason::MissingCharacter),
         ] {
             assert!(plan.states.is_empty());
@@ -1120,7 +1145,8 @@ mod tests {
                     && skip.source_key == "companion_shared_memory:[0].character_id"
             }));
             assert!(plan.notices.iter().any(|notice| {
-                notice.kind == LegacyBackupConversionNoticeKind::Lossy && notice.field == "[0].character_id"
+                notice.kind == LegacyBackupConversionNoticeKind::Lossy
+                    && notice.field == "[0].character_id"
             }));
         }
     }
@@ -1139,7 +1165,11 @@ mod tests {
         let plan = plan_legacy_backup_companion_shared_memory(source).expect("shared memory");
         assert_eq!(plan.states.len(), 1);
         assert_eq!(plan.states[0].character_id.to_string(), character_id);
-        assert_eq!(plan.skipped.len(), 1, "Soul and relationships are still reported as left out");
+        assert_eq!(
+            plan.skipped.len(),
+            1,
+            "Soul and relationships are still reported as left out"
+        );
     }
 
     #[test]
@@ -1149,17 +1179,30 @@ mod tests {
         for timestamp in [i64::MIN, -315_619_200_000, 0, 20, i64::MAX] {
             let mut row = shared_state(&character_id, &session_id);
             let mut relationships: Value = serde_json::from_str(
-                row["relationship_states"].as_str().expect("relationship JSON"),
-            ).expect("relationships");
+                row["relationship_states"]
+                    .as_str()
+                    .expect("relationship JSON"),
+            )
+            .expect("relationships");
             relationships["__default__"]["lastInteractionAt"] = json!(timestamp);
             let raw = serde_json::to_string(&relationships).expect("relationship JSON");
             row["relationship_states"] = json!(&raw);
             let plan = plan_legacy_backup_companion_shared_memory(source(
-                Some(json!([row])), &character_id, &session_id, true,
-            )).expect("shared-memory plan with signed effective date");
+                Some(json!([row])),
+                &character_id,
+                &session_id,
+                true,
+            ))
+            .expect("shared-memory plan with signed effective date");
             let shared = &plan.states[0];
             assert_eq!(shared.relationship_states_json, raw);
-            assert_eq!(shared.relationship_states[0].state.last_interaction_at.get(), timestamp);
+            assert_eq!(
+                shared.relationship_states[0]
+                    .state
+                    .last_interaction_at
+                    .get(),
+                timestamp
+            );
             assert_eq!(shared.relationship_states[0].state.interaction_count, 7);
             assert_eq!(shared.created_at, 1);
             assert_eq!(shared.updated_at, 20);
@@ -1191,8 +1234,20 @@ mod tests {
             let mut invalid_state = value.clone();
             invalid_state[&key][property] = invalid;
             let mut skipped = Vec::new();
-            assert!(map_relationships(&invalid_state, &personas, path, &mut skipped, &mut Vec::new()).is_empty());
-            assert_eq!(skipped[0].source_key, format!("companion_shared_memory:{field}"));
+            assert!(
+                map_relationships(
+                    &invalid_state,
+                    &personas,
+                    path,
+                    &mut skipped,
+                    &mut Vec::new()
+                )
+                .is_empty()
+            );
+            assert_eq!(
+                skipped[0].source_key,
+                format!("companion_shared_memory:{field}")
+            );
         }
     }
 
@@ -1202,20 +1257,46 @@ mod tests {
         let session = id(41);
         let missing_persona = id(42);
         let mut row = shared_state(&character, &session);
-        let mut relationships: Value = serde_json::from_str(row["relationship_states"].as_str().expect("JSON")).expect("relationships");
+        let mut relationships: Value =
+            serde_json::from_str(row["relationship_states"].as_str().expect("JSON"))
+                .expect("relationships");
         relationships[&missing_persona] = relationships["__default__"].clone();
         let raw = serde_json::to_string(&relationships).expect("JSON");
         row["relationship_states"] = json!(&raw);
-        let partial = plan_legacy_backup_companion_shared_memory(source(Some(json!([row.clone()])), &character, &session, true)).expect("stale relationship only");
-        assert_eq!(partial.states[0].relationship_materialization, LegacyBackupCompanionMaterialization::RetainedEvidence);
+        let partial = plan_legacy_backup_companion_shared_memory(source(
+            Some(json!([row.clone()])),
+            &character,
+            &session,
+            true,
+        ))
+        .expect("stale relationship only");
+        assert_eq!(
+            partial.states[0].relationship_materialization,
+            LegacyBackupCompanionMaterialization::RetainedEvidence
+        );
         row["episodes"][0]["persona_key"] = json!(missing_persona);
-        let plan = plan_legacy_backup_companion_shared_memory(source(Some(json!([row])), &character, &session, true)).expect("stale persona links");
+        let plan = plan_legacy_backup_companion_shared_memory(source(
+            Some(json!([row])),
+            &character,
+            &session,
+            true,
+        ))
+        .expect("stale persona links");
         assert_eq!(plan.states[0].relationship_states_json, raw);
         assert_eq!(plan.states[0].relationship_states.len(), 1);
         assert_eq!(plan.states[0].relationship_states[0].persona_id, None);
         assert!(plan.states[0].episodes.is_empty());
-        assert_eq!(plan.states[0].relationship_states[0].materialization, LegacyBackupCompanionMaterialization::RetainedEvidence);
-        assert_eq!(plan.skipped.iter().filter(|skip| skip.reason == crate::LegacyImportSkipReason::MissingPersona).count(), 2);
+        assert_eq!(
+            plan.states[0].relationship_states[0].materialization,
+            LegacyBackupCompanionMaterialization::RetainedEvidence
+        );
+        assert_eq!(
+            plan.skipped
+                .iter()
+                .filter(|skip| skip.reason == crate::LegacyImportSkipReason::MissingPersona)
+                .count(),
+            2
+        );
     }
 
     #[test]
@@ -1228,13 +1309,35 @@ mod tests {
         row["episodes"][0]["episode_index"] = json!(2);
         let mut deleted = row["episodes"][0].clone();
         deleted["session_id"] = json!(missing);
-        row["episodes"].as_array_mut().expect("episodes").push(deleted);
-        let plan = plan_legacy_backup_companion_shared_memory(source(Some(json!([row])), &character, &session, true)).expect("stale episode links");
+        row["episodes"]
+            .as_array_mut()
+            .expect("episodes")
+            .push(deleted);
+        let plan = plan_legacy_backup_companion_shared_memory(source(
+            Some(json!([row])),
+            &character,
+            &session,
+            true,
+        ))
+        .expect("stale episode links");
         assert_eq!(plan.states[0].episodes.len(), 1);
         assert_eq!(plan.states[0].episodes[0].conversation_source_id, session);
-        assert_eq!(plan.states[0].episodes[0].previous_conversation_source_id, None);
-        assert_eq!(plan.skipped.iter().filter(|skip| skip.reason == crate::LegacyImportSkipReason::MissingSession).count(), 2);
-        assert!(plan.notices.iter().any(|notice| notice.field == "[0].episodes[1].session_id"));
+        assert_eq!(
+            plan.states[0].episodes[0].previous_conversation_source_id,
+            None
+        );
+        assert_eq!(
+            plan.skipped
+                .iter()
+                .filter(|skip| skip.reason == crate::LegacyImportSkipReason::MissingSession)
+                .count(),
+            2
+        );
+        assert!(
+            plan.notices
+                .iter()
+                .any(|notice| notice.field == "[0].episodes[1].session_id")
+        );
     }
 
     #[test]
@@ -1242,14 +1345,32 @@ mod tests {
         let character = id(60);
         let session = id(61);
         let mut row = shared_state(&character, &session);
-        let mut relationships: Value = serde_json::from_str(row["relationship_states"].as_str().expect("JSON")).expect("relationships");
+        let mut relationships: Value =
+            serde_json::from_str(row["relationship_states"].as_str().expect("JSON"))
+                .expect("relationships");
         relationships["__default__"]["legacyExtra"] = json!({ "kept": true });
         let raw = serde_json::to_string(&relationships).expect("JSON");
         row["relationship_states"] = json!(&raw);
-        let plan = plan_legacy_backup_companion_shared_memory(source(Some(json!([row])), &character, &session, true)).expect("extra relationship fields");
+        let plan = plan_legacy_backup_companion_shared_memory(source(
+            Some(json!([row])),
+            &character,
+            &session,
+            true,
+        ))
+        .expect("extra relationship fields");
         assert_eq!(plan.states[0].relationship_states_json, raw);
-        assert_eq!(plan.states[0].relationship_states[0].state.interaction_count, 7);
-        assert!(plan.notices.iter().any(|notice| notice.kind == LegacyBackupConversionNoticeKind::Unsupported && notice.field.ends_with("relationship_states.__default__.legacyExtra")));
+        assert_eq!(
+            plan.states[0].relationship_states[0]
+                .state
+                .interaction_count,
+            7
+        );
+        assert!(plan.notices.iter().any(|notice| {
+            notice.kind == LegacyBackupConversionNoticeKind::Unsupported
+                && notice
+                    .field
+                    .ends_with("relationship_states.__default__.legacyExtra")
+        }));
     }
 
     #[test]
@@ -1260,9 +1381,15 @@ mod tests {
         row["memory_embeddings"] = json!("[]");
         let mut deleted = row["episodes"][0].clone();
         deleted["session_id"] = json!(id(72));
-        row["episodes"].as_array_mut().expect("episodes").push(deleted);
+        row["episodes"]
+            .as_array_mut()
+            .expect("episodes")
+            .push(deleted);
         let plan = crate::plan_legacy_backup_compatibility(inventory(
-            Some(json!([row])), &character, &session, true,
+            Some(json!([row])),
+            &character,
+            &session,
+            true,
         ))
         .expect("compatibility plan with deleted episode session");
 
@@ -1292,7 +1419,14 @@ mod tests {
                 row["episodes"][0]["previous_session_id"] = json!(&previous);
             }
             let sessions = BTreeMap::from([
-                (session.as_str(), if wrong_previous { character.as_str() } else { other_character.as_str() }),
+                (
+                    session.as_str(),
+                    if wrong_previous {
+                        character.as_str()
+                    } else {
+                        other_character.as_str()
+                    },
+                ),
                 (previous.as_str(), other_character.as_str()),
             ]);
             let episodes = serde_json::from_value(row["episodes"].clone()).expect("episodes");
@@ -1302,12 +1436,30 @@ mod tests {
                 "[2].episodes[0].session_id"
             };
             let mut skipped = Vec::new();
-            let mapped = map_episodes(episodes, character.parse().expect("character"), &BTreeSet::new(),
-                &sessions, "[2]", &mut skipped, &mut Vec::new()).expect("episodes");
+            let mapped = map_episodes(
+                episodes,
+                character.parse().expect("character"),
+                &BTreeSet::new(),
+                &sessions,
+                "[2]",
+                &mut skipped,
+                &mut Vec::new(),
+            )
+            .expect("episodes");
             assert_eq!(mapped.len(), usize::from(wrong_previous));
-            assert!(mapped.iter().all(|episode| episode.previous_conversation_source_id.is_none()));
-            assert_eq!(skipped[0].source_key, format!("companion_shared_memory:{expected}"));
-            assert_eq!(skipped[0].reason, crate::LegacyImportSkipReason::IncompatibleReference);
+            assert!(
+                mapped
+                    .iter()
+                    .all(|episode| episode.previous_conversation_source_id.is_none())
+            );
+            assert_eq!(
+                skipped[0].source_key,
+                format!("companion_shared_memory:{expected}")
+            );
+            assert_eq!(
+                skipped[0].reason,
+                crate::LegacyImportSkipReason::IncompatibleReference
+            );
         }
     }
 

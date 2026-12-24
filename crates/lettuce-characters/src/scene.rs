@@ -318,7 +318,9 @@ mod tests {
         assert!(scene.validate().is_ok());
         scene.content = SceneDocumentV1::new(vec![
             ScenePart::InlineAsset { link_id },
-            ScenePart::Text { text: "Later.".into() },
+            ScenePart::Text {
+                text: "Later.".into(),
+            },
             ScenePart::InlineAsset { link_id },
         ])
         .expect("repeated inline image should validate");

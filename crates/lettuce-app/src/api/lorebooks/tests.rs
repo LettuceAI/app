@@ -663,7 +663,10 @@ async fn persona_only_lorebooks_reach_direct_starter_and_group_turns_live() {
         let persona = crate::launch::tests::seed_persona(database, "Traveller");
         let default = PersonaRepository::get_default_snapshot(database).expect("default persona");
         PersonaRepository::set_default(
-            database, persona, default.state.revision, TimestampMillis::new(2),
+            database,
+            persona,
+            default.state.revision,
+            TimestampMillis::new(2),
         )
         .expect("select persona");
         let (chat, speaker) = if kind == "group" {
@@ -685,9 +688,8 @@ async fn persona_only_lorebooks_reach_direct_starter_and_group_turns_live() {
         } else if kind == "direct" {
             (launch(&harness, kind).await, None)
         } else {
-            let mut starter = crate::launch::tests::starter_with(
-                harness.character_id, 0, "Greeting", Vec::new(),
-            );
+            let mut starter =
+                crate::launch::tests::starter_with(harness.character_id, 0, "Greeting", Vec::new());
             starter.lorebooks = if kind == "disabled-starter" {
                 Selection::Disabled
             } else {
@@ -721,7 +723,9 @@ async fn persona_only_lorebooks_reach_direct_starter_and_group_turns_live() {
             (chat, None)
         };
         let book = create(
-            &harness, "persona-only", "Persona lore",
+            &harness,
+            "persona-only",
+            "Persona lore",
             vec![entry("Dragon", "Dragons fly.", Some("dragon"))],
         )
         .await;
@@ -739,21 +743,36 @@ async fn persona_only_lorebooks_reach_direct_starter_and_group_turns_live() {
         .expect("bind after launching the chat");
         let settings = conversation_settings_get(
             &harness.context,
-            dto::ConversationSettingsGetRequest { conversation_id: chat.clone() },
+            dto::ConversationSettingsGetRequest {
+                conversation_id: chat.clone(),
+            },
         )
         .await
         .expect("settings");
-        assert_eq!(settings.lorebooks.ids, vec![book.lorebook.id.clone()], "{kind}");
+        assert_eq!(
+            settings.lorebooks.ids,
+            vec![book.lorebook.id.clone()],
+            "{kind}"
+        );
         let shown = preview(&harness, &chat, "A dragon appears", speaker).await;
-        assert_eq!(shown.active_lorebook_ids, vec![book.lorebook.id.clone()], "{kind}");
+        assert_eq!(
+            shown.active_lorebook_ids,
+            vec![book.lorebook.id.clone()],
+            "{kind}"
+        );
         assert_eq!(shown.entries.len(), 1, "{kind}");
         assert_eq!(
             shown.entries[0].source,
-            dto::LorebookSourceTier::Persona { persona_id: persona.to_string() },
+            dto::LorebookSourceTier::Persona {
+                persona_id: persona.to_string()
+            },
             "{kind}",
         );
         send(
-            &harness, &chat, "persona-only-send", "A dragon appears",
+            &harness,
+            &chat,
+            "persona-only-send",
+            "A dragon appears",
             Arc::new(RecordingStream::default()),
         )
         .await
@@ -763,13 +782,28 @@ async fn persona_only_lorebooks_reach_direct_starter_and_group_turns_live() {
         {
             let requests = harness.provider.requests.lock().expect("requests");
             let request = requests.last().expect("generation request");
-            assert!(request.context.messages.iter().flat_map(|message| &message.parts).any(|part| {
-                matches!(part, lettuce_conversations::ProviderContextPart::Text { text }
+            assert!(
+                request
+                    .context
+                    .messages
+                    .iter()
+                    .flat_map(|message| &message.parts)
+                    .any(|part| {
+                        matches!(part, lettuce_conversations::ProviderContextPart::Text { text }
                     if text.contains("Dragons fly."))
-            }), "{kind}: persona lore must reach the provider");
+                    }),
+                "{kind}: persona lore must reach the provider"
+            );
         }
 
-        let current = conversation_settings_get(&harness.context, dto::ConversationSettingsGetRequest { conversation_id: chat.clone() }).await.expect("settings before override");
+        let current = conversation_settings_get(
+            &harness.context,
+            dto::ConversationSettingsGetRequest {
+                conversation_id: chat.clone(),
+            },
+        )
+        .await
+        .expect("settings before override");
         let changed = conversation_settings_update(
             &harness.context,
             dto::ConversationSettingsUpdateRequest {
@@ -799,15 +833,25 @@ async fn persona_only_lorebooks_reach_direct_starter_and_group_turns_live() {
         )
         .await
         .expect("restore inherited books");
-        assert_eq!(reset.lorebooks.ids, vec![book.lorebook.id.clone()], "{kind}");
+        assert_eq!(
+            reset.lorebooks.ids,
+            vec![book.lorebook.id.clone()],
+            "{kind}"
+        );
         let restored = preview(&harness, &chat, "A dragon appears", speaker).await;
         assert_eq!(preview_ids(&restored), preview_ids(&shown), "{kind}");
-        bind_character(&harness, speaker.unwrap_or(harness.character_id), &book.lorebook.id);
+        bind_character(
+            &harness,
+            speaker.unwrap_or(harness.character_id),
+            &book.lorebook.id,
+        );
         let overlapping = preview(&harness, &chat, "A dragon appears", speaker).await;
         assert_eq!(preview_ids(&overlapping), preview_ids(&shown), "{kind}");
         let settings = conversation_settings_get(
             &harness.context,
-            dto::ConversationSettingsGetRequest { conversation_id: chat },
+            dto::ConversationSettingsGetRequest {
+                conversation_id: chat,
+            },
         )
         .await
         .expect("settings with overlapping bindings");
@@ -1475,11 +1519,16 @@ async fn editor_trigger_preview_applies_secondary_keywords_and_reports_them() {
             },
         )
     };
-    let stormy = editor("a ship in a storm on the sea").await.expect("preview");
+    let stormy = editor("a ship in a storm on the sea")
+        .await
+        .expect("preview");
     assert_eq!(stormy.entries.len(), 1);
     assert_eq!(stormy.entries[0].title, "Ship");
     assert_eq!(stormy.entries[0].matched_keywords, ["ship"]);
-    assert_eq!(stormy.entries[0].matched_secondary_keywords, ["storm", "sea"]);
+    assert_eq!(
+        stormy.entries[0].matched_secondary_keywords,
+        ["storm", "sea"]
+    );
     assert!(stormy.entries[0].matched_in_composer);
     let calm = editor("a ship in the harbour").await.expect("preview");
     assert_eq!(calm.entries.len(), 1);

@@ -32,14 +32,19 @@ pub async fn image_asset_prompt(
 
 #[tauri::command]
 #[specta::specta]
-pub async fn avatar_generation_options(context: State<'_, ApiContextSlot>) -> Result<lettuce_contracts::AvatarGenerationOptions, ApiError> {
+pub async fn avatar_generation_options(
+    context: State<'_, ApiContextSlot>,
+) -> Result<lettuce_contracts::AvatarGenerationOptions, ApiError> {
     let context = context.snapshot()?;
     api::avatar_generation_options(&context).await
 }
 
 #[tauri::command]
 #[specta::specta]
-pub async fn avatar_generate(context: State<'_, ApiContextSlot>, request: lettuce_contracts::AvatarGenerateRequest) -> Result<lettuce_contracts::AvatarGenerationAccepted, ApiError> {
+pub async fn avatar_generate(
+    context: State<'_, ApiContextSlot>,
+    request: lettuce_contracts::AvatarGenerateRequest,
+) -> Result<lettuce_contracts::AvatarGenerationAccepted, ApiError> {
     let context = context.snapshot()?;
     api::avatar_generate(&context, request).await
 }

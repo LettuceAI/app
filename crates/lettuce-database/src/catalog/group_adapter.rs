@@ -7,10 +7,10 @@
 use std::collections::BTreeSet;
 
 use lettuce_characters::{
-    ChatAppearanceV1, CreateGroupPlan, DependencyReference, DependencyReport,
-    GroupDetails, GroupMember, GroupProfile, GroupRepository, GroupStartingScene, LifecycleStatus,
-    MemoryPolicy, RepositoryError, Scene, SceneAssetLink, SceneAssetSlot, SceneOwner, SceneVariant,
-    Selection, SpeakerSelection, ValidationError,
+    ChatAppearanceV1, CreateGroupPlan, DependencyReference, DependencyReport, GroupDetails,
+    GroupMember, GroupProfile, GroupRepository, GroupStartingScene, LifecycleStatus, MemoryPolicy,
+    RepositoryError, Scene, SceneAssetLink, SceneAssetSlot, SceneOwner, SceneVariant, Selection,
+    SpeakerSelection, ValidationError,
 };
 use lettuce_types::{
     AssetId, CharacterId, GroupId, ModelProfileId, Page, PageRequest, PersonaId, PromptDocumentId,
@@ -430,7 +430,9 @@ fn ensure_group(
 }
 
 fn next_revision(value: Revision) -> Result<Revision, RepositoryError> {
-    value.next().map_err(|error| RepositoryError::Storage { reason: error.to_string() })
+    value.next().map_err(|error| RepositoryError::Storage {
+        reason: error.to_string(),
+    })
 }
 
 fn bump_group(
@@ -572,25 +574,55 @@ fn insert_scene(
 ) -> Result<(), RepositoryError> {
     starting.validate(group_id)?;
     tx.execute("INSERT INTO group_starting_scenes (group_id,id,status,ordinal,content_json,direction,selected_variant_id,revision,created_at,updated_at) VALUES (?1,?2,?3,0,?4,?5,?6,?7,?8,?9) ON CONFLICT(group_id,id) DO UPDATE SET status=excluded.status,content_json=excluded.content_json,direction=excluded.direction,selected_variant_id=excluded.selected_variant_id,revision=excluded.revision,created_at=excluded.created_at,updated_at=excluded.updated_at WHERE (status,content_json,direction,selected_variant_id,revision,created_at,updated_at) IS NOT (excluded.status,excluded.content_json,excluded.direction,excluded.selected_variant_id,excluded.revision,excluded.created_at,excluded.updated_at)", params![group_id.to_string(), starting.scene.id.to_string(), status_name(starting.scene.status), encode(&starting.scene.content, DOCUMENT_VERSION)?, starting.scene.direction, starting.scene.selected_variant_id.map(|id| id.to_string()), sql_revision(starting.scene.revision)?, starting.scene.created_at.get(), starting.scene.updated_at.get()]).map_err(db_error)?;
-    tx.execute("DELETE FROM group_scene_variants WHERE group_id=?1 AND scene_id=?2", params![group_id.to_string(), starting.scene.id.to_string()]).map_err(db_error)?;
+    tx.execute(
+        "DELETE FROM group_scene_variants WHERE group_id=?1 AND scene_id=?2",
+        params![group_id.to_string(), starting.scene.id.to_string()],
+    )
+    .map_err(db_error)?;
     for variant in &starting.variants {
         tx.execute("INSERT INTO group_scene_variants (group_id,id,scene_id,ordinal,content_json,direction,revision,created_at,updated_at) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9)", params![group_id.to_string(), variant.id.to_string(), variant.scene_id.to_string(), variant.ordinal, encode(&variant.content, DOCUMENT_VERSION)?, variant.direction, sql_revision(variant.revision)?, variant.created_at.get(), variant.updated_at.get()]).map_err(db_error)?;
     }
     let owner = group_id.to_string();
     let scene = starting.scene.id.to_string();
     let assets = &starting.scene.assets;
-    let ids = serde_json::to_string(&assets.iter().map(|link| link.asset_id.to_string()).collect::<Vec<_>>()).map_err(|error| RepositoryError::Storage {
+    let ids = serde_json::to_string(
+        &assets
+            .iter()
+            .map(|link| link.asset_id.to_string())
+            .collect::<Vec<_>>(),
+    )
+    .map_err(|error| RepositoryError::Storage {
         reason: error.to_string(),
     })?;
     tx.execute("DELETE FROM group_scene_assets WHERE group_id=?1 AND scene_id=?2 AND asset_id NOT IN (SELECT value FROM json_each(?3))", params![owner, scene, ids]).map_err(db_error)?;
     let mut statement = tx.prepare("SELECT id,asset_id,slot,ordinal FROM group_scene_assets WHERE group_id=?1 AND scene_id=?2").map_err(db_error)?;
-    let existing = statement.query_map(params![owner, scene], |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?, row.get::<_, String>(2)?, row.get::<_, u32>(3)?))).map_err(db_error)?.collect::<rusqlite::Result<Vec<_>>>().map_err(db_error)?;
+    let existing = statement
+        .query_map(params![owner, scene], |row| {
+            Ok((
+                row.get::<_, String>(0)?,
+                row.get::<_, String>(1)?,
+                row.get::<_, String>(2)?,
+                row.get::<_, u32>(3)?,
+            ))
+        })
+        .map_err(db_error)?
+        .collect::<rusqlite::Result<Vec<_>>>()
+        .map_err(db_error)?;
     drop(statement);
-    let offset = existing.iter().map(|row| i64::from(row.3)).chain(assets.iter().map(|link| i64::from(link.ordinal))).max().unwrap_or(0) + 1;
+    let offset = existing
+        .iter()
+        .map(|row| i64::from(row.3))
+        .chain(assets.iter().map(|link| i64::from(link.ordinal)))
+        .max()
+        .unwrap_or(0)
+        + 1;
     for (index, row) in existing.iter().enumerate() {
-        let link = assets.iter().find(|link| link.asset_id.to_string() == row.1).ok_or_else(|| RepositoryError::Storage {
-            reason: "insert scene: a required value is missing".to_owned(),
-        })?;
+        let link = assets
+            .iter()
+            .find(|link| link.asset_id.to_string() == row.1)
+            .ok_or_else(|| RepositoryError::Storage {
+                reason: "insert scene: a required value is missing".to_owned(),
+            })?;
         if row.2 != scene_slot_name(link.slot) || row.3 != link.ordinal {
             tx.execute("UPDATE group_scene_assets SET slot='inline',ordinal=?4 WHERE group_id=?1 AND scene_id=?2 AND asset_id=?3", params![owner, scene, row.1, offset + i64::try_from(index).map_err(|error| RepositoryError::Storage {
                 reason: error.to_string(),
@@ -599,7 +631,12 @@ fn insert_scene(
     }
     for asset in assets {
         ensure_image_asset(tx, asset.asset_id)?;
-        if existing.iter().any(|row| row.0 == asset.id.to_string() && row.1 == asset.asset_id.to_string() && row.2 == scene_slot_name(asset.slot) && row.3 == asset.ordinal) {
+        if existing.iter().any(|row| {
+            row.0 == asset.id.to_string()
+                && row.1 == asset.asset_id.to_string()
+                && row.2 == scene_slot_name(asset.slot)
+                && row.3 == asset.ordinal
+        }) {
             continue;
         }
         tx.execute("INSERT INTO group_scene_assets(group_id,scene_id,id,asset_id,blob_kind,slot,ordinal) VALUES (?1,?2,?3,?4,'image',?5,?6) ON CONFLICT(group_id,scene_id,asset_id) DO UPDATE SET id=excluded.id,slot=excluded.slot,ordinal=excluded.ordinal", params![owner, scene, asset.id.to_string(), asset.asset_id.to_string(), scene_slot_name(asset.slot), asset.ordinal]).map_err(db_error)?;
@@ -700,7 +737,14 @@ fn write_presentation(
     presentation: &ChatAppearanceV1,
 ) -> Result<(), RepositoryError> {
     presentation.validate()?;
-    let ids = serde_json::to_string(&presentation.referenced_asset_ids().iter().map(ToString::to_string).collect::<Vec<_>>()).map_err(|error| RepositoryError::Storage {
+    let ids = serde_json::to_string(
+        &presentation
+            .referenced_asset_ids()
+            .iter()
+            .map(ToString::to_string)
+            .collect::<Vec<_>>(),
+    )
+    .map_err(|error| RepositoryError::Storage {
         reason: error.to_string(),
     })?;
     tx.execute("DELETE FROM group_presentation_asset_refs WHERE group_id=?1 AND asset_id NOT IN (SELECT value FROM json_each(?2))", params![group_id.to_string(), ids]).map_err(db_error)?;
@@ -724,8 +768,17 @@ fn write_presentation_overrides(
     group_id: GroupId,
     fields: Option<&std::collections::BTreeSet<String>>,
 ) -> Result<(), RepositoryError> {
-    let fields = fields.map(serde_json::to_string).transpose().map_err(|error| RepositoryError::Storage { reason: error.to_string() })?;
-    tx.execute("UPDATE groups SET presentation_overrides_json=?2 WHERE id=?1", params![group_id.to_string(), fields]).map_err(db_error)?;
+    let fields = fields
+        .map(serde_json::to_string)
+        .transpose()
+        .map_err(|error| RepositoryError::Storage {
+            reason: error.to_string(),
+        })?;
+    tx.execute(
+        "UPDATE groups SET presentation_overrides_json=?2 WHERE id=?1",
+        params![group_id.to_string(), fields],
+    )
+    .map_err(db_error)?;
     Ok(())
 }
 
@@ -764,7 +817,11 @@ pub(crate) fn insert_group_rows(
     tx.execute("INSERT INTO groups (id,status,name,normalized_name,chat_mode,persona_selection_kind,persona_id,speaker_selection,memory_policy,disable_character_lorebooks,group_conversation_prompt_id,group_roleplay_prompt_id,presentation_json,background_asset_id,background_blob_kind,starting_scene_id,revision,created_at,updated_at,time_awareness,disable_character_notes,companion_mode) VALUES (?1,?2,?3,?4,'roleplay',?5,?6,?7,?8,?9,?10,?11,?12,?13,'image',?14,?15,?16,?17,?18,?19,?20)", params![plan.group.id.to_string(), status_name(plan.group.status), plan.group.name, canonical_name(&plan.group.name), selection_kind(&plan.group.persona), match &plan.group.persona { Selection::Explicit(id) => Some(id.to_string()), _ => None }, speaker_name(plan.group.speaker_selection), memory_name(plan.group.memory_policy), plan.group.disable_character_lorebooks, None::<String>, plan.group.group_roleplay_prompt_id.map(|id| id.to_string()), encode(&plan.group.presentation, PRESENTATION_VERSION)?, plan.group.background_asset_id.map(|id| id.to_string()), plan.group.starting_scene_id.map(|id| id.to_string()), sql_revision(plan.group.revision)?, plan.group.created_at.get(), plan.group.updated_at.get(), plan.group.time_awareness, plan.group.disable_character_notes, plan.group.companion_mode]).map_err(db_error)?;
     write_members(tx, plan.group.id, &plan.group.members)?;
     write_presentation(tx, plan.group.id, &plan.group.presentation)?;
-    write_presentation_overrides(tx, plan.group.id, plan.group.presentation_overrides.as_ref())?;
+    write_presentation_overrides(
+        tx,
+        plan.group.id,
+        plan.group.presentation_overrides.as_ref(),
+    )?;
     if let Some(starting) = &plan.starting_scene {
         insert_scene(tx, plan.group.id, starting)?;
     }
@@ -872,7 +929,13 @@ fn replace_group_graph(
     let group = &details.group;
     tx.execute(
         "DELETE FROM group_starting_scenes WHERE group_id=?1 AND (?2 IS NULL OR id<>?2)",
-        params![group.id.to_string(), details.starting_scene.as_ref().map(|scene| scene.scene.id.to_string())],
+        params![
+            group.id.to_string(),
+            details
+                .starting_scene
+                .as_ref()
+                .map(|scene| scene.scene.id.to_string())
+        ],
     )
     .map_err(db_error)?;
     tx.execute("UPDATE groups SET status=?2,name=?3,normalized_name=?4,chat_mode='roleplay',persona_selection_kind=?5,persona_id=?6,speaker_selection=?7,memory_policy=?8,disable_character_lorebooks=?9,group_conversation_prompt_id=?10,group_roleplay_prompt_id=?11,presentation_json=?12,background_asset_id=?13,starting_scene_id=?14,revision=?15,created_at=?16,updated_at=?17,time_awareness=?18,disable_character_notes=?19,companion_mode=?20 WHERE id=?1", params![group.id.to_string(), status_name(group.status), group.name, canonical_name(&group.name), selection_kind(&group.persona), match &group.persona { Selection::Explicit(id) => Some(id.to_string()), _ => None }, speaker_name(group.speaker_selection), memory_name(group.memory_policy), group.disable_character_lorebooks, None::<String>, group.group_roleplay_prompt_id.map(|id| id.to_string()), encode(&group.presentation, PRESENTATION_VERSION)?, group.background_asset_id.map(|id| id.to_string()), group.starting_scene_id.map(|id| id.to_string()), sql_revision(group.revision)?, group.created_at.get(), group.updated_at.get(), group.time_awareness, group.disable_character_notes, group.companion_mode]).map_err(db_error)?;
@@ -964,9 +1027,11 @@ impl crate::ApiOperationTransaction<'_, '_> {
 
 impl GroupRepository for Database {
     fn create(&self, plan: CreateGroupPlan) -> Result<GroupDetails, RepositoryError> {
-        let mut connection = self.connection().map_err(|error| RepositoryError::Storage {
-            reason: error.to_string(),
-        })?;
+        let mut connection = self
+            .connection()
+            .map_err(|error| RepositoryError::Storage {
+                reason: error.to_string(),
+            })?;
         let tx = connection
             .transaction_with_behavior(TransactionBehavior::Immediate)
             .map_err(db_error)?;
@@ -976,9 +1041,11 @@ impl GroupRepository for Database {
     }
 
     fn get(&self, id: GroupId) -> Result<Option<GroupDetails>, RepositoryError> {
-        let mut connection = self.connection().map_err(|error| RepositoryError::Storage {
-            reason: error.to_string(),
-        })?;
+        let mut connection = self
+            .connection()
+            .map_err(|error| RepositoryError::Storage {
+                reason: error.to_string(),
+            })?;
         let tx = connection
             .transaction_with_behavior(TransactionBehavior::Deferred)
             .map_err(db_error)?;
@@ -994,7 +1061,16 @@ impl GroupRepository for Database {
     ) -> Result<Page<lettuce_characters::GroupLibraryItem>, RepositoryError> {
         use lettuce_characters::{GroupLibraryItem, LibrarySort};
         let query = canonical_name(request.text.trim());
-        let cursor = cursor_decode(page.cursor.as_deref(), (request.sort, canonical_name(request.text.trim()), false, request.include_archived, "group"))?;
+        let cursor = cursor_decode(
+            page.cursor.as_deref(),
+            (
+                request.sort,
+                canonical_name(request.text.trim()),
+                false,
+                request.include_archived,
+                "group",
+            ),
+        )?;
         let (column, comparison, direction) = match request.sort {
             LibrarySort::CreatedAsc => ("created_at", ">", "ASC"),
             LibrarySort::UpdatedDesc => ("activity_at", "<", "DESC"),
@@ -1012,9 +1088,11 @@ impl GroupRepository for Database {
               WHERE conversation.kind='group' AND json_extract(conversation.kind_json, '$.value.details.group.source_id')=groups.id), groups.updated_at) AS activity_at FROM groups
         ) SELECT id,activity_at,{column} FROM library WHERE (?1 OR status='active') AND normalized_name LIKE ?2 ESCAPE '\\'
           AND (?3 IS NULL OR {column} {comparison} ?3 OR ({column}=?3 AND id>?4)) ORDER BY {column} {direction},id ASC LIMIT ?5");
-        let mut connection = self.connection().map_err(|error| RepositoryError::Storage {
-            reason: error.to_string(),
-        })?;
+        let mut connection = self
+            .connection()
+            .map_err(|error| RepositoryError::Storage {
+                reason: error.to_string(),
+            })?;
         let tx = connection
             .transaction_with_behavior(TransactionBehavior::Deferred)
             .map_err(db_error)?;
@@ -1063,7 +1141,17 @@ impl GroupRepository for Database {
         }
         let next_cursor = if has_more {
             last.map(|(id, key)| {
-                cursor_encode(key, id, (request.sort, canonical_name(request.text.trim()), false, request.include_archived, "group"))
+                cursor_encode(
+                    key,
+                    id,
+                    (
+                        request.sort,
+                        canonical_name(request.text.trim()),
+                        false,
+                        request.include_archived,
+                        "group",
+                    ),
+                )
             })
             .transpose()?
         } else {
@@ -1080,9 +1168,11 @@ impl GroupRepository for Database {
         name: String,
         now: TimestampMillis,
     ) -> Result<GroupProfile, RepositoryError> {
-        let mut connection = self.connection().map_err(|error| RepositoryError::Storage {
-            reason: error.to_string(),
-        })?;
+        let mut connection = self
+            .connection()
+            .map_err(|error| RepositoryError::Storage {
+                reason: error.to_string(),
+            })?;
         let tx = connection
             .transaction_with_behavior(TransactionBehavior::Immediate)
             .map_err(db_error)?;
@@ -1119,9 +1209,11 @@ impl GroupRepository for Database {
         persona: Selection<PersonaId>,
         now: TimestampMillis,
     ) -> Result<GroupProfile, RepositoryError> {
-        let mut connection = self.connection().map_err(|error| RepositoryError::Storage {
-            reason: error.to_string(),
-        })?;
+        let mut connection = self
+            .connection()
+            .map_err(|error| RepositoryError::Storage {
+                reason: error.to_string(),
+            })?;
         let tx = connection
             .transaction_with_behavior(TransactionBehavior::Immediate)
             .map_err(db_error)?;
@@ -1213,9 +1305,11 @@ impl GroupRepository for Database {
         roleplay_prompt_id: Option<PromptDocumentId>,
         now: TimestampMillis,
     ) -> Result<GroupProfile, RepositoryError> {
-        let mut connection = self.connection().map_err(|error| RepositoryError::Storage {
-            reason: error.to_string(),
-        })?;
+        let mut connection = self
+            .connection()
+            .map_err(|error| RepositoryError::Storage {
+                reason: error.to_string(),
+            })?;
         let tx = connection
             .transaction_with_behavior(TransactionBehavior::Immediate)
             .map_err(db_error)?;
@@ -1244,9 +1338,11 @@ impl GroupRepository for Database {
         presentation: ChatAppearanceV1,
         now: TimestampMillis,
     ) -> Result<GroupProfile, RepositoryError> {
-        let mut connection = self.connection().map_err(|error| RepositoryError::Storage {
-            reason: error.to_string(),
-        })?;
+        let mut connection = self
+            .connection()
+            .map_err(|error| RepositoryError::Storage {
+                reason: error.to_string(),
+            })?;
         let tx = connection
             .transaction_with_behavior(TransactionBehavior::Immediate)
             .map_err(db_error)?;
@@ -1277,9 +1373,11 @@ impl GroupRepository for Database {
         asset_id: Option<AssetId>,
         now: TimestampMillis,
     ) -> Result<GroupProfile, RepositoryError> {
-        let mut connection = self.connection().map_err(|error| RepositoryError::Storage {
-            reason: error.to_string(),
-        })?;
+        let mut connection = self
+            .connection()
+            .map_err(|error| RepositoryError::Storage {
+                reason: error.to_string(),
+            })?;
         let tx = connection
             .transaction_with_behavior(TransactionBehavior::Immediate)
             .map_err(db_error)?;
@@ -1315,9 +1413,11 @@ impl GroupRepository for Database {
         mut starting_scene: Option<GroupStartingScene>,
         now: TimestampMillis,
     ) -> Result<GroupDetails, RepositoryError> {
-        let mut connection = self.connection().map_err(|error| RepositoryError::Storage {
-            reason: error.to_string(),
-        })?;
+        let mut connection = self
+            .connection()
+            .map_err(|error| RepositoryError::Storage {
+                reason: error.to_string(),
+            })?;
         let tx = connection
             .transaction_with_behavior(TransactionBehavior::Immediate)
             .map_err(db_error)?;
@@ -1353,11 +1453,12 @@ impl GroupRepository for Database {
             insert_scene(&tx, id, scene)?;
         }
         bump_group(&tx, id, expected_revision, now)?;
-        let result = load_details(&tx, id)
-            .map_err(db_error)?
-            .ok_or_else(|| RepositoryError::Storage {
-                reason: "set starting scene: a required value is missing".to_owned(),
-            })?;
+        let result =
+            load_details(&tx, id)
+                .map_err(db_error)?
+                .ok_or_else(|| RepositoryError::Storage {
+                    reason: "set starting scene: a required value is missing".to_owned(),
+                })?;
         tx.commit().map_err(db_error)?;
         Ok(result)
     }
@@ -1369,9 +1470,11 @@ impl GroupRepository for Database {
         members: Vec<GroupMember>,
         now: TimestampMillis,
     ) -> Result<GroupProfile, RepositoryError> {
-        let mut connection = self.connection().map_err(|error| RepositoryError::Storage {
-            reason: error.to_string(),
-        })?;
+        let mut connection = self
+            .connection()
+            .map_err(|error| RepositoryError::Storage {
+                reason: error.to_string(),
+            })?;
         let tx = connection
             .transaction_with_behavior(TransactionBehavior::Immediate)
             .map_err(db_error)?;
@@ -1408,9 +1511,10 @@ impl GroupRepository for Database {
                 .position(|m| m.character_id == character_id)
                 .ok_or(RepositoryError::NotFound)?;
             let member = members.remove(index);
-            let target = usize::try_from(target_ordinal).map_err(|error| RepositoryError::Storage {
-                reason: error.to_string(),
-            })?;
+            let target =
+                usize::try_from(target_ordinal).map_err(|error| RepositoryError::Storage {
+                    reason: error.to_string(),
+                })?;
             if target > members.len() {
                 return Err(RepositoryError::Invalid(ValidationError::InvalidValue {
                     field: "group.member.ordinal",
@@ -1418,9 +1522,10 @@ impl GroupRepository for Database {
             }
             members.insert(target, member);
             for (ordinal, member) in members.iter_mut().enumerate() {
-                member.ordinal = u32::try_from(ordinal).map_err(|error| RepositoryError::Storage {
-                    reason: error.to_string(),
-                })?;
+                member.ordinal =
+                    u32::try_from(ordinal).map_err(|error| RepositoryError::Storage {
+                        reason: error.to_string(),
+                    })?;
             }
             Ok(())
         })
@@ -1490,9 +1595,11 @@ impl Database {
         value: T,
         mutate: F,
     ) -> Result<GroupProfile, RepositoryError> {
-        let mut connection = self.connection().map_err(|error| RepositoryError::Storage {
-            reason: error.to_string(),
-        })?;
+        let mut connection = self
+            .connection()
+            .map_err(|error| RepositoryError::Storage {
+                reason: error.to_string(),
+            })?;
         let tx = connection
             .transaction_with_behavior(TransactionBehavior::Immediate)
             .map_err(db_error)?;
@@ -1527,9 +1634,11 @@ impl Database {
     where
         F: FnOnce(&mut Vec<GroupMember>) -> Result<(), RepositoryError>,
     {
-        let mut connection = self.connection().map_err(|error| RepositoryError::Storage {
-            reason: error.to_string(),
-        })?;
+        let mut connection = self
+            .connection()
+            .map_err(|error| RepositoryError::Storage {
+                reason: error.to_string(),
+            })?;
         let tx = connection
             .transaction_with_behavior(TransactionBehavior::Immediate)
             .map_err(db_error)?;
@@ -1565,9 +1674,11 @@ impl Database {
         now: TimestampMillis,
         allow_archived: bool,
     ) -> Result<GroupProfile, RepositoryError> {
-        let mut connection = self.connection().map_err(|error| RepositoryError::Storage {
-            reason: error.to_string(),
-        })?;
+        let mut connection = self
+            .connection()
+            .map_err(|error| RepositoryError::Storage {
+                reason: error.to_string(),
+            })?;
         let tx = connection
             .transaction_with_behavior(TransactionBehavior::Immediate)
             .map_err(db_error)?;
@@ -1617,9 +1728,11 @@ impl Database {
 
 impl lettuce_characters::GroupDependencyReader for Database {
     fn dependencies(&self, id: GroupId) -> Result<DependencyReport, RepositoryError> {
-        let mut connection = self.connection().map_err(|error| RepositoryError::Storage {
-            reason: error.to_string(),
-        })?;
+        let mut connection = self
+            .connection()
+            .map_err(|error| RepositoryError::Storage {
+                reason: error.to_string(),
+            })?;
         let tx = connection
             .transaction_with_behavior(TransactionBehavior::Deferred)
             .map_err(db_error)?;
@@ -2014,8 +2127,14 @@ mod tests {
             TimestampMillis::new(1),
         )
         .expect("group");
-        GroupRepository::create(&database, CreateGroupPlan { group, starting_scene: None })
-            .expect("create");
+        GroupRepository::create(
+            &database,
+            CreateGroupPlan {
+                group,
+                starting_scene: None,
+            },
+        )
+        .expect("create");
         let note = |group_id, visible_to: Vec<CharacterId>, content: &str| GroupScheduledNote {
             id: uuid::Uuid::new_v4(),
             group_id,
@@ -2034,10 +2153,15 @@ mod tests {
         let everyone = database
             .upsert_group_note(note(group_id, Vec::new(), " For all "))
             .expect("note for everyone");
-        assert_eq!((everyone.label.as_str(), everyone.content.as_str()), ("Label", "For all"));
+        assert_eq!(
+            (everyone.label.as_str(), everyone.content.as_str()),
+            ("Label", "For all")
+        );
         let mut only_first = note(group_id, vec![first, first], "For one");
         only_first.available_at = TimestampMillis::new(20);
-        let only_first = database.upsert_group_note(only_first).expect("note for one member");
+        let only_first = database
+            .upsert_group_note(only_first)
+            .expect("note for one member");
         assert_eq!(only_first.visible_to, vec![first]);
         assert_eq!(
             database.list_group_notes(group_id).expect("list"),
@@ -2066,7 +2190,9 @@ mod tests {
             GroupScheduledNoteError::GroupNotFound
         );
         assert_eq!(
-            database.list_group_notes(GroupId::new()).expect_err("unknown group"),
+            database
+                .list_group_notes(GroupId::new())
+                .expect_err("unknown group"),
             GroupScheduledNoteError::GroupNotFound
         );
         assert!(matches!(
@@ -2075,8 +2201,13 @@ mod tests {
         ));
 
         database.delete_group_note(everyone.id).expect("delete");
-        database.delete_group_note(everyone.id).expect("delete again");
-        assert_eq!(database.list_group_notes(group_id).expect("list"), vec![changed]);
+        database
+            .delete_group_note(everyone.id)
+            .expect("delete again");
+        assert_eq!(
+            database.list_group_notes(group_id).expect("list"),
+            vec![changed]
+        );
 
         database
             .connection()
@@ -2086,7 +2217,9 @@ mod tests {
         let remaining: i64 = database
             .connection()
             .expect("connection")
-            .query_row("SELECT count(*) FROM group_scheduled_notes", [], |row| row.get(0))
+            .query_row("SELECT count(*) FROM group_scheduled_notes", [], |row| {
+                row.get(0)
+            })
             .expect("count");
         assert_eq!(remaining, 0);
     }
@@ -2322,8 +2455,23 @@ mod tests {
             ),
             Err(RepositoryError::AlreadyActive)
         ));
-        let page = GroupRepository::search(&database, lettuce_characters::GroupSearch { text: String::new(), sort: lettuce_characters::LibrarySort::UpdatedDesc, include_archived: false }, PageRequest::default()).expect("list");
-        assert_eq!(page.items.into_iter().map(|item| item.details.group).collect::<Vec<_>>(), vec![restored.clone()]);
+        let page = GroupRepository::search(
+            &database,
+            lettuce_characters::GroupSearch {
+                text: String::new(),
+                sort: lettuce_characters::LibrarySort::UpdatedDesc,
+                include_archived: false,
+            },
+            PageRequest::default(),
+        )
+        .expect("list");
+        assert_eq!(
+            page.items
+                .into_iter()
+                .map(|item| item.details.group)
+                .collect::<Vec<_>>(),
+            vec![restored.clone()]
+        );
         let dependencies =
             GroupDependencyReader::dependencies(&database, group_id).expect("dependencies");
         assert!(
@@ -2450,7 +2598,8 @@ mod tests {
         group.companion_mode = true;
         group.group_roleplay_prompt_id = Some(PromptDocumentId::new());
         group.presentation = presentation.clone();
-        group.presentation_overrides = Some(["font_size".to_owned(), "chat_widget_slots".to_owned()].into());
+        group.presentation_overrides =
+            Some(["font_size".to_owned(), "chat_widget_slots".to_owned()].into());
         group.background_asset_id = Some(background_asset);
         group.starting_scene_id = Some(scene_id);
         group.validate().expect("full group");
@@ -3121,21 +3270,40 @@ mod tests {
             )
             .expect("create");
         }
-        let page = GroupRepository::search(&first_database, lettuce_characters::GroupSearch { text: String::new(), sort: lettuce_characters::LibrarySort::UpdatedDesc, include_archived: false }, PageRequest {
+        let page = GroupRepository::search(
+            &first_database,
+            lettuce_characters::GroupSearch {
+                text: String::new(),
+                sort: lettuce_characters::LibrarySort::UpdatedDesc,
+                include_archived: false,
+            },
+            PageRequest {
                 cursor: None,
                 limit: lettuce_types::PageLimit::new(2),
-            })
+            },
+        )
         .expect("first page");
         assert_eq!(page.items.len(), 2);
         let cursor = page.next_cursor.clone().expect("next cursor");
-        let next = GroupRepository::search(&first_database, lettuce_characters::GroupSearch { text: String::new(), sort: lettuce_characters::LibrarySort::UpdatedDesc, include_archived: false }, PageRequest {
+        let next = GroupRepository::search(
+            &first_database,
+            lettuce_characters::GroupSearch {
+                text: String::new(),
+                sort: lettuce_characters::LibrarySort::UpdatedDesc,
+                include_archived: false,
+            },
+            PageRequest {
                 cursor: Some(cursor),
                 limit: lettuce_types::PageLimit::new(2),
-            })
+            },
+        )
         .expect("second page");
         assert_eq!(next.items.len(), 1);
         assert!(next.next_cursor.is_none());
-        assert_eq!(page.items[0].details.group.updated_at, TimestampMillis::new(30));
+        assert_eq!(
+            page.items[0].details.group.updated_at,
+            TimestampMillis::new(30)
+        );
         assert!(ids.contains(&page.items[0].details.group.id));
 
         let second_database = Database::open(&path).expect("second database");
@@ -3277,19 +3445,44 @@ mod tests {
         let database = Database::open_in_memory().expect("database");
         let mut plan = library_plan(&database);
         let asset = image_asset(&database, 'e');
-        let mut scene = Scene::new(SceneId::new(), SceneOwner::Group(plan.group.id), 0, SceneDocumentV1::new(vec![ScenePart::Text { text: "Opening".into() }]).expect("document"), TimestampMillis::new(1)).expect("scene");
-        scene.assets.push(SceneAssetLink { id: SceneAssetLinkId::new(), asset_id: asset, slot: SceneAssetSlot::Background, ordinal: 0 });
+        let mut scene = Scene::new(
+            SceneId::new(),
+            SceneOwner::Group(plan.group.id),
+            0,
+            SceneDocumentV1::new(vec![ScenePart::Text {
+                text: "Opening".into(),
+            }])
+            .expect("document"),
+            TimestampMillis::new(1),
+        )
+        .expect("scene");
+        scene.assets.push(SceneAssetLink {
+            id: SceneAssetLinkId::new(),
+            asset_id: asset,
+            slot: SceneAssetSlot::Background,
+            ordinal: 0,
+        });
         plan.group.starting_scene_id = Some(scene.id);
-        plan.starting_scene = Some(GroupStartingScene { scene, variants: Vec::new() });
+        plan.starting_scene = Some(GroupStartingScene {
+            scene,
+            variants: Vec::new(),
+        });
         GroupRepository::create(&database, plan.clone()).expect("create");
         for revision in 1..=2 {
             if revision == 2 {
-                plan.starting_scene.as_mut().expect("scene").scene.direction = Some("Edited text".into());
+                plan.starting_scene.as_mut().expect("scene").scene.direction =
+                    Some("Edited text".into());
             }
             database.commit_api_operation::<GroupDetails, crate::ApiOperationError>("group_save", &revision.to_string(), "digest", TimestampMillis::new(10), |scope| scope.save_group(plan.clone(), Some(Revision::new(revision)), TimestampMillis::new(10)).map_err(|error| { tracing::warn!(%error, "group save keeps unchanged scene assets out of gc failed"); crate::ApiOperationError::Storage {
                 reason: "injected failure",
             } })).expect("save");
-            let queued: i64 = database.connection().expect("lock").query_row("SELECT count(*) FROM media_gc_candidates", [], |row| row.get(0)).expect("queue");
+            let queued: i64 = database
+                .connection()
+                .expect("lock")
+                .query_row("SELECT count(*) FROM media_gc_candidates", [], |row| {
+                    row.get(0)
+                })
+                .expect("queue");
             assert_eq!(queued, 0);
         }
     }
@@ -3329,7 +3522,10 @@ mod tests {
             )
         };
         database.connection().expect("lock").execute_batch("CREATE TEMP TRIGGER fail_group_save_receipt BEFORE INSERT ON api_operation_receipts BEGIN SELECT RAISE(ABORT,'late failure'); END;").expect("fault");
-        assert!(matches!(apply("save", "digest"), Err(crate::ApiOperationError::Storage { .. })));
+        assert!(matches!(
+            apply("save", "digest"),
+            Err(crate::ApiOperationError::Storage { .. })
+        ));
         assert_eq!(
             GroupRepository::get(&database, before.group.id).expect("get"),
             Some(before.clone())

@@ -8,11 +8,10 @@ use serde_json::{Value, json};
 use crate::api::tests::{Harness, Reply, harness_over};
 
 fn setup() -> (std::path::PathBuf, Harness) {
-    let root = std::env::temp_dir()
-        .join(format!(
-            "lettuce-entity-files-{}",
-            lettuce_types::JobId::new()
-        ));
+    let root = std::env::temp_dir().join(format!(
+        "lettuce-entity-files-{}",
+        lettuce_types::JobId::new()
+    ));
     std::fs::create_dir_all(&root).expect("folder");
     let backend = Arc::new(
         crate::AppBackend::open(
@@ -193,9 +192,10 @@ async fn an_unreadable_persona_avatar_is_a_named_warning_and_the_persona_imports
         panic!("synchronous persona")
     };
     assert!(warnings.iter().any(|warning| warning.field == "avatar"));
-    let persona = crate::api::persona_get(&harness.context, dto::PersonaGetRequest { persona_id: id })
-        .await
-        .expect("persona");
+    let persona =
+        crate::api::persona_get(&harness.context, dto::PersonaGetRequest { persona_id: id })
+            .await
+            .expect("persona");
     assert_eq!(persona.draft.title, "Writer");
     assert!(persona.assets.is_empty());
     std::fs::remove_dir_all(root).expect("folder");
@@ -312,7 +312,8 @@ async fn group_import_with_an_unmapped_speaker_fails_typed_before_writing() {
     .expect("admit") else {
         panic!("job")
     };
-    let runner = crate::api::JobRunner::new(harness.context.clone(), crate::api::JobHandlers::standard());
+    let runner =
+        crate::api::JobRunner::new(harness.context.clone(), crate::api::JobHandlers::standard());
     assert!(runner.run_once().await.expect("run"));
     runner.wait_idle().await;
     let job = crate::api::job_get(&harness.context, dto::JobGetRequest { job_id })
@@ -334,7 +335,8 @@ async fn group_import_with_an_unmapped_speaker_fails_typed_before_writing() {
 async fn chat_commit_needs_no_preview_in_this_process() {
     let (root, harness) = setup();
     let path = root.join("chat.jsonl");
-    let raw = "{\"character_name\":\"Ada\"}\n{\"name\":\"Ada\",\"is_user\":false,\"mes\":\"Hello\"}";
+    let raw =
+        "{\"character_name\":\"Ada\"}\n{\"name\":\"Ada\",\"is_user\":false,\"mes\":\"Hello\"}";
     std::fs::write(&path, raw).expect("chat");
     let source = dto::FileSource {
         uri: path.display().to_string(),
@@ -351,7 +353,8 @@ async fn chat_commit_needs_no_preview_in_this_process() {
     )
     .await
     .expect("admit without a preview");
-    let runner = crate::api::JobRunner::new(harness.context.clone(), crate::api::JobHandlers::standard());
+    let runner =
+        crate::api::JobRunner::new(harness.context.clone(), crate::api::JobHandlers::standard());
     assert!(runner.run_once().await.expect("run"));
     runner.wait_idle().await;
     let dto::ImportCommitResult::Job { job_id } = result else {
@@ -468,7 +471,12 @@ async fn chat_apply_rolls_back_all_rows_and_two_workers_import_once() {
             harness.context.now(),
         )
         .expect("prepare");
-    let result: Result<(), ApiOperationError> = database.commit_api_operation("import_chat_apply", "rollback", "rollback", harness.context.now(), |scope| {
+    let result: Result<(), ApiOperationError> = database.commit_api_operation(
+        "import_chat_apply",
+        "rollback",
+        "rollback",
+        harness.context.now(),
+        |scope| {
             scope
                 .import_chat(
                     prepared.group,
@@ -477,10 +485,17 @@ async fn chat_apply_rolls_back_all_rows_and_two_workers_import_once() {
                     harness.context.now(),
                 )
                 .expect("chat write");
-            Err(ApiOperationError::Storage { reason: "simulated failure" })
+            Err(ApiOperationError::Storage {
+                reason: "simulated failure",
+            })
         },
     );
-    assert_eq!(result, Err(ApiOperationError::Storage { reason: "simulated failure" }));
+    assert_eq!(
+        result,
+        Err(ApiOperationError::Storage {
+            reason: "simulated failure"
+        })
+    );
     assert_eq!(
         database.read_provider_backup_graph().expect("after"),
         before
@@ -504,8 +519,10 @@ async fn chat_apply_rolls_back_all_rows_and_two_workers_import_once() {
     else {
         panic!("job")
     };
-    let first = crate::api::JobRunner::new(harness.context.clone(), crate::api::JobHandlers::standard());
-    let second = crate::api::JobRunner::new(harness.context.clone(), crate::api::JobHandlers::standard());
+    let first =
+        crate::api::JobRunner::new(harness.context.clone(), crate::api::JobHandlers::standard());
+    let second =
+        crate::api::JobRunner::new(harness.context.clone(), crate::api::JobHandlers::standard());
     let (a, b) = tokio::join!(first.run_once(), second.run_once());
     assert!(a.expect("first") || b.expect("second"));
     first.wait_idle().await;
@@ -519,7 +536,12 @@ async fn chat_apply_rolls_back_all_rows_and_two_workers_import_once() {
     .await
     .expect("job");
     assert_eq!(job.state, dto::JobStateDto::Succeeded);
-    assert!(database.lookup_api_operation("import_chat_apply", "once-chat").expect("receipt lookup").is_some());
+    assert!(
+        database
+            .lookup_api_operation("import_chat_apply", "once-chat")
+            .expect("receipt lookup")
+            .is_some()
+    );
     assert!(matches!(
         job.result,
         Some(dto::JobResultDto::Conversation { .. })
@@ -546,8 +568,7 @@ async fn chat_apply_rolls_back_all_rows_and_two_workers_import_once() {
 async fn shutdown_after_a_chat_claim_leaves_nothing_and_restart_retries_once() {
     use crate::api::JobHandler;
     use lettuce_jobs::{JobStore, WorkerId};
-    let root = std::env::temp_dir()
-        .join(format!("chat-restart-{}", lettuce_types::JobId::new()));
+    let root = std::env::temp_dir().join(format!("chat-restart-{}", lettuce_types::JobId::new()));
     std::fs::create_dir_all(&root).expect("folder");
     let path = root.join("state.sqlite3");
     let backend = Arc::new(
@@ -632,7 +653,8 @@ async fn shutdown_after_a_chat_claim_leaves_nothing_and_restart_retries_once() {
         .context
         .recover_after_restart()
         .expect("recover orphan");
-    let runner = crate::api::JobRunner::new(harness.context.clone(), crate::api::JobHandlers::standard());
+    let runner =
+        crate::api::JobRunner::new(harness.context.clone(), crate::api::JobHandlers::standard());
     assert!(runner.run_once().await.expect("restart"));
     runner.wait_idle().await;
     assert_eq!(
@@ -690,9 +712,10 @@ async fn avatar_server(
         "../../../tests/fixtures/provider-test-server.pem"
     ))
     .expect("cert");
-    let key =
-        PrivateKeyDer::from_pem_slice(include_bytes!("../../../tests/fixtures/provider-test-key.pem"))
-            .expect("key");
+    let key = PrivateKeyDer::from_pem_slice(include_bytes!(
+        "../../../tests/fixtures/provider-test-key.pem"
+    ))
+    .expect("key");
     let acceptor = TlsAcceptor::from(Arc::new(
         ServerConfig::builder()
             .with_no_client_auth()
@@ -801,11 +824,14 @@ async fn remote_avatar_downloads_when_enabled_and_warns_when_disabled_or_failing
         } else {
             assert!(warnings.is_empty(), "{warnings:?}");
             assert!(
-                !crate::api::persona_get(&harness.context, dto::PersonaGetRequest { persona_id: id })
-                    .await
-                    .expect("persona")
-                    .assets
-                    .is_empty()
+                !crate::api::persona_get(
+                    &harness.context,
+                    dto::PersonaGetRequest { persona_id: id }
+                )
+                .await
+                .expect("persona")
+                .assets
+                .is_empty()
             );
         }
     }
@@ -849,13 +875,22 @@ async fn cancelling_a_remote_avatar_mid_stream_leaves_no_media_object() {
 
 struct RefuseExport;
 impl crate::api::FileAccess for RefuseExport {
-    fn describe(&self, uri: &str) -> Result<crate::api::FileDescription, crate::api::FileAccessError> {
+    fn describe(
+        &self,
+        uri: &str,
+    ) -> Result<crate::api::FileDescription, crate::api::FileAccessError> {
         crate::api::tests::StdFiles.describe(uri)
     }
-    fn open(&self, uri: &str) -> Result<Box<dyn crate::api::FileReader>, crate::api::FileAccessError> {
+    fn open(
+        &self,
+        uri: &str,
+    ) -> Result<Box<dyn crate::api::FileReader>, crate::api::FileAccessError> {
         crate::api::tests::StdFiles.open(uri)
     }
-    fn create(&self, uri: &str) -> Result<Box<dyn std::io::Write + Send>, crate::api::FileAccessError> {
+    fn create(
+        &self,
+        uri: &str,
+    ) -> Result<Box<dyn std::io::Write + Send>, crate::api::FileAccessError> {
         crate::api::tests::StdFiles.create(uri)
     }
     fn remove(&self, uri: &str) -> Result<(), crate::api::FileAccessError> {
@@ -956,15 +991,51 @@ async fn every_export_is_complete_and_failed_writes_preserve_the_old_target() {
         .expect("models")[0]
         .id
         .to_string();
-    let prepared = harness.context.backend().chat_files().prepare_direct(
-        lettuce_transfer::parse_chat_jsonl("{\"character_name\":\"Ada\"}\n{\"name\":\"Ada\",\"mes\":\"Hello\"}", 1).expect("parse transcript"),
-        Some("chat"), Some(harness.character_id), harness.context.now(),
-    ).expect("chat plan");
-    let chat = prepared.record.history.aggregate.conversation.id.to_string();
-    harness.context.backend().database().commit_api_operation::<(), lettuce_database::ApiOperationError>("import_chat_apply", &chat, &chat, harness.context.now(), |scope| {
-        scope.import_chat(prepared.group, prepared.record, prepared.companion, harness.context.now())
-            .map_err(|_| lettuce_database::ApiOperationError::Storage { reason: "simulated failure" })
-    }).expect("chat");
+    let prepared = harness
+        .context
+        .backend()
+        .chat_files()
+        .prepare_direct(
+            lettuce_transfer::parse_chat_jsonl(
+                "{\"character_name\":\"Ada\"}\n{\"name\":\"Ada\",\"mes\":\"Hello\"}",
+                1,
+            )
+            .expect("parse transcript"),
+            Some("chat"),
+            Some(harness.character_id),
+            harness.context.now(),
+        )
+        .expect("chat plan");
+    let chat = prepared
+        .record
+        .history
+        .aggregate
+        .conversation
+        .id
+        .to_string();
+    harness
+        .context
+        .backend()
+        .database()
+        .commit_api_operation::<(), lettuce_database::ApiOperationError>(
+            "import_chat_apply",
+            &chat,
+            &chat,
+            harness.context.now(),
+            |scope| {
+                scope
+                    .import_chat(
+                        prepared.group,
+                        prepared.record,
+                        prepared.companion,
+                        harness.context.now(),
+                    )
+                    .map_err(|_| lettuce_database::ApiOperationError::Storage {
+                        reason: "simulated failure",
+                    })
+            },
+        )
+        .expect("chat");
     let fail = failing_exports(&harness, &root);
     let android = export_context(&harness, &root, Arc::new(AndroidDownloads(root.clone())));
     let success = export_context(&harness, &root, Arc::new(crate::api::tests::StdFiles));
@@ -1143,7 +1214,11 @@ async fn group_and_whole_transcript_roll_back_together_then_import_once() {
         .context
         .backend()
         .chat_files()
-        .prepare_group(lettuce_transfer::parse_chat_jsonl(raw, 1).expect("parse transcript"), &mapping, harness.context.now())
+        .prepare_group(
+            lettuce_transfer::parse_chat_jsonl(raw, 1).expect("parse transcript"),
+            &mapping,
+            harness.context.now(),
+        )
         .expect("prepare group");
     assert!(prepared.group.is_some());
     let before = database.read_provider_backup_graph().expect("before");
@@ -1161,10 +1236,17 @@ async fn group_and_whole_transcript_roll_back_together_then_import_once() {
                     harness.context.now(),
                 )
                 .expect("group and transcript");
-            Err(ApiOperationError::Storage { reason: "simulated failure" })
+            Err(ApiOperationError::Storage {
+                reason: "simulated failure",
+            })
         },
     );
-    assert_eq!(result, Err(ApiOperationError::Storage { reason: "simulated failure" }));
+    assert_eq!(
+        result,
+        Err(ApiOperationError::Storage {
+            reason: "simulated failure"
+        })
+    );
     assert_eq!(
         database.read_provider_backup_graph().expect("after"),
         before
@@ -1184,7 +1266,8 @@ async fn group_and_whole_transcript_roll_back_together_then_import_once() {
     let result = crate::api::import_commit(&harness.context, request.clone())
         .await
         .expect("admit");
-    let runner = crate::api::JobRunner::new(harness.context.clone(), crate::api::JobHandlers::standard());
+    let runner =
+        crate::api::JobRunner::new(harness.context.clone(), crate::api::JobHandlers::standard());
     assert!(runner.run_once().await.expect("run"));
     runner.wait_idle().await;
     let dto::ImportCommitResult::Job { job_id } = result.clone() else {
@@ -1260,12 +1343,21 @@ async fn late_failures_roll_back_media_templates_documents_and_model_defaults() 
             harness.context.now(),
         )
         .expect("profile");
-    let local = harness.context.backend().model_files().prepare(
-        lettuce_transfer::parse_model_import(&json!({
-            "name": "/models/model.gguf", "providerId": crate::LOCAL_LLAMA_PROVIDER_KIND,
-        }).to_string()).expect("local model"),
-        harness.context.now(),
-    ).expect("local plan");
+    let local = harness
+        .context
+        .backend()
+        .model_files()
+        .prepare(
+            lettuce_transfer::parse_model_import(
+                &json!({
+                    "name": "/models/model.gguf", "providerId": crate::LOCAL_LLAMA_PROVIDER_KIND,
+                })
+                .to_string(),
+            )
+            .expect("local model"),
+            harness.context.now(),
+        )
+        .expect("local plan");
     for case in 0..5 {
         let result: Result<String,ApiOperationError> = database.commit_api_operation("import_commit",&format!("late-{case}"),"digest",harness.context.now(),|scope| {
             match case {
@@ -1287,7 +1379,12 @@ async fn late_failures_roll_back_media_templates_documents_and_model_defaults() 
             }
             Err(ApiOperationError::Storage { reason: "simulated failure" })
         });
-        assert_eq!(result, Err(ApiOperationError::Storage { reason: "simulated failure" }));
+        assert_eq!(
+            result,
+            Err(ApiOperationError::Storage {
+                reason: "simulated failure"
+            })
+        );
         assert_eq!(
             database.read_provider_backup_graph().expect("after"),
             before
@@ -1527,7 +1624,10 @@ async fn an_http_avatar_without_a_declared_size_downloads_and_is_checked_as_an_i
         .expect("bind");
     let address = listener.local_addr().expect("address");
     let server = tokio::spawn(async move {
-        for bytes in [crate::api::tests::png_bytes(), b"this is not an image".to_vec()] {
+        for bytes in [
+            crate::api::tests::png_bytes(),
+            b"this is not an image".to_vec(),
+        ] {
             let (mut stream, _) = listener.accept().await.expect("accept");
             let mut request = [0; 4096];
             let size = stream.read(&mut request).await.expect("request");
@@ -1564,11 +1664,14 @@ async fn an_http_avatar_without_a_declared_size_downloads_and_is_checked_as_an_i
         if index == 0 {
             assert!(warnings.is_empty(), "{warnings:?}");
             assert!(
-                !crate::api::persona_get(&harness.context, dto::PersonaGetRequest { persona_id: id })
-                    .await
-                    .expect("persona")
-                    .assets
-                    .is_empty()
+                !crate::api::persona_get(
+                    &harness.context,
+                    dto::PersonaGetRequest { persona_id: id }
+                )
+                .await
+                .expect("persona")
+                .assets
+                .is_empty()
             );
         } else {
             assert!(warnings.iter().any(|warning| warning.field == "avatar"
@@ -1620,13 +1723,22 @@ async fn android_exports_accept_no_target_and_return_the_published_uri() {
 
 struct AndroidDownloads(std::path::PathBuf);
 impl crate::api::FileAccess for AndroidDownloads {
-    fn describe(&self, uri: &str) -> Result<crate::api::FileDescription, crate::api::FileAccessError> {
+    fn describe(
+        &self,
+        uri: &str,
+    ) -> Result<crate::api::FileDescription, crate::api::FileAccessError> {
         crate::api::tests::StdFiles.describe(uri)
     }
-    fn open(&self, uri: &str) -> Result<Box<dyn crate::api::FileReader>, crate::api::FileAccessError> {
+    fn open(
+        &self,
+        uri: &str,
+    ) -> Result<Box<dyn crate::api::FileReader>, crate::api::FileAccessError> {
         crate::api::tests::StdFiles.open(uri)
     }
-    fn create(&self, uri: &str) -> Result<Box<dyn std::io::Write + Send>, crate::api::FileAccessError> {
+    fn create(
+        &self,
+        uri: &str,
+    ) -> Result<Box<dyn std::io::Write + Send>, crate::api::FileAccessError> {
         crate::api::tests::StdFiles.create(uri)
     }
     fn remove(&self, uri: &str) -> Result<(), crate::api::FileAccessError> {
@@ -1679,26 +1791,44 @@ struct HeaderOnlyFiles(Vec<u8>);
 struct HeaderOnlyReader(std::io::Cursor<Vec<u8>>);
 impl std::io::Read for HeaderOnlyReader {
     fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
-        assert!(self.0.position() < crate::api::files::file_kind::HEADER_BYTES as u64, "read past the header");
+        assert!(
+            self.0.position() < crate::api::files::file_kind::HEADER_BYTES as u64,
+            "read past the header"
+        );
         std::io::Read::read(&mut self.0, buffer)
     }
 }
 impl std::io::Seek for HeaderOnlyReader {
     fn seek(&mut self, position: std::io::SeekFrom) -> std::io::Result<u64> {
-        assert!(!matches!(position, std::io::SeekFrom::Start(0)), "reopened body after detection");
+        assert!(
+            !matches!(position, std::io::SeekFrom::Start(0)),
+            "reopened body after detection"
+        );
         std::io::Seek::seek(&mut self.0, position)
     }
 }
 impl crate::api::FileAccess for HeaderOnlyFiles {
-    fn describe(&self, _: &str) -> Result<crate::api::FileDescription, crate::api::FileAccessError> {
-        Ok(crate::api::FileDescription { name: "large".into(), size: 12 * 1024 * 1024 * 1024 })
+    fn describe(
+        &self,
+        _: &str,
+    ) -> Result<crate::api::FileDescription, crate::api::FileAccessError> {
+        Ok(crate::api::FileDescription {
+            name: "large".into(),
+            size: 12 * 1024 * 1024 * 1024,
+        })
     }
-    fn open(&self, _: &str) -> Result<Box<dyn crate::api::FileReader>, crate::api::FileAccessError> {
+    fn open(
+        &self,
+        _: &str,
+    ) -> Result<Box<dyn crate::api::FileReader>, crate::api::FileAccessError> {
         let mut header = self.0.clone();
         header.resize(crate::api::files::file_kind::HEADER_BYTES, 0);
         Ok(Box::new(HeaderOnlyReader(std::io::Cursor::new(header))))
     }
-    fn create(&self, _: &str) -> Result<Box<dyn std::io::Write + Send>, crate::api::FileAccessError> {
+    fn create(
+        &self,
+        _: &str,
+    ) -> Result<Box<dyn std::io::Write + Send>, crate::api::FileAccessError> {
         panic!("no writes")
     }
 }
@@ -1708,9 +1838,31 @@ async fn unsupported_entity_imports_stop_at_the_header() {
     let (root, harness) = setup();
     for magic in [b"GGUF".as_slice(), b"LETTUCE-BACKUP2\0".as_slice()] {
         let context = export_context(&harness, &root, Arc::new(HeaderOnlyFiles(magic.to_vec())));
-        let source = dto::FileSource { uri: "large".into() };
-        assert_eq!(crate::api::import_preview(&context, dto::ImportPreviewRequest { source: source.clone() }).await.expect_err("unsupported").code, ApiErrorCode::Unsupported);
-        assert_eq!(crate::api::import_commit(&context, commit_request(source, "digest".into(), json!({}), "unsupported")).await.expect_err("unsupported").code, ApiErrorCode::Unsupported);
+        let source = dto::FileSource {
+            uri: "large".into(),
+        };
+        assert_eq!(
+            crate::api::import_preview(
+                &context,
+                dto::ImportPreviewRequest {
+                    source: source.clone()
+                }
+            )
+            .await
+            .expect_err("unsupported")
+            .code,
+            ApiErrorCode::Unsupported
+        );
+        assert_eq!(
+            crate::api::import_commit(
+                &context,
+                commit_request(source, "digest".into(), json!({}), "unsupported")
+            )
+            .await
+            .expect_err("unsupported")
+            .code,
+            ApiErrorCode::Unsupported
+        );
     }
     std::fs::remove_dir_all(root).expect("folder");
 }
@@ -1718,22 +1870,41 @@ async fn unsupported_entity_imports_stop_at_the_header() {
 #[tokio::test]
 async fn character_preview_accepts_a_package_without_rules() {
     let (root, harness) = setup();
-    let source = source(&root, "character.json", &json!({"version":1,"character":{"name":"Ada","scenes":[],"disableAvatarGradient":false}}));
+    let source = source(
+        &root,
+        "character.json",
+        &json!({"version":1,"character":{"name":"Ada","scenes":[],"disableAvatarGradient":false}}),
+    );
     let p = preview(&harness.context, source).await;
-    let dto::ImportPreviewContent::Character { content } = p.content else { panic!("character") };
+    let dto::ImportPreviewContent::Character { content } = p.content else {
+        panic!("character")
+    };
     assert_eq!(content.name, "Ada");
-    assert!(serde_json::to_value(content).expect("content").get("rules").is_none());
+    assert!(
+        serde_json::to_value(content)
+            .expect("content")
+            .get("rules")
+            .is_none()
+    );
     std::fs::remove_dir_all(root).expect("folder");
 }
 
 #[tokio::test]
 async fn previews_omit_inert_prompts_and_fabricated_entry_metadata() {
     let (root, harness) = setup();
-    let card = source(&root, "character.json", &json!({"version":1,"character":{"name":"Ada","scenes":[],"disableAvatarGradient":false}}));
+    let card = source(
+        &root,
+        "character.json",
+        &json!({"version":1,"character":{"name":"Ada","scenes":[],"disableAvatarGradient":false}}),
+    );
     let p = preview(&harness.context, card).await;
     let serialized = serde_json::to_value(p.content).expect("content");
     assert!(serialized["content"].get("systemPrompt").is_none());
-    let book = source(&root, "book.json", &json!({"name":"Harbour","entries":[{"keys":["ship"],"content":"A ship"}]}));
+    let book = source(
+        &root,
+        "book.json",
+        &json!({"name":"Harbour","entries":[{"keys":["ship"],"content":"A ship"}]}),
+    );
     let p = preview(&harness.context, book).await;
     let serialized = serde_json::to_value(p.content).expect("content");
     let entry = &serialized["entries"][0];
@@ -1753,7 +1924,10 @@ struct BoundedReader {
 impl std::io::Read for BoundedReader {
     fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
         if self.bounded.load(std::sync::atomic::Ordering::SeqCst) {
-            assert!(buffer.len() <= 64 * 1024, "request attempted a whole-file buffer");
+            assert!(
+                buffer.len() <= 64 * 1024,
+                "request attempted a whole-file buffer"
+            );
         }
         self.reader.read(buffer)
     }
@@ -1764,13 +1938,25 @@ impl std::io::Seek for BoundedReader {
     }
 }
 impl crate::api::FileAccess for BoundedReads {
-    fn describe(&self, uri: &str) -> Result<crate::api::FileDescription, crate::api::FileAccessError> {
+    fn describe(
+        &self,
+        uri: &str,
+    ) -> Result<crate::api::FileDescription, crate::api::FileAccessError> {
         crate::api::tests::StdFiles.describe(uri)
     }
-    fn open(&self, uri: &str) -> Result<Box<dyn crate::api::FileReader>, crate::api::FileAccessError> {
-        Ok(Box::new(BoundedReader { reader: crate::api::tests::StdFiles.open(uri)?, bounded: self.bounded.clone() }))
+    fn open(
+        &self,
+        uri: &str,
+    ) -> Result<Box<dyn crate::api::FileReader>, crate::api::FileAccessError> {
+        Ok(Box::new(BoundedReader {
+            reader: crate::api::tests::StdFiles.open(uri)?,
+            bounded: self.bounded.clone(),
+        }))
     }
-    fn create(&self, _: &str) -> Result<Box<dyn std::io::Write + Send>, crate::api::FileAccessError> {
+    fn create(
+        &self,
+        _: &str,
+    ) -> Result<Box<dyn std::io::Write + Send>, crate::api::FileAccessError> {
         panic!("no writes")
     }
 }
@@ -1779,17 +1965,38 @@ impl crate::api::FileAccess for BoundedReads {
 async fn large_chat_admission_streams_a_digest_in_bounded_reads() {
     let (root, harness) = setup();
     let path = root.join("large.jsonl");
-    let raw = format!("{{\"character_name\":\"Ada\"}}\n{}", json!({"name":"Ada","is_user":false,"mes":"x".repeat(8 * 1024 * 1024)}));
+    let raw = format!(
+        "{{\"character_name\":\"Ada\"}}\n{}",
+        json!({"name":"Ada","is_user":false,"mes":"x".repeat(8 * 1024 * 1024)})
+    );
     std::fs::write(&path, &raw).expect("large transcript");
     let bounded = Arc::new(std::sync::atomic::AtomicBool::new(false));
-    let context = export_context(&harness, &root, Arc::new(BoundedReads { bounded: bounded.clone() }));
-    let source = dto::FileSource { uri: path.display().to_string() };
+    let context = export_context(
+        &harness,
+        &root,
+        Arc::new(BoundedReads {
+            bounded: bounded.clone(),
+        }),
+    );
+    let source = dto::FileSource {
+        uri: path.display().to_string(),
+    };
     let p = preview(&context, source.clone()).await;
     bounded.store(true, std::sync::atomic::Ordering::SeqCst);
     let streamed = super::read_for_commit(&context, &source).expect("streamed digest");
     assert!(streamed.bytes.is_empty());
     assert_eq!(streamed.digest, p.digest);
-    let result = crate::api::import_commit(&context, commit_request(source, p.digest, json!({"character_id":harness.character_id.to_string()}), "large-chat")).await.expect("streamed admission");
+    let result = crate::api::import_commit(
+        &context,
+        commit_request(
+            source,
+            p.digest,
+            json!({"character_id":harness.character_id.to_string()}),
+            "large-chat",
+        ),
+    )
+    .await
+    .expect("streamed admission");
     assert!(matches!(result, dto::ImportCommitResult::Job { .. }));
     std::fs::remove_dir_all(root).expect("folder");
 }
@@ -1803,8 +2010,12 @@ async fn disabled_avatar_downloads_make_no_network_requests() {
     let settings = database.load().expect("settings");
     let mut draft = settings.settings;
     draft.auto_download_character_card_avatars = false;
-    database.save(draft, settings.default_model_profile_id, settings.revision).expect("disable");
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.expect("bind");
+    database
+        .save(draft, settings.default_model_profile_id, settings.revision)
+        .expect("disable");
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+        .await
+        .expect("bind");
     let address = listener.local_addr().expect("address");
     let requests = Arc::new(AtomicUsize::new(0));
     let count = requests.clone();
@@ -1836,7 +2047,11 @@ async fn png_cards_and_charx_agree_with_file_inspection() {
     let card = json!({"spec":"chara_card_v2","spec_version":"2.0","data":{"name":"Ada","description":"Keeper","first_mes":"Hello"}});
     let mut png = crate::api::tests::png_bytes();
     let mut text = b"chara\0".to_vec();
-    text.extend_from_slice(base64::engine::general_purpose::STANDARD.encode(card.to_string()).as_bytes());
+    text.extend_from_slice(
+        base64::engine::general_purpose::STANDARD
+            .encode(card.to_string())
+            .as_bytes(),
+    );
     let mut chunk = (text.len() as u32).to_be_bytes().to_vec();
     chunk.extend_from_slice(b"tEXt");
     chunk.extend_from_slice(&text);
@@ -1846,18 +2061,36 @@ async fn png_cards_and_charx_agree_with_file_inspection() {
     png.extend_from_slice(&[0, 0, 0, 0, b'I', b'E', b'N', b'D', 0, 0, 0, 0]);
     for (name, bytes, expected) in [
         ("card.png", png.as_slice(), dto::FileKind::CharacterCard),
-        ("card.charx", include_bytes!("../fixtures/card.charx").as_slice(), dto::FileKind::Other),
+        (
+            "card.charx",
+            include_bytes!("../fixtures/card.charx").as_slice(),
+            dto::FileKind::Other,
+        ),
     ] {
         let path = root.join(name);
         std::fs::write(&path, bytes).expect("file");
-        let source = dto::FileSource { uri: path.display().to_string() };
-        let inspected = crate::api::files_inspect(&harness.context, dto::FilesInspectRequest { source: source.clone() }).await.expect("inspect");
+        let source = dto::FileSource {
+            uri: path.display().to_string(),
+        };
+        let inspected = crate::api::files_inspect(
+            &harness.context,
+            dto::FilesInspectRequest {
+                source: source.clone(),
+            },
+        )
+        .await
+        .expect("inspect");
         assert_eq!(inspected.kind, expected);
-        let result = crate::api::import_preview(&harness.context, dto::ImportPreviewRequest { source }).await;
+        let result =
+            crate::api::import_preview(&harness.context, dto::ImportPreviewRequest { source })
+                .await;
         if expected == dto::FileKind::CharacterCard {
             assert_eq!(result.expect("PNG preview").kind, inspected.kind);
         } else {
-            assert_eq!(result.expect_err("unsupported CharX").code, ApiErrorCode::Unsupported);
+            assert_eq!(
+                result.expect_err("unsupported CharX").code,
+                ApiErrorCode::Unsupported
+            );
         }
     }
     std::fs::remove_dir_all(root).expect("folder");
@@ -1866,15 +2099,22 @@ async fn png_cards_and_charx_agree_with_file_inspection() {
 #[tokio::test]
 async fn uec3_lorebook_import_preserves_behavior_and_replays() {
     let (root, harness) = setup();
-    let cover = harness.context.media().expect("media").ingest(
-        crate::api::tests::png_bytes().as_slice(),
-        lettuce_media::IngestRequest::new(
-            lettuce_media::AssetKind::AvatarOriginal,
-            lettuce_media::AssetOrigin::Upload,
-            lettuce_media::RetentionClass::Persistent,
-            lettuce_media::AssetProvenanceV1::default(),
-        ),
-    ).expect("cover").asset.id;
+    let cover = harness
+        .context
+        .media()
+        .expect("media")
+        .ingest(
+            crate::api::tests::png_bytes().as_slice(),
+            lettuce_media::IngestRequest::new(
+                lettuce_media::AssetKind::AvatarOriginal,
+                lettuce_media::AssetOrigin::Upload,
+                lettuce_media::RetentionClass::Persistent,
+                lettuce_media::AssetProvenanceV1::default(),
+            ),
+        )
+        .expect("cover")
+        .asset
+        .id;
     let value = json!({
         "schema": {"name": "UEC", "version": "3.0"}, "kind": "lorebook",
         "meta": {"exportedAt": 3, "app": "LettuceAI 3.x", "createdAt": 1,
@@ -2309,9 +2549,13 @@ async fn uec3_local_model_import_keeps_files_that_exist_and_drops_the_rest() {
         wire.stable_diffusion.cpp.text_encoder_path = Some(missing.display().to_string());
         wire.stable_diffusion.cpp.vae_path = Some(missing.display().to_string());
         wire.stable_diffusion.cpp.vision_encoder_path = Some(missing.display().to_string());
-        wire.stable_diffusion.base_loras = Some(vec![lettuce_transfer::uec3::PortableStableDiffusionLora {
-            path: missing.display().to_string(), multiplier: 0.7, is_high_noise: false, keywords: vec![],
-        }]);
+        wire.stable_diffusion.base_loras =
+            Some(vec![lettuce_transfer::uec3::PortableStableDiffusionLora {
+                path: missing.display().to_string(),
+                multiplier: 0.7,
+                is_high_noise: false,
+                keywords: vec![],
+            }]);
         json!({
             "schema": {"name":"UEC","version":"3.0"},"kind":"model_profile",
             "meta":{"exportedAt":3,"app":"LettuceAI 3.x","createdAt":1,"updatedAt":2,"authors":[],"license":null,"sources":[]},
@@ -2322,25 +2566,51 @@ async fn uec3_local_model_import_keeps_files_that_exist_and_drops_the_rest() {
     // The main file and projector are on disk, so they are kept; the missing
     // MTP draft model is dropped.
     let present_source = source(&root, "present.uec", &document(&present));
-    let before = ModelCatalog::provider_accounts(database).expect("accounts").len();
+    let before = ModelCatalog::provider_accounts(database)
+        .expect("accounts")
+        .len();
     let shown = preview(&harness.context, present_source.clone()).await;
-    assert_eq!(ModelCatalog::provider_accounts(database).expect("accounts").len(), before);
-    assert!(matches!(shown.content, dto::ImportPreviewContent::Model { model_file_required: false, .. }));
+    assert_eq!(
+        ModelCatalog::provider_accounts(database)
+            .expect("accounts")
+            .len(),
+        before
+    );
+    assert!(matches!(
+        shown.content,
+        dto::ImportPreviewContent::Model {
+            model_file_required: false,
+            ..
+        }
+    ));
     let skipped = [
-        "llamaCpp.mtpModelPath", "llamaCpp.dflashModelPath", "stableDiffusion.cpp.textEncoderPath",
-        "stableDiffusion.cpp.vaePath", "stableDiffusion.cpp.visionEncoderPath", "stableDiffusion.baseLoras[0].path",
+        "llamaCpp.mtpModelPath",
+        "llamaCpp.dflashModelPath",
+        "stableDiffusion.cpp.textEncoderPath",
+        "stableDiffusion.cpp.vaePath",
+        "stableDiffusion.cpp.visionEncoderPath",
+        "stableDiffusion.baseLoras[0].path",
     ];
     for field in skipped {
-        assert!(shown.warnings.iter().any(|warning| warning.code == dto::FileWarningCode::FieldSkipped && warning.field == field), "missing warning for {field}");
+        assert!(
+            shown
+                .warnings
+                .iter()
+                .any(|warning| warning.code == dto::FileWarningCode::FieldSkipped
+                    && warning.field == field),
+            "missing warning for {field}"
+        );
     }
     let request = commit_request(present_source, shown.digest, json!({}), "present");
-    let result = crate::api::import_commit(
-        &harness.context,
-        request.clone(),
-    )
-    .await
-    .expect("import");
-    assert_eq!(crate::api::import_commit(&harness.context, request).await.expect("replay"), result);
+    let result = crate::api::import_commit(&harness.context, request.clone())
+        .await
+        .expect("import");
+    assert_eq!(
+        crate::api::import_commit(&harness.context, request)
+            .await
+            .expect("replay"),
+        result
+    );
     let dto::ImportCommitResult::Imported { id, warnings, .. } = result else {
         panic!("imported")
     };
@@ -2361,8 +2631,16 @@ async fn uec3_local_model_import_keeps_files_that_exist_and_drops_the_rest() {
     // The main file is gone, so the model falls back to "pick it in the editor".
     let missing_source = source(&root, "missing.uec", &document(&missing));
     let shown = preview(&harness.context, missing_source.clone()).await;
-    assert!(matches!(shown.content, dto::ImportPreviewContent::Model { model_file_required: true, .. }));
-    assert!(shown.warnings.iter().any(|warning| warning.code == dto::FileWarningCode::FieldConverted && warning.field == "externalId"));
+    assert!(matches!(
+        shown.content,
+        dto::ImportPreviewContent::Model {
+            model_file_required: true,
+            ..
+        }
+    ));
+    assert!(shown.warnings.iter().any(|warning| warning.code
+        == dto::FileWarningCode::FieldConverted
+        && warning.field == "externalId"));
     let dto::ImportCommitResult::Imported { id, .. } = crate::api::import_commit(
         &harness.context,
         commit_request(missing_source, shown.digest, json!({}), "missing"),
@@ -2603,10 +2881,17 @@ async fn uec3_prompt_document_and_receipt_roll_back_together_on_late_failure() {
         harness.context.now(),
         |scope| {
             scope.import_prompt_file(&document).expect("write");
-            Err(lettuce_database::ApiOperationError::Storage { reason: "simulated failure" })
+            Err(lettuce_database::ApiOperationError::Storage {
+                reason: "simulated failure",
+            })
         },
     );
-    assert_eq!(result, Err(lettuce_database::ApiOperationError::Storage { reason: "simulated failure" }));
+    assert_eq!(
+        result,
+        Err(lettuce_database::ApiOperationError::Storage {
+            reason: "simulated failure"
+        })
+    );
     assert_eq!(
         database.read_provider_backup_graph().expect("after"),
         before
@@ -3436,18 +3721,12 @@ async fn uec3_character_commands_round_trip_authored_graph_and_replay() {
     let mut staged = Vec::new();
     let mut pins = Vec::new();
     let mut warnings = Vec::new();
-    let (card, assets) = super::read_uec3_staged(
-        context,
-        &file,
-        &mut staged,
-        &mut pins,
-        &mut warnings,
-    )
-    .expect("card");
+    let (card, assets) =
+        super::read_uec3_staged(context, &file, &mut staged, &mut pins, &mut warnings)
+            .expect("card");
     let card = card.expect("UEC document");
     let books = super::uec3_books(context, &card.document, &assets).expect("books");
-    let prompts =
-        super::uec3_prompts(context, &card.document, &mut warnings).expect("prompts");
+    let prompts = super::uec3_prompts(context, &card.document, &mut warnings).expect("prompts");
     let plan = super::character3::prepare(
         context,
         &card.document,
@@ -3868,8 +4147,15 @@ async fn uec3_companion_authored_state_round_trips_and_a_learned_state_in_a_file
         serde_json::from_slice(&std::fs::read(lifted.uri).expect("file")).expect("JSON");
     assert_eq!(lifted["entity"]["behavior"]["timeAwareness"], true);
     assert!(lifted["entity"]["companion"].get("timeAwareness").is_none());
-    assert_eq!(lifted["entity"]["scheduledNotes"], plain["entity"]["scheduledNotes"]);
-    assert!(lifted["entity"]["companion"].get("scheduledNotes").is_none());
+    assert_eq!(
+        lifted["entity"]["scheduledNotes"],
+        plain["entity"]["scheduledNotes"]
+    );
+    assert!(
+        lifted["entity"]["companion"]
+            .get("scheduledNotes")
+            .is_none()
+    );
     // Older app versions require both sharing switches: an export states them, an import ignores what they say.
     for switch in ["shareMemoryAcrossChats", "shareSoulGrowthAcrossChats"] {
         assert_eq!(plain["entity"]["companion"][switch], true, "{switch}");
@@ -4288,7 +4574,10 @@ async fn uec3_roleplay_character_notes_are_written_at_character_level_and_round_
         .expect("re-export");
     let again: Value =
         serde_json::from_slice(&std::fs::read(again.uri).expect("file")).expect("JSON");
-    assert_eq!(again["entity"]["scheduledNotes"], first["entity"]["scheduledNotes"]);
+    assert_eq!(
+        again["entity"]["scheduledNotes"],
+        first["entity"]["scheduledNotes"]
+    );
     std::fs::remove_dir_all(root).expect("cleanup");
 }
 
@@ -4404,8 +4693,7 @@ async fn uec3_export_encodes_assets_without_buffering_the_file() {
         },
     )
     .expect("persona");
-    let export = super::export_uec3_persona(context, &persona, &mut Vec::new())
-        .expect("export");
+    let export = super::export_uec3_persona(context, &persona, &mut Vec::new()).expect("export");
     let mut recorder = RecordingWriter {
         largest: 0,
         total: 0,

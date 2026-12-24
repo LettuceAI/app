@@ -3,8 +3,8 @@ use std::collections::HashSet;
 use lettuce_conversations::ResolvedInferenceProfile;
 use lettuce_conversations::{ProposedToolCall, ToolChoice, ToolDefinition, ToolRequest};
 use lettuce_types::{
-    AssetId, CreationWorkflowId, JobId, LorebookEntryId, LorebookId, PromptDocumentId, RequestId, Revision,
-    TimestampMillis,
+    AssetId, CreationWorkflowId, JobId, LorebookEntryId, LorebookId, PromptDocumentId, RequestId,
+    Revision, TimestampMillis,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};

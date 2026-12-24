@@ -36,7 +36,11 @@ pub(crate) async fn verify_api_key<S: SecretStore + ?Sized>(
     let kind = account.provider_kind.to_ascii_lowercase();
     if matches!(kind.as_str(), "comfyui" | "automatic1111") {
         crate::images::local::list_models(secret_store, network, account).await?;
-        return Ok(KeyVerification { valid: true, status: Some(200), error: None });
+        return Ok(KeyVerification {
+            valid: true,
+            status: Some(200),
+            error: None,
+        });
     }
     let credentials = Credentials::from(account);
     let descriptor = crate::catalog::provider_descriptor(&kind).ok_or(AdapterError::Rejected)?;
@@ -269,13 +273,18 @@ pub(crate) fn provider_error(body: &[u8]) -> Option<String> {
     if let Some(error) = json.get("error") {
         return Some(match error {
             serde_json::Value::String(message) => message.clone(),
-            serde_json::Value::Object(object) => object.get("message").and_then(serde_json::Value::as_str)
+            serde_json::Value::Object(object) => object
+                .get("message")
+                .and_then(serde_json::Value::as_str)
                 .or_else(|| object.get("type").and_then(serde_json::Value::as_str))
-                .map(str::to_owned).unwrap_or_else(|| error.to_string()),
+                .map(str::to_owned)
+                .unwrap_or_else(|| error.to_string()),
             other => other.to_string(),
         });
     }
-    json.get("message").and_then(serde_json::Value::as_str).map(str::to_owned)
+    json.get("message")
+        .and_then(serde_json::Value::as_str)
+        .map(str::to_owned)
 }
 
 #[cfg(test)]
@@ -311,9 +320,18 @@ mod tests {
 
     #[test]
     fn error_json_without_string_fields_preserves_legacy_text() {
-        for error in [serde_json::json!({"message": 7, "type": "quota"}), serde_json::json!({"quota": 0}), serde_json::json!([1,2]), serde_json::json!(false)] {
+        for error in [
+            serde_json::json!({"message": 7, "type": "quota"}),
+            serde_json::json!({"quota": 0}),
+            serde_json::json!([1, 2]),
+            serde_json::json!(false),
+        ] {
             let body = serde_json::json!({"error":error}).to_string();
-            let expected = error.get("type").and_then(serde_json::Value::as_str).map(str::to_owned).unwrap_or_else(||error.to_string());
+            let expected = error
+                .get("type")
+                .and_then(serde_json::Value::as_str)
+                .map(str::to_owned)
+                .unwrap_or_else(|| error.to_string());
             assert_eq!(provider_error(body.as_bytes()), Some(expected));
         }
     }

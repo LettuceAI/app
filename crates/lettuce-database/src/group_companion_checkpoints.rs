@@ -5,9 +5,7 @@
 
 use std::collections::{BTreeMap, HashSet};
 
-use lettuce_companions::{
-    GroupCompanionCheckpoint, GroupCompanionRepositoryError as Error,
-};
+use lettuce_companions::{GroupCompanionCheckpoint, GroupCompanionRepositoryError as Error};
 use lettuce_transfer::GroupCompanionBackup;
 use lettuce_types::{ConversationId, MessageId};
 use rusqlite::{Transaction, params};
@@ -69,17 +67,28 @@ fn storage(error: impl std::fmt::Debug) -> DatabaseError {
 /// Migration 0076: drops the checkpoint tables. A chat that has no log yet is converted first; whatever cannot be is logged and goes.
 pub(crate) fn run(transaction: &Transaction<'_>) -> Result<(), DatabaseError> {
     let chat = "every group chat";
-    crate::companion_chat_state_migration::guarded_step(transaction, chat, "late group history", || {
-        group_companion_log_migration::run(transaction)
-    })?;
-    crate::companion_chat_state_migration::guarded_step(transaction, chat, "list of lost checkpoints", || {
-        report_left_behind(transaction)
-    })?;
-    crate::companion_chat_state_migration::guarded_step(transaction, chat, "sync records of checkpoints", || {
-        transaction.execute_batch(FORGET_SYNC).map_err(storage)
-    })?;
+    crate::companion_chat_state_migration::guarded_step(
+        transaction,
+        chat,
+        "late group history",
+        || group_companion_log_migration::run(transaction),
+    )?;
+    crate::companion_chat_state_migration::guarded_step(
+        transaction,
+        chat,
+        "list of lost checkpoints",
+        || report_left_behind(transaction),
+    )?;
+    crate::companion_chat_state_migration::guarded_step(
+        transaction,
+        chat,
+        "sync records of checkpoints",
+        || transaction.execute_batch(FORGET_SYNC).map_err(storage),
+    )?;
     transaction
-        .execute_batch("DROP TABLE group_companion_effects; DROP TABLE group_companion_checkpoints;")
+        .execute_batch(
+            "DROP TABLE group_companion_effects; DROP TABLE group_companion_checkpoints;",
+        )
         .map_err(storage)
 }
 
@@ -103,7 +112,12 @@ fn report_left_behind(transaction: &Transaction<'_>) -> Result<(), DatabaseError
         let chat: String = row.get(0).map_err(storage)?;
         let count: i64 = row.get(1).map_err(storage)?;
         let example: String = row.get(2).map_err(storage)?;
-        tracing::warn!(chat, count, example, "checkpoints of a group chat were not taken into its log and are dropped");
+        tracing::warn!(
+            chat,
+            count,
+            example,
+            "checkpoints of a group chat were not taken into its log and are dropped"
+        );
     }
     Ok(())
 }
@@ -117,7 +131,8 @@ pub(crate) fn restore_in(
         return Ok(());
     }
     transaction.execute_batch(OPEN_STAGING).map_err(storage)?;
-    let mut messages = BTreeMap::<(ConversationId, MessageId), Vec<GroupCompanionCheckpoint>>::new();
+    let mut messages =
+        BTreeMap::<(ConversationId, MessageId), Vec<GroupCompanionCheckpoint>>::new();
     for checkpoint in &backup.checkpoints {
         messages
             .entry((checkpoint.conversation_id, checkpoint.message_id))
@@ -136,7 +151,9 @@ pub(crate) fn restore_in(
 }
 
 fn failure(error: impl std::fmt::Debug) -> Error {
-    Error::Failure { reason: format!("{error:?}") }
+    Error::Failure {
+        reason: format!("{error:?}"),
+    }
 }
 
 pub(crate) fn replace_message_checkpoints_in(

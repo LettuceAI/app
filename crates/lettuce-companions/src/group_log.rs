@@ -113,7 +113,13 @@ fn current_input<'de, D: serde::Deserializer<'de>>(
         _confidence: serde::de::IgnoredAny,
     }
     let record: Option<Record> = Option::deserialize(deserializer)?;
-    Ok(record.and_then(|record| Some(GroupLogInput { fired: record.fired?, paused: record.paused, at: record.at })))
+    Ok(record.and_then(|record| {
+        Some(GroupLogInput {
+            fired: record.fired?,
+            paused: record.paused,
+            at: record.at,
+        })
+    }))
 }
 
 /// The states a migrated row was stored with, kept while a changed history moves it off them.
@@ -133,7 +139,11 @@ pub struct GroupLogEvent {
     /// Whether the row sets the relationship to its counterpart; otherwise it only shows the one that stood.
     pub relationship: bool,
     /// Missing on migrated rows.
-    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "current_input")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "current_input"
+    )]
     pub input: Option<GroupLogInput>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub recorded: Option<Box<GroupLogRecord>>,
@@ -142,14 +152,23 @@ pub struct GroupLogEvent {
 impl GroupLogEvent {
     #[must_use]
     pub const fn new(kind: GroupLogEventKind, relationship: bool) -> Self {
-        Self { version: GROUP_LOG_EVENT_VERSION, kind, relationship, input: None, recorded: None }
+        Self {
+            version: GROUP_LOG_EVENT_VERSION,
+            kind,
+            relationship,
+            input: None,
+            recorded: None,
+        }
     }
 
     /// Reads a stored document; a version this build does not know is an error, never a guess.
     pub fn from_json(source: &str) -> Result<Self, String> {
         let event: Self = serde_json::from_str(source).map_err(|error| error.to_string())?;
         if event.version != GROUP_LOG_EVENT_VERSION {
-            return Err(format!("unsupported group log event version {}", event.version));
+            return Err(format!(
+                "unsupported group log event version {}",
+                event.version
+            ));
         }
         Ok(event)
     }
@@ -183,7 +202,11 @@ impl GroupLogRow {
         let recorded = self.event.recorded.as_deref_mut();
         for state in [&mut self.pre_state, &mut self.calculated_state]
             .into_iter()
-            .chain(recorded.into_iter().flat_map(|kept| [&mut kept.pre_state, &mut kept.calculated_state]))
+            .chain(
+                recorded
+                    .into_iter()
+                    .flat_map(|kept| [&mut kept.pre_state, &mut kept.calculated_state]),
+            )
         {
             state.relationship_state = baseline.clone();
         }
@@ -280,7 +303,11 @@ pub fn group_message_rows(message: &GroupLogMessage, now: TimestampMillis) -> Ve
             } else {
                 GroupHearing::Witnessed
             };
-            let counterpart = if spoke { message.replying_to } else { message.author };
+            let counterpart = if spoke {
+                message.replying_to
+            } else {
+                message.author
+            };
             // Parked: member-to-member relationships are carried by roleplay and memories; was hearing != GroupHearing::Witnessed.
             let relationship = hearing != GroupHearing::Witnessed && counterpart.is_none();
             let mut event =
@@ -352,8 +379,12 @@ fn unsettled_row(
     now: TimestampMillis,
 ) -> GroupLogRow {
     let config = CompanionSoulConfig::default();
-    let unsettled =
-        group_member_runtime_state(&initial_group_member_state(&config), counterpart, persona_id, &config);
+    let unsettled = group_member_runtime_state(
+        &initial_group_member_state(&config),
+        counterpart,
+        persona_id,
+        &config,
+    );
     GroupLogRow {
         message_id,
         character_id,
@@ -365,7 +396,10 @@ fn unsettled_row(
         run_id: None,
         event,
         pre_state: unsettled.clone(),
-        draft: CompanionTurnEffectSeed { actor, ..CompanionTurnEffectSeed::default() },
+        draft: CompanionTurnEffectSeed {
+            actor,
+            ..CompanionTurnEffectSeed::default()
+        },
         calculated_state: unsettled,
         created_at: now,
         updated_at: now,
@@ -375,107 +409,124 @@ fn unsettled_row(
 // Parked: social events are not booked for now; roleplay and memories carry what happens between members.
 #[cfg(any())]
 mod parked_social {
-use super::*;
+    use super::*;
 
-#[derive(Debug, Clone, Default, PartialEq)]
-pub struct GroupSocialRows {
-    /// The rows to insert; their states are filled in by [`settle_group_member_rows`].
-    pub rows: Vec<GroupLogRow>,
-    pub applied: Vec<GroupSocialEvent>,
-    pub dropped: Vec<(GroupSocialEvent, GroupSocialDropReason)>,
-}
+    #[derive(Debug, Clone, Default, PartialEq)]
+    pub struct GroupSocialRows {
+        /// The rows to insert; their states are filled in by [`settle_group_member_rows`].
+        pub rows: Vec<GroupLogRow>,
+        pub applied: Vec<GroupSocialEvent>,
+        pub dropped: Vec<(GroupSocialEvent, GroupSocialDropReason)>,
+    }
 
-/// Turns events a memory run found into rows at the message they happened in. The persona is the one that message was logged under.
-#[allow(clippy::too_many_arguments)]
-#[must_use]
-pub fn group_social_rows(
-    members: &[CharacterId],
-    path: &[MessageId],
-    authors: &BTreeMap<MessageId, CharacterId>,
-    audience: &BTreeMap<MessageId, BTreeSet<CharacterId>>,
-    rows: &[GroupLogRow],
-    chat_persona: Option<PersonaId>,
-    events: &[GroupSocialEvent],
-    catalog: &GroupSocialEventCatalog,
-    run_id: Option<DynamicMemoryRunId>,
-    now: TimestampMillis,
-) -> GroupSocialRows {
-    let already_applied: BTreeSet<GroupSocialEvent> = rows
-        .iter()
-        .filter_map(|row| match &row.event.kind {
-            GroupLogEventKind::Social { event, witness: false } => Some(GroupSocialEvent {
-                kind: event.clone(),
-                from: row.counterpart,
-                to: row.character_id,
-                source_message_id: row.message_id,
-            }),
-            _ => None,
-        })
-        .collect();
-    let member_ids: HashSet<CharacterId> = members.iter().copied().collect();
-    let (accepted, dropped) =
-        accept_social_events(&member_ids, path, audience, &already_applied, events, catalog);
-    let mut outcome = GroupSocialRows { dropped, ..GroupSocialRows::default() };
-    for (_, _, event, kind) in accepted {
-        let message_id = event.source_message_id;
-        let turn = rows
+    /// Turns events a memory run found into rows at the message they happened in. The persona is the one that message was logged under.
+    #[allow(clippy::too_many_arguments)]
+    #[must_use]
+    pub fn group_social_rows(
+        members: &[CharacterId],
+        path: &[MessageId],
+        authors: &BTreeMap<MessageId, CharacterId>,
+        audience: &BTreeMap<MessageId, BTreeSet<CharacterId>>,
+        rows: &[GroupLogRow],
+        chat_persona: Option<PersonaId>,
+        events: &[GroupSocialEvent],
+        catalog: &GroupSocialEventCatalog,
+        run_id: Option<DynamicMemoryRunId>,
+        now: TimestampMillis,
+    ) -> GroupSocialRows {
+        let already_applied: BTreeSet<GroupSocialEvent> = rows
             .iter()
-            .find(|row| row.message_id == message_id && row.source == EffectSource::Turn);
-        let persona_id = turn.map_or(chat_persona, |row| row.persona_id);
-        let at = turn.map_or(now, |row| row.calculated_state.updated_at);
-        let author = authors.get(&message_id).copied();
-        let mut add = |character_id, counterpart, emotion: &EmotionVector, witness: bool| {
-            let mut log_event = GroupLogEvent::new(
-                GroupLogEventKind::Social { event: event.kind.clone(), witness },
-                !witness,
-            );
-            log_event.input = Some(GroupLogInput {
-                signals: vec![format!("social:{}", event.kind)],
-                emotion_delta: emotion.clone(),
-                relationship_delta: kind.relationship.clone(),
-                confidence: None,
-                at,
-            });
-            let ordinal = rows
-                .iter()
-                .chain(&outcome.rows)
-                .filter(|row| {
-                    row.message_id == message_id
-                        && row.character_id == character_id
-                        && row.source == EffectSource::Social
-                })
-                .map(|row| row.ordinal + 1)
-                .max()
-                .unwrap_or(0);
-            let mut row = unsettled_row(
-                message_id,
-                character_id,
-                persona_id,
-                counterpart,
-                actor_of(author, character_id),
-                log_event,
-                EffectSource::Social,
-                now,
-            );
-            row.ordinal = ordinal;
-            row.run_id = run_id;
-            outcome.rows.push(row);
+            .filter_map(|row| match &row.event.kind {
+                GroupLogEventKind::Social {
+                    event,
+                    witness: false,
+                } => Some(GroupSocialEvent {
+                    kind: event.clone(),
+                    from: row.counterpart,
+                    to: row.character_id,
+                    source_message_id: row.message_id,
+                }),
+                _ => None,
+            })
+            .collect();
+        let member_ids: HashSet<CharacterId> = members.iter().copied().collect();
+        let (accepted, dropped) = accept_social_events(
+            &member_ids,
+            path,
+            audience,
+            &already_applied,
+            events,
+            catalog,
+        );
+        let mut outcome = GroupSocialRows {
+            dropped,
+            ..GroupSocialRows::default()
         };
-        add(event.to, event.from, &kind.emotion, false);
-        if let Some(emotion) = &kind.witness_emotion {
-            for witness in members.iter().copied() {
-                if witness != event.to
-                    && event.from != Some(witness)
-                    && audience.get(&message_id).is_some_and(|heard| heard.contains(&witness))
-                {
-                    add(witness, event.from, emotion, true);
+        for (_, _, event, kind) in accepted {
+            let message_id = event.source_message_id;
+            let turn = rows
+                .iter()
+                .find(|row| row.message_id == message_id && row.source == EffectSource::Turn);
+            let persona_id = turn.map_or(chat_persona, |row| row.persona_id);
+            let at = turn.map_or(now, |row| row.calculated_state.updated_at);
+            let author = authors.get(&message_id).copied();
+            let mut add = |character_id, counterpart, emotion: &EmotionVector, witness: bool| {
+                let mut log_event = GroupLogEvent::new(
+                    GroupLogEventKind::Social {
+                        event: event.kind.clone(),
+                        witness,
+                    },
+                    !witness,
+                );
+                log_event.input = Some(GroupLogInput {
+                    signals: vec![format!("social:{}", event.kind)],
+                    emotion_delta: emotion.clone(),
+                    relationship_delta: kind.relationship.clone(),
+                    confidence: None,
+                    at,
+                });
+                let ordinal = rows
+                    .iter()
+                    .chain(&outcome.rows)
+                    .filter(|row| {
+                        row.message_id == message_id
+                            && row.character_id == character_id
+                            && row.source == EffectSource::Social
+                    })
+                    .map(|row| row.ordinal + 1)
+                    .max()
+                    .unwrap_or(0);
+                let mut row = unsettled_row(
+                    message_id,
+                    character_id,
+                    persona_id,
+                    counterpart,
+                    actor_of(author, character_id),
+                    log_event,
+                    EffectSource::Social,
+                    now,
+                );
+                row.ordinal = ordinal;
+                row.run_id = run_id;
+                outcome.rows.push(row);
+            };
+            add(event.to, event.from, &kind.emotion, false);
+            if let Some(emotion) = &kind.witness_emotion {
+                for witness in members.iter().copied() {
+                    if witness != event.to
+                        && event.from != Some(witness)
+                        && audience
+                            .get(&message_id)
+                            .is_some_and(|heard| heard.contains(&witness))
+                    {
+                        add(witness, event.from, emotion, true);
+                    }
                 }
             }
+            outcome.applied.push(event.clone());
         }
-        outcome.applied.push(event.clone());
+        outcome
     }
-    outcome
-}
 }
 
 /// The member's state as one row shows it: its emotions and its relationship to the counterpart.
@@ -528,17 +579,25 @@ fn set_relationship(
     relationship: RelationshipState,
 ) {
     let Some(target_character_id) = counterpart else {
-        upsert_group_persona_relationship(&mut state.persona_relationships, persona_id, relationship);
+        upsert_group_persona_relationship(
+            &mut state.persona_relationships,
+            persona_id,
+            relationship,
+        );
         return;
     };
     match state
         .member_relationships
-        .binary_search_by_key(&target_character_id, |relationship| relationship.target_character_id)
-    {
+        .binary_search_by_key(&target_character_id, |relationship| {
+            relationship.target_character_id
+        }) {
         Ok(index) => state.member_relationships[index].state = relationship,
         Err(index) => state.member_relationships.insert(
             index,
-            GroupMemberRelationship { target_character_id, state: relationship },
+            GroupMemberRelationship {
+                target_character_id,
+                state: relationship,
+            },
         ),
     }
 }
@@ -624,7 +683,11 @@ pub fn log_group_message(
         .collect()
 }
 
-fn settle_row(config: &CompanionSoulConfig, state: &GroupCompanionMemberState, row: &mut GroupLogRow) {
+fn settle_row(
+    config: &CompanionSoulConfig,
+    state: &GroupCompanionMemberState,
+    row: &mut GroupLogRow,
+) {
     let pre = group_member_runtime_state(state, row.counterpart, row.persona_id, config);
     if !row.counts() {
         row.pre_state = pre.clone();
@@ -662,17 +725,31 @@ fn calculate(
         EffectActor::User => MessageAuthor::User,
         // Another member's message moves neither this member's feelings nor, while parked, a relationship.
         EffectActor::Member => {
-            let draft = CompanionTurnEffectSeed { actor: row.actor, ..CompanionTurnEffectSeed::default() };
+            let draft = CompanionTurnEffectSeed {
+                actor: row.actor,
+                ..CompanionTurnEffectSeed::default()
+            };
             return (pre.clone(), draft);
         }
     };
     if input.paused {
-        let draft = CompanionTurnEffectSeed { actor: row.actor, ..CompanionTurnEffectSeed::default() };
+        let draft = CompanionTurnEffectSeed {
+            actor: row.actor,
+            ..CompanionTurnEffectSeed::default()
+        };
         return (pre.clone(), draft);
     }
-    let turn_input = CompanionTurnInput { fired: input.fired.clone(), author, now: input.at };
-    let mut transition =
-        apply_turn(pre, &config.soul.regulation_style, &config.relationship_defaults, &turn_input);
+    let turn_input = CompanionTurnInput {
+        fired: input.fired.clone(),
+        author,
+        now: input.at,
+    };
+    let mut transition = apply_turn(
+        pre,
+        &config.soul.regulation_style,
+        &config.relationship_defaults,
+        &turn_input,
+    );
     if !row.event.relationship {
         transition.current.relationship_state = pre.relationship_state.clone();
         transition.effect_baseline.relationship_state = pre.relationship_state.clone();
@@ -699,11 +776,18 @@ fn moved_record(
     let (was, stood) = (&recorded.pre_state, &recorded.calculated_state);
     let heard_turn = matches!(
         row.event.kind,
-        GroupLogEventKind::Message { hearing: GroupHearing::Addressed | GroupHearing::Witnessed }
+        GroupLogEventKind::Message {
+            hearing: GroupHearing::Addressed | GroupHearing::Witnessed
+        }
     );
     let (from, to) = if heard_turn {
         let by_old_rule = |start: &CompanionRuntimeState| {
-            replay_stored_turn(start, &config.relationship_defaults, &row.draft, stood.updated_at)
+            replay_stored_turn(
+                start,
+                &config.relationship_defaults,
+                &row.draft,
+                stood.updated_at,
+            )
         };
         (by_old_rule(was), by_old_rule(pre))
     } else {
@@ -719,8 +803,11 @@ fn moved_record(
         if !row.event.relationship || was.relationship_state == stood.relationship_state {
             pre.relationship_state.clone()
         } else {
-            let (stood, from, to) =
-                (&stood.relationship_state, &from.relationship_state, &to.relationship_state);
+            let (stood, from, to) = (
+                &stood.relationship_state,
+                &from.relationship_state,
+                &to.relationship_state,
+            );
             let signed = |stood: f64, from: f64, to: f64| (stood + (to - from)).clamp(-1.0, 1.0);
             let unit = |stood: f64, from: f64, to: f64| (stood + (to - from)).clamp(0.0, 1.0);
             RelationshipState {
@@ -783,11 +870,19 @@ mod tests {
     impl Chat {
         fn new(members: &[CharacterId]) -> Self {
             let config = CompanionSoulConfig {
-                relationship_defaults: RelationshipDefaults { closeness: 0.3, trust: 0.4, affection: 0.2, tension: 0.1 },
+                relationship_defaults: RelationshipDefaults {
+                    closeness: 0.3,
+                    trust: 0.4,
+                    affection: 0.2,
+                    tension: 0.1,
+                },
                 ..CompanionSoulConfig::default()
             };
             Self {
-                configs: members.iter().map(|member| (*member, config.clone())).collect(),
+                configs: members
+                    .iter()
+                    .map(|member| (*member, config.clone()))
+                    .collect(),
                 nodes: Vec::new(),
                 authors: BTreeMap::new(),
                 rows: Vec::new(),
@@ -810,7 +905,12 @@ mod tests {
         }
 
         fn config(&self, member: CharacterId) -> &CompanionSoulConfig {
-            &self.configs.iter().find(|(id, _)| *id == member).expect("member").1
+            &self
+                .configs
+                .iter()
+                .find(|(id, _)| *id == member)
+                .expect("member")
+                .1
         }
 
         fn state(&self, end: Option<MessageId>, member: CharacterId) -> GroupCompanionMemberState {
@@ -821,7 +921,10 @@ mod tests {
                 .filter(|row| row.character_id == member && path.contains(&row.message_id))
                 .collect::<Vec<_>>();
             on_path.sort_by_key(|row| {
-                (path.iter().position(|id| *id == row.message_id), row.order())
+                (
+                    path.iter().position(|id| *id == row.message_id),
+                    row.order(),
+                )
             });
             group_member_state_from_rows(self.config(member), on_path)
         }
@@ -853,7 +956,9 @@ mod tests {
                 present,
                 fired: fired(label),
                 paused: self.paused,
-                at: TimestampMillis::new(1_000 * (1 + i64::try_from(self.nodes.len()).expect("len"))),
+                at: TimestampMillis::new(
+                    1_000 * (1 + i64::try_from(self.nodes.len()).expect("len")),
+                ),
             }
         }
 
@@ -874,10 +979,18 @@ mod tests {
             let members = self
                 .configs
                 .iter()
-                .map(|(character_id, config)| GroupCompanionMember { character_id: *character_id, config })
+                .map(|(character_id, config)| GroupCompanionMember {
+                    character_id: *character_id,
+                    config,
+                })
                 .collect::<Vec<_>>();
-            self.rows.extend(log_group_message(&members, &mut states, &message, NOW));
-            self.nodes.push(GroupLogNode { message_id: message.message_id, parent, deleted: false });
+            self.rows
+                .extend(log_group_message(&members, &mut states, &message, NOW));
+            self.nodes.push(GroupLogNode {
+                message_id: message.message_id,
+                parent,
+                deleted: false,
+            });
             if let Some(author) = author {
                 self.authors.insert(message.message_id, author);
             }
@@ -912,7 +1025,9 @@ mod tests {
             let mut rows = self.rows.clone();
             rows.sort_by_key(|row| {
                 (
-                    self.nodes.iter().position(|node| node.message_id == row.message_id),
+                    self.nodes
+                        .iter()
+                        .position(|node| node.message_id == row.message_id),
                     row.character_id,
                     row.order(),
                 )
@@ -922,13 +1037,30 @@ mod tests {
 
         // Parked: social events are not booked for now; roleplay and memories carry what happens between members.
         #[cfg(any())]
-        fn social(&mut self, end: MessageId, events: &[GroupSocialEvent], chat_persona: Option<PersonaId>) -> GroupSocialRows {
+        fn social(
+            &mut self,
+            end: MessageId,
+            events: &[GroupSocialEvent],
+            chat_persona: Option<PersonaId>,
+        ) -> GroupSocialRows {
             let path = self.path(end);
-            let (audience, _) = group_log_audience(&path, &self.authors, self.rows.iter().filter_map(GroupHearingMark::of_row));
+            let (audience, _) = group_log_audience(
+                &path,
+                &self.authors,
+                self.rows.iter().filter_map(GroupHearingMark::of_row),
+            );
             let members = self.configs.iter().map(|(id, _)| *id).collect::<Vec<_>>();
             let outcome = group_social_rows(
-                &members, &path, &self.authors, &audience, &self.rows, chat_persona, events,
-                &catalog(), Some(DynamicMemoryRunId::new()), NOW,
+                &members,
+                &path,
+                &self.authors,
+                &audience,
+                &self.rows,
+                chat_persona,
+                events,
+                &catalog(),
+                Some(DynamicMemoryRunId::new()),
+                NOW,
             );
             self.rows.extend(outcome.rows.clone());
             for event in &outcome.applied {
@@ -940,8 +1072,18 @@ mod tests {
 
     // Parked: social events are not booked for now; roleplay and memories carry what happens between members.
     #[cfg(any())]
-    fn event(kind: &str, from: Option<CharacterId>, to: CharacterId, source_message_id: MessageId) -> GroupSocialEvent {
-        GroupSocialEvent { kind: kind.into(), from, to, source_message_id }
+    fn event(
+        kind: &str,
+        from: Option<CharacterId>,
+        to: CharacterId,
+        source_message_id: MessageId,
+    ) -> GroupSocialEvent {
+        GroupSocialEvent {
+            kind: kind.into(),
+            from,
+            to,
+            source_message_id,
+        }
     }
 
     #[test]
@@ -958,7 +1100,13 @@ mod tests {
             for (member, before) in [a, b].into_iter().zip(&before) {
                 assert_eq!(&chat.state(Some(answer), member), before);
             }
-            assert_eq!(chat.rows.iter().filter(|row| row.message_id == answer).count(), 2);
+            assert_eq!(
+                chat.rows
+                    .iter()
+                    .filter(|row| row.message_id == answer)
+                    .count(),
+                2
+            );
         };
         check(&chat);
         chat.settle_from(quarrel);
@@ -974,14 +1122,30 @@ mod tests {
         let first = chat.say(None, None, None, &[a, b, c], "joy");
         let before = [a, b, c].map(|member| chat.state(Some(first), member));
         let second = chat.say(Some(first), Some(a), None, &[b], "anger");
-        let rows = chat.rows.iter().filter(|row| row.message_id == second).collect::<Vec<_>>();
+        let rows = chat
+            .rows
+            .iter()
+            .filter(|row| row.message_id == second)
+            .collect::<Vec<_>>();
         assert_eq!(rows.len(), 3);
         let [own, heard, seen] = [a, b, c].map(|member| {
-            *rows.iter().find(|row| row.character_id == member).expect("row")
+            *rows
+                .iter()
+                .find(|row| row.character_id == member)
+                .expect("row")
         });
-        assert_eq!((own.actor, own.counterpart), (EffectActor::Companion, Some(b)));
-        assert_eq!((heard.actor, heard.counterpart), (EffectActor::Member, Some(a)));
-        assert_eq!((seen.actor, seen.counterpart), (EffectActor::Member, Some(a)));
+        assert_eq!(
+            (own.actor, own.counterpart),
+            (EffectActor::Companion, Some(b))
+        );
+        assert_eq!(
+            (heard.actor, heard.counterpart),
+            (EffectActor::Member, Some(a))
+        );
+        assert_eq!(
+            (seen.actor, seen.counterpart),
+            (EffectActor::Member, Some(a))
+        );
         for (row, before) in [own, heard, seen].into_iter().zip(&before) {
             assert_eq!(row.ordinal, 0);
             assert_eq!(row.pre_state.emotional_state, before.emotional_state);
@@ -998,17 +1162,33 @@ mod tests {
             assert!(!row.event.relationship);
         }
         for member in [a, b, c] {
-            assert!(chat.state(Some(second), member).member_relationships.is_empty());
+            assert!(
+                chat.state(Some(second), member)
+                    .member_relationships
+                    .is_empty()
+            );
         }
         // The persona's message moved every addressed member's relationship to it and no feeling.
-        let greeted = chat.rows.iter().find(|row| row.message_id == first && row.character_id == a).expect("row");
+        let greeted = chat
+            .rows
+            .iter()
+            .find(|row| row.message_id == first && row.character_id == a)
+            .expect("row");
         assert!(greeted.draft.relationship_delta.closeness > 0.0);
-        assert_eq!(greeted.calculated_state.emotional_state.levels, greeted.pre_state.emotional_state.levels);
+        assert_eq!(
+            greeted.calculated_state.emotional_state.levels,
+            greeted.pre_state.emotional_state.levels
+        );
         for row in &chat.rows {
             let json = serde_json::to_string(&row.event).expect("json");
             assert_eq!(GroupLogEvent::from_json(&json).expect("event"), row.event);
         }
-        assert!(GroupLogEvent::from_json(r#"{"version":2,"kind":{"kind":"carry"},"relationship":true}"#).is_err());
+        assert!(
+            GroupLogEvent::from_json(
+                r#"{"version":2,"kind":{"kind":"carry"},"relationship":true}"#
+            )
+            .is_err()
+        );
     }
 
     #[test]
@@ -1016,16 +1196,43 @@ mod tests {
         let [a, b, c] = [(); 3].map(|()| CharacterId::new());
         let present = [a, b, c];
         let earlier = [Some(a), Some(c), None];
-        assert_eq!(group_reply_counterpart(a, &[b], false, &present, earlier), Some(b));
-        assert_eq!(group_reply_counterpart(a, &[b, c], false, &present, earlier), Some(c));
-        assert_eq!(group_reply_counterpart(a, &[], false, &present, earlier), Some(c));
-        assert_eq!(group_reply_counterpart(a, &[a], false, &present, earlier), Some(c));
-        assert_eq!(group_reply_counterpart(a, &[b], false, &[a, c], earlier), Some(c));
-        assert_eq!(group_reply_counterpart(a, &[], false, &present, [None, Some(b)]), None);
+        assert_eq!(
+            group_reply_counterpart(a, &[b], false, &present, earlier),
+            Some(b)
+        );
+        assert_eq!(
+            group_reply_counterpart(a, &[b, c], false, &present, earlier),
+            Some(c)
+        );
+        assert_eq!(
+            group_reply_counterpart(a, &[], false, &present, earlier),
+            Some(c)
+        );
+        assert_eq!(
+            group_reply_counterpart(a, &[a], false, &present, earlier),
+            Some(c)
+        );
+        assert_eq!(
+            group_reply_counterpart(a, &[b], false, &[a, c], earlier),
+            Some(c)
+        );
+        assert_eq!(
+            group_reply_counterpart(a, &[], false, &present, [None, Some(b)]),
+            None
+        );
         assert_eq!(group_reply_counterpart(a, &[], false, &present, []), None);
-        assert_eq!(group_reply_counterpart(a, &[], true, &present, earlier), None);
-        assert_eq!(group_reply_counterpart(a, &[a], true, &present, earlier), None);
-        assert_eq!(group_reply_counterpart(a, &[b], true, &present, earlier), Some(c));
+        assert_eq!(
+            group_reply_counterpart(a, &[], true, &present, earlier),
+            None
+        );
+        assert_eq!(
+            group_reply_counterpart(a, &[a], true, &present, earlier),
+            None
+        );
+        assert_eq!(
+            group_reply_counterpart(a, &[b], true, &present, earlier),
+            Some(c)
+        );
     }
 
     fn two_branches() -> (Chat, [CharacterId; 3], [MessageId; 6]) {
@@ -1059,7 +1266,11 @@ mod tests {
         let start = chat.sorted();
         let outcome = chat.social(
             m4,
-            &[event("apology", None, a, m1), event("apology", None, a, m1), event("betrayal", Some(b), a, m2)],
+            &[
+                event("apology", None, a, m1),
+                event("apology", None, a, m1),
+                event("betrayal", Some(b), a, m2),
+            ],
             None,
         );
         assert_eq!(outcome.applied.len(), 2);
@@ -1070,8 +1281,15 @@ mod tests {
         assert!(apology.persona_id.is_some());
         assert_ne!(chat.sorted(), start);
         for (end, member) in [(m4, a), (s4, a), (m4, c), (s4, c)] {
-            let old = Chat { rows: start.clone(), ..Chat::new(&[a, b, c]) };
-            let old = Chat { nodes: chat.nodes.clone(), authors: chat.authors.clone(), ..old };
+            let old = Chat {
+                rows: start.clone(),
+                ..Chat::new(&[a, b, c])
+            };
+            let old = Chat {
+                nodes: chat.nodes.clone(),
+                authors: chat.authors.clone(),
+                ..old
+            };
             assert_ne!(chat.state(Some(end), member), old.state(Some(end), member));
         }
         for row in &chat.rows {
@@ -1093,12 +1311,24 @@ mod tests {
     fn the_message_replaced_again_and_again_never_stacks() {
         let (mut chat, [a, b, _], [_, _, m3, m4, ..]) = two_branches();
         let start = chat.sorted();
-        let original = chat.rows.iter().find(|row| row.message_id == m3).expect("row").clone();
+        let original = chat
+            .rows
+            .iter()
+            .find(|row| row.message_id == m3)
+            .expect("row")
+            .clone();
         for label in ["anger", "grief", "love"] {
-            let mut again = chat.message(chat.nodes[1].message_id.into(), None, original.persona_id, &[a], label);
+            let mut again = chat.message(
+                chat.nodes[1].message_id.into(),
+                None,
+                original.persona_id,
+                &[a],
+                label,
+            );
             again.message_id = m3;
             again.at = original.calculated_state.updated_at;
-            chat.rows.retain(|row| row.message_id != m3 || row.source != EffectSource::Turn);
+            chat.rows
+                .retain(|row| row.message_id != m3 || row.source != EffectSource::Turn);
             chat.rows.extend(group_message_rows(&again, NOW));
             chat.settle_from(m3);
             assert_eq!(chat.sorted() == start, label == "love");
@@ -1119,11 +1349,27 @@ mod tests {
         let m2 = chat.say(Some(m1), None, other, &[a], "love");
         let state = chat.state(Some(m2), a);
         assert_eq!(state.persona_relationships.len(), 2);
-        assert_eq!(state.persona_relationships[0], chat.state(Some(m1), a).persona_relationships[0]);
-        let row = chat.rows.iter().find(|row| row.message_id == m2).expect("row");
-        assert_eq!(row.pre_state.relationship_state, initial_group_relationship(chat.config(a)));
-        assert_eq!(row.pre_state.emotional_state, chat.state(Some(m1), a).emotional_state);
-        assert_eq!(chat.state(None, a), initial_group_member_state(chat.config(a)));
+        assert_eq!(
+            state.persona_relationships[0],
+            chat.state(Some(m1), a).persona_relationships[0]
+        );
+        let row = chat
+            .rows
+            .iter()
+            .find(|row| row.message_id == m2)
+            .expect("row");
+        assert_eq!(
+            row.pre_state.relationship_state,
+            initial_group_relationship(chat.config(a))
+        );
+        assert_eq!(
+            row.pre_state.emotional_state,
+            chat.state(Some(m1), a).emotional_state
+        );
+        assert_eq!(
+            chat.state(None, a),
+            initial_group_member_state(chat.config(a))
+        );
     }
 
     #[test]
@@ -1134,7 +1380,16 @@ mod tests {
             (m2, b, GroupAudienceChange::LeftAudience),
             (m3, b, GroupAudienceChange::Overheard),
         ] {
-            chat.rows.push(group_audience_row(message, chat.authors.get(&message).copied(), member, None, change, true, None, NOW));
+            chat.rows.push(group_audience_row(
+                message,
+                chat.authors.get(&message).copied(),
+                member,
+                None,
+                change,
+                true,
+                None,
+                NOW,
+            ));
         }
         let turns = |chat: &Chat| {
             let mut rows = chat.sorted();
@@ -1146,8 +1401,14 @@ mod tests {
         assert_eq!(turns(&chat), before);
         assert_eq!([a, b].map(|member| chat.state(Some(m4), member)), states);
         let path = chat.path(m4);
-        let (audience, away) = group_log_audience(&path, &chat.authors, chat.rows.iter().filter_map(GroupHearingMark::of_row));
-        assert!(audience[&m1].contains(&b) && !audience[&m2].contains(&b) && audience[&m3].contains(&b));
+        let (audience, away) = group_log_audience(
+            &path,
+            &chat.authors,
+            chat.rows.iter().filter_map(GroupHearingMark::of_row),
+        );
+        assert!(
+            audience[&m1].contains(&b) && !audience[&m2].contains(&b) && audience[&m3].contains(&b)
+        );
         // Speaking brings the member back.
         assert!(audience[&m4].contains(&b) && away.is_empty());
     }
@@ -1161,14 +1422,31 @@ mod tests {
             let levels = &mut row.calculated_state.emotional_state.levels;
             levels.fear = (levels.fear + 7.0).min(100.0);
         }
-        let mut states: HashMap<(Option<MessageId>, CharacterId), GroupCompanionMemberState> = HashMap::new();
+        let mut states: HashMap<(Option<MessageId>, CharacterId), GroupCompanionMemberState> =
+            HashMap::new();
         for row in chat.sorted() {
-            let parent = chat.nodes.iter().find(|node| node.message_id == row.message_id).expect("node").parent;
-            let start = states.get(&(parent, row.character_id)).cloned()
+            let parent = chat
+                .nodes
+                .iter()
+                .find(|node| node.message_id == row.message_id)
+                .expect("node")
+                .parent;
+            let start = states
+                .get(&(parent, row.character_id))
+                .cloned()
                 .unwrap_or_else(|| initial_group_member_state(chat.config(row.character_id)));
-            let pre = group_member_runtime_state(&start, row.counterpart, row.persona_id, chat.config(row.character_id));
-            let stored = chat.rows.iter_mut()
-                .find(|other| other.message_id == row.message_id && other.character_id == row.character_id)
+            let pre = group_member_runtime_state(
+                &start,
+                row.counterpart,
+                row.persona_id,
+                chat.config(row.character_id),
+            );
+            let stored = chat
+                .rows
+                .iter_mut()
+                .find(|other| {
+                    other.message_id == row.message_id && other.character_id == row.character_id
+                })
                 .expect("row");
             stored.pre_state = pre;
             let mut after = start;
@@ -1181,7 +1459,9 @@ mod tests {
 
         // A changed start moves a migrated row by what its stored delta still makes out, and back.
         let kept = chat.rows.clone();
-        let first = chat.rows.iter_mut()
+        let first = chat
+            .rows
+            .iter_mut()
             .find(|row| row.message_id == m1 && row.character_id == a)
             .expect("row");
         first.calculated_state.relationship_state.trust -= 0.2;
@@ -1191,10 +1471,12 @@ mod tests {
         for row in &chat.rows {
             validate_runtime_state(&row.calculated_state).expect("a state within its bounds");
         }
-        chat.rows.iter_mut()
+        chat.rows
+            .iter_mut()
             .find(|row| row.message_id == m1 && row.character_id == a)
             .expect("row")
-            .calculated_state = kept.iter()
+            .calculated_state = kept
+            .iter()
             .find(|row| row.message_id == m1 && row.character_id == a)
             .expect("row")
             .calculated_state
@@ -1215,8 +1497,15 @@ mod tests {
         chat.nodes[1].deleted = true;
         let deleted = chat.rows[1].clone();
         chat.settle_from(m2);
-        let row = chat.rows.iter().find(|row| row.message_id == m3).expect("row");
-        assert_eq!(row.pre_state.emotional_state, chat.state(Some(m1), a).emotional_state);
+        let row = chat
+            .rows
+            .iter()
+            .find(|row| row.message_id == m3)
+            .expect("row");
+        assert_eq!(
+            row.pre_state.emotional_state,
+            chat.state(Some(m1), a).emotional_state
+        );
         assert!(chat.rows.contains(&deleted));
     }
 

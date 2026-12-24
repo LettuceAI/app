@@ -529,7 +529,9 @@ pub struct AppendMessage {
 impl AppendMessage {
     pub fn validate(&self) -> Result<(), ValidationError> {
         if !matches!(self.message.role, MessageRole::User | MessageRole::System) {
-            return Err(ValidationError::InvalidValue { field: "append.message.role" });
+            return Err(ValidationError::InvalidValue {
+                field: "append.message.role",
+            });
         }
         self.message.validate()
     }
@@ -1221,7 +1223,10 @@ impl CurrentConversationSettingsPatch {
                 field: "conversation_settings.companion_mode",
             });
         }
-        if matches!(self.companion_pause, PatchValue::Clear | PatchValue::UseLaunchDefault) {
+        if matches!(
+            self.companion_pause,
+            PatchValue::Clear | PatchValue::UseLaunchDefault
+        ) {
             return Err(ValidationError::InvalidReference {
                 field: "conversation_settings.companion_pause",
             });
@@ -1714,7 +1719,10 @@ mod tests {
         .apply(None, None)
         .expect("pause");
         assert!(paused.companion_pause);
-        assert_eq!(serde_json::to_value(&paused).expect("serialize")["companion_pause"], true);
+        assert_eq!(
+            serde_json::to_value(&paused).expect("serialize")["companion_pause"],
+            true
+        );
         let kept = CurrentConversationSettingsPatch {
             author_note: PatchValue::Set("note".into()),
             ..CurrentConversationSettingsPatch::default()
@@ -1729,7 +1737,12 @@ mod tests {
         .apply(Some(&kept), Some(kept.revision))
         .expect("resume");
         assert!(!resumed.companion_pause);
-        assert!(serde_json::to_value(&resumed).expect("serialize").get("companion_pause").is_none());
+        assert!(
+            serde_json::to_value(&resumed)
+                .expect("serialize")
+                .get("companion_pause")
+                .is_none()
+        );
         assert!(
             CurrentConversationSettingsPatch {
                 companion_pause: PatchValue::Clear,

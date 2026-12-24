@@ -75,7 +75,9 @@ pub(crate) fn report(
         serde_json::from_str(include_str!("../../../resources/embedding-health/v1.json"))
             .map_err(|_| "invalid embedding health probes")?;
     let dimensions = engine.dimensions();
-    let embed = |text: &str, purpose: lettuce_embeddings::EmbeddingPurpose| -> Result<EmbeddingVector, String> {
+    let embed = |text: &str,
+                 purpose: lettuce_embeddings::EmbeddingPurpose|
+     -> Result<EmbeddingVector, String> {
         if cancel.is_cancelled() {
             return Err("embedding health check cancelled".into());
         }

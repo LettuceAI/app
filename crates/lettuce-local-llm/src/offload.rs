@@ -790,7 +790,10 @@ pub struct OffloadRequest<'a> {
     pub swa_full: bool,
 }
 
-fn windowed_geometry(geometry: Option<&KvCacheGeometry>, swa_full: bool) -> Option<KvCacheGeometry> {
+fn windowed_geometry(
+    geometry: Option<&KvCacheGeometry>,
+    swa_full: bool,
+) -> Option<KvCacheGeometry> {
     geometry.map(|geometry| geometry.clone().with_swa_full(swa_full))
 }
 

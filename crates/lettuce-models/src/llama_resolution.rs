@@ -226,22 +226,34 @@ mod tests {
         let mut model = LlamaCppSettings::default();
         input.global.sampler.top_n_sigma = Some(2.0);
         assert_eq!(
-            resolve_llama_settings(&model, &input).settings.sampler.top_n_sigma,
+            resolve_llama_settings(&model, &input)
+                .settings
+                .sampler
+                .top_n_sigma,
             Some(2.0)
         );
         model.sampler.top_n_sigma = Some(1.5);
         assert_eq!(
-            resolve_llama_settings(&model, &input).settings.sampler.top_n_sigma,
+            resolve_llama_settings(&model, &input)
+                .settings
+                .sampler
+                .top_n_sigma,
             Some(1.5)
         );
         input.session.sampler.top_n_sigma = Some(-1.0);
         assert_eq!(
-            resolve_llama_settings(&model, &input).settings.sampler.top_n_sigma,
+            resolve_llama_settings(&model, &input)
+                .settings
+                .sampler
+                .top_n_sigma,
             Some(-1.0)
         );
         input.memory_sampler = Some(LlamaMemorySampler::Direct);
         assert_eq!(
-            resolve_llama_settings(&model, &input).settings.sampler.top_n_sigma,
+            resolve_llama_settings(&model, &input)
+                .settings
+                .sampler
+                .top_n_sigma,
             None
         );
     }

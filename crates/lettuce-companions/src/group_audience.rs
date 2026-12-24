@@ -2,9 +2,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use lettuce_types::{CharacterId, MessageId};
 
-use crate::{
-    EffectSource, GroupAudienceChange, GroupLogEventKind, GroupLogRow,
-};
+use crate::{EffectSource, GroupAudienceChange, GroupLogEventKind, GroupLogRow};
 
 /// Who heard what on the visible path of a branch.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -74,7 +72,10 @@ pub fn group_log_audience(
             .or_default();
         match entry.change {
             Some(change) => {
-                if mark.change.is_none_or(|(ordinal, _)| ordinal < entry.ordinal) {
+                if mark
+                    .change
+                    .is_none_or(|(ordinal, _)| ordinal < entry.ordinal)
+                {
                     mark.change = Some((entry.ordinal, change));
                 }
             }
@@ -150,21 +151,27 @@ mod tests {
     use super::*;
     use GroupAudienceChange::{JoinedAudience, LeftAudience, Overheard, Unheard};
 
-    type Heard = (BTreeMap<MessageId, BTreeSet<CharacterId>>, BTreeSet<CharacterId>);
+    type Heard = (
+        BTreeMap<MessageId, BTreeSet<CharacterId>>,
+        BTreeSet<CharacterId>,
+    );
 
     fn heard(
         path: &[MessageId],
         authors: &[(MessageId, CharacterId)],
         marks: &[(MessageId, CharacterId, Option<GroupAudienceChange>)],
     ) -> Heard {
-        let marks = marks.iter().zip(0..).map(|((message_id, character_id, change), ordinal)| {
-            GroupHearingMark {
-                message_id: *message_id,
-                character_id: *character_id,
-                ordinal,
-                change: *change,
-            }
-        });
+        let marks = marks
+            .iter()
+            .zip(0..)
+            .map(
+                |((message_id, character_id, change), ordinal)| GroupHearingMark {
+                    message_id: *message_id,
+                    character_id: *character_id,
+                    ordinal,
+                    change: *change,
+                },
+            );
         group_log_audience(path, &authors.iter().copied().collect(), marks)
     }
 
@@ -202,7 +209,10 @@ mod tests {
                 (path[2], member, Some(JoinedAudience)),
             ],
         );
-        assert_eq!(path.map(|id| audience[&id].contains(&member)), [false, false, true]);
+        assert_eq!(
+            path.map(|id| audience[&id].contains(&member)),
+            [false, false, true]
+        );
         assert!(away.is_empty());
     }
 
@@ -214,13 +224,19 @@ mod tests {
         let mut marks = turns.to_vec();
         marks.push((path[1], member, Some(Unheard)));
         let (audience, _) = heard(&path, &[], &marks);
-        assert_eq!(path.map(|id| audience[&id].contains(&member)), [true, false, true]);
+        assert_eq!(
+            path.map(|id| audience[&id].contains(&member)),
+            [true, false, true]
+        );
 
         let mut marks = turns.to_vec();
         marks.push((path[0], member, Some(LeftAudience)));
         marks.push((path[1], member, Some(Overheard)));
         let (audience, away) = heard(&path, &[], &marks);
-        assert_eq!(path.map(|id| audience[&id].contains(&member)), [false, true, false]);
+        assert_eq!(
+            path.map(|id| audience[&id].contains(&member)),
+            [false, true, false]
+        );
         assert!(away.contains(&member));
     }
 
@@ -232,7 +248,10 @@ mod tests {
         marks.push((path[0], member, Some(LeftAudience)));
         marks.push((path[0], member, Some(Unheard)));
         let (audience, away) = heard(&path, &[], &marks);
-        assert_eq!(path.map(|id| audience[&id].contains(&member)), [false, true]);
+        assert_eq!(
+            path.map(|id| audience[&id].contains(&member)),
+            [false, true]
+        );
         assert!(away.is_empty());
     }
 
@@ -249,8 +268,11 @@ mod tests {
     fn the_author_outranks_a_correction_at_the_same_message() {
         let path = [MessageId::new()];
         let member = CharacterId::new();
-        let (audience, away) =
-            heard(&path, &[(path[0], member)], &[(path[0], member, Some(LeftAudience))]);
+        let (audience, away) = heard(
+            &path,
+            &[(path[0], member)],
+            &[(path[0], member, Some(LeftAudience))],
+        );
         assert!(audience[&path[0]].contains(&member));
         assert!(away.is_empty());
     }

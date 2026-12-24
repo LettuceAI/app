@@ -112,27 +112,51 @@ fn preserve_copy_settings(
     use lettuce_conversations::{ConversationKind, SettingProvenance, SnapshotSelection};
     let (persona, memory, scene) = match &source.kind {
         ConversationKind::Direct(details) => (&details.persona, &details.memory, &details.scene),
-        ConversationKind::Group(details) => (&details.group.persona, &details.group.memory, &details.group.scene),
+        ConversationKind::Group(details) => (
+            &details.group.persona,
+            &details.group.memory,
+            &details.group.scene,
+        ),
     };
     let settings = plan.current_settings.get_or_insert_with(|| {
-        lettuce_conversations::CurrentConversationSettings::inherited(lettuce_types::Revision::INITIAL)
+        lettuce_conversations::CurrentConversationSettings::inherited(
+            lettuce_types::Revision::INITIAL,
+        )
     });
     settings.persona = match persona {
-        SnapshotSelection::Inherited(value) | SnapshotSelection::Explicit(value) => Some(value.clone()),
+        SnapshotSelection::Inherited(value) | SnapshotSelection::Explicit(value) => {
+            Some(value.clone())
+        }
         SnapshotSelection::Disabled => None,
     };
-    settings.persona_provenance = if settings.persona.is_some() { SettingProvenance::CurrentOverride } else { SettingProvenance::Disabled };
+    settings.persona_provenance = if settings.persona.is_some() {
+        SettingProvenance::CurrentOverride
+    } else {
+        SettingProvenance::Disabled
+    };
     settings.memory = match memory {
-        SnapshotSelection::Inherited(value) | SnapshotSelection::Explicit(value) => Some(value.clone()),
+        SnapshotSelection::Inherited(value) | SnapshotSelection::Explicit(value) => {
+            Some(value.clone())
+        }
         SnapshotSelection::Disabled => None,
     };
-    settings.memory_provenance = if settings.memory.is_some() { SettingProvenance::CurrentOverride } else { SettingProvenance::Disabled };
+    settings.memory_provenance = if settings.memory.is_some() {
+        SettingProvenance::CurrentOverride
+    } else {
+        SettingProvenance::Disabled
+    };
     if matches!(plan.kind, ConversationKind::Direct(_)) {
         settings.scene = match scene {
-            SnapshotSelection::Inherited(value) | SnapshotSelection::Explicit(value) => Some(value.clone()),
+            SnapshotSelection::Inherited(value) | SnapshotSelection::Explicit(value) => {
+                Some(value.clone())
+            }
             SnapshotSelection::Disabled => None,
         };
-        settings.scene_provenance = if settings.scene.is_some() { SettingProvenance::CurrentOverride } else { SettingProvenance::Disabled };
+        settings.scene_provenance = if settings.scene.is_some() {
+            SettingProvenance::CurrentOverride
+        } else {
+            SettingProvenance::Disabled
+        };
     }
     if let Some(current) = &source.current_settings {
         settings.author_note = current.author_note.clone();
@@ -142,7 +166,9 @@ fn preserve_copy_settings(
         settings.model_settings = current.model_settings.clone();
         settings.lorebooks = current.lorebooks.clone();
         settings.lorebooks_provenance = current.lorebooks_provenance;
-        if current.background.is_some() { settings.background = current.background; }
+        if current.background.is_some() {
+            settings.background = current.background;
+        }
         if current.persona_provenance != SettingProvenance::LaunchInherited {
             settings.persona = current.persona.clone();
             settings.persona_provenance = current.persona_provenance;
@@ -151,7 +177,9 @@ fn preserve_copy_settings(
             settings.memory = current.memory.clone();
             settings.memory_provenance = current.memory_provenance;
         }
-        if matches!(plan.kind, ConversationKind::Direct(_)) && current.scene_provenance != SettingProvenance::LaunchInherited {
+        if matches!(plan.kind, ConversationKind::Direct(_))
+            && current.scene_provenance != SettingProvenance::LaunchInherited
+        {
             settings.scene = current.scene.clone();
             settings.scene_provenance = current.scene_provenance;
         }
@@ -162,16 +190,27 @@ fn preserve_copy_settings(
     }
     if let Some(memory) = &mut settings.memory {
         use lettuce_settings::GlobalSettingsStore;
-        let global = GlobalSettingsStore::load(database).map_err(|error| api_error(ApiErrorCode::Internal, error.to_string()))?;
+        let global = GlobalSettingsStore::load(database)
+            .map_err(|error| api_error(ApiErrorCode::Internal, error.to_string()))?;
         let policy = if matches!(plan.kind, ConversationKind::Group(_)) {
             global.settings.effective_group_dynamic_memory()
-        } else { &global.settings.dynamic_memory };
-        memory.dynamic_policy = crate::launch::planner::dynamic_memory_policy_snapshot(memory.mode, policy);
+        } else {
+            &global.settings.dynamic_memory
+        };
+        memory.dynamic_policy =
+            crate::launch::planner::dynamic_memory_policy_snapshot(memory.mode, policy);
     }
     for reference in lettuce_conversations::conversation_launch_snapshot_references(plan) {
-        if !drafts.iter().any(|draft| draft.artifact_id == reference.artifact_id) {
-            drafts.push(database.copy_snapshot_draft(reference)
-                .map_err(|_| api_error(ApiErrorCode::Unavailable, "a source settings snapshot is unavailable"))?);
+        if !drafts
+            .iter()
+            .any(|draft| draft.artifact_id == reference.artifact_id)
+        {
+            drafts.push(database.copy_snapshot_draft(reference).map_err(|_| {
+                api_error(
+                    ApiErrorCode::Unavailable,
+                    "a source settings snapshot is unavailable",
+                )
+            })?);
         }
     }
     Ok(())
@@ -643,8 +682,14 @@ pub async fn conversation_branch_direct_to_group(
             let database = context.backend().database();
             let source = ConversationReader::get(database, conversation_id)
                 .map_err(IntoApiError::into_api_error)?;
-            if request.expected_revision.is_some_and(|revision| revision != source.conversation.revision.get()) {
-                return Err(api_error(ApiErrorCode::Conflict, "the source conversation changed"));
+            if request
+                .expected_revision
+                .is_some_and(|revision| revision != source.conversation.revision.get())
+            {
+                return Err(api_error(
+                    ApiErrorCode::Conflict,
+                    "the source conversation changed",
+                ));
             }
             let ConversationKind::Direct(details) = &source.conversation.kind else {
                 return Err(api_error(
@@ -704,7 +749,9 @@ pub async fn conversation_branch_direct_to_group(
             .map_err(|error| api_error(ApiErrorCode::InvalidInput, error.to_string()))?;
             if let Some(title) = &request.title {
                 let title = title.trim();
-                if !title.is_empty() { group.name = title.to_owned(); }
+                if !title.is_empty() {
+                    group.name = title.to_owned();
+                }
             }
             let persona = crate::LaunchSelection::Disabled;
             group.persona = match persona {
@@ -731,41 +778,100 @@ pub async fn conversation_branch_direct_to_group(
             };
             let selected_scene = match source.conversation.current_settings.as_ref() {
                 Some(settings) if settings.scene_provenance == SettingProvenance::Disabled => None,
-                Some(settings) if settings.scene_provenance == SettingProvenance::CurrentOverride => settings.scene.as_ref(),
+                Some(settings)
+                    if settings.scene_provenance == SettingProvenance::CurrentOverride =>
+                {
+                    settings.scene.as_ref()
+                }
                 _ => match &details.scene {
-                    SnapshotSelection::Explicit(scene) | SnapshotSelection::Inherited(scene) => Some(scene),
+                    SnapshotSelection::Explicit(scene) | SnapshotSelection::Inherited(scene) => {
+                        Some(scene)
+                    }
                     SnapshotSelection::Disabled => None,
                 },
             };
             let starting_scene = selected_scene
                 .map(|snapshot| {
-                    use lettuce_conversations::{ConversationSnapshotMaterializer, ScenePartV1, SceneAssetSlotV1};
-                    let body = database.materialize_scene(conversation_id, snapshot)
-                        .map_err(|_| api_error(ApiErrorCode::Unavailable, "the source scene snapshot is unavailable"))?;
-                    let variant = body.selected_variant_id.and_then(|id| body.variants.iter().find(|variant| variant.variant_id == id));
-                    let parts = variant.map_or(&body.content, |variant| &variant.content);
-                    let links: std::collections::HashMap<_, _> = body.assets.iter()
-                        .map(|asset| (asset.id, lettuce_types::SceneAssetLinkId::new())).collect();
-                    let parts = parts.iter().map(|part| match part {
-                        ScenePartV1::Text { text } => Ok(ScenePart::Text { text: text.clone() }),
-                        ScenePartV1::InlineAsset { link_id } => links.get(link_id).copied()
-                            .map(|link_id| ScenePart::InlineAsset { link_id })
-                            .ok_or_else(|| api_error(ApiErrorCode::Internal, "a source scene asset is missing")),
-                    }).collect::<Result<Vec<_>, ApiError>>()?;
-                    let scene = Scene {
-                        id: lettuce_types::SceneId::new(), owner: SceneOwner::Group(group_id),
-                        status: lettuce_characters::LifecycleStatus::Active, ordinal: 0,
-                        content: SceneDocumentV1 { format_version: 1, parts },
-                        direction: variant.and_then(|variant| variant.direction.clone()).or(body.direction.clone()),
-                        selected_variant_id: None,
-                        assets: body.assets.iter().map(|asset| lettuce_characters::SceneAssetLink {
-                            id: links[&asset.id], asset_id: asset.asset_id, ordinal: asset.ordinal,
-                            slot: match asset.slot { SceneAssetSlotV1::Background => lettuce_characters::SceneAssetSlot::Background, SceneAssetSlotV1::Inline => lettuce_characters::SceneAssetSlot::Inline },
-                        }).collect(),
-                        revision: lettuce_types::Revision::INITIAL, created_at: now, updated_at: now,
+                    use lettuce_conversations::{
+                        ConversationSnapshotMaterializer, SceneAssetSlotV1, ScenePartV1,
                     };
-                    Ok::<_, ApiError>(GroupStartingScene { scene, variants: Vec::new() })
-                }).transpose()?;
+                    let body = database
+                        .materialize_scene(conversation_id, snapshot)
+                        .map_err(|_| {
+                            api_error(
+                                ApiErrorCode::Unavailable,
+                                "the source scene snapshot is unavailable",
+                            )
+                        })?;
+                    let variant = body.selected_variant_id.and_then(|id| {
+                        body.variants
+                            .iter()
+                            .find(|variant| variant.variant_id == id)
+                    });
+                    let parts = variant.map_or(&body.content, |variant| &variant.content);
+                    let links: std::collections::HashMap<_, _> = body
+                        .assets
+                        .iter()
+                        .map(|asset| (asset.id, lettuce_types::SceneAssetLinkId::new()))
+                        .collect();
+                    let parts = parts
+                        .iter()
+                        .map(|part| match part {
+                            ScenePartV1::Text { text } => {
+                                Ok(ScenePart::Text { text: text.clone() })
+                            }
+                            ScenePartV1::InlineAsset { link_id } => links
+                                .get(link_id)
+                                .copied()
+                                .map(|link_id| ScenePart::InlineAsset { link_id })
+                                .ok_or_else(|| {
+                                    api_error(
+                                        ApiErrorCode::Internal,
+                                        "a source scene asset is missing",
+                                    )
+                                }),
+                        })
+                        .collect::<Result<Vec<_>, ApiError>>()?;
+                    let scene = Scene {
+                        id: lettuce_types::SceneId::new(),
+                        owner: SceneOwner::Group(group_id),
+                        status: lettuce_characters::LifecycleStatus::Active,
+                        ordinal: 0,
+                        content: SceneDocumentV1 {
+                            format_version: 1,
+                            parts,
+                        },
+                        direction: variant
+                            .and_then(|variant| variant.direction.clone())
+                            .or(body.direction.clone()),
+                        selected_variant_id: None,
+                        assets: body
+                            .assets
+                            .iter()
+                            .map(|asset| lettuce_characters::SceneAssetLink {
+                                id: links[&asset.id],
+                                asset_id: asset.asset_id,
+                                ordinal: asset.ordinal,
+                                slot: match asset.slot {
+                                    SceneAssetSlotV1::Background => {
+                                        lettuce_characters::SceneAssetSlot::Background
+                                    }
+                                    SceneAssetSlotV1::Inline => {
+                                        lettuce_characters::SceneAssetSlot::Inline
+                                    }
+                                },
+                            })
+                            .collect(),
+                        revision: lettuce_types::Revision::INITIAL,
+                        created_at: now,
+                        updated_at: now,
+                    };
+                    Ok::<_, ApiError>(GroupStartingScene {
+                        scene,
+                        variants: Vec::new(),
+                    })
+                })
+                .transpose()?;
             group.starting_scene_id = starting_scene.as_ref().map(|scene| scene.scene.id);
             let session_background = source
                 .conversation
@@ -781,7 +887,8 @@ pub async fn conversation_branch_direct_to_group(
             group.background_asset_id = session_background
                 .or_else(|| {
                     starting_scene.as_ref().and_then(|starting| {
-                        starting.scene
+                        starting
+                            .scene
                             .assets
                             .iter()
                             .find(|asset| {

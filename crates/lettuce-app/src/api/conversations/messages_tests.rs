@@ -40,7 +40,9 @@ fn text_of(message: &dto::TimelineMessage) -> String {
         .iter()
         .filter_map(|part| match part {
             dto::MessagePartView::Text { text } => Some(text.as_str()),
-            dto::MessagePartView::Media { .. } | dto::MessagePartView::HistoricalSpeaker { .. } => None,
+            dto::MessagePartView::Media { .. } | dto::MessagePartView::HistoricalSpeaker { .. } => {
+                None
+            }
         })
         .collect()
 }
@@ -51,7 +53,9 @@ fn media_of(message: &dto::TimelineMessage) -> Vec<String> {
         .iter()
         .filter_map(|part| match part {
             dto::MessagePartView::Media { asset, .. } => Some(asset.asset_id.clone()),
-            dto::MessagePartView::Text { .. } | dto::MessagePartView::HistoricalSpeaker { .. } => None,
+            dto::MessagePartView::Text { .. } | dto::MessagePartView::HistoricalSpeaker { .. } => {
+                None
+            }
         })
         .collect()
 }
@@ -425,16 +429,22 @@ async fn deleting_an_earlier_suffix_after_a_later_one_replays_cleanly() {
                 summary_message_interval: 20,
             };
             PendingSuffixRewindRepository::tombstone_suffix(
-                database, &pending, harness.context.now(),
+                database,
+                &pending,
+                harness.context.now(),
             )
             .expect("second tombstone");
             PendingSuffixRewindRepository::fail_pending_suffix_rewind(
-                database, &pending, lettuce_memory::OwedRewindFailure::Conflict,
+                database,
+                &pending,
+                lettuce_memory::OwedRewindFailure::Conflict,
             )
             .expect("record old failure");
             let retry = memory_rewind_retry(
                 &harness.context,
-                dto::MemoryRewindRetryRequest { conversation_id: chat.to_string() },
+                dto::MemoryRewindRetryRequest {
+                    conversation_id: chat.to_string(),
+                },
             )
             .await
             .expect("retry old failure");
@@ -738,7 +748,9 @@ fn text_of_parts(parts: &[dto::MessagePartView]) -> String {
         .iter()
         .filter_map(|part| match part {
             dto::MessagePartView::Text { text } => Some(text.as_str()),
-            dto::MessagePartView::Media { .. } | dto::MessagePartView::HistoricalSpeaker { .. } => None,
+            dto::MessagePartView::Media { .. } | dto::MessagePartView::HistoricalSpeaker { .. } => {
+                None
+            }
         })
         .collect()
 }
@@ -1323,8 +1335,9 @@ async fn search_pages_through_a_chat_longer_than_a_timeline_page() {
     .await
     .expect("count");
     assert_eq!(count.count, 250);
-    let conversation = ConversationReader::get(harness.context.backend().database(), conversation_id)
-        .expect("conversation");
+    let conversation =
+        ConversationReader::get(harness.context.backend().database(), conversation_id)
+            .expect("conversation");
     assert_eq!(count.updated_at, conversation.conversation.updated_at.get());
 }
 

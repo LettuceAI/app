@@ -1347,15 +1347,13 @@ fn hydrate_initial_origin(
             },
         },
         ConversationKind::Group(details) => match &origin {
-            InitialMessageOrigin::SelectedScene { .. } => {
-                match &details.group.scene {
-                    lettuce_conversations::SnapshotSelection::Inherited(value)
-                    | lettuce_conversations::SnapshotSelection::Explicit(value) => {
-                        Some((&value.snapshot_ref, false))
-                    }
-                    lettuce_conversations::SnapshotSelection::Disabled => None,
+            InitialMessageOrigin::SelectedScene { .. } => match &details.group.scene {
+                lettuce_conversations::SnapshotSelection::Inherited(value)
+                | lettuce_conversations::SnapshotSelection::Explicit(value) => {
+                    Some((&value.snapshot_ref, false))
                 }
-            }
+                lettuce_conversations::SnapshotSelection::Disabled => None,
+            },
             _ => None,
         },
     };

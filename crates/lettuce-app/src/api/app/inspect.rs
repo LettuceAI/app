@@ -82,17 +82,35 @@ pub(super) fn snapshot_view(
     let budget = &record.request.context.budget;
     let sections = record.request.context.attributions.sections.as_ref();
     dto::PromptSnapshot {
-        used_sources: record.request.context.attributions.used_sources.as_ref().map(|sources| dto::PromptSources {
-            lorebook_entries: sources.lorebook_entries.iter().map(|entry| dto::PromptLorebookEntry {
-                lorebook_id: entry.lorebook_id.to_string(), entry_id: entry.entry_id.to_string(),
-                lorebook_name: entry.lorebook_name.clone(), title: entry.title.clone(), text: entry.text.clone(),
-            }).collect(),
-            memories: sources.memories.iter().map(|memory| dto::PromptMemory {
-                memory_id: memory.memory_id.map(|id| id.to_string()), text: memory.text.clone(),
-                match_score_basis_points: memory.match_score_basis_points,
-            }).collect(),
-            memory_summary: sources.memory_summary.clone(),
-        }),
+        used_sources: record
+            .request
+            .context
+            .attributions
+            .used_sources
+            .as_ref()
+            .map(|sources| dto::PromptSources {
+                lorebook_entries: sources
+                    .lorebook_entries
+                    .iter()
+                    .map(|entry| dto::PromptLorebookEntry {
+                        lorebook_id: entry.lorebook_id.to_string(),
+                        entry_id: entry.entry_id.to_string(),
+                        lorebook_name: entry.lorebook_name.clone(),
+                        title: entry.title.clone(),
+                        text: entry.text.clone(),
+                    })
+                    .collect(),
+                memories: sources
+                    .memories
+                    .iter()
+                    .map(|memory| dto::PromptMemory {
+                        memory_id: memory.memory_id.map(|id| id.to_string()),
+                        text: memory.text.clone(),
+                        match_score_basis_points: memory.match_score_basis_points,
+                    })
+                    .collect(),
+                memory_summary: sources.memory_summary.clone(),
+            }),
         speaker_selection: None,
         prompt: None,
         lorebooks: Vec::new(),
@@ -219,10 +237,14 @@ pub async fn message_prompt_snapshot(
                 )
             })?;
             let mut view = snapshot_view(context, turn.id, &candidate, &record);
-            view.speaker_selection = turn.selected_speaker.as_ref().map(|decision| dto::SpeakerSelectionDetails {
-                reason: decision.rationale_summary.clone(),
-                heuristic_fallback: decision.fallback == lettuce_conversations::SpeakerFallback::Heuristic,
-            });
+            view.speaker_selection =
+                turn.selected_speaker
+                    .as_ref()
+                    .map(|decision| dto::SpeakerSelectionDetails {
+                        reason: decision.rationale_summary.clone(),
+                        heuristic_fallback: decision.fallback
+                            == lettuce_conversations::SpeakerFallback::Heuristic,
+                    });
             view.prompt = turn
                 .prompt
                 .as_ref()
@@ -403,7 +425,10 @@ fn effect_view(
 
     let database = context.backend().database();
     fn unreadable<E>(_: E) -> ApiError {
-        api_error(ApiErrorCode::Internal, "the companion effect could not be read")
+        api_error(
+            ApiErrorCode::Internal,
+            "the companion effect could not be read",
+        )
     }
     let mut changes = CompanionMemoryChanges::default();
     let mut texts: Vec<(lettuce_types::MemoryId, String)> = Vec::new();
@@ -446,7 +471,11 @@ fn effect_view(
                     .unwrap_or_default();
                 let from_turn =
                     |item: &lettuce_memory::MemoryItem| item.source_message_id == Some(message_id);
-                texts = space.items.iter().map(|item| (item.id, item.text.clone())).collect();
+                texts = space
+                    .items
+                    .iter()
+                    .map(|item| (item.id, item.text.clone()))
+                    .collect();
                 for item in &space.items {
                     if from_turn(item) {
                         if before.contains(&item.id) {
@@ -509,7 +538,9 @@ fn effect_view(
     Ok(dto::MessageCompanionEffect {
         status,
         summary: (status == dto::CompanionEffectStatus::Ready)
-            .then(|| crate::companion::companion_memory_effect::summarize_turn_effect(sheet, &changes))
+            .then(|| {
+                crate::companion::companion_memory_effect::summarize_turn_effect(sheet, &changes)
+            })
             .flatten(),
         relationship: dto::RelationshipChange {
             closeness: sheet.relationship_delta.closeness,
@@ -518,15 +549,21 @@ fn effect_view(
             tension: sheet.relationship_delta.tension,
             stability: sheet.relationship_delta.stability,
         },
-        relationship_levels: sheet.relationship.as_ref().map(|state| dto::RelationshipChange {
-            closeness: state.closeness,
-            trust: state.trust,
-            affection: state.affection,
-            tension: state.tension,
-            stability: state.stability,
-        }),
+        relationship_levels: sheet
+            .relationship
+            .as_ref()
+            .map(|state| dto::RelationshipChange {
+                closeness: state.closeness,
+                trust: state.trust,
+                affection: state.affection,
+                tension: state.tension,
+                stability: state.stability,
+            }),
         feelings: crate::api::companion::feeling_change(&sheet.emotion_delta),
-        feeling_levels: sheet.levels.as_ref().map(crate::api::companion::feelings_view),
+        feeling_levels: sheet
+            .levels
+            .as_ref()
+            .map(crate::api::companion::feelings_view),
         labels: sheet
             .fired
             .iter()
@@ -535,7 +572,14 @@ fn effect_view(
                     lettuce_companions::label_steps(label)?;
                 Some(dto::CompanionFiredLabel {
                     label: label.clone(),
-                    steps: dto::FeelingChange { joy, warmth, affection, sadness, anger, fear },
+                    steps: dto::FeelingChange {
+                        joy,
+                        warmth,
+                        affection,
+                        sadness,
+                        anger,
+                        fear,
+                    },
                     resolved_by: lettuce_companions::resolved_by(label, &sheet.fired)
                         .map(str::to_owned),
                 })

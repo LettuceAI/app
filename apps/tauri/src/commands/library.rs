@@ -350,10 +350,11 @@ pub async fn persona_media_set(
     api::persona_media_set(&context, request).await
 }
 
-
 #[tauri::command]
 #[specta::specta]
-pub async fn library_counts(context: State<'_, ApiContextSlot>) -> Result<lettuce_contracts::LibraryCounts, ApiError> {
+pub async fn library_counts(
+    context: State<'_, ApiContextSlot>,
+) -> Result<lettuce_contracts::LibraryCounts, ApiError> {
     let context = context.snapshot()?;
     api::library_counts(&context).await
 }

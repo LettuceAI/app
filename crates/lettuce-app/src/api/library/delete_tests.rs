@@ -397,9 +397,15 @@ async fn persona_delete_stops_the_stream_of_its_chat_and_replays() {
     .await
     .expect("default persona");
     let chat = launch(&harness, "persona-delete-launch").await;
-    send(&harness, &chat, "persona-delete-send", "Wait", Arc::new(RecordingStream::default()))
-        .await
-        .expect("send");
+    send(
+        &harness,
+        &chat,
+        "persona-delete-send",
+        "Wait",
+        Arc::new(RecordingStream::default()),
+    )
+    .await
+    .expect("send");
     let request = dto::PersonaDeleteRequest {
         persona_id: persona.to_string(),
         expected_revision: 1,
@@ -416,5 +422,7 @@ async fn persona_delete_stops_the_stream_of_its_chat_and_replays() {
         ConversationReader::get(database, chat.parse::<ConversationId>().expect("id")),
         Err(ConversationRepositoryError::NotFound)
     ));
-    persona_delete(&harness.context, request).await.expect("replay");
+    persona_delete(&harness.context, request)
+        .await
+        .expect("replay");
 }

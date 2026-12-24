@@ -394,7 +394,11 @@ pub(crate) async fn list_models<S: SecretStore + ?Sized>(
         .await?;
     let payload = decode_json(&response)?;
     if let lettuce_models::ProviderConfig::Custom(config) = &account.config {
-        return crate::common::parse_custom_listing_with(&config.model_list, &payload, crate::providers::anthropic::Anthropic.parse_models(&payload, &account.config));
+        return crate::common::parse_custom_listing_with(
+            &config.model_list,
+            &payload,
+            crate::providers::anthropic::Anthropic.parse_models(&payload, &account.config),
+        );
     }
     Ok(provider.parse_models(&payload, &account.config))
 }
@@ -592,10 +596,10 @@ fn encode_request(
             .iter_mut()
             .rev()
             .find(|message| message.role == user_role),
-    )
-        && let Some(last_text) = last_user.content.final_text_mut() {
-            last_text.1.replace(control);
-        }
+    ) && let Some(last_text) = last_user.content.final_text_mut()
+    {
+        last_text.1.replace(control);
+    }
     let system = (!system_parts.is_empty()).then(|| {
         let text = system_parts.join("\n\n");
         cache_control.map_or(WireSystem::Text(text.clone()), |control| {
@@ -1844,7 +1848,11 @@ mod tests {
         let body: serde_json::Value = serde_json::from_slice(&body).expect("json");
         let blocks = body["messages"][0]["content"].as_array().expect("blocks");
         assert_eq!(blocks.last().expect("image")["type"], "image");
-        assert!(blocks.iter().all(|block| block.get("cache_control").is_none()));
+        assert!(
+            blocks
+                .iter()
+                .all(|block| block.get("cache_control").is_none())
+        );
         assert!(body["system"][0].get("cache_control").is_some());
     }
 

@@ -9,20 +9,20 @@ use lettuce_sync::{
     MAX_INCOMING_CHANGES, MAX_INCOMING_PAYLOAD_BYTES, MAX_OUTBOUND_CHANGES,
     MAX_OUTBOUND_PAYLOAD_BYTES, MEDIA_ASSET_SYNC_SCHEMA, MEDIA_ASSET_SYNC_VERSION,
     NewCanonicalChange, OutboundChangeBatch, PERSONA_DEFAULT_SYNC_SCHEMA,
-    PERSONA_DEFAULT_SYNC_VERSION, PERSONA_SYNC_SCHEMA, PERSONA_SYNC_VERSION, SyncConflict,
-    SyncConflictCandidate, SyncConflictRepository, SyncConflictValue, SyncChangeId,
-    SyncDeviceId, SyncEntity, canonical_batch_hash, canonical_persona_default_payload,
-    canonical_persona_payload, persona_default_sync_entity, persona_sync_entity,
+    PERSONA_DEFAULT_SYNC_VERSION, PERSONA_SYNC_SCHEMA, PERSONA_SYNC_VERSION, SyncChangeId,
+    SyncConflict, SyncConflictCandidate, SyncConflictRepository, SyncConflictValue, SyncDeviceId,
+    SyncEntity, canonical_batch_hash, canonical_persona_default_payload, canonical_persona_payload,
+    persona_default_sync_entity, persona_sync_entity,
 };
 use lettuce_types::{ContentHash, OperationId, PersonaId, TimestampMillis};
 use rusqlite::{Connection, OptionalExtension, Row, Transaction, TransactionBehavior, params};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
+use crate::Database;
 use crate::catalog::persona_adapter::{
     apply_synced_persona, apply_synced_persona_default, load_persona, read_default,
 };
-use crate::Database;
 
 fn storage(error: impl std::fmt::Debug) -> LocalChangeJournalError {
     tracing::warn!(?error, "sync adapter storage step failed");
@@ -123,9 +123,11 @@ impl StoredIncomingChange {
             (Some(schema), Some(version), Some(bytes)) => {
                 Some(CanonicalPayload::new(schema, version, bytes).map_err(incoming_corrupt)?)
             }
-            _ => return Err(IncomingChangeError::Corrupt {
-                reason: "into change: a stored value is not recognised",
-            }),
+            _ => {
+                return Err(IncomingChangeError::Corrupt {
+                    reason: "into change: a stored value is not recognised",
+                });
+            }
         };
         let change = CanonicalChange::new(
             id,
@@ -1055,13 +1057,12 @@ fn next_identity_and_stamp(
         )
     };
     let sequence_u64 = u64::try_from(sequence).map_err(corrupt)?;
-    let counter_u32 =
-        u32::try_from(next_counter).map_err(|error| {
-            tracing::warn!(%error, "next identity and stamp failed");
-            LocalChangeJournalError::Exhausted {
-                reason: "next identity and stamp: a value could not be read or converted",
-            }
-        })?;
+    let counter_u32 = u32::try_from(next_counter).map_err(|error| {
+        tracing::warn!(%error, "next identity and stamp failed");
+        LocalChangeJournalError::Exhausted {
+            reason: "next identity and stamp: a value could not be read or converted",
+        }
+    })?;
     connection
         .execute(
             "UPDATE sync_local_state
@@ -1115,12 +1116,11 @@ fn observe_remote_clock(
     };
     let wall = now.get().max(local_wall).max(remote_wall);
     let counter = if wall == local_wall && wall == remote_wall {
-        local_counter
-            .max(remote_counter)
-            .checked_add(1)
-            .ok_or(LocalChangeJournalError::Exhausted {
+        local_counter.max(remote_counter).checked_add(1).ok_or(
+            LocalChangeJournalError::Exhausted {
                 reason: "observe remote clock: a required value is missing",
-            })?
+            },
+        )?
     } else if wall == local_wall {
         local_counter
             .checked_add(1)
@@ -1162,13 +1162,12 @@ fn insert_change(
         } else {
             (None, None, None, None)
         };
-    let origin_sequence =
-        i64::try_from(change.origin_sequence()).map_err(|error| {
-            tracing::warn!(%error, "insert change failed");
-            LocalChangeJournalError::Exhausted {
-                reason: "insert change: a value could not be read or converted",
-            }
-        })?;
+    let origin_sequence = i64::try_from(change.origin_sequence()).map_err(|error| {
+        tracing::warn!(%error, "insert change failed");
+        LocalChangeJournalError::Exhausted {
+            reason: "insert change: a value could not be read or converted",
+        }
+    })?;
     connection
         .execute(
             "INSERT INTO sync_changes (
@@ -1521,18 +1520,17 @@ fn supported_change(change: &CanonicalChange) -> Result<bool, IncomingChangeErro
                 snapshot_codec(change.entity().kind()).ok_or(IncomingChangeError::Corrupt {
                     reason: "supported change: a required value is missing",
                 })?;
-            (codec.decode)(change.entity().id(), payload.bytes())
-                .map_err(|error| {
-                    tracing::warn!(
-                        ?error,
-                        entity_kind = change.entity().kind(),
-                        entity_id = change.entity().id(),
-                        "supported change failed"
-                    );
-                    IncomingChangeError::Corrupt {
-                        reason: "supported change: a storage step failed",
-                    }
-                })?;
+            (codec.decode)(change.entity().id(), payload.bytes()).map_err(|error| {
+                tracing::warn!(
+                    ?error,
+                    entity_kind = change.entity().kind(),
+                    entity_id = change.entity().id(),
+                    "supported change failed"
+                );
+                IncomingChangeError::Corrupt {
+                    reason: "supported change: a storage step failed",
+                }
+            })?;
             Ok(true)
         }
         (
@@ -2764,13 +2762,11 @@ const GROUP_NOTE_CODEC: SnapshotCodec = SnapshotCodec {
         Ok(true)
     },
     ids: Some(|connection| {
-        crate::memory::group_note_adapter::sync_ids(connection)
-            .map_err(|_| ApplyOneError::Storage)
+        crate::memory::group_note_adapter::sync_ids(connection).map_err(|_| ApplyOneError::Storage)
     }),
     delete: Some(|tx, change, _| {
         let id = Uuid::parse_str(change.entity().id()).map_err(|_| ApplyOneError::Corrupt)?;
-        crate::memory::group_note_adapter::delete_in(tx, id)
-            .map_err(group_note_apply_error)?;
+        crate::memory::group_note_adapter::delete_in(tx, id).map_err(group_note_apply_error)?;
         Ok(true)
     }),
 };
@@ -4681,9 +4677,15 @@ fn conflict_value(
                 }
             })?;
             match entity_kind {
-                "character" => serde_json::from_slice(payload).map(SyncConflictValue::Character).map_err(conflict_corrupt),
-                "lorebook" => serde_json::from_slice(payload).map(SyncConflictValue::Lorebook).map_err(conflict_corrupt),
-                _ => serde_json::from_slice(payload).map(SyncConflictValue::Prompt).map_err(conflict_corrupt),
+                "character" => serde_json::from_slice(payload)
+                    .map(SyncConflictValue::Character)
+                    .map_err(conflict_corrupt),
+                "lorebook" => serde_json::from_slice(payload)
+                    .map(SyncConflictValue::Lorebook)
+                    .map_err(conflict_corrupt),
+                _ => serde_json::from_slice(payload)
+                    .map(SyncConflictValue::Prompt)
+                    .map_err(conflict_corrupt),
             }
         }
         "persona" => {
@@ -4771,7 +4773,11 @@ fn resolution_value(
         (SyncConflictValue::Character(selected), SyncConflictValue::Character(current)) => {
             let mut resolved = selected.clone();
             resolved.character.id = current.character.id;
-            resolved.character.revision = current.character.revision.next().map_err(conflict_corrupt)?;
+            resolved.character.revision = current
+                .character
+                .revision
+                .next()
+                .map_err(conflict_corrupt)?;
             resolved.character.created_at = current.character.created_at;
             resolved.character.updated_at = now;
             resolved.validate().map_err(conflict_corrupt)?;
@@ -4818,7 +4824,8 @@ fn resolution_request(
             canonical_persona_default_payload(resolved).map_err(conflict_corrupt)?,
         ),
         (SyncConflictValue::Character(current), SyncConflictValue::Character(resolved)) => (
-            SyncEntity::new("character", current.character.id.to_string()).map_err(conflict_corrupt)?,
+            SyncEntity::new("character", current.character.id.to_string())
+                .map_err(conflict_corrupt)?,
             lettuce_sync::canonical_character_payload(current).map_err(conflict_corrupt)?,
             lettuce_sync::canonical_character_payload(resolved).map_err(conflict_corrupt)?,
         ),
@@ -4832,9 +4839,11 @@ fn resolution_request(
             lettuce_sync::canonical_prompt_payload(current).map_err(conflict_corrupt)?,
             lettuce_sync::canonical_prompt_payload(resolved).map_err(conflict_corrupt)?,
         ),
-        _ => return Err(ConflictRepositoryError::Corrupt {
-            reason: "resolution request: a stored value is not recognised",
-        }),
+        _ => {
+            return Err(ConflictRepositoryError::Corrupt {
+                reason: "resolution request: a stored value is not recognised",
+            });
+        }
     };
     if entity.kind() != entity_kind {
         return Err(ConflictRepositoryError::Corrupt {
@@ -5194,11 +5203,12 @@ impl LocalChangeJournal for Database {
                 break;
             }
             payload_bytes += bytes;
-            let (sequence, last) = cursors
-                .get_mut(&origin)
-                .ok_or(LocalChangeJournalError::Corrupt {
-                    reason: "outbound changes: a required value is missing",
-                })?;
+            let (sequence, last) =
+                cursors
+                    .get_mut(&origin)
+                    .ok_or(LocalChangeJournalError::Corrupt {
+                        reason: "outbound changes: a required value is missing",
+                    })?;
             simulated.insert(origin, *sequence);
             if *sequence == *last {
                 cursors.remove(&origin);
@@ -5320,9 +5330,7 @@ impl lettuce_sync::ConversationForkRepository for Database {
 }
 
 impl SyncConflictRepository for Database {
-    fn unresolved_sync_conflicts(
-        &self,
-    ) -> Result<Vec<SyncConflict>, ConflictRepositoryError> {
+    fn unresolved_sync_conflicts(&self) -> Result<Vec<SyncConflict>, ConflictRepositoryError> {
         let connection = self.connection().map_err(conflict_storage)?;
         let mut statement = connection
             .prepare(
@@ -5372,7 +5380,12 @@ impl SyncConflictRepository for Database {
             .transaction_with_behavior(TransactionBehavior::Immediate)
             .map_err(conflict_storage)?;
         let change = resolve_sync_conflict_in(
-            &transaction, conflict_id, expected_current_change, choice, resolution_id, now,
+            &transaction,
+            conflict_id,
+            expected_current_change,
+            choice,
+            resolution_id,
+            now,
         )?;
         transaction.commit().map_err(conflict_storage)?;
         Ok(change)
@@ -5445,31 +5458,46 @@ fn resolve_sync_conflict_in(
                 params![record.entity_kind, record.entity_id], |row| row.get(0),
             ).map_err(conflict_storage)?;
             let request = NewCanonicalChange::new(
-                SyncEntity::new(&record.entity_kind, &record.entity_id).map_err(conflict_corrupt)?,
-                ChangeOperation::Delete, Some(ContentHash::parse(base).map_err(conflict_corrupt)?), None,
-            ).map_err(conflict_corrupt)?;
+                SyncEntity::new(&record.entity_kind, &record.entity_id)
+                    .map_err(conflict_corrupt)?,
+                ChangeOperation::Delete,
+                Some(ContentHash::parse(base).map_err(conflict_corrupt)?),
+                None,
+            )
+            .map_err(conflict_corrupt)?;
             (None, request)
         }
-        (SyncConflictValue::Deleted, _) => return Err(ConflictRepositoryError::Unsupported {
-            reason: "resolve sync conflict in: a stored value is not recognised",
-        }),
+        (SyncConflictValue::Deleted, _) => {
+            return Err(ConflictRepositoryError::Unsupported {
+                reason: "resolve sync conflict in: a stored value is not recognised",
+            });
+        }
         (_, SyncConflictValue::Deleted) => {
-            let codec = snapshot_codec(&record.entity_kind).ok_or(ConflictRepositoryError::Corrupt {
-                reason: "resolve sync conflict in: a required value is missing",
-            })?;
-            if codec.delete.is_none() { return Err(ConflictRepositoryError::Unsupported {
-                reason: "resolve sync conflict in: the operation is not supported here",
-            }); }
-            let base = (codec.current)(transaction, &record.entity_id).map_err(|error| {
-                tracing::warn!(?error, "resolve sync conflict in failed");
-                ConflictRepositoryError::Corrupt {
-                    reason: "resolve sync conflict in: a storage step failed",
-                }
-            })?.ok_or(ConflictRepositoryError::Conflict)?;
+            let codec =
+                snapshot_codec(&record.entity_kind).ok_or(ConflictRepositoryError::Corrupt {
+                    reason: "resolve sync conflict in: a required value is missing",
+                })?;
+            if codec.delete.is_none() {
+                return Err(ConflictRepositoryError::Unsupported {
+                    reason: "resolve sync conflict in: the operation is not supported here",
+                });
+            }
+            let base = (codec.current)(transaction, &record.entity_id)
+                .map_err(|error| {
+                    tracing::warn!(?error, "resolve sync conflict in failed");
+                    ConflictRepositoryError::Corrupt {
+                        reason: "resolve sync conflict in: a storage step failed",
+                    }
+                })?
+                .ok_or(ConflictRepositoryError::Conflict)?;
             let request = NewCanonicalChange::new(
-                SyncEntity::new(&record.entity_kind, &record.entity_id).map_err(conflict_corrupt)?,
-                ChangeOperation::Delete, Some(base.content_hash().clone()), None,
-            ).map_err(conflict_corrupt)?;
+                SyncEntity::new(&record.entity_kind, &record.entity_id)
+                    .map_err(conflict_corrupt)?,
+                ChangeOperation::Delete,
+                Some(base.content_hash().clone()),
+                None,
+            )
+            .map_err(conflict_corrupt)?;
             (None, request)
         }
         _ => {
@@ -5491,31 +5519,37 @@ fn resolve_sync_conflict_in(
         return Err(ConflictRepositoryError::Conflict);
     }
     if resolved.is_some() {
-        let codec = snapshot_codec(&record.entity_kind).ok_or(ConflictRepositoryError::Corrupt {
-            reason: "resolve sync conflict in: a required value is missing",
-        })?;
+        let codec =
+            snapshot_codec(&record.entity_kind).ok_or(ConflictRepositoryError::Corrupt {
+                reason: "resolve sync conflict in: a required value is missing",
+            })?;
         let payload = request.payload().ok_or(ConflictRepositoryError::Corrupt {
             reason: "resolve sync conflict in: a required value is missing",
         })?;
-        let applied = (codec.materialize)(transaction, &record.entity_id, payload.bytes()).map_err(|error| match error {
-            ApplyOneError::Storage => ConflictRepositoryError::Storage {
-                reason: "resolve sync conflict in: a stored value is not recognised",
-            },
-            ApplyOneError::Pending => ConflictRepositoryError::Unavailable {
-                reason: "resolve sync conflict in: a stored value is not recognised",
-            },
-            ApplyOneError::Unencodable => ConflictRepositoryError::Unsupported {
-                reason: "resolve sync conflict in: a stored value is not recognised",
-            },
-            ApplyOneError::Corrupt => ConflictRepositoryError::Corrupt {
-                reason: "resolve sync conflict in: a stored value is not recognised",
-            },
-        })?;
-        if !applied { return Err(ConflictRepositoryError::Conflict); }
+        let applied = (codec.materialize)(transaction, &record.entity_id, payload.bytes())
+            .map_err(|error| match error {
+                ApplyOneError::Storage => ConflictRepositoryError::Storage {
+                    reason: "resolve sync conflict in: a stored value is not recognised",
+                },
+                ApplyOneError::Pending => ConflictRepositoryError::Unavailable {
+                    reason: "resolve sync conflict in: a stored value is not recognised",
+                },
+                ApplyOneError::Unencodable => ConflictRepositoryError::Unsupported {
+                    reason: "resolve sync conflict in: a stored value is not recognised",
+                },
+                ApplyOneError::Corrupt => ConflictRepositoryError::Corrupt {
+                    reason: "resolve sync conflict in: a stored value is not recognised",
+                },
+            })?;
+        if !applied {
+            return Err(ConflictRepositoryError::Conflict);
+        }
     } else if materialized != SyncConflictValue::Deleted {
-        let delete = snapshot_codec(&record.entity_kind).and_then(|codec| codec.delete).ok_or(ConflictRepositoryError::Unsupported {
-            reason: "resolve sync conflict in: a required value is missing",
-        })?;
+        let delete = snapshot_codec(&record.entity_kind)
+            .and_then(|codec| codec.delete)
+            .ok_or(ConflictRepositoryError::Unsupported {
+                reason: "resolve sync conflict in: a required value is missing",
+            })?;
         delete(transaction, &admission.change, now).map_err(|error| {
             tracing::warn!(?error, "resolve sync conflict in failed");
             ConflictRepositoryError::Storage {
@@ -5539,16 +5573,16 @@ fn resolve_sync_conflict_in(
     if changed != 1 {
         return Err(ConflictRepositoryError::Conflict);
     }
-    resolve_dominated_conflicts(transaction, &admission.change, now, None).map_err(
-        |error| match error {
+    resolve_dominated_conflicts(transaction, &admission.change, now, None).map_err(|error| {
+        match error {
             ApplyOneError::Storage => ConflictRepositoryError::Storage {
                 reason: "resolve sync conflict in: a stored value is not recognised",
             },
             _ => ConflictRepositoryError::Corrupt {
                 reason: "resolve sync conflict in: a stored value is not recognised",
             },
-        },
-    )?;
+        }
+    })?;
     Ok(admission.change)
 }
 
@@ -5562,7 +5596,12 @@ impl crate::ApiOperationTransaction<'_, '_> {
         now: TimestampMillis,
     ) -> Result<CanonicalChange, ConflictRepositoryError> {
         resolve_sync_conflict_in(
-            self.transaction, conflict_id, expected_current_change, choice, resolution_id, now,
+            self.transaction,
+            conflict_id,
+            expected_current_change,
+            choice,
+            resolution_id,
+            now,
         )
     }
 }
@@ -5636,9 +5675,11 @@ impl IncomingChangeRepository for Database {
                 "staged" => IncomingBatchState::Staged,
                 "pending" => IncomingBatchState::Pending,
                 "committed" => IncomingBatchState::Committed,
-                _ => return Err(IncomingChangeError::Corrupt {
-                    reason: "stage incoming batch: a stored value is not recognised",
-                }),
+                _ => {
+                    return Err(IncomingChangeError::Corrupt {
+                        reason: "stage incoming batch: a stored value is not recognised",
+                    });
+                }
             };
             transaction.commit().map_err(incoming_storage)?;
             return Ok(IncomingBatchAdmission {
@@ -5785,20 +5826,18 @@ impl IncomingChangeRepository for Database {
             if load_change_by_id(&transaction, change.id())?.is_some() {
                 continue;
             }
-            observe_remote_clock(&transaction, change.timestamp(), now)
-                .map_err(|error| {
-                    tracing::warn!(%error, "apply incoming batch failed");
-                    IncomingChangeError::Storage {
-                        reason: "apply incoming batch: a storage step failed",
-                    }
-                })?;
-            insert_change(&transaction, None, change, now)
-                .map_err(|error| {
-                    tracing::warn!(%error, "apply incoming batch failed");
-                    IncomingChangeError::Storage {
-                        reason: "apply incoming batch: a storage step failed",
-                    }
-                })?;
+            observe_remote_clock(&transaction, change.timestamp(), now).map_err(|error| {
+                tracing::warn!(%error, "apply incoming batch failed");
+                IncomingChangeError::Storage {
+                    reason: "apply incoming batch: a storage step failed",
+                }
+            })?;
+            insert_change(&transaction, None, change, now).map_err(|error| {
+                tracing::warn!(%error, "apply incoming batch failed");
+                IncomingChangeError::Storage {
+                    reason: "apply incoming batch: a storage step failed",
+                }
+            })?;
             let result =
                 settle_or_defer(&transaction, change, now).map(|settled| settled.unwrap_or(false));
             match result {
@@ -5813,9 +5852,11 @@ impl IncomingChangeRepository for Database {
                         reason: "apply incoming batch: stored data failed a consistency check",
                     });
                 }
-                Err(ApplyOneError::Storage) => return Err(IncomingChangeError::Storage {
-                    reason: "apply incoming batch: a stored value is not recognised",
-                }),
+                Err(ApplyOneError::Storage) => {
+                    return Err(IncomingChangeError::Storage {
+                        reason: "apply incoming batch: a stored value is not recognised",
+                    });
+                }
             }
         }
         retry_deferred_changes(&transaction, now).map_err(|error| match error {
@@ -6063,11 +6104,14 @@ mod tests {
             )
             .expect("trigger");
 
-        assert!(matches!(database.record_local_change(
+        assert!(matches!(
+            database.record_local_change(
                 OperationId::new(),
                 request(b"first"),
                 TimestampMillis::new(10)
-            ), Err(LocalChangeJournalError::Storage { .. })));
+            ),
+            Err(LocalChangeJournalError::Storage { .. })
+        ));
         let connection = database.connection().expect("connection");
         assert_eq!(
             connection
@@ -6101,11 +6145,14 @@ mod tests {
             .execute("DELETE FROM sync_frontiers", [])
             .expect("corrupt frontier");
 
-        assert!(matches!(database.record_local_change(
+        assert!(matches!(
+            database.record_local_change(
                 OperationId::new(),
                 request(b"second"),
                 TimestampMillis::new(20)
-            ), Err(LocalChangeJournalError::Corrupt { .. })));
+            ),
+            Err(LocalChangeJournalError::Corrupt { .. })
+        ));
         let connection = database.connection().expect("connection");
         let sequence = connection
             .query_row(
@@ -6742,7 +6789,10 @@ mod tests {
             None,
         )
         .expect("delete");
-        assert!(matches!(database.record_local_change(OperationId::new(), delete, TimestampMillis::new(10)), Err(LocalChangeJournalError::Corrupt { .. })));
+        assert!(matches!(
+            database.record_local_change(OperationId::new(), delete, TimestampMillis::new(10)),
+            Err(LocalChangeJournalError::Corrupt { .. })
+        ));
         assert!(database.local_frontier().expect("frontier").is_empty());
     }
 

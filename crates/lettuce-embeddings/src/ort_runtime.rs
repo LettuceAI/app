@@ -76,7 +76,9 @@ pub fn onnx_runtime_library_name(os: OnnxRuntimeHostOs) -> String {
     match os {
         OnnxRuntimeHostOs::Windows => "onnxruntime.dll".to_owned(),
         OnnxRuntimeHostOs::Linux => "libonnxruntime.so".to_owned(),
-        OnnxRuntimeHostOs::MacOs => format!("libonnxruntime.{}.dylib", managed_onnx_runtime_version()),
+        OnnxRuntimeHostOs::MacOs => {
+            format!("libonnxruntime.{}.dylib", managed_onnx_runtime_version())
+        }
     }
 }
 
@@ -92,11 +94,20 @@ pub fn managed_onnx_runtime_version() -> &'static str {
 fn macos_major_version() -> Option<u32> {
     static VERSION: std::sync::OnceLock<Option<u32>> = std::sync::OnceLock::new();
     *VERSION.get_or_init(|| {
-        let output = std::process::Command::new("/usr/bin/sw_vers").arg("-productVersion").output().ok()?;
+        let output = std::process::Command::new("/usr/bin/sw_vers")
+            .arg("-productVersion")
+            .output()
+            .ok()?;
         if !output.status.success() {
             return None;
         }
-        std::str::from_utf8(&output.stdout).ok()?.trim().split('.').next()?.parse().ok()
+        std::str::from_utf8(&output.stdout)
+            .ok()?
+            .trim()
+            .split('.')
+            .next()?
+            .parse()
+            .ok()
     })
 }
 
@@ -185,12 +196,18 @@ fn runtime_archives(
             Some("dylib"),
             "218295a8acae83905f6f1aed8cacb8e3eb3bd7513a13fe4ba3b2664a19fc4a6b",
         ),
-        _ => return Err(OnnxRuntimeProvisionError::UnsupportedPlatform {
-            os: os.as_str().to_owned(),
-            arch: arch.to_owned(),
-        }),
+        _ => {
+            return Err(OnnxRuntimeProvisionError::UnsupportedPlatform {
+                os: os.as_str().to_owned(),
+                arch: arch.to_owned(),
+            });
+        }
     };
-    let library_name = if os == OnnxRuntimeHostOs::Linux { "libonnxruntime.so" } else { library };
+    let library_name = if os == OnnxRuntimeHostOs::Linux {
+        "libonnxruntime.so"
+    } else {
+        library
+    };
     let file_name = url.rsplit('/').next().expect("pinned wheel filename");
     let upstream = OnnxRuntimeArchive {
         url: url.to_owned(),
@@ -202,7 +219,9 @@ fn runtime_archives(
         sha256: Some(sha256),
     };
     let mirror = OnnxRuntimeArchive {
-        url: format!("https://github.com/LettuceAI/app/releases/download/onnxruntime-1.28.0/{file_name}"),
+        url: format!(
+            "https://github.com/LettuceAI/app/releases/download/onnxruntime-1.28.0/{file_name}"
+        ),
         ..upstream.clone()
     };
     Ok(vec![mirror, upstream])
@@ -314,7 +333,9 @@ fn desktop_runtime_supported(path: &Path) -> bool {
     // stays live while we read the version returned by the C API.
     let version = unsafe {
         libloading::Library::new(path).and_then(|library| {
-            let api = library.get::<unsafe extern "system" fn() -> *const ort::sys::OrtApiBase>(b"OrtGetApiBase")?;
+            let api = library.get::<unsafe extern "system" fn() -> *const ort::sys::OrtApiBase>(
+                b"OrtGetApiBase",
+            )?;
             Ok(api().as_ref().and_then(|base| {
                 let version = (base.GetVersionString)();
                 (!version.is_null()).then(|| CStr::from_ptr(version).to_string_lossy().into_owned())
@@ -322,7 +343,11 @@ fn desktop_runtime_supported(path: &Path) -> bool {
         })
     };
     match version {
-        Ok(Some(version)) if runtime_version_supported(&version, managed_onnx_runtime_version()) => true,
+        Ok(Some(version))
+            if runtime_version_supported(&version, managed_onnx_runtime_version()) =>
+        {
+            true
+        }
         Ok(version) => {
             tracing::warn!(path = %path.display(), ?version, minimum = managed_onnx_runtime_version(), "ignoring an incompatible ONNX Runtime library");
             false
@@ -343,7 +368,11 @@ fn desktop_runtime_supported(_: &Path) -> bool {
 fn runtime_version_supported(version: &str, minimum: &str) -> bool {
     fn parse(version: &str) -> Option<(u32, u32, u32)> {
         let mut parts = version.split('.');
-        let parsed = (parts.next()?.parse().ok()?, parts.next()?.parse().ok()?, parts.next()?.parse().ok()?);
+        let parsed = (
+            parts.next()?.parse().ok()?,
+            parts.next()?.parse().ok()?,
+            parts.next()?.parse().ok()?,
+        );
         parts.next().is_none().then_some(parsed)
     }
     matches!((parse(version), parse(minimum)), (Some(actual), Some(required)) if actual.0 == required.0 && actual >= required)
@@ -408,7 +437,11 @@ fn bundled_candidates(os: OnnxRuntimeHostOs) -> Vec<String> {
     }
 }
 
-fn bundled_library(os: OnnxRuntimeHostOs, resources: &Path, version_supported: impl Fn(&Path) -> bool) -> Option<PathBuf> {
+fn bundled_library(
+    os: OnnxRuntimeHostOs,
+    resources: &Path,
+    version_supported: impl Fn(&Path) -> bool,
+) -> Option<PathBuf> {
     bundled_candidates(os)
         .into_iter()
         .map(|candidate| resources.join(candidate))
@@ -1062,7 +1095,10 @@ static PROCESS_RUNTIME: RuntimeOnce = RuntimeOnce::new();
 /// Prevents runtime initialization once the host begins draining sessions
 /// for process exit. `ort` releases its environment in its own exit hook.
 pub fn seal_process_onnx_runtime() {
-    *PROCESS_RUNTIME.state.lock().unwrap_or_else(PoisonError::into_inner) = ProcessState::Closed;
+    *PROCESS_RUNTIME
+        .state
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner) = ProcessState::Closed;
 }
 
 /// The runtime this process's ONNX Runtime environment was committed from,
@@ -1095,12 +1131,15 @@ fn commit_environment(
             if OnnxRuntimeHostOs::current().is_some() && !desktop_runtime_supported(path) {
                 return Err(OnnxRuntimeInitError::Load(format!(
                     "{} is not a compatible ONNX Runtime {} library",
-                    path.display(), managed_onnx_runtime_version()
+                    path.display(),
+                    managed_onnx_runtime_version()
                 )));
             }
             Some(text.to_owned())
         }
-        OnnxRuntimeBinding::Linked if cfg!(target_os = "android") => Some("libonnxruntime.so".to_owned()),
+        OnnxRuntimeBinding::Linked if cfg!(target_os = "android") => {
+            Some("libonnxruntime.so".to_owned())
+        }
         OnnxRuntimeBinding::Linked => None,
     };
     std::panic::catch_unwind(|| {
@@ -1109,7 +1148,11 @@ fn commit_environment(
             Some(library) => ort::init_from(library)
                 .map_err(|error| OnnxRuntimeInitError::Load(error.to_string()))?,
             #[cfg(target_os = "ios")]
-            Some(_) => return Err(OnnxRuntimeInitError::Load("iOS links ONNX Runtime statically".to_owned())),
+            Some(_) => {
+                return Err(OnnxRuntimeInitError::Load(
+                    "iOS links ONNX Runtime statically".to_owned(),
+                ));
+            }
             None => ort::init(),
         };
         builder.with_name(name).commit();

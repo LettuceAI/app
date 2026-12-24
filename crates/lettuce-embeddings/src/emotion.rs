@@ -193,7 +193,13 @@ impl OnnxEmotionClassifier {
         let mut windows = Vec::with_capacity(spans.len());
         for run in batch.runs() {
             let probabilities = self.run(&run, cancellation)?;
-            window_scores(&mut windows, &self.labels, &self.thresholds, &probabilities, run.rows)?;
+            window_scores(
+                &mut windows,
+                &self.labels,
+                &self.thresholds,
+                &probabilities,
+                run.rows,
+            )?;
         }
         if windows.is_empty() {
             return Err(EmotionClassifierError::InvalidOutput {
@@ -548,20 +554,42 @@ mod tests {
         let labels: Vec<String> = vec!["love".into(), "anger".into(), "neutral".into()];
         let thresholds = [0.438, 0.176, 0.249];
         let mut windows = Vec::new();
-        window_scores(&mut windows, &labels, &thresholds, &[0.1, 0.9, 0.2, 0.7, 0.3, 0.2], 2)
-            .expect("first run");
-        window_scores(&mut windows, &labels, &thresholds, &[0.05, 0.1, 0.6], 1).expect("second run");
+        window_scores(
+            &mut windows,
+            &labels,
+            &thresholds,
+            &[0.1, 0.9, 0.2, 0.7, 0.3, 0.2],
+            2,
+        )
+        .expect("first run");
+        window_scores(&mut windows, &labels, &thresholds, &[0.05, 0.1, 0.6], 1)
+            .expect("second run");
         assert_eq!(windows.len(), 3);
         assert_eq!(
             windows[0],
             [
-                EmotionLabelScore { label: "love".into(), score: 0.1, threshold: 0.438 },
-                EmotionLabelScore { label: "anger".into(), score: 0.9, threshold: 0.176 },
-                EmotionLabelScore { label: "neutral".into(), score: 0.2, threshold: 0.249 },
+                EmotionLabelScore {
+                    label: "love".into(),
+                    score: 0.1,
+                    threshold: 0.438
+                },
+                EmotionLabelScore {
+                    label: "anger".into(),
+                    score: 0.9,
+                    threshold: 0.176
+                },
+                EmotionLabelScore {
+                    label: "neutral".into(),
+                    score: 0.2,
+                    threshold: 0.249
+                },
             ]
         );
         // Anger reaches its threshold in two of the three windows, so it fires in a long message too.
-        assert_eq!(EmotionClassification { windows }.fired(), ["anger", "love", "neutral"]);
+        assert_eq!(
+            EmotionClassification { windows }.fired(),
+            ["anger", "love", "neutral"]
+        );
     }
 
     #[test]

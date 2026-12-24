@@ -2,8 +2,8 @@ use lettuce_types::ConversationParticipantId;
 use serde::{Deserialize, Serialize};
 
 use crate::snapshot::{
-    LorebookLaunchSnapshot, MemorySettingsSnapshot, ModelSelectionSnapshot,
-    PersonaLaunchSnapshot, PromptLaunchSnapshot, SceneLaunchSnapshot, VoiceSettingsSnapshot,
+    LorebookLaunchSnapshot, MemorySettingsSnapshot, ModelSelectionSnapshot, PersonaLaunchSnapshot,
+    PromptLaunchSnapshot, SceneLaunchSnapshot, VoiceSettingsSnapshot,
 };
 use crate::{
     Conversation, ConversationKind, ParticipantRole, ParticipantSource, SettingProvenance,
@@ -735,10 +735,7 @@ mod tests {
 
         let second = resolve_effective_settings(&conversation, Some(second_speaker))
             .expect("fallback settings");
-        assert_eq!(
-            second.prompt.as_ref().map(|prompt| prompt.source_id),
-            None
-        );
+        assert_eq!(second.prompt.as_ref().map(|prompt| prompt.source_id), None);
         assert_eq!(second.lorebooks.len(), 2);
 
         let mut disabled_character_books = conversation.clone();
@@ -800,8 +797,8 @@ mod tests {
             details.group.chat_mode = crate::snapshot::GroupChatModeSnapshot::Conversation;
         }
         conversation.validate().expect("a stored launch loads");
-        let effective = resolve_effective_settings(&conversation, Some(speaker))
-            .expect("assembled settings");
+        let effective =
+            resolve_effective_settings(&conversation, Some(speaker)).expect("assembled settings");
         assert!(effective.scene.is_some());
     }
 }

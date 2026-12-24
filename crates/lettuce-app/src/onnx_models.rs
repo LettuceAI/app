@@ -1,7 +1,10 @@
 use std::{
     fmt,
     ops::Deref,
-    sync::{Arc, Mutex, Weak, atomic::{AtomicU64, AtomicUsize, Ordering}},
+    sync::{
+        Arc, Mutex, Weak,
+        atomic::{AtomicU64, AtomicUsize, Ordering},
+    },
 };
 
 use lettuce_platform::MemorySnapshot;
@@ -70,7 +73,10 @@ impl OnnxModelManager {
     }
 
     fn caches(&self) -> Vec<Arc<dyn IdleCache>> {
-        let mut caches = self.caches.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut caches = self
+            .caches
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         caches.retain(|cache| cache.strong_count() > 0);
         caches.iter().filter_map(Weak::upgrade).collect()
     }
@@ -90,7 +96,11 @@ impl OnnxModelManager {
 
     // Linux reports stalls, not shortage, and a swap-in alone trips it: it only prompts the measured check.
     pub(crate) fn pressure_signal(&self) {
-        if cfg!(target_os = "linux") { self.notify(); } else { self.memory_warning(); }
+        if cfg!(target_os = "linux") {
+            self.notify();
+        } else {
+            self.memory_warning();
+        }
     }
 
     fn finished(&self) {
@@ -101,28 +111,44 @@ impl OnnxModelManager {
                 released.push(cache.kind());
             }
         }
-        if !released.is_empty() { (self.observer)(released); }
+        if !released.is_empty() {
+            (self.observer)(released);
+        }
         self.check();
     }
 
     fn trim(&self, force: bool) {
         let Ok(_guard) = self.trim_lock.try_lock() else {
-            if force { self.forced.store(true, Ordering::Release); self.notify(); }
+            if force {
+                self.forced.store(true, Ordering::Release);
+                self.notify();
+            }
             return;
         };
-        let pressure = || (self.probe)().is_some_and(|memory| {
-            memory.available_bytes < memory.total_bytes / MEMORY_HEADROOM_DIVISOR
-        });
-        if !force && !pressure() { return; }
+        let pressure = || {
+            (self.probe)().is_some_and(|memory| {
+                memory.available_bytes < memory.total_bytes / MEMORY_HEADROOM_DIVISOR
+            })
+        };
+        if !force && !pressure() {
+            return;
+        }
         let caches = self.caches();
-        if force { for cache in &caches { cache.request_release(); } }
-        let mut candidates = caches.into_iter()
+        if force {
+            for cache in &caches {
+                cache.request_release();
+            }
+        }
+        let mut candidates = caches
+            .into_iter()
             .filter_map(|cache| cache.last_used().map(|used| (used, cache)))
             .collect::<Vec<_>>();
         candidates.sort_by_key(|(used, _)| *used);
         let mut released = Vec::new();
         for (_, cache) in candidates {
-            if !force && !pressure() { break; }
+            if !force && !pressure() {
+                break;
+            }
             if cache.release_idle(force) && !released.contains(&cache.kind()) {
                 released.push(cache.kind());
             }
@@ -133,7 +159,11 @@ impl OnnxModelManager {
     }
 
     pub(crate) fn invalidate(&self, kind: OnnxModelKind) {
-        for cache in self.caches().into_iter().filter(|cache| cache.kind() == kind) {
+        for cache in self
+            .caches()
+            .into_iter()
+            .filter(|cache| cache.kind() == kind)
+        {
             cache.invalidate();
         }
     }
@@ -154,7 +184,11 @@ impl OnnxModelManager {
     }
 
     fn policy_index(kind: OnnxModelKind) -> usize {
-        match kind { OnnxModelKind::Eidos => 0, OnnxModelKind::Thymos => 1, OnnxModelKind::Kokoro => 2 }
+        match kind {
+            OnnxModelKind::Eidos => 0,
+            OnnxModelKind::Thymos => 1,
+            OnnxModelKind::Kokoro => 2,
+        }
     }
 
     fn retains(&self, kind: OnnxModelKind) -> bool {
@@ -163,19 +197,36 @@ impl OnnxModelManager {
 
     pub(crate) fn refresh_settings(
         &self,
-        read: impl FnOnce() -> Result<lettuce_settings::DeviceSettings, lettuce_settings::GlobalSettingsStoreError>,
+        read: impl FnOnce() -> Result<
+            lettuce_settings::DeviceSettings,
+            lettuce_settings::GlobalSettingsStoreError,
+        >,
     ) -> Result<(), lettuce_settings::GlobalSettingsStoreError> {
-        let _guard = self.policy_lock.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let _guard = self
+            .policy_lock
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         let device = read()?;
-        for kind in [OnnxModelKind::Eidos, OnnxModelKind::Thymos, OnnxModelKind::Kokoro] {
-            self.policies[Self::policy_index(kind)].store(device.keep_onnx_model_loaded(kind), Ordering::Release);
+        for kind in [
+            OnnxModelKind::Eidos,
+            OnnxModelKind::Thymos,
+            OnnxModelKind::Kokoro,
+        ] {
+            self.policies[Self::policy_index(kind)]
+                .store(device.keep_onnx_model_loaded(kind), Ordering::Release);
         }
-        for cache in self.caches() { cache.keep_loaded(self.retains(cache.kind())); }
+        for cache in self.caches() {
+            cache.keep_loaded(self.retains(cache.kind()));
+        }
         Ok(())
     }
 
-    pub(crate) fn notify(&self) { self.wake.notify_one(); }
-    pub(crate) async fn notified(&self) { self.wake.notified().await; }
+    pub(crate) fn notify(&self) {
+        self.wake.notify_one();
+    }
+    pub(crate) async fn notified(&self) {
+        self.wake.notified().await;
+    }
 }
 
 struct Entry<K, T: ?Sized> {
@@ -206,7 +257,9 @@ pub(crate) enum OnnxAcquireError<E> {
 
 impl<K, T: ?Sized> fmt::Debug for OnnxSessionCache<K, T> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("OnnxSessionCache").field("kind", &self.kind).finish_non_exhaustive()
+        f.debug_struct("OnnxSessionCache")
+            .field("kind", &self.kind)
+            .finish_non_exhaustive()
     }
 }
 
@@ -214,25 +267,39 @@ impl<K: Clone + Eq + Send + 'static, T: ?Sized + Send + Sync + 'static> OnnxSess
     pub(crate) fn new(kind: OnnxModelKind, manager: Arc<OnnxModelManager>) -> Arc<Self> {
         let cache = Arc::new(Self {
             kind,
-            state: Mutex::new(CacheState { entry: None, active: Vec::new() }),
+            state: Mutex::new(CacheState {
+                entry: None,
+                active: Vec::new(),
+            }),
             manager,
             pressure_requested: std::sync::atomic::AtomicBool::new(false),
         });
         let erased: Arc<dyn IdleCache> = cache.clone();
-        cache.manager.caches.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+        cache
+            .manager
+            .caches
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
             .push(Arc::downgrade(&erased));
         cache
     }
 
     pub(crate) fn acquire<E>(
-        self: &Arc<Self>, key: K,
+        self: &Arc<Self>,
+        key: K,
         load: impl FnOnce() -> Result<Arc<T>, E>,
     ) -> Result<OnnxModelLease<T>, OnnxAcquireError<E>> {
-        let mut state = self.state.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut state = self
+            .state
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         if self.manager.shutting_down.load(Ordering::Acquire) {
             return Err(OnnxAcquireError::ShuttingDown);
         }
-        let existing = state.entry.as_ref().filter(|entry| entry.key == key)
+        let existing = state
+            .entry
+            .as_ref()
+            .filter(|entry| entry.key == key)
             .and_then(|entry| entry.active.upgrade());
         let model = match existing {
             Some(model) => model,
@@ -240,62 +307,111 @@ impl<K: Clone + Eq + Send + 'static, T: ?Sized + Send + Sync + 'static> OnnxSess
                 state.entry = None;
                 self.manager.check();
                 load().map_err(OnnxAcquireError::Load)?
-            },
+            }
         };
         state.active.retain(|active| active.strong_count() > 0);
-        if !state.active.iter().any(|active| Weak::ptr_eq(active, &Arc::downgrade(&model))) {
+        if !state
+            .active
+            .iter()
+            .any(|active| Weak::ptr_eq(active, &Arc::downgrade(&model)))
+        {
             state.active.push(Arc::downgrade(&model));
         }
-        let generation = state.entry.as_ref().filter(|entry| entry.key == key)
-            .map(|entry| entry.generation).unwrap_or_else(|| self.manager.tick());
+        let generation = state
+            .entry
+            .as_ref()
+            .filter(|entry| entry.key == key)
+            .map(|entry| entry.generation)
+            .unwrap_or_else(|| self.manager.tick());
         state.entry = Some(Entry {
             generation,
-            key, retained: self.manager.retains(self.kind).then(|| model.clone()), active: Arc::downgrade(&model),
+            key,
+            retained: self.manager.retains(self.kind).then(|| model.clone()),
+            active: Arc::downgrade(&model),
             last_used: self.manager.tick(),
         });
         self.manager.active_leases.fetch_add(1, Ordering::Relaxed);
         drop(state);
         let erased: Arc<dyn IdleCache> = self.clone();
-        Ok(OnnxModelLease { model: Some(model), manager: self.manager.clone(), cache: Arc::downgrade(&erased), generation })
+        Ok(OnnxModelLease {
+            model: Some(model),
+            manager: self.manager.clone(),
+            cache: Arc::downgrade(&erased),
+            generation,
+        })
     }
 
     pub(crate) fn refresh_settings(
         &self,
-        read: impl FnOnce() -> Result<lettuce_settings::DeviceSettings, lettuce_settings::GlobalSettingsStoreError>,
+        read: impl FnOnce() -> Result<
+            lettuce_settings::DeviceSettings,
+            lettuce_settings::GlobalSettingsStoreError,
+        >,
     ) -> Result<(), lettuce_settings::GlobalSettingsStoreError> {
         self.manager.refresh_settings(read)
     }
 
     pub(crate) fn has_current(&self) -> bool {
-        self.state.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
-            .entry.as_ref().is_some_and(|entry| entry.active.strong_count() > 0)
+        self.state
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .entry
+            .as_ref()
+            .is_some_and(|entry| entry.active.strong_count() > 0)
     }
 
     pub(crate) fn contains(&self, key: &K) -> bool {
-        self.state.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
-            .entry.as_ref().is_some_and(|entry| &entry.key == key && entry.active.strong_count() > 0)
+        self.state
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .entry
+            .as_ref()
+            .is_some_and(|entry| &entry.key == key && entry.active.strong_count() > 0)
     }
 
     pub(crate) fn is_loaded(&self) -> bool {
-        self.state.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
-            .active.iter().any(|active| active.strong_count() > 0)
+        self.state
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .active
+            .iter()
+            .any(|active| active.strong_count() > 0)
     }
 }
 
-impl<K: Clone + Eq + Send + 'static, T: ?Sized + Send + Sync + 'static> IdleCache for OnnxSessionCache<K, T> {
-    fn kind(&self) -> OnnxModelKind { self.kind }
+impl<K: Clone + Eq + Send + 'static, T: ?Sized + Send + Sync + 'static> IdleCache
+    for OnnxSessionCache<K, T>
+{
+    fn kind(&self) -> OnnxModelKind {
+        self.kind
+    }
     fn last_used(&self) -> Option<u64> {
-        self.state.try_lock().ok()?.entry.as_ref().map(|entry| entry.last_used)
+        self.state
+            .try_lock()
+            .ok()?
+            .entry
+            .as_ref()
+            .map(|entry| entry.last_used)
     }
     fn release_idle(&self, requested: bool) -> bool {
-        let Ok(mut state) = self.state.try_lock() else { return false; };
-        let Some(entry) = state.entry.as_mut() else { return false; };
-        if requested { self.pressure_requested.store(true, Ordering::Release); }
+        let Ok(mut state) = self.state.try_lock() else {
+            return false;
+        };
+        let Some(entry) = state.entry.as_mut() else {
+            return false;
+        };
+        if requested {
+            self.pressure_requested.store(true, Ordering::Release);
+        }
         if entry.active.strong_count() == 0 {
             self.pressure_requested.store(false, Ordering::Release);
             return false;
         }
-        if entry.retained.as_ref().is_some_and(|model| Arc::strong_count(model) == 1) {
+        if entry
+            .retained
+            .as_ref()
+            .is_some_and(|model| Arc::strong_count(model) == 1)
+        {
             entry.retained = None;
             self.pressure_requested.store(false, Ordering::Release);
             return true;
@@ -306,7 +422,11 @@ impl<K: Clone + Eq + Send + 'static, T: ?Sized + Send + Sync + 'static> IdleCach
         self.pressure_requested.load(Ordering::Acquire) && self.release_idle(false)
     }
     fn request_release(&self) {
-        if self.state.try_lock().map_or(true, |state| state.entry.is_some()) {
+        if self
+            .state
+            .try_lock()
+            .map_or(true, |state| state.entry.is_some())
+        {
             self.pressure_requested.store(true, Ordering::Release);
         }
     }
@@ -314,17 +434,25 @@ impl<K: Clone + Eq + Send + 'static, T: ?Sized + Send + Sync + 'static> IdleCach
         if let Ok(mut state) = self.state.try_lock()
             && let Some(entry) = state.entry.as_mut()
             && entry.generation == generation
-        { entry.last_used = self.manager.tick(); }
+        {
+            entry.last_used = self.manager.tick();
+        }
     }
     fn invalidate(&self) {
-        self.state.lock().unwrap_or_else(std::sync::PoisonError::into_inner).entry = None;
+        self.state
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .entry = None;
         self.pressure_requested.store(false, Ordering::Release);
     }
     fn keep_loaded(&self, keep: bool) {
-        let Ok(mut state) = self.state.try_lock() else { return; };
+        let Ok(mut state) = self.state.try_lock() else {
+            return;
+        };
         if let Some(entry) = state.entry.as_mut() {
-            if !keep { entry.retained = None; }
-            else if entry.retained.is_none() && !self.pressure_requested.load(Ordering::Acquire) {
+            if !keep {
+                entry.retained = None;
+            } else if entry.retained.is_none() && !self.pressure_requested.load(Ordering::Acquire) {
                 entry.retained = entry.active.upgrade();
             }
         }
@@ -341,18 +469,31 @@ pub(crate) struct OnnxModelLease<T: ?Sized> {
 impl<T: ?Sized> Clone for OnnxModelLease<T> {
     fn clone(&self) -> Self {
         self.manager.active_leases.fetch_add(1, Ordering::Relaxed);
-        Self { model: self.model.clone(), manager: self.manager.clone(), cache: self.cache.clone(), generation: self.generation }
+        Self {
+            model: self.model.clone(),
+            manager: self.manager.clone(),
+            cache: self.cache.clone(),
+            generation: self.generation,
+        }
     }
 }
 impl<T: ?Sized> Deref for OnnxModelLease<T> {
     type Target = T;
-    fn deref(&self) -> &T { self.model.as_deref().expect("a live model lease owns its session") }
+    fn deref(&self) -> &T {
+        self.model
+            .as_deref()
+            .expect("a live model lease owns its session")
+    }
 }
 impl<T: ?Sized> AsRef<T> for OnnxModelLease<T> {
-    fn as_ref(&self) -> &T { self }
+    fn as_ref(&self) -> &T {
+        self
+    }
 }
 impl<T: ?Sized> fmt::Debug for OnnxModelLease<T> {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result { f.write_str("OnnxModelLease") }
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("OnnxModelLease")
+    }
 }
 impl<T: ?Sized> Drop for OnnxModelLease<T> {
     fn drop(&mut self) {
@@ -363,7 +504,9 @@ impl<T: ?Sized> Drop for OnnxModelLease<T> {
         if self.manager.shutting_down.load(Ordering::Acquire) {
             return;
         }
-        if let Some(cache) = self.cache.upgrade() { cache.completed(self.generation); }
+        if let Some(cache) = self.cache.upgrade() {
+            cache.completed(self.generation);
+        }
         self.manager.finished();
     }
 }

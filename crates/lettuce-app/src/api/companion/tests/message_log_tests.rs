@@ -36,7 +36,11 @@ impl CompanionEmotionEngine for Feeling {
             return Err(CompanionEmotionGenerationError::Unavailable);
         };
         Ok(Some(EmotionClassification {
-            windows: vec![vec![EmotionLabelScore { label: label.into(), score: 1.0, threshold: 0.0 }]],
+            windows: vec![vec![EmotionLabelScore {
+                label: label.into(),
+                score: 1.0,
+                threshold: 0.0,
+            }]],
         }))
     }
 }
@@ -99,14 +103,34 @@ impl Played {
         } else {
             launch_companion(&harness, ada, "log-launch").await
         };
-        send(&harness, &chat, "log-send", "Hello Ada.", Arc::new(RecordingStream::default()))
-            .await
-            .expect("send");
+        send(
+            &harness,
+            &chat,
+            "log-send",
+            "Hello Ada.",
+            Arc::new(RecordingStream::default()),
+        )
+        .await
+        .expect("send");
         feeling.set(Some("anger"));
         run_generation(&harness).await;
         let view = open(&harness, &chat).await;
-        let reply = view.messages.items.last().expect("reply").id.parse().expect("message id");
-        Self { harness, feeling, chat, ada, group, reply }
+        let reply = view
+            .messages
+            .items
+            .last()
+            .expect("reply")
+            .id
+            .parse()
+            .expect("message id");
+        Self {
+            harness,
+            feeling,
+            chat,
+            ada,
+            group,
+            reply,
+        }
     }
 
     fn database(&self) -> &lettuce_database::Database {
@@ -118,7 +142,11 @@ impl Played {
     }
 
     fn owner(&self) -> CompanionStateOwner {
-        CompanionStateOwner { conversation_id: self.id(), character_id: self.ada, persona_id: None }
+        CompanionStateOwner {
+            conversation_id: self.id(),
+            character_id: self.ada,
+            persona_id: None,
+        }
     }
 
     fn group_state(&self) -> GroupCompanionMemberState {
@@ -136,7 +164,12 @@ impl Played {
     /// How Ada stands toward the user at the end of the chat.
     fn state(&self) -> CompanionRuntimeState {
         if self.group {
-            return group_member_runtime_state(&self.group_state(), None, None, &Default::default());
+            return group_member_runtime_state(
+                &self.group_state(),
+                None,
+                None,
+                &Default::default(),
+            );
         }
         CompanionStateRepository::get(self.database(), self.owner())
             .expect("state")
@@ -184,9 +217,13 @@ impl Played {
                 }
             }));
         let request = regenerate_request(&self.harness, &self.chat, &self.reply.to_string(), key);
-        conversation_regenerate(&self.harness.context, request, Arc::new(RecordingStream::default()))
-            .await
-            .expect("regenerate");
+        conversation_regenerate(
+            &self.harness.context,
+            request,
+            Arc::new(RecordingStream::default()),
+        )
+        .await
+        .expect("regenerate");
         run_generation(&self.harness).await;
     }
 
@@ -262,18 +299,30 @@ async fn a_text_whose_effect_is_unknown_never_keeps_the_effect_of_the_old_text()
         );
 
         played.feeling.set(Some("anger"));
-        played.regenerate("A second answer.", "log-regenerate-known").await;
-        assert_eq!(played.before(played.reply).as_ref(), Some(&before), "group {group}");
+        played
+            .regenerate("A second answer.", "log-regenerate-known")
+            .await;
+        assert_eq!(
+            played.before(played.reply).as_ref(),
+            Some(&before),
+            "group {group}"
+        );
         assert_ne!(played.state(), before);
 
         played.feeling.set(None);
-        played.regenerate("A third answer.", "log-regenerate-unknown").await;
+        played
+            .regenerate("A third answer.", "log-regenerate-unknown")
+            .await;
         assert_eq!(played.state(), before, "group {group}");
         assert_eq!(played.before(played.reply), None, "group {group}");
 
         played.feeling.set(Some("anger"));
         played.choose(1, "log-choose-known").await;
-        assert_eq!(played.before(played.reply).as_ref(), Some(&before), "group {group}");
+        assert_eq!(
+            played.before(played.reply).as_ref(),
+            Some(&before),
+            "group {group}"
+        );
         assert_ne!(played.state(), before);
 
         played.feeling.set(None);
@@ -298,7 +347,9 @@ async fn outside_companion_mode_a_failed_classification_takes_nothing_back() {
     assert_ne!(open(&played.harness, &played.chat).await.revision, revision);
     played.feeling.set(None);
     played.edit("Something else.", "log-edit-plain").await;
-    played.regenerate("A second answer.", "log-regenerate-plain").await;
+    played
+        .regenerate("A second answer.", "log-regenerate-plain")
+        .await;
     played.choose(0, "log-choose-plain").await;
     assert_eq!(played.state(), angry);
 }
@@ -308,13 +359,21 @@ async fn a_regenerated_reply_is_written_from_the_state_before_the_old_one() {
     for group in [false, true] {
         let played = Played::new(group).await;
         let first = played.last_instructions();
-        played.regenerate("A second answer.", "prompt-regenerate").await;
+        played
+            .regenerate("A second answer.", "prompt-regenerate")
+            .await;
         let again = played.last_instructions();
         assert_eq!(again, first, "group {group}");
         // The state the old reply left would have read differently.
-        send(&played.harness, &played.chat, "prompt-next", "And now?", Arc::new(RecordingStream::default()))
-            .await
-            .expect("send");
+        send(
+            &played.harness,
+            &played.chat,
+            "prompt-next",
+            "And now?",
+            Arc::new(RecordingStream::default()),
+        )
+        .await
+        .expect("send");
         run_generation(&played.harness).await;
         assert_ne!(played.last_instructions(), first, "group {group}");
     }
@@ -340,8 +399,16 @@ async fn the_last_message_of_a_fresh_fork_is_calculated_again_when_it_changes() 
         assert_eq!(played.state(), angry);
         played.feeling.set(Some("love"));
         played.edit("How lovely.", "fork-edit").await;
-        assert_eq!(played.before(played.reply).as_ref(), Some(&before), "group {group}");
-        assert_ne!(played.state().emotional_state.levels, angry.emotional_state.levels, "group {group}");
+        assert_eq!(
+            played.before(played.reply).as_ref(),
+            Some(&before),
+            "group {group}"
+        );
+        assert_ne!(
+            played.state().emotional_state.levels,
+            angry.emotional_state.levels,
+            "group {group}"
+        );
         assert_ne!(played.state(), before);
     }
 }
@@ -379,13 +446,23 @@ async fn a_member_takes_its_state_into_its_own_chat_and_back_and_shares_neither(
     assert_eq!(state().relationship_state, left.relationship_state);
 
     played.feeling.set(Some("love"));
-    send(&played.harness, &own, "own-send", "Only us now.", Arc::new(RecordingStream::default()))
-        .await
-        .expect("send");
+    send(
+        &played.harness,
+        &own,
+        "own-send",
+        "Only us now.",
+        Arc::new(RecordingStream::default()),
+    )
+    .await
+    .expect("send");
     run_generation(&played.harness).await;
     let moved = state();
     assert_ne!(moved.relationship_state, left.relationship_state);
-    assert_eq!(played.group_state(), in_group, "the group does not notice the copy");
+    assert_eq!(
+        played.group_state(),
+        in_group,
+        "the group does not notice the copy"
+    );
 
     let view = open(&played.harness, &own).await;
     let other = seed_named_character(played.database(), "Cas");
@@ -404,9 +481,14 @@ async fn a_member_takes_its_state_into_its_own_chat_and_back_and_shares_neither(
     .expect("copy to a group")
     .conversation_id;
     let id: ConversationId = group.parse().expect("conversation id");
-    let branch =
-        ConversationReader::get(played.database(), id).expect("group").conversation.active_branch_id;
-    let states = played.database().group_member_states(id, branch).expect("states");
+    let branch = ConversationReader::get(played.database(), id)
+        .expect("group")
+        .conversation
+        .active_branch_id;
+    let states = played
+        .database()
+        .group_member_states(id, branch)
+        .expect("states");
     let ada = group_member_runtime_state(&states[&played.ada], None, None, &Default::default());
     assert_eq!(ada.emotional_state, moved.emotional_state);
     assert_eq!(ada.relationship_state, moved.relationship_state);
@@ -418,16 +500,24 @@ async fn a_member_takes_its_state_into_its_own_chat_and_back_and_shares_neither(
 }
 
 async fn talk(played: &Played, chat: &str, text: &str, key: &str) {
-    send(&played.harness, chat, key, text, Arc::new(RecordingStream::default()))
-        .await
-        .expect("send");
+    send(
+        &played.harness,
+        chat,
+        key,
+        text,
+        Arc::new(RecordingStream::default()),
+    )
+    .await
+    .expect("send");
     run_generation(&played.harness).await;
 }
 
 async fn use_persona(played: &Played, chat: &str, change: dto::ChoiceChange) {
     let settings = conversation_settings_get(
         &played.harness.context,
-        dto::ConversationSettingsGetRequest { conversation_id: chat.into() },
+        dto::ConversationSettingsGetRequest {
+            conversation_id: chat.into(),
+        },
     )
     .await
     .expect("settings");
@@ -478,7 +568,14 @@ async fn a_deleted_persona_takes_its_chats_and_leaves_the_ones_that_moved_on() {
 
         use_persona(&played, &played.chat, set(robin)).await;
         talk(&played, &played.chat, "Robin here.", "robin-send").await;
-        let robins_message = open(&played.harness, &played.chat).await.messages.items.last().expect("reply").id.clone();
+        let robins_message = open(&played.harness, &played.chat)
+            .await
+            .messages
+            .items
+            .last()
+            .expect("reply")
+            .id
+            .clone();
         use_persona(&played, &played.chat, set(sam)).await;
         let mood = played.group.then(|| played.group_state());
 
@@ -506,12 +603,29 @@ async fn a_deleted_persona_takes_its_chats_and_leaves_the_ones_that_moved_on() {
             let after = played.group_state();
             assert_eq!(after.emotional_state, mood.emotional_state);
             assert_eq!(after.member_relationships, mood.member_relationships);
-            assert!(mood.persona_relationships.iter().any(|stance| stance.persona_id == Some(robin)));
-            assert!(after.persona_relationships.iter().all(|stance| stance.persona_id != Some(robin)));
+            assert!(
+                mood.persona_relationships
+                    .iter()
+                    .any(|stance| stance.persona_id == Some(robin))
+            );
+            assert!(
+                after
+                    .persona_relationships
+                    .iter()
+                    .all(|stance| stance.persona_id != Some(robin))
+            );
         } else {
-            let owner = CompanionStateOwner { persona_id: Some(robin), ..played.owner() };
+            let owner = CompanionStateOwner {
+                persona_id: Some(robin),
+                ..played.owner()
+            };
             let message = robins_message.parse().expect("message id");
-            assert_eq!(database.companion_pre_state_for_message(owner, message).expect("row"), None);
+            assert_eq!(
+                database
+                    .companion_pre_state_for_message(owner, message)
+                    .expect("row"),
+                None
+            );
         }
 
         // Following the launch settings again must not bring the deleted persona back.
@@ -519,7 +633,10 @@ async fn a_deleted_persona_takes_its_chats_and_leaves_the_ones_that_moved_on() {
         let conversation = ConversationReader::get(database, moved.parse().expect("id"))
             .expect("conversation")
             .conversation;
-        assert_eq!(lettuce_conversations::effective_persona(&conversation), None);
+        assert_eq!(
+            lettuce_conversations::effective_persona(&conversation),
+            None
+        );
         talk(&played, &moved, "Nobody special.", "moved-again").await;
 
         delete_persona(&played, sam, "delete-sam").await;
@@ -531,16 +648,31 @@ async fn a_deleted_persona_takes_its_chats_and_leaves_the_ones_that_moved_on() {
 #[tokio::test(flavor = "multi_thread")]
 async fn an_owner_deleted_elsewhere_takes_its_chats_here_unless_they_went_on() {
     use lettuce_database::LibraryKind;
-    for kind in [LibraryKind::Persona, LibraryKind::Character, LibraryKind::Group] {
+    for kind in [
+        LibraryKind::Persona,
+        LibraryKind::Character,
+        LibraryKind::Group,
+    ] {
         for went_on in [false, true] {
             let played = Played::new(kind == LibraryKind::Group).await;
             let here = played.database();
-            let owner = match &ConversationReader::get(here, played.id()).expect("chat").conversation.kind {
-                lettuce_conversations::ConversationKind::Group(details) => details.group.source_id.to_string(),
+            let owner = match &ConversationReader::get(here, played.id())
+                .expect("chat")
+                .conversation
+                .kind
+            {
+                lettuce_conversations::ConversationKind::Group(details) => {
+                    details.group.source_id.to_string()
+                }
                 _ if kind == LibraryKind::Character => played.ada.to_string(),
                 _ => {
                     let robin = crate::launch::tests::seed_persona(here, "Robin").to_string();
-                    use_persona(&played, &played.chat, dto::ChoiceChange::Set { id: robin.clone() }).await;
+                    use_persona(
+                        &played,
+                        &played.chat,
+                        dto::ChoiceChange::Set { id: robin.clone() },
+                    )
+                    .await;
                     talk(&played, &played.chat, "Robin here.", "robin-send").await;
                     robin
                 }
@@ -566,9 +698,14 @@ async fn an_owner_deleted_elsewhere_takes_its_chats_here_unless_they_went_on() {
                 talk(&played, &played.chat, "Still here.", "later-send").await;
             }
             crate::launch::tests::sync_prompts(&there, here, now + 3);
-            here.run_queued_purges(lettuce_types::TimestampMillis::new(now + 4)).expect("purges");
+            here.run_queued_purges(lettuce_types::TimestampMillis::new(now + 4))
+                .expect("purges");
             assert_eq!(exists(here, &played.chat), went_on, "{kind:?}");
-            assert_eq!(here.purge_notices().expect("notices").is_empty(), !went_on, "{kind:?}");
+            assert_eq!(
+                here.purge_notices().expect("notices").is_empty(),
+                !went_on,
+                "{kind:?}"
+            );
             crate::launch::tests::sync_prompts(here, &there, now + 5);
             assert_eq!(exists(&there, &played.chat), went_on, "{kind:?}");
         }
@@ -606,8 +743,8 @@ async fn a_chat_keeps_its_persona_and_relationship_when_the_default_changes() {
     let spoken_to = crate::generation::live_sources::live_persona(database, &conversation, None)
         .expect("persona")
         .map(|persona| persona.id);
-    let logged = lettuce_conversations::effective_persona(&conversation)
-        .map(|persona| persona.source_id);
+    let logged =
+        lettuce_conversations::effective_persona(&conversation).map(|persona| persona.source_id);
     assert_eq!((spoken_to, logged), (Some(robin), Some(robin)));
 
     delete_persona(&played, robin, "delete-robin").await;
@@ -617,7 +754,10 @@ async fn a_chat_keeps_its_persona_and_relationship_when_the_default_changes() {
 
 fn become_companion(database: &lettuce_database::Database, character: CharacterId, essence: &str) {
     use lettuce_characters::CharacterRepository;
-    let stored = CharacterRepository::get(database, character).expect("read").expect("character").character;
+    let stored = CharacterRepository::get(database, character)
+        .expect("read")
+        .expect("character")
+        .character;
     let mut defaults = stored.defaults;
     defaults.interaction_mode = lettuce_characters::InteractionMode::Companion;
     let mut config = lettuce_companions::CompanionSoulConfig::default();
@@ -656,10 +796,19 @@ async fn a_roleplay_chat_goes_on_with_its_memory_when_its_character_becomes_a_co
 
     become_companion(database, character, "");
     talk(&played, &chat, "Still there?", "late-second").await;
-    assert_eq!(open(&played.harness, &chat).await.messages.items.len(), 4, "the companion answers");
-    memory_get(&played.harness.context, dto::ConversationRequest { conversation_id: chat.clone() })
-        .await
-        .expect("memory");
+    assert_eq!(
+        open(&played.harness, &chat).await.messages.items.len(),
+        4,
+        "the companion answers"
+    );
+    memory_get(
+        &played.harness.context,
+        dto::ConversationRequest {
+            conversation_id: chat.clone(),
+        },
+    )
+    .await
+    .expect("memory");
     assert_eq!(space(), launched);
 }
 
@@ -669,7 +818,11 @@ async fn a_group_chat_that_took_its_persona_over_at_launch_goes_with_it() {
     let database = played.database();
     let robin = crate::launch::tests::seed_persona(database, "Robin");
     let sam = crate::launch::tests::seed_persona(database, "Sam");
-    let group = match &ConversationReader::get(database, played.id()).expect("chat").conversation.kind {
+    let group = match &ConversationReader::get(database, played.id())
+        .expect("chat")
+        .conversation
+        .kind
+    {
         lettuce_conversations::ConversationKind::Group(details) => details.group.source_id,
         other => panic!("expected a group, got {other:?}"),
     };
@@ -695,7 +848,10 @@ async fn a_group_chat_that_took_its_persona_over_at_launch_goes_with_it() {
     delete_persona(&played, robin, "delete-robin").await;
     assert!(!exists(database, &chats[0]));
     assert!(exists(database, &chats[1]), "another persona's chat stays");
-    assert!(exists(database, &played.chat), "a chat without a persona stays");
+    assert!(
+        exists(database, &played.chat),
+        "a chat without a persona stays"
+    );
 }
 
 fn grown_fact(id: &str) -> lettuce_companions::SoulFact {
@@ -756,7 +912,12 @@ async fn soul_commands_for_a_group_member_act_on_its_soul_in_that_group_chat_onl
         )
     };
     let (cleo, dara) = (authored("Cleo"), authored("Dara"));
-    let group = seed_group(database, vec![member(cleo, 0), member(dara, 1)], None, |group| group.companion_mode = true);
+    let group = seed_group(
+        database,
+        vec![member(cleo, 0), member(dara, 1)],
+        None,
+        |group| group.companion_mode = true,
+    );
     let first = launch_group_chat(&played.harness, group, "soul-first").await;
     let second = launch_group_chat(&played.harness, group, "soul-second").await;
     for (chat, key) in [(&first, "soul-first-send"), (&second, "soul-second-send")] {
@@ -772,8 +933,15 @@ async fn soul_commands_for_a_group_member_act_on_its_soul_in_that_group_chat_onl
         locked: true,
         client_operation_id: "member-lock".into(),
     };
-    assert!(companion_soul_growth_lock(&played.harness.context, lock).await.expect("lock"));
-    assert_eq!(soul_facts(&played, &first, cleo).await, vec![("authored-fact".to_owned(), true)]);
+    assert!(
+        companion_soul_growth_lock(&played.harness.context, lock)
+            .await
+            .expect("lock")
+    );
+    assert_eq!(
+        soul_facts(&played, &first, cleo).await,
+        vec![("authored-fact".to_owned(), true)]
+    );
 
     let remove = dto::CompanionSoulGrowthRemoveRequest {
         character_id: cleo.to_string(),
@@ -781,7 +949,11 @@ async fn soul_commands_for_a_group_member_act_on_its_soul_in_that_group_chat_onl
         fact_id: "authored-fact".into(),
         client_operation_id: "member-remove".into(),
     };
-    assert!(companion_soul_growth_remove(&played.harness.context, remove).await.expect("remove"));
+    assert!(
+        companion_soul_growth_remove(&played.harness.context, remove)
+            .await
+            .expect("remove")
+    );
     assert!(soul_facts(&played, &first, cleo).await.is_empty());
 
     let clear = dto::CompanionSoulGrowthClearRequest {
@@ -789,11 +961,24 @@ async fn soul_commands_for_a_group_member_act_on_its_soul_in_that_group_chat_onl
         conversation_id: second.clone(),
         client_operation_id: "member-clear".into(),
     };
-    assert_eq!(companion_soul_growth_clear(&played.harness.context, clear).await.expect("clear"), 1);
+    assert_eq!(
+        companion_soul_growth_clear(&played.harness.context, clear)
+            .await
+            .expect("clear"),
+        1
+    );
     assert!(soul_facts(&played, &second, dara).await.is_empty());
 
-    assert_eq!(soul_facts(&played, &first, dara).await, untouched, "the other member");
-    assert_eq!(soul_facts(&played, &second, cleo).await, untouched, "the other chat");
+    assert_eq!(
+        soul_facts(&played, &first, dara).await,
+        untouched,
+        "the other member"
+    );
+    assert_eq!(
+        soul_facts(&played, &second, cleo).await,
+        untouched,
+        "the other chat"
+    );
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -811,7 +996,11 @@ async fn a_character_changed_on_another_device_leaves_the_soul_of_a_chat_alone()
         locked: true,
         client_operation_id: "soul-lock".into(),
     };
-    assert!(companion_soul_growth_lock(&played.harness.context, lock).await.expect("lock"));
+    assert!(
+        companion_soul_growth_lock(&played.harness.context, lock)
+            .await
+            .expect("lock")
+    );
     let before = soul_facts(&played, &chat, character).await;
     assert_eq!(before, vec![("authored-fact".to_owned(), true)]);
 
@@ -822,7 +1011,10 @@ async fn a_character_changed_on_another_device_leaves_the_soul_of_a_chat_alone()
     become_companion(&there, character, "Changed elsewhere");
     crate::launch::tests::sync_prompts(&there, here, now + 2);
 
-    let synced = CharacterRepository::get(here, character).expect("read").expect("character").character;
+    let synced = CharacterRepository::get(here, character)
+        .expect("read")
+        .expect("character")
+        .character;
     let config = synced.defaults.companion_soul.expect("soul config");
     assert_eq!(config.soul.essence, "Changed elsewhere");
     assert!(config.authored_facts.is_empty());

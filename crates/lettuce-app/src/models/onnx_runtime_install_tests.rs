@@ -32,7 +32,10 @@ fn no_events(_: OnnxRuntimeInstallEvent) {}
 #[test]
 fn legacy_layout_keeps_the_runtime_below_the_app_folder() {
     let paths = OnnxRuntimePaths::legacy_layout(Path::new("/app/lettuce"), None);
-    assert_eq!(paths.install_dir, Path::new("/app/lettuce/onnxruntime").join(managed_onnx_runtime_version()));
+    assert_eq!(
+        paths.install_dir,
+        Path::new("/app/lettuce/onnxruntime").join(managed_onnx_runtime_version())
+    );
     assert_eq!(
         paths.downloads,
         Path::new("/app/lettuce/downloads/onnxruntime")
@@ -66,7 +69,11 @@ fn archive_downloads_are_size_checked_below_the_download_folder() {
     assert_eq!(plan.root, app.0.join("downloads/onnxruntime"));
     assert_eq!(
         plan.install_id,
-        format!("onnxruntime:{}:{}", managed_onnx_runtime_version(), archive.file_name)
+        format!(
+            "onnxruntime:{}:{}",
+            managed_onnx_runtime_version(),
+            archive.file_name
+        )
     );
     let planned = &plan.artifacts[0];
     assert_eq!(
@@ -87,7 +94,12 @@ struct FailedProbe(ArtifactProbeError);
 
 #[async_trait]
 impl ArtifactSourceClient for FailedProbe {
-    async fn open(&self, _: &ArtifactSource, _: u64, _: u64) -> Result<Box<dyn ArtifactBody>, ArtifactSourceError> {
+    async fn open(
+        &self,
+        _: &ArtifactSource,
+        _: u64,
+        _: u64,
+    ) -> Result<Box<dyn ArtifactBody>, ArtifactSourceError> {
         panic!("a failed size probe must not start an artifact download");
     }
 }
@@ -111,14 +123,28 @@ async fn archive_probe_failures_preserve_http_status_timeout_and_validation_reas
         (ArtifactProbeError::Refused(429), "status 429"),
         (ArtifactProbeError::Refused(504), "status 504"),
         (ArtifactDownloadError::TimedOut.into(), "timed out"),
-        (ArtifactDownloadError::InvalidResponse { reason: "content length is missing or zero" }.into(), "content length is missing or zero"),
+        (
+            ArtifactDownloadError::InvalidResponse {
+                reason: "content length is missing or zero",
+            }
+            .into(),
+            "content length is missing or zero",
+        ),
     ] {
-        let error = installer.install_first(
-            OnnxRuntimeHostOs::Linux,
-            onnx_runtime_archives(OnnxRuntimeHostOs::Linux, "x86_64").expect("archives"),
-            &FailedProbe(expected), &CancellationToken::new(), &no_events,
-        ).await.expect_err("probe must fail");
-        assert!(error.to_string().contains(message), "lost diagnostic: {error}");
+        let error = installer
+            .install_first(
+                OnnxRuntimeHostOs::Linux,
+                onnx_runtime_archives(OnnxRuntimeHostOs::Linux, "x86_64").expect("archives"),
+                &FailedProbe(expected),
+                &CancellationToken::new(),
+                &no_events,
+            )
+            .await
+            .expect_err("probe must fail");
+        assert!(
+            error.to_string().contains(message),
+            "lost diagnostic: {error}"
+        );
         assert!(matches!(error, OnnxRuntimeInstallError::Probe { error, .. } if error == expected));
     }
 }
@@ -332,7 +358,8 @@ mod linux {
         ) -> Result<OnnxRuntimeReady, OnnxRuntimeInstallError> {
             self.ensure_with_archives(override_path, source, cancellation, events, |_, _| {
                 Ok(vec![archive_named("onnxruntime-linux-fixture.tgz")])
-            }).await
+            })
+            .await
         }
     }
 

@@ -86,11 +86,15 @@ fn persona_insert_change(persona: &Persona) -> Result<NewCanonicalChange, Reposi
         })?,
         ChangeOperation::Insert,
         None,
-        Some(canonical_persona_payload(persona).map_err(|error| RepositoryError::Storage {
-            reason: error.to_string(),
-        })?),
+        Some(
+            canonical_persona_payload(persona).map_err(|error| RepositoryError::Storage {
+                reason: error.to_string(),
+            })?,
+        ),
     )
-    .map_err(|error| RepositoryError::Storage { reason: error.to_string() })
+    .map_err(|error| RepositoryError::Storage {
+        reason: error.to_string(),
+    })
 }
 
 fn persona_update_change(
@@ -106,31 +110,40 @@ fn persona_update_change(
         })?,
         ChangeOperation::Update,
         Some(before.content_hash().clone()),
-        Some(canonical_persona_payload(after).map_err(|error| RepositoryError::Storage {
-            reason: error.to_string(),
-        })?),
+        Some(
+            canonical_persona_payload(after).map_err(|error| RepositoryError::Storage {
+                reason: error.to_string(),
+            })?,
+        ),
     )
-    .map_err(|error| RepositoryError::Storage { reason: error.to_string() })
+    .map_err(|error| RepositoryError::Storage {
+        reason: error.to_string(),
+    })
 }
 
 fn persona_default_update_change(
     before: &PersonaDefaultState,
     after: &PersonaDefaultState,
 ) -> Result<NewCanonicalChange, RepositoryError> {
-    let before = canonical_persona_default_payload(before).map_err(|error| RepositoryError::Storage {
-        reason: error.to_string(),
-    })?;
+    let before =
+        canonical_persona_default_payload(before).map_err(|error| RepositoryError::Storage {
+            reason: error.to_string(),
+        })?;
     NewCanonicalChange::new(
         persona_default_sync_entity().map_err(|error| RepositoryError::Storage {
             reason: error.to_string(),
         })?,
         ChangeOperation::Update,
         Some(before.content_hash().clone()),
-        Some(canonical_persona_default_payload(after).map_err(|error| RepositoryError::Storage {
-            reason: error.to_string(),
+        Some(canonical_persona_default_payload(after).map_err(|error| {
+            RepositoryError::Storage {
+                reason: error.to_string(),
+            }
         })?),
     )
-    .map_err(|error| RepositoryError::Storage { reason: error.to_string() })
+    .map_err(|error| RepositoryError::Storage {
+        reason: error.to_string(),
+    })
 }
 
 fn replay_persona_update_change(
@@ -148,16 +161,21 @@ fn replay_persona_update_change(
         .ok_or(RepositoryError::NotFound)?;
     let next = expected_revision
         .next()
-        .map_err(|error| RepositoryError::Storage { reason: error.to_string() })?;
+        .map_err(|error| RepositoryError::Storage {
+            reason: error.to_string(),
+        })?;
     if current.revision != next
         || current.updated_at != now
-        || change.entity() != &persona_sync_entity(id).map_err(|error| RepositoryError::Storage {
-            reason: error.to_string(),
-        })?
+        || change.entity()
+            != &persona_sync_entity(id).map_err(|error| RepositoryError::Storage {
+                reason: error.to_string(),
+            })?
         || change.operation() != ChangeOperation::Update
         || change.payload()
-            != Some(&canonical_persona_payload(&current).map_err(|error| RepositoryError::Storage {
-                reason: error.to_string(),
+            != Some(&canonical_persona_payload(&current).map_err(|error| {
+                RepositoryError::Storage {
+                    reason: error.to_string(),
+                }
             })?)
     {
         return Err(RepositoryError::StaleRevision {
@@ -180,7 +198,9 @@ fn replay_persona_default_change(
     let current = read_default(tx).map_err(db_error)?;
     let next = expected_revision
         .next()
-        .map_err(|error| RepositoryError::Storage { reason: error.to_string() })?;
+        .map_err(|error| RepositoryError::Storage {
+            reason: error.to_string(),
+        })?;
     if current.revision != next
         || current.updated_at != now
         || change.entity()
@@ -190,8 +210,11 @@ fn replay_persona_default_change(
         || change.operation() != ChangeOperation::Update
         || change.payload()
             != Some(
-                &canonical_persona_default_payload(&current)
-                    .map_err(|error| RepositoryError::Storage { reason: error.to_string() })?,
+                &canonical_persona_default_payload(&current).map_err(|error| {
+                    RepositoryError::Storage {
+                        reason: error.to_string(),
+                    }
+                })?,
             )
     {
         return Err(RepositoryError::StaleRevision {
@@ -284,7 +307,9 @@ fn revision(value: i64) -> Result<Revision, rusqlite::Error> {
 }
 
 fn sql_u64(value: u64) -> Result<i64, RepositoryError> {
-    i64::try_from(value).map_err(|error| RepositoryError::Storage { reason: error.to_string() })
+    i64::try_from(value).map_err(|error| RepositoryError::Storage {
+        reason: error.to_string(),
+    })
 }
 
 /// The canonical key used by both writes and searches.  NFKC is applied before
@@ -356,7 +381,9 @@ fn record_persona_media_assets(
             )
             .map_err(db_error)?;
         let request = media_asset_insert_change(&lettuce_media::SyncMediaAsset { asset, blob })
-            .map_err(|error| RepositoryError::Storage { reason: error.to_string() })?;
+            .map_err(|error| RepositoryError::Storage {
+                reason: error.to_string(),
+            })?;
         record_local_change_in(tx, media_asset_create_operation(id), &request, now)
             .map_err(sync_error)?;
     }
@@ -531,8 +558,24 @@ fn replace_media(
     persona_id: PersonaId,
     media: &PersonaMedia,
 ) -> Result<(), RepositoryError> {
-    let links = media.links.iter().map(|link| (link.asset_id.to_string(), media_slot_name(link.slot), link.ordinal)).collect::<Vec<_>>();
-    super::replace_media_links(tx, &persona_id.to_string(), &links, ("persona_media", "persona_id", true), db_error)
+    let links = media
+        .links
+        .iter()
+        .map(|link| {
+            (
+                link.asset_id.to_string(),
+                media_slot_name(link.slot),
+                link.ordinal,
+            )
+        })
+        .collect::<Vec<_>>();
+    super::replace_media_links(
+        tx,
+        &persona_id.to_string(),
+        &links,
+        ("persona_media", "persona_id", true),
+        db_error,
+    )
 }
 
 pub(crate) fn insert_persona(
@@ -681,7 +724,9 @@ pub(crate) fn revise_persona(
     ensure_active(tx, id, expected_revision)?;
     let next = expected_revision
         .next()
-        .map_err(|error| RepositoryError::Storage { reason: error.to_string() })?;
+        .map_err(|error| RepositoryError::Storage {
+            reason: error.to_string(),
+        })?;
     let crop = draft
         .avatar_crop
         .as_ref()
@@ -737,7 +782,9 @@ fn update_root(
 ) -> Result<Revision, RepositoryError> {
     let next = expected_revision
         .next()
-        .map_err(|error| RepositoryError::Storage { reason: error.to_string() })?;
+        .map_err(|error| RepositoryError::Storage {
+            reason: error.to_string(),
+        })?;
     let changed = tx
         .execute(
             "UPDATE personas SET revision=?2,updated_at=?3 WHERE id=?1 AND revision=?4",
@@ -761,7 +808,6 @@ fn update_root(
     }
     Ok(next)
 }
-
 
 fn create_persona_in(tx: &Transaction<'_>, persona: Persona) -> Result<Persona, RepositoryError> {
     let mut canonical = persona.clone();
@@ -794,8 +840,10 @@ fn create_persona_in(tx: &Transaction<'_>, persona: Persona) -> Result<Persona, 
         })?;
     if canonical_persona_payload(&stored).map_err(|error| RepositoryError::Storage {
         reason: error.to_string(),
-    })?
-        != *admission.change.payload().ok_or_else(|| RepositoryError::Storage {
+    })? != *admission
+        .change
+        .payload()
+        .ok_or_else(|| RepositoryError::Storage {
             reason: "create persona in: a required value is missing".to_owned(),
         })?
     {
@@ -841,7 +889,9 @@ fn set_default_in(
     }
     let next = expected_default_revision
         .next()
-        .map_err(|error| RepositoryError::Storage { reason: error.to_string() })?;
+        .map_err(|error| RepositoryError::Storage {
+            reason: error.to_string(),
+        })?;
     let changed = tx
         .execute(
             "UPDATE persona_defaults SET default_persona_id=?1,revision=?2,updated_at=?3 WHERE id=1 AND revision=?4",
@@ -899,7 +949,9 @@ fn clear_default_in(
     }
     let next = expected_default_revision
         .next()
-        .map_err(|error| RepositoryError::Storage { reason: error.to_string() })?;
+        .map_err(|error| RepositoryError::Storage {
+            reason: error.to_string(),
+        })?;
     let changed = tx
         .execute(
             "UPDATE persona_defaults SET default_persona_id=NULL,revision=?1,updated_at=?2 WHERE id=1 AND revision=?3",
@@ -929,12 +981,18 @@ fn clear_default_in(
 }
 
 impl crate::ApiOperationTransaction<'_, '_> {
-    pub fn import_persona_file(&self, import: &PersonaFileImport) -> Result<Persona, RepositoryError> {
+    pub fn import_persona_file(
+        &self,
+        import: &PersonaFileImport,
+    ) -> Result<Persona, RepositoryError> {
         import_persona_file_in(self.transaction, import)
     }
 }
 
-fn import_persona_file_in(tx: &rusqlite::Transaction<'_>, import: &PersonaFileImport) -> Result<Persona, RepositoryError> {
+fn import_persona_file_in(
+    tx: &rusqlite::Transaction<'_>,
+    import: &PersonaFileImport,
+) -> Result<Persona, RepositoryError> {
     let persona = create_persona_in(tx, import.persona.clone())?;
     let mut revision = persona.revision;
     for lorebook_id in &import.lorebook_ids {
@@ -949,11 +1007,11 @@ fn import_persona_file_in(tx: &rusqlite::Transaction<'_>, import: &PersonaFileIm
         .map_err(|error| match error {
             BindingRepositoryError::NotFound => RepositoryError::NotFound,
             BindingRepositoryError::Conflict => RepositoryError::AlreadyExists,
-            BindingRepositoryError::Invalid(_) => RepositoryError::Invalid(
-                lettuce_characters::ValidationError::InvalidReference {
+            BindingRepositoryError::Invalid(_) => {
+                RepositoryError::Invalid(lettuce_characters::ValidationError::InvalidReference {
                     field: "persona.lorebooks",
-                },
-            ),
+                })
+            }
             BindingRepositoryError::Failure(_) => RepositoryError::Storage {
                 reason: "import persona file in: a stored value is not recognised".to_owned(),
             },
@@ -973,10 +1031,14 @@ fn import_persona_file_in(tx: &rusqlite::Transaction<'_>, import: &PersonaFileIm
 
 impl PersonaFileRepository for Database {
     fn import_persona_file(&self, import: &PersonaFileImport) -> Result<Persona, RepositoryError> {
-        let mut connection = self.connection().map_err(|error| RepositoryError::Storage {
-            reason: error.to_string(),
-        })?;
-        let tx = connection.transaction_with_behavior(TransactionBehavior::Immediate).map_err(db_error)?;
+        let mut connection = self
+            .connection()
+            .map_err(|error| RepositoryError::Storage {
+                reason: error.to_string(),
+            })?;
+        let tx = connection
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(db_error)?;
         let persona = import_persona_file_in(&tx, import)?;
         tx.commit().map_err(db_error)?;
         Ok(persona)
@@ -986,9 +1048,11 @@ impl PersonaFileRepository for Database {
         &self,
         asset_id: AssetId,
     ) -> Result<Option<lettuce_types::MediaBlobId>, RepositoryError> {
-        let mut connection = self.connection().map_err(|error| RepositoryError::Storage {
-            reason: error.to_string(),
-        })?;
+        let mut connection = self
+            .connection()
+            .map_err(|error| RepositoryError::Storage {
+                reason: error.to_string(),
+            })?;
         let tx = connection
             .transaction_with_behavior(TransactionBehavior::Immediate)
             .map_err(db_error)?;
@@ -1020,7 +1084,9 @@ impl PersonaFileRepository for Database {
         blob_id
             .parse()
             .map(Some)
-            .map_err(|error| RepositoryError::Storage { reason: format!("{error}") })
+            .map_err(|error| RepositoryError::Storage {
+                reason: format!("{error}"),
+            })
     }
 
     fn release_unused_blob(
@@ -1028,9 +1094,11 @@ impl PersonaFileRepository for Database {
         blob_id: lettuce_types::MediaBlobId,
         now: TimestampMillis,
     ) -> Result<bool, RepositoryError> {
-        let connection = self.connection().map_err(|error| RepositoryError::Storage {
-            reason: error.to_string(),
-        })?;
+        let connection = self
+            .connection()
+            .map_err(|error| RepositoryError::Storage {
+                reason: error.to_string(),
+            })?;
         let released = connection
             .execute(
                 "UPDATE media_blobs SET state='missing', updated_at=?2
@@ -1046,9 +1114,11 @@ impl PersonaFileRepository for Database {
 
 impl PersonaRepository for Database {
     fn create(&self, persona: Persona) -> Result<Persona, RepositoryError> {
-        let mut connection = self.connection().map_err(|error| RepositoryError::Storage {
-            reason: error.to_string(),
-        })?;
+        let mut connection = self
+            .connection()
+            .map_err(|error| RepositoryError::Storage {
+                reason: error.to_string(),
+            })?;
         let tx = connection
             .transaction_with_behavior(TransactionBehavior::Immediate)
             .map_err(db_error)?;
@@ -1058,9 +1128,11 @@ impl PersonaRepository for Database {
     }
 
     fn get(&self, id: PersonaId) -> Result<Option<Persona>, RepositoryError> {
-        let mut connection = self.connection().map_err(|error| RepositoryError::Storage {
-            reason: error.to_string(),
-        })?;
+        let mut connection = self
+            .connection()
+            .map_err(|error| RepositoryError::Storage {
+                reason: error.to_string(),
+            })?;
         let tx = connection
             .transaction_with_behavior(TransactionBehavior::Deferred)
             .map_err(db_error)?;
@@ -1071,9 +1143,11 @@ impl PersonaRepository for Database {
 
     /// A default that names an archived persona reads as no default.
     fn get_default_snapshot(&self) -> Result<PersonaDefaultSnapshot, RepositoryError> {
-        let mut connection = self.connection().map_err(|error| RepositoryError::Storage {
-            reason: error.to_string(),
-        })?;
+        let mut connection = self
+            .connection()
+            .map_err(|error| RepositoryError::Storage {
+                reason: error.to_string(),
+            })?;
         let tx = connection
             .transaction_with_behavior(TransactionBehavior::Deferred)
             .map_err(db_error)?;
@@ -1116,7 +1190,16 @@ impl PersonaRepository for Database {
         } else {
             query.clone()
         };
-        let cursor = cursor_decode(page.cursor.as_deref(), (request.sort, scope_text.clone(), request.search_nickname, request.include_archived, "persona"))?;
+        let cursor = cursor_decode(
+            page.cursor.as_deref(),
+            (
+                request.sort,
+                scope_text.clone(),
+                request.search_nickname,
+                request.include_archived,
+                "persona",
+            ),
+        )?;
         let limit = usize::from(page.limit.get()).max(1);
         let pattern = format!(
             "%{}%",
@@ -1133,9 +1216,11 @@ impl PersonaRepository for Database {
         let sql = format!(
             "SELECT id FROM personas WHERE (?1 OR status='active') AND (normalized_title LIKE ?2 ESCAPE '\\' OR (?7 AND (persona_search_key(description) LIKE ?2 ESCAPE '\\' OR persona_search_key(COALESCE(intro, '')) LIKE ?2 ESCAPE '\\')) OR (?6 AND normalized_nickname LIKE ?2 ESCAPE '\\')) AND (?3 IS NULL OR {column} {comparison} ?3 OR ({column} = ?3 AND id > ?4)) ORDER BY {column} {direction},id ASC LIMIT ?5"
         );
-        let mut connection = self.connection().map_err(|error| RepositoryError::Storage {
-            reason: error.to_string(),
-        })?;
+        let mut connection = self
+            .connection()
+            .map_err(|error| RepositoryError::Storage {
+                reason: error.to_string(),
+            })?;
         connection
             .create_scalar_function(
                 "persona_search_key",
@@ -1170,23 +1255,31 @@ impl PersonaRepository for Database {
         let has_more = ids.len() > limit;
         let mut items = Vec::with_capacity(limit.min(ids.len()));
         for id in ids.into_iter().take(limit) {
-            items.push(
-                load_persona(&tx, id)
-                    .map_err(db_error)?
-                    .ok_or_else(|| RepositoryError::Storage {
-                        reason: "search: a required value is missing".to_owned(),
-                    })?,
-            );
+            items.push(load_persona(&tx, id).map_err(db_error)?.ok_or_else(|| {
+                RepositoryError::Storage {
+                    reason: "search: a required value is missing".to_owned(),
+                }
+            })?);
         }
         let next_cursor = if has_more {
             items
                 .last()
                 .map(|item| {
-                    cursor_encode(match request.sort {
-                        LibrarySort::CreatedAsc => serde_json::json!(item.created_at.get()),
-                        LibrarySort::UpdatedDesc => serde_json::json!(item.updated_at.get()),
-                        LibrarySort::Name => serde_json::json!(canonical_title(&item.title)),
-                    }, item.id.to_string(), (request.sort, scope_text.clone(), request.search_nickname, request.include_archived, "persona"))
+                    cursor_encode(
+                        match request.sort {
+                            LibrarySort::CreatedAsc => serde_json::json!(item.created_at.get()),
+                            LibrarySort::UpdatedDesc => serde_json::json!(item.updated_at.get()),
+                            LibrarySort::Name => serde_json::json!(canonical_title(&item.title)),
+                        },
+                        item.id.to_string(),
+                        (
+                            request.sort,
+                            scope_text.clone(),
+                            request.search_nickname,
+                            request.include_archived,
+                            "persona",
+                        ),
+                    )
                 })
                 .transpose()?
         } else {
@@ -1205,9 +1298,11 @@ impl PersonaRepository for Database {
     ) -> Result<Persona, RepositoryError> {
         draft.validate()?;
         let operation = persona_revise_operation(id, expected_revision);
-        let mut connection = self.connection().map_err(|error| RepositoryError::Storage {
-            reason: error.to_string(),
-        })?;
+        let mut connection = self
+            .connection()
+            .map_err(|error| RepositoryError::Storage {
+                reason: error.to_string(),
+            })?;
         let tx = connection
             .transaction_with_behavior(TransactionBehavior::Immediate)
             .map_err(db_error)?;
@@ -1225,7 +1320,9 @@ impl PersonaRepository for Database {
                 .ok_or(RepositoryError::NotFound)?;
             let next = expected_revision
                 .next()
-                .map_err(|error| RepositoryError::Storage { reason: error.to_string() })?;
+                .map_err(|error| RepositoryError::Storage {
+                    reason: error.to_string(),
+                })?;
             let expected = apply_persona_draft(
                 Persona {
                     revision: expected_revision,
@@ -1243,12 +1340,11 @@ impl PersonaRepository for Database {
                     })?
                 || change.operation() != ChangeOperation::Update
                 || change.payload()
-                    != Some(
-                        &canonical_persona_payload(&current)
-                            .map_err(|error| RepositoryError::Storage {
-                                reason: error.to_string(),
-                            })?,
-                    )
+                    != Some(&canonical_persona_payload(&current).map_err(|error| {
+                        RepositoryError::Storage {
+                            reason: error.to_string(),
+                        }
+                    })?)
             {
                 return Err(RepositoryError::StaleRevision {
                     expected: expected_revision,
@@ -1292,9 +1388,11 @@ impl PersonaRepository for Database {
     ) -> Result<Persona, RepositoryError> {
         let media = normalize_media(media)?;
         let operation = persona_update_media_operation(id, expected_revision, &media);
-        let mut connection = self.connection().map_err(|error| RepositoryError::Storage {
-            reason: error.to_string(),
-        })?;
+        let mut connection = self
+            .connection()
+            .map_err(|error| RepositoryError::Storage {
+                reason: error.to_string(),
+            })?;
         let tx = connection
             .transaction_with_behavior(TransactionBehavior::Immediate)
             .map_err(db_error)?;
@@ -1316,11 +1414,12 @@ impl PersonaRepository for Database {
         image_assets(&tx, media.links.iter().map(|link| link.asset_id))?;
         replace_media(&tx, id, &media)?;
         update_root(&tx, id, expected_revision, now)?;
-        let persona = load_persona(&tx, id)
-            .map_err(db_error)?
-            .ok_or_else(|| RepositoryError::Storage {
-                reason: "update media: a required value is missing".to_owned(),
-            })?;
+        let persona =
+            load_persona(&tx, id)
+                .map_err(db_error)?
+                .ok_or_else(|| RepositoryError::Storage {
+                    reason: "update media: a required value is missing".to_owned(),
+                })?;
         let request = persona_update_change(&before, &persona)?;
         record_persona_media_assets(
             &tx,
@@ -1346,9 +1445,11 @@ impl PersonaRepository for Database {
         now: TimestampMillis,
     ) -> Result<Persona, RepositoryError> {
         let operation = persona_attach_media_operation(id, expected_revision, &link);
-        let mut connection = self.connection().map_err(|error| RepositoryError::Storage {
-            reason: error.to_string(),
-        })?;
+        let mut connection = self
+            .connection()
+            .map_err(|error| RepositoryError::Storage {
+                reason: error.to_string(),
+            })?;
         let tx = connection
             .transaction_with_behavior(TransactionBehavior::Immediate)
             .map_err(db_error)?;
@@ -1425,11 +1526,12 @@ impl PersonaRepository for Database {
         let media = normalize_media(PersonaMedia { links })?;
         replace_media(&tx, id, &media)?;
         update_root(&tx, id, expected_revision, now)?;
-        let persona = load_persona(&tx, id)
-            .map_err(db_error)?
-            .ok_or_else(|| RepositoryError::Storage {
-                reason: "attach media: a required value is missing".to_owned(),
-            })?;
+        let persona =
+            load_persona(&tx, id)
+                .map_err(db_error)?
+                .ok_or_else(|| RepositoryError::Storage {
+                    reason: "attach media: a required value is missing".to_owned(),
+                })?;
         let request = persona_update_change(&current, &persona)?;
         record_persona_media_assets(
             &tx,
@@ -1456,9 +1558,11 @@ impl PersonaRepository for Database {
         now: TimestampMillis,
     ) -> Result<Persona, RepositoryError> {
         let operation = persona_detach_media_operation(id, expected_revision, asset_id, slot);
-        let mut connection = self.connection().map_err(|error| RepositoryError::Storage {
-            reason: error.to_string(),
-        })?;
+        let mut connection = self
+            .connection()
+            .map_err(|error| RepositoryError::Storage {
+                reason: error.to_string(),
+            })?;
         let tx = connection
             .transaction_with_behavior(TransactionBehavior::Immediate)
             .map_err(db_error)?;
@@ -1504,11 +1608,12 @@ impl PersonaRepository for Database {
         let media = normalize_media(PersonaMedia { links })?;
         replace_media(&tx, id, &media)?;
         update_root(&tx, id, expected_revision, now)?;
-        let persona = load_persona(&tx, id)
-            .map_err(db_error)?
-            .ok_or_else(|| RepositoryError::Storage {
-                reason: "detach media: a required value is missing".to_owned(),
-            })?;
+        let persona =
+            load_persona(&tx, id)
+                .map_err(db_error)?
+                .ok_or_else(|| RepositoryError::Storage {
+                    reason: "detach media: a required value is missing".to_owned(),
+                })?;
         let request = persona_update_change(&before, &persona)?;
         record_persona_media_assets(
             &tx,
@@ -1537,9 +1642,11 @@ impl PersonaRepository for Database {
     ) -> Result<Persona, RepositoryError> {
         let operation =
             persona_reorder_media_operation(id, expected_revision, slot, asset_id, target_ordinal);
-        let mut connection = self.connection().map_err(|error| RepositoryError::Storage {
-            reason: error.to_string(),
-        })?;
+        let mut connection = self
+            .connection()
+            .map_err(|error| RepositoryError::Storage {
+                reason: error.to_string(),
+            })?;
         let tx = connection
             .transaction_with_behavior(TransactionBehavior::Immediate)
             .map_err(db_error)?;
@@ -1596,11 +1703,12 @@ impl PersonaRepository for Database {
         let media = normalize_media(PersonaMedia { links })?;
         replace_media(&tx, id, &media)?;
         update_root(&tx, id, expected_revision, now)?;
-        let persona = load_persona(&tx, id)
-            .map_err(db_error)?
-            .ok_or_else(|| RepositoryError::Storage {
-                reason: "reorder media: a required value is missing".to_owned(),
-            })?;
+        let persona =
+            load_persona(&tx, id)
+                .map_err(db_error)?
+                .ok_or_else(|| RepositoryError::Storage {
+                    reason: "reorder media: a required value is missing".to_owned(),
+                })?;
         let request = persona_update_change(&before, &persona)?;
         record_persona_media_assets(
             &tx,
@@ -1624,9 +1732,11 @@ impl PersonaRepository for Database {
         expected_default_revision: Revision,
         now: TimestampMillis,
     ) -> Result<PersonaDefaultState, RepositoryError> {
-        let mut connection = self.connection().map_err(|error| RepositoryError::Storage {
-            reason: error.to_string(),
-        })?;
+        let mut connection = self
+            .connection()
+            .map_err(|error| RepositoryError::Storage {
+                reason: error.to_string(),
+            })?;
         let tx = connection
             .transaction_with_behavior(TransactionBehavior::Immediate)
             .map_err(db_error)?;
@@ -1640,9 +1750,11 @@ impl PersonaRepository for Database {
         expected_default_revision: Revision,
         now: TimestampMillis,
     ) -> Result<PersonaDefaultState, RepositoryError> {
-        let mut connection = self.connection().map_err(|error| RepositoryError::Storage {
-            reason: error.to_string(),
-        })?;
+        let mut connection = self
+            .connection()
+            .map_err(|error| RepositoryError::Storage {
+                reason: error.to_string(),
+            })?;
         let tx = connection
             .transaction_with_behavior(TransactionBehavior::Immediate)
             .map_err(db_error)?;
@@ -1661,9 +1773,11 @@ impl PersonaRepository for Database {
             request.expected_persona_revision,
             request.expected_default_revision,
         );
-        let mut connection = self.connection().map_err(|error| RepositoryError::Storage {
-            reason: error.to_string(),
-        })?;
+        let mut connection = self
+            .connection()
+            .map_err(|error| RepositoryError::Storage {
+                reason: error.to_string(),
+            })?;
         let tx = connection
             .transaction_with_behavior(TransactionBehavior::Immediate)
             .map_err(db_error)?;
@@ -1742,10 +1856,13 @@ impl PersonaRepository for Database {
                 });
             }
         }
-        let next_persona = request
-            .expected_persona_revision
-            .next()
-            .map_err(|error| RepositoryError::Storage { reason: error.to_string() })?;
+        let next_persona =
+            request
+                .expected_persona_revision
+                .next()
+                .map_err(|error| RepositoryError::Storage {
+                    reason: error.to_string(),
+                })?;
         let changed = tx
             .execute(
                 "UPDATE personas SET status='archived',revision=?2,updated_at=?3 WHERE id=?1 AND revision=?4",
@@ -1771,9 +1888,12 @@ impl PersonaRepository for Database {
             let expected_default = request
                 .expected_default_revision
                 .ok_or(RepositoryError::MissingDefaultRevision)?;
-            let next_default = expected_default
-                .next()
-                .map_err(|error| RepositoryError::Storage { reason: error.to_string() })?;
+            let next_default =
+                expected_default
+                    .next()
+                    .map_err(|error| RepositoryError::Storage {
+                        reason: error.to_string(),
+                    })?;
             let changed = tx
                 .execute(
                     "UPDATE persona_defaults SET default_persona_id=NULL,revision=?1,updated_at=?2 WHERE id=1 AND revision=?3",
@@ -1837,9 +1957,11 @@ impl PersonaRepository for Database {
         now: TimestampMillis,
     ) -> Result<Persona, RepositoryError> {
         let operation = persona_restore_operation(id, expected_revision);
-        let mut connection = self.connection().map_err(|error| RepositoryError::Storage {
-            reason: error.to_string(),
-        })?;
+        let mut connection = self
+            .connection()
+            .map_err(|error| RepositoryError::Storage {
+                reason: error.to_string(),
+            })?;
         let tx = connection
             .transaction_with_behavior(TransactionBehavior::Immediate)
             .map_err(db_error)?;
@@ -1868,7 +1990,9 @@ impl PersonaRepository for Database {
         }
         let next = expected_revision
             .next()
-            .map_err(|error| RepositoryError::Storage { reason: error.to_string() })?;
+            .map_err(|error| RepositoryError::Storage {
+                reason: error.to_string(),
+            })?;
         let changed = tx
             .execute(
             "UPDATE personas SET status='active',revision=?2,updated_at=?3 WHERE id=?1 AND revision=?4",
@@ -1890,11 +2014,12 @@ impl PersonaRepository for Database {
                 actual,
             });
         }
-        let persona = load_persona(&tx, id)
-            .map_err(db_error)?
-            .ok_or_else(|| RepositoryError::Storage {
-                reason: "restore: a required value is missing".to_owned(),
-            })?;
+        let persona =
+            load_persona(&tx, id)
+                .map_err(db_error)?
+                .ok_or_else(|| RepositoryError::Storage {
+                    reason: "restore: a required value is missing".to_owned(),
+                })?;
         let change = persona_update_change(&current, &persona)?;
         record_persona_media_assets(
             &tx,
@@ -1914,9 +2039,11 @@ impl PersonaRepository for Database {
 
 impl PersonaDependencyReader for Database {
     fn dependencies(&self, id: PersonaId) -> Result<DependencyReport, RepositoryError> {
-        let mut connection = self.connection().map_err(|error| RepositoryError::Storage {
-            reason: error.to_string(),
-        })?;
+        let mut connection = self
+            .connection()
+            .map_err(|error| RepositoryError::Storage {
+                reason: error.to_string(),
+            })?;
         let tx = connection
             .transaction_with_behavior(TransactionBehavior::Deferred)
             .map_err(db_error)?;
@@ -2223,10 +2350,18 @@ mod tests {
         )
         .expect("lorebook");
         let count = |database: &Database| {
-            PersonaRepository::search(database, lettuce_characters::PersonaSearch { include_archived: true, search_nickname: false, ..Default::default() }, PageRequest {
+            PersonaRepository::search(
+                database,
+                lettuce_characters::PersonaSearch {
+                    include_archived: true,
+                    search_nickname: false,
+                    ..Default::default()
+                },
+                PageRequest {
                     cursor: None,
                     limit: PageLimit::new(10),
-                })
+                },
+            )
             .expect("personas")
             .items
             .len()
@@ -3233,16 +3368,32 @@ mod tests {
                     .id,
             );
         }
-        let first = PersonaRepository::search(&database, lettuce_characters::PersonaSearch { include_archived: false, search_nickname: false, ..Default::default() }, PageRequest {
+        let first = PersonaRepository::search(
+            &database,
+            lettuce_characters::PersonaSearch {
+                include_archived: false,
+                search_nickname: false,
+                ..Default::default()
+            },
+            PageRequest {
                 cursor: None,
                 limit: PageLimit::new(2),
-            })
+            },
+        )
         .expect("first page");
         assert_eq!(first.items.len(), 2);
-        let second = PersonaRepository::search(&database, lettuce_characters::PersonaSearch { include_archived: false, search_nickname: false, ..Default::default() }, PageRequest {
+        let second = PersonaRepository::search(
+            &database,
+            lettuce_characters::PersonaSearch {
+                include_archived: false,
+                search_nickname: false,
+                ..Default::default()
+            },
+            PageRequest {
                 cursor: first.next_cursor,
                 limit: PageLimit::new(2),
-            })
+            },
+        )
         .expect("second page");
         assert_eq!(second.items.len(), 1);
         let escaped = PersonaRepository::search(
@@ -3258,10 +3409,18 @@ mod tests {
         assert_eq!(escaped.items.len(), 1);
         assert_eq!(escaped.items[0].title, "100% Writer");
         assert!(matches!(
-            PersonaRepository::search(&database, lettuce_characters::PersonaSearch { include_archived: false, search_nickname: false, ..Default::default() }, PageRequest {
+            PersonaRepository::search(
+                &database,
+                lettuce_characters::PersonaSearch {
+                    include_archived: false,
+                    search_nickname: false,
+                    ..Default::default()
+                },
+                PageRequest {
                     cursor: Some("not-a-cursor".into()),
                     limit: PageLimit::new(2),
-                }),
+                }
+            ),
             Err(RepositoryError::Invalid(_))
         ));
         let value = PersonaRepository::get(&database, ids[0])
@@ -4262,13 +4421,29 @@ mod tests {
     fn persona_save_keeps_unchanged_avatar_out_of_gc() {
         let database = Database::open_in_memory().expect("database");
         let asset = image_asset(&database, 'e');
-        let mut persona = Persona::new(PersonaId::new(), "Persona".into(), "Description".into(), TimestampMillis::new(1)).expect("persona");
-        persona.media.links.push(PersonaMediaLink { asset_id: asset, slot: PersonaMediaSlot::Avatar, ordinal: 0 });
+        let mut persona = Persona::new(
+            PersonaId::new(),
+            "Persona".into(),
+            "Description".into(),
+            TimestampMillis::new(1),
+        )
+        .expect("persona");
+        persona.media.links.push(PersonaMediaLink {
+            asset_id: asset,
+            slot: PersonaMediaSlot::Avatar,
+            ordinal: 0,
+        });
         let persona = PersonaRepository::create(&database, persona).expect("create");
         database.commit_api_operation::<Persona, crate::ApiOperationError>("persona_save", "unchanged", "digest", TimestampMillis::new(10), |scope| scope.save_persona(Some(persona.id), Some(Revision::INITIAL), PersonaDraftUpdate { title: persona.title.clone(), description: persona.description.clone(), intro: None, nickname: None, design_description: None, avatar_crop: None, image_recommendation: None }, persona.media.clone(), TimestampMillis::new(10)).map_err(|error| { tracing::warn!(%error, "persona save keeps unchanged avatar out of gc failed"); crate::ApiOperationError::Storage {
             reason: "injected failure",
         } })).expect("save");
-        let queued: i64 = database.connection().expect("lock").query_row("SELECT count(*) FROM media_gc_candidates", [], |row| row.get(0)).expect("queue");
+        let queued: i64 = database
+            .connection()
+            .expect("lock")
+            .query_row("SELECT count(*) FROM media_gc_candidates", [], |row| {
+                row.get(0)
+            })
+            .expect("queue");
         assert_eq!(queued, 0);
     }
 
@@ -4326,7 +4501,10 @@ mod tests {
             )
         };
         database.connection().expect("lock").execute_batch("CREATE TEMP TRIGGER fail_persona_save_receipt BEFORE INSERT ON api_operation_receipts BEGIN SELECT RAISE(ABORT,'late failure'); END;").expect("fault");
-        assert!(matches!(apply("save", "digest", Revision::INITIAL), Err(crate::ApiOperationError::Storage { .. })));
+        assert!(matches!(
+            apply("save", "digest", Revision::INITIAL),
+            Err(crate::ApiOperationError::Storage { .. })
+        ));
         assert_eq!(
             PersonaRepository::get(&database, id).expect("get"),
             Some(persona)
@@ -4595,7 +4773,10 @@ mod tests {
                         } })
                 },
             );
-        assert!(matches!(result, Err(crate::ApiOperationError::Storage { .. })));
+        assert!(matches!(
+            result,
+            Err(crate::ApiOperationError::Storage { .. })
+        ));
         assert_eq!(
             PersonaRepository::get_default_snapshot(&database)
                 .expect("default")

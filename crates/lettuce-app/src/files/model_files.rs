@@ -1,7 +1,7 @@
 use lettuce_models::{
     CapabilityEvidence, CapabilityEvidenceSource, CapabilityStatus, ModalityCapabilities,
-    ModelCapabilities, ModelCatalog, ModelKind, ModelProfile, ModelProfileConfig,
-    ModelImportRepository, ModelRepositoryError, ParameterSupport, ProviderAccount,
+    ModelCapabilities, ModelCatalog, ModelImportRepository, ModelKind, ModelProfile,
+    ModelProfileConfig, ModelRepositoryError, ParameterSupport, ProviderAccount,
 };
 use lettuce_transfer::ModelTransferError;
 use lettuce_types::{ModelProfileId, Revision, TimestampMillis};
@@ -89,10 +89,9 @@ where
         R: ModelImportRepository,
     {
         let mut prepared = self.prepare(imported, now)?;
-        prepared.profile = self.repository.import_model_profile(
-            prepared.profile,
-            prepared.account.clone(),
-        )?;
+        prepared.profile = self
+            .repository
+            .import_model_profile(prepared.profile, prepared.account.clone())?;
         Ok(prepared)
     }
 
@@ -187,21 +186,22 @@ where
             .repository
             .provider_accounts()?
             .into_iter()
-            .filter(|account| {
-                match local {
-                    Some(local) => account.provider_kind.eq_ignore_ascii_case(provider)
-                        && account.protocol == local.protocol(),
-                    None => account.provider_kind == provider,
+            .filter(|account| match local {
+                Some(local) => {
+                    account.provider_kind.eq_ignore_ascii_case(provider)
+                        && account.protocol == local.protocol()
                 }
+                None => account.provider_kind == provider,
             })
             .collect::<Vec<_>>();
         if let Some(account) = candidates.iter().find(|account| account.label == label) {
             return Ok(Some(account.clone()));
         }
         if let Some(local) = local
-            && let Some(account) = local.managed_labels().iter().find_map(|label| {
-                candidates.iter().find(|account| account.label == *label)
-            })
+            && let Some(account) = local
+                .managed_labels()
+                .iter()
+                .find_map(|label| candidates.iter().find(|account| account.label == *label))
         {
             return Ok(Some(account.clone()));
         }
@@ -215,8 +215,8 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
-    use lettuce_models::{ModelProfileRepository, ProviderAccountRepository, ProviderProtocol};
     use crate::{LOCAL_LLAMA_PROVIDER_KIND, LOCAL_LLAMA_PROVIDER_LABEL};
+    use lettuce_models::{ModelProfileRepository, ProviderAccountRepository, ProviderProtocol};
 
     #[test]
     fn a_model_file_round_trips_onto_the_matching_provider_account() {
@@ -312,30 +312,60 @@ mod tests {
     #[test]
     fn preparing_local_model_imports_does_not_create_accounts() {
         let backend = crate::AppBackend::open_in_memory(TimestampMillis::new(1)).expect("backend");
-        for local in [LocalModelProvider::LlamaCpp, LocalModelProvider::StableDiffusion] {
+        for local in [
+            LocalModelProvider::LlamaCpp,
+            LocalModelProvider::StableDiffusion,
+        ] {
             let account = local.new_account(TimestampMillis::new(2));
-            let model = lettuce_transfer::parse_model_import(&serde_json::json!({
-                "name": "/models/model.gguf", "providerId": account.provider_kind,
-            }).to_string()).expect("model");
-            backend.model_files().prepare(model, TimestampMillis::new(2)).expect("prepare");
+            let model = lettuce_transfer::parse_model_import(
+                &serde_json::json!({
+                    "name": "/models/model.gguf", "providerId": account.provider_kind,
+                })
+                .to_string(),
+            )
+            .expect("model");
+            backend
+                .model_files()
+                .prepare(model, TimestampMillis::new(2))
+                .expect("prepare");
         }
-        assert!(ModelCatalog::provider_accounts(backend.database()).expect("accounts").is_empty());
-        assert!(ModelCatalog::model_profiles(backend.database()).expect("models").is_empty());
+        assert!(
+            ModelCatalog::provider_accounts(backend.database())
+                .expect("accounts")
+                .is_empty()
+        );
+        assert!(
+            ModelCatalog::model_profiles(backend.database())
+                .expect("models")
+                .is_empty()
+        );
     }
 
     #[test]
     fn local_model_imports_reuse_managed_accounts_when_labels_differ() {
         let backend = crate::AppBackend::open_in_memory(TimestampMillis::new(1)).expect("backend");
         let database = backend.database();
-        for local in [LocalModelProvider::LlamaCpp, LocalModelProvider::StableDiffusion] {
+        for local in [
+            LocalModelProvider::LlamaCpp,
+            LocalModelProvider::StableDiffusion,
+        ] {
             let managed = local.new_account(TimestampMillis::new(2));
             let mut custom = local.new_account(TimestampMillis::new(3));
             custom.label = "Custom account".into();
             ProviderAccountRepository::upsert(database, managed.clone(), None).expect("managed");
             ProviderAccountRepository::upsert(database, custom.clone(), None).expect("custom");
-            assert_eq!(backend.model_files().account_for_import(
-                &managed.provider_kind, &custom.label, TimestampMillis::new(4),
-            ).expect("explicit label").id, custom.id);
+            assert_eq!(
+                backend
+                    .model_files()
+                    .account_for_import(
+                        &managed.provider_kind,
+                        &custom.label,
+                        TimestampMillis::new(4),
+                    )
+                    .expect("explicit label")
+                    .id,
+                custom.id
+            );
             for _ in 0..2 {
                 let imported = backend.model_files().import(&serde_json::json!({
                     "name": "/models/model.gguf", "providerId": managed.provider_kind.to_uppercase(),
@@ -344,7 +374,12 @@ mod tests {
                 assert_eq!(imported.profile.provider_account_id, managed.id);
             }
         }
-        assert_eq!(ModelCatalog::provider_accounts(database).expect("accounts").len(), 4);
+        assert_eq!(
+            ModelCatalog::provider_accounts(database)
+                .expect("accounts")
+                .len(),
+            4
+        );
     }
 
     #[test]
@@ -358,32 +393,71 @@ mod tests {
         custom.label = "Custom account".into();
         ProviderAccountRepository::upsert(database, old.clone(), None).expect("old account");
         ProviderAccountRepository::upsert(database, custom, None).expect("custom account");
-        assert_eq!(local.ensure_account(database, TimestampMillis::new(4)).expect("installer").id, old.id);
-        let imported = backend.model_files().import(&serde_json::json!({
-            "name": "/models/model.gguf", "providerId": old.provider_kind,
-            "providerLabel": "A label from another device",
-        }).to_string(), TimestampMillis::new(4)).expect("import");
+        assert_eq!(
+            local
+                .ensure_account(database, TimestampMillis::new(4))
+                .expect("installer")
+                .id,
+            old.id
+        );
+        let imported = backend
+            .model_files()
+            .import(
+                &serde_json::json!({
+                    "name": "/models/model.gguf", "providerId": old.provider_kind,
+                    "providerLabel": "A label from another device",
+                })
+                .to_string(),
+                TimestampMillis::new(4),
+            )
+            .expect("import");
         assert_eq!(imported.profile.provider_account_id, old.id);
-        assert_eq!(ModelCatalog::provider_accounts(database).expect("accounts").len(), 2);
+        assert_eq!(
+            ModelCatalog::provider_accounts(database)
+                .expect("accounts")
+                .len(),
+            2
+        );
     }
 
     #[test]
     fn local_model_imports_resolve_managed_accounts_again_at_commit() {
         let backend = crate::AppBackend::open_in_memory(TimestampMillis::new(1)).expect("backend");
-        let model = lettuce_transfer::parse_model_import(&serde_json::json!({
-            "name": "/models/model.gguf", "providerId": LOCAL_LLAMA_PROVIDER_KIND,
-        }).to_string()).expect("model");
-        let first = backend.model_files().prepare(model.clone(), TimestampMillis::new(2)).expect("first");
-        let second = backend.model_files().prepare(model, TimestampMillis::new(3)).expect("second");
+        let model = lettuce_transfer::parse_model_import(
+            &serde_json::json!({
+                "name": "/models/model.gguf", "providerId": LOCAL_LLAMA_PROVIDER_KIND,
+            })
+            .to_string(),
+        )
+        .expect("model");
+        let first = backend
+            .model_files()
+            .prepare(model.clone(), TimestampMillis::new(2))
+            .expect("first");
+        let second = backend
+            .model_files()
+            .prepare(model, TimestampMillis::new(3))
+            .expect("second");
         assert_ne!(first.account.id, second.account.id);
         let first = ModelImportRepository::import_model_profile(
-            backend.database(), first.profile, first.account,
-        ).expect("first commit");
+            backend.database(),
+            first.profile,
+            first.account,
+        )
+        .expect("first commit");
         let second = ModelImportRepository::import_model_profile(
-            backend.database(), second.profile, second.account,
-        ).expect("second commit");
+            backend.database(),
+            second.profile,
+            second.account,
+        )
+        .expect("second commit");
         assert_eq!(first.provider_account_id, second.provider_account_id);
-        assert_eq!(ModelCatalog::provider_accounts(backend.database()).expect("accounts").len(), 1);
+        assert_eq!(
+            ModelCatalog::provider_accounts(backend.database())
+                .expect("accounts")
+                .len(),
+            1
+        );
     }
 
     #[test]
@@ -391,16 +465,42 @@ mod tests {
         use lettuce_settings::GlobalSettingsStore;
         let backend = crate::AppBackend::open_in_memory(TimestampMillis::new(1)).expect("backend");
         let database = backend.database();
-        let model = lettuce_transfer::parse_model_import(&serde_json::json!({
-            "name": "/models/model.gguf", "providerId": LOCAL_LLAMA_PROVIDER_KIND,
-        }).to_string()).expect("model");
-        let mut prepared = backend.model_files().prepare(model, TimestampMillis::new(2)).expect("prepare");
+        let model = lettuce_transfer::parse_model_import(
+            &serde_json::json!({
+                "name": "/models/model.gguf", "providerId": LOCAL_LLAMA_PROVIDER_KIND,
+            })
+            .to_string(),
+        )
+        .expect("model");
+        let mut prepared = backend
+            .model_files()
+            .prepare(model, TimestampMillis::new(2))
+            .expect("prepare");
         prepared.profile.display_name.clear();
-        assert!(ModelImportRepository::import_model_profile(
-            database, prepared.profile, prepared.account,
-        ).is_err());
-        assert!(ModelCatalog::provider_accounts(database).expect("accounts").is_empty());
-        assert!(ModelCatalog::model_profiles(database).expect("models").is_empty());
-        assert!(database.load().expect("settings").default_model_profile_id.is_none());
+        assert!(
+            ModelImportRepository::import_model_profile(
+                database,
+                prepared.profile,
+                prepared.account,
+            )
+            .is_err()
+        );
+        assert!(
+            ModelCatalog::provider_accounts(database)
+                .expect("accounts")
+                .is_empty()
+        );
+        assert!(
+            ModelCatalog::model_profiles(database)
+                .expect("models")
+                .is_empty()
+        );
+        assert!(
+            database
+                .load()
+                .expect("settings")
+                .default_model_profile_id
+                .is_none()
+        );
     }
 }

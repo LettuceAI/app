@@ -204,10 +204,12 @@ mod tests {
             .execute(&admission, &plan, &sessions, TimestampMillis::new(40))
             .expect("materialize creation workflows");
         assert_eq!(receipt.record_count, 1);
-        let workflow_id = CreationWorkflowId::from_uuid(
-            lettuce_transfer::LegacyIdScope::new()
-            .derived("creation_workflow", "creation-1", "creation-workflow"),
-        );
+        let workflow_id =
+            CreationWorkflowId::from_uuid(lettuce_transfer::LegacyIdScope::new().derived(
+                "creation_workflow",
+                "creation-1",
+                "creation-workflow",
+            ));
         let workflow = CreationWorkflowRepository::load_workflow(backend.database(), workflow_id)
             .expect("seeded workflow");
         assert_eq!(workflow.created_at, TimestampMillis::new(5));

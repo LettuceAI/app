@@ -1,5 +1,5 @@
-use crate::api::tests::{Reply, harness, launch};
 use crate::api::conversations::turns_tests::replied_chat;
+use crate::api::tests::{Reply, harness, launch};
 use crate::api::*;
 use lettuce_contracts::{self as dto, ApiErrorCode, ApiErrorDetails};
 include!("duplicate_consolidation_tests.rs");
@@ -873,7 +873,13 @@ async fn cycle_reverts_and_dismissed_failures_round_trip_through_backup() {
     .expect("dismiss");
     let mut graph = database.read_provider_backup_graph().expect("export");
     lettuce_transfer::canonicalize_and_validate(&mut graph).expect("valid");
-    assert!(graph.dynamic_memory.runs.iter().any(|run| !run.changed_item_ids.is_empty()));
+    assert!(
+        graph
+            .dynamic_memory
+            .runs
+            .iter()
+            .any(|run| !run.changed_item_ids.is_empty())
+    );
     assert_eq!(graph.dynamic_memory.cycle_reverts.len(), 1);
     assert_eq!(graph.memory.error_dismissals.len(), 1);
     let restored = lettuce_database::Database::open_in_memory().expect("target");
@@ -908,8 +914,18 @@ async fn cycle_reverts_and_dismissed_failures_round_trip_through_backup() {
         graph.dynamic_memory.cycle_reverts
     );
     assert_eq!(
-        again.dynamic_memory.runs.iter().map(|entry| (entry.run.id, &entry.changed_item_ids)).collect::<Vec<_>>(),
-        graph.dynamic_memory.runs.iter().map(|entry| (entry.run.id, &entry.changed_item_ids)).collect::<Vec<_>>(),
+        again
+            .dynamic_memory
+            .runs
+            .iter()
+            .map(|entry| (entry.run.id, &entry.changed_item_ids))
+            .collect::<Vec<_>>(),
+        graph
+            .dynamic_memory
+            .runs
+            .iter()
+            .map(|entry| (entry.run.id, &entry.changed_item_ids))
+            .collect::<Vec<_>>(),
     );
     assert_eq!(again.memory.error_dismissals, graph.memory.error_dismissals);
     let mut forged = graph.clone();
@@ -1253,18 +1269,30 @@ async fn open_round_with_decay(
         .expect("memory")
         .expect("space");
     let cycle_start_change = if decay {
-        lettuce_memory::MemoryToolReducer.start_cycle(&memory, &lettuce_memory::MemoryPolicy {
-            max_entries: 10, hot_token_budget: 1_000,
-            cold_threshold: lettuce_memory::Score::from_basis_points(2_000).expect("score"),
-            delete_confidence_default: lettuce_memory::Score::from_basis_points(5_000).expect("score"),
-            max_hard_delete_ratio_per_cycle: lettuce_memory::Score::FULL,
-            decay_rate: lettuce_memory::Score::FULL,
-            model_pinning_enabled: true,
-        }).expect("real cycle-start decay").change
-    } else { None };
+        lettuce_memory::MemoryToolReducer
+            .start_cycle(
+                &memory,
+                &lettuce_memory::MemoryPolicy {
+                    max_entries: 10,
+                    hot_token_budget: 1_000,
+                    cold_threshold: lettuce_memory::Score::from_basis_points(2_000).expect("score"),
+                    delete_confidence_default: lettuce_memory::Score::from_basis_points(5_000)
+                        .expect("score"),
+                    max_hard_delete_ratio_per_cycle: lettuce_memory::Score::FULL,
+                    decay_rate: lettuce_memory::Score::FULL,
+                    model_pinning_enabled: true,
+                },
+            )
+            .expect("real cycle-start decay")
+            .change
+    } else {
+        None
+    };
     let memory = match &cycle_start_change {
         Some(change) => lettuce_memory::MemorySpaceSnapshot {
-            id: memory.id, revision: memory.revision.next().expect("revision"), items: change.items.clone(),
+            id: memory.id,
+            revision: memory.revision.next().expect("revision"),
+            items: change.items.clone(),
         },
         None => memory,
     };
@@ -1346,44 +1374,44 @@ async fn open_round_with_decay(
         )
         .expect("processing");
     if !calls.is_empty() {
-    database
-        .admit_dynamic_memory_inference_round(
-            run_id,
-            attempt_id,
-            0,
-            0,
-            NewDynamicMemoryInferenceRound {
-                ordinal: 0,
-                request_context: lettuce_conversations::ProviderNeutralContext {
-                    messages: vec![],
-                    attributions: Default::default(),
-                    budget: Default::default(),
+        database
+            .admit_dynamic_memory_inference_round(
+                run_id,
+                attempt_id,
+                0,
+                0,
+                NewDynamicMemoryInferenceRound {
+                    ordinal: 0,
+                    request_context: lettuce_conversations::ProviderNeutralContext {
+                        messages: vec![],
+                        attributions: Default::default(),
+                        budget: Default::default(),
+                    },
+                    parts: vec![],
+                    provider_replay: None,
+                    usage: None,
+                    finish_reason: DynamicMemoryRoundFinishReason::Stop,
+                    kind: DynamicMemoryRoundKind::Manager,
+                    provider_request_id: None,
+                    calls: calls
+                        .into_iter()
+                        .enumerate()
+                        .map(|(index, (name, arguments))| NewDynamicMemoryToolCall {
+                            id: ToolExecutionId::new(),
+                            definition_version: 1,
+                            call: lettuce_conversations::ProposedToolCall {
+                                provider_call_id: Some(format!("{name}-{index}")),
+                                name: name.into(),
+                                arguments,
+                                raw_arguments: None,
+                                provider_replay: None,
+                            },
+                        })
+                        .collect(),
+                    admitted_at: TimestampMillis::new(at.get() + 1),
                 },
-                parts: vec![],
-                provider_replay: None,
-                usage: None,
-                finish_reason: DynamicMemoryRoundFinishReason::Stop,
-                kind: DynamicMemoryRoundKind::Manager,
-                provider_request_id: None,
-                calls: calls
-                    .into_iter()
-                    .enumerate()
-                    .map(|(index, (name, arguments))| NewDynamicMemoryToolCall {
-                        id: ToolExecutionId::new(),
-                        definition_version: 1,
-                        call: lettuce_conversations::ProposedToolCall {
-                            provider_call_id: Some(format!("{name}-{index}")),
-                            name: name.into(),
-                            arguments,
-                            raw_arguments: None,
-                            provider_replay: None,
-                        },
-                    })
-                    .collect(),
-                admitted_at: TimestampMillis::new(at.get() + 1),
-            },
-        )
-        .expect("round");
+            )
+            .expect("round");
     }
     let _ = DynamicMemoryRunRepository::load_dynamic_memory_run(database, run_id).expect("run");
     OpenRound {
@@ -1399,19 +1427,34 @@ fn settle(
     round: &OpenRound,
 ) -> lettuce_memory::DynamicMemoryBackgroundRoundSettlement {
     use lettuce_memory::DynamicMemoryRunRepository;
-    let rounds = harness.context.backend().database().list_dynamic_memory_inference_rounds(round.run_id, round.attempt_id).expect("rounds");
-    let seeds = rounds[0].calls.iter().filter(|call| call.call.name == "create_memory")
+    let rounds = harness
+        .context
+        .backend()
+        .database()
+        .list_dynamic_memory_inference_rounds(round.run_id, round.attempt_id)
+        .expect("rounds");
+    let seeds = rounds[0]
+        .calls
+        .iter()
+        .filter(|call| call.call.name == "create_memory")
         .map(|call| crate::MemoryCreateSeed {
-            execution_id: call.id, id: lettuce_types::MemoryId::new(), token_count: None,
+            execution_id: call.id,
+            id: lettuce_types::MemoryId::new(),
+            token_count: None,
             created_at: harness.context.now(),
-        }).collect::<Vec<_>>();
+        })
+        .collect::<Vec<_>>();
     struct CreateEmbedding;
     impl crate::MemoryEmbeddingEngine for CreateEmbedding {
-        fn source_revision(&self) -> &str { "control-create-test" }
+        fn source_revision(&self) -> &str {
+            "control-create-test"
+        }
         fn dimensions(&self) -> lettuce_embeddings::EmbeddingDimensions {
             lettuce_embeddings::EmbeddingDimensions::D64
         }
-        fn count_tokens(&self, _: &str) -> Result<u32, crate::EmbeddingGenerationError> { Ok(1) }
+        fn count_tokens(&self, _: &str) -> Result<u32, crate::EmbeddingGenerationError> {
+            Ok(1)
+        }
         fn embed_memory(
             &self,
             request: &lettuce_embeddings::EmbeddingRequest,
@@ -1419,7 +1462,10 @@ fn settle(
         ) -> Result<lettuce_embeddings::EmbeddingVector, crate::EmbeddingGenerationError> {
             let mut values = vec![0.0; request.dimensions.get()];
             values[0] = 1.0;
-            Ok(lettuce_embeddings::EmbeddingVector { source_revision: "control-create-test".into(), values })
+            Ok(lettuce_embeddings::EmbeddingVector {
+                source_revision: "control-create-test".into(),
+                values,
+            })
         }
     }
     let engine: std::sync::Arc<dyn crate::MemoryEmbeddingEngine> = if seeds.is_empty() {
@@ -1488,21 +1534,51 @@ async fn duplicate_activity_keeps_the_original_and_same_run_comparison_texts() {
         &chat,
         [original, created, created]
             .into_iter()
-            .map(|text| ("create_memory", serde_json::json!({"text": text, "category": "other"})))
+            .map(|text| {
+                (
+                    "create_memory",
+                    serde_json::json!({"text": text, "category": "other"}),
+                )
+            })
             .collect(),
     )
     .await;
     let settlement = settle(&harness, &round);
-    assert!(matches!(settlement.results[0].outcome, lettuce_memory::MemoryToolOutcome::DuplicateSkipped { .. }));
-    assert!(matches!(settlement.results[1].outcome, lettuce_memory::MemoryToolOutcome::Created { .. }));
-    assert!(matches!(settlement.results[2].outcome, lettuce_memory::MemoryToolOutcome::DuplicateSkipped { .. }));
+    assert!(matches!(
+        settlement.results[0].outcome,
+        lettuce_memory::MemoryToolOutcome::DuplicateSkipped { .. }
+    ));
+    assert!(matches!(
+        settlement.results[1].outcome,
+        lettuce_memory::MemoryToolOutcome::Created { .. }
+    ));
+    assert!(matches!(
+        settlement.results[2].outcome,
+        lettuce_memory::MemoryToolOutcome::DuplicateSkipped { .. }
+    ));
     let created_item = item(&harness, &chat, created).await;
     let candidates = crate::companion::companion_memory_duplicates::cycle_duplicate_candidates(
-        harness.context.backend().database(), round.run_id, round.attempt_id,
-    ).expect("durable duplicate candidates");
-    assert_eq!(candidates[&original_item.id.parse().expect("original id")].existing_text.as_deref(), Some(original));
-    assert_eq!(candidates[&created_item.id.parse().expect("created id")].existing_text.as_deref(), Some(created));
-    assert_eq!(candidates[&created_item.id.parse().expect("created id")].proposed_texts, [created]);
+        harness.context.backend().database(),
+        round.run_id,
+        round.attempt_id,
+    )
+    .expect("durable duplicate candidates");
+    assert_eq!(
+        candidates[&original_item.id.parse().expect("original id")]
+            .existing_text
+            .as_deref(),
+        Some(original)
+    );
+    assert_eq!(
+        candidates[&created_item.id.parse().expect("created id")]
+            .existing_text
+            .as_deref(),
+        Some(created)
+    );
+    assert_eq!(
+        candidates[&created_item.id.parse().expect("created id")].proposed_texts,
+        [created]
+    );
     memory_update(
         &harness.context,
         dto::MemoryUpdateRequest {
@@ -1532,14 +1608,33 @@ async fn duplicate_activity_keeps_the_original_and_same_run_comparison_texts() {
     .expect("delete same-run memory after the result");
     let page = memory_cycles(
         &harness.context,
-        dto::MemoryCyclesRequest { conversation_id: chat, cursor: None, limit: None },
+        dto::MemoryCyclesRequest {
+            conversation_id: chat,
+            cursor: None,
+            limit: None,
+        },
     )
     .await
     .expect("activity");
-    let cycle = page.items.iter().find(|cycle| cycle.run_id == round.run_id.to_string()).expect("cycle");
+    let cycle = page
+        .items
+        .iter()
+        .find(|cycle| cycle.run_id == round.run_id.to_string())
+        .expect("cycle");
     for (index, expected) in [(0, original), (2, created)] {
-        assert_eq!(cycle.actions[index].proposed_text.as_deref(), Some(expected));
-        assert_eq!(cycle.actions[index].duplicate.as_ref().expect("match").existing_text.as_deref(), Some(expected));
+        assert_eq!(
+            cycle.actions[index].proposed_text.as_deref(),
+            Some(expected)
+        );
+        assert_eq!(
+            cycle.actions[index]
+                .duplicate
+                .as_ref()
+                .expect("match")
+                .existing_text
+                .as_deref(),
+            Some(expected)
+        );
     }
 }
 
@@ -1580,27 +1675,53 @@ async fn activity_keeps_what_a_skipped_or_deleted_memory_needs_to_come_back() {
         &harness,
         &chat,
         vec![
-            ("create_memory", serde_json::json!({"text": original, "category": "boundary"})),
-            ("delete_memory", serde_json::json!({"text": stored.short_id, "confidence": 1.0})),
+            (
+                "create_memory",
+                serde_json::json!({"text": original, "category": "boundary"}),
+            ),
+            (
+                "delete_memory",
+                serde_json::json!({"text": stored.short_id, "confidence": 1.0}),
+            ),
         ],
     )
     .await;
     let settlement = settle(&harness, &round);
-    assert!(matches!(settlement.results[0].outcome, lettuce_memory::MemoryToolOutcome::DuplicateSkipped { .. }));
-    assert!(matches!(settlement.results[1].outcome, lettuce_memory::MemoryToolOutcome::Deleted { .. }));
+    assert!(matches!(
+        settlement.results[0].outcome,
+        lettuce_memory::MemoryToolOutcome::DuplicateSkipped { .. }
+    ));
+    assert!(matches!(
+        settlement.results[1].outcome,
+        lettuce_memory::MemoryToolOutcome::Deleted { .. }
+    ));
     let page = memory_cycles(
         &harness.context,
-        dto::MemoryCyclesRequest { conversation_id: chat, cursor: None, limit: None },
+        dto::MemoryCyclesRequest {
+            conversation_id: chat,
+            cursor: None,
+            limit: None,
+        },
     )
     .await
     .expect("activity");
-    let cycle = page.items.iter().find(|cycle| cycle.run_id == round.run_id.to_string()).expect("cycle");
+    let cycle = page
+        .items
+        .iter()
+        .find(|cycle| cycle.run_id == round.run_id.to_string())
+        .expect("cycle");
     assert_eq!(cycle.actions[0].proposed_text.as_deref(), Some(original));
-    assert_eq!(cycle.actions[0].category, Some(dto::MemoryCategory::Boundary));
+    assert_eq!(
+        cycle.actions[0].category,
+        Some(dto::MemoryCategory::Boundary)
+    );
     assert_eq!(cycle.actions[0].observed_at, None);
     assert_eq!(cycle.actions[1].kind, dto::MemoryCycleActionKind::Deleted);
     assert_eq!(cycle.actions[1].text.as_deref(), Some(original));
-    assert_eq!(cycle.actions[1].category, Some(dto::MemoryCategory::Preference));
+    assert_eq!(
+        cycle.actions[1].category,
+        Some(dto::MemoryCategory::Preference)
+    );
     assert_eq!(cycle.actions[1].observed_at, Some(1_700_000_000_000));
 }
 
@@ -1944,7 +2065,9 @@ async fn a_manual_edit_emits_one_memory_changed_after_it_commits_and_a_rollback_
                     None,
                 )
                 .expect("the edit applies before the operation fails");
-            Err(lettuce_database::ApiOperationError::Storage { reason: "simulated failure" })
+            Err(lettuce_database::ApiOperationError::Storage {
+                reason: "simulated failure",
+            })
         },
     );
     assert!(failed.is_err());
@@ -2056,9 +2179,17 @@ async fn concurrent_memory_control_keys_replay_one_job_and_conflicting_digests_d
         memory_trigger(&harness.context, request.clone()),
         memory_trigger(&harness.context, request),
     );
-    assert_eq!(first.expect("first admission"), second.expect("same key replay"));
+    assert_eq!(
+        first.expect("first admission"),
+        second.expect("same key replay")
+    );
     let empty = launch(&harness, "conflicting-control").await;
-    let error = memory_trigger(&harness.context, trigger_request(&empty, "concurrent-control")).await.expect_err("different digest");
+    let error = memory_trigger(
+        &harness.context,
+        trigger_request(&empty, "concurrent-control"),
+    )
+    .await
+    .expect_err("different digest");
     assert_eq!(error.code, ApiErrorCode::Conflict);
 }
 
@@ -2072,13 +2203,32 @@ async fn a_memory_retry_receipt_replays_before_the_selected_model_is_resolved_ag
         client_operation_id: "completed-retry".into(),
     };
     let bytes = serde_json::to_vec(&request).expect("request");
-    let operation = crate::api::conversations::messages::operation(request.client_operation_id.clone(), &[b"memory_retry", &bytes]).expect("operation");
-    let accepted = dto::JobAccepted { job_id: lettuce_types::JobId::new().to_string() };
-    harness.context.backend().database().commit_api_operation::<_, super::EditFailure>(
-        "memory_retry", &request.client_operation_id, operation.request_digest.as_str(), harness.context.now(),
-        |_| Ok(accepted.clone()),
-    ).unwrap_or_else(|error| panic!("receipt write failed: {}", error.0.message));
-    assert_eq!(memory_retry(&harness.context, request).await.expect("receipt replay"), accepted);
+    let operation = crate::api::conversations::messages::operation(
+        request.client_operation_id.clone(),
+        &[b"memory_retry", &bytes],
+    )
+    .expect("operation");
+    let accepted = dto::JobAccepted {
+        job_id: lettuce_types::JobId::new().to_string(),
+    };
+    harness
+        .context
+        .backend()
+        .database()
+        .commit_api_operation::<_, super::EditFailure>(
+            "memory_retry",
+            &request.client_operation_id,
+            operation.request_digest.as_str(),
+            harness.context.now(),
+            |_| Ok(accepted.clone()),
+        )
+        .unwrap_or_else(|error| panic!("receipt write failed: {}", error.0.message));
+    assert_eq!(
+        memory_retry(&harness.context, request)
+            .await
+            .expect("receipt replay"),
+        accepted
+    );
 }
 
 #[tokio::test]
@@ -2087,11 +2237,15 @@ async fn delete_after_undoes_the_model_tools_of_the_removed_suffix() {
     use lettuce_memory::{DynamicMemoryAttemptStatus, DynamicMemoryRunRepository};
     for tool in ["pin_memory", "unpin_memory", "create_memory"] {
         let harness = crate::api::tests::harness_in(
-            Reply::Text("reply"), std::sync::Arc::new(lettuce_jobs::SystemClock), None, None,
+            Reply::Text("reply"),
+            std::sync::Arc::new(lettuce_jobs::SystemClock),
+            None,
+            None,
             std::sync::Arc::new(crate::api::app::inspect_tests::AllModels),
         );
         let character = crate::api::tests::create_character(
-            harness.context.backend().database(), "Retained tool edits",
+            harness.context.backend().database(),
+            "Retained tool edits",
             lettuce_characters::CharacterDefaults {
                 interaction_mode: lettuce_characters::InteractionMode::Companion,
                 companion_soul: Some(lettuce_companions::CompanionSoulConfig::default()),
@@ -2099,63 +2253,129 @@ async fn delete_after_undoes_the_model_tools_of_the_removed_suffix() {
                 ..lettuce_characters::CharacterDefaults::default()
             },
         );
-        let a = conversation_launch_direct(&harness.context, dto::LaunchDirectRequest {
-            character_id: character.to_string(), title: None, scene_id: None, starter_id: None,
-            client_operation_id: "tool-pool-a".into(),
-        }).await.expect("companion").conversation_id;
-        let first = conversation_add_user_message(&harness.context, dto::ConversationAddUserMessageRequest {
-            conversation_id: a.clone(), text: "Keep".into(), expected_revision: 1,
-            client_operation_id: "tool-pool-first".into(),
-        }).await.expect("kept anchor");
+        let a = conversation_launch_direct(
+            &harness.context,
+            dto::LaunchDirectRequest {
+                character_id: character.to_string(),
+                title: None,
+                scene_id: None,
+                starter_id: None,
+                client_operation_id: "tool-pool-a".into(),
+            },
+        )
+        .await
+        .expect("companion")
+        .conversation_id;
+        let first = conversation_add_user_message(
+            &harness.context,
+            dto::ConversationAddUserMessageRequest {
+                conversation_id: a.clone(),
+                text: "Keep".into(),
+                expected_revision: 1,
+                client_operation_id: "tool-pool-first".into(),
+            },
+        )
+        .await
+        .expect("kept anchor");
         let target = if tool == "create_memory" {
             None
         } else {
-            let added = memory_add(&harness.context, dto::MemoryAddRequest {
-                conversation_id: a.clone(), text: "Shared tool target".into(), category: None,
-                observed_at: None, expected_revision: status_of(&harness, &a).await.revision,
-                client_operation_id: "tool-pool-add".into(),
-                perspective_character_id: None,
-            }).await.expect("existing target").memory_id.expect("id");
-            if tool == "unpin_memory" {
-                memory_pin(&harness.context, dto::MemoryPinRequest {
-                    conversation_id: a.clone(), memory_id: added.clone(), pinned: true,
+            let added = memory_add(
+                &harness.context,
+                dto::MemoryAddRequest {
+                    conversation_id: a.clone(),
+                    text: "Shared tool target".into(),
+                    category: None,
+                    observed_at: None,
                     expected_revision: status_of(&harness, &a).await.revision,
-                    client_operation_id: "tool-pool-pin-before".into(),
+                    client_operation_id: "tool-pool-add".into(),
                     perspective_character_id: None,
-                }).await.expect("initial pin");
+                },
+            )
+            .await
+            .expect("existing target")
+            .memory_id
+            .expect("id");
+            if tool == "unpin_memory" {
+                memory_pin(
+                    &harness.context,
+                    dto::MemoryPinRequest {
+                        conversation_id: a.clone(),
+                        memory_id: added.clone(),
+                        pinned: true,
+                        expected_revision: status_of(&harness, &a).await.revision,
+                        client_operation_id: "tool-pool-pin-before".into(),
+                        perspective_character_id: None,
+                    },
+                )
+                .await
+                .expect("initial pin");
             }
             Some(added)
         };
-        let later = conversation_add_user_message(&harness.context, dto::ConversationAddUserMessageRequest {
-            conversation_id: a.clone(), text: "Remove this suffix".into(), expected_revision: first.revision,
-            client_operation_id: "tool-pool-later".into(),
-        }).await.expect("removed anchor");
+        let later = conversation_add_user_message(
+            &harness.context,
+            dto::ConversationAddUserMessageRequest {
+                conversation_id: a.clone(),
+                text: "Remove this suffix".into(),
+                expected_revision: first.revision,
+                client_operation_id: "tool-pool-later".into(),
+            },
+        )
+        .await
+        .expect("removed anchor");
         let arguments = match &target {
             Some(id) => serde_json::json!({"id": id}),
             None => serde_json::json!({"text": "New model fact", "category": "preference"}),
         };
         let round = open_round(&harness, &a, vec![(tool, arguments)]).await;
-        harness.context.backend().database().append_and_transition(JobMutation::Start {
-            claim: round.claim.claim.clone(), at: harness.context.now(),
-        }).expect("started model job");
+        harness
+            .context
+            .backend()
+            .database()
+            .append_and_transition(JobMutation::Start {
+                claim: round.claim.claim.clone(),
+                at: harness.context.now(),
+            })
+            .expect("started model job");
         let settlement = settle(&harness, &round);
         let target = target.unwrap_or_else(|| match &settlement.results[0].outcome {
             lettuce_memory::MemoryToolOutcome::Created { id, .. } => id.to_string(),
             other => panic!("expected create, got {other:?}"),
         });
         let database = harness.context.backend().database();
-        let attempt = database.load_dynamic_memory_attempt(round.attempt_id).expect("attempt");
-        database.transition_dynamic_memory_attempt(round.attempt_id, attempt.revision,
-            DynamicMemoryAttemptStatus::Succeeded, None, harness.context.now()).expect("finished cycle");
-        database.append_and_transition(JobMutation::Succeed {
-            claim: round.claim.claim.clone(), outcome: JobOutcome::Success {
-                result_ref: OutcomeRef::Conversation(a.parse().expect("conversation")),
-            }, at: harness.context.now(),
-        }).expect("finished job");
-        messages_delete_after(&harness.context, dto::MessageDeleteRequest {
-            conversation_id: a.clone(), message_id: first.message.id, expected_revision: later.revision,
-            client_operation_id: "tool-pool-delete-after".into(),
-        }).await.expect("delete after");
+        let attempt = database
+            .load_dynamic_memory_attempt(round.attempt_id)
+            .expect("attempt");
+        database
+            .transition_dynamic_memory_attempt(
+                round.attempt_id,
+                attempt.revision,
+                DynamicMemoryAttemptStatus::Succeeded,
+                None,
+                harness.context.now(),
+            )
+            .expect("finished cycle");
+        database
+            .append_and_transition(JobMutation::Succeed {
+                claim: round.claim.claim.clone(),
+                outcome: JobOutcome::Success {
+                    result_ref: OutcomeRef::Conversation(a.parse().expect("conversation")),
+                },
+                at: harness.context.now(),
+            })
+            .expect("finished job");
+        messages_delete_after(
+            &harness.context,
+            dto::MessageDeleteRequest {
+                conversation_id: a.clone(),
+                message_id: first.message.id,
+                expected_revision: later.revision,
+                client_operation_id: "tool-pool-delete-after".into(),
+            },
+        )
+        .await
+        .expect("delete after");
         let memory = status_of(&harness, &a).await;
         let item = memory.items.iter().find(|item| item.id == target);
         match tool {
@@ -2172,7 +2392,9 @@ async fn generated_summary_with_failed_tokenizer_keeps_usage_without_publishing_
     use lettuce_memory::{DynamicMemoryRunRepository, MemorySummaryRepository};
     struct FailedTokenizer;
     impl crate::MemoryEmbeddingEngine for FailedTokenizer {
-        fn source_revision(&self) -> &str { "failed-summary-tokenizer" }
+        fn source_revision(&self) -> &str {
+            "failed-summary-tokenizer"
+        }
         fn dimensions(&self) -> lettuce_embeddings::EmbeddingDimensions {
             lettuce_embeddings::EmbeddingDimensions::D64
         }
@@ -2180,7 +2402,8 @@ async fn generated_summary_with_failed_tokenizer_keeps_usage_without_publishing_
             Err(crate::EmbeddingGenerationError::Unavailable)
         }
         fn embed_memory(
-            &self, _: &lettuce_embeddings::EmbeddingRequest,
+            &self,
+            _: &lettuce_embeddings::EmbeddingRequest,
             _: &lettuce_jobs::handle::CancellationToken,
         ) -> Result<lettuce_embeddings::EmbeddingVector, crate::EmbeddingGenerationError> {
             panic!("summary counting must not embed")
@@ -2188,42 +2411,116 @@ async fn generated_summary_with_failed_tokenizer_keeps_usage_without_publishing_
     }
     let harness = crate::api::tests::harness_in(
         Reply::Text("Mira remembered the user's preferred tea."),
-        std::sync::Arc::new(lettuce_jobs::SystemClock), None, None,
+        std::sync::Arc::new(lettuce_jobs::SystemClock),
+        None,
+        None,
         std::sync::Arc::new(crate::api::app::inspect_tests::AllModels),
     );
     let (chat, _) = replied_chat(&harness, "failed-summary-tokenizer").await;
     make_dynamic(&harness, false);
     let round = open_round(&harness, &chat, vec![]).await;
     let database = harness.context.backend().database();
-    let ids = crate::BuiltInPromptService::new(database).expect("prompts")
-        .bootstrap(harness.context.now()).expect("bootstrap");
+    let ids = crate::BuiltInPromptService::new(database)
+        .expect("prompts")
+        .bootstrap(harness.context.now())
+        .expect("bootstrap");
     let prompt = PromptRepository::get(database, ids.get(crate::BuiltInPromptId::DynamicSummary))
-        .expect("prompt").expect("summary prompt");
+        .expect("prompt")
+        .expect("summary prompt");
     let run = database.load_dynamic_memory_run(round.run_id).expect("run");
     let failed = crate::CompanionMemorySummaryCoordinator::new(
-        &FailedTokenizer, database, database, harness.context.inference(),
-    ).run(round.run_id, round.attempt_id, crate::CompanionMemoryWindowSelection::Recent,
-        &prompt, crate::SummaryMode::Cumulative, &round.handle, None, harness.context.now()).await;
-    assert!(matches!(failed, Err(crate::CompanionMemoryInferenceError::UnknownTokenCount)),
-        "a successful inference with an unavailable tokenizer must fail truthfully: {failed:?}");
-    assert!(database.load_dynamic_memory_summary_checkpoint(round.run_id).expect("checkpoint").is_none());
-    assert!(database.get_summary(run.space_id).expect("summary").is_none());
-    assert_eq!(database.summary_cursor(run.space_id, run.conversation_id, run.branch_id).expect("cursor"), 0);
-    assert_eq!(lettuce_usage::JobUsageLedger::job_usage(database, round.handle.id()).expect("usage").len(), 1);
+        &FailedTokenizer,
+        database,
+        database,
+        harness.context.inference(),
+    )
+    .run(
+        round.run_id,
+        round.attempt_id,
+        crate::CompanionMemoryWindowSelection::Recent,
+        &prompt,
+        crate::SummaryMode::Cumulative,
+        &round.handle,
+        None,
+        harness.context.now(),
+    )
+    .await;
+    assert!(
+        matches!(
+            failed,
+            Err(crate::CompanionMemoryInferenceError::UnknownTokenCount)
+        ),
+        "a successful inference with an unavailable tokenizer must fail truthfully: {failed:?}"
+    );
+    assert!(
+        database
+            .load_dynamic_memory_summary_checkpoint(round.run_id)
+            .expect("checkpoint")
+            .is_none()
+    );
+    assert!(
+        database
+            .get_summary(run.space_id)
+            .expect("summary")
+            .is_none()
+    );
+    assert_eq!(
+        database
+            .summary_cursor(run.space_id, run.conversation_id, run.branch_id)
+            .expect("cursor"),
+        0
+    );
+    assert_eq!(
+        lettuce_usage::JobUsageLedger::job_usage(database, round.handle.id())
+            .expect("usage")
+            .len(),
+        1
+    );
     let engine = harness.context.embedding();
     let recovered = crate::CompanionMemorySummaryCoordinator::new(
-        engine.as_ref(), database, database, harness.context.inference(),
-    ).run(round.run_id, round.attempt_id, crate::CompanionMemoryWindowSelection::Recent,
-        &prompt, crate::SummaryMode::Cumulative, &round.handle, None, harness.context.now()).await.expect("retry summary");
+        engine.as_ref(),
+        database,
+        database,
+        harness.context.inference(),
+    )
+    .run(
+        round.run_id,
+        round.attempt_id,
+        crate::CompanionMemoryWindowSelection::Recent,
+        &prompt,
+        crate::SummaryMode::Cumulative,
+        &round.handle,
+        None,
+        harness.context.now(),
+    )
+    .await
+    .expect("retry summary");
     assert_eq!(recovered.checkpoint.summary.token_count, Some(1));
     let dispatched = harness.provider.requests.lock().expect("requests").len();
     let replayed = crate::CompanionMemorySummaryCoordinator::new(
-        &FailedTokenizer, database, database, harness.context.inference(),
-    ).run(round.run_id, round.attempt_id, crate::CompanionMemoryWindowSelection::Recent,
-        &prompt, crate::SummaryMode::Cumulative, &round.handle, None, harness.context.now()).await.expect("durable checkpoint replay");
+        &FailedTokenizer,
+        database,
+        database,
+        harness.context.inference(),
+    )
+    .run(
+        round.run_id,
+        round.attempt_id,
+        crate::CompanionMemoryWindowSelection::Recent,
+        &prompt,
+        crate::SummaryMode::Cumulative,
+        &round.handle,
+        None,
+        harness.context.now(),
+    )
+    .await
+    .expect("durable checkpoint replay");
     assert!(replayed.replayed);
     assert_eq!(replayed.checkpoint, recovered.checkpoint);
-    assert_eq!(harness.provider.requests.lock().expect("requests").len(), dispatched);
+    assert_eq!(
+        harness.provider.requests.lock().expect("requests").len(),
+        dispatched
+    );
 }
 
 #[tokio::test]
@@ -2232,11 +2529,15 @@ async fn delete_after_removes_a_decayed_manual_add() {
     use lettuce_memory::{DynamicMemoryAttemptStatus, DynamicMemoryRunRepository};
     {
         let harness = crate::api::tests::harness_in(
-            Reply::Text("reply"), std::sync::Arc::new(lettuce_jobs::SystemClock), None, None,
+            Reply::Text("reply"),
+            std::sync::Arc::new(lettuce_jobs::SystemClock),
+            None,
+            None,
             std::sync::Arc::new(crate::api::app::inspect_tests::AllModels),
         );
         let character = crate::api::tests::create_character(
-            harness.context.backend().database(), "Decayed addition",
+            harness.context.backend().database(),
+            "Decayed addition",
             lettuce_characters::CharacterDefaults {
                 interaction_mode: lettuce_characters::InteractionMode::Companion,
                 companion_soul: Some(lettuce_companions::CompanionSoulConfig::default()),
@@ -2244,46 +2545,112 @@ async fn delete_after_removes_a_decayed_manual_add() {
                 ..lettuce_characters::CharacterDefaults::default()
             },
         );
-        let a = conversation_launch_direct(&harness.context, dto::LaunchDirectRequest {
-            character_id: character.to_string(), title: None, scene_id: None, starter_id: None,
-            client_operation_id: "decay-a".into(),
-        }).await.expect("companion").conversation_id;
-        let first = conversation_add_user_message(&harness.context, dto::ConversationAddUserMessageRequest {
-            conversation_id: a.clone(), text: "Keep this anchor".into(), expected_revision: 1,
-            client_operation_id: "decay-first".into(),
-        }).await.expect("first");
-        let later = conversation_add_user_message(&harness.context, dto::ConversationAddUserMessageRequest {
-            conversation_id: a.clone(), text: "Removed anchor".into(), expected_revision: first.revision,
-            client_operation_id: "decay-later".into(),
-        }).await.expect("suffix");
-        let added = memory_add(&harness.context, dto::MemoryAddRequest {
-            conversation_id: a.clone(), text: "Added in the removed suffix".into(), category: None,
-            observed_at: None, expected_revision: status_of(&harness, &a).await.revision,
-            client_operation_id: "decay-add".into(),
-            perspective_character_id: None,
-        }).await.expect("manual add").memory_id.expect("id");
-        let round = open_round_with_decay(&harness, &a, vec![("done", serde_json::json!({}))], true).await;
+        let a = conversation_launch_direct(
+            &harness.context,
+            dto::LaunchDirectRequest {
+                character_id: character.to_string(),
+                title: None,
+                scene_id: None,
+                starter_id: None,
+                client_operation_id: "decay-a".into(),
+            },
+        )
+        .await
+        .expect("companion")
+        .conversation_id;
+        let first = conversation_add_user_message(
+            &harness.context,
+            dto::ConversationAddUserMessageRequest {
+                conversation_id: a.clone(),
+                text: "Keep this anchor".into(),
+                expected_revision: 1,
+                client_operation_id: "decay-first".into(),
+            },
+        )
+        .await
+        .expect("first");
+        let later = conversation_add_user_message(
+            &harness.context,
+            dto::ConversationAddUserMessageRequest {
+                conversation_id: a.clone(),
+                text: "Removed anchor".into(),
+                expected_revision: first.revision,
+                client_operation_id: "decay-later".into(),
+            },
+        )
+        .await
+        .expect("suffix");
+        let added = memory_add(
+            &harness.context,
+            dto::MemoryAddRequest {
+                conversation_id: a.clone(),
+                text: "Added in the removed suffix".into(),
+                category: None,
+                observed_at: None,
+                expected_revision: status_of(&harness, &a).await.revision,
+                client_operation_id: "decay-add".into(),
+                perspective_character_id: None,
+            },
+        )
+        .await
+        .expect("manual add")
+        .memory_id
+        .expect("id");
+        let round =
+            open_round_with_decay(&harness, &a, vec![("done", serde_json::json!({}))], true).await;
         let cold = status_of(&harness, &a).await;
-        assert_eq!(cold.items.iter().find(|item| item.id == added).expect("added").temperature,
-            dto::MemoryTemperature::Cold, "the persisted background cycle decayed the addition");
+        assert_eq!(
+            cold.items
+                .iter()
+                .find(|item| item.id == added)
+                .expect("added")
+                .temperature,
+            dto::MemoryTemperature::Cold,
+            "the persisted background cycle decayed the addition"
+        );
         let database = harness.context.backend().database();
-        database.append_and_transition(JobMutation::Start {
-            claim: round.claim.claim.clone(), at: harness.context.now(),
-        }).expect("start");
-        let attempt = database.load_dynamic_memory_attempt(round.attempt_id).expect("attempt");
-        database.transition_dynamic_memory_attempt(round.attempt_id, attempt.revision,
-            DynamicMemoryAttemptStatus::Succeeded, None, harness.context.now()).expect("finish cycle");
-        database.append_and_transition(JobMutation::Succeed {
-            claim: round.claim.claim.clone(), outcome: JobOutcome::Success {
-                result_ref: OutcomeRef::Conversation(a.parse().expect("conversation")),
-            }, at: harness.context.now(),
-        }).expect("finish job");
-        messages_delete_after(&harness.context, dto::MessageDeleteRequest {
-            conversation_id: a.clone(), message_id: first.message.id, expected_revision: later.revision,
-            client_operation_id: "decay-delete-after".into(),
-        }).await.expect("rewind decayed add");
+        database
+            .append_and_transition(JobMutation::Start {
+                claim: round.claim.claim.clone(),
+                at: harness.context.now(),
+            })
+            .expect("start");
+        let attempt = database
+            .load_dynamic_memory_attempt(round.attempt_id)
+            .expect("attempt");
+        database
+            .transition_dynamic_memory_attempt(
+                round.attempt_id,
+                attempt.revision,
+                DynamicMemoryAttemptStatus::Succeeded,
+                None,
+                harness.context.now(),
+            )
+            .expect("finish cycle");
+        database
+            .append_and_transition(JobMutation::Succeed {
+                claim: round.claim.claim.clone(),
+                outcome: JobOutcome::Success {
+                    result_ref: OutcomeRef::Conversation(a.parse().expect("conversation")),
+                },
+                at: harness.context.now(),
+            })
+            .expect("finish job");
+        messages_delete_after(
+            &harness.context,
+            dto::MessageDeleteRequest {
+                conversation_id: a.clone(),
+                message_id: first.message.id,
+                expected_revision: later.revision,
+                client_operation_id: "decay-delete-after".into(),
+            },
+        )
+        .await
+        .expect("rewind decayed add");
         let memory = status_of(&harness, &a).await;
-        assert!(memory.items.iter().all(|item| item.id != added),
-            "background decay must not turn an undone manual Add into a retained item");
+        assert!(
+            memory.items.iter().all(|item| item.id != added),
+            "background decay must not turn an undone manual Add into a retained item"
+        );
     }
 }

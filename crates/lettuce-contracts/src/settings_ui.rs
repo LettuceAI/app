@@ -553,7 +553,11 @@ pub struct SettingsUiChatAppearanceSettings {
     )]
     #[cfg_attr(feature = "specta", specta(type = SettingsUiChatAppearanceSettingsFontSize, optional))]
     pub font_size: Option<SettingsUiChatAppearanceSettingsFontSize>,
-    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "optional_choice")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "optional_choice"
+    )]
     #[cfg_attr(feature = "specta", specta(type = SettingsUiChatAppearanceSettingsFontSize, optional))]
     pub composer_font_size: Option<SettingsUiChatAppearanceSettingsFontSize>,
     #[serde(
@@ -1075,9 +1079,13 @@ pub enum UiPreferenceChange {
     #[serde(rename = "themeAccent")]
     ThemeAccent { value: Option<String> },
     #[serde(rename = "themeRadius")]
-    ThemeRadius { value: Option<SettingsUiThemeRadius> },
+    ThemeRadius {
+        value: Option<SettingsUiThemeRadius>,
+    },
     #[serde(rename = "themeDensity")]
-    ThemeDensity { value: Option<SettingsUiThemeDensity> },
+    ThemeDensity {
+        value: Option<SettingsUiThemeDensity>,
+    },
     #[serde(rename = "beetrootRain")]
     BeetrootRain { value: Option<bool> },
     #[serde(rename = "pageTransitions")]
@@ -1143,17 +1151,28 @@ pub enum UiPreferenceChange {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "snake_case")]
-pub enum SettingsUiThemeMode { System, Dark, Light }
+pub enum SettingsUiThemeMode {
+    System,
+    Dark,
+    Light,
+}
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "snake_case")]
-pub enum SettingsUiThemeRadius { Sharp, Default, Round }
+pub enum SettingsUiThemeRadius {
+    Sharp,
+    Default,
+    Round,
+}
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "snake_case")]
-pub enum SettingsUiThemeDensity { Default, Compact }
+pub enum SettingsUiThemeDensity {
+    Default,
+    Compact,
+}
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]

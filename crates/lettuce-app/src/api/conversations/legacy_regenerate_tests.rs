@@ -3,12 +3,12 @@ use std::sync::Arc;
 use lettuce_conversations::ConversationReader;
 use lettuce_database::Database;
 use lettuce_platform::{DirectorySnapshot, FilesystemAuthority};
-use lettuce_transfer::{LegacyBackupDocument, LegacyBackupDocumentKind, LegacyBackupInventory};
 use lettuce_transfer::ProviderBackupSource;
+use lettuce_transfer::{LegacyBackupDocument, LegacyBackupDocumentKind, LegacyBackupInventory};
 use lettuce_types::{ContentHash, OperationId, TimestampMillis};
 
-use crate::api::tests::{RecordingStream, Reply, harness_over, NoImages};
 use super::turns_tests::{open, regenerate_request, run_generation};
+use crate::api::tests::{NoImages, RecordingStream, Reply, harness_over};
 use crate::api::*;
 use crate::legacy::legacy_restore::LegacyRestoreCoordinator;
 
@@ -63,11 +63,8 @@ async fn restored_harness() -> (crate::api::tests::Harness, Database) {
     std::fs::create_dir_all(&root).expect("root");
     let authority = FilesystemAuthority::new(&DirectorySnapshot::new(&root).expect("snapshot"))
         .expect("authority");
-    let location = crate::AppDatabaseLocation::new(
-        root.join("private-persistent-v2"),
-        &authority,
-    )
-    .expect("location");
+    let location = crate::AppDatabaseLocation::new(root.join("private-persistent-v2"), &authority)
+        .expect("location");
     let secrets = lettuce_settings::InMemorySecretStore::new();
     let workspace = root.join("workspace");
     let coordinator = LegacyRestoreCoordinator::new(&location, &authority, &workspace, &secrets);
@@ -197,8 +194,11 @@ async fn restored_harness() -> (crate::api::tests::Harness, Database) {
         .await
         .expect("import");
     let backend = Arc::new(
-        crate::AppBackend::open(&receipt.database_path, TimestampMillis::new(1_700_000_000_200))
-            .expect("backend"),
+        crate::AppBackend::open(
+            &receipt.database_path,
+            TimestampMillis::new(1_700_000_000_200),
+        )
+        .expect("backend"),
     );
     let harness = harness_over(
         backend,
@@ -216,7 +216,9 @@ async fn restored_harness() -> (crate::api::tests::Harness, Database) {
 #[tokio::test]
 async fn synthetic_import_usage_has_explicit_origin_and_live_regeneration_does_not_inherit_it() {
     let (harness, database) = restored_harness().await;
-    let imported = database.read_provider_backup_graph().expect("imported graph");
+    let imported = database
+        .read_provider_backup_graph()
+        .expect("imported graph");
     assert!(!imported.conversation_usage.events.is_empty());
     for entry in &imported.conversation_usage.events {
         assert_eq!(
@@ -225,17 +227,34 @@ async fn synthetic_import_usage_has_explicit_origin_and_live_regeneration_does_n
         );
     }
     regenerate_imported(&harness, &database, 11).await;
-    let graph = database.read_provider_backup_graph().expect("regenerated graph");
-    let new_events = graph.conversation_usage.events.iter().filter(|entry| {
-        !imported.conversation_usage.events.iter().any(|old| old.event.id == entry.event.id)
-    }).collect::<Vec<_>>();
+    let graph = database
+        .read_provider_backup_graph()
+        .expect("regenerated graph");
+    let new_events = graph
+        .conversation_usage
+        .events
+        .iter()
+        .filter(|entry| {
+            !imported
+                .conversation_usage
+                .events
+                .iter()
+                .any(|old| old.event.id == entry.event.id)
+        })
+        .collect::<Vec<_>>();
     assert_eq!(new_events.len(), 1);
     assert_eq!(
         serde_json::to_value(&new_events[0].event).expect("live payload")["origin"],
         serde_json::json!("live")
     );
     for old in &imported.conversation_usage.events {
-        assert!(graph.conversation_usage.events.iter().any(|entry| entry.event == old.event));
+        assert!(
+            graph
+                .conversation_usage
+                .events
+                .iter()
+                .any(|entry| entry.event == old.event)
+        );
     }
 }
 
@@ -280,7 +299,10 @@ async fn regenerate_imported(
         accepted.turn_id.parse().expect("turn id"),
     )
     .expect("turn");
-    assert_eq!(turn.status, lettuce_conversations::GenerationTurnStatus::Succeeded);
+    assert_eq!(
+        turn.status,
+        lettuce_conversations::GenerationTurnStatus::Succeeded
+    );
     (chat, message_id)
 }
 
@@ -321,7 +343,8 @@ async fn a_speakerless_group_reply_imports_and_regenerates_through_speaker_selec
         })
         .expect("the group conversation imported");
     let unknown = group
-        .aggregate.conversation
+        .aggregate
+        .conversation
         .participants
         .iter()
         .find(|participant| !participant.enabled && participant.display_name == "Unknown")
@@ -412,34 +435,67 @@ async fn imported_candidates_and_the_unknown_speaker_survive_a_backup_round_trip
         .filter(|candidate| candidate.model.is_none())
         .count();
     assert_eq!(imported, 2);
-    let secrets = lettuce_transfer::provider_backup_secret_requirements(&graph).expect("secrets")
-        .into_iter().map(|(reference, purpose)| lettuce_transfer::ProviderBackupSecret {
-            reference, purpose, generation: 1,
-            value: lettuce_settings::SecretValue::new("backup-origin-test").expect("secret"),
-        }).collect();
-    let sections = lettuce_transfer::provider_backup_sections(graph, secrets, Vec::new(), artifacts)
-        .expect("sections");
-    let sealed = lettuce_transfer::seal_backup("origin-test", lettuce_types::TimestampMillis::new(10),
-        "password", sections.clone()).expect("sealed");
-    let decoded = lettuce_transfer::decode_provider_backup_restore_plan(std::io::Cursor::new(sealed), "password")
-        .expect("origin-bearing backup decodes");
+    let secrets = lettuce_transfer::provider_backup_secret_requirements(&graph)
+        .expect("secrets")
+        .into_iter()
+        .map(
+            |(reference, purpose)| lettuce_transfer::ProviderBackupSecret {
+                reference,
+                purpose,
+                generation: 1,
+                value: lettuce_settings::SecretValue::new("backup-origin-test").expect("secret"),
+            },
+        )
+        .collect();
+    let sections =
+        lettuce_transfer::provider_backup_sections(graph, secrets, Vec::new(), artifacts)
+            .expect("sections");
+    let sealed = lettuce_transfer::seal_backup(
+        "origin-test",
+        lettuce_types::TimestampMillis::new(10),
+        "password",
+        sections.clone(),
+    )
+    .expect("sealed");
+    let decoded = lettuce_transfer::decode_provider_backup_restore_plan(
+        std::io::Cursor::new(sealed),
+        "password",
+    )
+    .expect("origin-bearing backup decodes");
     assert_eq!(decoded.graph.conversation_usage.version, 4);
     assert!(!decoded.graph.conversation_usage.events.is_empty());
     for version in [1, 2] {
         let mut old_sections = sections.clone();
-        let usage = old_sections.iter_mut().find(|section| section.name == "data/conversation-usage.json")
+        let usage = old_sections
+            .iter_mut()
+            .find(|section| section.name == "data/conversation-usage.json")
             .expect("usage section");
-        let mut payload: serde_json::Value = serde_json::from_slice(&usage.bytes).expect("usage JSON");
+        let mut payload: serde_json::Value =
+            serde_json::from_slice(&usage.bytes).expect("usage JSON");
         payload["version"] = serde_json::json!(version);
         for event in payload["events"].as_array_mut().expect("events") {
-            event["event"].as_object_mut().expect("event").remove("origin");
+            event["event"]
+                .as_object_mut()
+                .expect("event")
+                .remove("origin");
         }
         usage.schema = format!("conversation-usage.v{version}");
-        usage.bytes = zeroize::Zeroizing::new(serde_json::to_vec(&payload).expect("old usage JSON"));
-        let sealed = lettuce_transfer::seal_backup("origin-test", lettuce_types::TimestampMillis::new(10),
-            "password", old_sections).expect("sealed old backup");
-        assert!(matches!(lettuce_transfer::decode_provider_backup_restore_plan(std::io::Cursor::new(sealed), "password"),
-            Err(lettuce_transfer::ProviderBackupRestorePlanError::InvalidInventory { .. })));
+        usage.bytes =
+            zeroize::Zeroizing::new(serde_json::to_vec(&payload).expect("old usage JSON"));
+        let sealed = lettuce_transfer::seal_backup(
+            "origin-test",
+            lettuce_types::TimestampMillis::new(10),
+            "password",
+            old_sections,
+        )
+        .expect("sealed old backup");
+        assert!(matches!(
+            lettuce_transfer::decode_provider_backup_restore_plan(
+                std::io::Cursor::new(sealed),
+                "password"
+            ),
+            Err(lettuce_transfer::ProviderBackupRestorePlanError::InvalidInventory { .. })
+        ));
     }
 }
 
@@ -447,16 +503,26 @@ async fn imported_candidates_and_the_unknown_speaker_survive_a_backup_round_trip
 async fn message_playback_resolves_the_provider_voice_from_a_legacy_restore() {
     use lettuce_speech::SynthesisRepository;
     let (harness, database) = restored_harness().await;
-    let graph = database.read_provider_backup_graph().expect("imported graph");
+    let graph = database
+        .read_provider_backup_graph()
+        .expect("imported graph");
     let message = graph.conversation_history.conversations.iter().flat_map(|conversation| &conversation.messages)
         .find(|message| message.candidates.iter().any(|candidate| candidate.parts.iter().any(|part|
             matches!(part, lettuce_conversations::MessagePart::Text { text } if text == "Imported reply"))))
         .expect("imported assistant message");
-    let accepted = message_speak(&harness.context, lettuce_contracts::MessageSpeakRequest {
-        request_id: lettuce_types::RequestId::new().to_string(), message_id: message.message.id.to_string(),
-        voice_override: None, swap_places: false,
-    }).await.expect("play imported message");
-    let frozen = SynthesisRepository::get(&database, accepted.job_id.parse().expect("job")).expect("synthesis");
+    let accepted = message_speak(
+        &harness.context,
+        lettuce_contracts::MessageSpeakRequest {
+            request_id: lettuce_types::RequestId::new().to_string(),
+            message_id: message.message.id.to_string(),
+            voice_override: None,
+            swap_places: false,
+        },
+    )
+    .await
+    .expect("play imported message");
+    let frozen = SynthesisRepository::get(&database, accepted.job_id.parse().expect("job"))
+        .expect("synthesis");
     assert_eq!(frozen.request.voice_id, "legacy-narrator");
     assert_eq!(frozen.request.provider.label, "Local narrator");
     assert_eq!(frozen.request.model_id, "server-default");
@@ -466,10 +532,17 @@ async fn message_playback_resolves_the_provider_voice_from_a_legacy_restore() {
 #[tokio::test(flavor = "multi_thread")]
 async fn usage_commands_report_real_legacy_rows_without_reconstructing_message_charges() {
     let (harness, database) = restored_harness().await;
-    let page = crate::api::usage_query(&harness.context, lettuce_contracts::UsageQueryRequest {
-        filters: lettuce_contracts::UsageFilters::default(), sort: lettuce_contracts::UsageSort::NewestFirst,
-        cursor: None, limit: 50,
-    }).await.expect("usage query");
+    let page = crate::api::usage_query(
+        &harness.context,
+        lettuce_contracts::UsageQueryRequest {
+            filters: lettuce_contracts::UsageFilters::default(),
+            sort: lettuce_contracts::UsageSort::NewestFirst,
+            cursor: None,
+            limit: 50,
+        },
+    )
+    .await
+    .expect("usage query");
     assert_eq!(page.items.len(), 1);
     let row = &page.items[0];
     assert_eq!(row.model_name.as_deref(), Some("Historical model"));
@@ -478,33 +551,69 @@ async fn usage_commands_report_real_legacy_rows_without_reconstructing_message_c
     assert_eq!(row.cached_prompt_tokens, Some(5));
     assert_eq!(row.completion_cost, Some(-0.002));
     assert_eq!(row.memory_tokens, None);
-    let stats = crate::api::usage_stats(&harness.context, lettuce_contracts::UsageStatsRequest {
-        range: lettuce_contracts::UsageDateRange::default(), provider_kind: Some("openrouter".into()),
-        group_by: lettuce_contracts::UsageGroupBy::Provider, time_zone: "Europe/Berlin".into(),
-    }).await.expect("usage stats");
+    let stats = crate::api::usage_stats(
+        &harness.context,
+        lettuce_contracts::UsageStatsRequest {
+            range: lettuce_contracts::UsageDateRange::default(),
+            provider_kind: Some("openrouter".into()),
+            group_by: lettuce_contracts::UsageGroupBy::Provider,
+            time_zone: "Europe/Berlin".into(),
+        },
+    )
+    .await
+    .expect("usage stats");
     assert_eq!(stats.totals.requests, 1);
     assert_eq!(stats.totals.total_tokens, Some(20));
     assert_eq!(stats.totals.total_cost, Some(0.008));
     assert_eq!(stats.groups[0].key.as_deref(), Some("openrouter"));
-    let output = std::env::temp_dir().join(format!("legacy-usage-{}.csv", lettuce_types::OperationId::new()));
-    crate::api::usage_export_csv(&harness.context, lettuce_contracts::UsageExportCsvRequest {
-        filters: lettuce_contracts::UsageFilters::default(), target: Some(lettuce_contracts::FileTarget {
-            uri: output.to_string_lossy().into_owned()
-        })
-    }).await.expect("legacy CSV export");
+    let output = std::env::temp_dir().join(format!(
+        "legacy-usage-{}.csv",
+        lettuce_types::OperationId::new()
+    ));
+    crate::api::usage_export_csv(
+        &harness.context,
+        lettuce_contracts::UsageExportCsvRequest {
+            filters: lettuce_contracts::UsageFilters::default(),
+            target: Some(lettuce_contracts::FileTarget {
+                uri: output.to_string_lossy().into_owned(),
+            }),
+        },
+    )
+    .await
+    .expect("legacy CSV export");
     let csv = std::fs::read_to_string(&output).expect("CSV");
     assert_eq!(csv.lines().count(), 2);
     assert!(csv.contains("Historical model,Historical Router,chat,12,5,,8,"));
     assert!(csv.contains(",-0.002,"));
     std::fs::remove_file(output).expect("export cleanup");
-    assert!(!database.read_provider_backup_graph().expect("retained graph").conversation_usage.events.is_empty());
+    assert!(
+        !database
+            .read_provider_backup_graph()
+            .expect("retained graph")
+            .conversation_usage
+            .events
+            .is_empty()
+    );
     regenerate_imported(&harness, &database, 11).await;
-    let page = crate::api::usage_query(&harness.context, lettuce_contracts::UsageQueryRequest {
-        filters: lettuce_contracts::UsageFilters::default(), sort: lettuce_contracts::UsageSort::NewestFirst,
-        cursor: None, limit: 50,
-    }).await.expect("live plus historical charges");
+    let page = crate::api::usage_query(
+        &harness.context,
+        lettuce_contracts::UsageQueryRequest {
+            filters: lettuce_contracts::UsageFilters::default(),
+            sort: lettuce_contracts::UsageSort::NewestFirst,
+            cursor: None,
+            limit: 50,
+        },
+    )
+    .await
+    .expect("live plus historical charges");
     assert_eq!(page.items.len(), 2);
-    let graph = database.read_provider_backup_graph().expect("live evidence");
+    let graph = database
+        .read_provider_backup_graph()
+        .expect("live evidence");
     assert_eq!(graph.job_backup.inference.len(), 1);
-    assert!(page.items.iter().any(|row| row.id == graph.job_backup.inference[0].evidence.id.to_string()));
+    assert!(
+        page.items
+            .iter()
+            .any(|row| row.id == graph.job_backup.inference[0].evidence.id.to_string())
+    );
 }

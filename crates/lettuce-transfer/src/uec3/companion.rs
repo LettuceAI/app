@@ -78,8 +78,12 @@ impl Default for RegulationStyle {
 
 impl From<&lettuce_companions::RegulationStyle> for RegulationStyle {
     fn from(value: &lettuce_companions::RegulationStyle) -> Self {
-        let [recovery_speed, volatility, conflict_avoidance, emotional_transparency] =
-            value.to_sliders();
+        let [
+            recovery_speed,
+            volatility,
+            conflict_avoidance,
+            emotional_transparency,
+        ] = value.to_sliders();
         Self {
             emotion_regulation: Some(value.emotion_regulation),
             emotionality: Some(value.emotionality),
@@ -103,7 +107,9 @@ impl From<RegulationStyle> for lettuce_companions::RegulationStyle {
             value.emotional_transparency,
         );
         Self {
-            emotion_regulation: value.emotion_regulation.unwrap_or(sliders.emotion_regulation),
+            emotion_regulation: value
+                .emotion_regulation
+                .unwrap_or(sliders.emotion_regulation),
             emotionality: value.emotionality.unwrap_or(sliders.emotionality),
             conflict_behavior: value.conflict_behavior.unwrap_or(sliders.conflict_behavior),
             openness: value.openness.unwrap_or(sliders.openness),

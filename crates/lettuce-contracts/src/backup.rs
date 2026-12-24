@@ -88,9 +88,17 @@ pub struct LegacyDatabaseImportRequest {
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum BackupWarning {
-    UnknownArchiveEntry { name: String },
-    MissingSecret { owner: String, purpose: String },
-    AppSecretUnavailable { purpose: String, stage: BackupSecretStage },
+    UnknownArchiveEntry {
+        name: String,
+    },
+    MissingSecret {
+        owner: String,
+        purpose: String,
+    },
+    AppSecretUnavailable {
+        purpose: String,
+        stage: BackupSecretStage,
+    },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

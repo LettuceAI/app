@@ -396,7 +396,9 @@ impl<R: Runtime> AndroidFileAccess<R> {
 
     fn backup_staging_directory(&self) -> Result<std::path::PathBuf, FileAccessError> {
         use tauri::Manager;
-        self.0.path().app_data_dir()
+        self.0
+            .path()
+            .app_data_dir()
             .map(|directory| directory.join("backup-staging"))
             .map_err(|_| FileAccessError::Io)
     }
@@ -492,7 +494,9 @@ impl<R: Runtime> FileAccess for AndroidFileAccess<R> {
             return Err(FileAccessError::Unsupported);
         }
         if let Some(target) = target {
-            if !target.starts_with("content://") { return Err(FileAccessError::Unsupported); }
+            if !target.starts_with("content://") {
+                return Err(FileAccessError::Unsupported);
+            }
             let directory = self.backup_staging_directory()?;
             std::fs::create_dir_all(&directory).map_err(|error| access_error(&error))?;
             return Ok(directory.join(name).to_string_lossy().into_owned());
@@ -552,7 +556,9 @@ impl<R: Runtime> FileAccess for AndroidFileAccess<R> {
     }
 
     fn sync_backup(&self, uri: &str) -> Result<(), FileAccessError> {
-        if self.is_staged_backup(uri)? { return sync_backup_path(uri); }
+        if self.is_staged_backup(uri)? {
+            return sync_backup_path(uri);
+        }
         let uri = platform_uri(uri).ok_or(FileAccessError::Unsupported)?;
         self.fs()
             .open_file(&uri, tauri_plugin_android_fs::FileAccessMode::ReadWrite)
@@ -621,9 +627,14 @@ impl<R: Runtime> FileAccess for AndroidFileAccess<R> {
             if !self.is_staged_backup(temporary)? || !target.starts_with("content://") {
                 return Err(FileAccessError::Unsupported);
             }
-            if protected(target, None)? { return Err(FileAccessError::SourceIsTarget); }
+            if protected(target, None)? {
+                return Err(FileAccessError::SourceIsTarget);
+            }
             let uri = platform_uri(target).ok_or(FileAccessError::Unsupported)?;
-            let file = self.fs().open_file(&uri, tauri_plugin_android_fs::FileAccessMode::WriteTruncate).map_err(platform_error)?;
+            let file = self
+                .fs()
+                .open_file(&uri, tauri_plugin_android_fs::FileAccessMode::WriteTruncate)
+                .map_err(platform_error)?;
             return publish_backup_document(temporary, target, file, protected);
         }
         let uri = platform_uri(temporary).ok_or(FileAccessError::Unsupported)?;
@@ -645,7 +656,9 @@ impl<R: Runtime> FileAccess for AndroidFileAccess<R> {
     }
 
     fn remove(&self, uri: &str) -> Result<(), FileAccessError> {
-        if self.is_staged_backup(uri)? { return remove_path(uri); }
+        if self.is_staged_backup(uri)? {
+            return remove_path(uri);
+        }
         let uri = match platform_uri(uri) {
             Some(uri) => uri,
             None if Path::new(uri).file_name().is_some_and(|name| {
@@ -667,7 +680,9 @@ impl<R: Runtime> FileAccess for AndroidFileAccess<R> {
     }
 
     fn describe(&self, uri: &str) -> Result<FileDescription, FileAccessError> {
-        if self.is_staged_backup(uri)? { return describe_path(uri); }
+        if self.is_staged_backup(uri)? {
+            return describe_path(uri);
+        }
         let uri = match platform_uri(uri) {
             Some(uri) => uri,
             None if Path::new(uri).file_name().is_some_and(|name| {
@@ -759,7 +774,9 @@ impl<R: Runtime> FileAccess for AndroidFileAccess<R> {
             _ => None,
         };
         let picker = self.fs().picker();
-        let picked = picker.save_file(None, suggested_name, mime_type, false).map_err(platform_error)?;
+        let picked = picker
+            .save_file(None, suggested_name, mime_type, false)
+            .map_err(platform_error)?;
         if let Some(uri) = &picked
             && filter.extensions.contains(&"lettuce")
         {
@@ -856,10 +873,8 @@ mod tests {
 
     #[test]
     fn backup_temporary_existence_checks_the_filesystem() {
-        let root = std::env::temp_dir().join(format!(
-            "lettuce-backup-existence-{}",
-            uuid::Uuid::new_v4()
-        ));
+        let root =
+            std::env::temp_dir().join(format!("lettuce-backup-existence-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&root).expect("root");
         let temporary = root.join("lettuce-backup-test.partial");
         assert_eq!(backup_temporary_exists(&temporary), Ok(false));
@@ -1070,47 +1085,94 @@ mod backup_publication_tests {
 
     #[test]
     fn document_backup_copies_complete_bytes_and_keeps_the_document_uri() {
-        let root = std::env::temp_dir().join(format!("lettuce-backup-document-{}", uuid::Uuid::new_v4()));
+        let root =
+            std::env::temp_dir().join(format!("lettuce-backup-document-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&root).expect("folder");
         let temporary = root.join("lettuce-backup-test.partial");
         let target = root.join("selected.lettuce");
         std::fs::write(&temporary, b"complete encrypted backup").expect("staged backup");
-        std::fs::write(&target, b"a longer existing document that must be truncated").expect("document");
+        std::fs::write(
+            &target,
+            b"a longer existing document that must be truncated",
+        )
+        .expect("document");
         let file = std::fs::OpenOptions::new()
             .write(true)
             .truncate(true)
             .open(&target)
             .expect("provider file");
         let uri = "content://documents/primary%3ABackups%2Fselected.lettuce";
-        assert_eq!(publish_backup_document(temporary.to_str().expect("path"), uri, file, &|_, _| Ok(false)).expect("publish"), uri);
-        assert_eq!(std::fs::read(&target).expect("published"), b"complete encrypted backup");
+        assert_eq!(
+            publish_backup_document(temporary.to_str().expect("path"), uri, file, &|_, _| Ok(
+                false
+            ))
+            .expect("publish"),
+            uri
+        );
+        assert_eq!(
+            std::fs::read(&target).expect("published"),
+            b"complete encrypted backup"
+        );
         assert!(!temporary.exists());
         std::fs::remove_dir_all(root).expect("cleanup");
     }
 
     #[test]
     fn document_backup_does_not_truncate_a_protected_target() {
-        let root = std::env::temp_dir().join(format!("lettuce-backup-document-protected-{}", uuid::Uuid::new_v4()));
+        let root = std::env::temp_dir().join(format!(
+            "lettuce-backup-document-protected-{}",
+            uuid::Uuid::new_v4()
+        ));
         std::fs::create_dir_all(&root).expect("folder");
         let temporary = root.join("lettuce-backup-test.partial");
         let target = root.join("database");
         std::fs::write(&temporary, b"backup").expect("staged backup");
         std::fs::write(&target, b"protected data").expect("target");
-        let file = std::fs::OpenOptions::new().read(true).write(true).open(&target).expect("provider file");
-        assert_eq!(publish_backup_document(temporary.to_str().expect("path"), "content://documents/database", file, &|_, _| Ok(true)), Err(FileAccessError::SourceIsTarget));
-        assert_eq!(std::fs::read(&target).expect("preserved"), b"protected data");
+        let file = std::fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .open(&target)
+            .expect("provider file");
+        assert_eq!(
+            publish_backup_document(
+                temporary.to_str().expect("path"),
+                "content://documents/database",
+                file,
+                &|_, _| Ok(true)
+            ),
+            Err(FileAccessError::SourceIsTarget)
+        );
+        assert_eq!(
+            std::fs::read(&target).expect("preserved"),
+            b"protected data"
+        );
         assert!(temporary.exists());
         std::fs::remove_dir_all(root).expect("cleanup");
     }
 
     #[test]
     fn document_backup_does_not_copy_onto_its_staging_file() {
-        let root = std::env::temp_dir().join(format!("lettuce-backup-document-alias-{}", uuid::Uuid::new_v4()));
+        let root = std::env::temp_dir().join(format!(
+            "lettuce-backup-document-alias-{}",
+            uuid::Uuid::new_v4()
+        ));
         std::fs::create_dir_all(&root).expect("folder");
         let temporary = root.join("lettuce-backup-test.partial");
         std::fs::write(&temporary, b"backup").expect("staged backup");
-        let file = std::fs::OpenOptions::new().read(true).write(true).open(&temporary).expect("alias");
-        assert_eq!(publish_backup_document(temporary.to_str().expect("path"), "content://documents/alias", file, &|_, _| Ok(false)), Err(FileAccessError::SourceIsTarget));
+        let file = std::fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .open(&temporary)
+            .expect("alias");
+        assert_eq!(
+            publish_backup_document(
+                temporary.to_str().expect("path"),
+                "content://documents/alias",
+                file,
+                &|_, _| Ok(false)
+            ),
+            Err(FileAccessError::SourceIsTarget)
+        );
         assert_eq!(std::fs::read(&temporary).expect("preserved"), b"backup");
         std::fs::remove_dir_all(root).expect("cleanup");
     }

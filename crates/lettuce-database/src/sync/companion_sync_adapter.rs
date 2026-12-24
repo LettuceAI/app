@@ -245,7 +245,10 @@ pub(crate) fn replace_message_effects(
                     serde_json::to_string(&effect.draft).map_err(storage)?,
                     serde_json::to_string(&effect.calculated_state).map_err(storage)?,
                     effect.created_at.get(),
-                    effect.origin.counterpart_character_id.map(|id| id.to_string()),
+                    effect
+                        .origin
+                        .counterpart_character_id
+                        .map(|id| id.to_string()),
                     effect.origin.source.as_db_str(),
                     effect.origin.ordinal,
                     effect.origin.run_id.map(|id| id.to_string()),
@@ -283,7 +286,8 @@ pub(crate) fn sync_load_session(
         return Ok(None);
     };
     let character_id: CharacterId = character.parse().map_err(storage)?;
-    let persona_id: Option<PersonaId> = persona.map(|id| id.parse()).transpose().map_err(storage)?;
+    let persona_id: Option<PersonaId> =
+        persona.map(|id| id.parse()).transpose().map_err(storage)?;
     let episode: Option<(i64, Option<i64>)> = transaction
         .query_row(
             "SELECT started_at, ended_at FROM companion_continuity_episodes WHERE conversation_id = ?1",
@@ -376,9 +380,7 @@ pub(crate) fn sync_replace_session(
             .map_err(storage)?;
         return Ok(());
     };
-    let ended_at = session
-        .episode_ended_at
-        .map(|ended| ended.max(started_at));
+    let ended_at = session.episode_ended_at.map(|ended| ended.max(started_at));
     let updated_at = ended_at.unwrap_or(started_at);
     if exists(
         transaction,

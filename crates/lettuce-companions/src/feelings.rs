@@ -86,7 +86,14 @@ impl FeelingLevels {
 
     #[must_use]
     pub const fn to_array(&self) -> [f64; FEELING_BUCKET_COUNT] {
-        [self.joy, self.warmth, self.affection, self.sadness, self.anger, self.fear]
+        [
+            self.joy,
+            self.warmth,
+            self.affection,
+            self.sadness,
+            self.anger,
+            self.fear,
+        ]
     }
 
     #[must_use]
@@ -288,7 +295,11 @@ pub fn advance_feelings(
         let points = steps[index] * POINTS_PER_STEP * emotionality.multiplier();
         next[index] = if points == 0.0 {
             let faded = current[index] * fade_factor(bucket, regulation);
-            if faded <= FEELING_LEVEL_FLOOR { 0.0 } else { faded }
+            if faded <= FEELING_LEVEL_FLOOR {
+                0.0
+            } else {
+                faded
+            }
         } else {
             (current[index] + points).clamp(0.0, FEELING_LEVEL_MAX)
         };
@@ -315,7 +326,11 @@ pub fn companion_drivers(
     steps: &[f64; FEELING_BUCKET_COUNT],
 ) -> Vec<FeelingBucket> {
     let mut driving = levels.to_array();
-    for bucket in [FeelingBucket::Sadness, FeelingBucket::Anger, FeelingBucket::Fear] {
+    for bucket in [
+        FeelingBucket::Sadness,
+        FeelingBucket::Anger,
+        FeelingBucket::Fear,
+    ] {
         if steps[bucket.index()] <= 0.0 {
             driving[bucket.index()] = 0.0;
         }
@@ -327,7 +342,10 @@ pub fn companion_drivers(
 #[must_use]
 pub fn user_message_drivers(steps: &[f64; FEELING_BUCKET_COUNT]) -> Vec<FeelingBucket> {
     let mut drivers = top_two(steps, f64::MIN_POSITIVE);
-    if drivers.get(1).is_some_and(|second| steps[second.index()] < USER_SECOND_DRIVER_STEPS) {
+    if drivers
+        .get(1)
+        .is_some_and(|second| steps[second.index()] < USER_SECOND_DRIVER_STEPS)
+    {
         drivers.truncate(1);
     }
     drivers
@@ -453,7 +471,10 @@ mod tests {
     }
 
     fn assert_close(actual: f64, expected: f64) {
-        assert!((actual - expected).abs() < 1e-9, "{actual} is not {expected}");
+        assert!(
+            (actual - expected).abs() < 1e-9,
+            "{actual} is not {expected}"
+        );
     }
 
     #[test]
@@ -487,18 +508,53 @@ mod tests {
             assert_eq!(label_steps(label), Some(steps), "{label}");
         }
         let all = [
-            "admiration", "amusement", "anger", "annoyance", "approval", "caring", "confusion",
-            "curiosity", "desire", "disappointment", "disapproval", "disgust", "embarrassment",
-            "excitement", "fear", "gratitude", "grief", "joy", "love", "nervousness", "optimism",
-            "pride", "realization", "relief", "remorse", "sadness", "surprise", "neutral",
+            "admiration",
+            "amusement",
+            "anger",
+            "annoyance",
+            "approval",
+            "caring",
+            "confusion",
+            "curiosity",
+            "desire",
+            "disappointment",
+            "disapproval",
+            "disgust",
+            "embarrassment",
+            "excitement",
+            "fear",
+            "gratitude",
+            "grief",
+            "joy",
+            "love",
+            "nervousness",
+            "optimism",
+            "pride",
+            "realization",
+            "relief",
+            "remorse",
+            "sadness",
+            "surprise",
+            "neutral",
         ];
-        let moving: Vec<_> = all.into_iter().filter(|label| label_steps(label).is_some()).collect();
+        let moving: Vec<_> = all
+            .into_iter()
+            .filter(|label| label_steps(label).is_some())
+            .collect();
         assert_eq!(moving.len(), table.len());
     }
 
     #[test]
     fn excluded_and_unknown_labels_move_nothing() {
-        for label in ["annoyance", "disapproval", "surprise", "neutral", "curiosity", "approval", "x"] {
+        for label in [
+            "annoyance",
+            "disapproval",
+            "surprise",
+            "neutral",
+            "curiosity",
+            "approval",
+            "x",
+        ] {
             assert_eq!(label_steps(label), None, "{label}");
         }
         assert_eq!(message_steps(&["neutral", "curiosity"]), [0.0; 6]);
@@ -514,7 +570,10 @@ mod tests {
 
     #[test]
     fn a_label_fires_when_any_window_reaches_its_threshold() {
-        let windows = vec![vec![score("joy", false), score("love", true)], vec![score("joy", true)]];
+        let windows = vec![
+            vec![score("joy", false), score("love", true)],
+            vec![score("joy", true)],
+        ];
         assert_eq!(fired_labels(&windows), ["love", "joy"]);
     }
 
@@ -529,7 +588,10 @@ mod tests {
 
     #[test]
     fn a_fed_bucket_rises_and_does_not_fade() {
-        let levels = FeelingLevels { joy: 40.0, ..FeelingLevels::default() };
+        let levels = FeelingLevels {
+            joy: 40.0,
+            ..FeelingLevels::default()
+        };
         let next = advance_feelings(
             &levels,
             &message_steps(&["joy"]),
@@ -546,7 +608,13 @@ mod tests {
     fn emotionality_scales_the_step() {
         let steps = message_steps(&["joy"]);
         let level = |emotionality| {
-            advance_feelings(&FeelingLevels::default(), &steps, EmotionRegulation::Medium, emotionality).joy
+            advance_feelings(
+                &FeelingLevels::default(),
+                &steps,
+                EmotionRegulation::Medium,
+                emotionality,
+            )
+            .joy
         };
         assert_close(level(Emotionality::Even), 21.0);
         assert_close(level(Emotionality::Standard), 30.0);
@@ -560,7 +628,11 @@ mod tests {
             (EmotionRegulation::Medium, 6),
             (EmotionRegulation::Slow, 10),
         ] {
-            let mut levels = FeelingLevels { joy: 80.0, warmth: 80.0, ..FeelingLevels::default() };
+            let mut levels = FeelingLevels {
+                joy: 80.0,
+                warmth: 80.0,
+                ..FeelingLevels::default()
+            };
             for _ in 0..messages / 2 {
                 levels = advance_feelings(&levels, &[0.0; 6], regulation, Emotionality::Standard);
             }
@@ -574,7 +646,11 @@ mod tests {
 
     #[test]
     fn a_faded_bucket_lands_on_zero_and_a_minus_takes_only_what_is_there() {
-        let levels = FeelingLevels { joy: 5.5, anger: 20.0, ..FeelingLevels::default() };
+        let levels = FeelingLevels {
+            joy: 5.5,
+            anger: 20.0,
+            ..FeelingLevels::default()
+        };
         let next = advance_feelings(
             &levels,
             &message_steps(&["joy"]),
@@ -582,18 +658,33 @@ mod tests {
             Emotionality::Standard,
         );
         assert_close(next.anger, 0.0);
-        let quiet = advance_feelings(&levels, &[0.0; 6], EmotionRegulation::Medium, Emotionality::Standard);
+        let quiet = advance_feelings(
+            &levels,
+            &[0.0; 6],
+            EmotionRegulation::Medium,
+            Emotionality::Standard,
+        );
         assert_close(quiet.joy, 0.0);
         assert!(quiet.is_valid());
     }
 
     #[test]
     fn a_lowered_bucket_loses_its_points_and_does_not_fade_on_top() {
-        let levels = FeelingLevels { joy: 50.0, anger: 50.0, sadness: 50.0, ..FeelingLevels::default() };
+        let levels = FeelingLevels {
+            joy: 50.0,
+            anger: 50.0,
+            sadness: 50.0,
+            ..FeelingLevels::default()
+        };
         let mut steps = [0.0; 6];
         steps[FeelingBucket::Anger.index()] = -1.0;
         steps[FeelingBucket::Sadness.index()] = -9.0;
-        let next = advance_feelings(&levels, &steps, EmotionRegulation::Medium, Emotionality::Standard);
+        let next = advance_feelings(
+            &levels,
+            &steps,
+            EmotionRegulation::Medium,
+            Emotionality::Standard,
+        );
         assert_close(next.anger, 40.0);
         assert_close(next.sadness, 0.0);
         assert!(next.joy < 50.0);
@@ -604,19 +695,28 @@ mod tests {
         let fired = ["embarrassment", "optimism", "confusion"];
         assert_eq!(resolved_by("embarrassment", &fired), Some("optimism"));
         assert_eq!(message_steps(&fired), message_steps(&["optimism"]));
-        assert_eq!(resolved_by("nervousness", &["nervousness", "love"]), Some("love"));
+        assert_eq!(
+            resolved_by("nervousness", &["nervousness", "love"]),
+            Some("love")
+        );
         for cold in ["relief", "realization", "fear", "curiosity"] {
             assert_eq!(resolved_by("nervousness", &["nervousness", cold]), None);
         }
         for kept in ["fear", "remorse", "sadness", "anger", "disgust"] {
             assert_eq!(resolved_by(kept, &[kept, "joy"]), None);
         }
-        assert_eq!(message_steps(&["nervousness", "confusion"])[FeelingBucket::Fear.index()], 3.0);
+        assert_eq!(
+            message_steps(&["nervousness", "confusion"])[FeelingBucket::Fear.index()],
+            3.0
+        );
     }
 
     #[test]
     fn a_bucket_stops_at_the_top() {
-        let levels = FeelingLevels { joy: 95.0, ..FeelingLevels::default() };
+        let levels = FeelingLevels {
+            joy: 95.0,
+            ..FeelingLevels::default()
+        };
         let next = advance_feelings(
             &levels,
             &message_steps(&["joy"]),
@@ -636,34 +736,78 @@ mod tests {
 
     #[test]
     fn only_the_two_strongest_clear_buckets_drive_the_companion_side() {
-        let levels = FeelingLevels { joy: 35.0, warmth: 64.0, affection: 31.0, anger: 29.0, ..FeelingLevels::default() };
-        assert_eq!(companion_drivers(&levels, &[0.0; 6]), [FeelingBucket::Warmth, FeelingBucket::Joy]);
-        let faint = FeelingLevels { warmth: 29.9, ..FeelingLevels::default() };
+        let levels = FeelingLevels {
+            joy: 35.0,
+            warmth: 64.0,
+            affection: 31.0,
+            anger: 29.0,
+            ..FeelingLevels::default()
+        };
+        assert_eq!(
+            companion_drivers(&levels, &[0.0; 6]),
+            [FeelingBucket::Warmth, FeelingBucket::Joy]
+        );
+        let faint = FeelingLevels {
+            warmth: 29.9,
+            ..FeelingLevels::default()
+        };
         assert!(companion_drivers(&faint, &[0.0; 6]).is_empty());
     }
 
     #[test]
     fn sadness_anger_and_fear_drive_only_while_the_message_feeds_them() {
-        let levels = FeelingLevels { joy: 18.0, warmth: 23.0, fear: 33.0, anger: 50.0, ..FeelingLevels::default() };
+        let levels = FeelingLevels {
+            joy: 18.0,
+            warmth: 23.0,
+            fear: 33.0,
+            anger: 50.0,
+            ..FeelingLevels::default()
+        };
         assert!(companion_drivers(&levels, &message_steps(&["amusement"])).is_empty());
         assert!(companion_drivers(&levels, &[0.0; 6]).is_empty());
-        assert_eq!(companion_drivers(&levels, &message_steps(&["nervousness"])), [FeelingBucket::Fear]);
-        let warm = FeelingLevels { warmth: 40.0, fear: 60.0, sadness: 45.0, ..FeelingLevels::default() };
-        assert_eq!(companion_drivers(&warm, &message_steps(&["amusement"])), [FeelingBucket::Warmth]);
+        assert_eq!(
+            companion_drivers(&levels, &message_steps(&["nervousness"])),
+            [FeelingBucket::Fear]
+        );
+        let warm = FeelingLevels {
+            warmth: 40.0,
+            fear: 60.0,
+            sadness: 45.0,
+            ..FeelingLevels::default()
+        };
+        assert_eq!(
+            companion_drivers(&warm, &message_steps(&["amusement"])),
+            [FeelingBucket::Warmth]
+        );
     }
 
     #[test]
     fn a_user_message_drives_with_its_strongest_bucket_and_a_second_only_from_two_steps() {
-        assert_eq!(user_message_drivers(&message_steps(&["gratitude"])), [FeelingBucket::Warmth]);
-        assert_eq!(user_message_drivers(&message_steps(&["anger"])), [FeelingBucket::Anger]);
-        assert_eq!(user_message_drivers(&message_steps(&["sadness"])), [FeelingBucket::Sadness]);
-        assert_eq!(user_message_drivers(&message_steps(&["grief"])), [FeelingBucket::Sadness]);
+        assert_eq!(
+            user_message_drivers(&message_steps(&["gratitude"])),
+            [FeelingBucket::Warmth]
+        );
+        assert_eq!(
+            user_message_drivers(&message_steps(&["anger"])),
+            [FeelingBucket::Anger]
+        );
+        assert_eq!(
+            user_message_drivers(&message_steps(&["sadness"])),
+            [FeelingBucket::Sadness]
+        );
+        assert_eq!(
+            user_message_drivers(&message_steps(&["grief"])),
+            [FeelingBucket::Sadness]
+        );
         assert_eq!(
             user_message_drivers(&message_steps(&["gratitude", "joy"])),
             [FeelingBucket::Joy, FeelingBucket::Warmth]
         );
         assert!(user_message_drivers(&[0.0; 6]).is_empty());
-        assert_eq!(user_message_drivers(&message_steps(&["nervousness"])), [FeelingBucket::Fear]);
+        assert_eq!(
+            user_message_drivers(&message_steps(&["nervousness"])),
+            [FeelingBucket::Fear]
+        );
     }
 
     #[test]
@@ -714,7 +858,11 @@ mod tests {
     fn three_angry_messages_reach_mild_friction() {
         let defaults = RelationshipDefaults::default();
         let mut state = relationship();
-        for author in [MessageAuthor::Companion, MessageAuthor::User, MessageAuthor::Companion] {
+        for author in [
+            MessageAuthor::Companion,
+            MessageAuthor::User,
+            MessageAuthor::Companion,
+        ] {
             let delta = relationship_delta_from_drivers(&[FeelingBucket::Anger], author);
             state = advance_relationship(&state, &defaults, &delta);
         }
@@ -723,15 +871,28 @@ mod tests {
     }
 
     #[test]
-    fn unfed_tension_fades_by_five_points_down_to_its_start_and_stability_only_moves_with_buckets() {
-        let defaults = RelationshipDefaults { tension: 0.1, ..RelationshipDefaults::default() };
-        let mut state = RelationshipState { tension: 0.108, ..relationship() };
+    fn unfed_tension_fades_by_five_points_down_to_its_start_and_stability_only_moves_with_buckets()
+    {
+        let defaults = RelationshipDefaults {
+            tension: 0.1,
+            ..RelationshipDefaults::default()
+        };
+        let mut state = RelationshipState {
+            tension: 0.108,
+            ..relationship()
+        };
         state = advance_relationship(&state, &defaults, &RelationshipDelta::default());
         assert_close(state.tension, 0.103);
         state = advance_relationship(&state, &defaults, &RelationshipDelta::default());
         assert_close(state.tension, 0.1);
         assert_close(state.stability, 0.5);
-        let calm = RelationshipState { tension: 0.04, ..relationship() };
-        assert_close(advance_relationship(&calm, &defaults, &RelationshipDelta::default()).tension, 0.04);
+        let calm = RelationshipState {
+            tension: 0.04,
+            ..relationship()
+        };
+        assert_close(
+            advance_relationship(&calm, &defaults, &RelationshipDelta::default()).tension,
+            0.04,
+        );
     }
 }

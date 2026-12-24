@@ -3027,7 +3027,10 @@ mod tests {
 
     #[tokio::test]
     async fn a_raised_response_cap_admits_large_media() {
-        let header = format!("HTTP/1.1 200 OK\r\nContent-Length: {}\r\n\r\n", MAX_RESPONSE_BYTES + 1);
+        let header = format!(
+            "HTTP/1.1 200 OK\r\nContent-Length: {}\r\n\r\n",
+            MAX_RESPONSE_BYTES + 1
+        );
         let (endpoint, _) = test_server(&header).await;
         let error = client()
             .with_max_response_bytes(16)
@@ -3070,7 +3073,10 @@ mod tests {
 
     #[tokio::test]
     async fn rejects_response_over_the_buffer_limit_and_redacts_debug() {
-        let header = format!("HTTP/1.1 200 OK\r\nContent-Length: {}\r\n\r\n", MAX_RESPONSE_BYTES + 1);
+        let header = format!(
+            "HTTP/1.1 200 OK\r\nContent-Length: {}\r\n\r\n",
+            MAX_RESPONSE_BYTES + 1
+        );
         let (endpoint, _) = test_server(&header).await;
         let error = client()
             .post_json(

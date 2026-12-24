@@ -1,7 +1,9 @@
 use lettuce_models::{ModelRepositoryError, ProviderAccount};
 use lettuce_settings::{DeviceSettings, SecretOwnerId, SecretRecord, TrustedCertificate};
 use lettuce_speech::{AudioProvider, AudioProviderConfig};
-use lettuce_types::{AudioProviderId, ModelProfileId, ProviderAccountId, Revision, TimestampMillis};
+use lettuce_types::{
+    AudioProviderId, ModelProfileId, ProviderAccountId, Revision, TimestampMillis,
+};
 use rusqlite::{Connection, OptionalExtension, params};
 
 use crate::{ApiOperationError, ApiOperationTransaction, Database};
@@ -180,14 +182,15 @@ pub fn account_secret_records(account: &ProviderAccount) -> Vec<SecretRecord> {
         ));
     }
     if let lettuce_models::ProviderConfig::Ollama(config) = &account.config
-        && let Some(reference) = config.sprout.as_ref().and_then(|sprout| sprout.api_key_ref) {
-            result.push(SecretRecord::new(
-                reference,
-                SecretPurpose::SproutApiKey {
-                    owner: account.secret_owner_id,
-                },
-            ));
-        }
+        && let Some(reference) = config.sprout.as_ref().and_then(|sprout| sprout.api_key_ref)
+    {
+        result.push(SecretRecord::new(
+            reference,
+            SecretPurpose::SproutApiKey {
+                owner: account.secret_owner_id,
+            },
+        ));
+    }
     result
 }
 
@@ -311,7 +314,10 @@ impl ApiOperationTransaction<'_, '_> {
                 return Err(ModelRepositoryError::InUse(Vec::new()));
             }
             self.transaction
-                .execute("DELETE FROM audio_providers WHERE id=?1", [audio_id.to_string()])
+                .execute(
+                    "DELETE FROM audio_providers WHERE id=?1",
+                    [audio_id.to_string()],
+                )
                 .map_err(crate::model_error)?;
         }
         retire(self.transaction, &account)?;
@@ -333,8 +339,14 @@ impl ApiOperationTransaction<'_, '_> {
         certificate: TrustedCertificate,
     ) -> Result<(Vec<TrustedCertificate>, Revision), CertificateImportError> {
         let (mut settings, revision) = device_in(self.transaction)?;
-        if let Some(existing) = settings.trusted_certificates.iter().find(|held| held.pem.trim() == certificate.pem.trim()) {
-            return Err(CertificateImportError::AlreadyImported { certificate_id: existing.id });
+        if let Some(existing) = settings
+            .trusted_certificates
+            .iter()
+            .find(|held| held.pem.trim() == certificate.pem.trim())
+        {
+            return Err(CertificateImportError::AlreadyImported {
+                certificate_id: existing.id,
+            });
         }
         settings.trusted_certificates.push(certificate);
         self.changes.settings_section("device");
@@ -460,7 +472,10 @@ pub struct ModelUsageRecord {
 }
 
 impl Database {
-    pub fn model_usage(&self, id: ModelProfileId) -> Result<ModelUsageRecord, ModelRepositoryError> {
+    pub fn model_usage(
+        &self,
+        id: ModelProfileId,
+    ) -> Result<ModelUsageRecord, ModelRepositoryError> {
         let connection = self
             .connection()
             .map_err(|error| ModelRepositoryError::Storage {
@@ -486,9 +501,8 @@ impl Database {
                 .collect::<rusqlite::Result<Vec<_>>>()
                 .map_err(crate::model_error)
         };
-        let characters = pairs(
-            "SELECT id,name FROM characters WHERE model_profile_id=?1 ORDER BY name,id",
-        )?;
+        let characters =
+            pairs("SELECT id,name FROM characters WHERE model_profile_id=?1 ORDER BY name,id")?;
         let groups = pairs(
             "SELECT g.id,g.name FROM groups g WHERE g.id IN (SELECT group_id FROM group_members WHERE model_profile_override_id=?1) ORDER BY g.name,g.id",
         )?;

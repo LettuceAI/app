@@ -299,7 +299,12 @@ fn image_slots(purpose: PromptPurpose) -> Vec<PromptEntryImageSlot> {
             Slot::Cast,
         ],
         Purpose::SceneGeneration | Purpose::ScenePromptWriter => {
-            vec![Slot::Cast, Slot::Character, Slot::Persona, Slot::ChatBackground]
+            vec![
+                Slot::Cast,
+                Slot::Character,
+                Slot::Persona,
+                Slot::ChatBackground,
+            ]
         }
         Purpose::DesignReferenceWriter => vec![Slot::Avatar, Slot::References],
         _ => Vec::new(),

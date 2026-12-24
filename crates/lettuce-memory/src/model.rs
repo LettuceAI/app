@@ -317,7 +317,10 @@ impl MemorySpaceSnapshot {
     /// `superseded_by` is a legacy anchor; the reverse edges carry membership.
     #[must_use]
     pub fn successors(&self, base_id: MemoryId) -> Vec<&MemoryItem> {
-        self.items.iter().filter(|item| item.supersedes.contains(&base_id)).collect()
+        self.items
+            .iter()
+            .filter(|item| item.supersedes.contains(&base_id))
+            .collect()
     }
 
     pub fn validate(&self) -> Result<(), MemoryValidationError> {

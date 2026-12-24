@@ -65,7 +65,9 @@ impl LegacyCompanionSharing {
         let document: HistoryDocument = serde_json::from_slice(conversation_history)?;
         for entry in document.conversations {
             let conversation = entry.aggregate.conversation;
-            if let Some(switches) = conversation.current_settings.filter(|value| !value.is_empty())
+            if let Some(switches) = conversation
+                .current_settings
+                .filter(|value| !value.is_empty())
             {
                 self.conversations.insert(conversation.id, switches);
             }
@@ -167,7 +169,11 @@ mod tests {
                 ]
             }
         });
-        let (own, follows, unset) = (ConversationId::new(), ConversationId::new(), ConversationId::new());
+        let (own, follows, unset) = (
+            ConversationId::new(),
+            ConversationId::new(),
+            ConversationId::new(),
+        );
         let history = serde_json::json!({
             "version": 3,
             "conversations": [
@@ -185,20 +191,32 @@ mod tests {
             .expect("read history");
         assert_eq!(
             sharing.characters,
-            BTreeMap::from([(ada, LegacyCharacterSharing { memory: Some(false), soul_growth: None })])
+            BTreeMap::from([(
+                ada,
+                LegacyCharacterSharing {
+                    memory: Some(false),
+                    soul_growth: None
+                }
+            )])
         );
         assert_eq!(
             sharing.groups,
             BTreeMap::from([(
                 cast,
-                LegacyGroupMemorySwitches { personal_memories: Some(false), memory_write_back: Some(true) }
+                LegacyGroupMemorySwitches {
+                    personal_memories: Some(false),
+                    memory_write_back: Some(true)
+                }
             )])
         );
         assert_eq!(
             sharing.conversations,
             BTreeMap::from([(
                 own,
-                LegacyGroupMemorySwitches { personal_memories: Some(true), memory_write_back: None }
+                LegacyGroupMemorySwitches {
+                    personal_memories: Some(true),
+                    memory_write_back: None
+                }
             )])
         );
     }

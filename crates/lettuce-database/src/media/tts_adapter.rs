@@ -458,7 +458,11 @@ impl TtsConfigurationRepository for Database {
             .map_err(corrupt)
     }
 
-    fn delete_user_voice(&self, id: VoiceProfileId, now: TimestampMillis) -> Result<(), TtsConfigurationRepositoryError> {
+    fn delete_user_voice(
+        &self,
+        id: VoiceProfileId,
+        now: TimestampMillis,
+    ) -> Result<(), TtsConfigurationRepositoryError> {
         let mut connection = self.connection().map_err(storage)?;
         let transaction = connection
             .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)

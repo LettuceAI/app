@@ -73,7 +73,11 @@ pub(crate) fn run(transaction: &Transaction<'_>) -> Result<(), DatabaseError> {
 struct Configs(HashMap<CharacterId, CompanionSoulConfig>);
 
 impl Configs {
-    fn get(&mut self, transaction: &Transaction<'_>, character: CharacterId) -> &CompanionSoulConfig {
+    fn get(
+        &mut self,
+        transaction: &Transaction<'_>,
+        character: CharacterId,
+    ) -> &CompanionSoulConfig {
         self.0.entry(character).or_insert_with(|| {
             crate::catalog::character_adapter::load_character_details(transaction, character)
                 .ok()
@@ -129,7 +133,11 @@ fn load_checkpoints(
             match serde_json::from_str(&row.get::<_, String>(2).map_err(storage)?) {
                 Ok(effect) => entry.0.push(effect),
                 Err(error) => {
-                    tracing::warn!(chat, ?error, "a group effect cannot be read; its member keeps the stored state");
+                    tracing::warn!(
+                        chat,
+                        ?error,
+                        "a group effect cannot be read; its member keeps the stored state"
+                    );
                     entry.1 = true;
                 }
             }
@@ -148,21 +156,38 @@ fn load_checkpoints(
     while let Some(row) = rows.next().map_err(storage)? {
         let key: (String, String) = (row.get(0).map_err(storage)?, row.get(1).map_err(storage)?);
         let text = |index| row.get::<_, String>(index).map_err(storage);
-        let (message_id, character_id) =
-            (key.0.parse().map_err(storage)?, key.1.parse().map_err(storage)?);
+        let (message_id, character_id) = (
+            key.0.parse().map_err(storage)?,
+            key.1.parse().map_err(storage)?,
+        );
         let created_at = TimestampMillis::new(row.get(2).map_err(storage)?);
-        let state = read_state(message_id, character_id, created_at, &text(3)?, &text(4)?, &text(5)?);
+        let state = read_state(
+            message_id,
+            character_id,
+            created_at,
+            &text(3)?,
+            &text(4)?,
+            &text(5)?,
+        );
         if state.is_none() {
-            tracing::warn!(chat, message = key.0, character = key.1, "a group checkpoint cannot be read");
+            tracing::warn!(
+                chat,
+                message = key.0,
+                character = key.1,
+                "a group checkpoint cannot be read"
+            );
         }
         let (effects, unreadable_effect) = effects.remove(&key).unwrap_or_default();
-        checkpoints.entry(message_id).or_default().push(StoredCheckpoint {
-            character: character_id,
-            state,
-            created_at,
-            effects,
-            unreadable_effect,
-        });
+        checkpoints
+            .entry(message_id)
+            .or_default()
+            .push(StoredCheckpoint {
+                character: character_id,
+                state,
+                created_at,
+                effects,
+                unreadable_effect,
+            });
     }
     Ok(checkpoints)
 }
@@ -178,7 +203,10 @@ fn read_state(
     let checkpoint = GroupCompanionCheckpoint {
         message_id,
         character_id,
-        source: GroupCompanionMessageSource { revision_id: None, candidate_id: None },
+        source: GroupCompanionMessageSource {
+            revision_id: None,
+            candidate_id: None,
+        },
         emotional_state: serde_json::from_str::<EmotionalState>(emotional).ok()?,
         member_relationships: serde_json::from_str(members).ok()?,
         persona_relationships: serde_json::from_str(personas).ok()?,
@@ -287,7 +315,11 @@ fn convert(
     for message in chat.checkpoints.keys() {
         let mut next = Some(*message);
         while let Some(id) = next.filter(|id| calculated.insert(*id)) {
-            next = chat.tree.messages.get(&id).and_then(|message| message.parent);
+            next = chat
+                .tree
+                .messages
+                .get(&id)
+                .and_then(|message| message.parent);
         }
     }
     each_message(&chat.tree, Walk::default(), |id, walk| {
@@ -327,10 +359,20 @@ fn each_message<S: Clone>(
     start: S,
     mut visit: impl FnMut(MessageId, &mut S) -> Result<(), DatabaseError>,
 ) -> Result<(), DatabaseError> {
-    let mut open: Vec<(MessageId, S)> = tree.roots.iter().map(|root| (*root, start.clone())).collect();
+    let mut open: Vec<(MessageId, S)> = tree
+        .roots
+        .iter()
+        .map(|root| (*root, start.clone()))
+        .collect();
     while let Some((id, mut state)) = open.pop() {
         visit(id, &mut state)?;
-        let mut children = tree.children.get(&id).into_iter().flatten().copied().peekable();
+        let mut children = tree
+            .children
+            .get(&id)
+            .into_iter()
+            .flatten()
+            .copied()
+            .peekable();
         while let Some(child) = children.next() {
             if children.peek().is_none() {
                 open.push((child, state));
@@ -359,13 +401,15 @@ fn check(
             return Ok(());
         }
         for row in rows.get(&id).into_iter().flatten() {
-            let state = states
-                .entry(row.character_id)
-                .or_insert_with(|| initial_group_member_state(configs.get(transaction, row.character_id)));
+            let state = states.entry(row.character_id).or_insert_with(|| {
+                initial_group_member_state(configs.get(transaction, row.character_id))
+            });
             advance_group_member_state(state, row);
         }
         for checkpoint in chat.checkpoints.get(&id).into_iter().flatten() {
-            let Some(expected) = &checkpoint.state else { continue };
+            let Some(expected) = &checkpoint.state else {
+                continue;
+            };
             let config = configs.get(transaction, checkpoint.character);
             let same = states
                 .get(&checkpoint.character)
@@ -389,10 +433,13 @@ fn same_state(
 ) -> bool {
     let baseline = initial_group_relationship(config);
     left.emotional_state == right.emotional_state
-        && relationships(left).into_iter().chain(relationships(right)).all(|(target, _)| {
-            relationship(left, target).unwrap_or(&baseline)
-                == relationship(right, target).unwrap_or(&baseline)
-        })
+        && relationships(left)
+            .into_iter()
+            .chain(relationships(right))
+            .all(|(target, _)| {
+                relationship(left, target).unwrap_or(&baseline)
+                    == relationship(right, target).unwrap_or(&baseline)
+            })
 }
 
 /// The stored effect as a delta; one out of range moved the state all the same, so only its record is dropped.
@@ -401,7 +448,10 @@ fn draft_of(
     row_moves_relationship: bool,
     actor: lettuce_companions::EffectActor,
 ) -> CompanionTurnEffectSeed {
-    let empty = CompanionTurnEffectSeed { actor, ..CompanionTurnEffectSeed::default() };
+    let empty = CompanionTurnEffectSeed {
+        actor,
+        ..CompanionTurnEffectSeed::default()
+    };
     let Some(effect) = effect else { return empty };
     let draft = CompanionTurnEffectSeed {
         relationship_delta: effect
@@ -413,7 +463,11 @@ fn draft_of(
         signal_changes: effect.signal_changes.clone(),
         ..empty.clone()
     };
-    if draft.validate().is_ok() { draft } else { empty }
+    if draft.validate().is_ok() {
+        draft
+    } else {
+        empty
+    }
 }
 
 struct RowPlace {
@@ -491,8 +545,10 @@ fn message_rows(
         })
         .map(|checkpoint| checkpoint.character)
         .collect();
-    let present: Vec<CharacterId> =
-        checkpoints.iter().map(|checkpoint| checkpoint.character).collect();
+    let present: Vec<CharacterId> = checkpoints
+        .iter()
+        .map(|checkpoint| checkpoint.character)
+        .collect();
     if author.is_none() {
         let spoken_as = checkpoints.iter().find_map(|checkpoint| {
             match &checkpoint.effects[turn_of(checkpoint)?].relationship_change {
@@ -518,7 +574,13 @@ fn message_rows(
             .or_insert_with(|| initial_group_member_state(config));
         // An unreadable checkpoint leaves the member where it stood.
         let stored = checkpoint.state.clone().unwrap_or_else(|| state.clone());
-        let place = RowPlace { message_id, author, character, persona, at: checkpoint.created_at };
+        let place = RowPlace {
+            message_id,
+            author,
+            character,
+            persona,
+            at: checkpoint.created_at,
+        };
         let mut push = |state: &mut GroupCompanionMemberState, row: GroupLogRow| {
             advance_group_member_state(state, &row);
             rows.push(row);
@@ -526,7 +588,12 @@ fn message_rows(
         let changes: Vec<(GroupAudienceChange, bool)> = checkpoint
             .effects
             .iter()
-            .filter_map(|effect| Some((GroupAudienceChange::of_reason(effect.reason)?, effect.by_user)))
+            .filter_map(|effect| {
+                Some((
+                    GroupAudienceChange::of_reason(effect.reason)?,
+                    effect.by_user,
+                ))
+            })
             .collect();
         // A social event was stored without its persona; 0070 gave it to the persona of the chat.
         let socials: Vec<(&StoredEffect, Option<Target>)> = checkpoint
@@ -534,13 +601,22 @@ fn message_rows(
             .iter()
             .filter(|effect| effect.reason == GroupCompanionEffectReason::SocialEvent)
             .map(|effect| {
-                let target = effect.relationship_change.as_ref().map(|change| match change.target {
-                    GroupCompanionTarget::Persona { persona_id } => {
-                        Target::Persona(persona_id.or(chat.persona))
-                    }
-                    GroupCompanionTarget::Character { character_id } => Target::Member(character_id),
-                });
-                (effect, target.filter(|target| *target != Target::Member(character)))
+                let target =
+                    effect
+                        .relationship_change
+                        .as_ref()
+                        .map(|change| match change.target {
+                            GroupCompanionTarget::Persona { persona_id } => {
+                                Target::Persona(persona_id.or(chat.persona))
+                            }
+                            GroupCompanionTarget::Character { character_id } => {
+                                Target::Member(character_id)
+                            }
+                        });
+                (
+                    effect,
+                    target.filter(|target| *target != Target::Member(character)),
+                )
             })
             .collect();
         let by_event = |target: Target| socials.iter().any(|(_, moved)| *moved == Some(target));
@@ -550,7 +626,13 @@ fn message_rows(
         // A correction gave a member that was not there a checkpoint of its own; that is no turn.
         if spoke || turn.is_some() || checkpoint.unreadable_effect || changes.is_empty() {
             let counterpart = if spoke {
-                group_reply_counterpart(character, &addressed, false, &present, walk.authors.iter().copied())
+                group_reply_counterpart(
+                    character,
+                    &addressed,
+                    false,
+                    &present,
+                    walk.authors.iter().copied(),
+                )
             } else {
                 author
             };
@@ -642,11 +724,16 @@ fn message_rows(
             );
             row.draft = draft_of(Some(effect), own.is_some(), row.actor);
             if let Some(own) = own {
-                let last = socials[ordinal + 1..].iter().all(|(_, later)| later != moved);
+                let last = socials[ordinal + 1..]
+                    .iter()
+                    .all(|(_, later)| later != moved);
                 row.calculated_state.relationship_state = if last {
                     own.clone()
                 } else {
-                    moved_by(&row.pre_state.relationship_state, &row.draft.relationship_delta)
+                    moved_by(
+                        &row.pre_state.relationship_state,
+                        &row.draft.relationship_delta,
+                    )
                 };
             }
             push(state, row);
@@ -739,7 +826,11 @@ fn uncalculated_rows(
                 persona,
                 at: TimestampMillis::new(message.created_at),
             };
-            let hearing = if spoke { GroupHearing::Spoke } else { GroupHearing::Witnessed };
+            let hearing = if spoke {
+                GroupHearing::Spoke
+            } else {
+                GroupHearing::Witnessed
+            };
             place.row(
                 state,
                 config,
@@ -775,7 +866,8 @@ fn carry_last_states(
     };
     let mut newest: BTreeSet<(MessageId, CharacterId)> = BTreeSet::new();
     for branch in branches {
-        let end = branch_end_in(transaction, chat.id, branch.parse().map_err(storage)?).map_err(storage)?;
+        let end = branch_end_in(transaction, chat.id, branch.parse().map_err(storage)?)
+            .map_err(storage)?;
         let mut found: HashSet<CharacterId> = HashSet::new();
         for message in chat.tree.path_to(end).into_iter().rev() {
             for checkpoint in chat.checkpoints.get(&message).into_iter().flatten() {
@@ -844,18 +936,20 @@ mod tests {
 
     use super::*;
     use crate::Database;
-    use crate::group_companion_checkpoints::replace_message_checkpoints_in;
-    use crate::conversation::group_companion_older::{
-        GroupCompanionAuthor, GroupCompanionEvent, OlderGroupReads, apply_audience_correction_in,
-        OlderSocialCatalog, OlderSocialKind, apply_group_social_events, branch_audience_in,
-        older_relationship_delta,
-    };
     use crate::conversation::group_companion_log::group_log_audience_in;
     #[cfg(any())]
-    use crate::conversation::group_companion_log::{add_group_log_rows_in, remove_group_run_rows_in};
+    use crate::conversation::group_companion_log::{
+        add_group_log_rows_in, remove_group_run_rows_in,
+    };
+    use crate::conversation::group_companion_older::{
+        GroupCompanionAuthor, GroupCompanionEvent, OlderGroupReads, OlderSocialCatalog,
+        OlderSocialKind, apply_audience_correction_in, apply_group_social_events,
+        branch_audience_in, older_relationship_delta,
+    };
     use crate::group_companion_chat_state_migration::tests::{
         Chat as StoredChat, companion, stored_group_event, warm_config,
     };
+    use crate::group_companion_checkpoints::replace_message_checkpoints_in;
 
     fn catalog() -> OlderSocialCatalog {
         OlderSocialCatalog(vec![OlderSocialKind {
@@ -888,7 +982,13 @@ mod tests {
                 .collect();
             let ids: Vec<_> = members.iter().map(|(id, _)| *id).collect();
             let chat = StoredChat::new(database, &ids, persona, None);
-            Self { database, chat, members, persona, clock: Cell::new(0) }
+            Self {
+                database,
+                chat,
+                members,
+                persona,
+                clock: Cell::new(0),
+            }
         }
 
         /// The same in a chat a backup can export.
@@ -899,7 +999,13 @@ mod tests {
                 .collect();
             let ids: Vec<_> = members.iter().map(|(id, _)| *id).collect();
             let chat = StoredChat::launched(database, &ids);
-            Self { database, chat, members, persona: None, clock: Cell::new(0) }
+            Self {
+                database,
+                chat,
+                members,
+                persona: None,
+                clock: Cell::new(0),
+            }
         }
 
         fn write<T>(&self, work: impl FnOnce(&Transaction<'_>) -> T) -> T {
@@ -912,7 +1018,9 @@ mod tests {
 
         fn path(&self, end: Option<MessageId>) -> Vec<MessageId> {
             self.write(|tx| {
-                ChatTree::load_in(tx, self.chat.conversation).expect("tree").path_to(end)
+                ChatTree::load_in(tx, self.chat.conversation)
+                    .expect("tree")
+                    .path_to(end)
             })
         }
 
@@ -942,14 +1050,20 @@ mod tests {
             let members: Vec<_> = self
                 .members
                 .iter()
-                .map(|(character_id, config)| GroupCompanionMember { character_id: *character_id, config })
+                .map(|(character_id, config)| GroupCompanionMember {
+                    character_id: *character_id,
+                    config,
+                })
                 .collect();
             let checkpoints = stored_group_event(
                 &members,
                 &mut states,
                 &GroupCompanionEvent {
                     message_id: message,
-                    source: GroupCompanionMessageSource { revision_id: None, candidate_id: None },
+                    source: GroupCompanionMessageSource {
+                        revision_id: None,
+                        candidate_id: None,
+                    },
                     author,
                     present: present.to_vec(),
                     addressed: addressed.to_vec(),
@@ -964,7 +1078,13 @@ mod tests {
             message
         }
 
-        fn social(&self, end: MessageId, from: Option<CharacterId>, to: CharacterId, source: MessageId) {
+        fn social(
+            &self,
+            end: MessageId,
+            from: Option<CharacterId>,
+            to: CharacterId,
+            source: MessageId,
+        ) {
             let path = self.path(Some(end));
             let checkpoints = self
                 .database
@@ -973,22 +1093,43 @@ mod tests {
             let members: Vec<_> = self
                 .members
                 .iter()
-                .map(|(character_id, config)| GroupCompanionMember { character_id: *character_id, config })
+                .map(|(character_id, config)| GroupCompanionMember {
+                    character_id: *character_id,
+                    config,
+                })
                 .collect();
             let mut audience: BTreeMap<MessageId, BTreeSet<CharacterId>> = BTreeMap::new();
             for checkpoint in &checkpoints {
-                audience.entry(checkpoint.message_id).or_default().insert(checkpoint.character_id);
+                audience
+                    .entry(checkpoint.message_id)
+                    .or_default()
+                    .insert(checkpoint.character_id);
             }
             let outcome = apply_group_social_events(
-                &members, &path, &checkpoints, &audience, self.persona, &BTreeSet::new(),
-                &[GroupSocialEvent { kind: "apology".into(), from, to, source_message_id: source }],
+                &members,
+                &path,
+                &checkpoints,
+                &audience,
+                self.persona,
+                &BTreeSet::new(),
+                &[GroupSocialEvent {
+                    kind: "apology".into(),
+                    from,
+                    to,
+                    source_message_id: source,
+                }],
                 &catalog(),
             );
             assert_eq!(outcome.applied.len(), 1);
             self.write(|tx| {
                 for (message, checkpoints) in &outcome.checkpoints {
-                    replace_message_checkpoints_in(tx, self.chat.conversation, *message, checkpoints)
-                        .expect("checkpoints");
+                    replace_message_checkpoints_in(
+                        tx,
+                        self.chat.conversation,
+                        *message,
+                        checkpoints,
+                    )
+                    .expect("checkpoints");
                 }
             });
         }
@@ -1003,9 +1144,17 @@ mod tests {
         ) {
             let outcome = self.write(|tx| {
                 apply_audience_correction_in(
-                    tx, self.chat.conversation, branch,
-                    &GroupAudienceCorrection { character_id, message_id, heard, scope },
-                    AudienceCorrectionOrigin::User, TimestampMillis::new(self.clock.get()),
+                    tx,
+                    self.chat.conversation,
+                    branch,
+                    &GroupAudienceCorrection {
+                        character_id,
+                        message_id,
+                        heard,
+                        scope,
+                    },
+                    AudienceCorrectionOrigin::User,
+                    TimestampMillis::new(self.clock.get()),
                 )
                 .expect("correction")
             });
@@ -1022,7 +1171,9 @@ mod tests {
                     .map(|(id, _)| id)
                     .collect()
             });
-            self.database.checkpoints_for_path(self.chat.conversation, &messages).expect("checkpoints")
+            self.database
+                .checkpoints_for_path(self.chat.conversation, &messages)
+                .expect("checkpoints")
         }
 
         fn assert_reads_the_same(&self) {
@@ -1036,16 +1187,26 @@ mod tests {
         ) {
             let checkpoints = self.checkpoints();
             assert!(!checkpoints.is_empty());
-            for checkpoint in checkpoints.into_iter().filter(|checkpoint| !lost(checkpoint)) {
+            for checkpoint in checkpoints
+                .into_iter()
+                .filter(|checkpoint| !lost(checkpoint))
+            {
                 let state = database
                     .group_member_states_at(self.chat.conversation, checkpoint.message_id)
                     .expect("states")
                     .remove(&checkpoint.character_id)
                     .expect("member");
-                let config =
-                    &self.members.iter().find(|(id, _)| *id == checkpoint.character_id).expect("member").1;
+                let config = &self
+                    .members
+                    .iter()
+                    .find(|(id, _)| *id == checkpoint.character_id)
+                    .expect("member")
+                    .1;
                 let (message, expected) = (checkpoint.message_id, checkpoint.into());
-                assert!(same_state(&state, &expected, config), "{message}: {state:#?} against {expected:#?}");
+                assert!(
+                    same_state(&state, &expected, config),
+                    "{message}: {state:#?} against {expected:#?}"
+                );
             }
         }
     }
@@ -1070,7 +1231,9 @@ mod tests {
     }
 
     fn migrate(database: &Database) {
-        database.apply_migrations_before(76).expect("the start is never blocked");
+        database
+            .apply_migrations_before(76)
+            .expect("the start is never blocked");
         let written = log(database);
         let mut connection = database.connection().expect("connection");
         let tx = connection.transaction().expect("transaction");
@@ -1083,7 +1246,9 @@ mod tests {
 
     /// Migration 0076 drops the old tables and leaves what is in the log as it is.
     fn retire(database: &Database) {
-        database.apply_remaining_migrations().expect("the start is never blocked");
+        database
+            .apply_remaining_migrations()
+            .expect("the start is never blocked");
         let left: i64 = database
             .connection()
             .expect("connection")
@@ -1102,7 +1267,9 @@ mod tests {
     fn assert_foreign_keys_hold(database: &Database) {
         let connection = database.connection().expect("connection");
         let broken: i64 = connection
-            .query_row("SELECT count(*) FROM pragma_foreign_key_check", [], |row| row.get(0))
+            .query_row("SELECT count(*) FROM pragma_foreign_key_check", [], |row| {
+                row.get(0)
+            })
             .expect("foreign keys");
         assert_eq!(broken, 0);
     }
@@ -1111,8 +1278,12 @@ mod tests {
     fn the_log_gives_the_state_of_every_checkpoint_and_who_heard_what() {
         let database = Database::open_in_memory_before_migration(75).expect("database");
         let persona = Some(PersonaId::new());
-        let first = GroupCompanionAuthor::Persona { persona_id: persona };
-        let second = GroupCompanionAuthor::Persona { persona_id: Some(PersonaId::new()) };
+        let first = GroupCompanionAuthor::Persona {
+            persona_id: persona,
+        };
+        let second = GroupCompanionAuthor::Persona {
+            persona_id: Some(PersonaId::new()),
+        };
         let older = Older::new(&database, &["Ada", "Bea", "Cas"], persona);
         let [ada, bea, cas] = [0, 1, 2].map(|index| older.members[index].0);
         let by = |character_id| GroupCompanionAuthor::Member { character_id };
@@ -1152,13 +1323,17 @@ mod tests {
             )
             .expect("left member");
         // The newest answer was never calculated.
-        let last = older.chat.message(root, Some(m5), Some(bea), older.clock.get() + 1);
+        let last = older
+            .chat
+            .message(root, Some(m5), Some(bea), older.clock.get() + 1);
 
         migrate(&database);
 
         older.assert_reads_the_same();
         let rows = |message| {
-            database.group_log_rows(older.chat.conversation, &[message]).expect("rows")
+            database
+                .group_log_rows(older.chat.conversation, &[message])
+                .expect("rows")
         };
         let turns = |message| {
             let mut rows = rows(message);
@@ -1166,42 +1341,86 @@ mod tests {
             rows
         };
         assert!(rows(deleted).is_empty());
-        for (message, persona_id) in [(m1, first), (m2, first), (m3, second), (m4, first), (s1, second)] {
+        for (message, persona_id) in [
+            (m1, first),
+            (m2, first),
+            (m3, second),
+            (m4, first),
+            (s1, second),
+        ] {
             for row in turns(message) {
-                assert_eq!(GroupCompanionAuthor::Persona { persona_id: row.persona_id }, persona_id);
+                assert_eq!(
+                    GroupCompanionAuthor::Persona {
+                        persona_id: row.persona_id
+                    },
+                    persona_id
+                );
             }
         }
         // A correction is no turn: Cas only got one at the second message.
         assert_eq!(turns(m1).len(), 2);
         assert_eq!(turns(m2).len(), 3);
         // Ada's own answer moved nothing back then.
-        let own = turns(m2).into_iter().find(|row| row.character_id == ada).expect("own row");
-        assert_eq!((own.counterpart, own.event.relationship), (Some(bea), false));
+        let own = turns(m2)
+            .into_iter()
+            .find(|row| row.character_id == ada)
+            .expect("own row");
+        assert_eq!(
+            (own.counterpart, own.event.relationship),
+            (Some(bea), false)
+        );
         assert_eq!(own.draft.emotion_delta, CompanionEmotionDelta::default());
         // Parked: social events are not booked for now.
         #[cfg(any())]
         {
             // A later event found in old history moves what follows, and taking it back restores every migrated row.
-            let migrated = database.group_log_rows(older.chat.conversation, &older.path(Some(last))).expect("rows");
+            let migrated = database
+                .group_log_rows(older.chat.conversation, &older.path(Some(last)))
+                .expect("rows");
             let run = lettuce_types::DynamicMemoryRunId::new();
             let found = lettuce_companions::group_social_rows(
-                &all, &[m1], &BTreeMap::new(), &BTreeMap::from([(m1, BTreeSet::from([bea]))]), &rows(m1), persona,
-                &[GroupSocialEvent { kind: "apology".into(), from: None, to: bea, source_message_id: m1 }],
-                &catalog(), Some(run), TimestampMillis::new(1),
+                &all,
+                &[m1],
+                &BTreeMap::new(),
+                &BTreeMap::from([(m1, BTreeSet::from([bea]))]),
+                &rows(m1),
+                persona,
+                &[GroupSocialEvent {
+                    kind: "apology".into(),
+                    from: None,
+                    to: bea,
+                    source_message_id: m1,
+                }],
+                &catalog(),
+                Some(run),
+                TimestampMillis::new(1),
             );
             older.write(|tx| {
-                add_group_log_rows_in(tx, older.chat.conversation, found.rows, TimestampMillis::new(1)).expect("event");
+                add_group_log_rows_in(
+                    tx,
+                    older.chat.conversation,
+                    found.rows,
+                    TimestampMillis::new(1),
+                )
+                .expect("event");
             });
             let trust = || {
-                database.group_member_states_at(older.chat.conversation, last).expect("states")[&bea]
-                    .persona_relationships[0].state.trust
+                database
+                    .group_member_states_at(older.chat.conversation, last)
+                    .expect("states")[&bea]
+                    .persona_relationships[0]
+                    .state
+                    .trust
             };
             let reconciled = trust();
             older.write(|tx| {
-                remove_group_run_rows_in(tx, older.chat.conversation, run, TimestampMillis::new(1)).expect("undo");
+                remove_group_run_rows_in(tx, older.chat.conversation, run, TimestampMillis::new(1))
+                    .expect("undo");
             });
             assert!(reconciled > trust());
-            let mut restored = database.group_log_rows(older.chat.conversation, &older.path(Some(last))).expect("rows");
+            let mut restored = database
+                .group_log_rows(older.chat.conversation, &older.path(Some(last)))
+                .expect("rows");
             for (row, before) in restored.iter_mut().zip(&migrated) {
                 row.updated_at = before.updated_at;
             }
@@ -1217,9 +1436,14 @@ mod tests {
             let tree = ChatTree::load_in(tx, older.chat.conversation).expect("tree");
             for branch in [root, branch] {
                 let end = branch_end_in(tx, older.chat.conversation, branch).expect("end");
-                let old = branch_audience_in(tx, older.chat.conversation, branch).expect("audience");
-                let new = group_log_audience_in(tx, older.chat.conversation, &tree, end).expect("audience");
-                assert_eq!((&new.path, &new.authors, &new.away), (&old.path, &old.authors, &old.away));
+                let old =
+                    branch_audience_in(tx, older.chat.conversation, branch).expect("audience");
+                let new = group_log_audience_in(tx, older.chat.conversation, &tree, end)
+                    .expect("audience");
+                assert_eq!(
+                    (&new.path, &new.authors, &new.away),
+                    (&old.path, &old.authors, &old.away)
+                );
                 for (message, heard) in &new.audience {
                     if *message == last {
                         assert_eq!(heard, &BTreeSet::from([ada, bea]));
@@ -1249,19 +1473,39 @@ mod tests {
         let (stuck, stuck_messages) = build();
         let (lost, lost_messages) = build();
         let (late, late_messages) = build();
-        let held: HashMap<(MessageId, CharacterId), GroupCompanionMemberState> = [&damaged, &stuck, &late]
-            .into_iter()
-            .flat_map(Older::checkpoints)
-            .map(|checkpoint| ((checkpoint.message_id, checkpoint.character_id), checkpoint.into()))
-            .collect();
+        let held: HashMap<(MessageId, CharacterId), GroupCompanionMemberState> =
+            [&damaged, &stuck, &late]
+                .into_iter()
+                .flat_map(Older::checkpoints)
+                .map(|checkpoint| {
+                    (
+                        (checkpoint.message_id, checkpoint.character_id),
+                        checkpoint.into(),
+                    )
+                })
+                .collect();
         {
             let connection = database.connection().expect("connection");
             for (sql, message) in [
-                ("UPDATE group_companion_effects SET effect_json = '7' WHERE message_id = ?1", messages[0]),
-                ("UPDATE group_companion_checkpoints SET emotional_state_json = '{}' WHERE message_id = ?1", messages[1]),
-                ("UPDATE group_companion_checkpoints SET emotional_state_json = '{}' WHERE message_id = ?1", stuck_messages[2]),
+                (
+                    "UPDATE group_companion_effects SET effect_json = '7' WHERE message_id = ?1",
+                    messages[0],
+                ),
+                (
+                    "UPDATE group_companion_checkpoints SET emotional_state_json = '{}' WHERE message_id = ?1",
+                    messages[1],
+                ),
+                (
+                    "UPDATE group_companion_checkpoints SET emotional_state_json = '{}' WHERE message_id = ?1",
+                    stuck_messages[2],
+                ),
             ] {
-                assert_eq!(connection.execute(sql, [message.to_string()]).expect("damage"), 2);
+                assert_eq!(
+                    connection
+                        .execute(sql, [message.to_string()])
+                        .expect("damage"),
+                    2
+                );
             }
             connection
                 .execute_batch(&format!(
@@ -1276,7 +1520,9 @@ mod tests {
                 .expect("failure");
         }
         let states = |older: &Older<'_>, message| {
-            database.group_member_states_at(older.chat.conversation, message).expect("states")
+            database
+                .group_member_states_at(older.chat.conversation, message)
+                .expect("states")
         };
 
         migrate(&database);
@@ -1284,15 +1530,34 @@ mod tests {
         let config = warm_config();
         for (member, _) in &damaged.members {
             for message in [messages[0], messages[2]] {
-                assert!(same_state(&states(&damaged, message)[member], &held[&(message, *member)], &config));
+                assert!(same_state(
+                    &states(&damaged, message)[member],
+                    &held[&(message, *member)],
+                    &config
+                ));
             }
             // Where a checkpoint is lost the member stays where it stood, and still heard the message.
-            assert_eq!(states(&damaged, messages[1])[member], states(&damaged, messages[0])[member]);
+            assert_eq!(
+                states(&damaged, messages[1])[member],
+                states(&damaged, messages[0])[member]
+            );
         }
-        let written = database.group_log_rows(damaged.chat.conversation, &messages).expect("rows");
-        assert_eq!(written.iter().filter(|row| row.source == EffectSource::Turn).count(), 6);
+        let written = database
+            .group_log_rows(damaged.chat.conversation, &messages)
+            .expect("rows");
+        assert_eq!(
+            written
+                .iter()
+                .filter(|row| row.source == EffectSource::Turn)
+                .count(),
+            6
+        );
         // Without its effect the change toward the persona is only known from the checkpoint.
-        assert!(written.iter().any(|row| row.message_id == messages[0] && row.source == EffectSource::Carry));
+        assert!(
+            written
+                .iter()
+                .any(|row| row.message_id == messages[0] && row.source == EffectSource::Carry)
+        );
         // A chat whose history cannot be written keeps its last readable state.
         for (member, _) in &stuck.members {
             assert!(same_state(
@@ -1301,16 +1566,26 @@ mod tests {
                 &config
             ));
         }
-        let carried = database.group_log_rows(stuck.chat.conversation, &stuck_messages).expect("rows");
+        let carried = database
+            .group_log_rows(stuck.chat.conversation, &stuck_messages)
+            .expect("rows");
         assert!(!carried.is_empty() && carried.iter().all(|row| row.source == EffectSource::Carry));
         // And where even that fails, the chat starts at the baseline.
         for (member, _) in &lost.members {
-            assert_eq!(states(&lost, lost_messages[2])[member], initial_group_member_state(&config));
+            assert_eq!(
+                states(&lost, lost_messages[2])[member],
+                initial_group_member_state(&config)
+            );
         }
 
         // Before the old tables go, 0076 tries once more what 0075 could not take over; a chat that fails again loses only itself.
         let kept = log(&database);
-        assert!(database.group_log_rows(late.chat.conversation, &late_messages).expect("rows").is_empty());
+        assert!(
+            database
+                .group_log_rows(late.chat.conversation, &late_messages)
+                .expect("rows")
+                .is_empty()
+        );
         database
             .connection()
             .expect("connection")
@@ -1323,10 +1598,19 @@ mod tests {
         retire(&database);
         for (member, _) in &late.members {
             for message in late_messages {
-                assert!(same_state(&states(&late, message)[member], &held[&(message, *member)], &config));
+                assert!(same_state(
+                    &states(&late, message)[member],
+                    &held[&(message, *member)],
+                    &config
+                ));
             }
         }
-        assert!(database.group_log_rows(lost.chat.conversation, &lost_messages).expect("rows").is_empty());
+        assert!(
+            database
+                .group_log_rows(lost.chat.conversation, &lost_messages)
+                .expect("rows")
+                .is_empty()
+        );
         assert_eq!(log(&database)[..kept.len()], kept[..]);
         let remembered: Vec<String> = database
             .connection()
@@ -1344,7 +1628,8 @@ mod tests {
     #[test]
     fn an_older_backup_restores_to_the_log_an_upgrade_writes() {
         use crate::backup::restore_writer::tests::{
-            assert_backup_round_trip, assert_nothing_shared, carry_checkpoint, restore_adjusted, schema,
+            assert_backup_round_trip, assert_nothing_shared, carry_checkpoint, restore_adjusted,
+            schema,
         };
 
         let database = Database::open_in_memory_before_migration(75).expect("database");
@@ -1395,8 +1680,16 @@ mod tests {
             rows
         };
         let upgraded = rows(&database);
-        assert!(upgraded.iter().any(|row| row.source == EffectSource::Social));
-        assert!(upgraded.iter().any(|row| row.source == EffectSource::Audience));
+        assert!(
+            upgraded
+                .iter()
+                .any(|row| row.source == EffectSource::Social)
+        );
+        assert!(
+            upgraded
+                .iter()
+                .any(|row| row.source == EffectSource::Audience)
+        );
         assert_eq!(rows(&chat_owned), upgraded);
         older.assert_reads_the_same_in(&chat_owned, |_| false);
         // Version 1 knew no relationship to the persona; 0070 calculates it from the stored effects.
@@ -1429,7 +1722,13 @@ mod tests {
         let mut parent = None;
         for (author, addressed, label) in [
             (USER, &all[..], "anger"),
-            (GroupCompanionAuthor::Member { character_id: all[0] }, &all[1..], "annoyance"),
+            (
+                GroupCompanionAuthor::Member {
+                    character_id: all[0],
+                },
+                &all[1..],
+                "annoyance",
+            ),
             (USER, &all[..1], "love"),
         ] {
             parent = Some(played.say(played.chat.root, parent, author, &all, addressed, label));
@@ -1452,8 +1751,15 @@ mod tests {
                 .expect("member");
             assert_eq!(state.emotional_state, checkpoint.emotional_state);
             assert_eq!(state.member_relationships, checkpoint.member_relationships);
-            assert_eq!(state.persona_relationships.len(), checkpoint.persona_relationships.len());
-            for (read, held) in state.persona_relationships.iter().zip(&checkpoint.persona_relationships) {
+            assert_eq!(
+                state.persona_relationships.len(),
+                checkpoint.persona_relationships.len()
+            );
+            for (read, held) in state
+                .persona_relationships
+                .iter()
+                .zip(&checkpoint.persona_relationships)
+            {
                 // 0070 calculated these again from the stored deltas.
                 assert!((read.state.trust - held.state.trust).abs() < 1e-9);
                 assert!((read.state.tension - held.state.tension).abs() < 1e-9);
@@ -1469,18 +1775,41 @@ mod tests {
         let chat = older.chat.conversation.to_string();
         let from = from.connection().expect("connection");
         let to = to.connection().expect("connection");
-        to.pragma_update(None, "foreign_keys", false).expect("foreign keys");
-        let characters =
-            older.members.iter().map(|(id, _)| format!("'{id}'")).collect::<Vec<_>>().join(",");
+        to.pragma_update(None, "foreign_keys", false)
+            .expect("foreign keys");
+        let characters = older
+            .members
+            .iter()
+            .map(|(id, _)| format!("'{id}'"))
+            .collect::<Vec<_>>()
+            .join(",");
         for (table, condition) in [
             ("characters", format!("id IN ({characters})")),
             ("conversations", format!("id = '{chat}'")),
-            ("conversation_participants", format!("conversation_id = '{chat}'")),
-            ("conversation_messages", format!("conversation_id = '{chat}'")),
-            ("conversation_message_revisions", format!("conversation_id = '{chat}'")),
-            ("conversation_branches", format!("conversation_id = '{chat}'")),
-            ("group_companion_checkpoints", format!("conversation_id = '{chat}'")),
-            ("group_companion_effects", format!("conversation_id = '{chat}'")),
+            (
+                "conversation_participants",
+                format!("conversation_id = '{chat}'"),
+            ),
+            (
+                "conversation_messages",
+                format!("conversation_id = '{chat}'"),
+            ),
+            (
+                "conversation_message_revisions",
+                format!("conversation_id = '{chat}'"),
+            ),
+            (
+                "conversation_branches",
+                format!("conversation_id = '{chat}'"),
+            ),
+            (
+                "group_companion_checkpoints",
+                format!("conversation_id = '{chat}'"),
+            ),
+            (
+                "group_companion_effects",
+                format!("conversation_id = '{chat}'"),
+            ),
         ] {
             let columns = |connection: &rusqlite::Connection| -> Vec<String> {
                 connection
@@ -1492,22 +1821,33 @@ mod tests {
                     .expect("names")
             };
             let known = columns(&from);
-            let shared: Vec<String> = columns(&to).into_iter().filter(|name| known.contains(name)).collect();
+            let shared: Vec<String> = columns(&to)
+                .into_iter()
+                .filter(|name| known.contains(name))
+                .collect();
             let marks = vec!["?"; shared.len()].join(",");
             let mut read = from
-                .prepare(&format!("SELECT {} FROM {table} WHERE {condition}", shared.join(",")))
+                .prepare(&format!(
+                    "SELECT {} FROM {table} WHERE {condition}",
+                    shared.join(",")
+                ))
                 .expect("statement");
             let mut rows = read.query([]).expect("rows");
             while let Some(row) = rows.next().expect("row") {
-                let values: Vec<rusqlite::types::Value> =
-                    (0..shared.len()).map(|index| row.get(index).expect("value")).collect();
+                let values: Vec<rusqlite::types::Value> = (0..shared.len())
+                    .map(|index| row.get(index).expect("value"))
+                    .collect();
                 to.execute(
-                    &format!("INSERT INTO {table} ({}) VALUES ({marks})", shared.join(",")),
+                    &format!(
+                        "INSERT INTO {table} ({}) VALUES ({marks})",
+                        shared.join(",")
+                    ),
                     rusqlite::params_from_iter(values),
                 )
                 .unwrap_or_else(|error| panic!("{table}: {error}"));
             }
         }
-        to.pragma_update(None, "foreign_keys", true).expect("foreign keys");
+        to.pragma_update(None, "foreign_keys", true)
+            .expect("foreign keys");
     }
 }

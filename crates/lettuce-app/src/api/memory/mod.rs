@@ -99,11 +99,7 @@ pub(super) fn perspective_member_space(
         ));
     }
     database
-        .ensure_perspective_space(
-            conversation.id,
-            conversation.active_branch_id,
-            character_id,
-        )
+        .ensure_perspective_space(conversation.id, conversation.active_branch_id, character_id)
         .map_err(|error| api_error(ApiErrorCode::Internal, format!("{error:?}")))
 }
 
@@ -131,9 +127,15 @@ fn allowed_categories(
     conversation: &lettuce_conversations::Conversation,
 ) -> Result<Vec<lettuce_memory::MemoryCategory>, ApiError> {
     use lettuce_memory::MemoryCategory as M;
-    let companion = crate::companion::companion_clock::conversation_clock_context(database, conversation)
-        .map_err(|_| api_error(ApiErrorCode::Internal, "the conversation mode could not be resolved"))?
-        .companion;
+    let companion =
+        crate::companion::companion_clock::conversation_clock_context(database, conversation)
+            .map_err(|_| {
+                api_error(
+                    ApiErrorCode::Internal,
+                    "the conversation mode could not be resolved",
+                )
+            })?
+            .companion;
     let mut categories = vec![
         M::CharacterTrait,
         M::Relationship,

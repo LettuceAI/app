@@ -32,15 +32,19 @@ fn fixture(database: &Database, kind: &str) -> (String, CanonicalPayload) {
             let id = character.id.to_string();
             let details = CharacterDetails {
                 character: character.clone(),
-                scenes: vec![Scene::new(
-                    lettuce_types::SceneId::new(),
-                    SceneOwner::Character(character.id),
-                    0,
-                    SceneDocumentV1::new(vec![ScenePart::Text {
-                        text: "Initial child".into(),
-                    }]).expect("document"),
-                    TimestampMillis::new(1),
-                ).expect("scene")],
+                scenes: vec![
+                    Scene::new(
+                        lettuce_types::SceneId::new(),
+                        SceneOwner::Character(character.id),
+                        0,
+                        SceneDocumentV1::new(vec![ScenePart::Text {
+                            text: "Initial child".into(),
+                        }])
+                        .expect("document"),
+                        TimestampMillis::new(1),
+                    )
+                    .expect("scene"),
+                ],
                 variants: Vec::new(),
                 starters: Vec::new(),
             };
@@ -117,9 +121,7 @@ fn edit(database: &Database, kind: &str, id: &str, name: &str, at: i64) {
     let codec = snapshot_codec(kind).expect("codec");
     let mut connection = database.connection().expect("connection");
     let tx = connection.transaction().expect("transaction");
-    let payload = (codec.current)(&tx, id)
-        .expect("current")
-        .expect("present");
+    let payload = (codec.current)(&tx, id).expect("current").expect("present");
     let mut value: serde_json::Value = serde_json::from_slice(payload.bytes()).expect("value");
     let root = match kind {
         "character" => &mut value["character"],
@@ -135,23 +137,30 @@ fn edit(database: &Database, kind: &str, id: &str, name: &str, at: i64) {
     root["revision"] =
         serde_json::to_value(revision.next().expect("next revision")).expect("revision");
     root["updated_at"] = serde_json::to_value(TimestampMillis::new(at)).expect("timestamp");
-    let key = if kind == "character" { "scenes" } else { "entries" };
+    let key = if kind == "character" {
+        "scenes"
+    } else {
+        "entries"
+    };
     let template = value[key][0].clone();
-    value[key] = serde_json::Value::Array((0..if name == "Source" { 2 } else { 1 }).map(|ordinal| {
-        let mut child = template.clone();
-        child["id"] = lettuce_types::OperationId::new().to_string().into();
-        if kind == "character" {
-            child["content"]["parts"][0]["text"] = format!("{name} child {ordinal}").into();
-        } else {
-            child["content"] = format!("{name} child {ordinal}").into();
-        }
-        if kind != "prompt" {
-            child["ordinal"] = ordinal.into();
-        }
-        child
-    }).collect());
-    (codec.materialize)(&tx, id, &serde_json::to_vec(&value).expect("payload"))
-        .expect("edit");
+    value[key] = serde_json::Value::Array(
+        (0..if name == "Source" { 2 } else { 1 })
+            .map(|ordinal| {
+                let mut child = template.clone();
+                child["id"] = lettuce_types::OperationId::new().to_string().into();
+                if kind == "character" {
+                    child["content"]["parts"][0]["text"] = format!("{name} child {ordinal}").into();
+                } else {
+                    child["content"] = format!("{name} child {ordinal}").into();
+                }
+                if kind != "prompt" {
+                    child["ordinal"] = ordinal.into();
+                }
+                child
+            })
+            .collect(),
+    );
+    (codec.materialize)(&tx, id, &serde_json::to_vec(&value).expect("payload")).expect("edit");
     tx.commit().expect("commit");
 }
 
@@ -283,8 +292,7 @@ fn deleted_current_is_acknowledged_and_other_cannot_recreate_the_character() {
     {
         let mut connection = source.connection().expect("connection");
         let tx = connection.transaction().expect("transaction");
-        (CHARACTER_CODEC.materialize)(&tx, &id, payload.bytes())
-            .expect("initial");
+        (CHARACTER_CODEC.materialize)(&tx, &id, payload.bytes()).expect("initial");
         tx.commit().expect("commit");
     }
     replicate(&source, &target, 2);
@@ -818,7 +826,13 @@ fn fork_acknowledgment_is_atomic_with_its_receipt_and_keeps_the_branch() {
 #[test]
 fn missing_legacy_entity_fields_are_not_mapped() {
     let database = Database::open_in_memory().expect("database");
-    for table in ["characters", "personas", "lorebooks", "lorebook_entries", "prompt_templates"] {
+    for table in [
+        "characters",
+        "personas",
+        "lorebooks",
+        "lorebook_entries",
+        "prompt_templates",
+    ] {
         let run = lettuce_types::LegacyImportRunId::new();
         let source = CharacterId::new().to_string();
         let kind = match table {
@@ -828,10 +842,15 @@ fn missing_legacy_entity_fields_are_not_mapped() {
             "prompt_templates" => "prompt",
             _ => "character",
         };
-        let key = if matches!(table, "personas" | "lorebook_entries") { "title" } else { "name" };
+        let key = if matches!(table, "personas" | "lorebook_entries") {
+            "title"
+        } else {
+            "name"
+        };
         let row = serde_json::json!({"status":"unresolved","table_name":table,"detected_at":10,
             "local_row":{"hex":legacy_snapshot_field(&source,key,"Local")},
-            "incoming_row":{"hex":legacy_snapshot_field(&source,key,"Incoming")}}).to_string();
+            "incoming_row":{"hex":legacy_snapshot_field(&source,key,"Incoming")}})
+        .to_string();
         let connection = database.connection().expect("connection");
         connection.execute("INSERT INTO legacy_import_runs(id,source_schema_version,inventory_fingerprint,plan_fingerprint,status,admitted_at,updated_at) VALUES (?1,1,?2,?2,'admitting',1,1)", params![run.to_string(), "a".repeat(64)]).expect("run");
         if kind != "character" {
@@ -843,7 +862,14 @@ fn missing_legacy_entity_fields_are_not_mapped() {
     assert_eq!(conflicts.len(), 5);
     for conflict in conflicts {
         assert!(!conflict.fields.is_empty());
-        assert!(conflict.fields.iter().all(|field| field.current == crate::LegacyConflictCurrent::NotMapped), "{}", conflict.entity_kind);
+        assert!(
+            conflict
+                .fields
+                .iter()
+                .all(|field| field.current == crate::LegacyConflictCurrent::NotMapped),
+            "{}",
+            conflict.entity_kind
+        );
     }
 }
 
@@ -857,29 +883,56 @@ fn aggregate_resolutions_replace_or_keep_the_chosen_children() {
             {
                 let mut connection = source.connection().expect("connection");
                 let tx = connection.transaction().expect("transaction");
-                (snapshot_codec(kind).expect("codec").materialize)(&tx, &id, payload.bytes()).expect("initial");
+                (snapshot_codec(kind).expect("codec").materialize)(&tx, &id, payload.bytes())
+                    .expect("initial");
                 tx.commit().expect("commit");
             }
             replicate(&source, &target, 2);
             edit(&source, kind, &id, "Source", 3);
             edit(&target, kind, &id, "Target", 4);
-            target.journal_current_state(TimestampMillis::new(4)).expect("journal");
+            target
+                .journal_current_state(TimestampMillis::new(4))
+                .expect("journal");
             replicate(&source, &target, 5);
             let conflict = target.unresolved_sync_conflicts().expect("inbox").remove(0);
             let children = |database: &Database| {
                 let mut connection = database.connection().expect("connection");
                 let tx = connection.transaction().expect("transaction");
-                let payload = (snapshot_codec(kind).expect("codec").current)(&tx, &id).expect("current").expect("present");
-                let value: serde_json::Value = serde_json::from_slice(payload.bytes()).expect("snapshot");
-                value[if kind == "character" { "scenes" } else { "entries" }].clone()
+                let payload = (snapshot_codec(kind).expect("codec").current)(&tx, &id)
+                    .expect("current")
+                    .expect("present");
+                let value: serde_json::Value =
+                    serde_json::from_slice(payload.bytes()).expect("snapshot");
+                value[if kind == "character" {
+                    "scenes"
+                } else {
+                    "entries"
+                }]
+                .clone()
             };
             let source_children = children(&source);
             let current_children = children(&target);
             assert_ne!(source_children, current_children, "{kind}");
             assert_eq!(source_children.as_array().expect("children").len(), 2);
             assert_eq!(current_children.as_array().expect("children").len(), 1);
-            target.resolve_sync_conflict(conflict.id, conflict.current.change_id, choice, OperationId::new(), TimestampMillis::new(6)).expect("resolve");
-            assert_eq!(children(&target), if choice == ConflictChoice::Other { source_children } else { current_children }, "{kind} {choice:?}");
+            target
+                .resolve_sync_conflict(
+                    conflict.id,
+                    conflict.current.change_id,
+                    choice,
+                    OperationId::new(),
+                    TimestampMillis::new(6),
+                )
+                .expect("resolve");
+            assert_eq!(
+                children(&target),
+                if choice == ConflictChoice::Other {
+                    source_children
+                } else {
+                    current_children
+                },
+                "{kind} {choice:?}"
+            );
         }
     }
 }

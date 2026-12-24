@@ -110,7 +110,13 @@ async fn group_character_copies_replace_known_names_and_keep_current_scene_rules
         )
         .expect("target");
         assert_eq!(target.conversation.title, "Source Group - Ada");
-        assert_eq!(target.conversation.origin_conversation_id.map(|id| id.to_string()), Some(source.conversation_id.clone()));
+        assert_eq!(
+            target
+                .conversation
+                .origin_conversation_id
+                .map(|id| id.to_string()),
+            Some(source.conversation_id.clone())
+        );
         let timeline = lettuce_conversations::ConversationReader::timeline_page(
             harness.context.backend().database(),
             target.conversation.id,

@@ -140,10 +140,7 @@ impl<'m> MtpRuntime<'m> {
         })
     }
 
-    pub fn enable_nextn_embeddings(
-        &mut self,
-        target: &mut LlamaContext<'_>,
-    ) {
+    pub fn enable_nextn_embeddings(&mut self, target: &mut LlamaContext<'_>) {
         target.set_embeddings_nextn(true, false);
         self.draft.set_embeddings_nextn(true, self.shared);
     }
