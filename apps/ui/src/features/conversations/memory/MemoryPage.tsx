@@ -1,9 +1,10 @@
+import { RowsSkeleton } from "@/shared/ui/skeletons";
 import { useMemo, useState } from "react";
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCanGoBack, useNavigate, useParams, useRouteContext, useRouter, useSearch } from "@tanstack/react-router";
 import { Brain, Plus, Search } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { Avatar, Button, Chip, EmptyState, FilterBar, icon, ListGroup, LoadingState, Page, SearchField, Tab, TabList, Tabs, Text, toast, useCompactLayout } from "@lettuceai/crisp";
+import { Avatar, Button, Chip, EmptyState, FilterBar, icon, ListGroup, Page, SearchField, Tab, TabList, Tabs, Text, toast, useCompactLayout } from "@lettuceai/crisp";
 import { isApiFailure } from "@/api/client";
 import type { MemoryCycleView, MemoryItemView, MemoryView, TimelineMessage } from "@/api/generated/bindings";
 import { queryKeys } from "@/api/query-keys";
@@ -193,7 +194,7 @@ function MemoryScreen({ conversationId }: { conversationId: string }) {
   const tabLabel: Record<Tab, string> = { memories: t("memory.tabs.memories"), activity: t("memory.tabs.activity"), pinned: t("memory.tabs.pinned"), summary: t("memory.tabs.summary") };
 
   let body;
-  if (settings.isPending) body = <LoadingState />;
+  if (settings.isPending) body = <RowsSkeleton rows={5} icon={false} className="px-4 pt-4 @xl:px-6" />;
   else if (settings.isError) body = <FailureState error={settings.error} onRetry={() => void settings.refetch()} />;
   else if (!on) {
     body = (
@@ -204,8 +205,8 @@ function MemoryScreen({ conversationId }: { conversationId: string }) {
         action={<Button onClick={openChatSettings}>{t("memory.off.action")}</Button>}
       />
     );
-  } else if (scoped && groupState.isPending) body = <LoadingState />;
-  else if (current.isPending) body = <LoadingState />;
+  } else if (scoped && groupState.isPending) body = <RowsSkeleton rows={5} icon={false} className="px-4 pt-4 @xl:px-6" />;
+  else if (current.isPending) body = <RowsSkeleton rows={5} icon={false} className="px-4 pt-4 @xl:px-6" />;
   else if (current.isError) body = <FailureState error={current.error} onRetry={() => void current.refetch()} />;
   else if (data && member !== null) {
     body = (
@@ -250,7 +251,7 @@ function MemoryScreen({ conversationId }: { conversationId: string }) {
       ) : pinned.isError ? (
         <FailureState error={pinned.error} onRetry={() => void pinned.refetch()} />
       ) : pinned.isPending ? (
-        <LoadingState />
+        <RowsSkeleton rows={5} icon={false} className="px-4 pt-4 @xl:px-6" />
       ) : (
         <PinnedTab
           messages={pinnedItems}

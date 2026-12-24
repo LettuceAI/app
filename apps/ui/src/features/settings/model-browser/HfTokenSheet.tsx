@@ -2,7 +2,8 @@ import { useState } from "react";
 import { useQueryClient, type UseQueryResult } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { Lock } from "lucide-react";
-import { Alert, Button, Field, LoadingState, SecretInput, Sheet, Text, icon } from "@lettuceai/crisp";
+import { Alert, Button, Field, SecretInput, Sheet, Text, icon } from "@lettuceai/crisp";
+import { RowsSkeleton } from "@/shared/ui/skeletons";
 import type { HfTokenStatus } from "@/api/generated/bindings";
 import { queryKeys } from "@/api/query-keys";
 import { FailureState } from "@/shared/ui/FailureState";
@@ -34,7 +35,7 @@ export function HfTokenSheet({
     <Sheet open={open} onClose={onClose} title={t("hf.token")} description={t("hf.tokenSheetHint")}>
       <div className="space-y-4 pb-2">
         {auth.isPending ? (
-          <LoadingState />
+          <RowsSkeleton rows={1} />
         ) : auth.isError ? (
           <FailureState error={auth.error} onRetry={() => void auth.refetch()} />
         ) : auth.data.type === "valid" ? (

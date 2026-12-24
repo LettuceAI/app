@@ -1,3 +1,4 @@
+import { RowsSkeleton } from "@/shared/ui/skeletons";
 import { useCallback, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
@@ -13,7 +14,6 @@ import {
   ListGroup,
   ListRow,
   ListRowButton,
-  LoadingState,
   SearchField,
   SecretInput,
   Sheet,
@@ -81,7 +81,7 @@ export function BundleView({
         />
       )}
       {!profiles.data ? (
-        !profiles.isError && <LoadingState />
+        !profiles.isError && <RowsSkeleton icon={false} />
       ) : (
         <ListGroup label={t("image.local.bundle.architecture")}>
           {profiles.data.profiles.map((item) => (
@@ -373,7 +373,7 @@ function BundleFiles({
           </ListGroup>
         </>
       ) : failure.isPending ? (
-        <LoadingState />
+        <RowsSkeleton icon={false} />
       ) : (
         <ListGroup label={repo ?? t(`image.local.bundle.roles.${role}`)}>
           {repo

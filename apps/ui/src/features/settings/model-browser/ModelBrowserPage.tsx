@@ -28,7 +28,6 @@ import {
   ListGroup,
   ListRow,
   ListRowButton,
-  LoadingState,
   Menu,
   MenuContent,
   MenuItem,
@@ -45,6 +44,7 @@ import {
   Text,
   Tooltip,
 } from "@lettuceai/crisp";
+import { CardsSkeleton } from "@/shared/ui/skeletons";
 import type { HfBrowserLinks, HfModelSummary, HfSort } from "@/api/generated/bindings";
 import { queryKeys } from "@/api/query-keys";
 import { appStatusQuery } from "@/api/app-status-query";
@@ -378,7 +378,7 @@ export function ModelBrowserPage() {
       }
     >
       {accounts.isPending || status.isPending || links.isPending ? (
-        <LoadingState />
+        <CardsSkeleton />
       ) : accounts.isError ? (
         <FailureState error={accounts.error} onRetry={() => void accounts.refetch()} />
       ) : status.isError ? (

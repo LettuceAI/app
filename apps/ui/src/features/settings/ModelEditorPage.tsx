@@ -1,10 +1,11 @@
+import { EditorSkeleton } from "@/shared/ui/skeletons";
 import { AnimatePresence, motion } from "framer-motion";
 import { Fragment, useRef, useState } from "react";
 import { useNavigate, useParams } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { ChevronDown, Copy, Download, Ellipsis, LoaderCircle, RotateCcw, Star, Trash2 } from "lucide-react";
-import { AppBar, Button, confirm, IconButton, Input, ListGroup, ListRowButton, LoadingState, Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger, Switch, Text, icon, inputSurface, motion as m, useCompactLayout } from "@lettuceai/crisp";
+import { AppBar, Button, confirm, IconButton, Input, ListGroup, ListRowButton, Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger, Switch, Text, icon, inputSurface, motion as m, useCompactLayout } from "@lettuceai/crisp";
 import type { ModelModality, ModelView, ProviderAccountView, ProviderDescriptorContract, RemoteModelContract, SettingsModelSettingsLayer } from "@/api/generated/bindings";
 import { queryKeys } from "@/api/query-keys";
 import { defaultModelName, ProviderMark, ProviderSelect, providerGroup } from "@/entities/provider";
@@ -33,7 +34,7 @@ export function ModelEditorPage() {
   const { accounts, catalog } = useProviderData();
   const model = useQuery({ queryKey: [...queryKeys.models.all, "detail", modelId], queryFn: () => api.call("modelGet", { model_id: modelId! }), enabled: Boolean(modelId) });
   const settings = useQuery({ queryKey: queryKeys.settings.detail(), queryFn: () => api.call("settingsGet") });
-  if (accounts.isPending || (modelId && model.isPending)) return <LoadingState />;
+  if (accounts.isPending || (modelId && model.isPending)) return <EditorSkeleton className="p-4 @xl:p-6" />;
   if (accounts.isError) return <FailureState error={accounts.error} onRetry={() => void accounts.refetch()} />;
   if (modelId && model.isError) return <FailureState error={model.error} onRetry={() => void model.refetch()} />;
   return <ModelEditor key={modelId ?? "new"} model={model.data ?? null} accounts={accounts.data} catalog={catalog.data ?? []} defaults={settings.data?.sampler_defaults} defaultsError={settings.isError ? settings.error : undefined} retryDefaults={() => void settings.refetch()} />;

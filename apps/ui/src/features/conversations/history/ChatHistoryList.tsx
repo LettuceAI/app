@@ -3,8 +3,9 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Archive, ArchiveRestore, ChevronDown, Download, MoreHorizontal, Pencil, Trash2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import {
-  Badge, Button, confirm, EmptyState, FilterBar, icon, IconButton, Input, ListGroup, ListRowButton, LoadingState, Menu, MenuContent, MenuItem, MenuTrigger, Pagination, SearchField, Sheet, toast, useCompactLayout,
+  Badge, Button, confirm, EmptyState, FilterBar, icon, IconButton, Input, ListGroup, ListRowButton, Menu, MenuContent, MenuItem, MenuTrigger, Pagination, SearchField, Sheet, toast, useCompactLayout,
 } from "@lettuceai/crisp";
+import { RowsSkeleton } from "@/shared/ui/skeletons";
 import type { ConversationSummary, LifecycleFilter } from "@/api/generated/bindings";
 import { FailureState } from "@/shared/ui/FailureState";
 import { exportChat, removeChat, renameChat, setArchived } from "../data/chat-actions";
@@ -73,7 +74,7 @@ export function ChatHistoryList({ api, characterId, groupId = null, currentConve
   const currentPage = Math.min(page, pageCount);
   const visible = shown.slice((currentPage - 1) * historyPageSize, currentPage * historyPageSize);
   if (chats.isSuccess && page !== currentPage) setPage(currentPage);
-  if (chats.isPending) return <LoadingState />;
+  if (chats.isPending) return <RowsSkeleton icon={false} />;
   if (chats.isError) return <FailureState error={chats.error} onRetry={() => void chats.refetch()} />;
   const date = new Intl.DateTimeFormat(i18n.language, { dateStyle: "medium", timeStyle: "short" });
 

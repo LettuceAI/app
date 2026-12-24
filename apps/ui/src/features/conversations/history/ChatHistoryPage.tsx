@@ -3,7 +3,8 @@ import { useQuery } from "@tanstack/react-query";
 import { useCanGoBack, useNavigate, useParams, useRouteContext, useRouter } from "@tanstack/react-router";
 import { Plus } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { Button, icon, LoadingState, Page, toast } from "@lettuceai/crisp";
+import { Button, icon, Page, toast } from "@lettuceai/crisp";
+import { RowsSkeleton } from "@/shared/ui/skeletons";
 import { isApiFailure } from "@/api/client";
 import { FailureState } from "@/shared/ui/FailureState";
 import { startDirectChat } from "../data/actions";
@@ -59,7 +60,7 @@ function HistoryScreen({ characterId }: { characterId: string }) {
       onBack={() => canGoBack ? router.history.back() : void navigate({ to: "/" })}
       actions={newChat}
     >
-      {character.isPending ? <LoadingState /> : character.isError ? (
+      {character.isPending ? <RowsSkeleton icon={false} /> : character.isError ? (
         <FailureState error={character.error} onRetry={() => void character.refetch()} />
       ) : (
         <div className="space-y-4">

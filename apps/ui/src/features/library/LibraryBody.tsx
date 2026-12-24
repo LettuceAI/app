@@ -107,7 +107,7 @@ export function EmptyBody({
       action={
         kind && (
           <div className="flex flex-wrap justify-center gap-2">
-            <Button variant="tonal" onClick={() => onCreate(kind)}>
+            <Button variant="primary" onClick={() => onCreate(kind)}>
               {t(`create.button_${kind}`)}
             </Button>
             {kind !== "persona" && (

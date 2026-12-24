@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { LoadingState, useTheme } from "@lettuceai/crisp";
+import { useTheme } from "@lettuceai/crisp";
+import { GroupsSkeleton } from "@/shared/ui/skeletons";
 import { usePreferences, type ChatLook } from "@/entities/preferences";
 import { ChatSettings } from "@/features/settings";
 import { FailureState } from "@/shared/ui/FailureState";
@@ -13,7 +14,7 @@ export function AppearanceEditor<D extends AppearanceDraft>({ draft, onChange, p
   const { t } = useTranslation("groups");
   const { theme } = useTheme();
   const preferences = usePreferences();
-  if (!preferences.ready) return preferences.error ? <FailureState error={preferences.error} onRetry={preferences.retry} /> : <LoadingState />;
+  if (!preferences.ready) return preferences.error ? <FailureState error={preferences.error} onRetry={preferences.retry} /> : <GroupsSkeleton />;
   const group = kind === "group";
   const fields = appearanceFields(draft, preferences.value);
   const look = appearanceLook(draft, preferences.value, group);

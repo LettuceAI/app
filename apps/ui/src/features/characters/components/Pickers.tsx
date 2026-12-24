@@ -1,15 +1,8 @@
+import { RowsSkeleton } from "@/shared/ui/skeletons";
 import { useQueries, useQuery } from "@tanstack/react-query";
 import { AudioLines, Check, VolumeX } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import {
-  icon,
-  ListGroup,
-  ListRow,
-  ListRowButton,
-  LoadingState,
-  Sheet,
-  Skeleton,
-} from "@lettuceai/crisp";
+import { icon, ListGroup, ListRow, ListRowButton, Sheet, Skeleton } from "@lettuceai/crisp";
 import { isApiFailure, type ApiClient } from "@/api/client";
 import type { AudioProviderView, LibraryVoicePreference } from "@/api/generated/bindings";
 import { FailureState } from "@/shared/ui/FailureState";
@@ -113,7 +106,7 @@ export function VoiceChoiceSheet({
   return (
     <Sheet open={open} onClose={onClose} size="sm" title={t("voice.title")}>
       {providers.isPending ? (
-        <LoadingState />
+        <RowsSkeleton />
       ) : providers.isError ? (
         <FailureState error={providers.error} onRetry={() => void providers.refetch()} />
       ) : (

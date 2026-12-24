@@ -1,3 +1,4 @@
+import { RowsSkeleton } from "@/shared/ui/skeletons";
 import { ModelMemoryFit } from "./ModelMemoryFit";
 import { ModelLayerPlacement } from "./ModelLayerPlacement";
 import { useLlamaContext } from "./model-editor-runtime-data";
@@ -6,7 +7,21 @@ import { useState } from "react";
 import { Trash2 } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
-import { Button, IconButton, Input, ListGroup, ListRowButton, LoadingState, Sheet, Skeleton, Slider, Switch, Text, fileSize, icon, useCompactLayout } from "@lettuceai/crisp";
+import {
+  Button,
+  fileSize,
+  icon,
+  IconButton,
+  Input,
+  ListGroup,
+  ListRowButton,
+  Sheet,
+  Skeleton,
+  Slider,
+  Switch,
+  Text,
+  useCompactLayout,
+} from "@lettuceai/crisp";
 import type { SettingsModelSettingsLayer } from "@/api/generated/bindings";
 import { FailureState } from "@/shared/ui/FailureState";
 import { EditorRow } from "@/shared/ui/EditorRow";
@@ -125,8 +140,8 @@ export function OpenRouterEndpoints({ externalId, config, defaults, onChange }: 
       <span className="min-w-0 flex-1"><span className="block text-sm font-medium">{t(pin ? "modelEditor.pinRouting" : "modelEditor.automaticRouting")}</span><span className="block text-xs text-fg-3">{t(pin ? "modelEditor.pinRoutingHint" : "modelEditor.automaticRoutingHint")}</span></span>
     </button>)}</ListGroup>
     {pinMode && <section className="space-y-2">
-    <div className="flex items-center justify-between gap-3"><h3 className="text-2xs font-medium uppercase tracking-[0.18em] text-fg-3">{t("modelEditor.endpoints")}</h3><div className="w-36"><SelectMenuField aria-label={t("modelEditor.sort")} value={sort} onChange={(value) => { if (value) setSort(value); }} options={["price", "uptime", "cache", "providerName"].map((value) => ({ value, label: t(`modelEditor.${value}` as never) }))} /></div></div>
-    {query.isFetching && <LoadingState />}{query.isError && <FailureState error={query.error} onRetry={() => void query.refetch()} />}
+    <div className="flex items-center justify-between gap-3"><h3 className="px-1 text-sm font-medium text-fg-2">{t("modelEditor.endpoints")}</h3><div className="w-36"><SelectMenuField aria-label={t("modelEditor.sort")} value={sort} onChange={(value) => { if (value) setSort(value); }} options={["price", "uptime", "cache", "providerName"].map((value) => ({ value, label: t(`modelEditor.${value}` as never) }))} /></div></div>
+    {query.isFetching && <RowsSkeleton icon={false} />}{query.isError && <FailureState error={query.error} onRetry={() => void query.refetch()} />}
     <div className="overflow-hidden rounded-xl border border-line bg-surface-1">
       <div className="hidden grid-cols-[1fr_5rem_5rem_4rem_4.5rem] gap-3 border-b border-line px-4 py-2 text-xs text-fg-3 @[36rem]:grid">
         {["endpointProvider", "inputPrice", "outputPrice", "context", "endpointUptimeLabel"].map((key, index) => <span key={key} className={index ? "text-right" : undefined}>{t(`modelEditor.${key}` as never)}</span>)}
@@ -178,7 +193,7 @@ export function ModelLoras({ config, onChange }: { config: ModelConfig; onChange
     {loras.length === 0 && <Text variant="hint">{t("modelEditor.noLoras")}</Text>}
     <Button variant="secondary" size="sm" onClick={() => setPicker(true)}>{t("modelEditor.addLora")}</Button>
     <Sheet open={picker} onClose={() => setPicker(false)} placement={phone ? "bottom" : "center"} size="md" title={t("modelEditor.addLora")}>
-      {list.isPending && <LoadingState />}
+      {list.isPending && <RowsSkeleton icon={false} />}
       <ListGroup>{(list.data?.loras ?? []).filter((lora) => !loras.some((item) => item.path === lora.path)).map((lora) => <ListRowButton key={lora.path} title={lora.filename} description={lora.keywords.join(", ")} onClick={() => { set([...loras, { path: lora.path, multiplier: 1, keywords: lora.keywords, is_high_noise: false }]); setPicker(false); }} />)}</ListGroup>
     </Sheet>
   </div>;

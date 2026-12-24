@@ -3,7 +3,8 @@ import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
 import { AlertTriangle, Check, FolderOpen, Layers, Plus, Trash2 } from "lucide-react";
-import { EmptyState, icon, IconButton, ListGroup, ListRow, ListRowButton, LoadingState, Sheet, Slider } from "@lettuceai/crisp";
+import { EmptyState, icon, IconButton, ListGroup, ListRow, ListRowButton, Sheet, Slider } from "@lettuceai/crisp";
+import { RowsSkeleton } from "@/shared/ui/skeletons";
 import type { InstalledLora } from "@/api/generated/bindings";
 import { queryKeys } from "@/api/query-keys";
 import { useApi } from "@/api/use-api";
@@ -84,7 +85,7 @@ export function LoraSection({ choice, draft, update }: {
           {library.isError ? (
             <FailureState size="sm" error={library.error} onRetry={() => void library.refetch()} />
           ) : library.isPending ? (
-            <LoadingState />
+            <RowsSkeleton icon={false} />
           ) : files.length === 0 ? (
             <EmptyState size="sm" title={t("loras.none")} />
           ) : (

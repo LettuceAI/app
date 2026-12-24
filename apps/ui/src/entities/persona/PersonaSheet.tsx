@@ -1,7 +1,19 @@
+import { RowsSkeleton } from "@/shared/ui/skeletons";
 import { useState, type ReactNode } from "react";
 import { Check, UserRound, UserX } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { Alert, Avatar, Badge, Button, EmptyState, icon, ListGroup, ListRowButton, LoadingState, SearchField, Sheet } from "@lettuceai/crisp";
+import {
+  Alert,
+  Avatar,
+  Badge,
+  Button,
+  EmptyState,
+  icon,
+  ListGroup,
+  ListRowButton,
+  SearchField,
+  Sheet,
+} from "@lettuceai/crisp";
 import type { PersonaSummary } from "@/api/generated/bindings";
 import { FailureState } from "@/shared/ui/FailureState";
 
@@ -38,7 +50,7 @@ export function PersonaPicker({ personas, status, error, onRetry, selectedId, qu
   const shown = items
     .filter((persona) => !needle || [persona.title, persona.nickname, persona.intro, persona.description].some((text) => text?.toLocaleLowerCase().includes(needle)))
     .sort((a, b) => Number(b.id === personas?.defaultId) - Number(a.id === personas?.defaultId) || a.title.localeCompare(b.title));
-  if (status === "pending") return <LoadingState />;
+  if (status === "pending") return <RowsSkeleton />;
   if (status === "error") return error ? <FailureState error={error} onRetry={onRetry} /> : <Alert tone="danger" title={t("persona.loadFailed")} action={<Button variant="secondary" size="sm" onClick={onRetry}>{t("persona.retry")}</Button>} />;
   return <div className="space-y-3">
     {(items.length > 3 || query) && <SearchField value={query} onChange={onQuery} placeholder={t("persona.search")} aria-label={t("persona.search")} />}

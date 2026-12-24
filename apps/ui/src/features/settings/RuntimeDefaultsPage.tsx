@@ -11,15 +11,16 @@ import {
   ListGroup,
   ListRow,
   ListRowButton,
-  LoadingState,
   Page,
   Select,
   Sheet,
+  Skeleton,
   Switch,
   Text,
   fileSize,
   icon,
   toast,
+  useCrispStrings,
 } from "@lettuceai/crisp";
 import type {
   LlamaDevice,
@@ -100,6 +101,7 @@ function same(a: Draft, b: Draft): boolean {
 
 export function RuntimeDefaultsPage() {
   const { t } = useTranslation("settings");
+  const { strings: crisp } = useCrispStrings();
   const api = useSettingsApi();
   const navigate = useNavigate();
   const router = useRouter();
@@ -119,7 +121,15 @@ export function RuntimeDefaultsPage() {
       contentClassName={`pt-1 ${phone ? "px-4 pb-[calc(6rem+var(--safe-bottom,0px))]" : "px-8 pb-10"}`}
     >
       {settings.isPending ? (
-        <LoadingState />
+        <div className="space-y-6" role="status" aria-label={crisp.loadingState}>
+          {[2, 5, 2].map((count, index) => (
+            <ListGroup key={index} label={<Skeleton className="h-4 w-28" />}>
+              {Array.from({ length: count }, (_, row) => (
+                <ListRow key={row} title={<Skeleton className="h-5 w-36" />} description={<Skeleton className="h-4 w-56 max-w-full" />} trailing={<Skeleton className="h-8 w-28" />} />
+              ))}
+            </ListGroup>
+          ))}
+        </div>
       ) : settings.isError ? (
         <FailureState error={settings.error} onRetry={() => void settings.refetch()} />
       ) : (

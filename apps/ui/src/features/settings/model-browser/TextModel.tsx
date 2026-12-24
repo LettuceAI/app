@@ -1,3 +1,4 @@
+import { TextSkeleton } from "@/shared/ui/skeletons";
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
@@ -26,7 +27,6 @@ import {
   ListGroup,
   ListRow,
   ListRowButton,
-  LoadingState,
   PartitionBar,
   relativeTime,
   SearchField,
@@ -38,8 +38,8 @@ import {
   Slider,
   Switch,
   Tab,
-  TabList,
   Table,
+  TabList,
   Tabs,
   Text,
 } from "@lettuceai/crisp";
@@ -221,7 +221,7 @@ export function TextModel({
           {tab === "info" ? (
             <div className="space-y-4">
               {readme.isPending ? (
-                <LoadingState />
+                <TextSkeleton />
               ) : readme.isError ? (
                 <FailureState error={readme.error} onRetry={() => void readme.refetch()} />
               ) : readme.data.markdown ? (

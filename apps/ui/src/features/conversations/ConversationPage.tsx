@@ -13,12 +13,12 @@ import {
   type ComposerAttachment,
   confirm,
   CrispStringsProvider,
-  LoadingState,
   Sheet,
   Surface,
   toast,
   useCompactLayout,
 } from "@lettuceai/crisp";
+import { ChatSkeleton } from "@/shared/ui/skeletons";
 import { isApiFailure } from "@/api/client";
 import { pickImage } from "@/entities/image-input";
 import { queryKeys } from "@/api/query-keys";
@@ -792,7 +792,7 @@ function ConversationScreen({ conversationId }: { conversationId: string }) {
   let body;
   let footer = null;
   if (timeline.pending) {
-    body = <LoadingState />;
+    body = <ChatSkeleton />;
   } else if (!view) {
     body = <FailureState error={timeline.error} onRetry={timeline.refetch} />;
   } else {

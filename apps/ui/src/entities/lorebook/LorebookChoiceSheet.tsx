@@ -11,10 +11,10 @@ import {
   IconButton,
   ListGroup,
   ListRow,
-  LoadingState,
   SearchField,
   Sheet,
 } from "@lettuceai/crisp";
+import { RowsSkeleton } from "@/shared/ui/skeletons";
 import type { ApiClient } from "@/api/client";
 import { FailureState } from "@/shared/ui/FailureState";
 import { lorebooksQuery } from "./queries";
@@ -84,7 +84,7 @@ export function LorebookChoiceSheet({
       <div className="space-y-4 pb-1">
         {header}
         {books.isPending ? (
-          <LoadingState />
+          <RowsSkeleton />
         ) : books.isError ? (
           <FailureState
             error={books.error}

@@ -1,8 +1,18 @@
+import { RowsSkeleton } from "@/shared/ui/skeletons";
 import { useState } from "react";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { Check } from "lucide-react";
-import { Avatar, Button, EmptyState, icon, ListGroup, ListRowButton, LoadingState, SearchField, Sheet } from "@lettuceai/crisp";
+import {
+  Avatar,
+  Button,
+  EmptyState,
+  icon,
+  ListGroup,
+  ListRowButton,
+  SearchField,
+  Sheet,
+} from "@lettuceai/crisp";
 import type { ApiClient } from "@/api/client";
 import type { CreatorKind } from "@/api/generated/bindings";
 import { FailureState } from "@/shared/ui/FailureState";
@@ -63,7 +73,7 @@ export function ReferenceSheet({ api, kind, value, onChange, onClose }: {
       <div className="space-y-4 pb-1">
         <SearchField value={query} onChange={setQuery} placeholder={t("references.search")} aria-label={t("references.search")} />
         {rows.isPending ? (
-          <LoadingState />
+          <RowsSkeleton />
         ) : rows.isError ? (
           <FailureState size="sm" error={rows.error} onRetry={() => void rows.refetch()} />
         ) : items.length === 0 ? (

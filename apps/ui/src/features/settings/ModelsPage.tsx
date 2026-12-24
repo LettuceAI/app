@@ -23,19 +23,22 @@ import {
   Badge,
   Button,
   icon,
+  EmptyState,
   IconButton,
   Input,
   ListGroup,
+  ListRow,
   ListRowButton,
-  LoadingState,
   Menu,
   MenuContent,
   MenuItem,
   MenuTrigger,
   Page,
   Sheet,
+  Skeleton,
   Text,
   toast,
+  useCrispStrings,
 } from "@lettuceai/crisp";
 import type { ModelView, ProviderAccountView } from "@/api/generated/bindings";
 import { appStatusQuery } from "@/api/app-status-query";
@@ -77,6 +80,7 @@ function isLocalProvider(account: ProviderAccountView | undefined): boolean {
 
 export function ModelsPage() {
   const { t } = useTranslation("settings");
+  const { strings: crisp } = useCrispStrings();
   const { t: common } = useTranslation();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -429,11 +433,24 @@ export function ModelsPage() {
             </div>
           </div>
           {models.isPending ? (
-            <LoadingState />
+            <ListGroup role="status" aria-label={crisp.loadingState}>
+              {Array.from({ length: 6 }, (_, row) => (
+                <ListRow key={row} icon={<Skeleton className="h-5 w-5" />} title={<Skeleton className="h-5 w-40" />} description={<Skeleton className="h-4 w-56 max-w-full" />} />
+              ))}
+            </ListGroup>
           ) : models.isError ? (
             <FailureState error={models.error} onRetry={() => void models.refetch()} />
           ) : models.data.models.length === 0 ? (
-            <Text variant="hint">{t(mobile ? "models.emptyMobile" : "models.empty")}</Text>
+            <EmptyState
+              icon={<Cpu size={icon.xl} />}
+              title={t(mobile ? "models.emptyMobile" : "models.empty")}
+              description={t(mobile ? "models.emptyMobileBody" : "models.emptyBody")}
+              action={
+                <Button variant="primary" leading={<Plus size={icon.md} />} onClick={() => void navigate({ to: "/settings/models/new" })}>
+                  {t("modelEditor.add")}
+                </Button>
+              }
+            />
           ) : visibleModels.length === 0 ? (
             <Text variant="hint" role="status">
               {t("models.noResults")}

@@ -1,9 +1,10 @@
+import { CardsSkeleton } from "@/shared/ui/skeletons";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { motion } from "framer-motion";
 import { useTranslation } from "react-i18next";
 import { ImagePlus, Square } from "lucide-react";
-import { Button, cn, Dialog, EmptyState, icon, IconButton, ImageViewer, LoadingState, Panel, Progress, Skeleton, Spinner, motion as m, toast } from "@lettuceai/crisp";
+import { Button, cn, Dialog, EmptyState, icon, IconButton, ImageViewer, Panel, Progress, Skeleton, Spinner, motion as m, toast } from "@lettuceai/crisp";
 import type { ApiClient } from "@/api/client";
 import type { ImageProgress } from "@/api/generated/bindings";
 import { watchJob } from "@/entities/job";
@@ -229,12 +230,11 @@ export function Feed({ api, entries, loading, error, onRetry, hasOlder, loadingO
     }
   };
 
-  if (loading || error || !hasEntries) {
+  if (loading) return <CardsSkeleton cards={4} className="p-4 @xl:p-6" />;
+  if (error || !hasEntries) {
     return (
       <div className="flex h-full items-center justify-center px-4">
-        {loading ? (
-          <LoadingState />
-        ) : error ? (
+        {error ? (
           <FailureState error={error} onRetry={onRetry} />
         ) : (
           <EmptyState icon={<ImagePlus size={icon.xl} />} title={t("emptyFeed")} description={t("emptyFeedHint")} />

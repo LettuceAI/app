@@ -1,3 +1,4 @@
+import { RowsSkeleton } from "@/shared/ui/skeletons";
 import { useState } from "react";
 import type { UseQueryResult } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
@@ -8,7 +9,6 @@ import {
   icon,
   ListGroup,
   ListRowButton,
-  LoadingState,
   SearchField,
   Sheet,
 } from "@lettuceai/crisp";
@@ -77,7 +77,7 @@ export function PromptPickerSheet({
             />
           )}
           {prompts.isPending ? (
-            <LoadingState />
+            <RowsSkeleton />
           ) : prompts.isError ? (
             <FailureState error={prompts.error} onRetry={() => void prompts.refetch()} />
           ) : (

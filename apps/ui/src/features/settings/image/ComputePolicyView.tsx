@@ -1,9 +1,19 @@
+import { GroupsSkeleton } from "@/shared/ui/skeletons";
 import { useState } from "react";
 import { createPortal } from "react-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { Button, Checkbox, ErrorState, icon, Input, ListGroup, ListRow, ListRowButton, LoadingState } from "@lettuceai/crisp";
+import {
+  Button,
+  Checkbox,
+  ErrorState,
+  icon,
+  Input,
+  ListGroup,
+  ListRow,
+  ListRowButton,
+} from "@lettuceai/crisp";
 import type { SdComputePolicy, SdComputePolicyInfo, SdRuntimeRef } from "@/api/generated/bindings";
 import { FailureState } from "@/shared/ui/FailureState";
 import { useSettingsApi } from "../data";
@@ -14,7 +24,7 @@ export function ComputePolicyView({ runtime, onDone, onClose, footerTarget }: { 
   const api = useSettingsApi();
   const policy = useQuery({ queryKey: localImageKeys.policy(runtime.release, runtime.asset), queryFn: () => api.call("sdComputePolicyGet", runtime) });
   if (!policy.data) {
-    if (!policy.isError) return <LoadingState />;
+    if (!policy.isError) return <GroupsSkeleton />;
     if (imageFailureKind(policy.error) === "runtime_incompatible") {
       return <ErrorState title={t("image.local.policy.incompatibleTitle")} description={t("image.local.policy.incompatibleBody")} size="sm" />;
     }

@@ -24,7 +24,8 @@ import {
   UserRound,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { Alert, Avatar, Button, confirm, icon, IconButton, Input, ListGroup, ListRow, ListRowButton, LoadingState, Switch, toast } from "@lettuceai/crisp";
+import { Alert, Avatar, Button, confirm, icon, IconButton, Input, ListGroup, ListRow, ListRowButton, Switch, toast } from "@lettuceai/crisp";
+import { GroupsSkeleton } from "@/shared/ui/skeletons";
 import { overrideCount } from "@/entities/model/model-config";
 import { queryKeys } from "@/api/query-keys";
 import { startDirectChat, startGroupChat } from "../../data/actions";
@@ -69,7 +70,7 @@ export function SettingsRoot({ ctx, name, avatar, onOpenMemories, onBranches, on
   const [renaming, setRenaming] = useState(false);
   const [title, setTitle] = useState("");
 
-  if (!settings) return <LoadingState />;
+  if (!settings) return <GroupsSkeleton />;
 
   const personaId = effectivePersonaId(settings.persona, personas.data?.defaultId ?? null);
   const personaValue = personas.isPending ? t("settings.loading") : personas.isError ? t("settings.loadFailed") : personaId ? (personas.data.items.find((entry) => entry.id === personaId)?.title ?? t("persona.none")) : t("persona.none");

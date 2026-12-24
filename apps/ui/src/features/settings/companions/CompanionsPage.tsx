@@ -1,3 +1,4 @@
+import { SettingsColumnsSkeleton } from "@/shared/ui/skeletons";
 import { useRef } from "react";
 import { useLocation, useNavigate, useRouter, useSearch } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
@@ -5,10 +6,7 @@ import { HeartPulse, PenLine } from "lucide-react";
 import {
   CrispStringsProvider,
   icon,
-  ListGroup,
-  ListRow,
   Page,
-  Skeleton,
   Tab,
   TabList,
   Tabs,
@@ -92,19 +90,7 @@ export function CompanionsPage() {
         )}
         {!writer ? (
           settings.error === null && (
-            <div className="space-y-7" role="status" aria-label={t("loadingSettings")}>
-              {[2, 2, 1].map((count, index) => (
-                <ListGroup key={index} label={<Skeleton className="h-4 w-24" />}>
-                  {Array.from({ length: count }, (_, index) => (
-                    <ListRow
-                      key={index}
-                      title={<Skeleton className="h-5 w-36" />}
-                      description={<Skeleton className="h-4 w-48 max-w-full" />}
-                    />
-                  ))}
-                </ListGroup>
-              ))}
-            </div>
+            <SettingsColumnsSkeleton label={t("loadingSettings")} start={[2, 1]} end={[3]} />
           )
         ) : tab === "writer" ? (
           <WriterTab

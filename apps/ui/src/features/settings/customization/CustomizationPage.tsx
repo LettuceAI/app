@@ -1,3 +1,4 @@
+import { SettingsColumnsSkeleton } from "@/shared/ui/skeletons";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate, useRouter, useSearch } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
@@ -6,12 +7,9 @@ import {
   CrispStringsProvider,
   icon,
   IconButton,
-  ListGroup,
-  ListRow,
   Page,
   Segmented,
   Sheet,
-  Skeleton,
   Tab,
   TabList,
   Tabs,
@@ -181,20 +179,7 @@ export function CustomizationPage() {
             )}
             {!preferences.ready ? (
               preferences.error === null && (
-                <div className="space-y-7" role="status" aria-label={t("loading")}>
-                  {[1, 3, 1].map((count, index) => (
-                    <ListGroup key={index} label={<Skeleton className="h-4 w-24" />}>
-                      {Array.from({ length: count }, (_, row) => (
-                        <ListRow
-                          key={row}
-                          title={<Skeleton className="h-5 w-32" />}
-                          description={<Skeleton className="h-4 w-48" />}
-                          trailing={<Skeleton className="h-6 w-10" />}
-                        />
-                      ))}
-                    </ListGroup>
-                  ))}
-                </div>
+                <SettingsColumnsSkeleton label={t("loading")} start={[1, 1, 1]} end={[3]} />
               )
             ) : tab === "general" ? (
               <GeneralTab phone={phone} />

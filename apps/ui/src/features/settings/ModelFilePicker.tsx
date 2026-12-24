@@ -2,7 +2,8 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { FileUp } from "lucide-react";
-import { Button, ListGroup, ListRowButton, LoadingState, SearchField, Sheet, Text, fileSize, icon, useCompactLayout } from "@lettuceai/crisp";
+import { Button, ListGroup, ListRowButton, SearchField, Sheet, Text, fileSize, icon, useCompactLayout } from "@lettuceai/crisp";
+import { RowsSkeleton } from "@/shared/ui/skeletons";
 import type { RemoteModelContract, SdInstalledModel } from "@/api/generated/bindings";
 import { ModelPickerSheet } from "@/entities/model/ModelPickerSheet";
 import { ModelFilterSheet } from "@/entities/model/ModelFilterSheet";
@@ -69,7 +70,7 @@ export function ModelFilePicker({ open, accountId, kind, providerKind, providerN
     <div className="space-y-3">
       <SearchField value={search} onChange={setSearch} aria-label={t("modelEditor.search")} placeholder={t("modelEditor.search")} />
       {error !== null && <FailureState error={error} size="sm" />}
-      {result.isFetching && <LoadingState />}
+      {result.isFetching && <RowsSkeleton icon={false} />}
       {result.isError && <FailureState error={result.error} onRetry={() => void result.refetch()} />}
       <ListGroup>{shown.map((entry) => <ListRowButton key={entry.id} title={entry.name ?? entry.id} description={entry.detail} onClick={() => choose(entry)} />)}</ListGroup>
       {result.isSuccess && shown.length === 0 && <Text variant="hint">{t(remoteKind ? "models.noResults" : "modelEditor.emptyLibrary")}</Text>}
@@ -98,7 +99,7 @@ export function ModelComponentPicker({ field, onClose, onPick }: { field: "text_
   return <Sheet open={field !== null} onClose={onClose} title={t("modelEditor.chooseFile")}>
     <div className="space-y-3">
       {error !== null && <FailureState error={error} size="sm" />}
-      {library.isFetching && <LoadingState />}
+      {library.isFetching && <RowsSkeleton icon={false} />}
       {library.isError && <FailureState error={library.error} onRetry={() => void library.refetch()} />}
       <ListGroup>{library.data?.files.filter((file) => file.role === null || `${file.role}_path` === shown).map((file) => <ListRowButton key={file.path} title={file.filename} description={file.path} onClick={() => select(file.path)} />)}</ListGroup>
       <Button variant="secondary" onClick={() => void browse()}>{t("modelEditor.browseFile")}</Button>

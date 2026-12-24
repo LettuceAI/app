@@ -1,7 +1,8 @@
 import { AnimatePresence, motion } from "framer-motion";
 import { ArrowLeft, ArrowRight, Search } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { Input, LoadingState, icon, motion as m } from "@lettuceai/crisp";
+import { Input, icon, motion as m } from "@lettuceai/crisp";
+import { RowsSkeleton } from "@/shared/ui/skeletons";
 import { FailureState } from "@/shared/ui/FailureState";
 import { ConnectNote } from "../components/ConnectNote";
 import { ProviderForm } from "../components/ProviderForm";
@@ -37,7 +38,7 @@ export function ConnectScreen() {
   );
 
   const list = catalog.isPending ? (
-    <LoadingState label={t("model.picker.loading")} />
+    <RowsSkeleton rows={5} label={t("model.picker.loading")} />
   ) : catalog.isError ? (
     <FailureState error={catalog.error} onRetry={() => void catalog.refetch()} />
   ) : (

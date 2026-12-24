@@ -2,7 +2,8 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { Badge, Button, Chip, confirm, icon, Input, ListGroup, ListRow, ListRowButton, LoadingState, Segmented, Switch, Textarea } from "@lettuceai/crisp";
+import { Badge, Button, Chip, confirm, icon, Input, ListGroup, ListRow, ListRowButton, Segmented, Switch, Textarea } from "@lettuceai/crisp";
+import { RowsSkeleton } from "@/shared/ui/skeletons";
 import type { CharacterNoteRecurrence, CharacterNoteView, GroupNoteView } from "@/api/generated/bindings";
 import { FailureState } from "@/shared/ui/FailureState";
 import { deleteGroupNote, deleteNote, saveGroupNote, saveNote } from "../../data/chat-actions";
@@ -157,7 +158,7 @@ export function NotesView({ ctx }: { ctx: PanelCtx }) {
   const [editing, setEditing] = useState<AnyNote | "new" | null>(null);
   const owner: Owner = { characterId: ctx.characterId, groupId };
   if (!groupId && !ctx.characterId) return null;
-  if (notes.isPending) return <LoadingState />;
+  if (notes.isPending) return <RowsSkeleton rows={3} icon={false} />;
   if (notes.isError) return <FailureState error={notes.error} onRetry={() => void notes.refetch()} />;
   if (editing) return <NoteForm ctx={ctx} owner={owner} initial={editing === "new" ? null : editing} onDone={() => setEditing(null)} />;
   const toggle = (note: AnyNote, enabled: boolean) =>

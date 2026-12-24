@@ -126,6 +126,9 @@ async function click(name: string | RegExp) {
   await waitFor(() => expect(button.hasAttribute("disabled")).toBe(false));
   fireEvent.click(button);
 }
+async function submitButton() {
+  return within(await screen.findByRole("dialog")).findByRole("button", { name: "Add provider" });
+}
 afterEach(() => {
   cleanup();
 });
@@ -146,7 +149,7 @@ describe("provider settings", () => {
       providerVerify: verify,
     });
     await click("Add");
-    expect(screen.getByRole("button", { name: "Add provider" }).hasAttribute("disabled")).toBe(false);
+    expect((await submitButton()).hasAttribute("disabled")).toBe(false);
     fireEvent.change(screen.getByLabelText("Base URL"), { target: { value: "https://ollama.com/api" } });
     fireEvent.change(screen.getByLabelText("API key (optional)"), { target: { value: " ollama-key " } });
     await click("Verify connection");
@@ -154,7 +157,7 @@ describe("provider settings", () => {
       type: "draft",
       draft: { provider_kind: "ollama", base_url: "https://ollama.com/api", api_key: "ollama-key", config: { kind: "ollama", sprout: null } },
     }));
-    await click("Add provider");
+    fireEvent.click(await submitButton());
     await waitFor(() => expect(save).toHaveBeenCalledOnce());
     expect(save).toHaveBeenLastCalledWith(expect.objectContaining({ api_key: "ollama-key", clear_api_key: false }));
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "New provider" })).toBeNull());
@@ -243,7 +246,7 @@ describe("provider settings", () => {
     });
     await click("Add");
     expect(screen.queryByRole("switch", { name: "Stream responses" })).toBeNull();
-    const add = screen.getByRole("button", { name: "Add provider" });
+    const add = (await submitButton());
     if (kind === "comfyui") {
       expect(add.hasAttribute("disabled")).toBe(true);
       fireEvent.change(screen.getByLabelText("Text-to-image workflow (API JSON)"), { target: { value: '{"nodes":[],"links":[]}' } });
@@ -255,7 +258,7 @@ describe("provider settings", () => {
     await click("Verify connection");
     await waitFor(() => expect(verify).toHaveBeenCalledOnce());
     expect(verify.mock.calls[0]?.[0]).toMatchObject({ type: "draft", draft: { provider_kind: kind, api_key: null } });
-    await click("Add provider");
+    fireEvent.click(await submitButton());
     await waitFor(() => expect(saved).toBeDefined());
     expect(saved).toMatchObject({ account: { provider_kind: kind, streaming_enabled: false }, api_key: null });
     if (kind === "comfyui") expect(saved?.account.config).toEqual({ kind, txt2img_workflow: workflow, img2img_workflow: edited });
@@ -309,7 +312,7 @@ describe("provider settings", () => {
     });
     await click("Add");
     fireEvent.change(screen.getByLabelText("API key"), { target: { value: "secret" } });
-    await click("Add provider");
+    fireEvent.click(await submitButton());
     await waitFor(() => expect(saved?.account.id).toBe(null));
     expect(saved?.expected_revision).toBe(null);
     expect(saved?.api_key).toBe("secret");
@@ -346,7 +349,7 @@ describe("provider settings", () => {
     fireEvent.click(screen.getByRole("button", { name: "Provider type" }));
     fireEvent.click(await screen.findByRole("button", { name: /ElevenLabs/ }));
     fireEvent.change(screen.getByLabelText("API key"), { target: { value: "audio-secret" } });
-    await click("Add provider");
+    fireEvent.click(await submitButton());
     await waitFor(() => expect(create).toHaveBeenCalled());
     expect(create.mock.calls[0]?.[0]).toMatchObject({
       draft: { configuration: { type: "elevenlabs" }, api_key: "audio-secret" },
@@ -654,7 +657,7 @@ describe("model settings", () => {
     expect(screen.getByRole("button", { name: /My model/ })).toBeTruthy();
     models = [];
     await act(async () => transport.emitAppEvent({ type: "models_changed" }));
-    expect(await screen.findByText("No models yet. Add one to get started.")).toBeTruthy();
+    expect(await screen.findByText("No models yet")).toBeTruthy();
   });
 });
 
@@ -980,7 +983,7 @@ describe("custom provider editor", () => {
     fireEvent.change(screen.getByLabelText("System role"), { target: { value: "developer" } });
     fireEvent.click(screen.getByRole("switch", { name: "Allow invalid TLS certificates" }));
     fireEvent.click(screen.getByRole("switch", { name: "Sync reasoning state" }));
-    await click("Add provider");
+    fireEvent.click(await submitButton());
     await waitFor(() => expect(saved).toBeDefined());
     expect(saved).toMatchObject({
       api_key: "secret",
@@ -1016,7 +1019,7 @@ describe("custom provider editor", () => {
     });
     fireEvent.change(screen.getByLabelText("API key"), { target: { value: "secret" } });
     fireEvent.click(screen.getByRole("switch", { name: "Supports streaming" }));
-    await click("Add provider");
+    fireEvent.click(await submitButton());
     await waitFor(() => expect(saved).toBeDefined());
     expect(saved?.account.streaming_enabled).toBe(false);
     expect(saved?.account.config).toMatchObject({ streaming: false });
@@ -1048,11 +1051,11 @@ describe("custom provider editor", () => {
     });
     fireEvent.click(screen.getByRole("switch", { name: "Fetch models" }));
     fireEvent.change(screen.getByLabelText("Models endpoint"), { target: { value: "" } });
-    expect(screen.getByRole("button", { name: "Add provider" }).hasAttribute("disabled")).toBe(
+    expect((await submitButton()).hasAttribute("disabled")).toBe(
       true,
     );
     fireEvent.click(screen.getByRole("switch", { name: "Fetch models" }));
-    await click("Add provider");
+    fireEvent.click(await submitButton());
     await waitFor(() => expect(saved).toBeDefined());
     expect(saved).toMatchObject({
       api_key: null,

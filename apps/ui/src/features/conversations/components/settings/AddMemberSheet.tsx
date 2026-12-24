@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
-import { Avatar, EmptyState, ListGroup, ListRowButton, LoadingState, SearchField, Sheet } from "@lettuceai/crisp";
+import { Avatar, EmptyState, ListGroup, ListRowButton, SearchField, Sheet } from "@lettuceai/crisp";
+import { RowsSkeleton } from "@/shared/ui/skeletons";
 import type { ApiClient } from "@/api/client";
 import { FailureState } from "@/shared/ui/FailureState";
 import { libraryCastQuery } from "../../data/settings-queries";
@@ -35,7 +36,7 @@ export function AddMemberSheet({ api, open, taken, busy, onClose, onPick }: AddM
           <SearchField value={query} onChange={setQuery} placeholder={t("members.add.search")} aria-label={t("members.add.search")} />
         )}
         {cast.isPending ? (
-          <LoadingState />
+          <RowsSkeleton />
         ) : cast.isError ? (
           <FailureState error={cast.error} onRetry={() => void cast.refetch()} />
         ) : candidates.length === 0 ? (

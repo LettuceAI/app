@@ -3,7 +3,8 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCanGoBack, useNavigate, useParams, useRouteContext, useRouter } from "@tanstack/react-router";
 import { GitBranch, MessageSquare, MoreHorizontal, Pencil, Trash2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { Badge, confirm, ConnectedTree, icon, IconButton, ListGroup, ListRowButton, LoadingState, Page, Sheet, toast } from "@lettuceai/crisp";
+import { Badge, confirm, ConnectedTree, icon, IconButton, ListGroup, ListRowButton, Page, Sheet, toast } from "@lettuceai/crisp";
+import { RowsSkeleton } from "@/shared/ui/skeletons";
 import { isApiFailure } from "@/api/client";
 import type { ConnectedTreeNode } from "@lettuceai/crisp";
 import type { ConversationBranchList, ConversationBranchView } from "@/api/generated/bindings";
@@ -61,7 +62,7 @@ function BranchesScreen({ conversationId }: { conversationId: string }) {
       {failed ? (
         <FailureState error={failed.error} onRetry={() => void failed.refetch()} />
       ) : !branches.isSuccess || !chats.isSuccess ? (
-        <LoadingState />
+        <RowsSkeleton icon={false} />
       ) : (
         <ConnectedTree aria-label={t("branches.title")} nodes={buildTree(chats.data, conversationId, branches.data).map((item) => toNode(item, branches.data))} />
       )}

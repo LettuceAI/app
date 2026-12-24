@@ -1,9 +1,10 @@
+import { EditorSkeleton } from "@/shared/ui/skeletons";
 import { useLayoutEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useBlocker, useCanGoBack, useNavigate, useRouteContext, useRouter } from "@tanstack/react-router";
 import { ArrowRight, BookOpen, Check, ListPlus, MessageSquare, SlidersHorizontal, Users } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { ActionBar, Alert, Button, confirm, dismissTopLayer, icon, LoadingState, Page, Stepper, toast, useCompactLayout, Wizard } from "@lettuceai/crisp";
+import { ActionBar, Alert, Button, confirm, dismissTopLayer, icon, Page, Stepper, toast, useCompactLayout, Wizard } from "@lettuceai/crisp";
 import { appStatusQuery } from "@/api/app-status-query";
 import { isApiFailure } from "@/api/client";
 import { queryKeys } from "@/api/query-keys";
@@ -115,7 +116,7 @@ export function CreateGroupPage() {
   const [initial, setInitial] = useState<GroupForm | null>(null);
   const failed = [start, settings].find((query) => query.isError);
   if (failed) return <Page title={t("create.title")}><FailureState error={failed.error} onRetry={() => void failed.refetch()} /></Page>;
-  if (!start.data || !settings.data) return <Page title={t("create.title")}><LoadingState /></Page>;
+  if (!start.data || !settings.data) return <Page title={t("create.title")}><EditorSkeleton /></Page>;
   if (!initial) {
     setInitial(newGroupForm(start.data.presentation.chat_appearance, settings.data.global.dynamic_memory.enabled));
     return null;

@@ -11,7 +11,6 @@ import {
   KeyValue,
   ListGroup,
   ListRowButton,
-  LoadingState,
   Page,
   Pagination,
   Panel,
@@ -20,6 +19,7 @@ import {
   Table,
   toast,
 } from "@lettuceai/crisp";
+import { CardsSkeleton } from "@/shared/ui/skeletons";
 import { queryKeys } from "@/api/query-keys";
 import { FailureState } from "@/shared/ui/FailureState";
 import { SelectMenuField } from "@/shared/ui/SelectMenuField";
@@ -131,7 +131,7 @@ function DetailSheet({ id, metrics, onClose }: { id: string | null; metrics: rea
       description={metric ? [format.date(metric.createdAt), metric.backend].filter(Boolean).join(" · ") : undefined}
     >
       {detail.isPending ? (
-        <LoadingState />
+        <CardsSkeleton cards={4} />
       ) : detail.isError ? (
         <FailureState size="sm" error={detail.error} onRetry={() => void detail.refetch()} />
       ) : !detail.data || !metric ? (
@@ -366,7 +366,7 @@ export function PerformancePage() {
       }
     >
       {metrics.isPending ? (
-        <LoadingState />
+        <CardsSkeleton />
       ) : metrics.isError ? (
         <FailureState error={metrics.error} onRetry={() => void metrics.refetch()} />
       ) : items.length === 0 ? (

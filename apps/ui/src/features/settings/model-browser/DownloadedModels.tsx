@@ -20,7 +20,6 @@ import {
   IconButton,
   ListGroup,
   ListRow,
-  LoadingState,
   Menu,
   MenuContent,
   MenuItem,
@@ -33,6 +32,7 @@ import {
   toast,
   Tooltip,
 } from "@lettuceai/crisp";
+import { RowsSkeleton } from "@/shared/ui/skeletons";
 import type { LocalModelFile, ProviderAccountView } from "@/api/generated/bindings";
 import { revealLocalModel } from "@/api/local-model-files";
 import { queryKeys } from "@/api/query-keys";
@@ -304,7 +304,7 @@ function LocalDownloaded() {
       {dir.isError && <FailureState error={dir.error} onRetry={() => void dir.refetch()} />}
       <FolderMoves state={folderMoves} />
       {files.isPending ? (
-        <LoadingState />
+        <RowsSkeleton />
       ) : files.isError ? (
         <FailureState error={files.error} onRetry={() => void files.refetch()} />
       ) : rows.length === 0 ? (
@@ -463,7 +463,7 @@ function OllamaDownloaded({ account }: { account: ProviderAccountView }) {
         )}
       </div>
       {models.isPending ? (
-        <LoadingState />
+        <RowsSkeleton />
       ) : models.isError ? (
         <FailureState error={models.error} onRetry={() => void models.refetch()} />
       ) : rows.length === 0 ? (

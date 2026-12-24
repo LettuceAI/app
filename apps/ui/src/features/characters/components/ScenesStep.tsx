@@ -131,7 +131,7 @@ export function ScenesStep({ form, update, phone, editorOpen, selectedId, onSele
 
   if (scenes.length === 0) return <div className="space-y-6">
     <p className="max-w-3xl text-base text-fg-2">{t("scenes.body")}</p>
-    <EmptyState title={t("scenes.empty")} description={t(mode === "edit" ? "scenes.emptyBodyEdit" : "scenes.emptyBody")} action={<Button variant="tonal" leading={<Plus size={icon.md} />} onClick={add}>{t("scenes.addFirst")}</Button>} />
+    <EmptyState title={t("scenes.empty")} description={t(mode === "edit" ? "scenes.emptyBodyEdit" : "scenes.emptyBody")} action={<Button variant="primary" leading={<Plus size={icon.md} />} onClick={add}>{t("scenes.addFirst")}</Button>} />
   </div>;
 
   return <div className="space-y-6">

@@ -1,9 +1,10 @@
+import { CardsSkeleton, GroupsSkeleton, RowsSkeleton } from "@/shared/ui/skeletons";
 import { useMemo, useRef, useState, type ReactNode } from "react";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { useNavigate, useParams, useRouteContext, useSearch } from "@tanstack/react-router";
 import { Brain, Sprout } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { AppBar, Avatar, Button, CrispStringsProvider, EmptyState, icon, ListGroup, LoadingState, relativeTime, Sheet, Skeleton, Tab, TabList, Tabs, Text, toast, Tooltip, useCompactLayout } from "@lettuceai/crisp";
+import { AppBar, Avatar, Button, CrispStringsProvider, EmptyState, icon, ListGroup, relativeTime, Sheet, Skeleton, Tab, TabList, Tabs, Text, toast, Tooltip, useCompactLayout } from "@lettuceai/crisp";
 import type { MemoryCycleView, MemoryItemView, SoulFactView, TimelineMessage } from "@/api/generated/bindings";
 import { useClosingValue } from "@/shared/hooks/useClosingValue";
 import { FailureState } from "@/shared/ui/FailureState";
@@ -142,23 +143,23 @@ function CompanionScreen({ conversationId }: { conversationId: string }) {
 
   let body: ReactNode;
   let side: ReactNode = null;
-  if (timeline.isPending || (characterId !== null && character.isPending)) body = <LoadingState />;
+  if (timeline.isPending || (characterId !== null && character.isPending)) body = <CardsSkeleton />;
   else if (timeline.isError) body = <FailureState error={timeline.error} onRetry={() => void timeline.refetch()} />;
   else if (character.isError && character.data === undefined) body = <FailureState error={character.error} onRetry={() => void character.refetch()} />;
   else if (!companion) body = <EmptyState icon={<Sprout size={icon.xl} />} title={t("companion.unavailable")} description={t("companion.unavailableBody")} action={<Button onClick={openChat}>{t("companion.back")}</Button>} />;
-  else if (settings.isPending) body = <LoadingState />;
+  else if (settings.isPending) body = <RowsSkeleton icon={false} />;
   else if (settings.isError && settings.data === undefined) body = <FailureState error={settings.error} onRetry={() => void settings.refetch()} />;
   else if ((tab === "memories" || tab === "activity") && !memoryOn) body = <EmptyState icon={<Brain size={icon.xl} />} title={t("memory.off.title")} description={t("memory.off.description")} action={<Button onClick={() => void navigate({ to: "/chat/$conversationId", params: { conversationId }, search: { panel: "settings" }, state: { panelPushed: true } })}>{t("memory.off.action")}</Button>} />;
-  else if (tab === "soul") body = soul.isPending ? <LoadingState /> : soul.isError && soul.data === undefined ? <FailureState error={soul.error} onRetry={() => void soul.refetch()} /> : soul.data ? <SoulTab api={api} conversationId={conversationId} soul={soul.data} onSources={setSources} /> : null;
+  else if (tab === "soul") body = soul.isPending ? <GroupsSkeleton /> : soul.isError && soul.data === undefined ? <FailureState error={soul.error} onRetry={() => void soul.refetch()} /> : soul.data ? <SoulTab api={api} conversationId={conversationId} soul={soul.data} onSources={setSources} /> : null;
   else if (tab === "activity") body = <div className="space-y-4">{phone && dynamic && memory.data && <StatusCard api={api} conversationId={conversationId} status={memory.data.status} />}<ActivityTab companion cycles={cycleItems} hasMore={cycles.hasNextPage} loadingMore={cycles.isFetchingNextPage} loading={dynamic && cycles.isPending} error={dynamic ? cycles.error : null} onRetry={() => void (cycles.isFetchNextPageError ? cycles.fetchNextPage() : cycles.refetch())} onLoadMore={() => void cycles.fetchNextPage()} onRevert={revert} items={memory.data?.items} onRestore={restore} /></div>;
-  else if (tab === "memories" && memoryOn && memory.isPending) body = <LoadingState />;
+  else if (tab === "memories" && memoryOn && memory.isPending) body = <RowsSkeleton icon={false} />;
   else if (tab === "memories" && memoryOn && memory.isError && memory.data === undefined) body = <FailureState error={memory.error} onRetry={() => void memory.refetch()} />;
   else if (tab === "memories") body = memory.data ? <MemoriesTab companion items={memory.data.items} dynamic={dynamic} onOpen={edit} onAdd={() => setTarget({ kind: "add" })} /> : null;
   else if (state.isError && state.data === undefined) body = <FailureState error={state.error} onRetry={() => void state.refetch()} />;
   else if (soul.isError && soul.data === undefined) body = <FailureState error={soul.error} onRetry={() => void soul.refetch()} />;
   else if (emotion.isError && emotion.data === undefined) body = <FailureState error={emotion.error} onRetry={() => void emotion.refetch()} />;
   else if (state.isPending || soul.isPending || emotion.isPending) body = <div className="grid grid-cols-2 gap-2 @2xl:grid-cols-3 @6xl:grid-cols-6" aria-hidden="true">{[0, 1, 2, 3, 4, 5].map((index) => <Skeleton key={index} className="h-28 w-full" />)}</div>;
-  else if (soul.data && emotion.data && state.data !== undefined) body = <RelationshipTab api={api} state={state.data} soul={soul.data} emotion={emotion.data} items={memory.data?.items ?? null} timelineFallback={memoryOn && memory.isPending ? <LoadingState /> : memoryOn && memory.isError && memory.data === undefined ? <FailureState error={memory.error} onRetry={() => void memory.refetch()} /> : null} name={name} phone={phone} firstMessageAt={firstMessageAt} onOpen={edit} />;
+  else if (soul.data && emotion.data && state.data !== undefined) body = <RelationshipTab api={api} state={state.data} soul={soul.data} emotion={emotion.data} items={memory.data?.items ?? null} timelineFallback={memoryOn && memory.isPending ? <RowsSkeleton icon={false} /> : memoryOn && memory.isError && memory.data === undefined ? <FailureState error={memory.error} onRetry={() => void memory.refetch()} /> : null} name={name} phone={phone} firstMessageAt={firstMessageAt} onOpen={edit} />;
 
   if (memory.data && (tab === "memories" || tab === "activity")) side = <div className="space-y-4">
     {dynamic && <StatusCard api={api} conversationId={conversationId} status={memory.data.status} />}
@@ -183,7 +184,7 @@ function CompanionScreen({ conversationId }: { conversationId: string }) {
     {memory.data && shown && <MemorySheet key={session} open={target !== null} item={shown.kind === "edit" ? shown.item : null} companionName={name} categories={memory.data.allowed_categories} busy={saving} onClose={() => setTarget(null)} onSave={(draft) => void save(shown.kind === "edit" ? shown.item : null, draft)} onDelete={() => { if (shown.kind === "edit") void remove(shown.item); }} />}
     {memory.data && <SummarySheet key={summarySession} open={summaryOpen} text={memory.data.summary?.text ?? ""} parts={memory.data.summary_parts} conversationId={conversationId} dynamic={dynamic} busy={saving} onClose={() => setSummaryOpen(false)} onSave={(text, close) => void saveSummary(text, close)} onClear={() => void saveSummary(null)} />}
     <Sheet open={sources !== null} onClose={() => setSources(null)} placement="auto" size="md" title={t("companion.soul.sourcesTitle")} description={shownSources ? t("companion.soul.sourceDescription", { category: t(`companion.soul.categories.${shownSources.category}`), text: shownSources.value }) : undefined}>
-      <div className="space-y-3 pb-2">{!memoryOn ? <Text variant="hint">{t("memory.off.description")}</Text> : memory.isPending ? <LoadingState /> : memory.isError && memory.data === undefined ? <FailureState error={memory.error} onRetry={() => void memory.refetch()} /> : sourceItems.length > 0 ? <ListGroup label={t("companion.memories.total", { count: sourceItems.length })}>{sourceItems.map((item) => <MemoryRow key={item.id} companion item={item} onOpen={() => edit(item)} />)}</ListGroup> : <Text variant="hint">{t("companion.soul.sourcesEmpty")}</Text>}{sourceItems.length > 0 && missingSources > 0 && <Text variant="hint">{t("companion.soul.sourcesMissing", { count: missingSources })}</Text>}</div>
+      <div className="space-y-3 pb-2">{!memoryOn ? <Text variant="hint">{t("memory.off.description")}</Text> : memory.isPending ? <RowsSkeleton icon={false} /> : memory.isError && memory.data === undefined ? <FailureState error={memory.error} onRetry={() => void memory.refetch()} /> : sourceItems.length > 0 ? <ListGroup label={t("companion.memories.total", { count: sourceItems.length })}>{sourceItems.map((item) => <MemoryRow key={item.id} companion item={item} onOpen={() => edit(item)} />)}</ListGroup> : <Text variant="hint">{t("companion.soul.sourcesEmpty")}</Text>}{sourceItems.length > 0 && missingSources > 0 && <Text variant="hint">{t("companion.soul.sourcesMissing", { count: missingSources })}</Text>}</div>
     </Sheet>
     {shownEffect && <EffectSheet key={shownEffect.id} api={api} conversationId={conversationId} message={shownEffect} open={effectMessage !== null} onClose={() => setEffectMessage(null)} />}
   </CrispStringsProvider>;

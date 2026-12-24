@@ -1,3 +1,4 @@
+import { SettingsColumnsSkeleton } from "@/shared/ui/skeletons";
 import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLocation, useNavigate, useRouter, useSearch } from "@tanstack/react-router";
@@ -12,7 +13,6 @@ import {
   ListGroup,
   ListRow,
   ListRowButton,
-  LoadingState,
   Page,
   Segmented,
   Switch,
@@ -127,7 +127,7 @@ export function MemoryPage() {
     queryFn: () => api.call("embeddingStatus"),
   });
   let body;
-  if (settings.isPending || status.isPending) body = <LoadingState />;
+  if (settings.isPending || status.isPending) body = <SettingsColumnsSkeleton start={[2, 2]} end={[4]} />;
   else if (settings.isError)
     body = <FailureState error={settings.error} onRetry={() => void settings.refetch()} />;
   else if (status.isError)

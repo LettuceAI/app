@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { Cpu, EthernetPort, ExternalLink, Plus, Volume2 } from "lucide-react";
-import { Button, Checkbox, confirm, Field, Input, ListGroup, ListRow, ListRowButton, LoadingState, Page, Sheet, Switch, Text, Textarea, icon } from "@lettuceai/crisp";
+import { Button, Checkbox, confirm, EmptyState, Field, Input, ListGroup, ListRow, ListRowButton, Page, Sheet, Skeleton, Switch, Text, Textarea, icon, useCrispStrings } from "@lettuceai/crisp";
 import { isApiFailure } from "@/api/client";
 import type { AudioProviderConfiguration, AudioProviderView, ProviderAccountView, ProviderDescriptorContract } from "@/api/generated/bindings";
 import { queryKeys } from "@/api/query-keys";
@@ -34,6 +34,7 @@ export function ProvidersPage() {
   const audio = useQuery({ queryKey: queryKeys.audioProviders.all, queryFn: () => api.call("audioProvidersList") });
   const models = useQuery({ queryKey: queryKeys.models.list(), queryFn: () => api.call("modelsList") });
   const { t: common } = useTranslation();
+  const { strings: crisp } = useCrispStrings();
   const [editor, setEditor] = useState<Editor | null>(null);
   const closingEditor = useClosingValue(editor);
   const visibleAudio = (audio.data ?? []).filter((provider) => !linkedAudioKinds.has(provider.configuration.type));
@@ -90,7 +91,20 @@ export function ProvidersPage() {
       >
         {catalog.isError && <FailureState error={catalog.error} onRetry={() => void catalog.refetch()} />}
         {pending ? (
-          <LoadingState />
+          <div className="@container space-y-7" role="status" aria-label={crisp.loadingState}>
+            {[4, 2].map((count) => (
+              <div key={count} className="space-y-3">
+                <Skeleton className="mx-1 h-4 w-24" />
+                <div className="grid grid-cols-1 gap-2 @min-[53rem]:grid-cols-2">
+                  {Array.from({ length: count }, (_, row) => (
+                    <ListGroup key={row}>
+                      <ListRow icon={<Skeleton className="h-5 w-5" />} title={<Skeleton className="h-5 w-32" />} description={<Skeleton className="h-4 w-48 max-w-full" />} />
+                    </ListGroup>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
         ) : error ? (
           <FailureState error={error} onRetry={retry} />
         ) : (
@@ -174,7 +188,18 @@ export function ProvidersPage() {
             )}
           </div>
         )}
-        {!pending && !error && !hasAny && <Text variant="hint">{t("providers.empty")}</Text>}
+        {!pending && !error && !hasAny && (
+          <EmptyState
+            icon={<EthernetPort size={icon.xl} />}
+            title={t("providers.empty")}
+            description={t("providers.emptyBody")}
+            action={
+              <Button variant="primary" disabled={!catalog.data?.length} leading={<Plus size={icon.md} />} onClick={() => setEditor({})}>
+                {t("providers.add")}
+              </Button>
+            }
+          />
+        )}
       </Page>
       {closingEditor.shown && (
         <ProviderEditor

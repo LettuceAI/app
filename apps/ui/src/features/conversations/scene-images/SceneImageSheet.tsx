@@ -3,7 +3,8 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { Image, PenLine, Sparkles } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { Alert, Avatar, Button, Checkbox, EmptyState, Field, icon, ListGroup, ListRow, ListRowButton, LoadingState, Sheet, Spinner, Textarea } from "@lettuceai/crisp";
+import { Alert, Avatar, Button, Checkbox, EmptyState, Field, icon, ListGroup, ListRow, ListRowButton, Sheet, Spinner, Textarea } from "@lettuceai/crisp";
+import { RowsSkeleton } from "@/shared/ui/skeletons";
 import { ApiFailure, type ApiClient } from "@/api/client";
 import { appStatusQuery } from "@/api/app-status-query";
 import type { SceneCastSelection, SceneCastView, TimelineMessage } from "@/api/generated/bindings";
@@ -99,7 +100,7 @@ export function SceneImageSheet({ api, conversationId, message, busy, onClose }:
       <Button variant="secondary" className="flex-1" onClick={onClose}>{common("actions.cancel")}</Button>
       <Button variant="primary" className="flex-1" leading={<Image size={icon.md} />} loading={submitting} disabled={waiting || busy || Boolean(active) || castEmpty || !prompt.trim()} onClick={() => void generate()}>{t("sceneImage.generate")}</Button>
     </div> : undefined}>
-    {failure ? <FailureState error={failure.error} onRetry={() => void failure.refetch()} /> : !ready ? <LoadingState /> : !value?.scene_enabled || !model ? <EmptyState size="sm" title={t(!value?.scene_enabled ? "sceneImage.disabled" : "sceneImage.noModel")} description={t("sceneImage.setupHint")} action={<Button variant="secondary" onClick={configure}>{t("sceneImage.settings")}</Button>} /> : <div className="space-y-4 pb-1">
+    {failure ? <FailureState error={failure.error} onRetry={() => void failure.refetch()} /> : !ready ? <RowsSkeleton /> : !value?.scene_enabled || !model ? <EmptyState size="sm" title={t(!value?.scene_enabled ? "sceneImage.disabled" : "sceneImage.noModel")} description={t("sceneImage.setupHint")} action={<Button variant="secondary" onClick={configure}>{t("sceneImage.settings")}</Button>} /> : <div className="space-y-4 pb-1">
       {error && <Alert tone="danger" title={t("sceneImage.failed")} description={common(`errors.code.${error.code}`)} />}
       {writer.error && <Alert tone="danger" title={t("sceneImage.promptFailed")} description={common(`errors.code.${writer.error.code}`)} />}
       {writer.reason && <Alert tone="danger" title={t("sceneImage.promptFailed")} description={t(`sceneImage.writerError.${writer.reason}`, { defaultValue: t("sceneImage.writerError.failed") })} />}

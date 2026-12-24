@@ -23,9 +23,9 @@ import {
   ListGroup,
   ListRow,
   ListRowButton,
-  LoadingState,
   Switch,
 } from "@lettuceai/crisp";
+import { GroupsSkeleton } from "@/shared/ui/skeletons";
 import { appStatusQuery } from "@/api/app-status-query";
 import { queryKeys } from "@/api/query-keys";
 import { openExternalUrl } from "@/api/external-links";
@@ -189,7 +189,7 @@ export function AboutPage() {
         className={`mx-auto w-full max-w-2xl pb-12 ${tabs ? "px-4 pt-1" : "px-10 pt-14"}`}
       >
         {status.isPending ? (
-          <LoadingState label={common("status.loading")} />
+          <GroupsSkeleton label={common("status.loading")} />
         ) : status.isError ? (
           <FailureState error={status.error} onRetry={() => void status.refetch()} />
         ) : (

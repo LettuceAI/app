@@ -5,7 +5,8 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useBlocker } from "@tanstack/react-router";
 import { PanelLeftOpen, PanelRightOpen, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { Button, cn, confirm, icon, IconButton, LoadingState, motion as presets, useCompactLayout } from "@lettuceai/crisp";
+import { Button, cn, confirm, icon, IconButton, motion as presets, useCompactLayout } from "@lettuceai/crisp";
+import { GroupsSkeleton } from "@/shared/ui/skeletons";
 import type { ApiClient } from "@/api/client";
 import { queryKeys } from "@/api/query-keys";
 import { usePreferences, type ChatLook } from "@/entities/preferences";
@@ -122,7 +123,7 @@ function DrawerBody({ api, characterId, groupId, name, onClose, onDraft }: ChatA
   const offscreen = edge === "right" ? "100%" : "-100%";
   const title = t("settings.views.appearance");
   let body;
-  if (!saved || !value) body = query.isError ? <FailureState error={query.error} onRetry={() => void query.refetch()} /> : <LoadingState />;
+  if (!saved || !value) body = query.isError ? <FailureState error={query.error} onRetry={() => void query.refetch()} /> : <GroupsSkeleton />;
   else
     body = (
       <div className="space-y-5">

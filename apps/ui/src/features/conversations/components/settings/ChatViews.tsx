@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
-import { ListGroup, ListRowButton, LoadingState } from "@lettuceai/crisp";
+import { ListGroup, ListRowButton } from "@lettuceai/crisp";
+import { RowsSkeleton } from "@/shared/ui/skeletons";
 import { FailureState } from "@/shared/ui/FailureState";
 import { characterQuery } from "../../data/settings-queries";
 import { startDirectChat } from "../../data/actions";
@@ -32,7 +33,7 @@ export function StartersView({ ctx }: { ctx: PanelCtx }) {
     const id = await ctx.run(() => startDirectChat(ctx.api, ctx.queryClient, ctx.characterId ?? "", starterId));
     if (id) ctx.goTo(id, true);
   };
-  if (character.isPending) return <LoadingState />;
+  if (character.isPending) return <RowsSkeleton rows={3} icon={false} />;
   if (character.isError) return <FailureState error={character.error} onRetry={() => void character.refetch()} />;
   return (
     <div className="space-y-3 pb-1">

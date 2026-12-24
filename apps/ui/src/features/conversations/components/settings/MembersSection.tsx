@@ -2,7 +2,8 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { UserMinus, UserPlus } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { Avatar, confirm, icon, IconButton, ListGroup, ListRow, ListRowButton, LoadingState, Meter, Switch } from "@lettuceai/crisp";
+import { Avatar, confirm, icon, IconButton, ListGroup, ListRow, ListRowButton, Meter, Switch } from "@lettuceai/crisp";
+import { RowsSkeleton } from "@/shared/ui/skeletons";
 import { queryKeys } from "@/api/query-keys";
 import { ModelChoiceSheet } from "@/entities/model";
 import { modelsQuery } from "../../data/queries";
@@ -23,7 +24,7 @@ export function MembersSection({ ctx }: { ctx: PanelCtx }) {
   const [modelMember, setModelMember] = useState<string | null>(null);
   const models = useQuery(modelsQuery(api));
   const soulWarning = useMissingSoulWarning(api);
-  if (stats.isPending) return <LoadingState />;
+  if (stats.isPending) return <RowsSkeleton rows={3} />;
   if (stats.isError) return <FailureState error={stats.error} onRetry={() => void stats.refetch()} />;
   const members = stats.data.items.filter((member) => member.enabled);
   const active = members.filter((member) => !member.muted).length;

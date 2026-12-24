@@ -3,7 +3,8 @@ import { createPortal } from "react-dom";
 import { useQuery } from "@tanstack/react-query";
 import { RotateCcw } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { Button, icon, ListGroup, LoadingState } from "@lettuceai/crisp";
+import { Button, icon, ListGroup } from "@lettuceai/crisp";
+import { GroupsSkeleton } from "@/shared/ui/skeletons";
 import type { ProviderAccountView } from "@/api/generated/bindings";
 import { queryKeys } from "@/api/query-keys";
 import { ModelMark } from "@/entities/model/PickerModelMark";
@@ -47,7 +48,7 @@ export function GenerationView({ ctx }: { ctx: PanelCtx }) {
 
   const failed = models.error ?? accounts.error ?? app.error;
   if (failed) return <FailureState error={failed} onRetry={() => void Promise.all([models.refetch(), accounts.refetch(), app.refetch()])} />;
-  if (!models.data || !accounts.data || !app.data || !own) return <LoadingState />;
+  if (!models.data || !accounts.data || !app.data || !own) return <GroupsSkeleton />;
 
   const model = models.data.models.find((entry) => entry.id === ctx.settings?.model.id);
   const modelConfig = model ? parseModelConfig(model.config) : null;

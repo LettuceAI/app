@@ -1,9 +1,10 @@
+import { EditorSkeleton } from "@/shared/ui/skeletons";
 import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useBlocker, useCanGoBack, useNavigate, useRouteContext, useRouter } from "@tanstack/react-router";
 import { ArrowRight, BookOpen, Check, FileText, ListPlus, MessageSquare, User } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { ActionBar, Button, confirm, icon, LoadingState, Page, Stepper, toast, useCompactLayout, Wizard } from "@lettuceai/crisp";
+import { ActionBar, Button, confirm, icon, Page, Stepper, toast, useCompactLayout, Wizard } from "@lettuceai/crisp";
 import { appStatusQuery } from "@/api/app-status-query";
 import { isApiFailure } from "@/api/client";
 import { startDirectChat } from "@/features/conversations";
@@ -198,7 +199,7 @@ export function CreateCharacterPage() {
   const api = useRouteContext({ from: "__root__", select: (context) => context.api });
   const start = useQuery(draftDefaultQuery(api));
   const dynamicMemory = useQuery(dynamicMemoryEnabledQuery(api));
-  if (start.isPending || dynamicMemory.isPending) return <Page title={t("create.title")}><LoadingState /></Page>;
+  if (start.isPending || dynamicMemory.isPending) return <Page title={t("create.title")}><EditorSkeleton /></Page>;
   if (start.isError || dynamicMemory.isError) {
     const failed = start.isError ? start : dynamicMemory;
     return <Page title={t("create.title")}><FailureState error={failed.error} onRetry={() => void failed.refetch()} /></Page>;

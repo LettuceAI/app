@@ -2,7 +2,8 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useBlocker } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
-import { Avatar, Button, dismissTopLayer, Field, icon, ListGroup, ListRowButton, LoadingState, Sheet, Text, Textarea } from "@lettuceai/crisp";
+import { Avatar, Button, dismissTopLayer, Field, icon, ListGroup, ListRowButton, Sheet, Text, Textarea } from "@lettuceai/crisp";
+import { RowsSkeleton } from "@/shared/ui/skeletons";
 import { Cpu as CpuIcon } from "lucide-react";
 import type { ApiClient } from "@/api/client";
 import { ModelChoiceSheet } from "@/entities/model";
@@ -92,7 +93,7 @@ export function RegenerationSheet({ api, conversationId, open, group, speakers, 
             onClick={() => setPicker("speaker")}
           />}
         </ListGroup>
-        {group && settings.isPending && <LoadingState />}
+        {group && settings.isPending && <RowsSkeleton rows={1} />}
         {group && settings.isError && <FailureState size="sm" error={settings.error} onRetry={() => void settings.refetch()} />}
         {missingSpeaker && <Text variant="hint">{t("regeneration.characterUnavailable")}</Text>}
         {waiting && <Text variant="hint">{t("menu.regenerateBusy")}</Text>}

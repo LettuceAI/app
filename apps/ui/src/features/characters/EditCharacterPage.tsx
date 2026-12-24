@@ -1,9 +1,10 @@
+import { EditorSkeleton } from "@/shared/ui/skeletons";
 import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useBlocker, useCanGoBack, useLocation, useNavigate, useParams, useRouteContext, useRouter, useSearch } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
-import { confirm, LoadingState, motion as m, Page, Tab, TabList, Tabs, toast, useCompactLayout } from "@lettuceai/crisp";
+import { confirm, motion as m, Page, Tab, TabList, Tabs, toast, useCompactLayout } from "@lettuceai/crisp";
 import { appStatusQuery } from "@/api/app-status-query";
 import { isApiFailure } from "@/api/client";
 import type { CharacterView_Serialize } from "@/api/generated/bindings";
@@ -289,5 +290,5 @@ export function EditCharacterPage() {
   if (!characterId) return null;
   if (snapshot?.view.id === characterId) return <EditFlow key={characterId} characterId={characterId} view={snapshot.view} lorebooks={snapshot.lorebooks} />;
   if (loaded.isError) return <Page title={t("edit.title")}><FailureState error={loaded.error} onRetry={() => void loaded.refetch()} /></Page>;
-  return <Page title={t("edit.title")}><LoadingState /></Page>;
+  return <Page title={t("edit.title")}><EditorSkeleton /></Page>;
 }

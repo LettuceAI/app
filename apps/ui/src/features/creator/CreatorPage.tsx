@@ -3,7 +3,8 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLocation, useNavigate, useParams, useRouter, useSearch } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
 import { History } from "lucide-react";
-import { Alert, AppBar, Button, icon, IconButton, LoadingState, Resizable, Tab, TabList, Tabs } from "@lettuceai/crisp";
+import { Alert, AppBar, Button, icon, IconButton, Resizable, Tab, TabList, Tabs } from "@lettuceai/crisp";
+import { EditorSkeleton } from "@/shared/ui/skeletons";
 import type { AssetRef, CreatorDraft, CreatorProposalView, CreatorView } from "@/api/generated/bindings";
 import { queryKeys } from "@/api/query-keys";
 import { useAvatarCrop } from "@/entities/image-input";
@@ -121,7 +122,7 @@ function CreatorWorkspace() {
     if (chat && saved.summary.applied_id) await launchChat(saved.summary.applied_id);
   };
 
-  if (query.isPending) return <LoadingState />;
+  if (query.isPending) return <EditorSkeleton className="p-4 @xl:p-6" />;
   if (query.isError || !work) return <FailureState error={query.error} onRetry={() => void query.refetch()} />;
 
   const applied = work.summary.applied_id !== null;

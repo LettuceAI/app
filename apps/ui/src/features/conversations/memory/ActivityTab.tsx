@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { History, Plus, RotateCcw, Undo2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { Accordion, AccordionItem, Badge, Button, cn, confirm, EmptyState, icon, LoadingState, Text } from "@lettuceai/crisp";
+import { Accordion, AccordionItem, Badge, Button, cn, confirm, EmptyState, icon, Text } from "@lettuceai/crisp";
+import { RowsSkeleton } from "@/shared/ui/skeletons";
 import type { MemoryCycleView, MemoryItemView, MemorySummaryStepView } from "@/api/generated/bindings";
 import { FailureState } from "@/shared/ui/FailureState";
 import { restorePlan, type RestorePlan } from "./cycle-restore";
@@ -28,7 +29,7 @@ export function ActivityTab({ cycles, hasMore, loadingMore, loading, error, onRe
   const when = new Intl.DateTimeFormat(i18n.language, { dateStyle: "medium", timeStyle: "short" });
   const windowText = (cycle: Pick<MemoryCycleView, "window_start" | "window_end">) => t("memory.window", { from: cycle.window_start, to: cycle.window_end });
 
-  if (loading) return <LoadingState />;
+  if (loading) return <RowsSkeleton icon={false} />;
   if (cycles.length === 0 && error) return <FailureState error={error} onRetry={onRetry} />;
   if (cycles.length === 0) {
     return <EmptyState icon={<History size={icon.xl} />} title={t("memory.activity.empty")} description={t("memory.activity.emptyBody")} />;

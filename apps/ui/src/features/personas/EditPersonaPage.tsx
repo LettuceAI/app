@@ -1,8 +1,9 @@
+import { EditorSkeleton } from "@/shared/ui/skeletons";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useBlocker, useCanGoBack, useNavigate, useParams, useRouteContext, useRouter } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
-import { confirm, ListGroup, ListRow, LoadingState, Page, Switch, toast, useCompactLayout } from "@lettuceai/crisp";
+import { confirm, ListGroup, ListRow, Page, Switch, toast, useCompactLayout } from "@lettuceai/crisp";
 import { appStatusQuery } from "@/api/app-status-query";
 import { isApiFailure } from "@/api/client";
 import type { PersonaDefaultView, PersonaView_Serialize } from "@/api/generated/bindings";
@@ -248,5 +249,5 @@ export function EditPersonaPage() {
     const missing = isApiFailure(loaded.error) && loaded.error.code === "not_found";
     return <Page title={t("edit.title")} onBack={toLibrary} backLabel={t("edit.backToLibrary")}><FailureState error={loaded.error} {...(missing ? {} : { onRetry: () => void loaded.refetch() })} /></Page>;
   }
-  return <Page title={t("edit.title")} onBack={toLibrary} backLabel={t("edit.backToLibrary")}><LoadingState /></Page>;
+  return <Page title={t("edit.title")} onBack={toLibrary} backLabel={t("edit.backToLibrary")}><EditorSkeleton /></Page>;
 }

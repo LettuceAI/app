@@ -2,7 +2,8 @@ import { useInfiniteQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
 import { Settings, User, UserRound } from "lucide-react";
-import { Badge, Button, EmptyState, icon, IconButton, ListGroup, ListRowButton, LoadingState, Page } from "@lettuceai/crisp";
+import { Badge, Button, EmptyState, icon, IconButton, ListGroup, ListRowButton, Page } from "@lettuceai/crisp";
+import { RowsSkeleton } from "@/shared/ui/skeletons";
 import type { CreatorKind, CreatorSummary } from "@/api/generated/bindings";
 import { useApi } from "@/api/use-api";
 import { FailureState } from "@/shared/ui/FailureState";
@@ -51,7 +52,7 @@ export function CreatorListPage() {
         {kinds.map((kind) => <CreatorStartRow key={kind} api={api} kind={kind} />)}
       </ListGroup>
       {query.isPending ? (
-        <LoadingState />
+        <RowsSkeleton />
       ) : query.isError ? (
         <FailureState error={query.error} onRetry={() => void query.refetch()} />
       ) : rows.length === 0 ? (

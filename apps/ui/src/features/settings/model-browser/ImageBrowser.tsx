@@ -21,7 +21,6 @@ import {
   ListGroup,
   ListRow,
   ListRowButton,
-  LoadingState,
   MultiItemDownloadCard,
   SearchField,
   Tab,
@@ -29,6 +28,7 @@ import {
   Tabs,
   Text,
 } from "@lettuceai/crisp";
+import { CardsSkeleton, RowsSkeleton, TextSkeleton } from "@/shared/ui/skeletons";
 import type {
   HfBrowserLinks,
   ImageBundleAsset,
@@ -373,7 +373,7 @@ export function ImageBrowser({
         />
       )}
       {profiles.isPending ? (
-        <LoadingState />
+        <CardsSkeleton />
       ) : !profile ? (
         <>
           <div className="space-y-1">
@@ -671,7 +671,7 @@ export function ImageBrowser({
           </Tabs>
           {tab === "info" ? (
             readme.isPending ? (
-              <LoadingState />
+              <TextSkeleton />
             ) : readme.isError ? (
               <FailureState error={readme.error} onRetry={() => void readme.refetch()} />
             ) : (
@@ -682,7 +682,7 @@ export function ImageBrowser({
               />
             )
           ) : files.isPending ? (
-            <LoadingState />
+            <RowsSkeleton icon={false} />
           ) : files.isError ? (
             <>
               <FailureState error={files.error} onRetry={() => void files.refetch()} />
@@ -784,7 +784,7 @@ export function ImageBrowser({
             {t("hf.reposFit")}
           </Text>
           {results.isPending ? (
-            <LoadingState />
+            <CardsSkeleton />
           ) : results.isError ? (
             <FailureState error={results.error} onRetry={() => void results.refetch()} />
           ) : models.length ? (
