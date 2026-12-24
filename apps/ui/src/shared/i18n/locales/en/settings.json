@@ -973,6 +973,7 @@
       "messageContextWindow": "Recent messages sent with each reply. Pinned ones always go. This overrides the setting in Memory.",
       "reasoningPrefill": "Rarely needed. Try Off first. Gemma is for early Gemma 4 models and <think> for older reasoning models (e.g. Qwen 3.5-era); newer models open reasoning on their own.",
       "temperature": "Higher is more varied",
+      "topK": "0 turns it off",
       "llamaSamplerProfile": "A starting point the fields below adjust",
       "llamaTopNSigma": "Logit standard deviation threshold; -1 turns it off",
       "llamaNPenRange": "-1 for the whole context",

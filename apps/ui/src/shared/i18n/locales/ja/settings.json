@@ -960,6 +960,7 @@
       "messageContextWindow": "各返信に送る最近のメッセージ。固定したものは常に含まれます。メモリの設定を上書きします。",
       "reasoningPrefill": "ほとんど不要。まずオフで試してください。Gemma は初期の Gemma 4 モデル、<think> は古い推論モデル（例: Qwen 3.5）向けで、新しいモデルは自分で推論を開始します。",
       "temperature": "高いほど多様",
+      "topK": "0でオフ",
       "llamaSamplerProfile": "以下のフィールドで調整する出発点",
       "llamaTopNSigma": "Logit標準偏差のしきい値。-1でオフ",
       "llamaNPenRange": "コンテキスト全体には-1",

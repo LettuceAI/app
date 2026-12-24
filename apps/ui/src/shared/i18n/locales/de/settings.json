@@ -972,6 +972,7 @@
       "messageContextWindow": "Aktuelle Nachrichten, die mit jeder Antwort gesendet werden. Angeheftete gehen immer mit. Überschreibt die Einstellung unter Speicher.",
       "reasoningPrefill": "Selten nötig – zuerst mit Aus probieren. Gemma ist für frühe Gemma-4-Modelle, <think> für ältere Reasoning-Modelle (z. B. Qwen-3.5-Ära); neuere Modelle öffnen das Reasoning selbst.",
       "temperature": "Höher ist abwechslungsreicher",
+      "topK": "0 schaltet es aus",
       "llamaSamplerProfile": "Ein Ausgangspunkt, den die Felder unten anpassen",
       "llamaTopNSigma": "Schwelle der Logit-Standardabweichung; -1 schaltet sie aus",
       "llamaNPenRange": "-1 für den gesamten Kontext",

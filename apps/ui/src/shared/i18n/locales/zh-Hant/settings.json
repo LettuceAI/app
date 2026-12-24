@@ -960,6 +960,7 @@
       "messageContextWindow": "每次回覆會傳送的近期訊息。已標記的訊息一律會傳送。這會覆蓋「記憶」中的設定。",
       "reasoningPrefill": "很少需要。請先用關閉。Gemma 適用於早期 Gemma 4 模型，<think> 適用於較舊的推理模型（如 Qwen 3.5）；較新的模型會自行開啟推理。",
       "temperature": "數值越高變化越大",
+      "topK": "0 表示關閉",
       "llamaSamplerProfile": "下方欄位會依此起始值調整",
       "llamaTopNSigma": "Logit 標準差閾值；-1 表示關閉",
       "llamaNPenRange": "-1 表示整個上下文",

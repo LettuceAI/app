@@ -973,6 +973,7 @@
       "messageContextWindow": "Her yanıtla gönderilen son mesajlar. Sabitlenenler her zaman gider. Hafıza bölümündeki ayarı geçersiz kılar.",
       "reasoningPrefill": "Nadiren gerekir. Önce Kapalı'yı deneyin. Gemma erken Gemma 4 modelleri, <think> eski akıl yürütme modelleri (ör. Qwen 3.5) içindir; yeni modeller bunu kendisi yapar.",
       "temperature": "Yüksek değer daha çeşitli",
+      "topK": "0 kapatır",
       "llamaSamplerProfile": "Aşağıdaki alanların ayarladığı bir başlangıç noktası",
       "llamaTopNSigma": "Logit standart sapma eşiği; -1 kapatır",
       "llamaNPenRange": "Tüm bağlam için -1",

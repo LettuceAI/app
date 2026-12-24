@@ -705,7 +705,7 @@ fn build_request_with_media(
             temperature: parameters.temperature,
             top_p: parameters.top_p,
             max_output_tokens: max_output_tokens(parameters),
-            top_k: parameters.top_k,
+            top_k: parameters.top_k.filter(|value| *value > 0),
             thinking_config: gemini_thinking_config(&profile.external_model_id, parameters),
             response_modalities: None,
         },

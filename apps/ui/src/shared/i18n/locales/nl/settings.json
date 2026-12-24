@@ -972,6 +972,7 @@
       "messageContextWindow": "Recente berichten die met elk antwoord worden meegestuurd. Vastgezette berichten gaan altijd mee. Dit overschrijft de instelling in Geheugen.",
       "reasoningPrefill": "Zelden nodig. Probeer eerst Uit. Gemma is voor vroege Gemma 4-modellen en <think> voor oudere redeneermodellen (bijv. Qwen 3.5); nieuwere modellen doen dit zelf.",
       "temperature": "Hoger is gevarieerder",
+      "topK": "0 schakelt het uit",
       "llamaSamplerProfile": "Een startpunt dat de velden hieronder aanpassen",
       "llamaTopNSigma": "Drempel voor standaardafwijking van logits; -1 schakelt het uit",
       "llamaNPenRange": "-1 voor de hele context",

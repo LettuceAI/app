@@ -960,6 +960,7 @@
       "messageContextWindow": "Pesan terbaru yang dikirim dengan setiap balasan. Yang disematkan selalu ikut. Ini menggantikan pengaturan di Memori.",
       "reasoningPrefill": "Jarang diperlukan. Coba Nonaktif dulu. Gemma untuk model Gemma 4 awal dan <think> untuk model penalaran lama (mis. Qwen 3.5); model baru melakukannya sendiri.",
       "temperature": "Semakin tinggi semakin bervariasi",
+      "topK": "0 mematikannya",
       "llamaSamplerProfile": "Titik awal yang disesuaikan kolom di bawah",
       "llamaTopNSigma": "Ambang simpangan baku logit; -1 mematikannya",
       "llamaNPenRange": "-1 untuk seluruh konteks",

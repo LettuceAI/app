@@ -960,6 +960,7 @@
       "messageContextWindow": "Các tin nhắn gần đây được gửi kèm mỗi câu trả lời. Tin nhắn đã ghim luôn được gửi. Ghi đè thiết lập trong Bộ nhớ.",
       "reasoningPrefill": "Hiếm khi cần. Hãy thử Tắt trước. Gemma dành cho model Gemma 4 đời đầu và <think> cho model suy luận cũ (vd. Qwen 3.5); model mới tự xử lý.",
       "temperature": "Cao hơn thì đa dạng hơn",
+      "topK": "0 sẽ tắt",
       "llamaSamplerProfile": "Điểm khởi đầu để các trường bên dưới điều chỉnh",
       "llamaTopNSigma": "Ngưỡng độ lệch chuẩn logit; -1 để tắt",
       "llamaNPenRange": "-1 cho toàn bộ ngữ cảnh",

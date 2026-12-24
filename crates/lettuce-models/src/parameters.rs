@@ -33,7 +33,6 @@ impl ChatParameterProfile {
     pub fn validate(&self) -> Result<(), ParameterValidationError> {
         validate_temperature(self.temperature)?;
         validate_probability("top_p", self.top_p)?;
-        validate_positive("top_k", self.top_k)?;
         validate_positive("max_output_tokens", self.max_output_tokens)?;
         validate_positive("context_length", self.context_length)?;
         validate_positive("message_context_window", self.message_context_window)?;
@@ -227,7 +226,6 @@ impl ChatParameterOverrides {
     pub fn validate(&self) -> Result<(), ParameterValidationError> {
         validate_override("temperature", &self.temperature, validate_temperature_value)?;
         validate_override("top_p", &self.top_p, validate_probability_value)?;
-        validate_override("top_k", &self.top_k, validate_positive_value)?;
         validate_override(
             "max_output_tokens",
             &self.max_output_tokens,

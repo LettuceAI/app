@@ -984,6 +984,7 @@
       "messageContextWindow": "Mensagens recentes enviadas com cada resposta. As fixadas sempre vão. Substitui a definição em Memória.",
       "reasoningPrefill": "Raramente necessário. Experimente Desativado primeiro. Gemma é para os primeiros modelos Gemma 4 e <think> para modelos de raciocínio antigos (ex.: Qwen 3.5); modelos novos fazem isso sozinhos.",
       "temperature": "Mais alto é mais variado",
+      "topK": "0 desativa",
       "llamaSamplerProfile": "Um ponto de partida que os campos abaixo ajustam",
       "llamaTopNSigma": "Limite de desvio padrão do logit; -1 desativa",
       "llamaNPenRange": "-1 para todo o contexto",

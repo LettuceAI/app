@@ -960,6 +960,7 @@
       "messageContextWindow": "随每条回复发送的最近消息数。已固定的消息始终发送。这会覆盖「记忆」中的设置。",
       "reasoningPrefill": "很少需要。请先用关闭。Gemma 适用于早期 Gemma 4 模型，<think> 适用于较旧的推理模型（如 Qwen 3.5）；较新的模型会自行开启推理。",
       "temperature": "越高变化越多",
+      "topK": "0 表示关闭",
       "llamaSamplerProfile": "下列字段在此基础上调整",
       "llamaTopNSigma": "Logit 标准差阈值；-1 表示关闭",
       "llamaNPenRange": "-1 表示整个上下文",

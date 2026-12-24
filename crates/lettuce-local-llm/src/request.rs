@@ -359,7 +359,7 @@ impl LlamaGenerationRequest {
             order: input.order.clone(),
             temperature: input.temperature.unwrap_or(defaults.temperature),
             top_p: input.top_p.unwrap_or(defaults.top_p),
-            top_k: input.top_k.filter(|value| *value > 0).or(defaults.top_k),
+            top_k: input.top_k.or(defaults.top_k),
             min_p: input.min_p.or(defaults.min_p),
             typical_p: input.typical_p.or(defaults.typical_p),
             top_n_sigma: input.top_n_sigma.filter(|value| {
@@ -818,7 +818,7 @@ mod tests {
         let defaults = crate::sampler_profile::sampler_profile_defaults(Some("creative"));
         assert_eq!(sampling.profile, defaults.name);
         assert_eq!(sampling.temperature, defaults.temperature);
-        assert_eq!(sampling.top_k, defaults.top_k);
+        assert_eq!(sampling.top_k, Some(0));
         assert_eq!(sampling.repeat_penalty, None);
         assert_eq!(sampling.n_pen_range, None);
         assert_eq!(sampling.dry_sequence_breakers, Some(vec!["\n".to_string()]));
@@ -828,7 +828,7 @@ mod tests {
         assert_eq!(custom.profile, "custom");
         assert_eq!(custom.temperature, 0.8);
         assert_eq!(custom.top_p, 0.95);
-        assert_eq!(custom.top_k, None);
+        assert_eq!(custom.top_k, Some(0));
     }
 
     #[test]

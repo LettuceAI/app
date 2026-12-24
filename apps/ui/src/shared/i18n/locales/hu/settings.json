@@ -972,6 +972,7 @@
       "messageContextWindow": "A legutóbbi üzenetek, amelyeket minden válasszal elküldünk. A rögzítettek mindig mennek. Felülírja a(z) Memória beállítását.",
       "reasoningPrefill": "Ritkán kell – előbb próbáld Ki állásban. A Gemma a korai Gemma 4 modellekhez, a <think> régebbi gondolkodó modellekhez való (pl. Qwen 3.5); az újabb modellek maguktól megoldják.",
       "temperature": "A magasabb változatosabb",
+      "topK": "A 0 kikapcsolja",
       "llamaSamplerProfile": "Kiindulópont, amelyet az alábbi mezők módosítanak",
       "llamaTopNSigma": "Logit szórási küszöb; -1 kikapcsolja",
       "llamaNPenRange": "-1 a teljes kontextushoz",

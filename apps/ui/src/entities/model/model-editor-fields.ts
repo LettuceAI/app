@@ -31,7 +31,7 @@ export const editorFields = {
     "store": "chat",
     "key": "top_k",
     "type": "number",
-    "min": 1,
+    "min": 0,
     "max": 2147483647,
     "step": 1
   },

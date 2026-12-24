@@ -972,6 +972,7 @@
       "messageContextWindow": "Mga kamakailang mensahe na ipinapadala sa bawat tugon. Laging kasama ang mga naka-pin. Ina-override nito ang setting sa Memory.",
       "reasoningPrefill": "Bihirang kailanganin. Subukan muna ang Naka-off. Ang Gemma ay para sa maagang Gemma 4 na modelo at ang <think> para sa mas lumang reasoning na modelo (hal. Qwen 3.5); kaya na ito ng mga bagong modelo.",
       "temperature": "Mas mataas, mas iba-iba",
+      "topK": "0 ang nagpapatay nito",
       "llamaSamplerProfile": "Panimulang punto na inaayos ng mga field sa ibaba",
       "llamaTopNSigma": "Threshold ng logit standard deviation; -1 ang nagpapatay nito",
       "llamaNPenRange": "-1 para sa buong context",

@@ -996,6 +996,7 @@
       "messageContextWindow": "Nedávné zprávy posílané s každou odpovědí. Připnuté jdou vždy. Přepíše nastavení v sekci Paměť.",
       "reasoningPrefill": "Málokdy potřeba – nejdřív zkuste Vypnuto. Gemma je pro rané modely Gemma 4 a <think> pro starší uvažovací modely (např. Qwen 3.5); novější modely to zvládnou samy.",
       "temperature": "Vyšší je rozmanitější",
+      "topK": "0 vypne",
       "llamaSamplerProfile": "Výchozí bod, který pole níž upravují",
       "llamaTopNSigma": "Práh směrodatné odchylky logitů; -1 ho vypne",
       "llamaNPenRange": "-1 pro celý kontext",

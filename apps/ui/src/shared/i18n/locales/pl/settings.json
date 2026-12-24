@@ -996,6 +996,7 @@
       "messageContextWindow": "Ostatnie wiadomości wysyłane z każdą odpowiedzią. Przypięte zawsze idą. Zastępuje ustawienie w sekcji Pamięć.",
       "reasoningPrefill": "Rzadko potrzebne. Najpierw wypróbuj Wył. Gemma jest dla wczesnych modeli Gemma 4, a <think> dla starszych modeli rozumujących (np. Qwen 3.5); nowsze modele robią to same.",
       "temperature": "Wyższa daje więcej różnorodności",
+      "topK": "0 wyłącza",
       "llamaSamplerProfile": "Punkt wyjścia, który dostosowują pola poniżej",
       "llamaTopNSigma": "Próg odchylenia standardowego logitów; -1 wyłącza",
       "llamaNPenRange": "-1 dla całego kontekstu",

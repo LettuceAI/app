@@ -435,7 +435,7 @@ fn sampling(
         }),
         temperature: parameters.temperature,
         top_p: parameters.top_p,
-        top_k: parameters.top_k.filter(|value| *value > 0),
+        top_k: parameters.top_k,
         min_p: sampler.min_p,
         typical_p: sampler.typical_p,
         top_n_sigma: sampler.top_n_sigma,
