@@ -1972,6 +1972,8 @@
     "fits": "Elfér",
     "filterFiles": "{{count}} fájl szűrése, például Q4 vagy IQ3",
     "showingFiles": "{{shown}} / {{total}}",
+    "showAllFiles": "Mind a(z) {{count}} fájl megjelenítése",
+    "showFewerFiles": "Kevesebb megjelenítése",
     "noFiles": "Nincs egyező fájl",
     "options": "Kontextus és extrák",
     "contextOnly": "Kontextus",

@@ -1972,6 +1972,8 @@
     "fits": "Χωρά",
     "filterFiles": "Φίλτρο {{count}} αρχείων, όπως Q4 ή IQ3",
     "showingFiles": "{{shown}} από {{total}}",
+    "showAllFiles": "Εμφάνιση και των {{count}} αρχείων",
+    "showFewerFiles": "Εμφάνιση λιγότερων",
     "noFiles": "Δεν βρέθηκαν αρχεία",
     "options": "Πλαίσιο και πρόσθετα",
     "contextOnly": "Πλαίσιο",

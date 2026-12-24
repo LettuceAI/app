@@ -1972,6 +1972,8 @@
     "fits": "Past",
     "filterFiles": "{{count}} bestanden filteren, zoals Q4 of IQ3",
     "showingFiles": "{{shown}} van {{total}}",
+    "showAllFiles": "Alle {{count}} bestanden tonen",
+    "showFewerFiles": "Minder tonen",
     "noFiles": "Geen overeenkomende bestanden",
     "options": "Context en extra's",
     "contextOnly": "Context",

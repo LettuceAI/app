@@ -1986,6 +1986,8 @@
     "fits": "Cabe",
     "filterFiles": "Filtrar {{count}} archivos, como Q4 o IQ3",
     "showingFiles": "{{shown}} de {{total}}",
+    "showAllFiles": "Mostrar los {{count}} archivos",
+    "showFewerFiles": "Mostrar menos",
     "noFiles": "No hay archivos que coincidan",
     "options": "Contexto y extras",
     "contextOnly": "Contexto",

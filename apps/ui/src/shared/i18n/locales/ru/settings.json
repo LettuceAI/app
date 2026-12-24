@@ -2000,6 +2000,8 @@
     "fits": "Помещается",
     "filterFiles": "Фильтр файлов: {{count}}, например Q4 или IQ3",
     "showingFiles": "{{shown}} из {{total}}",
+    "showAllFiles": "Показать все файлы: {{count}}",
+    "showFewerFiles": "Показать меньше",
     "noFiles": "Подходящих файлов нет",
     "options": "Контекст и дополнения",
     "contextOnly": "Контекст",

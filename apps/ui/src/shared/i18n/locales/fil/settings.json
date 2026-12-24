@@ -1972,6 +1972,8 @@
     "fits": "Kasya",
     "filterFiles": "I-filter ang {{count}} file, tulad ng Q4 o IQ3",
     "showingFiles": "{{shown}} sa {{total}}",
+    "showAllFiles": "Ipakita ang lahat ng {{count}} file",
+    "showFewerFiles": "Ipakita nang kaunti",
     "noFiles": "Walang tugmang file",
     "options": "Context at extras",
     "contextOnly": "Context",

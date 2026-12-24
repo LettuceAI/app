@@ -1969,6 +1969,8 @@
     "fits": "Fits",
     "filterFiles": "Filter {{count}} files, like Q4 or IQ3",
     "showingFiles": "{{shown}} of {{total}}",
+    "showAllFiles": "Show all {{count}} files",
+    "showFewerFiles": "Show fewer",
     "noFiles": "No matching files",
     "options": "Context and extras",
     "contextOnly": "Context",

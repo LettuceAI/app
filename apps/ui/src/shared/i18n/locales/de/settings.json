@@ -1972,6 +1972,8 @@
     "fits": "Passt",
     "filterFiles": "{{count}} Dateien filtern, etwa Q4 oder IQ3",
     "showingFiles": "{{shown}} von {{total}}",
+    "showAllFiles": "Alle {{count}} Dateien anzeigen",
+    "showFewerFiles": "Weniger anzeigen",
     "noFiles": "Keine passenden Dateien",
     "options": "Kontext und Extras",
     "contextOnly": "Kontext",

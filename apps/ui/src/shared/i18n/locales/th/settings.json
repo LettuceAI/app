@@ -1958,6 +1958,8 @@
     "fits": "พอดี",
     "filterFiles": "กรอง {{count}} ไฟล์ เช่น Q4 หรือ IQ3",
     "showingFiles": "{{shown}} จาก {{total}}",
+    "showAllFiles": "แสดงทั้ง {{count}} ไฟล์",
+    "showFewerFiles": "แสดงน้อยลง",
     "noFiles": "ไม่มีไฟล์ที่ตรง",
     "options": "บริบทและส่วนเพิ่ม",
     "contextOnly": "บริบท",

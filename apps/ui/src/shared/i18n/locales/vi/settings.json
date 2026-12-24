@@ -1958,6 +1958,8 @@
     "fits": "Vừa",
     "filterFiles": "Lọc {{count}} tệp, như Q4 hoặc IQ3",
     "showingFiles": "{{shown}} trên {{total}}",
+    "showAllFiles": "Hiện cả {{count}} tệp",
+    "showFewerFiles": "Hiện ít hơn",
     "noFiles": "Không có tệp phù hợp",
     "options": "Ngữ cảnh và tùy chọn thêm",
     "contextOnly": "Ngữ cảnh",

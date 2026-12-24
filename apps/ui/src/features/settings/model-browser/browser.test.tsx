@@ -410,8 +410,20 @@ describe("Hugging Face browser", () => {
     expect(screen.getByText("12 of 12")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Fits" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: /show all/i })).toBeNull();
+    fireEvent.click(screen.getByRole("radio", { name: /model-Q12_K/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Show fewer" }));
+    const shortened = screen.getAllByRole("radio", { name: /model-Q/ });
+    expect(shortened.length).toBeLessThanOrEqual(6);
+    expect(screen.getByRole("radio", { name: /model-Q12_K/, checked: true })).toBeTruthy();
+    expect(screen.getByText(`${shortened.length} of 12`)).toBeTruthy();
+    fireEvent.change(filter, { target: { value: "Q" } });
+    expect(await screen.findByText("12 of 12")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Show all 12 files" })).toBeNull();
     fireEvent.change(filter, { target: { value: "Q11" } });
     expect(await screen.findByText("1 of 12")).toBeTruthy();
+    fireEvent.change(filter, { target: { value: "" } });
+    fireEvent.click(await screen.findByRole("button", { name: "Show all 12 files" }));
+    expect(screen.getAllByRole("radio", { name: /model-Q/ })).toHaveLength(12);
   });
 
   it("opens the pasted repo and browser Back restores search", async () => {

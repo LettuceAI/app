@@ -1986,6 +1986,8 @@
     "fits": "Entra",
     "filterFiles": "Filtra {{count}} file, come Q4 o IQ3",
     "showingFiles": "{{shown}} di {{total}}",
+    "showAllFiles": "Mostra tutti i {{count}} file",
+    "showFewerFiles": "Mostra meno",
     "noFiles": "Nessun file corrispondente",
     "options": "Contesto ed extra",
     "contextOnly": "Contesto",

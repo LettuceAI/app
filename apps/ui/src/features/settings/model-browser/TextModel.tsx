@@ -1,9 +1,9 @@
-import { TextSkeleton } from "@/shared/ui/skeletons";
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import {
   ArrowDownToLine,
+  ChevronDown,
   ExternalLink,
   FileText,
   Heart,
@@ -23,6 +23,7 @@ import {
   icon,
   Input,
   KeyValue,
+  ListChoiceGroup,
   ListChoiceRow,
   ListGroup,
   ListRow,
@@ -42,6 +43,7 @@ import {
   Tabs,
   Text,
 } from "@lettuceai/crisp";
+import { TextSkeleton } from "@/shared/ui/skeletons";
 import type {
   HfBrowserLinks,
   HfKvPlacement,
@@ -75,6 +77,18 @@ import { RepositoryReadme } from "./RepositoryReadme";
 import { ExternalButton } from "./ModelBrowserPage";
 
 type ModelFile = HfModelInfo["files"][number];
+
+const longListFrom = 10;
+const shortListSize = 5;
+
+function nearestFiles<T extends { filename: string; size: number }>(files: T[], anchorName: string, selectedName: string) {
+  const anchor = files.find((file) => file.filename === anchorName) ?? files[0];
+  if (!anchor) return files;
+  const near = [...files]
+    .sort((a, b) => Math.abs(a.size - anchor.size) - Math.abs(b.size - anchor.size))
+    .slice(0, shortListSize);
+  return files.filter((file) => near.includes(file) || file.filename === selectedName);
+}
 
 export function TextModel({
   repo,
@@ -294,6 +308,7 @@ function DownloadPlan({
   const [name, setName] = useState(info.model_id.split("/").at(-1) ?? info.model_id);
   const [filter, setFilter] = useState("");
   const [fits, setFits] = useState(false);
+  const [shortened, setShortened] = useState(false);
   const [report, setReport] = useState<"report" | "compare" | null>(null);
   const supportsFit = hasSprout(account);
   const requestFiles = files.map((file) => ({
@@ -469,14 +484,22 @@ function DownloadPlan({
         )),
   );
   const filesListRef = useRef<HTMLDivElement>(null);
-  const centered = useRef(false);
+  const long = files.length > longListFrom;
+  const narrowed = filter !== "" || fits;
+  const short = long && shortened && !narrowed;
+  const rows = short ? nearestFiles(files, recommendedFilename ?? filename, filename) : visible;
+  const centeredOn = useRef<string | null>(null);
   useEffect(() => {
+    if (short) {
+      centeredOn.current = null;
+      return;
+    }
     const list = filesListRef.current;
-    const row = list?.querySelector<HTMLElement>('[aria-pressed="true"]');
-    if (!list || !row || centered.current || files.length <= 10) return;
+    const row = list?.querySelector<HTMLElement>('[aria-checked="true"]');
+    if (!list || !row || centeredOn.current === filename || !long) return;
     list.scrollTop = row.offsetTop - list.clientHeight / 2 + row.offsetHeight / 2;
-    centered.current = true;
-  }, [filename, files.length, visible.length]);
+    centeredOn.current = filename;
+  }, [filename, long, short, visible.length]);
   const busyPlan =
     plan.isFetching ||
     settledChoice?.filename !== filename ||
@@ -739,16 +762,16 @@ function DownloadPlan({
             })
           : t("hf.files")}
       </span>
-      {files.length > 10 && (
+      {long && (
         <span className="normal-case tabular-nums">
-          {t("hf.showingFiles", { shown: visible.length, total: files.length })}
+          {t("hf.showingFiles", { shown: rows.length, total: files.length })}
         </span>
       )}
     </span>
   );
   const filesList = (
-    <ListGroup data-tour-id="hf-rec-quant" label={filesLabel}>
-      {files.length > 10 && (
+    <ListChoiceGroup data-tour-id="hf-rec-quant" label={filesLabel}>
+      {long && (
         <div className="flex items-center gap-2 p-2">
           <div className="min-w-0 flex-1">
             <SearchField
@@ -770,13 +793,14 @@ function DownloadPlan({
         ref={filesListRef}
         className={cn(
           "relative divide-y divide-line",
-          files.length > 10 &&
+          long &&
+            !short &&
             (phone
               ? "max-h-[22rem] overflow-y-auto overscroll-contain"
               : "max-h-[26rem] overflow-y-auto overscroll-contain"),
         )}
       >
-        {visible.map((item) => {
+        {rows.map((item) => {
           const score = scores.data?.scores.find((value) => value.filename === item.filename);
           const on = item.filename === filename;
           const suggested = recommendedFilename === item.filename;
@@ -833,6 +857,7 @@ function DownloadPlan({
                 </span>
               }
               onClick={() => {
+                centeredOn.current = item.filename;
                 setSelected(item.filename);
                 setContext(null);
               }}
@@ -845,7 +870,18 @@ function DownloadPlan({
           </div>
         )}
       </div>
-    </ListGroup>
+      {long && !narrowed && (
+        <button
+          type="button"
+          aria-expanded={!short}
+          onClick={() => setShortened(!shortened)}
+          className="touch-target flex w-full items-center justify-center gap-1.5 px-4 py-2.5 text-sm font-medium text-fg-2 transition-colors hover:bg-fill-2 hover:text-fg"
+        >
+          {short ? t("hf.showAllFiles", { count: files.length }) : t("hf.showFewerFiles")}
+          <ChevronDown size={icon.sm} className={cn("transition-transform", !short && "rotate-180")} />
+        </button>
+      )}
+    </ListChoiceGroup>
   );
   const projectorSelect = vision && projectors.length > 1 && (
     <div className="px-4 py-3">

@@ -1958,6 +1958,8 @@
     "fits": "적합",
     "filterFiles": "파일 {{count}}개 필터, 예: Q4 또는 IQ3",
     "showingFiles": "{{total}}개 중 {{shown}}개",
+    "showAllFiles": "파일 {{count}}개 모두 보기",
+    "showFewerFiles": "간단히 보기",
     "noFiles": "일치하는 파일 없음",
     "options": "컨텍스트 및 추가",
     "contextOnly": "컨텍스트",

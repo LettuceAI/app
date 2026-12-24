@@ -1958,6 +1958,8 @@
     "fits": "适配",
     "filterFiles": "筛选 {{count}} 个文件，例如 Q4 或 IQ3",
     "showingFiles": "{{shown}} / {{total}}",
+    "showAllFiles": "显示全部 {{count}} 个文件",
+    "showFewerFiles": "收起",
     "noFiles": "没有匹配的文件",
     "options": "上下文与附加项",
     "contextOnly": "上下文",

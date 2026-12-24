@@ -2000,6 +2000,8 @@
     "fits": "Veje se",
     "filterFiles": "Filtrovat {{count}} souborů, třeba Q4 nebo IQ3",
     "showingFiles": "{{shown}} z {{total}}",
+    "showAllFiles": "Zobrazit všech {{count}} souborů",
+    "showFewerFiles": "Zobrazit méně",
     "noFiles": "Žádné odpovídající soubory",
     "options": "Kontext a doplňky",
     "contextOnly": "Kontext",

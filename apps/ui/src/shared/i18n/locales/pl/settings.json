@@ -2000,6 +2000,8 @@
     "fits": "Mieści się",
     "filterFiles": "Filtruj {{count}} plików, np. Q4 lub IQ3",
     "showingFiles": "{{shown}} z {{total}}",
+    "showAllFiles": "Pokaż wszystkie pliki: {{count}}",
+    "showFewerFiles": "Pokaż mniej",
     "noFiles": "Brak pasujących plików",
     "options": "Kontekst i dodatki",
     "contextOnly": "Kontekst",

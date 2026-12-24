@@ -1969,6 +1969,8 @@
     "fits": "Sığar",
     "filterFiles": "{{count}} dosyayı filtrele, ör. Q4 veya IQ3",
     "showingFiles": "{{shown}} / {{total}}",
+    "showAllFiles": "{{count}} dosyanın tümünü göster",
+    "showFewerFiles": "Daha az göster",
     "noFiles": "Eşleşen dosya yok",
     "options": "Bağlam ve ekstralar",
     "contextOnly": "Bağlam",

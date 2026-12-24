@@ -1972,6 +1972,8 @@
     "fits": "फ़िट",
     "filterFiles": "{{count}} फ़ाइलें फ़िल्टर करें, जैसे Q4 या IQ3",
     "showingFiles": "{{total}} में से {{shown}}",
+    "showAllFiles": "सभी {{count}} फ़ाइलें दिखाएँ",
+    "showFewerFiles": "कम दिखाएँ",
     "noFiles": "कोई मेलती फ़ाइल नहीं",
     "options": "कॉन्टेक्स्ट और अतिरिक्त",
     "contextOnly": "कॉन्टेक्स्ट",

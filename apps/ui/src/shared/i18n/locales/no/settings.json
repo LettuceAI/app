@@ -1972,6 +1972,8 @@
     "fits": "Passer",
     "filterFiles": "Filtrer {{count}} filer, som Q4 eller IQ3",
     "showingFiles": "{{shown}} av {{total}}",
+    "showAllFiles": "Vis alle {{count}} filer",
+    "showFewerFiles": "Vis færre",
     "noFiles": "Ingen samsvarende filer",
     "options": "Kontekst og ekstra",
     "contextOnly": "Kontekst",

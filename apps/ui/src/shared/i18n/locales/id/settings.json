@@ -1958,6 +1958,8 @@
     "fits": "Muat",
     "filterFiles": "Filter {{count}} file, seperti Q4 atau IQ3",
     "showingFiles": "{{shown}} dari {{total}}",
+    "showAllFiles": "Tampilkan semua {{count}} file",
+    "showFewerFiles": "Tampilkan lebih sedikit",
     "noFiles": "Tidak ada file yang cocok",
     "options": "Konteks dan tambahan",
     "contextOnly": "Konteks",

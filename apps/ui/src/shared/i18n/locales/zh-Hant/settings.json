@@ -1958,6 +1958,8 @@
     "fits": "相容",
     "filterFiles": "篩選 {{count}} 個檔案，例如 Q4 或 IQ3",
     "showingFiles": "{{shown}} / {{total}}",
+    "showAllFiles": "顯示全部 {{count}} 個檔案",
+    "showFewerFiles": "收合",
     "noFiles": "沒有符合的檔案",
     "options": "上下文與額外項目",
     "contextOnly": "上下文",

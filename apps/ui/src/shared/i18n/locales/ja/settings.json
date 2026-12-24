@@ -1958,6 +1958,8 @@
     "fits": "適合",
     "filterFiles": "{{count}}ファイルを絞り込む（Q4やIQ3など）",
     "showingFiles": "{{total}}件中{{shown}}件",
+    "showAllFiles": "{{count}}件すべてのファイルを表示",
+    "showFewerFiles": "表示を減らす",
     "noFiles": "一致するファイルがありません",
     "options": "コンテキストと追加",
     "contextOnly": "コンテキスト",

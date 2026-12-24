@@ -1986,6 +1986,8 @@
     "fits": "Compatible",
     "filterFiles": "Filtrer {{count}} fichiers, par ex. Q4 ou IQ3",
     "showingFiles": "{{shown}} sur {{total}}",
+    "showAllFiles": "Afficher les {{count}} fichiers",
+    "showFewerFiles": "Afficher moins",
     "noFiles": "Aucun fichier correspondant",
     "options": "Contexte et extras",
     "contextOnly": "Contexte",
