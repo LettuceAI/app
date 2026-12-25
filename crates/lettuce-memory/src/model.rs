@@ -6,6 +6,8 @@ use lettuce_types::{
 };
 use serde::{Deserialize, Serialize};
 
+/// The vector sizes stored memories can have, matching the schema.
+pub const MEMORY_EMBEDDING_DIMENSIONS: [u16; 7] = [64, 128, 256, 384, 512, 768, 1024];
 pub const MAX_MEMORY_TEXT_BYTES: usize = lettuce_types::limits::MAX_TEXT_BYTES;
 /// The largest `max_entries` a dynamic memory policy may keep; a memory space
 /// itself holds any number of items.

@@ -137,7 +137,7 @@ pub(crate) fn commit(
     if commit.next.status == ConsolidationStatus::Applied {
         if commit.expected.response != commit.next.response
             || commit.embedding_revision.trim().is_empty()
-            || !matches!(commit.embedding_dimensions, 64 | 128 | 256 | 512 | 768)
+            || !lettuce_memory::MEMORY_EMBEDDING_DIMENSIONS.contains(&commit.embedding_dimensions)
         {
             return Err(conflict());
         }

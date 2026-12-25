@@ -69,19 +69,27 @@ impl MemoryProjectionBackup {
                 projection.source_revision.as_str(),
                 projection.dimensions,
             );
-            if !spaces.contains(&projection.space_id)
-                || !identities.insert(identity)
-                || projection.source_revision.trim().is_empty()
+            let reason = if !spaces.contains(&projection.space_id) {
+                "projection belongs to an unknown memory space"
+            } else if !identities.insert(identity) {
+                "projection is a duplicate"
+            } else if projection.source_revision.trim().is_empty()
                 || projection.source_revision.len() > 128
-                || projection.source_text.trim().is_empty()
-                || projection.source_text.len() > lettuce_memory::MAX_MEMORY_TEXT_BYTES
-                || !matches!(projection.dimensions, 64 | 128 | 256 | 512 | 768)
-                || !valid_state(projection)
             {
-                return Err(MemoryProjectionBackupError::InvalidData {
-                    reason: "projection has an unknown space, duplicate identity, blank or oversized source, unsupported dimensions or an invalid state",
-                });
-            }
+                "projection has a blank or oversized model revision"
+            } else if projection.source_text.trim().is_empty()
+                || projection.source_text.len() > lettuce_memory::MAX_MEMORY_TEXT_BYTES
+            {
+                "projection has a blank or oversized source text"
+            } else if !lettuce_memory::MEMORY_EMBEDDING_DIMENSIONS.contains(&projection.dimensions)
+            {
+                "projection has unsupported dimensions"
+            } else if !valid_state(projection) {
+                "projection has an invalid vector"
+            } else {
+                continue;
+            };
+            return Err(MemoryProjectionBackupError::InvalidData { reason });
         }
         Ok(())
     }
@@ -114,4 +122,55 @@ fn valid_state(projection: &BackupMemoryProjection) -> bool {
 pub enum MemoryProjectionBackupError {
     #[error("memory projection backup contains invalid data: {reason}")]
     InvalidData { reason: &'static str },
+}
+
+#[cfg(test)]
+mod tests {
+    use lettuce_types::Revision;
+
+    use super::*;
+
+    #[test]
+    fn projections_of_every_stored_dimension_are_backed_up() {
+        let space_id = MemorySpaceId::new();
+        let memory = crate::MemoryBackup {
+            version: crate::MEMORY_BACKUP_VERSION,
+            spaces: Vec::new(),
+            retrieval_accesses: Vec::new(),
+            manual_edits: Vec::new(),
+            error_dismissals: Vec::new(),
+            synced_cursors: Vec::new(),
+            pools: Vec::new(),
+            unbound_pools: vec![lettuce_memory::MemorySpaceSnapshot {
+                id: space_id,
+                revision: Revision::INITIAL,
+                items: Vec::new(),
+            }],
+        };
+        let projection = |dimensions: u16| BackupMemoryProjection {
+            space_id,
+            memory_id: MemoryId::new(),
+            source_revision: "model".into(),
+            dimensions,
+            source_text: "Mia likes tea.".into(),
+            state: BackupMemoryProjectionState::Ready {
+                vector_le_hex: "0000803e".repeat(usize::from(dimensions)),
+            },
+            updated_at: TimestampMillis::new(1),
+        };
+        let mut backup = MemoryProjectionBackup {
+            version: MEMORY_PROJECTION_BACKUP_VERSION,
+            projections: lettuce_memory::MEMORY_EMBEDDING_DIMENSIONS
+                .map(projection)
+                .to_vec(),
+        };
+        assert_eq!(backup.canonicalize_and_validate(&memory), Ok(()));
+        backup.projections = vec![projection(300)];
+        assert_eq!(
+            backup.canonicalize_and_validate(&memory),
+            Err(MemoryProjectionBackupError::InvalidData {
+                reason: "projection has unsupported dimensions",
+            })
+        );
+    }
 }

@@ -25,9 +25,10 @@ pub use manual::{
 };
 pub use model::{
     DynamicMemoryPendingApproval, DynamicMemoryRunMode, MAX_MEMORY_ITEMS, MAX_MEMORY_SUMMARY_BYTES,
-    MAX_MEMORY_TEXT_BYTES, MemoryCategory, MemoryItem, MemoryOrigin, MemoryPolicy, MemoryShortId,
-    MemorySpaceSnapshot, MemorySummary, MemorySummaryUnit, MemorySummaryUnitKind,
-    MemorySummaryUnitScope, MemoryValidationError, NewMemorySummaryUnit, Score, memory_revision_id,
+    MAX_MEMORY_TEXT_BYTES, MEMORY_EMBEDDING_DIMENSIONS, MemoryCategory, MemoryItem, MemoryOrigin,
+    MemoryPolicy, MemoryShortId, MemorySpaceSnapshot, MemorySummary, MemorySummaryUnit,
+    MemorySummaryUnitKind, MemorySummaryUnitScope, MemoryValidationError, NewMemorySummaryUnit,
+    Score, memory_revision_id,
 };
 pub use port::{
     DynamicMemoryApprovalRepository, DynamicMemoryBackgroundRoundCommit,

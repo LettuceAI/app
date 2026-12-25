@@ -334,6 +334,26 @@ mod tests {
     }
 
     #[test]
+    fn every_model_dimension_is_a_known_memory_dimension() {
+        use lettuce_model_hub::EmbeddingModelFamily as Family;
+        for family in [
+            Family::LettuceEmbV4,
+            Family::LettuceEidosV5,
+            Family::LettuceEidosV6,
+            Family::LettuceEidosV6Pro,
+        ] {
+            for dimensions in family.supported_dimensions() {
+                assert!(
+                    lettuce_memory::MEMORY_EMBEDDING_DIMENSIONS
+                        .iter()
+                        .any(|known| usize::from(*known) == *dimensions),
+                    "{family:?} {dimensions}"
+                );
+            }
+        }
+    }
+
+    #[test]
     fn a_model_switch_leaves_every_space_needing_vectors_in_the_new_space() {
         let database = Database::open_in_memory().expect("database");
         let space_id = MemorySpaceId::new();

@@ -747,7 +747,7 @@ impl SemanticDuplicateEvidence {
     fn is_qualified(&self) -> bool {
         !self.source_revision.trim().is_empty()
             && self.source_revision.len() <= 128
-            && matches!(self.dimensions, 64 | 128 | 256 | 512 | 768)
+            && crate::MEMORY_EMBEDDING_DIMENSIONS.contains(&self.dimensions)
             && self.cosine_score >= self.threshold
     }
 }
@@ -1722,6 +1722,23 @@ pub enum MemoryToolError {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn duplicate_evidence_qualifies_for_every_stored_dimension() {
+        for dimensions in crate::MEMORY_EMBEDDING_DIMENSIONS {
+            assert!(
+                super::SemanticDuplicateEvidence {
+                    existing_id: lettuce_types::MemoryId::new(),
+                    source_revision: "model".into(),
+                    dimensions,
+                    cosine_score: crate::Score::FULL,
+                    threshold: crate::Score::FULL,
+                }
+                .is_qualified(),
+                "{dimensions}"
+            );
+        }
+    }
+
     #[test]
     fn superseded_history_cannot_reject_a_new_create_as_a_duplicate() {
         let id = lettuce_types::MemoryId::new();

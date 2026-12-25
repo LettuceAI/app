@@ -328,7 +328,7 @@ fn apply(
         }
         dto::SettingsPatch::Embedding { value } => {
             if value.dimensions.is_some_and(|dimensions| {
-                ![64, 128, 256, 384, 512, 768, 1024].contains(&dimensions)
+                !lettuce_memory::MEMORY_EMBEDDING_DIMENSIONS.contains(&dimensions)
             }) {
                 return Err(invalid_field(
                     "embedding.dimensions",
