@@ -939,10 +939,7 @@ fn build_first_request(
     if crate::companion::memory_cast::lacks_identity(prompt, selected_entry_ids.iter().copied())
         && let Some(people) = cast.people_text(text).map_err(identity_error)?
     {
-        messages.push(ProviderNeutralMessage {
-            role: MessageRole::System,
-            parts: vec![ProviderContextPart::Text { text: people }],
-        });
+        crate::companion::memory_cast::add_people(&mut messages, people);
     }
     let mut in_chat = rendered
         .in_chat

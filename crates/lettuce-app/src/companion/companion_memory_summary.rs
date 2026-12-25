@@ -981,10 +981,7 @@ fn build_summary_request(
             .map(|entry| entry.entry_id),
     ) && let Some(people) = cast.people_text(text).map_err(identity_error)?
     {
-        messages.push(ProviderNeutralMessage {
-            role: MessageRole::System,
-            parts: vec![ProviderContextPart::Text { text: people }],
-        });
+        crate::companion::memory_cast::add_people(&mut messages, people);
     }
     let user_label = fragment("summary_group_user_label", Vec::new())?;
     let character_label = fragment("summary_group_character_label", Vec::new())?;

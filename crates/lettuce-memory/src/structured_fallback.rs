@@ -52,6 +52,108 @@ fn normalize(raw: &str) -> String {
     trimmed.to_owned()
 }
 
+/// Model-written XML made readable: reasoning blocks go, field contents become CDATA, the rest is escaped.
+fn lenient_xml(raw: &str) -> String {
+    let source = crate::text::strip_thinking_tags(&normalize(raw));
+    escape_bare(&wrap_fields(&source))
+}
+
+const FIELD_TAGS: &[&str] = &[
+    "text",
+    "category",
+    "id",
+    "summary",
+    "important",
+    "confidence",
+];
+
+/// Puts the content of every argument field into CDATA, so markup-like text inside it stays text.
+fn wrap_fields(source: &str) -> String {
+    let mut out = String::with_capacity(source.len() + 64);
+    let mut rest = source;
+    loop {
+        let next = FIELD_TAGS
+            .iter()
+            .filter_map(|tag| {
+                let open = format!("<{tag}>");
+                rest.find(&open).map(|at| (at, open, format!("</{tag}>")))
+            })
+            .min_by_key(|(at, ..)| *at);
+        let Some((at, open, close)) = next else { break };
+        let body_start = at + open.len();
+        let Some(length) = rest[body_start..].find(&close) else {
+            break;
+        };
+        let body = &rest[body_start..body_start + length];
+        out.push_str(&rest[..body_start]);
+        if body.contains("<![CDATA[") {
+            out.push_str(body);
+        } else {
+            let plain = unescape(&escape_bare(body))
+                .map_or_else(|_| body.to_owned(), |text| text.into_owned());
+            out.push_str("<![CDATA[");
+            out.push_str(&plain.replace("]]>", "]]]]><![CDATA[>"));
+            out.push_str("]]>");
+        }
+        out.push_str(&close);
+        rest = &rest[body_start + length + close.len()..];
+    }
+    out.push_str(rest);
+    out
+}
+
+/// Drops control characters and escapes a bare `&` or `<` outside CDATA.
+fn escape_bare(source: &str) -> String {
+    let mut out = String::with_capacity(source.len() + 16);
+    let mut rest = source;
+    while let Some(character) = rest.chars().next() {
+        let tail = &rest[character.len_utf8()..];
+        if rest.starts_with("<![CDATA[") {
+            let end = rest.find("]]>").map_or(rest.len(), |at| at + 3);
+            out.push_str(&rest[..end]);
+            rest = &rest[end..];
+            continue;
+        }
+        match character {
+            '&' if !starts_reference(tail) => out.push_str("&amp;"),
+            '<' if !tail.starts_with(|next: char| {
+                next.is_alphabetic() || matches!(next, '/' | '!' | '?' | '_')
+            }) =>
+            {
+                out.push_str("&lt;");
+            }
+            '\t' | '\n' | '\r' => out.push(character),
+            _ if character.is_control() => {}
+            _ => out.push(character),
+        }
+        rest = tail;
+    }
+    out
+}
+
+/// Whether the text after an `&` completes an entity or character reference.
+fn starts_reference(tail: &str) -> bool {
+    let Some(body) = tail
+        .char_indices()
+        .take(33)
+        .find_map(|(at, character)| (character == ';').then(|| &tail[..at]))
+    else {
+        return false;
+    };
+    match body.strip_prefix('#') {
+        Some(number) => match number.strip_prefix(['x', 'X']) {
+            Some(hex) => !hex.is_empty() && hex.chars().all(|digit| digit.is_ascii_hexdigit()),
+            None => !number.is_empty() && number.chars().all(|digit| digit.is_ascii_digit()),
+        },
+        None => {
+            body.starts_with(|first: char| first.is_alphabetic() || first == '_')
+                && body
+                    .chars()
+                    .all(|part| part.is_alphanumeric() || matches!(part, '_' | '-' | '.'))
+        }
+    }
+}
+
 fn json_snippet(raw: &str) -> Option<&str> {
     let mut start = None;
     let mut stack = Vec::new();
@@ -279,7 +381,7 @@ fn push_xml_call(
 }
 
 fn parse_xml(raw: &str) -> Result<Vec<ProposedToolCall>, StructuredFallbackError> {
-    let normalized = normalize(raw);
+    let normalized = lenient_xml(raw);
     let mut reader = Reader::from_str(&normalized);
     reader.config_mut().trim_text(false);
     let mut buffer = Vec::new();
@@ -471,7 +573,7 @@ fn parse_repairs_json(
 fn parse_repairs_xml(
     raw: &str,
 ) -> Result<Vec<(String, crate::MemoryCategory)>, StructuredFallbackError> {
-    let normalized = normalize(raw);
+    let normalized = lenient_xml(raw);
     let mut reader = Reader::from_str(&normalized);
     reader.config_mut().trim_text(false);
     let mut buffer = Vec::new();
@@ -659,6 +761,31 @@ mod tests {
             json!({"important":true,"text":"Sam & Elias reconciled","category":"relationship"})
         );
         assert_eq!(calls[1].arguments, json!({"summary":"all set"}));
+    }
+
+    #[test]
+    fn xml_survives_bare_ampersands_angle_brackets_control_characters_and_reasoning() {
+        let calls = parse_memory_operations_from_text(
+            "<think>Trust & Savings, 3 < 5, <memory_ops> later</think>\n<memory_ops><create_memory important=\"true\"><text>Opened an account at Meridian Trust & Savings;\u{0} R&D budget < 5k &amp; rising \u{1b}&#233; <sigh> \"ok\" ]]> </b></text><category>other</category></create_memory><create_memory text=\"Tom & Ann\" category=\"relationship\" /><create_memory><text><![CDATA[A & B < C]]></text></create_memory><done /></memory_ops>",
+            DynamicMemoryStructuredFallbackFormat::Xml,
+        )
+        .expect("lenient xml");
+        assert_eq!(calls.len(), 4);
+        assert_eq!(
+            calls[0].arguments["text"],
+            json!(
+                "Opened an account at Meridian Trust & Savings; R&D budget < 5k & rising é <sigh> \"ok\" ]]> </b>"
+            )
+        );
+        assert_eq!(calls[1].arguments["text"], json!("Tom & Ann"));
+        assert_eq!(calls[2].arguments["text"], json!("A & B < C"));
+
+        let repairs = parse_memory_repairs_from_text(
+            "<memory_repairs><item><text>Salt & pepper</text><category>preference</category></item></memory_repairs>",
+            DynamicMemoryStructuredFallbackFormat::Xml,
+        )
+        .expect("lenient repairs");
+        assert_eq!(repairs[0].0, "Salt & pepper");
     }
 
     #[test]

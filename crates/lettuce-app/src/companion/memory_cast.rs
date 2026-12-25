@@ -2,6 +2,7 @@ use lettuce_characters::{CharacterRepository, GroupRepository, PersonaRepository
 use lettuce_context::{PromptDocument, PromptRenderValues, missing_required_placeholders};
 use lettuce_conversations::{
     Conversation, ConversationKind, MessageRole, ParticipantRole, ParticipantSource,
+    ProviderContextPart, ProviderNeutralMessage,
 };
 use lettuce_types::{CharacterId, ConversationParticipantId, PromptEntryId};
 
@@ -241,6 +242,27 @@ pub(crate) fn lacks_identity(
         .any(|placeholder| IDENTITY_PLACEHOLDERS.contains(placeholder))
 }
 
+/// Adds the people text to the leading system message: strict chat templates reject a system message anywhere else.
+pub(crate) fn add_people(messages: &mut Vec<ProviderNeutralMessage>, people: String) {
+    let leading = messages
+        .iter()
+        .take_while(|message| message.role == MessageRole::System)
+        .count();
+    match leading.checked_sub(1).map(|last| &mut messages[last].parts[..]) {
+        Some([.., ProviderContextPart::Text { text }]) => {
+            text.push_str("\n\n");
+            text.push_str(&people);
+        }
+        _ => messages.insert(
+            leading,
+            ProviderNeutralMessage {
+                role: MessageRole::System,
+                parts: vec![ProviderContextPart::Text { text: people }],
+            },
+        ),
+    }
+}
+
 /// Names are free text: only the first line is kept and control characters are
 /// dropped so a crafted name cannot inject extra transcript lines or markers.
 fn sanitize_transcript_name(title: &str) -> Option<String> {
@@ -272,6 +294,31 @@ mod tests {
             names_speaker: false,
             text: "Hello".into(),
         }
+    }
+
+    #[test]
+    fn people_join_the_leading_system_message_instead_of_adding_one() {
+        use lettuce_conversations::{ProviderContextPart, ProviderNeutralMessage};
+        let message = |role, text: &str| ProviderNeutralMessage {
+            role,
+            parts: vec![ProviderContextPart::Text { text: text.into() }],
+        };
+        let roles = |messages: &[ProviderNeutralMessage]| {
+            messages.iter().map(|message| message.role).collect::<Vec<_>>()
+        };
+        let mut messages = vec![
+            message(MessageRole::System, "Task."),
+            message(MessageRole::User, "Example."),
+        ];
+        super::add_people(&mut messages, "People.".into());
+        assert_eq!(roles(&messages), [MessageRole::System, MessageRole::User]);
+        assert_eq!(
+            messages[0].parts,
+            [ProviderContextPart::Text { text: "Task.\n\nPeople.".into() }]
+        );
+        let mut messages = vec![message(MessageRole::User, "Example.")];
+        super::add_people(&mut messages, "People.".into());
+        assert_eq!(roles(&messages), [MessageRole::System, MessageRole::User]);
     }
 
     #[test]

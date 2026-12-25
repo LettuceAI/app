@@ -97,7 +97,7 @@ pub fn normalize_memory_text(raw: &str) -> Result<String, MemoryTextProblem> {
     Ok(normalized)
 }
 
-fn strip_thinking_tags(text: &str) -> String {
+pub(crate) fn strip_thinking_tags(text: &str) -> String {
     let mut content = text.to_owned();
     for (open, close) in THINKING_TAGS {
         loop {
