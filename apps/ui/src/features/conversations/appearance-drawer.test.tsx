@@ -137,7 +137,7 @@ describe("chat appearance drawer", () => {
     fireEvent.click(within(drawer).getByRole("switch", { name: "Show names" }));
     await waitFor(() => expect(authorNames()).toBe(0));
     expect(save).not.toHaveBeenCalled();
-    expect(within(drawer).getAllByRole("img", { name: "Set for this character" })).toHaveLength(1);
+    expect(within(drawer).getAllByText("Set for this character")).toHaveLength(1);
     fireEvent.click(within(drawer).getByRole("button", { name: "Discard" }));
     await waitFor(() => expect(authorNames()).toBe(1));
     expect(within(drawer).getByRole("switch", { name: "Show names" }).getAttribute("aria-checked")).toBe("true");
@@ -265,17 +265,16 @@ describe("chat appearance drawer", () => {
     expect(window.localStorage.getItem("chatAppearanceDrawer.side")).toBe("right");
   });
 
-  it("shows a following row as only its title and control, and an own row with a dot and a reset", async () => {
+  it("shows a following row as only its title and control, and an own row with a reset", async () => {
     const drawer = await openDrawer();
     expect(within(drawer).queryByText("Follows app appearance")).toBeNull();
-    expect(within(drawer).queryByText("Set for this character")).toBeNull();
-    expect(within(drawer).queryAllByRole("img", { name: "Set for this character" })).toHaveLength(0);
+    expect(within(drawer).queryAllByText("Set for this character")).toHaveLength(0);
     expect(within(drawer).getByRole("radiogroup", { name: "Line spacing" })).toBeTruthy();
     expect(within(drawer).queryByRole("button", { name: /^Reset .* to the app appearance$/ })).toBeNull();
     fireEvent.click(within(drawer).getByRole("switch", { name: "Show names" }));
-    expect(within(drawer).getAllByRole("img", { name: "Set for this character" })).toHaveLength(1);
+    expect(within(drawer).getAllByText("Set for this character")).toHaveLength(1);
     fireEvent.click(within(drawer).getByRole("button", { name: "Reset Show names to the app appearance" }));
-    expect(within(drawer).queryAllByRole("img", { name: "Set for this character" })).toHaveLength(0);
+    expect(within(drawer).queryAllByText("Set for this character")).toHaveLength(0);
     expect(within(drawer).getByRole("switch", { name: "Show names" }).getAttribute("aria-checked")).toBe("true");
   });
 

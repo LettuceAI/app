@@ -400,6 +400,7 @@ export function Timeline({
                     query={needle ? query.trim() : ""}
                     dimmed={dimmed}
                     held={menuFor === message.id}
+                    finished={meta.finishedId === message.id}
                     latest={latestAssistantId === message.id}
                     onMenu={onMenu}
                     onVariant={changeVariant}
@@ -412,8 +413,9 @@ export function Timeline({
             );
           })}
           {showUser && (
-            <div className={spacing("only", look.messageGap)}>
+            <motion.div className={spacing("only", look.messageGap)} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={m.quick}>
               <Message
+                animateIn={false}
                 appearance={appearance}
                 role="user"
                 {...(user ? { author: user } : {})}
@@ -425,7 +427,7 @@ export function Timeline({
               >
                 <MessageBody text={meta.userText ?? ""} query="" />
               </Message>
-            </div>
+            </motion.div>
           )}
           {trailing && meta.selecting && (
             <motion.div

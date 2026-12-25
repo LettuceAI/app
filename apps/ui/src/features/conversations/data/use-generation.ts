@@ -18,6 +18,7 @@ export interface GenerationHooks {
   onError: (failure: ApiFailure) => void;
   onNotice: (code: RuntimeNoticeCode) => void;
   isStuck: () => boolean;
+  beforeStart: () => Promise<void> | null;
 }
 
 interface Accepted {
@@ -182,7 +183,7 @@ export function useGeneration(api: ApiClient, conversationId: string, hooks: Gen
           const since = Date.now();
           await refetch();
           await untilShown(queryClient, conversationId, event.message_id, since);
-          store.clear();
+          store.clear(event.message_id);
         } else {
           await refetch();
           store.clear();
@@ -245,6 +246,8 @@ export function useGeneration(api: ApiClient, conversationId: string, hooks: Gen
       };
 
       try {
+        const blocking = hooksRef.current.beforeStart();
+        if (blocking) await blocking;
         const accepted = await start(onEvent, current.controller.signal);
         if (accepted.user_message_id)
           void playSound("send", preferencesRef.current).catch(feedbackError);

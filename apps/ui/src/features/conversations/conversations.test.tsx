@@ -216,6 +216,28 @@ it("waits for the first timeline page before resolving mobile chat navigation", 
   expect(conversationOpen).toHaveBeenCalledOnce();
 });
 
+it("shows the composer while the chat opens and keeps what was typed", async () => {
+  let release!: () => void;
+  const opened = new Promise<void>((resolve) => { release = resolve; });
+  const send = vi.fn<NonNullable<MockStreamHandlers["conversationSend"]>>(() => accepted);
+  await open({
+    calls: { conversationOpen: async () => { await opened; return { status: "ok", data: view([message("a1", "assistant", "Sit down.")]) }; } },
+    streams: { conversationSend: send },
+  });
+  const box = await screen.findByRole<HTMLTextAreaElement>("textbox", { name: "Message" });
+  expect(screen.queryByText("Sit down.")).toBeNull();
+  expect(box.placeholder).toBe("Message Chat…");
+  fireEvent.change(box, { target: { value: "Already typing" } });
+  fireEvent.click(screen.getByRole("button", { name: "Send message" }));
+  expect(send).not.toHaveBeenCalled();
+  await act(async () => release());
+  await screen.findByText("Sit down.");
+  expect(screen.getByRole("textbox", { name: "Message" })).toBe(box);
+  expect(box.value).toBe("Already typing");
+  fireEvent.click(screen.getByRole("button", { name: "Send message" }));
+  await waitFor(() => expect(send).toHaveBeenCalledOnce());
+});
+
 it("appends a visible system message from the composer without starting any generation", async () => {
   const messages = [message("a1", "assistant", "Sit down.")];
   const system = vi.fn<NonNullable<MockCallHandlers["conversationAddSystemMessage"]>>((request) => {

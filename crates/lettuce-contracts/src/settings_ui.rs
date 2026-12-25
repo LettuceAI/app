@@ -544,6 +544,89 @@ pub enum SettingsUiChatAppearanceSettingsTextMode {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
+pub enum SettingsUiChatAppearanceSettingsMessageButton {
+    #[serde(rename = "versions")]
+    Versions,
+    #[serde(rename = "copy")]
+    Copy,
+    #[serde(rename = "edit")]
+    Edit,
+    #[serde(rename = "pin")]
+    Pin,
+    #[serde(rename = "regenerate")]
+    Regenerate,
+    #[serde(rename = "regenerateOptions")]
+    RegenerateOptions,
+    #[serde(rename = "sceneImage")]
+    SceneImage,
+    #[serde(rename = "branch")]
+    Branch,
+    #[serde(rename = "branchCharacter")]
+    BranchCharacter,
+    #[serde(rename = "branchGroup")]
+    BranchGroup,
+    #[serde(rename = "rewind")]
+    Rewind,
+    #[serde(rename = "promptDetails")]
+    PromptDetails,
+    #[serde(rename = "info")]
+    Info,
+    #[serde(rename = "delete")]
+    Delete,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub enum SettingsUiChatAppearanceSettingsMessageAction {
+    #[serde(rename = "copy")]
+    Copy,
+    #[serde(rename = "edit")]
+    Edit,
+    #[serde(rename = "pin")]
+    Pin,
+    #[serde(rename = "regenerate")]
+    Regenerate,
+    #[serde(rename = "regenerateOptions")]
+    RegenerateOptions,
+    #[serde(rename = "sceneImage")]
+    SceneImage,
+    #[serde(rename = "branch")]
+    Branch,
+    #[serde(rename = "branchCharacter")]
+    BranchCharacter,
+    #[serde(rename = "branchGroup")]
+    BranchGroup,
+    #[serde(rename = "rewind")]
+    Rewind,
+    #[serde(rename = "promptDetails")]
+    PromptDetails,
+    #[serde(rename = "info")]
+    Info,
+    #[serde(rename = "delete")]
+    Delete,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub enum SettingsUiChatAppearanceSettingsMessageMenuInfo {
+    #[serde(rename = "model")]
+    Model,
+    #[serde(rename = "input")]
+    Input,
+    #[serde(rename = "output")]
+    Output,
+    #[serde(rename = "total")]
+    Total,
+    #[serde(rename = "ttft")]
+    Ttft,
+    #[serde(rename = "tps")]
+    Tps,
+    #[serde(rename = "mtp")]
+    Mtp,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct SettingsUiChatAppearanceSettings {
     #[serde(
@@ -686,6 +769,41 @@ pub struct SettingsUiChatAppearanceSettings {
     )]
     #[cfg_attr(feature = "specta", specta(type = SettingsUiChatAppearanceSettingsMessageInfoSize, optional))]
     pub message_info_size: Option<SettingsUiChatAppearanceSettingsMessageInfoSize>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "optional_choice"
+    )]
+    #[cfg_attr(feature = "specta", specta(type = bool, optional))]
+    pub show_message_buttons: Option<bool>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "optional_choice"
+    )]
+    #[cfg_attr(feature = "specta", specta(type = Vec<SettingsUiChatAppearanceSettingsMessageButton>, optional))]
+    pub message_buttons: Option<Vec<SettingsUiChatAppearanceSettingsMessageButton>>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "optional_choice"
+    )]
+    #[cfg_attr(feature = "specta", specta(type = bool, optional))]
+    pub full_menu_on_right_click: Option<bool>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "optional_choice"
+    )]
+    #[cfg_attr(feature = "specta", specta(type = Vec<SettingsUiChatAppearanceSettingsMessageAction>, optional))]
+    pub message_menu_actions: Option<Vec<SettingsUiChatAppearanceSettingsMessageAction>>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "optional_choice"
+    )]
+    #[cfg_attr(feature = "specta", specta(type = Vec<SettingsUiChatAppearanceSettingsMessageMenuInfo>, optional))]
+    pub message_menu_info: Option<Vec<SettingsUiChatAppearanceSettingsMessageMenuInfo>>,
     #[serde(
         default,
         skip_serializing_if = "Option::is_none",
@@ -1421,5 +1539,25 @@ mod tests {
                 .is_err()
         );
         assert!(serde_json::from_value::<SettingsUiCustomColors>(serde_json::json!({})).is_ok());
+    }
+
+    #[test]
+    fn chat_appearance_keeps_the_chosen_message_actions() {
+        let value = serde_json::json!({
+            "showMessageButtons": false,
+            "messageButtons": ["versions", "regenerateOptions"],
+            "fullMenuOnRightClick": true,
+            "messageMenuActions": [],
+            "messageMenuInfo": ["model", "tps"],
+        });
+        let settings: SettingsUiChatAppearanceSettings =
+            serde_json::from_value(value.clone()).expect("settings");
+        assert_eq!(serde_json::to_value(settings).expect("json"), value);
+        assert!(
+            serde_json::from_value::<SettingsUiChatAppearanceSettings>(
+                serde_json::json!({"messageMenuActions": ["versions"]})
+            )
+            .is_err()
+        );
     }
 }

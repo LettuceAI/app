@@ -13,6 +13,8 @@ import {
   spacing,
   type Group,
 } from "../data/messages";
+import { useMouse, useVersionButtons } from "./message-actions";
+import { PointerMenu, QuickActions } from "./MessageActions";
 import { ReplyDetails } from "./ReplyDetails";
 import { SceneImageStatus } from "../scene-images/SceneImageStatus";
 import { MessageImageViewer } from "./MessageImageViewer";
@@ -119,6 +121,7 @@ export interface MessageRowProps {
   dimmed: boolean;
   held: boolean;
   latest: boolean;
+  finished?: boolean;
   onMenu: (message: TimelineMessage) => void;
   onVariant: (message: TimelineMessage, delta: -1 | 1) => void;
   scene?: MessageVariants;
@@ -135,6 +138,7 @@ function Row({
   dimmed,
   held,
   latest,
+  finished = false,
   onMenu,
   onVariant,
   scene,
@@ -149,7 +153,10 @@ function Row({
   const picturesBelow = message.role === "assistant" ? media.filter((item) => item.kind === "image" || item.kind === null) : [];
   const attachments = message.role === "assistant" ? media.filter((item) => item.kind !== "image" && item.kind !== null) : media;
   const index = message.candidate_index;
+  const fine = useMouse();
+  const versionButtons = useVersionButtons();
   return (
+    <PointerMenu message={message}>{(menu) => (
     <div id={`m-${message.id}`} className={spacing(group, look.messageGap)}>
       <Message
         appearance={appearance}
@@ -180,8 +187,12 @@ function Row({
             }
           : {})}
         {...(!inlineScene && attachments.length > 0 ? { attachments: <Attached media={attachments} /> } : {})}
-        onMenu={() => onMenu(message)}
-        held={held}
+        {...(fine ? { actions: <QuickActions message={message} /> } : {})}
+        {...(menu.open ? {} : { onMenu: () => onMenu(message) })}
+        animateIn={false}
+        finished={finished}
+        versionButtons={versionButtons}
+        held={held || menu.held}
         className={cn("mt-0! transition-opacity", dimmed && "opacity-25")}
       >
         {inlineScene ? (
@@ -193,6 +204,7 @@ function Row({
         {message.scene_image && <SceneImageStatus conversationId={conversationId} message={message} onReview={onSceneImage} />}
       </Message>
     </div>
+    )}</PointerMenu>
   );
 }
 

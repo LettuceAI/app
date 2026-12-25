@@ -114,7 +114,8 @@ function DrawerBody({ api, characterId, groupId, name, onClose, onDraft }: ChatA
     writeSide(next);
   };
   const onKeyDown = (event: KeyboardEvent) => {
-    if (event.key === "Escape" && !event.defaultPrevented) {
+    const inOpenList = event.target instanceof HTMLElement && event.target.matches('[aria-haspopup][aria-expanded="true"]');
+    if (event.key === "Escape" && !event.defaultPrevented && !inOpenList) {
       event.stopPropagation();
       void attemptClose();
     }

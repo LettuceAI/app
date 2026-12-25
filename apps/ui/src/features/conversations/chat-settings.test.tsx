@@ -408,11 +408,15 @@ describe("chat settings panel", () => {
     }
   });
 
-  it("shows where each value comes from", async () => {
-    await open({ path: "/chat/c1?panel=settings", calls: panelCalls });
+  it("says where a value comes from only when this chat has its own", async () => {
+    await open({
+      path: "/chat/c1?panel=settings",
+      calls: { ...panelCalls, conversationSettingsGet: () => ({ status: "ok", data: { ...settings, model: { id: "m1", source: "conversation" } } }) },
+    });
     const dialog = await screen.findByRole("dialog");
-    expect((await within(dialog).findAllByText("From the character")).length).toBeGreaterThan(0);
-    expect(within(dialog).getAllByText("App default").length).toBeGreaterThan(0);
+    expect(await within(dialog).findAllByText("This chat only")).toHaveLength(1);
+    expect(within(dialog).queryByText("From the character")).toBeNull();
+    expect(within(dialog).queryByText("App default")).toBeNull();
   });
 
   it("resets a chat-only model with a reset change", async () => {
@@ -421,7 +425,7 @@ describe("chat settings panel", () => {
       path: "/chat/c1?panel=settings",
       calls: { ...panelCalls, conversationSettingsGet: () => ({ status: "ok", data: { ...settings, model: { id: "m1", source: "conversation" } } }), conversationSettingsUpdate: update },
     });
-    fireEvent.click(await screen.findByRole("button", { name: "Reset" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Reset: Model" }));
     await waitFor(() => expect(update).toHaveBeenCalled());
     expect(update.mock.calls[0]?.[0]).toMatchObject({ expected_settings_revision: 2, patch: { model: { type: "reset" } } });
   });
@@ -775,7 +779,7 @@ describe("chat settings panel", () => {
       path: "/chat/c1?panel=settings",
       calls: { ...panelCalls, conversationSettingsGet: () => ({ status: "ok", data: { ...settings, persona: { id: "p1", source: "conversation" } } }), conversationSettingsUpdate: update },
     });
-    fireEvent.click(await screen.findByRole("button", { name: "Reset" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Reset: Persona" }));
     await waitFor(() => expect(update).toHaveBeenCalled());
     expect(update.mock.calls[0]?.[0]).toMatchObject({ patch: { persona: { type: "reset" } } });
   });

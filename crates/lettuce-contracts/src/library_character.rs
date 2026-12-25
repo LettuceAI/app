@@ -629,6 +629,21 @@ pub struct LibraryChatAppearanceV1 {
     pub bubble_blur: LibraryBubbleBlur,
     pub bubble_opacity: f32,
     pub text_mode: LibraryTextMode,
+    #[serde(default)]
+    #[cfg_attr(feature = "specta", specta(optional))]
+    pub show_message_buttons: Option<bool>,
+    #[serde(default)]
+    #[cfg_attr(feature = "specta", specta(optional))]
+    pub message_buttons: Option<Vec<crate::SettingsUiChatAppearanceSettingsMessageButton>>,
+    #[serde(default)]
+    #[cfg_attr(feature = "specta", specta(optional))]
+    pub full_menu_on_right_click: Option<bool>,
+    #[serde(default)]
+    #[cfg_attr(feature = "specta", specta(optional))]
+    pub message_menu_actions: Option<Vec<crate::SettingsUiChatAppearanceSettingsMessageAction>>,
+    #[serde(default)]
+    #[cfg_attr(feature = "specta", specta(optional))]
+    pub message_menu_info: Option<Vec<crate::SettingsUiChatAppearanceSettingsMessageMenuInfo>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

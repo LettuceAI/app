@@ -21,6 +21,7 @@ export interface GenerationMeta {
   targetId: string | null;
   speakerId: string | null;
   selecting: boolean;
+  finishedId: string | null;
   failure: GenerationFailure | null;
 }
 
@@ -39,6 +40,7 @@ const idleMeta: GenerationMeta = {
   targetId: null,
   speakerId: null,
   selecting: false,
+  finishedId: null,
   failure: null,
 };
 
@@ -134,8 +136,8 @@ export class GenerationStore {
     if (this.meta.failure) this.setMeta({ ...this.meta, failure: null });
   }
 
-  clear() {
+  clear(finishedId: string | null = null) {
     this.resetText();
-    this.setMeta(idleMeta);
+    this.setMeta({ ...idleMeta, finishedId });
   }
 }

@@ -11,6 +11,11 @@ export interface ChatLook {
   timestampFormat: "relative" | "time" | "time12" | "datetime";
   messageHeaderPlacement: "inside" | "above" | "below";
   details: Detail[];
+  showMessageButtons: boolean;
+  messageButtons: MessageButton[];
+  fullMenuOnRightClick: boolean;
+  messageMenuActions: MessageAction[];
+  messageMenuInfo: Detail[];
   messageInfoPlacement: "belowHeader" | "belowHeaderOutside" | "insideBubble" | "belowBubble";
   messageInfoSize: "small" | "medium" | "large";
   messageGap: "tight" | "normal" | "relaxed";
@@ -48,6 +53,11 @@ export interface ChatLook {
   textMode: "auto" | "light" | "dark";
 }
 
+export const MESSAGE_ACTIONS = ["copy", "edit", "pin", "regenerate", "regenerateOptions", "sceneImage", "branch", "branchCharacter", "branchGroup", "rewind", "promptDetails", "info", "delete"] as const;
+export type MessageAction = (typeof MESSAGE_ACTIONS)[number];
+export const MESSAGE_BUTTONS = ["versions", ...MESSAGE_ACTIONS] as const;
+export type MessageButton = (typeof MESSAGE_BUTTONS)[number];
+
 export type Detail = "model" | "input" | "output" | "total" | "ttft" | "tps" | "mtp";
 
 export const DETAILS: readonly { value: Detail }[] = (
@@ -67,6 +77,11 @@ export const CHAT_DEFAULTS: ChatLook = {
   timestampFormat: "relative",
   messageHeaderPlacement: "below",
   details: [],
+  showMessageButtons: true,
+  messageButtons: ["versions", "copy", "edit", "regenerate"],
+  fullMenuOnRightClick: false,
+  messageMenuActions: [...MESSAGE_ACTIONS],
+  messageMenuInfo: ["model", "input", "output"],
   messageInfoPlacement: "belowBubble",
   messageInfoSize: "small",
   messageGap: "relaxed",

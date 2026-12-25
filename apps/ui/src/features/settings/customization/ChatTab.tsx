@@ -1,8 +1,9 @@
-import { useState, type ReactNode } from "react";
+import { useState, type ComponentProps, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import {
   AlignCenter,
   Bold,
+  ChevronsLeftRight,
   Clock,
   Columns3,
   Copy,
@@ -10,10 +11,13 @@ import {
   Info,
   Layers,
   MessageSquare,
+  MousePointerClick,
   MoveHorizontal,
   Palette,
+  RectangleEllipsis,
   RotateCcw,
   Space,
+  SquareMenu,
   SquareRoundCorner,
   Type,
   User,
@@ -27,14 +31,14 @@ import {
   Collapsible,
   Composer,
   Field,
-  IconButton,
   InlineMarkdown,
   ListGroup,
-  ListRow,
   Message,
+  type MessageProps,
   NumberInput,
   Segmented,
   SelectMenu,
+  type SelectMenuOption,
   Slider,
   Surface,
   Switch,
@@ -47,15 +51,29 @@ import { useTheme, themeToVars } from "@lettuceai/crisp";
 import backdropImage from "@/shared/assets/customization/throne-room.webp";
 import seraAvatar from "@/shared/assets/customization/sera-face.webp";
 import hunterAvatar from "@/shared/assets/customization/hunter-face.webp";
-import { ChatAppearanceProvider } from "@/entities/preferences";
-import { ParticipantsBar } from "@/features/conversations";
+import { ChatAppearanceProvider, MESSAGE_ACTIONS, MESSAGE_BUTTONS, type MessageAction, type MessageButton } from "@/entities/preferences";
+import type { TimelineMessage } from "@/api/generated/bindings";
+import { actionIcons, MenuInfo, MessageActionsContext, ParticipantsBar, PointerMenu, QuickActions, useActionLabels, useVersionButtons, type MessageActions } from "@/features/conversations";
 import { DETAILS, opts, type ChatLook, type Detail, type Opt } from "./options";
-import { SettingsControlRow as Row } from "@/shared/ui/SettingsControlRow";
+import { SettingsControlRow as Row, type SettingOwn } from "@/shared/ui/SettingsControlRow";
 import { SettingsPick as Pick } from "@/shared/ui/SettingsPick";
 import { formatMessageTime } from "@/shared/formatting/messageTime";
 export { SettingsControlRow as Row } from "@/shared/ui/SettingsControlRow";
 
 export { SettingsPick as Pick } from "@/shared/ui/SettingsPick";
+
+const idle = () => {};
+const previewActions: MessageActions = {
+  run: {
+    copy: idle, edit: idle, pin: idle, regenerate: idle, regenerateOptions: idle, sceneImage: idle, branch: idle,
+    branchCharacter: idle, branchGroup: idle, rewind: idle, promptDetails: idle, info: idle, delete: idle,
+  },
+  lastId: "preview", lastUserId: null, busy: false, tailOnly: false, direct: true,
+};
+const previewMessage: TimelineMessage = {
+  id: "preview", role: "assistant", author_participant_id: null, parts: [], reasoning: null, created_at: 0, effective_time: 0,
+  candidate_index: 1, candidate_count: 3, pinned: false, scene_image: null,
+};
 
 type Set = <K extends keyof ChatLook>(key: K, value: ChatLook[K]) => void;
 
@@ -77,6 +95,23 @@ export function PreviewBackground({ image, onChange }: { image: boolean; onChang
   );
 }
 
+function PreviewReply({ numbers, children }: { numbers: ComponentProps<typeof MenuInfo>["numbers"]; children: (props: Partial<MessageProps>) => ReactNode }) {
+  const versionButtons = useVersionButtons();
+  return (
+    <PointerMenu message={previewMessage} info={<MenuInfo numbers={numbers} />}>
+      {(menu) =>
+        children({
+          held: menu.held,
+          actionsShown: true,
+          versionButtons,
+          variants: { index: 1, total: 3, onPrev: idle, onNext: idle },
+          actions: <QuickActions message={previewMessage} />,
+        })
+      }
+    </PointerMenu>
+  );
+}
+
 /**
  * Without `image` the preview owns its background switch and sits above the chat; with it,
  * the caller renders the switch (a panel or screen header) and controls the background.
@@ -85,11 +120,13 @@ export function ChatPreview({
   look,
   className,
   group = false,
+  actions = false,
   image,
 }: {
   look: ChatLook;
   className?: string;
   group?: boolean;
+  actions?: boolean;
   image?: boolean;
 }) {
   const { t, i18n } = useTranslation("customization");
@@ -133,6 +170,7 @@ export function ChatPreview({
     author: { name: string; avatar?: string },
     text: string,
     extra?: ReactNode,
+    props?: Partial<MessageProps>,
   ) => (
     <Message
       key={key}
@@ -141,6 +179,7 @@ export function ChatPreview({
       timestamp={time}
       appearance={appearance}
       details={extra}
+      {...props}
     >
       <InlineMarkdown quotes>{text}</InlineMarkdown>
     </Message>
@@ -177,7 +216,17 @@ export function ChatPreview({
             ? message("a2", "assistant", hunter, t("iNodSlowlyThenWeGoNow"))
             : message("u1", "user", hunter, t("iNodSlowlyThenWeGoNow"))}
           {group && message("u1", "user", { name: t("previewYou") }, t("previewGroupReply"))}
-          {message("a3", "assistant", sera, t("previewFollowUp"))}
+          {actions ? (
+            <ChatAppearanceProvider value={look}>
+              <MessageActionsContext.Provider value={previewActions}>
+                <PreviewReply numbers={{ model: samples.model, input: format.format(3812), output: format.format(412), total: format.format(4224), ttft: format.format(0.8), tps: format.format(38), mtp: format.format(71) }}>
+                  {(extra) => message("a3", "assistant", sera, t("previewFollowUp"), undefined, extra)}
+                </PreviewReply>
+              </MessageActionsContext.Provider>
+            </ChatAppearanceProvider>
+          ) : (
+            message("a3", "assistant", sera, t("previewFollowUp"))
+          )}
         </div>
         <div className="shrink-0 p-3">
           {group && look.participantsBarEnabled && (
@@ -207,25 +256,6 @@ export function ChatPreview({
   );
 }
 
-interface Own {
-  set: boolean;
-  label: string;
-  resetLabel: string;
-  reset: () => void;
-}
-
-function OwnMarker({ label }: { label: string }) {
-  return <span role="img" aria-label={label} className="size-1.5 shrink-0 rounded-full bg-accent" />;
-}
-
-function ResetButton({ label, onClick }: { label: string; onClick: () => void }) {
-  return (
-    <IconButton label={label} size="sm" onClick={onClick}>
-      <RotateCcw size={icon.sm} />
-    </IconButton>
-  );
-}
-
 function ColorRow({
   phone,
   title,
@@ -242,13 +272,12 @@ function ColorRow({
   value: string | null;
   fallback: string;
   checkContrast?: boolean;
-  own?: Own;
+  own?: SettingOwn;
   onChange: (value: string | null) => void;
 }) {
   const { t } = useTranslation("customization");
   const { theme } = useTheme();
   const low = checkContrast && value !== null && contrastRatio(value, theme.colors.surface) < 4.5;
-  const shownReset = own ? own.set : value !== null;
   return (
     <Row
       phone={phone}
@@ -256,15 +285,10 @@ function ColorRow({
       description={
         low
           ? t("lowContrast", { ratio: contrastRatio(value!, theme.colors.surface).toFixed(1) })
-          : value
-            ? value
-            : own
-              ? undefined
-              : (description ?? t("themeDefault"))
+          : own ? undefined : (value ?? description ?? t("themeDefault"))
       }
       {...(low ? { tone: "warning" as const } : {})}
-      {...(own?.set ? { marker: <OwnMarker label={own.label} /> } : {})}
-      {...(shownReset ? { reset: <ResetButton label={own ? own.resetLabel : t("resetColor", { title })} onClick={() => (own ? own.reset() : onChange(null))} /> } : {})}
+      own={own ?? { set: value !== null, resetLabel: t("resetColor", { title }), reset: () => onChange(null) }}
       control={
         <Field label={<span className="sr-only">{title}</span>} className="space-y-0">
           <ColorPicker {...(phone ? { className: "w-full" } : {})} value={value ?? fallback} onChange={onChange} />
@@ -301,11 +325,9 @@ export function ChatSettings({
 }) {
   const { t } = useTranslation("customization");
   const { theme } = useTheme();
+  const actionLabels = useActionLabels();
   const isOwn = (key: keyof ChatLook) => overridden?.(key) === true;
-  const marked = (key: keyof ChatLook) => (isOwn(key) && ownLabel ? { marker: <OwnMarker label={ownLabel} /> } : {});
-  const resettable = (key: keyof ChatLook, title: string) =>
-    isOwn(key) && resetField ? { reset: <ResetButton label={resetLabel?.(title) ?? t("controls.reset")} onClick={() => resetField(key)} /> } : {};
-  const own = (key: keyof ChatLook, title: string): Own | undefined =>
+  const own = (key: keyof ChatLook, title: string): SettingOwn | undefined =>
     overridden && ownLabel
       ? { set: isOwn(key), label: ownLabel, resetLabel: resetLabel?.(title) ?? t("controls.reset"), reset: () => resetField?.(key) }
       : undefined;
@@ -340,8 +362,7 @@ export function ChatSettings({
       icon={rowIcon}
       title={title}
       description={description}
-      {...marked(key)}
-      {...resettable(key, title)}
+      {...ownProp(key, title)}
       control={
         <Pick
           label={title}
@@ -360,27 +381,48 @@ export function ChatSettings({
     title: string,
     description?: string,
     rowIcon?: ReactNode,
-  ) => {
-    const markerProps = marked(key);
-    const resetProps = resettable(key, title);
-    return (
-      <ListRow
-        icon={rowIcon}
-        title={<span className="inline-flex max-w-full items-center gap-2 whitespace-normal">{title}{markerProps.marker}</span>}
-        description={description}
-        trailing={
-          <span className="flex items-center gap-2">
-            {resetProps.reset}
-            <Switch
-              checked={look[key] as boolean}
-              onChange={(v) => set(key, v as never)}
-              aria-label={title}
-            />
-          </span>
-        }
-      />
-    );
+  ) => (
+    <Row
+      phone={false}
+      icon={rowIcon}
+      title={title}
+      description={description}
+      {...ownProp(key, title)}
+      control={<Switch checked={look[key] as boolean} onChange={(v) => set(key, v as never)} aria-label={title} />}
+    />
+  );
+
+  const actionOption = <T extends MessageButton>(id: T) => {
+    const Glyph = id === "versions" ? ChevronsLeftRight : actionIcons[id as MessageAction];
+    return { value: id, label: id === "versions" ? t("versionButtons") : actionLabels[id as MessageAction], icon: <Glyph size={icon.md} /> };
   };
+  const several = <T extends string>(
+    key: keyof ChatLook,
+    title: string,
+    options: SelectMenuOption<T>[],
+    rowIcon: ReactNode,
+    description?: string,
+  ) => (
+    <Row
+      phone={phone}
+      icon={rowIcon}
+      title={title}
+      description={description}
+      {...ownProp(key, title)}
+      control={
+        <SelectMenu<T>
+          multiple
+          className="w-40"
+          menuClassName="w-64"
+          maxLabels={1}
+          placeholder={t("none")}
+          value={look[key] as T[]}
+          options={options}
+          onChange={(value) => set(key, options.map((option) => option.value).filter((entry) => value.includes(entry)) as never)}
+        />
+      }
+    />
+  );
 
   return (
     <div className="space-y-7">
@@ -491,8 +533,7 @@ export function ChatSettings({
           icon={<Info size={icon.lg} />}
           title={t("showUnderReplies")}
           description={t("modelTokenCountsAndSpeed")}
-          {...marked("details")}
-          {...resettable("details", t("showUnderReplies"))}
+          {...ownProp("details", t("showUnderReplies"))}
           control={
             <SelectMenu<Detail>
               multiple
@@ -517,6 +558,26 @@ export function ChatSettings({
           )}
         {look.details.length > 0 && row("messageInfoSize", t("size"), SIZE3)}
       </ListGroup>
+
+      {!phone && (
+        <ListGroup label={t("controls.messageActions")}>
+          {toggle("showMessageButtons", t("showMessageButtons"), t("showMessageButtonsHint"), <MessageSquare size={icon.lg} />)}
+          {look.showMessageButtons && several("messageButtons", t("messageButtons"), MESSAGE_BUTTONS.map(actionOption), <RectangleEllipsis size={icon.lg} />)}
+          {toggle("fullMenuOnRightClick", t("fullMenuOnRightClick"), t("fullMenuOnRightClickHint"), <SquareMenu size={icon.lg} />)}
+          {!look.fullMenuOnRightClick && (
+            <>
+              {several("messageMenuActions", t("messageMenu"), MESSAGE_ACTIONS.map(actionOption), <MousePointerClick size={icon.lg} />)}
+              {several(
+                "messageMenuInfo",
+                t("messageMenuInfo"),
+                DETAILS.map(({ value }) => ({ value, label: t(`details.${value}`) })),
+                <Info size={icon.lg} />,
+                t("modelTokenCountsAndSpeed"),
+              )}
+            </>
+          )}
+        </ListGroup>
+      )}
 
       <ListGroup label={t("layout")}>
         {row("messageGap", t("spaceBetweenMessages"), SPACING3, <Layers size={icon.lg} />)}
@@ -594,8 +655,7 @@ export function ChatSettings({
               phone={phone}
               title={t("customWidth")}
               description={t("400To2400Pixels")}
-              {...marked("chatColumnWidthPx")}
-              {...resettable("chatColumnWidthPx", t("customWidth"))}
+              {...ownProp("chatColumnWidthPx", t("customWidth"))}
               control={
                 <NumberInput
                   className={phone ? "w-full" : "w-32"}
@@ -636,8 +696,7 @@ export function ChatSettings({
             phone={phone}
             icon={<Palette size={icon.lg} />}
             title={t("yourMessages")}
-            {...marked("userBubbleColor")}
-            {...resettable("userBubbleColor", t("yourMessages"))}
+            {...ownProp("userBubbleColor", t("yourMessages"))}
             control={
               <Pick
                 label={t("yourMessages")}
@@ -671,8 +730,7 @@ export function ChatSettings({
             phone={phone}
             icon={<Palette size={icon.lg} />}
             title={t("characterMessages")}
-            {...marked("assistantBubbleColor")}
-            {...resettable("assistantBubbleColor", t("characterMessages"))}
+            {...ownProp("assistantBubbleColor", t("characterMessages"))}
             control={
               <Pick
                 label={t("characterMessages")}
@@ -769,8 +827,7 @@ export function ChatSettings({
           <Row
             phone={phone}
             title={t("dim")}
-            {...marked("backgroundDim")}
-            {...resettable("backgroundDim", t("dim"))}
+            {...ownProp("backgroundDim", t("dim"))}
             control={
               <Slider
                 className={phone ? "w-full" : "w-40"}
@@ -786,8 +843,7 @@ export function ChatSettings({
           <Row
             phone={phone}
             title={t("blur")}
-            {...marked("backgroundBlur")}
-            {...resettable("backgroundBlur", t("blur"))}
+            {...ownProp("backgroundBlur", t("blur"))}
             control={
               <Slider
                 className={phone ? "w-full" : "w-40"}
@@ -803,8 +859,7 @@ export function ChatSettings({
           <Row
             phone={phone}
             title={t("bubbleOpacity")}
-            {...marked("bubbleOpacity")}
-            {...resettable("bubbleOpacity", t("bubbleOpacity"))}
+            {...ownProp("bubbleOpacity", t("bubbleOpacity"))}
             control={
               <Slider
                 className={phone ? "w-full" : "w-40"}

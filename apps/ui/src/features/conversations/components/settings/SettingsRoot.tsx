@@ -354,22 +354,24 @@ export function SettingsRoot({ ctx, name, avatar, onOpenMemories, onBranches, on
       </ListGroup>
 
       <ListGroup label={t("settings.sections.actions")}>
-        <ListRowButton icon={<MessageSquarePlus size={icon.lg} />} title={t("settings.actions.newChat")} description={t(groupId ? "settings.actions.newGroupChatHint" : "settings.actions.newChatHint")} disabled={ctx.busy || (!groupId && (!ctx.characterId || character.isPending))} onClick={() => void startChat()} />
-        <ListRowButton icon={<History size={icon.lg} />} title={t("settings.actions.history")} description={t("settings.actions.historyHint")} onClick={() => ctx.open("history")} />
-        <ListRowButton icon={<GitBranch size={icon.lg} />} title={t("settings.actions.branches")} description={t("settings.actions.branchesHint")} onClick={onBranches} />
+        <ListRowButton icon={<MessageSquarePlus size={icon.lg} />} title={t("settings.actions.newChat")} disabled={ctx.busy || (!groupId && (!ctx.characterId || character.isPending))} onClick={() => void startChat()} />
+        <ListRowButton icon={<History size={icon.lg} />} title={t("settings.actions.history")} onClick={() => ctx.open("history")} />
+        <ListRowButton icon={<GitBranch size={icon.lg} />} title={t("settings.actions.branches")} onClick={onBranches} />
         {onBranchTarget && <ListRowButton icon={<GitBranch size={icon.lg} />} title={t("branchSetup.characterTitle")} disabled={ctx.busy || view.pending_turn_id !== null} onClick={() => onBranchTarget("character")} />}
         {onBranchTarget && view.kind === "direct" && <ListRowButton icon={<GitBranch size={icon.lg} />} title={t("branchSetup.groupTitle")} disabled={ctx.busy || view.pending_turn_id !== null} onClick={() => onBranchTarget("group")} />}
-        {!isCompanion && <ListRowButton icon={<Copy size={icon.lg} />} title={t("settings.actions.duplicate")} description={t("settings.actions.duplicateHint")} chevron={false} disabled={ctx.busy} onClick={() => void duplicate()} />}
-        <ListRowButton icon={<Download size={icon.lg} />} title={t("settings.actions.export")} description={t("settings.actions.exportHint")} chevron={false} disabled={ctx.busy} onClick={() => void exportThis()} />
-        <ListRowButton icon={<Upload size={icon.lg} />} title={t("settings.actions.import")} description={t(groupId ? "settings.actions.importGroupHint" : "settings.actions.importHint")} chevron={false} disabled={ctx.busy || !ctx.characterId} onClick={() => void importLog()} />
+        {!isCompanion && <ListRowButton icon={<Copy size={icon.lg} />} title={t("settings.actions.duplicate")} chevron={false} disabled={ctx.busy} onClick={() => void duplicate()} />}
+        <ListRowButton icon={<Download size={icon.lg} />} title={t("settings.actions.export")} chevron={false} disabled={ctx.busy} onClick={() => void exportThis()} />
+        <ListRowButton icon={<Upload size={icon.lg} />} title={t("settings.actions.import")} chevron={false} disabled={ctx.busy || !ctx.characterId} onClick={() => void importLog()} />
         <ListRowButton
           icon={view.archived ? <ArchiveRestore size={icon.lg} /> : <Archive size={icon.lg} />}
           title={view.archived ? t("settings.actions.restore") : t("settings.actions.archive")}
-          description={view.archived ? t("settings.actions.restoreHint") : t("settings.actions.archiveHint")}
           chevron={false}
           disabled={ctx.busy}
           onClick={() => void archive()}
         />
+      </ListGroup>
+
+      <ListGroup>
         <ListRowButton icon={<Trash2 size={icon.lg} />} tone="danger" title={<span className="text-danger">{t("settings.actions.delete")}</span>} description={t("settings.actions.deleteHint")} chevron={false} disabled={ctx.busy} onClick={() => void remove()} />
       </ListGroup>
     </div>

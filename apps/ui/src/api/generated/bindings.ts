@@ -5328,6 +5328,11 @@ export type LibraryChatAppearanceV1_Deserialize = {
 	bubble_blur: LibraryBubbleBlur,
 	bubble_opacity: number | null,
 	text_mode: LibraryTextMode,
+	show_message_buttons?: boolean | null,
+	message_buttons?: SettingsUiChatAppearanceSettingsMessageButton[] | null,
+	full_menu_on_right_click?: boolean | null,
+	message_menu_actions?: SettingsUiChatAppearanceSettingsMessageAction[] | null,
+	message_menu_info?: SettingsUiChatAppearanceSettingsMessageMenuInfo[] | null,
 };
 
 export type LibraryChatAppearanceV1_Serialize = {
@@ -5385,6 +5390,11 @@ export type LibraryChatAppearanceV1_Serialize = {
 	bubble_blur: LibraryBubbleBlur,
 	bubble_opacity: number | null,
 	text_mode: LibraryTextMode,
+	show_message_buttons?: boolean | null,
+	message_buttons?: SettingsUiChatAppearanceSettingsMessageButton[] | null,
+	full_menu_on_right_click?: boolean | null,
+	message_menu_actions?: SettingsUiChatAppearanceSettingsMessageAction[] | null,
+	message_menu_info?: SettingsUiChatAppearanceSettingsMessageMenuInfo[] | null,
 };
 
 export type LibraryChatColumnWidth = "narrow" | "normal" | "wide" | "xl" | "full" | "custom";
@@ -9662,6 +9672,10 @@ export type SettingsUiChatAppearanceSettingsFontSize = "small" | "medium" | "lar
 
 export type SettingsUiChatAppearanceSettingsLineSpacing = "tight" | "normal" | "relaxed";
 
+export type SettingsUiChatAppearanceSettingsMessageAction = "copy" | "edit" | "pin" | "regenerate" | "regenerateOptions" | "sceneImage" | "branch" | "branchCharacter" | "branchGroup" | "rewind" | "promptDetails" | "info" | "delete";
+
+export type SettingsUiChatAppearanceSettingsMessageButton = "versions" | "copy" | "edit" | "pin" | "regenerate" | "regenerateOptions" | "sceneImage" | "branch" | "branchCharacter" | "branchGroup" | "rewind" | "promptDetails" | "info" | "delete";
+
 export type SettingsUiChatAppearanceSettingsMessageGap = "tight" | "normal" | "relaxed";
 
 export type SettingsUiChatAppearanceSettingsMessageHeaderPlacement = "inside" | "above" | "below";
@@ -9669,6 +9683,8 @@ export type SettingsUiChatAppearanceSettingsMessageHeaderPlacement = "inside" | 
 export type SettingsUiChatAppearanceSettingsMessageInfoPlacement = "belowHeader" | "belowHeaderOutside" | "insideBubble" | "belowBubble";
 
 export type SettingsUiChatAppearanceSettingsMessageInfoSize = "small" | "medium" | "large";
+
+export type SettingsUiChatAppearanceSettingsMessageMenuInfo = "model" | "input" | "output" | "total" | "ttft" | "tps" | "mtp";
 
 export type SettingsUiChatAppearanceSettingsParticipantsBarAlign = "left" | "center" | "right";
 
@@ -9709,6 +9725,11 @@ export type SettingsUiChatAppearanceSettings_Deserialize = {
 	showMessageMtp?: boolean,
 	messageInfoPlacement?: SettingsUiChatAppearanceSettingsMessageInfoPlacement,
 	messageInfoSize?: SettingsUiChatAppearanceSettingsMessageInfoSize,
+	showMessageButtons?: boolean,
+	messageButtons?: SettingsUiChatAppearanceSettingsMessageButton[],
+	fullMenuOnRightClick?: boolean,
+	messageMenuActions?: SettingsUiChatAppearanceSettingsMessageAction[],
+	messageMenuInfo?: SettingsUiChatAppearanceSettingsMessageMenuInfo[],
 	messageGap?: SettingsUiChatAppearanceSettingsMessageGap,
 	avatarShape?: SettingsUiChatAppearanceSettingsAvatarShape,
 	avatarSize?: SettingsUiChatAppearanceSettingsAvatarSize,

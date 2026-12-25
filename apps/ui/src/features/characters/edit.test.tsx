@@ -225,7 +225,7 @@ describe("character edit page", () => {
     await renderEdit(roleplay(), { characterSave: save });
     fireEvent.click(tab("Appearance"));
     fireEvent.click(await screen.findByRole("switch", { name: "Show names" }));
-    expect(screen.getAllByRole("img", { name: "Set for this character" })).toHaveLength(1);
+    expect(screen.getAllByText("Set for this character")).toHaveLength(1);
     fireEvent.click(saveButton()!);
     await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
     const draft = save.mock.calls[0]![0].draft;

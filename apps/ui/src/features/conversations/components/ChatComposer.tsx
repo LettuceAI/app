@@ -121,6 +121,8 @@ export interface ChatComposerProps {
   name: string;
   sending: boolean;
   disabled: boolean;
+  /** The chat is still opening: typing works, sending waits for it. */
+  loading?: boolean;
   canContinue: boolean;
   onSend: (text: string, attachments: ComposerAttachment[]) => Promise<boolean>;
   onSendSystem?: (text: string, attachments: ComposerAttachment[]) => Promise<boolean>;
@@ -139,6 +141,7 @@ export function ChatComposer({
   name,
   sending,
   disabled,
+  loading = false,
   canContinue,
   onSend,
   onSendSystem,
@@ -231,7 +234,7 @@ export function ChatComposer({
   };
 
   const send = (submit = onSend) => {
-    if (submitBusy.current || sending || disabled) return;
+    if (submitBusy.current || sending || disabled || loading) return;
     const text = draft.trim();
     if (!text && attachments.length === 0) return;
     const sent = attachments;
@@ -255,7 +258,7 @@ export function ChatComposer({
   };
 
   const sendAsSystem = () => {
-    if (!onSendSystem || submitBusy.current || sending || disabled || (!draft.trim() && attachments.length === 0)) return;
+    if (!onSendSystem || submitBusy.current || sending || disabled || loading || (!draft.trim() && attachments.length === 0)) return;
     let confirmed = systemConfirmed.current;
     try {
       confirmed ||= window.localStorage.getItem(systemSendConfirmationKey) === "1";

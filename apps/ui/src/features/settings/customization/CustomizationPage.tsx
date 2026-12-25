@@ -216,7 +216,7 @@ export function CustomizationPage() {
                         <Text variant="label">{t("preview")}</Text>
                         <PreviewBackground image={previewImage} onChange={setPreviewImage} />
                       </div>
-                      <ChatPreview className="flex-1" look={look} group={groupChat} image={previewImage} />
+                      <ChatPreview actions className="flex-1" look={look} group={groupChat} image={previewImage} />
                     </aside>
                   )}
                 </div>

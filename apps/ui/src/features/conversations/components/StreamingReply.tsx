@@ -33,6 +33,7 @@ export function StreamingReply({ store, author, group, pinned }: StreamingReplyP
     >
       <Message
         appearance={appearance}
+        animateIn={false}
         role="assistant"
         {...(author ? { author } : {})}
         {...(pinned ? { pinned } : {})}
@@ -59,6 +60,7 @@ export function PendingReply({ author, group }: { author: Author | undefined; gr
     >
       <Message
         appearance={appearance}
+        animateIn={false}
         role="assistant"
         {...(author ? { author } : {})}
         group={group}

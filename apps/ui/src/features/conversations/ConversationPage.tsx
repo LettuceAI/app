@@ -42,6 +42,7 @@ import { BeetrootRain } from "./components/BeetrootRain";
 import { ChatSettingsPanel } from "./components/settings/ChatSettingsPanel";
 import { ChatAppearanceDrawer } from "./components/appearance/ChatAppearanceDrawer";
 import { EditSheet } from "./components/EditSheet";
+import { MessageActionsContext, type MessageActions } from "./components/message-actions";
 import { MessageMenu } from "./components/MessageMenu";
 import { RegenerationSheet } from "./components/RegenerationSheet";
 import { ParticipantsBar } from "./components/ParticipantsBar";
@@ -74,13 +75,15 @@ import {
   authorOf,
   characterParticipant,
   formatDateTime,
-  textOf,
+  displayTextOf,
   userParticipant,
   type MediaItem,
 } from "./data/messages";
 import { candidatesQuery, dynamicMemoryEnabledQuery, memoryQuery, personasQuery, settingsQuery } from "./data/queries";
 import { characterQuery, libraryCastQuery, messageCountQuery } from "./data/settings-queries";
-import { useGeneration } from "./data/use-generation";
+import { knownChat } from "./data/known-chat";
+import { currentRevision, useGeneration } from "./data/use-generation";
+import { UNDO_MS, useRemoval } from "./data/use-removal";
 import { useSearch } from "./data/use-search";
 import { useTimeline } from "./data/use-timeline";
 import { useInlineAuthorNote } from "./data/use-inline-author-note";
@@ -120,6 +123,8 @@ const crispKeys = [
   "messageMenuTitle",
   "messageReasoning",
   "messageTyping",
+  "messagePreviousVersion",
+  "messageNextVersion",
   "sheetClose",
   "bannerDismiss",
   "alertDismiss",
@@ -155,7 +160,21 @@ function ConversationScreen({ conversationId }: { conversationId: string }) {
     [api, queryClient, conversationId],
   );
 
-  const timeline = useTimeline(api, conversationId);
+  const fail = useCallback(
+    (error: unknown) => {
+      toast.error(common(`errors.code.${isApiFailure(error) ? error.code : "internal"}`));
+    },
+    [common],
+  );
+  const { hiddenId, remove: removeLater, undo: undoRemoval, settle: settleRemoval } = useRemoval(services, {
+    onError: fail,
+    onSettle: () => toast.dismiss("message-removed"),
+  });
+  const loaded = useTimeline(api, conversationId);
+  const timeline = useMemo(
+    () => (hiddenId ? { ...loaded, messages: loaded.messages.filter((message) => message.id !== hiddenId) } : loaded),
+    [loaded, hiddenId],
+  );
   const latest = timeline.windowed ? undefined : timeline.messages[timeline.messages.length - 1];
   useQuery({
     ...candidatesQuery(api, conversationId, latest?.id ?? "", latest?.candidate_count ?? 0),
@@ -223,13 +242,6 @@ function ConversationScreen({ conversationId }: { conversationId: string }) {
   const [pendingMedia, setPendingMedia] = useState<MediaItem[]>([]);
   const composer = useRef<ComposerHandle | null>(null);
 
-  const fail = useCallback(
-    (error: unknown) => {
-      toast.error(common(`errors.code.${isApiFailure(error) ? error.code : "internal"}`));
-    },
-    [common],
-  );
-
   const generation = useGeneration(api, conversationId, {
     onError: (failure) => {
       if (failure.code === "model_required") setModelRequired(true);
@@ -249,6 +261,7 @@ function ConversationScreen({ conversationId }: { conversationId: string }) {
     },
     onNotice: (code: RuntimeNoticeCode) => toast.info(t(`notice.${code}`)),
     isStuck: () => stuck.current,
+    beforeStart: settleRemoval,
   });
   const { store } = generation;
   const meta = useSyncExternalStore(store.subscribeMeta, store.getMeta);
@@ -257,6 +270,8 @@ function ConversationScreen({ conversationId }: { conversationId: string }) {
     async (task: () => Promise<void>): Promise<boolean> => {
       setBusy(true);
       try {
+        const removal = settleRemoval();
+        if (removal) await removal;
         await task();
         return true;
       } catch (error) {
@@ -266,7 +281,7 @@ function ConversationScreen({ conversationId }: { conversationId: string }) {
         setBusy(false);
       }
     },
-    [fail],
+    [fail, settleRemoval],
   );
 
   const menuMessage = menuId ? (messages.find((message) => message.id === menuId) ?? null) : null;
@@ -275,8 +290,9 @@ function ConversationScreen({ conversationId }: { conversationId: string }) {
   useEffect(() => { sceneImageClosing.current = false; }, [sceneImageId]);
   const openSceneImage = useCallback((message: TimelineMessage) => {
     setMenuId(null);
+    void settleRemoval();
     void navigate({ to: "/chat/$conversationId", params: { conversationId }, search: { sceneImage: message.id }, state: { sceneImagePushed: true }, resetScroll: false });
-  }, [navigate, conversationId]);
+  }, [navigate, conversationId, settleRemoval]);
   const closeSceneImage = useCallback(() => {
     if (sceneImageClosing.current || !router.state.location.search.sceneImage) return;
     sceneImageClosing.current = true;
@@ -318,8 +334,10 @@ function ConversationScreen({ conversationId }: { conversationId: string }) {
       view ? view.participants.map((entry) => (user && entry.id === user.id ? user : entry)) : [],
     [view, user],
   );
-  const name = character?.name ?? view?.title ?? t("header.untitled");
-  const avatar = character?.avatar?.url ?? null;
+  const opening = !view;
+  const known = useMemo(() => (opening ? knownChat(queryClient, conversationId) : null), [opening, queryClient, conversationId]);
+  const name = character?.name ?? view?.title ?? known?.name ?? t("header.untitled");
+  const avatar = character?.avatar?.url ?? known?.avatar ?? null;
   const cast = useQuery({ ...libraryCastQuery(api), enabled: isGroup });
   const descriptions = useMemo(
     () => new Map((cast.data ?? []).map((character) => [character.id, character.description ?? ""])),
@@ -418,6 +436,7 @@ function ConversationScreen({ conversationId }: { conversationId: string }) {
   }, [search.open, windowed, landing, jumpToLatest]);
 
   const openSettings = () => {
+    void settleRemoval();
     void navigate({
       to: "/chat/$conversationId",
       params: { conversationId },
@@ -563,7 +582,7 @@ function ConversationScreen({ conversationId }: { conversationId: string }) {
   const copy = async (message: TimelineMessage) => {
     setMenuId(null);
     try {
-      await navigator.clipboard.writeText(textOf(message));
+      await navigator.clipboard.writeText(displayTextOf(message, participants));
       toast.success(t("toast.copied"));
     } catch {
       toast.error(t("toast.copyFailed"));
@@ -603,20 +622,27 @@ function ConversationScreen({ conversationId }: { conversationId: string }) {
     });
   };
 
-  const chooseBranch = (messageId: string, kind: BranchTarget["kind"]) => {
+  const chooseBranch = async (messageId: string, kind: BranchTarget["kind"]) => {
     if (!view) return;
     setMenuId(null);
-    setBranching({ messageId, revision: view.revision, kind });
+    await settleRemoval();
+    setBranching({ messageId, revision: currentRevision(queryClient, conversationId), kind });
   };
 
   const remove = async (message: TimelineMessage) => {
     setMenuId(null);
+    if (message.candidate_count <= 1) {
+      await removeLater(message);
+      toast.info(t("toast.deleted"), undefined, {
+        id: "message-removed",
+        duration: UNDO_MS,
+        action: { label: t("toast.undo"), onClick: undoRemoval },
+      });
+      return;
+    }
     const sure = await confirm({
       title: t("confirm.deleteTitle"),
-      message:
-        message.candidate_count > 1
-          ? t("confirm.deleteBodyVersions", { count: message.candidate_count })
-          : t("confirm.deleteBody"),
+      message: t("confirm.deleteBodyVersions", { count: message.candidate_count }),
       confirmLabel: t("confirm.delete"),
       cancelLabel: t("confirm.cancel"),
       destructive: true,
@@ -741,6 +767,34 @@ function ConversationScreen({ conversationId }: { conversationId: string }) {
     },
     setTime: (time: Parameters<WidgetActions["setTime"]>[0]) => saveSettings({ time }),
   });
+  const messageHandlers = useStableActions({
+    copy: (message: TimelineMessage) => void copy(message),
+    edit: (message: TimelineMessage) => setEditing(message),
+    pin: togglePin,
+    regenerate: (message: TimelineMessage) => {
+      if (memorySetupRequired) return;
+      timeline.jumpToLatest();
+      void generation.regenerate(message.id, swap);
+    },
+    regenerateOptions: (message: TimelineMessage) => setRegenerating({ message }),
+    sceneImage: openSceneImage,
+    branch: (message: TimelineMessage) => {
+      if (directCharacterId) branchHere(message, directCharacterId);
+    },
+    branchCharacter: (message: TimelineMessage) => void chooseBranch(message.id, "character"),
+    branchGroup: (message: TimelineMessage) => void chooseBranch(message.id, "group"),
+    rewind: (message: TimelineMessage) => void rewind(message, messages.length - 1 - messages.findIndex((entry) => entry.id === message.id)),
+    promptDetails: (message: TimelineMessage) => setDetailsMessage(message),
+    info: onMenu,
+    delete: (message: TimelineMessage) => void remove(message),
+  });
+  const lastMessageId = lastMessage?.id ?? null;
+  const lastUserId = timeline.windowed ? null : (messages.findLast((message) => message.role === "user")?.id ?? null);
+  const direct = directCharacterId !== null;
+  const messageActions = useMemo<MessageActions>(
+    () => ({ run: messageHandlers, lastId: lastMessageId, lastUserId, busy: sending, tailOnly: companionPage, direct }),
+    [messageHandlers, lastMessageId, lastUserId, sending, companionPage, direct],
+  );
   const memories = memoryOn ? (memory.data?.items ?? noMemories) : noMemories;
   const widgets = useMemo<WidgetActions>(
     () => ({
@@ -825,12 +879,14 @@ function ConversationScreen({ conversationId }: { conversationId: string }) {
           bottomInset={barVisible}
         />
     );
+  }
+  if (view || timeline.pending) {
     footer = (
         <div
           className="relative shrink-0 px-3 pb-[calc(var(--safe-bottom)+10px)] pt-2 @xl:px-6"
           style={footerStyle}
         >
-          <ChatBanners
+          {view && <ChatBanners
             blockers={{
               missingModels: view.missing_models,
               modelRequired,
@@ -840,16 +896,17 @@ function ConversationScreen({ conversationId }: { conversationId: string }) {
             swap={swap}
             onEndSwap={() => setSwap(false)}
             onRetryMemory={retryMemory}
-          />
+          />}
           <div data-tour-id={isGroup ? "group-chat-composer" : undefined}>
             <ChatComposer
               api={api}
               conversationId={conversationId}
               handle={composer}
-              onAttach={() => setPanel("menu")}
+              onAttach={() => { if (view) setPanel("menu"); }}
               name={name}
               sending={sending}
-              disabled={(!view.can_send && !sending) || memorySetupRequired}
+              loading={!view}
+              disabled={(view !== undefined && !view.can_send && !sending) || memorySetupRequired}
               canContinue={canContinue}
               onSend={directorBehavior ? sendDirector : send}
               onSendSystem={sendSystem}
@@ -870,7 +927,7 @@ function ConversationScreen({ conversationId }: { conversationId: string }) {
                     )
                   : undefined
               }
-              onStop={() => generation.stop(view.pending_turn_id)}
+              onStop={() => generation.stop(view?.pending_turn_id ?? null)}
               topSlot={
                 inlineAuthorNote && settings.data ? (
                   <InlineAuthorNoteBar
@@ -891,6 +948,7 @@ function ConversationScreen({ conversationId }: { conversationId: string }) {
   }
 
   return (
+    <MessageActionsContext.Provider value={messageActions}>
     <ChatAppearanceProvider value={look}>
       <CrispStringsProvider strings={strings} locale={i18n.language}>
         <GenerationProgressToast store={generation.store} />
@@ -992,8 +1050,8 @@ function ConversationScreen({ conversationId }: { conversationId: string }) {
                 : isGroup
                   ? { groupBranch: true }
                   : {})}
-              onBranchCharacter={() => chooseBranch(shownMenu.id, "character")}
-              {...(directCharacterId ? { onBranchGroup: () => chooseBranch(shownMenu.id, "group") } : {})}
+              onBranchCharacter={() => void chooseBranch(shownMenu.id, "character")}
+              {...(directCharacterId ? { onBranchGroup: () => void chooseBranch(shownMenu.id, "group") } : {})}
               onDelete={() => void remove(shownMenu)}
               {...(shownMenu.role === "assistant" ? { onSceneImage: () => openSceneImage(shownMenu) } : {})}
             />
@@ -1119,5 +1177,6 @@ function ConversationScreen({ conversationId }: { conversationId: string }) {
         />
       </CrispStringsProvider>
     </ChatAppearanceProvider>
+    </MessageActionsContext.Provider>
   );
 }

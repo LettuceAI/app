@@ -165,7 +165,7 @@ describe("group editor", () => {
     const names = await screen.findByRole("switch", { name: "Show names" });
     fireEvent.click(names);
     expect(save).not.toHaveBeenCalled();
-    expect(screen.getAllByRole("img", { name: "Set for this group" })).toHaveLength(1);
+    expect(screen.getAllByText("Set for this group")).toHaveLength(1);
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
     expect(save.mock.calls[0]![0]).toMatchObject({ expected_revision: 1, draft: { presentation: { show_message_author: false }, presentation_overrides: ["show_message_author"] } });

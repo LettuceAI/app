@@ -207,6 +207,16 @@ pub struct ChatAppearance {
     pub bubble_blur: BubbleBlur,
     pub bubble_opacity: f32,
     pub text_mode: TextMode,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub show_message_buttons: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub message_buttons: Option<Vec<MessageButton>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub full_menu_on_right_click: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub message_menu_actions: Option<Vec<MessageAction>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub message_menu_info: Option<Vec<MessageMenuInfo>>,
 }
 
 impl ChatAppearance {
@@ -269,6 +279,11 @@ impl ChatAppearance {
             bubble_blur: value.bubble_blur,
             bubble_opacity: value.bubble_opacity,
             text_mode: value.text_mode,
+            show_message_buttons: value.show_message_buttons,
+            message_buttons: value.message_buttons.clone(),
+            full_menu_on_right_click: value.full_menu_on_right_click,
+            message_menu_actions: value.message_menu_actions.clone(),
+            message_menu_info: value.message_menu_info.clone(),
         }
     }
 
@@ -331,6 +346,11 @@ impl ChatAppearance {
             bubble_blur: self.bubble_blur,
             bubble_opacity: self.bubble_opacity,
             text_mode: self.text_mode,
+            show_message_buttons: self.show_message_buttons,
+            message_buttons: self.message_buttons,
+            full_menu_on_right_click: self.full_menu_on_right_click,
+            message_menu_actions: self.message_menu_actions,
+            message_menu_info: self.message_menu_info,
         }
     }
 }

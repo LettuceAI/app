@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { Button, cn, ListRowButton } from "@lettuceai/crisp";
+import { RotateCcw } from "lucide-react";
+import { icon as iconSize, IconButton, ListRowButton } from "@lettuceai/crisp";
 import type { SettingSource } from "@/api/generated/bindings";
 
 export interface SettingRowProps {
@@ -16,25 +17,27 @@ export interface SettingRowProps {
 export function SettingRow({ icon, title, value, source, onOpen, onReset, disabled }: SettingRowProps) {
   const { t } = useTranslation("conversations");
   const own = source === "conversation";
+  const resettable = own && onReset;
   return (
-    <div className="flex items-center">
+    <div className="relative">
       <ListRowButton
         icon={icon}
         title={title}
         description={
-          <span className="block">
-            <span className="block truncate text-fg-2">{value}</span>
-            {source && <span className={cn("block text-xs", own ? "text-accent" : "text-fg-3")}>{t(`settings.source.${source}`)}</span>}
+          <span className="flex items-baseline gap-2">
+            <span className="min-w-0 truncate text-fg-2">{value}</span>
+            {own && <span className="shrink-0 text-xs text-accent">{t(`settings.source.${source}`)}</span>}
           </span>
         }
-        className="min-w-0 flex-1"
+        chevron={!resettable}
+        trailing={resettable && <span className="block size-4" />}
         disabled={disabled ?? false}
         onClick={onOpen}
       />
-      {own && onReset && (
-        <Button variant="ghost" size="sm" className="mr-2 shrink-0" disabled={disabled ?? false} onClick={onReset}>
-          {t("settings.reset")}
-        </Button>
+      {resettable && (
+        <IconButton label={`${t("settings.reset")}: ${title}`} size="sm" className="absolute right-2 top-1/2 -translate-y-1/2 text-accent" disabled={disabled ?? false} onClick={onReset}>
+          <RotateCcw size={iconSize.sm} />
+        </IconButton>
       )}
     </div>
   );

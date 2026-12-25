@@ -9,12 +9,15 @@ export interface AppearanceDraft {
 export const appearanceKey = (key: string) => key.replace(/[A-Z]/g, (letter) => `_${letter.toLowerCase()}`);
 export const appearanceName = (key: string) => key.replace(/_([a-z])/g, (_match, letter: string) => letter.toUpperCase());
 
+/** Fields older presentations lack; the backend sends them as null until they are chosen. */
+const unsetWhenNull = new Set(["show_message_buttons", "message_buttons", "full_menu_on_right_click", "message_menu_actions", "message_menu_info"]);
+
 export function appearanceFields(draft: AppearanceDraft, preferences: Record<string, unknown>): Set<string> {
   if (draft.presentation_overrides !== null && draft.presentation_overrides !== undefined) return new Set(draft.presentation_overrides);
   const baseline = { ...HISTORICAL_CHAT_DEFAULTS, messageInfoPlacement: "below_bubble", participantsBarBackground: "fading", chatColumnWidthPx: null, chatWidgetSlots: { left: [], right: [] }, ...object(preferences.appearanceInheritanceBaseline ?? preferences.chatAppearance) } as Record<string, unknown>;
   baseline.messageInfoPlacement = appearanceKey(String(baseline.messageInfoPlacement));
   for (const field of Object.values(detailFields)) baseline[field] ??= false;
-  return new Set(Object.entries(draft.presentation).filter(([key, value]) => key !== "format_version" && JSON.stringify(value) !== JSON.stringify(baseline[appearanceName(key)])).map(([key]) => key));
+  return new Set(Object.entries(draft.presentation).filter(([key, value]) => key !== "format_version" && !(value === null && unsetWhenNull.has(key)) && JSON.stringify(value) !== JSON.stringify(baseline[appearanceName(key)])).map(([key]) => key));
 }
 
 export function appearanceLook(draft: AppearanceDraft, preferences: Record<string, unknown>, group = true): ChatLook {

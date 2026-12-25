@@ -4,7 +4,7 @@ import defaultCharacter from "../fixtures/default-character.json";
 import { newGroupForm } from "./form";
 import { appearanceFields, appearanceLook, changeAppearance, characterAppearance, withCharacterAppearance } from "./appearance";
 
-const make = () => newGroupForm((defaultCharacter as CharacterDraft_Serialize).presentation.chat_appearance, false).draft;
+const make = () => newGroupForm(structuredClone((defaultCharacter as CharacterDraft_Serialize).presentation.chat_appearance), false).draft;
 
 describe("group appearance inheritance", () => {
   it("inherits group defaults before applying the individual group's overrides", () => {
@@ -46,6 +46,21 @@ describe("group appearance inheritance", () => {
     expect(details.presentation.show_message_input_tokens).toBe(false);
     expect(appearanceLook(details, {}).details).toEqual(["model", "total"]);
     expect(details.presentation.chat_widget_slots).toEqual(draft.presentation.chat_widget_slots);
+  });
+
+  it("gives a character its own message buttons and right-click menu", () => {
+    const preferences = { chatAppearance: { messageButtons: ["copy"], fullMenuOnRightClick: true } };
+    expect(appearanceLook(make(), preferences)).toMatchObject({ messageButtons: ["copy"], fullMenuOnRightClick: true });
+    const own = changeAppearance(changeAppearance(make(), preferences, "messageButtons", ["versions", "regenerateOptions"], "#123456"), preferences, "messageMenuActions", [], "#123456");
+    expect(own.presentation_overrides).toEqual(["message_buttons", "message_menu_actions"]);
+    expect(own.presentation.message_buttons).toEqual(["versions", "regenerateOptions"]);
+    expect(appearanceLook(own, preferences)).toMatchObject({ messageButtons: ["versions", "regenerateOptions"], messageMenuActions: [], fullMenuOnRightClick: true });
+  });
+
+  it("does not count message actions that were never chosen as a character's own", () => {
+    const draft = { ...make(), presentation_overrides: null };
+    Object.assign(draft.presentation, { show_message_buttons: null, message_buttons: null, full_menu_on_right_click: null, message_menu_actions: null, message_menu_info: null });
+    expect([...appearanceFields(draft, {})]).toEqual([]);
   });
 
   it("stores custom colors without invalid native enum values and clears them for presets", () => {

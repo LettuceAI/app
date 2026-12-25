@@ -96,11 +96,24 @@ export function TextSkeleton({ className, label }: SkeletonProps) {
   );
 }
 
+const chatRows = [
+  { mine: false, lines: ["w-64", "w-40"] },
+  { mine: true, lines: ["w-52"] },
+  { mine: false, lines: ["w-80", "w-72", "w-44"] },
+  { mine: true, lines: ["w-60", "w-32"] },
+  { mine: false, lines: ["w-72", "w-80", "w-56"] },
+];
+
 export function ChatSkeleton({ className, label }: SkeletonProps) {
   return (
-    <Loading label={label} className={cn("space-y-6 px-4 pt-6 @xl:px-6", className)}>
-      {["h-24 w-3/4", "ml-auto h-12 w-1/2", "h-32 w-4/5", "ml-auto h-16 w-3/5"].map((size) => (
-        <Skeleton key={size} className={size} />
+    <Loading label={label} className={cn("flex min-h-0 flex-1 flex-col gap-5 overflow-hidden px-3 pt-6 @xl:px-6", className)}>
+      {chatRows.map(({ mine, lines }, row) => (
+        <div key={row} className={cn("flex items-start gap-2", mine && "flex-row-reverse")}>
+          <Skeleton shape="circle" className="mt-0.5 h-8 w-8 shrink-0" />
+          <div className="max-w-[min(calc(100%-4rem),36rem)] space-y-2.5 rounded-xl bg-fill px-4 py-3.5">
+            {lines.map((width, line) => <Skeleton key={line} className={cn("max-w-full", width)} />)}
+          </div>
+        </div>
       ))}
     </Loading>
   );
