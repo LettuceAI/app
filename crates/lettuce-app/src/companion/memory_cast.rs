@@ -248,7 +248,10 @@ pub(crate) fn add_people(messages: &mut Vec<ProviderNeutralMessage>, people: Str
         .iter()
         .take_while(|message| message.role == MessageRole::System)
         .count();
-    match leading.checked_sub(1).map(|last| &mut messages[last].parts[..]) {
+    match leading
+        .checked_sub(1)
+        .map(|last| &mut messages[last].parts[..])
+    {
         Some([.., ProviderContextPart::Text { text }]) => {
             text.push_str("\n\n");
             text.push_str(&people);
@@ -304,7 +307,10 @@ mod tests {
             parts: vec![ProviderContextPart::Text { text: text.into() }],
         };
         let roles = |messages: &[ProviderNeutralMessage]| {
-            messages.iter().map(|message| message.role).collect::<Vec<_>>()
+            messages
+                .iter()
+                .map(|message| message.role)
+                .collect::<Vec<_>>()
         };
         let mut messages = vec![
             message(MessageRole::System, "Task."),
@@ -314,7 +320,9 @@ mod tests {
         assert_eq!(roles(&messages), [MessageRole::System, MessageRole::User]);
         assert_eq!(
             messages[0].parts,
-            [ProviderContextPart::Text { text: "Task.\n\nPeople.".into() }]
+            [ProviderContextPart::Text {
+                text: "Task.\n\nPeople.".into()
+            }]
         );
         let mut messages = vec![message(MessageRole::User, "Example.")];
         super::add_people(&mut messages, "People.".into());
