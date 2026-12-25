@@ -6810,6 +6810,10 @@ export type MemoryCycleView = {
 	reverted: boolean,
 	revertable: boolean,
 	blocked_by: string | null,
+	/**  The model the cycle ran on. */
+	model_name: string,
+	/**  The provider account of that model; none for a local model. */
+	provider_label: string | null,
 };
 
 export type MemoryCyclesRequest = {

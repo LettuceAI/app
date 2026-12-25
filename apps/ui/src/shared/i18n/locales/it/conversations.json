@@ -1061,6 +1061,8 @@
       },
       "undo": "Annulla questo aggiornamento",
       "blocked": "Non può essere annullato: un aggiornamento successivo si basa su di esso.",
+      "failedNote": "Questo aggiornamento non è riuscito.",
+      "model": "Modello: {{model}}",
       "blockedBy": "Non può essere annullato: l'aggiornamento per {{window}} si basa su di esso.",
       "dependent": "Un aggiornamento successivo si basa su di esso, quindi non può essere annullato.",
       "userEdited": "Hai modificato un ricordo che ha scritto, quindi non può essere annullato.",

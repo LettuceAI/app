@@ -1061,6 +1061,8 @@
       },
       "undo": "Deshacer esta actualización",
       "blocked": "No se puede deshacer: una actualización posterior se basa en ella.",
+      "failedNote": "Esta actualización falló.",
+      "model": "Modelo: {{model}}",
       "blockedBy": "No se puede deshacer: la actualización de {{window}} se basa en ella.",
       "dependent": "Una actualización posterior se basa en ella, así que no se puede deshacer.",
       "userEdited": "Editaste una memoria que escribió, así que no se puede deshacer.",

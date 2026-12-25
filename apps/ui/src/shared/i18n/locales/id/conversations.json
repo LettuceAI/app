@@ -1003,6 +1003,8 @@
       },
       "undo": "Urungkan pembaruan ini",
       "blocked": "Tidak dapat diurungkan: pembaruan berikutnya dibangun di atasnya.",
+      "failedNote": "Pembaruan ini gagal.",
+      "model": "Model: {{model}}",
       "blockedBy": "Tidak dapat diurungkan: pembaruan untuk {{window}} dibangun di atasnya.",
       "dependent": "Pembaruan berikutnya dibangun di atasnya, jadi tidak dapat diurungkan.",
       "userEdited": "Anda mengedit memori yang ditulisnya, jadi tidak dapat diurungkan.",

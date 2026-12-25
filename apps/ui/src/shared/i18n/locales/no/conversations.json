@@ -1032,6 +1032,8 @@
       },
       "undo": "Angre denne oppdateringen",
       "blocked": "Kan ikke angres: en senere oppdatering bygger på den.",
+      "failedNote": "Denne oppdateringen mislyktes.",
+      "model": "Modell: {{model}}",
       "blockedBy": "Kan ikke angres: oppdateringen for {{window}} bygger på den.",
       "dependent": "En senere oppdatering bygger på den, så den kan ikke angres.",
       "userEdited": "Du redigerte et minne den skrev, så den kan ikke angres.",

@@ -1003,6 +1003,8 @@
       },
       "undo": "Hoàn tác lần cập nhật này",
       "blocked": "Không thể hoàn tác: một lần cập nhật sau dựa trên đó.",
+      "failedNote": "Lần cập nhật này đã thất bại.",
+      "model": "Mô hình: {{model}}",
       "blockedBy": "Không thể hoàn tác: lần cập nhật cho {{window}} dựa trên đó.",
       "dependent": "Một lần cập nhật sau dựa trên đó nên không thể hoàn tác.",
       "userEdited": "Bạn đã sửa một ký ức do lần này viết nên không thể hoàn tác.",

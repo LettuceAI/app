@@ -1061,6 +1061,8 @@
       },
       "undo": "Desfazer esta atualização",
       "blocked": "Não pode ser desfeita: uma atualização posterior se baseia nela.",
+      "failedNote": "Esta atualização falhou.",
+      "model": "Modelo: {{model}}",
       "blockedBy": "Não pode ser desfeita: a atualização de {{window}} se baseia nela.",
       "dependent": "Uma atualização posterior se baseia nela, então não pode ser desfeita.",
       "userEdited": "Você editou uma memória que ela escreveu, então não pode ser desfeita.",

@@ -92,7 +92,7 @@ export function ActivityTab({ cycles, hasMore, loadingMore, loading, error, onRe
                   {live && <Badge tone="info">{t("memory.activity.badgeRunning")}</Badge>}
                 </span>
               }
-              description={when.format(cycle.started_at)}
+              description={`${when.format(cycle.started_at)} - ${t("memory.activity.model", { model: cycle.provider_label ? `${cycle.provider_label} - ${cycle.model_name}` : cycle.model_name })}`}
             >
               <div className="space-y-3 pb-1">
                 {failed ? (
@@ -175,7 +175,7 @@ export function ActivityTab({ cycles, hasMore, loadingMore, loading, error, onRe
                     {t(companion ? "companion.activity.undo" : "memory.activity.undo")}
                   </Button>
                 )}
-                {!cycle.reverted && !cycle.revertable && cycle.blocked_by !== null && <Text variant="hint">{blockedText(cycle)}</Text>}
+                {!cycle.reverted && !cycle.revertable && cycle.blocked_by !== null && <Text variant="hint">{cycle.status === "failed" ? `${t("memory.activity.failedNote")} ` : ""}{blockedText(cycle)}</Text>}
               </div>
             </AccordionItem>
           );

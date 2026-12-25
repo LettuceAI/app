@@ -1032,6 +1032,8 @@
       },
       "undo": "Deze update ongedaan maken",
       "blocked": "Kan niet ongedaan worden gemaakt: een latere update bouwt erop voort.",
+      "failedNote": "Deze update is mislukt.",
+      "model": "Model: {{model}}",
       "blockedBy": "Kan niet ongedaan worden gemaakt: de update voor {{window}} bouwt erop voort.",
       "dependent": "Een latere update bouwt erop voort, dus het kan niet ongedaan worden gemaakt.",
       "userEdited": "Je hebt een herinnering die het schreef bewerkt, dus het kan niet ongedaan worden gemaakt.",

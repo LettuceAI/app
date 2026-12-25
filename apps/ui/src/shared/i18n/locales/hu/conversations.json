@@ -1032,6 +1032,8 @@
       },
       "undo": "Frissítés visszavonása",
       "blocked": "Nem vonható vissza: egy későbbi frissítés erre épül.",
+      "failedNote": "Ez a frissítés sikertelen volt.",
+      "model": "Modell: {{model}}",
       "blockedBy": "Nem vonható vissza: a(z) {{window}} frissítése erre épül.",
       "dependent": "Egy későbbi frissítés erre épül, ezért nem vonható vissza.",
       "userEdited": "Szerkesztettél egy általa írt memóriát, ezért nem vonható vissza.",

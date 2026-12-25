@@ -1090,6 +1090,8 @@
       },
       "undo": "Cofnij tę aktualizację",
       "blocked": "Nie można cofnąć: późniejsza aktualizacja się na niej opiera.",
+      "failedNote": "Ta aktualizacja się nie powiodła.",
+      "model": "Model: {{model}}",
       "blockedBy": "Nie można cofnąć: opiera się na tym aktualizacja dla {{window}}.",
       "dependent": "Późniejsza aktualizacja się na niej opiera, więc nie można jej cofnąć.",
       "userEdited": "Edytowałeś wspomnienie, które napisała, więc nie można tego cofnąć.",

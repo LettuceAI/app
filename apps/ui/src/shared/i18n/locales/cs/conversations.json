@@ -1090,6 +1090,8 @@
       },
       "undo": "Vrátit tuhle aktualizaci",
       "blocked": "Nelze vrátit: navazuje na ni novější aktualizace.",
+      "failedNote": "Tato aktualizace selhala.",
+      "model": "Model: {{model}}",
       "blockedBy": "Nelze vrátit: navazuje na ni aktualizace pro {{window}}.",
       "dependent": "Navazuje na ni novější aktualizace, takže ji nelze vrátit.",
       "userEdited": "Upravil jsi paměť, kterou napsala, takže ji nelze vrátit.",

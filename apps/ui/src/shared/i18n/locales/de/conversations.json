@@ -1032,6 +1032,8 @@
       },
       "undo": "Diese Aktualisierung rückgängig machen",
       "blocked": "Kann nicht rückgängig gemacht werden: Eine spätere Aktualisierung baut darauf auf.",
+      "failedNote": "Diese Aktualisierung ist fehlgeschlagen.",
+      "model": "Modell: {{model}}",
       "blockedBy": "Kann nicht rückgängig gemacht werden: Die Aktualisierung für {{window}} baut darauf auf.",
       "dependent": "Eine spätere Aktualisierung baut darauf auf, daher kann sie nicht rückgängig gemacht werden.",
       "userEdited": "Du hast eine von ihr geschriebene Erinnerung bearbeitet, daher kann sie nicht rückgängig gemacht werden.",

@@ -1032,6 +1032,8 @@
       },
       "undo": "Undo this update",
       "blocked": "Can't be undone: a later update builds on it.",
+      "failedNote": "This update failed.",
+      "model": "Model: {{model}}",
       "blockedBy": "Can't be undone: the update for {{window}} builds on it.",
       "dependent": "A later update builds on it, so it can't be undone.",
       "userEdited": "You edited a memory it wrote, so it can't be undone.",

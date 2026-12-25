@@ -344,6 +344,10 @@ pub struct MemoryCycleView {
     pub reverted: bool,
     pub revertable: bool,
     pub blocked_by: Option<String>,
+    /// The model the cycle ran on.
+    pub model_name: String,
+    /// The provider account of that model; none for a local model.
+    pub provider_label: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

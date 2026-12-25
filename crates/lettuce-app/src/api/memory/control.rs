@@ -684,6 +684,17 @@ pub async fn memory_cycles(
                             && cycle.recorded()
                             && blocked_by.is_none(),
                         blocked_by: blocked_by.map(|id| id.to_string()),
+                        model_name: cycle.run.profile.chat_profile.model_display_name.clone(),
+                        provider_label: (!lettuce_models::is_local_text_provider(
+                            &cycle.run.profile.chat_profile.provider_kind,
+                        ))
+                        .then(|| {
+                            let profile = &cycle.run.profile.chat_profile;
+                            profile
+                                .provider_label
+                                .clone()
+                                .unwrap_or_else(|| profile.provider_kind.clone())
+                        }),
                     })
                 })
                 .collect::<Result<Vec<_>, ApiError>>()?;

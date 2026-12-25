@@ -1003,6 +1003,8 @@
       },
       "undo": "撤销此更新",
       "blocked": "无法撤销：后续更新基于它。",
+      "failedNote": "此次更新失败。",
+      "model": "模型：{{model}}",
       "blockedBy": "无法撤销：{{window}} 的更新基于它。",
       "dependent": "后续更新基于它，因此无法撤销。",
       "userEdited": "你编辑过它写入的一条记忆，因此无法撤销。",

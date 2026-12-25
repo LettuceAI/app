@@ -62,7 +62,7 @@ const idleStatus: MemoryStatusView = {
 function cycle(id: string, patch: Partial<MemoryCycleView> = {}): MemoryCycleView {
   return {
     run_id: id, job_id: `job-${id}`, started_at: 1_700_000_000_000, label: "1-20", window_start: 1, window_end: 20, status: "complete", failure: null,
-    summary: null, summary_steps: [], actions: [], reverted: false, revertable: false, blocked_by: null, ...patch,
+    summary: null, summary_steps: [], actions: [], reverted: false, revertable: false, blocked_by: null, model_name: "Qwen 27B", provider_label: null, ...patch,
   };
 }
 
@@ -568,6 +568,15 @@ describe("memory activity and pinned tabs", () => {
     cycle("r2", { window_start: 21, window_end: 40, label: "21-40", status: "failed", failure: "timed_out" }),
     cycle("r1", { window_start: 1, window_end: 20, label: "1-20", revertable: false, blocked_by: "r3", actions: [{ kind: "soft_deleted", memory_id: null, text: "The safehouse.", proposed_text: null, category: null, observed_at: null, skip_reason: null, duplicate: null }] }),
   ];
+
+  it("says a blocked cycle failed before naming what builds on it", async () => {
+    await open({ world: { cycles: [{ ...cycles[0]!, model_name: "GPT-4o", provider_label: "Router" }, cycle("r2", { window_start: 21, window_end: 40, label: "21-40", status: "failed", failure: "invalid_response", blocked_by: "r3" })] } });
+    fireEvent.click(await screen.findByRole("tab", { name: /^Activity/ }));
+    expect(await screen.findByText(/ - Model: Router - GPT-4o$/)).toBeTruthy();
+    expect(screen.getByText(/ - Model: Qwen 27B$/)).toBeTruthy();
+    fireEvent.click(await screen.findByRole("button", { name: /Messages 21 to 40/ }));
+    expect(await screen.findByText("This update failed. Can't be undone: the update for Messages 41 to 60 builds on it.")).toBeTruthy();
+  });
 
   it("pages the cycles, explains a blocked undo and undoes after confirmation", async () => {
     const { called } = await open({ world: { cycles } });

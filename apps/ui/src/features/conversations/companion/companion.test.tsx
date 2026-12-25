@@ -238,7 +238,7 @@ describe("companion chat", () => {
   });
 
   it("reuses cycle revert with the companion confirmation copy", async () => {
-    const cycle: MemoryCycleView = { run_id: "r1", job_id: "j1", started_at: NOW, label: "1-20", window_start: 1, window_end: 20, status: "complete", failure: null, summary: "A quiet evening.", summary_steps: [], actions: [], reverted: false, revertable: true, blocked_by: null };
+    const cycle: MemoryCycleView = { run_id: "r1", job_id: "j1", started_at: NOW, label: "1-20", window_start: 1, window_end: 20, status: "complete", failure: null, summary: "A quiet evening.", summary_steps: [], actions: [], reverted: false, revertable: true, blocked_by: null, model_name: "Qwen 27B", provider_label: null };
     const app = await open({ path: "/chat/c1/companion?tab=activity", world: { cycles: [cycle] } });
     fireEvent.click(await screen.findByRole("button", { name: /Messages 1 to 20/ }));
     fireEvent.click(await screen.findByRole("button", { name: "Undo this update" }));

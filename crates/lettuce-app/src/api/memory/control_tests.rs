@@ -581,6 +581,7 @@ async fn the_activity_log_lists_outcomes_pages_newest_first_and_names_blockers()
     assert_eq!(newest.summary.as_deref(), Some("Second summary"));
     assert!(newest.revertable);
     assert_eq!(newest.blocked_by, None);
+    assert!(!newest.model_name.is_empty());
     assert_eq!(newest.actions.len(), 1);
     assert_eq!(newest.actions[0].kind, dto::MemoryCycleActionKind::Created);
     assert_eq!(

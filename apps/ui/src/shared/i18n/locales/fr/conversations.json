@@ -1061,6 +1061,8 @@
       },
       "undo": "Annuler cette mise à jour",
       "blocked": "Impossible d'annuler : une mise à jour ultérieure s'appuie dessus.",
+      "failedNote": "Cette mise à jour a échoué.",
+      "model": "Modèle : {{model}}",
       "blockedBy": "Impossible d'annuler : la mise à jour pour {{window}} s'appuie dessus.",
       "dependent": "Une mise à jour ultérieure s'appuie dessus, elle ne peut donc pas être annulée.",
       "userEdited": "Vous avez modifié un souvenir qu'il a écrit, elle ne peut donc pas être annulée.",

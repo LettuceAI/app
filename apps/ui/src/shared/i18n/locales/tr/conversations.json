@@ -1032,6 +1032,8 @@
       },
       "undo": "Bu güncellemeyi geri al",
       "blocked": "Geri alınamaz: sonraki bir güncelleme bunun üzerine kurulu.",
+      "failedNote": "Bu güncelleme başarısız oldu.",
+      "model": "Model: {{model}}",
       "blockedBy": "Geri alınamaz: {{window}} güncellemesi bunun üzerine kurulu.",
       "dependent": "Sonraki bir güncelleme bunun üzerine kurulu, bu yüzden geri alınamaz.",
       "userEdited": "Yazdığı bir anıyı düzenlediniz, bu yüzden geri alınamaz.",

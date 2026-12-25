@@ -1032,6 +1032,8 @@
       },
       "undo": "I-undo ang update na ito",
       "blocked": "Hindi ma-undo: may susunod na update na nakabatay dito.",
+      "failedNote": "Nabigo ang update na ito.",
+      "model": "Modelo: {{model}}",
       "blockedBy": "Hindi ma-undo: nakabatay dito ang update para sa {{window}}.",
       "dependent": "May susunod na update na nakabatay dito, kaya hindi ito ma-undo.",
       "userEdited": "Binago mo ang isang memory na isinulat nito, kaya hindi ito ma-undo.",
