@@ -533,7 +533,7 @@
       "notes": "निर्धारित नोट्स",
       "starters": "नई चैट",
       "advanced": "मॉडल सेटिंग्स",
-      "appearance": "दिखावट"
+      "appearance": "चैट शैली"
     },
     "back": "वापस",
     "reset": "रीसेट करें",
@@ -596,6 +596,7 @@
     },
     "lorebooks": {
       "title": "लोरबुक्स",
+      "none": "कोई नहीं",
       "count_one": "{{count}} लोरबुक",
       "count_other": "{{count}} लोरबुक्स",
       "useDefault": "डिफ़ॉल्ट लोरबुक्स उपयोग करें",

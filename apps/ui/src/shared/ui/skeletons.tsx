@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { cn, Field, ListGroup, ListRow, Skeleton, Tab, TabList, Tabs, useCrispStrings } from "@lettuceai/crisp";
 import { SettingsColumns } from "./SettingsColumns";
+import { useSelectedTabInView } from "./use-selected-tab-in-view";
 
 interface SkeletonProps {
   label?: string | undefined;
@@ -157,8 +158,9 @@ export function FormSkeleton({ start, end, label }: SkeletonProps & { start: Rea
 }
 
 export function TabsSkeleton({ tabs, value, listClassName }: { tabs: readonly { id: string; label: string; counted?: boolean }[]; value: string; listClassName?: string }) {
+  const tabsRef = useSelectedTabInView(value);
   return (
-    <div inert>
+    <div ref={tabsRef} inert>
       <Tabs value={value} onChange={() => {}}>
         <TabList {...(listClassName ? { className: listClassName } : {})}>
           {tabs.map(({ id, label, counted }) => (

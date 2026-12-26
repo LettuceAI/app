@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import {
+import { useLocation,
   useNavigate,
   useParams,
   useRouter,
@@ -143,6 +143,7 @@ function ConversationScreen({ conversationId }: { conversationId: string }) {
     strict: false,
     select: (search) => (search as { panel?: string }).panel === "settings",
   });
+  const startView = useLocation({ select: (location) => location.state.panelView });
   const requestedMessage = useRouteSearch({
     strict: false,
     select: (search) => (search as { message?: string }).message ?? null,
@@ -435,13 +436,13 @@ function ConversationScreen({ conversationId }: { conversationId: string }) {
     if (!search.open && windowed && landing === null) jumpToLatest();
   }, [search.open, windowed, landing, jumpToLatest]);
 
-  const openSettings = () => {
+  const openSettings = (panelView?: "starters") => {
     void settleRemoval();
     void navigate({
       to: "/chat/$conversationId",
       params: { conversationId },
       search: { panel: "settings" },
-      state: { panelPushed: true },
+      state: { panelPushed: true, ...(panelView ? { panelView } : {}) },
     });
   };
   const closeSettings = () => {
@@ -735,7 +736,7 @@ function ConversationScreen({ conversationId }: { conversationId: string }) {
         if (groupId) id = await startGroupChat(api, queryClient, groupId);
         else if (directCharacterId) {
           if ((sceneCharacter.data?.draft.starters.length ?? 0) > 0) {
-            openSettings();
+            openSettings("starters");
             return;
           }
           id = await startDirectChat(api, queryClient, directCharacterId);
@@ -833,7 +834,7 @@ function ConversationScreen({ conversationId }: { conversationId: string }) {
       memory={memoryOn || companionPage ? { count: memory.data?.items.length ?? 0, busy: memoryBusy, ...(companionPage ? { label: t("companion.title") } : {}) } : null}
       search={search}
       onBack={goHome}
-      onOptions={openSettings}
+      onOptions={() => openSettings()}
       onMemory={openMemories}
     />
   );
@@ -1099,6 +1100,7 @@ function ConversationScreen({ conversationId }: { conversationId: string }) {
         {view && (
           <ChatSettingsPanel
             open={panelOpen}
+            startView={startView}
             api={api}
             services={services}
             conversationId={conversationId}

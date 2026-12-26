@@ -538,7 +538,7 @@
       "notes": "Notas agendadas",
       "starters": "Nova conversa",
       "advanced": "Configurações do modelo",
-      "appearance": "Aparência"
+      "appearance": "Estilo da conversa"
     },
     "back": "Voltar",
     "reset": "Redefinir",
@@ -603,6 +603,7 @@
     },
     "lorebooks": {
       "title": "Livros de lore",
+      "none": "Nenhum",
       "count_one": "{{count}} livro de lore",
       "count_many": "{{count}} livros de lore",
       "count_other": "{{count}} livros de lore",

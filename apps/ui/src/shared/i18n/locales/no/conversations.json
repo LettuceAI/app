@@ -533,7 +533,7 @@
       "notes": "Planlagte notater",
       "starters": "Ny samtale",
       "advanced": "Modellinnstillinger",
-      "appearance": "Utseende"
+      "appearance": "Samtalestil"
     },
     "back": "Tilbake",
     "reset": "Tilbakestill",
@@ -596,6 +596,7 @@
     },
     "lorebooks": {
       "title": "Lorebøker",
+      "none": "Ingen",
       "count_one": "{{count}} lorebok",
       "count_other": "{{count}} lorebøker",
       "useDefault": "Bruk standardlorebøkene",

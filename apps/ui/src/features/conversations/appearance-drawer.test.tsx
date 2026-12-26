@@ -103,8 +103,8 @@ async function openSettings(setup: Setup = {}) {
 
 async function openDrawer(setup: Setup = {}) {
   await openSettings(setup);
-  fireEvent.click(await screen.findByRole("button", { name: /^Appearance/ }));
-  const drawer = await screen.findByRole("dialog", { name: "Appearance" });
+  fireEvent.click(await screen.findByRole("button", { name: /^Chat style/ }));
+  const drawer = await screen.findByRole("dialog", { name: "Chat style" });
   await within(drawer).findByRole("switch", { name: "Show names" });
   return drawer;
 }
@@ -204,50 +204,50 @@ describe("chat appearance drawer", () => {
   it("asks before closing with unsaved changes and closes straight away when clean", async () => {
     const drawer = await openDrawer();
     fireEvent.click(within(drawer).getByRole("button", { name: "Close appearance" }));
-    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Appearance" })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Chat style" })).toBeNull());
     const baseline = authorNames();
     fireEvent.click(await screen.findByRole("button", { name: "Chat options" }));
-    fireEvent.click(await screen.findByRole("button", { name: /^Appearance/ }));
-    const again = await screen.findByRole("dialog", { name: "Appearance" });
+    fireEvent.click(await screen.findByRole("button", { name: /^Chat style/ }));
+    const again = await screen.findByRole("dialog", { name: "Chat style" });
     await within(again).findByRole("switch", { name: "Show names" });
     fireEvent.click(within(again).getByRole("switch", { name: "Show names" }));
     fireEvent.click(within(again).getByRole("button", { name: "Close appearance" }));
     const confirmation = await screen.findByRole("dialog", { name: "Discard your changes?" });
     fireEvent.click(within(confirmation).getByRole("button", { name: "Keep editing" }));
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "Discard your changes?" })).toBeNull());
-    expect(screen.getByRole("dialog", { name: "Appearance" })).toBeTruthy();
+    expect(screen.getByRole("dialog", { name: "Chat style" })).toBeTruthy();
     fireEvent.click(within(again).getByRole("button", { name: "Close appearance" }));
     fireEvent.click(within(await screen.findByRole("dialog", { name: "Discard your changes?" })).getByRole("button", { name: "Discard changes" }));
-    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Appearance" })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Chat style" })).toBeNull());
     expect(authorNames()).toBe(baseline);
   });
 
   it("closes on history back when clean and asks first when there are unsaved changes", async () => {
     const runtime = await openSettings({ browser: true });
-    fireEvent.click(await screen.findByRole("button", { name: /^Appearance/ }));
-    const drawer = await screen.findByRole("dialog", { name: "Appearance" });
+    fireEvent.click(await screen.findByRole("button", { name: /^Chat style/ }));
+    const drawer = await screen.findByRole("dialog", { name: "Chat style" });
     await within(drawer).findByRole("switch", { name: "Show names" });
     const path = runtime.router.state.location.pathname;
     await act(async () => runtime.router.history.back());
-    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Appearance" })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Chat style" })).toBeNull());
     expect(runtime.router.state.location.pathname).toBe(path);
 
     fireEvent.click(await screen.findByRole("button", { name: "Chat options" }));
-    fireEvent.click(await screen.findByRole("button", { name: /^Appearance/ }));
-    const again = await screen.findByRole("dialog", { name: "Appearance" });
+    fireEvent.click(await screen.findByRole("button", { name: /^Chat style/ }));
+    const again = await screen.findByRole("dialog", { name: "Chat style" });
     await within(again).findByRole("switch", { name: "Show names" });
     fireEvent.click(within(again).getByRole("switch", { name: "Show names" }));
     await act(async () => runtime.router.history.back());
     const keep = await screen.findByRole("dialog", { name: "Discard your changes?" });
     fireEvent.click(within(keep).getByRole("button", { name: "Keep editing" }));
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "Discard your changes?" })).toBeNull());
-    expect(screen.getByRole("dialog", { name: "Appearance" })).toBeTruthy();
+    expect(screen.getByRole("dialog", { name: "Chat style" })).toBeTruthy();
     expect(within(again).getByRole("switch", { name: "Show names" }).getAttribute("aria-checked")).toBe("false");
     expect(runtime.router.state.location.pathname).toBe(path);
 
     await act(async () => runtime.router.history.back());
     fireEvent.click(within(await screen.findByRole("dialog", { name: "Discard your changes?" })).getByRole("button", { name: "Discard changes" }));
-    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Appearance" })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Chat style" })).toBeNull());
     expect(runtime.router.state.location.pathname).toBe(path);
   });
 

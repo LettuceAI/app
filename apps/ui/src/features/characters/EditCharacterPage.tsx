@@ -14,6 +14,7 @@ import { AppearanceEditor, appearanceLook, AppearancePreviewOverlay, AppearanceP
 import { exportEntry, refreshLibrary } from "@/features/library";
 import { EditSaveBar } from "@/shared/ui/EditSaveBar";
 import { FailureState } from "@/shared/ui/FailureState";
+import { useSelectedTabInView } from "@/shared/ui/use-selected-tab-in-view";
 import { archiveCharacter, duplicateCharacter, restoreCharacter, saveCharacterEdits, type EditBaseline } from "./data/actions";
 import { editTabs, formFromView, isDirty, lorebookIds, type EditTab } from "./data/edit";
 import { draftToSave, wordCount, type CharacterForm } from "./data/form";
@@ -115,6 +116,7 @@ function EditFlow({ characterId, view, lorebooks }: { characterId: string; view:
     mainRef.current?.scrollTo({ top: 0 });
   };
 
+  const tabsRef = useSelectedTabInView(tab);
   const openPreview = () => void navigate({ to: "/characters/$characterId/edit", params: { characterId }, search: { tab: "appearance", preview: true }, state: { appearancePreviewPushed: true }, resetScroll: false });
   const closePreview = () => {
     if (pushed) router.history.back();
@@ -233,11 +235,11 @@ function EditFlow({ characterId, view, lorebooks }: { characterId: string; view:
   else body = <SoulTab {...props} />;
 
   const tabs = mobileSceneEditor ? undefined : (
-    <Tabs value={tab} onChange={(next) => go(next as EditTab)}>
+    <div ref={tabsRef}><Tabs value={tab} onChange={(next) => go(next as EditTab)}>
       <TabList aria-label={t("edit.tabs.label")}>
         {editTabs.map((entry) => <Tab key={entry} value={entry} {...(entry === "scenes" ? { count: draft.draft.scenes.length } : {})}>{t(`edit.tabs.${entry}`)}</Tab>)}
       </TabList>
-    </Tabs>
+    </Tabs></div>
   );
 
   const saveBar = (

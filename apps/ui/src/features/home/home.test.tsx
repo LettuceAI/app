@@ -174,6 +174,14 @@ describe("home characters", () => {
     expect(textOnColors(["#000000"]).fg).toBe("#ffffff");
   });
 
+  it("shows the line a chat stopped on in the list, and the description before the first chat", async () => {
+    const chat = { id: "c1", title: "Aria", updated_at: Date.now(), archived: false, avatars: [], last_message_preview: "The tide is turning", source: { type: "direct", character_id: "a" } } as unknown as ConversationSummary;
+    await renderHome([character("a", "Aria", { description: "A sea captain" }), character("b", "Bram", { description: "A quiet smith" })], [{ source_id: "a", conversation: chat }], "list");
+    expect(await screen.findByText("The tide is turning")).toBeTruthy();
+    expect(screen.queryByText("A sea captain")).toBeNull();
+    expect(screen.getByText("A quiet smith")).toBeTruthy();
+  });
+
   it("lists characters with their description, falls back when there is none, and filters by search", async () => {
     await renderHome([character("a", "Aria", { description: "A sea captain" }), character("b", "Bram")]);
     expect(await screen.findByText("Aria")).toBeTruthy();

@@ -533,7 +533,7 @@
       "notes": "Scheduled notes",
       "starters": "New chat",
       "advanced": "Model settings",
-      "appearance": "Appearance"
+      "appearance": "Chat style"
     },
     "back": "Back",
     "reset": "Reset",
@@ -596,6 +596,7 @@
     },
     "lorebooks": {
       "title": "Lorebooks",
+      "none": "None",
       "count_one": "{{count}} lorebook",
       "count_other": "{{count}} lorebooks",
       "useDefault": "Use the default lorebooks",

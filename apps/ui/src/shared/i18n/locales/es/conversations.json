@@ -538,7 +538,7 @@
       "notes": "Notas programadas",
       "starters": "Chat nuevo",
       "advanced": "Ajustes del modelo",
-      "appearance": "Apariencia"
+      "appearance": "Estilo del chat"
     },
     "back": "Atrás",
     "reset": "Restablecer",
@@ -603,6 +603,7 @@
     },
     "lorebooks": {
       "title": "Libros de lore",
+      "none": "Ninguno",
       "count_one": "{{count}} libro de lore",
       "count_many": "{{count}} libros de lore",
       "count_other": "{{count}} libros de lore",

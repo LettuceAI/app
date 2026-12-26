@@ -543,7 +543,7 @@
       "notes": "Naplánované poznámky",
       "starters": "Nový chat",
       "advanced": "Nastavení modelu",
-      "appearance": "Vzhled"
+      "appearance": "Styl chatu"
     },
     "back": "Zpět",
     "reset": "Obnovit",
@@ -610,6 +610,7 @@
     },
     "lorebooks": {
       "title": "Lorebooky",
+      "none": "Žádné",
       "count_one": "{{count}} lorebook",
       "count_few": "{{count}} lorebooky",
       "count_many": "{{count}} lorebooku",

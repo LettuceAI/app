@@ -538,7 +538,7 @@
       "notes": "Notes planifiées",
       "starters": "Nouvelle discussion",
       "advanced": "Paramètres du modèle",
-      "appearance": "Apparence"
+      "appearance": "Style de discussion"
     },
     "back": "Retour",
     "reset": "Réinitialiser",
@@ -603,6 +603,7 @@
     },
     "lorebooks": {
       "title": "Encyclopédies",
+      "none": "Aucune",
       "count_one": "{{count}} encyclopédie",
       "count_many": "{{count}} encyclopédies",
       "count_other": "{{count}} encyclopédies",

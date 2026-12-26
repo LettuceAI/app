@@ -533,7 +533,7 @@
       "notes": "Geplande notities",
       "starters": "Nieuwe chat",
       "advanced": "Modelinstellingen",
-      "appearance": "Weergave"
+      "appearance": "Chatstijl"
     },
     "back": "Terug",
     "reset": "Resetten",
@@ -596,6 +596,7 @@
     },
     "lorebooks": {
       "title": "Lorebooks",
+      "none": "Geen",
       "count_one": "{{count}} lorebook",
       "count_other": "{{count}} lorebooks",
       "useDefault": "De standaardlorebooks gebruiken",

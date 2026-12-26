@@ -78,7 +78,7 @@ export function ProvidersPage() {
         actions={
           phone ? undefined : (
             <Button
-              variant="tonal"
+              variant="primary"
               size="sm"
               disabled={!catalog.data?.length}
               leading={<Plus size={icon.sm} />}

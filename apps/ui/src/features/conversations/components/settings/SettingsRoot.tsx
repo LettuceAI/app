@@ -259,7 +259,7 @@ export function SettingsRoot({ ctx, name, avatar, onOpenMemories, onBranches, on
           icon={<BookOpen size={icon.lg} />}
           title={t("settings.lorebooks.title")}
           value={lorebooks.isPending || chatLorebooks.pending ? t("settings.loading") : [
-            t("settings.lorebooks.count", { count: chatLorebooks.ids.length }),
+            chatLorebooks.ids.length > 0 ? t("settings.lorebooks.count", { count: chatLorebooks.ids.length }) : t("settings.lorebooks.none"),
             ...(chatLorebooks.fromPersona.length > 0 ? [t("settings.lorebooks.fromPersona", { count: chatLorebooks.fromPersona.length })] : []),
           ].join(" · ")}
           source={settings.lorebooks.source}

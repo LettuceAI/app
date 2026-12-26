@@ -138,7 +138,7 @@
   "above": "上方",
   "below": "下方",
   "theBarIsHiddenInGroupChats": "群聊中会隐藏此栏。",
-  "charactersAndGroupsCanChangeAnyOfTheseForTheirOwnChatsFromAppearanceInTheirEditor": "角色和群组可以在各自编辑器的“外观”中为自己的聊天更改这些设置。",
+  "charactersAndGroupsCanChangeAnyOfTheseForTheirOwnChatsFromAppearanceInTheirEditor": "角色和群组可以在各自编辑器的“聊天样式”中为自己的聊天更改这些设置。",
   "resetChatLook": "重置聊天外观",
   "title": "自定义",
   "meta": "应用的外观、声音和手感",

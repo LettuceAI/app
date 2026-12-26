@@ -528,7 +528,7 @@
       "notes": "排程筆記",
       "starters": "新對話",
       "advanced": "模型設定",
-      "appearance": "外觀"
+      "appearance": "對話樣式"
     },
     "back": "返回",
     "reset": "重設",
@@ -589,6 +589,7 @@
     },
     "lorebooks": {
       "title": "設定集",
+      "none": "無",
       "count_other": "{{count}} 個設定集",
       "useDefault": "使用預設設定集",
       "useDefaultHint": "跟隨角色的設定集",

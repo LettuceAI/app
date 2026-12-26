@@ -538,7 +538,7 @@
       "notes": "Note programmate",
       "starters": "Nuova chat",
       "advanced": "Impostazioni modello",
-      "appearance": "Aspetto"
+      "appearance": "Stile chat"
     },
     "back": "Indietro",
     "reset": "Reimposta",
@@ -603,6 +603,7 @@
     },
     "lorebooks": {
       "title": "Lorebook",
+      "none": "Nessuno",
       "count_one": "{{count}} lorebook",
       "count_many": "{{count}} lorebook",
       "count_other": "{{count}} lorebook",

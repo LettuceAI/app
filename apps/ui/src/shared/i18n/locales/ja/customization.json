@@ -138,7 +138,7 @@
   "above": "上",
   "below": "下",
   "theBarIsHiddenInGroupChats": "バーはグループチャットでは非表示です。",
-  "charactersAndGroupsCanChangeAnyOfTheseForTheirOwnChatsFromAppearanceInTheirEditor": "キャラクターとグループは、エディターの「外観」からそれぞれのチャット用にこれらを変更できます。",
+  "charactersAndGroupsCanChangeAnyOfTheseForTheirOwnChatsFromAppearanceInTheirEditor": "キャラクターとグループは、エディターの「チャットのスタイル」からそれぞれのチャット用にこれらを変更できます。",
   "resetChatLook": "チャットの見た目をリセット",
   "title": "カスタマイズ",
   "meta": "アプリの見た目、音、操作感",

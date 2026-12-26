@@ -67,7 +67,7 @@ export function EditMembersTab({ api, form, update, cast, phone }: StepProps & {
     {members.length < 2 && <Alert tone="warning" title={t(members.length ? "edit.oneLeft" : "edit.noneLeft")} description={t("edit.membersLost")} />}
     <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
       <Text variant="hint" className="tabular-nums" aria-live="polite">{t("memberCount", { count: members.length, formatted: count(members.length) })}{skipped > 0 && t("edit.skippedCount", { count: skipped, formatted: count(skipped) })}</Text>
-      <Button size="sm" variant="tonal" leading={<UserPlus size={icon.sm} />} onClick={() => { setPicked([]); setSearch(""); setPanel({ kind: "add" }); }}>{t("edit.addMembers")}</Button>
+      <Button size="sm" variant="primary" leading={<UserPlus size={icon.sm} />} onClick={() => { setPicked([]); setSearch(""); setPanel({ kind: "add" }); }}>{t("edit.addMembers")}</Button>
     </div>
     {members.length > 0 && <ReorderableList aria-label={t("setup.order")} items={members} keyOf={(item) => item.character_id} onReorder={(next) => update((current) => ({ ...current, draft: { ...current.draft, members: next.map((item, ordinal) => ({ ...item, ordinal })) } }))}>
       {(item, handle, position) => {

@@ -528,7 +528,7 @@
       "notes": "예약 노트",
       "starters": "새 채팅",
       "advanced": "모델 설정",
-      "appearance": "외관"
+      "appearance": "채팅 스타일"
     },
     "back": "뒤로",
     "reset": "초기화",
@@ -589,6 +589,7 @@
     },
     "lorebooks": {
       "title": "로어북",
+      "none": "없음",
       "count_other": "{{count}}개 로어북",
       "useDefault": "기본 로어북 사용",
       "useDefaultHint": "캐릭터의 로어북을 따라요",

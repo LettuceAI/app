@@ -654,6 +654,7 @@ declare module "@tanstack/history" {
     companionPickerPushed?: boolean;
     promptPushed?: boolean;
     panelPushed?: boolean;
+    panelView?: "starters";
     sceneImagePushed?: boolean;
     libraryOverlayPushed?: boolean;
     libraryFilter?: LibraryFilter;

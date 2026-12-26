@@ -533,7 +533,7 @@
       "notes": "Planlanmış notlar",
       "starters": "Yeni sohbet",
       "advanced": "Model ayarları",
-      "appearance": "Görünüm"
+      "appearance": "Sohbet stili"
     },
     "back": "Geri",
     "reset": "Sıfırla",
@@ -596,6 +596,7 @@
     },
     "lorebooks": {
       "title": "Lore kitapları",
+      "none": "Yok",
       "count_one": "{{count}} lore kitabı",
       "count_other": "{{count}} lore kitabı",
       "useDefault": "Varsayılan lore kitaplarını kullan",

@@ -21,6 +21,8 @@ import { TimeSheet } from "./TimeSheet";
 
 export interface ChatSettingsPanelProps {
   open: boolean;
+  /** The view to land on when the panel opens; back leads to the root. */
+  startView?: PanelView | undefined;
   api: ApiClient;
   services: ConversationServices;
   conversationId: string;
@@ -46,6 +48,7 @@ export function ChatSettingsPanel(props: ChatSettingsPanelProps) {
   const phone = useCompactLayout();
   const { api, services, conversationId, view, settings } = props;
   const [stack, setStack] = useState<PanelView[]>(["root"]);
+  const [wasOpen, setWasOpen] = useState(false);
   const [direction, setDirection] = useState<1 | -1>(1);
   const [busy, setBusy] = useState(false);
   const [sheet, setSheet] = useState<PanelSheet | null>(null);
@@ -54,6 +57,10 @@ export function ChatSettingsPanel(props: ChatSettingsPanelProps) {
   const resetViewScroll = useCallback((node: HTMLDivElement | null) => {
     if (node && scrollRef.current) scrollRef.current.scrollTop = 0;
   }, []);
+  if (props.open !== wasOpen) {
+    setWasOpen(props.open);
+    if (props.open && props.startView) setStack(["root", props.startView]);
+  }
   if (!props.open && (stack.length > 1 || sheet !== null)) {
     setStack(["root"]);
     setSheet(null);

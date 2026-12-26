@@ -528,7 +528,7 @@
       "notes": "Ghi chú theo lịch",
       "starters": "Cuộc trò chuyện mới",
       "advanced": "Cài đặt mô hình",
-      "appearance": "Giao diện"
+      "appearance": "Kiểu trò chuyện"
     },
     "back": "Quay lại",
     "reset": "Đặt lại",
@@ -589,6 +589,7 @@
     },
     "lorebooks": {
       "title": "Sách lore",
+      "none": "Không có",
       "count_other": "{{count}} sách lore",
       "useDefault": "Dùng sách lore mặc định",
       "useDefaultHint": "Theo sách lore của nhân vật",

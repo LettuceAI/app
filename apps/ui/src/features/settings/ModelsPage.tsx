@@ -191,7 +191,6 @@ export function ModelsPage() {
             </Badge>
           ) : undefined
         }
-        chevron={!isDefault}
         onClick={() =>
           void navigate({ to: "/settings/models/$modelId", params: { modelId: model.id }, state: { entityName: model.display_name } })
         }
@@ -398,7 +397,7 @@ export function ModelsPage() {
             )}
             {!phone && (
               <Button
-                variant="tonal"
+                variant="primary"
                 size="sm"
                 className="ml-1"
                 leading={<Plus size={icon.sm} />}

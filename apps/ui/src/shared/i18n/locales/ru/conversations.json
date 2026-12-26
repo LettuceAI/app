@@ -543,7 +543,7 @@
       "notes": "Запланированные заметки",
       "starters": "Новый чат",
       "advanced": "Настройки модели",
-      "appearance": "Оформление"
+      "appearance": "Стиль чата"
     },
     "back": "Назад",
     "reset": "Сбросить",
@@ -610,6 +610,7 @@
     },
     "lorebooks": {
       "title": "Лорбуки",
+      "none": "Нет",
       "count_one": "{{count}} лорбук",
       "count_few": "{{count}} лорбука",
       "count_many": "{{count}} лорбуков",

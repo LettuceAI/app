@@ -3,7 +3,7 @@ import { draftToSave, enteredDraft, type CharacterForm } from "./form";
 
 export type EditTab = "profile" | "scenes" | "chat" | "look" | "appearance" | "soul";
 
-export const editTabs: readonly EditTab[] = ["profile", "scenes", "chat", "look", "appearance", "soul"];
+export const editTabs: readonly EditTab[] = ["profile", "soul", "scenes", "chat", "look", "appearance"];
 
 export function lorebookIds(bindings: LibraryLorebookBinding[]): string[] {
   return [...bindings].sort((a, b) => a.ordinal - b.ordinal).map((binding) => binding.lorebook_id);

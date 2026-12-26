@@ -528,7 +528,7 @@
       "notes": "スケジュールノート",
       "starters": "新しいチャット",
       "advanced": "モデル設定",
-      "appearance": "外観"
+      "appearance": "チャットのスタイル"
     },
     "back": "戻る",
     "reset": "リセット",
@@ -589,6 +589,7 @@
     },
     "lorebooks": {
       "title": "ロアブック",
+      "none": "なし",
       "count_other": "{{count}}件のロアブック",
       "useDefault": "既定のロアブックを使用",
       "useDefaultHint": "キャラクターのロアブックに従う",

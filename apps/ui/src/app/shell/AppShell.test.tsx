@@ -74,6 +74,18 @@ async function withTourLayout(run: () => Promise<void>) {
 }
 
 describe("primary navigation", () => {
+  it("keeps the place an editor was opened from selected", async () => {
+    const runtime = await renderShell({}, ui_state, "/library");
+    const current = () => within(screen.getByRole("navigation", { name: "Main navigation" })).getByRole("button", { current: "page" }).textContent;
+    await waitFor(() => expect(current()).toContain("Library"));
+    await act(async () => { await runtime.router.navigate({ to: "/personas/$personaId/edit", params: { personaId: "p1" } }); });
+    expect(current()).toContain("Library");
+    await act(async () => { await runtime.router.navigate({ to: "/" }); });
+    expect(current()).toContain("Home");
+    await act(async () => { await runtime.router.navigate({ to: "/characters/$characterId/edit", params: { characterId: "c1" } }); });
+    expect(current()).toContain("Home");
+  });
+
   it("runs the mobile navigation tour and remembers when Android Back dismisses it", () => withTourLayout(async () => {
     const store = { ...ui_state, tooltips: { anotherHint: true } };
     const update = vi.fn((request: { patch: Record<string, unknown> }) => {

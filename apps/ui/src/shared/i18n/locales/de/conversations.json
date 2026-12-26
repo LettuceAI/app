@@ -533,7 +533,7 @@
       "notes": "Geplante Notizen",
       "starters": "Neuer Chat",
       "advanced": "Modelleinstellungen",
-      "appearance": "Darstellung"
+      "appearance": "Chat-Stil"
     },
     "back": "Zurück",
     "reset": "Zurücksetzen",
@@ -596,6 +596,7 @@
     },
     "lorebooks": {
       "title": "Lorebooks",
+      "none": "Keine",
       "count_one": "{{count}} Lorebook",
       "count_other": "{{count}} Lorebooks",
       "useDefault": "Die Standard-Lorebooks verwenden",

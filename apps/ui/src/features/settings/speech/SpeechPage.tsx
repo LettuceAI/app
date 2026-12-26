@@ -140,7 +140,7 @@ export function SpeechPage() {
       {customScope && <Field label={<span className="sr-only">{t("scopeName")}</span>} className={phone ? "col-span-2 space-y-0" : "w-40 space-y-0"}>
         <Input value={scopeDraft} placeholder={t("scopeName")} onChange={(event) => setScopeDraft(event.target.value)} onBlur={() => { if (scopeDraft.trim()) setScope(scopeDraft.trim().toLowerCase()); }} onKeyDown={(event) => { if (event.key === "Enter" && scopeDraft.trim()) setScope(scopeDraft.trim().toLowerCase()); }} />
       </Field>}
-      <Button variant="tonal" className={phone ? "col-span-2" : undefined} block={phone} leading={<Plus size={icon.sm} />} onClick={() => open(kind)}>{t(label)}</Button>
+      <Button variant="primary" className={phone ? "col-span-2" : undefined} block={phone} leading={<Plus size={icon.sm} />} onClick={() => open(kind)}>{t(label)}</Button>
     </div>
   );
   const approve = (value: AsrCorrectionView | AsrIgnoredSuggestionView) => action.mutate(() => api.call("asrSuggestionApprove", { client_operation_id: crypto.randomUUID(), suggestion: asSuggestion(value) }));

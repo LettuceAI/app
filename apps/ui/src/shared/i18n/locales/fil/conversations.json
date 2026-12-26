@@ -533,7 +533,7 @@
       "notes": "Mga naka-iskedyul na tala",
       "starters": "Bagong chat",
       "advanced": "Mga setting ng modelo",
-      "appearance": "Appearance"
+      "appearance": "Estilo ng chat"
     },
     "back": "Bumalik",
     "reset": "I-reset",
@@ -596,6 +596,7 @@
     },
     "lorebooks": {
       "title": "Mga Lorebook",
+      "none": "Wala",
       "count_one": "{{count}} lorebook",
       "count_other": "{{count}} lorebook",
       "useDefault": "Gamitin ang mga default na lorebook",

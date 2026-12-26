@@ -12,8 +12,8 @@ export interface SettingOwn {
 
 /**
  * A setting with a title and one control. On a phone the control takes the full width of a
- * second line; elsewhere it sits at the end of the title line. With `own`, the end of the row
- * always keeps room for the reset button, so changing the setting moves nothing.
+ * second line; elsewhere it sits at the end of the title line. With `own`, the title
+ * always keeps room for the reset button after it, so changing the setting moves nothing.
  */
 export function SettingsControlRow({
   phone,
@@ -36,18 +36,21 @@ export function SettingsControlRow({
     <span className="whitespace-normal">
       {title}{" "}
       {own?.set && own.label && <span className="sr-only">{own.label}</span>}
+      {own && (
+        <span className="relative inline-block h-4 w-8 align-text-bottom">
+          {own.set && (
+            <IconButton label={own.resetLabel} size="sm" className="absolute left-0 top-1/2 -translate-y-1/2 text-accent" onClick={own.reset}>
+              <RotateCcw size={icon.sm} />
+            </IconButton>
+          )}
+        </span>
+      )}
     </span>
   );
-  const reset = own?.set && (
-    <IconButton label={own.resetLabel} size="sm" className={cn("absolute right-1.5 text-accent", phone ? "top-3" : "top-1/2 -translate-y-1/2")} onClick={own.reset}>
-      <RotateCcw size={icon.sm} />
-    </IconButton>
-  );
-  const shared = { icon: rowIcon, title: heading, description, className: cn(own && "pr-11"), ...(tone ? { tone } : {}) };
+  const shared = { icon: rowIcon, title: heading, description, className: cn(own && "[&_.truncate]:overflow-visible"), ...(tone ? { tone } : {}) };
   return (
-    <div className="relative">
+    <div>
       <ListRow {...shared} {...(phone ? {} : { trailing: control })} />
-      {reset}
       {phone && <div className={cn("-mt-1 px-4 pb-3", rowIcon && "pl-16")}>{control}</div>}
     </div>
   );

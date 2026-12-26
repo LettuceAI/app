@@ -138,7 +138,7 @@
   "above": "ด้านบน",
   "below": "ด้านล่าง",
   "theBarIsHiddenInGroupChats": "แถบนี้ถูกซ่อนในแชทกลุ่ม",
-  "charactersAndGroupsCanChangeAnyOfTheseForTheirOwnChatsFromAppearanceInTheirEditor": "ตัวละครและกลุ่มเปลี่ยนค่าเหล่านี้สำหรับแชทของตัวเองได้จากการแสดงผลในตัวแก้ไข",
+  "charactersAndGroupsCanChangeAnyOfTheseForTheirOwnChatsFromAppearanceInTheirEditor": "ตัวละครและกลุ่มเปลี่ยนค่าเหล่านี้สำหรับแชทของตัวเองได้จากสไตล์แชทในตัวแก้ไข",
   "resetChatLook": "รีเซ็ตรูปลักษณ์แชท",
   "title": "การปรับแต่ง",
   "meta": "วิธีที่แอปดู ฟัง และรู้สึก",

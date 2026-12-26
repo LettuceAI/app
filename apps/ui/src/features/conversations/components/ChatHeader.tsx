@@ -3,6 +3,7 @@ import {
   ArrowLeft,
   Brain,
   ChevronDown,
+  ChevronRight,
   ChevronUp,
   Loader2,
   Search as SearchIcon,
@@ -112,6 +113,7 @@ export function ChatHeader({
     <>
       {faces ? <span data-tour-id="group-chat-participants"><AvatarGroup people={faces} max={3} size="sm" /></span> : <Avatar src={avatar} name={name} size="sm" />}
       <span className="min-w-0 truncate text-base font-semibold text-fg">{name}</span>
+      {phone && <ChevronRight size={icon.sm} className="-ml-1.5 shrink-0 text-fg-3" aria-hidden />}
     </>
   );
 

@@ -533,7 +533,7 @@
       "notes": "Időzített jegyzetek",
       "starters": "Új beszélgetés",
       "advanced": "Modellbeállítások",
-      "appearance": "Megjelenés"
+      "appearance": "Beszélgetés stílusa"
     },
     "back": "Vissza",
     "reset": "Visszaállítás",
@@ -596,6 +596,7 @@
     },
     "lorebooks": {
       "title": "Lorebookok",
+      "none": "Nincs",
       "count_one": "{{count}} lorebook",
       "count_other": "{{count}} lorebook",
       "useDefault": "Az alapértelmezett lorebookok használata",

@@ -158,6 +158,15 @@ describe("chat settings panel", () => {
     expect(update.mock.calls[1]![0].patch.reset_member_models).toBe(true);
   });
 
+  it("opens straight at the scene choice when a new chat needs one", async () => {
+    const starter = { id: "st1", name: "Storm at the pier" };
+    const runtime = await open({ path: "/chat/c1", calls: { ...panelCalls, characterGet: () => ({ status: "ok", data: { ...character, draft: { ...character.draft, starters: [starter] } } as never }) } });
+    await act(async () => { await runtime.router.navigate({ to: "/chat/$conversationId", params: { conversationId: "c1" }, search: { panel: "settings" }, state: { panelPushed: true, panelView: "starters" } }); });
+    expect(await screen.findByRole("button", { name: "Storm at the pier" })).toBeTruthy();
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Back" }));
+    expect(await screen.findByRole("button", { name: /^Chat history/ })).toBeTruthy();
+  });
+
   it("starts each history visit at the top without resetting scroll while searching", async () => {
     await open({ path: "/chat/c1?panel=settings", calls: panelCalls });
     const settingsDialog = await screen.findByRole("dialog", { name: "Chat settings" });

@@ -528,7 +528,7 @@
       "notes": "Catatan terjadwal",
       "starters": "Obrolan baru",
       "advanced": "Pengaturan model",
-      "appearance": "Tampilan"
+      "appearance": "Gaya obrolan"
     },
     "back": "Kembali",
     "reset": "Atur ulang",
@@ -589,6 +589,7 @@
     },
     "lorebooks": {
       "title": "Lorebook",
+      "none": "Tidak ada",
       "count_other": "{{count}} lorebook",
       "useDefault": "Gunakan lorebook default",
       "useDefaultHint": "Ikuti lorebook karakter",

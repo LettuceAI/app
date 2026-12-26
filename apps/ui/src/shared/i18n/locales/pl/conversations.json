@@ -543,7 +543,7 @@
       "notes": "Zaplanowane notatki",
       "starters": "Nowy czat",
       "advanced": "Ustawienia modelu",
-      "appearance": "Wygląd"
+      "appearance": "Styl czatu"
     },
     "back": "Wstecz",
     "reset": "Resetuj",
@@ -610,6 +610,7 @@
     },
     "lorebooks": {
       "title": "Lorebooki",
+      "none": "Brak",
       "count_one": "{{count}} lorebook",
       "count_few": "{{count}} lorebooki",
       "count_many": "{{count}} lorebooków",

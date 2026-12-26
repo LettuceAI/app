@@ -376,7 +376,7 @@ export function MemoriesTab({ items, dynamic, onOpen, onAdd, companion = false, 
         <div className="min-w-0 flex-1">
           <SearchField value={query} onChange={setQuery} placeholder={t("memory.search")} aria-label={t("memory.search")} />
         </div>
-        <Button variant="tonal" leading={<Plus size={icon.sm} />} onClick={onAdd}>
+        <Button variant="primary" leading={<Plus size={icon.sm} />} onClick={onAdd}>
           {t("memory.add")}
         </Button>
       </div>

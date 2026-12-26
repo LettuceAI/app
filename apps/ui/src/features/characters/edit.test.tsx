@@ -136,7 +136,7 @@ async function renderEdit(view: CharacterView_Serialize, calls: MockCallHandlers
 
 const nameInput = () => screen.getByPlaceholderText("Character name") as HTMLInputElement;
 const saveButton = () => screen.queryByRole("button", { name: "Save" }) as HTMLButtonElement | null;
-const tab = (name: string) => screen.getByRole("tab", { name: new RegExp(`^${name}`) });
+const tab = (name: string) => screen.getByRole("tab", { name: new RegExp(`^${name}(?! style)`) });
 
 function saved(request: CharacterSaveRequest_Deserialize, revision = 6): CharacterView_Serialize {
   return { id: "c1", archived: false, draft: request.draft as CharacterView_Serialize["draft"], assets: [], revision, created_at: 1, updated_at: 2 };
@@ -154,7 +154,7 @@ describe("character edit page", () => {
     const crop = vi.fn(mockAvatarCrop);
     const save = vi.fn((request: CharacterSaveRequest_Deserialize) => ok({ ...saved(request), assets: view.assets }));
     await renderEdit(view, { assetsCropAvatar: crop, characterSave: save });
-    fireEvent.click(tab("Look"));
+    fireEvent.click(tab("Card & images"));
     fireEvent.click(await screen.findByRole("button", { name: "Position" }));
     const dialog = await screen.findByRole("dialog", { name: "Position banner" });
     await waitFor(() => expect(within(dialog).getByRole("slider", { name: "Zoom" })).toHaveProperty("value", "2"));
@@ -187,7 +187,7 @@ describe("character edit page", () => {
     view.draft.media = slot ? [{ asset_id: "picture", slot, ordinal: 0 }] : [];
     view.assets = slot ? [{ asset_id: "picture", url: "asset://picture" }] : [];
     await renderEdit(view);
-    fireEvent.click(tab("Look"));
+    fireEvent.click(tab("Card & images"));
     const hint = () => screen.queryByText("Banner cards look best with an avatar");
     const banner = await screen.findByRole("radio", { name: "Banner" });
     expect(hint()).toBeNull();
@@ -226,7 +226,7 @@ describe("character edit page", () => {
 
   it("shows the appearance preview in a side panel next to the settings on desktop", async () => {
     await renderEdit(roleplay());
-    fireEvent.click(tab("Appearance"));
+    fireEvent.click(tab("Chat style"));
     const names = await screen.findByRole("switch", { name: "Show names" });
     expect(screen.queryByRole("button", { name: "Preview" })).toBeNull();
     expect(screen.getByText("Applies to every chat with this character. Fields without an override follow your app appearance.")).toBeTruthy();
@@ -239,7 +239,7 @@ describe("character edit page", () => {
 
   it("opens the appearance preview full screen on a phone and closes it with Back", async () => {
     const { runtime } = await renderEdit(roleplay(), { appStatus: () => ok({ ...mockAppStatus, platform: "android", ui_state: { onboarding: { completed: true } } }) });
-    fireEvent.click(tab("Appearance"));
+    fireEvent.click(tab("Chat style"));
     await screen.findByRole("switch", { name: "Show names" });
     expect(screen.queryByRole("textbox", { name: "Message" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Preview" }));
@@ -257,7 +257,7 @@ describe("character edit page", () => {
   it("saves appearance edits into the character presentation with a per-field override", async () => {
     const save = vi.fn((request: CharacterSaveRequest_Deserialize) => ok(saved(request)));
     await renderEdit(roleplay(), { characterSave: save });
-    fireEvent.click(tab("Appearance"));
+    fireEvent.click(tab("Chat style"));
     fireEvent.click(await screen.findByRole("switch", { name: "Show names" }));
     expect(screen.getAllByText("Set for this character")).toHaveLength(1);
     fireEvent.click(saveButton()!);

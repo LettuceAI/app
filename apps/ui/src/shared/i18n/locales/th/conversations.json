@@ -528,7 +528,7 @@
       "notes": "บันทึกตามกำหนดเวลา",
       "starters": "แชทใหม่",
       "advanced": "การตั้งค่าโมเดล",
-      "appearance": "การแสดงผล"
+      "appearance": "สไตล์แชท"
     },
     "back": "กลับ",
     "reset": "รีเซ็ต",
@@ -589,6 +589,7 @@
     },
     "lorebooks": {
       "title": "Lorebook",
+      "none": "ไม่มี",
       "count_other": "Lorebook {{count}} รายการ",
       "useDefault": "ใช้ Lorebook ค่าเริ่มต้น",
       "useDefaultHint": "ตาม Lorebook ของตัวละคร",

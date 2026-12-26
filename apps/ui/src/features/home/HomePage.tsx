@@ -152,14 +152,14 @@ export function HomePage() {
       <div className="space-y-3">
         {first && <HeroCard api={api} home={first} compact={phone} {...characterMenu(first)} />}
         <div className="relative grid gap-3 @4xl:grid-cols-2">
-          <Cards items={rest} render={(home) => <HomeCharacterCard api={api} character={home.character} {...characterMenu(home)} />} />
+          <Cards items={rest} render={(home) => <HomeCharacterCard api={api} character={home.character} latest={home.latest} {...characterMenu(home)} />} />
         </div>
       </div>
     );
   } else {
     body = (
       <div className={cn("relative space-y-2", !phone && "mx-auto max-w-5xl")}>
-        <Cards items={shown} render={(home) => <HomeCharacterCard api={api} character={home.character} {...characterMenu(home)} />} />
+        <Cards items={shown} render={(home) => <HomeCharacterCard api={api} character={home.character} latest={home.latest} {...characterMenu(home)} />} />
       </div>
     );
   }

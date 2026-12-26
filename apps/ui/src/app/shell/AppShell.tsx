@@ -63,6 +63,9 @@ export function AppShell() {
   const tabs = compact || mobile;
   const { enabled: sidebarOnDetailPages } = useSidebarOnDetailPages(api);
   const mainScreen = isPrimaryPage(pathname);
+  const destination = destinationOf(pathname);
+  const [origin, setOrigin] = useState<Destination>("chats");
+  if (destination && destination !== "settings" && destination !== origin) setOrigin(destination);
   const navigationHidden = !mainScreen && (tabs || !sidebarOnDetailPages);
   useAndroidBack(platform, welcome || mainScreen);
   const [sidebarOpen, setSidebarOpen] = useSidebarExpanded(api);
@@ -168,7 +171,7 @@ export function AppShell() {
               )}
               items={settingsMode ? [backToApp] : items}
               {...(tabs || settingsMode ? {} : { footerItems: [settings] })}
-              value={destinationOf(pathname)}
+              value={destination ?? origin}
               onChange={(id) => {
                 void navigate({ to: destinations[id] });
               }}
