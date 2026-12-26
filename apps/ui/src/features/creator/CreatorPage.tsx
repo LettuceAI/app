@@ -4,7 +4,6 @@ import { useLocation, useNavigate, useParams, useRouter, useSearch } from "@tans
 import { useTranslation } from "react-i18next";
 import { History } from "lucide-react";
 import { Alert, AppBar, Button, icon, IconButton, Resizable, Tab, TabList, Tabs } from "@lettuceai/crisp";
-import { EditorSkeleton } from "@/shared/ui/skeletons";
 import type { AssetRef, CreatorDraft, CreatorProposalView, CreatorView } from "@/api/generated/bindings";
 import { queryKeys } from "@/api/query-keys";
 import { useAvatarCrop } from "@/entities/image-input";
@@ -15,6 +14,7 @@ import { FailureState } from "@/shared/ui/FailureState";
 import { usePageLayout } from "@/shared/hooks/usePageLayout";
 import { type AttachPanel, type CreatorAttachments, CreatorChat } from "./CreatorChat";
 import { HistorySheet, ReviewSheet } from "./CreatorSheets";
+import { CreatorSkeleton } from "./CreatorSkeleton";
 import { DraftEditor } from "./DraftEditor";
 import { useCreator } from "./data";
 
@@ -122,7 +122,7 @@ function CreatorWorkspace() {
     if (chat && saved.summary.applied_id) await launchChat(saved.summary.applied_id);
   };
 
-  if (query.isPending) return <EditorSkeleton className="p-4 @xl:p-6" />;
+  if (query.isPending) return <CreatorSkeleton phone={phone} tab={search.tab ?? "chat"} onBack={() => void navigate({ to: "/creator" })} />;
   if (query.isError || !work) return <FailureState error={query.error} onRetry={() => void query.refetch()} />;
 
   const applied = work.summary.applied_id !== null;

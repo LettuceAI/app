@@ -2,10 +2,10 @@ import { useLayoutEffect, useRef, useState } from "react";
 import { motion, useReducedMotion } from "framer-motion";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useBlocker, useCanGoBack, useLocation, useNavigate, useParams, useRouteContext, useRouter, useSearch } from "@tanstack/react-router";
-import { Eye, MessageSquarePlus, MoreHorizontal, Trash2 } from "lucide-react";
+import { Eye, Image, MessageSquarePlus, MoreHorizontal, Trash2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import {
-  Alert, Button, confirm, dismissTopLayer, Field, icon, IconButton, Input, Menu, MenuContent,
+  Alert, Button, confirm, dismissTopLayer, Field, icon, IconButton, Input, ListGroup, ListRow, Menu, MenuContent,
   MenuItem, MenuSeparator, MenuTrigger, motion as m, Page, Skeleton, Tab, TabList, Tabs, toast, useCompactLayout,
 } from "@lettuceai/crisp";
 import { appStatusQuery } from "@/api/app-status-query";
@@ -15,6 +15,8 @@ import { staysOnPage } from "@/entities/image-input";
 import { usePreferences } from "@/entities/preferences";
 import { EditSaveBar } from "@/shared/ui/EditSaveBar";
 import { FailureState } from "@/shared/ui/FailureState";
+import { FieldSkeleton, FormSkeleton, GroupsSkeleton, TabsSkeleton } from "@/shared/ui/skeletons";
+import { usePageLayout } from "@/shared/hooks/usePageLayout";
 import { BackgroundGroup, MemoryGroup, ModeGroup, SpeakerGroup } from "./components/GroupFields";
 import { EditMembersTab, type EditorMember } from "./components/EditMembersTab";
 import { SceneStep } from "./components/SceneStep";
@@ -190,13 +192,29 @@ export function EditGroupPage() {
   const { t } = useTranslation("groups");
   const api = useRouteContext({ from: "__root__", select: (context) => context.api });
   const { groupId } = useParams({ from: "/groups/$groupId/edit" });
+  const { section = "group" } = useSearch({ from: "/groups/$groupId/edit" });
+  const { phone } = usePageLayout();
   const navigate = useNavigate();
   const loaded = useQuery(groupEditQuery(api, groupId));
   const cast = useQuery(castQuery(api));
   const settings = useQuery({ queryKey: queryKeys.settings.detail(), queryFn: () => api.call("settingsGet") });
   const failed = [loaded, cast, settings].find((query) => query.isError && !query.data);
-  if (failed || !loaded.data || !cast.data || !settings.data) return <Page title={t("create.editTitle")} onBack={() => void navigate({ to: "/groups" })} backLabel={t("create.back")} padding="none" contentClassName="space-y-6 px-4 pb-10 pt-5 @4xl:px-6">
-    {failed ? <FailureState error={failed.error} onRetry={() => void failed.refetch()} /> : <div className="space-y-6" aria-busy="true"><Skeleton className="h-10 w-full" /><div className="grid gap-6 @4xl:grid-cols-2"><div className="space-y-6"><Skeleton className="h-16 w-full" /><Skeleton className="h-16 w-full" /></div><Skeleton className="h-20 w-full" /></div></div>}
+  if (failed || !loaded.data || !cast.data || !settings.data) return <Page
+    title={t("create.editTitle")}
+    onBack={() => void navigate({ to: "/groups" })}
+    backLabel={t("create.back")}
+    padding="none"
+    contentClassName={phone ? "px-4 pb-10 pt-5" : "px-6 pb-10 pt-5"}
+    {...(failed ? {} : {
+      actions: phone ? undefined : <Button variant="secondary" size="sm" disabled leading={<MessageSquarePlus size={icon.sm} />}>{t("menu.newChat")}</Button>,
+      filters: <TabsSkeleton value={section} {...(phone ? { listClassName: "flex-wrap" } : {})} tabs={editSections.map((id) => ({ id, label: t(`edit.tabs.${id}`), counted: id === "members" }))} />,
+    })}
+  >
+    {failed ? <FailureState error={failed.error} onRetry={() => void failed.refetch()} />
+      : section === "group" ? <FormSkeleton
+        start={<FieldSkeleton label={t("setup.name")} hint={t("setup.nameHint")} />}
+        end={<ListGroup><ListRow icon={<Image size={icon.lg} />} title={t("setup.background")} description={t("setup.backgroundBody")} trailing={<Skeleton shape="block" className="control-sm w-20" />} /></ListGroup>}
+      /> : <GroupsSkeleton groups={[2, 4, 3]} />}
   </Page>;
   return <EditFlow key={groupId} loaded={loaded.data} dynamicMemory={settings.data.global.dynamic_memory.enabled} />;
 }

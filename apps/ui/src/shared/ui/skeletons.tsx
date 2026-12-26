@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { cn, ListGroup, ListRow, Skeleton, useCrispStrings } from "@lettuceai/crisp";
+import { cn, Field, ListGroup, ListRow, Skeleton, Tab, TabList, Tabs, useCrispStrings } from "@lettuceai/crisp";
 import { SettingsColumns } from "./SettingsColumns";
 
 interface SkeletonProps {
@@ -7,7 +7,7 @@ interface SkeletonProps {
   className?: string;
 }
 
-function Loading({ label, className, children }: SkeletonProps & { children: ReactNode }) {
+export function Loading({ label, className, children }: SkeletonProps & { children: ReactNode }) {
   const { strings } = useCrispStrings();
   return (
     <div role="status" aria-label={label ?? strings.loadingState} className={className}>
@@ -119,20 +119,56 @@ export function ChatSkeleton({ className, label }: SkeletonProps) {
   );
 }
 
-export function EditorSkeleton({ className, label }: SkeletonProps) {
+/** A form field whose value is still loading. `rows` stands for a text area of that many lines. */
+export function FieldSkeleton({ rows, className, ...field }: { label: string; hint?: ReactNode; required?: boolean; rows?: number; className?: string }) {
   return (
-    <Loading label={label} className={cn("@container", className)}>
+    <Field {...field}>
+      <Skeleton
+        shape="block"
+        className={cn("w-full text-base", rows === undefined && "control-md", className)}
+        {...(rows === undefined ? {} : { height: `calc(${rows * 1.625}em + 1.25rem + 2px)` })}
+      />
+    </Field>
+  );
+}
+
+export function IdentitySkeleton({ children }: { children: ReactNode }) {
+  return (
+    <div className="flex flex-col items-center gap-5 @xl:flex-row @xl:items-start">
+      <div className="flex shrink-0 flex-col items-center gap-2">
+        <Skeleton shape="circle" className="h-28 w-28" />
+        <Skeleton shape="block" className="control-sm w-32" />
+        <Skeleton shape="block" className="control-sm w-32" />
+      </div>
+      <div className="w-full min-w-0 space-y-4 @xl:flex-1">{children}</div>
+    </div>
+  );
+}
+
+export function FormSkeleton({ start, end, label }: SkeletonProps & { start: ReactNode; end: ReactNode }) {
+  return (
+    <Loading label={label} className="@container min-w-0">
       <div className="grid grid-cols-1 gap-6 @4xl:grid-cols-2 @4xl:gap-x-10">
-        <div className="space-y-6">
-          <Skeleton shape="circle" className="h-28 w-28" />
-          <Skeleton className="h-16 w-full" />
-          <Skeleton className="h-16 w-full" />
-        </div>
-        <div className="space-y-6">
-          <Skeleton className="h-32 w-full" />
-          <Skeleton className="h-16 w-full" />
-        </div>
+        <div className="min-w-0 space-y-6">{start}</div>
+        <div className="min-w-0 space-y-6">{end}</div>
       </div>
     </Loading>
+  );
+}
+
+export function TabsSkeleton({ tabs, value, listClassName }: { tabs: readonly { id: string; label: string; counted?: boolean }[]; value: string; listClassName?: string }) {
+  return (
+    <div inert>
+      <Tabs value={value} onChange={() => {}}>
+        <TabList {...(listClassName ? { className: listClassName } : {})}>
+          {tabs.map(({ id, label, counted }) => (
+            <Tab key={id} value={id}>
+              {label}
+              {counted && <Skeleton className="h-4.5 w-5 rounded-full" />}
+            </Tab>
+          ))}
+        </TabList>
+      </Tabs>
+    </div>
   );
 }

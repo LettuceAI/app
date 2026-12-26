@@ -4,7 +4,6 @@ import { useCanGoBack, useNavigate, useParams, useRouteContext, useRouter } from
 import { Plus } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Button, icon, Page, toast } from "@lettuceai/crisp";
-import { RowsSkeleton } from "@/shared/ui/skeletons";
 import { isApiFailure } from "@/api/client";
 import { FailureState } from "@/shared/ui/FailureState";
 import { startDirectChat } from "../data/actions";
@@ -61,21 +60,22 @@ function HistoryScreen({ characterId }: { characterId: string }) {
       onBack={() => canGoBack ? router.history.back() : void navigate({ to: "/" })}
       actions={newChat}
     >
-      {character.isPending ? <RowsSkeleton icon={false} /> : character.isError ? (
+      {character.isError ? (
         <FailureState error={character.error} onRetry={() => void character.refetch()} />
       ) : (
         <div className="space-y-4">
-          {character.data.archived && <p className="text-sm text-fg-3">{t("historyPage.archivedCharacter")}</p>}
+          {character.data?.archived && <p className="text-sm text-fg-3">{t("historyPage.archivedCharacter")}</p>}
           <ChatHistoryList
             api={api}
             characterId={characterId}
-            sourceName={character.data.draft.profile.name}
+            sourceName={character.data?.draft.profile.name}
+            loading={character.isPending}
             busy={busy}
             run={run}
             actionsOpen={actionsOpen}
             onActionsOpenChange={setActionsOpen}
             onOpen={openChat}
-            emptyAction={character.data.archived ? undefined : newChat}
+            emptyAction={character.data?.archived ? undefined : newChat}
           />
         </div>
       )}

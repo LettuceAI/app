@@ -1,14 +1,14 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useBlocker, useCanGoBack, useNavigate, useRouteContext, useRouter } from "@tanstack/react-router";
-import { ArrowRight, BookOpen, Check, ListPlus, MessageSquare, SlidersHorizontal, Users } from "lucide-react";
+import { ArrowRight, Check, MessageSquare } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { ActionBar, Alert, Button, confirm, dismissTopLayer, icon, Page, Stepper, toast, useCompactLayout, Wizard } from "@lettuceai/crisp";
 import { appStatusQuery } from "@/api/app-status-query";
 import { isApiFailure } from "@/api/client";
 import { queryKeys } from "@/api/query-keys";
-import { EditorSkeleton } from "@/shared/ui/skeletons";
 import { FailureState } from "@/shared/ui/FailureState";
+import { CreateSkeleton } from "./components/CreateSkeleton";
 import { MembersStep } from "./components/MembersStep";
 import { SetupStep } from "./components/SetupStep";
 import { SceneStep } from "./components/SceneStep";
@@ -18,8 +18,7 @@ import { notesToCreate } from "./data/notes";
 import { castQuery } from "./data/queries";
 import { launchGroup, saveGroup, type SaveAttempt } from "./data/actions";
 import { ImportGroupSheet } from "./components/ImportGroupSheet";
-
-const stepIcons = { members: Users, setup: SlidersHorizontal, scene: BookOpen, extras: ListPlus };
+import { useCreateSteps } from "./components/use-create-steps";
 
 function GroupFlow({ start, dynamicMemory }: { start: GroupForm; dynamicMemory: boolean }) {
   const { t, i18n } = useTranslation("groups");
@@ -64,7 +63,7 @@ function GroupFlow({ start, dynamicMemory }: { start: GroupForm; dynamicMemory: 
   const names = form.draft.members.flatMap((member) => cast.data?.filter((item) => item.id === member.character_id).map((item) => item.name) ?? []);
   const fallbackName = names.length <= 3 ? new Intl.ListFormat(i18n.language, { style: "long", type: "conjunction" }).format(names) : t("create.autoName", { names: names.slice(0, 2).join(", "), count: names.length - 2, formatted: new Intl.NumberFormat(i18n.language).format(names.length - 2) });
   const ready = !cast.isPending && !cast.isError && validStep(step, form);
-  const stepsMeta = steps.map((id) => { const Icon = stepIcons[id]; return { id, label: t(`steps.${id}`), icon: <Icon size={icon.sm} /> }; });
+  const stepsMeta = useCreateSteps();
   const leave = () => { if (canGoBack) router.history.back(); else void navigate({ to: "/groups" }); };
   const back = () => { if (saving) return; if (index > 0) go(index - 1); else leave(); };
   const create = async (thenChat: boolean) => {
@@ -114,9 +113,13 @@ export function CreateGroupPage() {
   const start = useQuery({ queryKey: queryKeys.characters.draftDefault("roleplay"), queryFn: () => api.call("characterDraftDefault", "roleplay") });
   const settings = useQuery({ queryKey: queryKeys.settings.detail(), queryFn: () => api.call("settingsGet") });
   const [initial, setInitial] = useState<GroupForm | null>(null);
+  const navigate = useNavigate();
+  const router = useRouter();
+  const canGoBack = useCanGoBack();
+  const leave = () => { if (canGoBack) router.history.back(); else void navigate({ to: "/groups" }); };
   const failed = [start, settings].find((query) => query.isError);
-  if (failed) return <Page title={t("create.title")}><FailureState error={failed.error} onRetry={() => void failed.refetch()} /></Page>;
-  if (!start.data || !settings.data) return <Page title={t("create.title")}><EditorSkeleton /></Page>;
+  if (failed) return <Page title={t("create.title")} onBack={leave} backLabel={t("create.back")}><FailureState error={failed.error} onRetry={() => void failed.refetch()} /></Page>;
+  if (!start.data || !settings.data) return <CreateSkeleton onBack={leave} />;
   if (!initial) {
     setInitial(newGroupForm(start.data.presentation.chat_appearance, settings.data.global.dynamic_memory.enabled));
     return null;

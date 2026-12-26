@@ -17,6 +17,7 @@ import { ActivityTab } from "./ActivityTab";
 import { useMemoryError } from "./errors";
 import { MemoryRow, MemorySheet, type MemoryDraft } from "./MemoryItems";
 import { createOperationIds } from "./operation-ids";
+import { MemorySkeleton } from "./MemorySkeleton";
 import { PinnedTab } from "./PinnedTab";
 import { StatusCard } from "./StatusCard";
 import { SummaryCard, SummarySheet } from "./SummaryParts";
@@ -182,7 +183,7 @@ function MemoryScreen({ conversationId }: { conversationId: string }) {
 
   const data: MemoryView | undefined = current.data;
   const chapterParts = member === null && dynamic ? (data?.summary_parts ?? null) : null;
-  const tabs: readonly Tab[] = member === null && dynamic ? ["memories", "activity", "pinned", ...(chapterParts ? (["summary"] as const) : [])] : ["memories", "pinned"];
+  const tabs: readonly Tab[] = settings.isPending || (member === null && dynamic) ? ["memories", "activity", "pinned", ...(chapterParts ? (["summary"] as const) : [])] : ["memories", "pinned"];
   const active = tabs.includes(tab) ? tab : "memories";
   const complete = (query: { isSuccess: boolean; hasNextPage: boolean }, count: number) => (query.isSuccess && !query.hasNextPage ? count : undefined);
   const counts: Record<Tab, number | undefined> = {
@@ -194,7 +195,7 @@ function MemoryScreen({ conversationId }: { conversationId: string }) {
   const tabLabel: Record<Tab, string> = { memories: t("memory.tabs.memories"), activity: t("memory.tabs.activity"), pinned: t("memory.tabs.pinned"), summary: t("memory.tabs.summary") };
 
   let body;
-  if (settings.isPending) body = <RowsSkeleton rows={5} icon={false} className="px-4 pt-4 @xl:px-6" />;
+  if (settings.isPending) body = <MemorySkeleton />;
   else if (settings.isError) body = <FailureState error={settings.error} onRetry={() => void settings.refetch()} />;
   else if (!on) {
     body = (
@@ -205,8 +206,8 @@ function MemoryScreen({ conversationId }: { conversationId: string }) {
         action={<Button onClick={openChatSettings}>{t("memory.off.action")}</Button>}
       />
     );
-  } else if (scoped && groupState.isPending) body = <RowsSkeleton rows={5} icon={false} className="px-4 pt-4 @xl:px-6" />;
-  else if (current.isPending) body = <RowsSkeleton rows={5} icon={false} className="px-4 pt-4 @xl:px-6" />;
+  } else if (scoped && groupState.isPending) body = <MemorySkeleton aside={false} />;
+  else if (current.isPending) body = <MemorySkeleton aside={member === null} />;
   else if (current.isError) body = <FailureState error={current.error} onRetry={() => void current.refetch()} />;
   else if (data && member !== null) {
     body = (
@@ -251,7 +252,7 @@ function MemoryScreen({ conversationId }: { conversationId: string }) {
       ) : pinned.isError ? (
         <FailureState error={pinned.error} onRetry={() => void pinned.refetch()} />
       ) : pinned.isPending ? (
-        <RowsSkeleton rows={5} icon={false} className="px-4 pt-4 @xl:px-6" />
+        <RowsSkeleton rows={5} icon={false} />
       ) : (
         <PinnedTab
           messages={pinnedItems}
@@ -285,7 +286,7 @@ function MemoryScreen({ conversationId }: { conversationId: string }) {
         onBack={back}
         backLabel={t("memory.back")}
         padding="none"
-        {...(on && memory.data
+        {...(settings.isPending || (on && (memory.data || memory.isPending))
           ? {
               filters: (
                 <div className="space-y-2">

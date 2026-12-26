@@ -3,7 +3,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Archive, ArchiveRestore, ChevronDown, Download, MoreHorizontal, Pencil, Trash2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import {
-  Badge, Button, confirm, EmptyState, FilterBar, icon, IconButton, InlineMarkdown, Input, ListGroup, ListRowButton, Menu, MenuContent, MenuItem, MenuTrigger, Pagination, relativeTime, SearchField, Sheet, toast, useCompactLayout,
+  Badge, Button, confirm, EmptyState, FilterBar, icon, IconButton, InlineMarkdown, Input, ListGroup, ListRowButton, Menu, MenuContent, MenuItem, MenuTrigger, Pagination, relativeTime, SearchField, Sheet, Skeleton, toast, useCompactLayout,
 } from "@lettuceai/crisp";
 import { RowsSkeleton } from "@/shared/ui/skeletons";
 import type { ConversationSummary, LifecycleFilter } from "@/api/generated/bindings";
@@ -25,6 +25,7 @@ interface ChatHistoryListProps {
   onOpen: (id: string) => void;
   onRemoveCurrent?: () => void;
   emptyAction?: ReactNode;
+  loading?: boolean;
 }
 
 const historyPageSize = 10;
@@ -52,7 +53,7 @@ export function RenameRow({ initial, onSave, onCancel, busy, label, saveLabel }:
   );
 }
 
-export function ChatHistoryList({ api, characterId, groupId = null, sourceName, currentConversationId, busy, run, actionsOpen, onActionsOpenChange, onOpen, onRemoveCurrent, emptyAction }: ChatHistoryListProps) {
+export function ChatHistoryList({ api, characterId, groupId = null, sourceName, currentConversationId, busy, run, actionsOpen, onActionsOpenChange, onOpen, onRemoveCurrent, emptyAction, loading = false }: ChatHistoryListProps) {
   const { t, i18n } = useTranslation("conversations");
   const queryClient = useQueryClient();
   const phone = useCompactLayout();
@@ -75,7 +76,7 @@ export function ChatHistoryList({ api, characterId, groupId = null, sourceName, 
   const currentPage = Math.min(page, pageCount);
   const visible = shown.slice((currentPage - 1) * historyPageSize, currentPage * historyPageSize);
   if (chats.isSuccess && page !== currentPage) setPage(currentPage);
-  if (chats.isPending) return <RowsSkeleton icon={false} />;
+  const pending = loading || chats.isPending;
   if (chats.isError) return <FailureState error={chats.error} onRetry={() => void chats.refetch()} />;
   const date = new Intl.DateTimeFormat(i18n.language, { dateStyle: "medium", timeStyle: "short" });
 
@@ -117,8 +118,8 @@ export function ChatHistoryList({ api, characterId, groupId = null, sourceName, 
           </MenuContent>
         </Menu>
       </div>
-      <p role="status" className="text-xs text-fg-3">{t("settings.history.results", { count: shown.length, formattedCount: new Intl.NumberFormat(i18n.language).format(shown.length) })}</p>
-      {shown.length === 0 ? (
+      {pending ? <Skeleton className="h-4 w-16" /> : <p role="status" className="text-xs text-fg-3">{t("settings.history.results", { count: shown.length, formattedCount: new Intl.NumberFormat(i18n.language).format(shown.length) })}</p>}
+      {pending ? <RowsSkeleton icon={false} /> : shown.length === 0 ? (
         <EmptyState size="sm" title={needle || filter !== "all" ? t("settings.history.noMatch") : t("settings.history.empty")} action={!needle && filter === "all" ? emptyAction : undefined} />
       ) : (
         <ListGroup>

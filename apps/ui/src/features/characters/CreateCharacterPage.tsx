@@ -1,7 +1,7 @@
-import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useBlocker, useCanGoBack, useNavigate, useRouteContext, useRouter } from "@tanstack/react-router";
-import { ArrowRight, BookOpen, Check, FileText, ListPlus, MessageSquare, User } from "lucide-react";
+import { ArrowRight, Check, MessageSquare } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { ActionBar, Button, confirm, icon, Page, Stepper, toast, useCompactLayout, Wizard } from "@lettuceai/crisp";
 import { appStatusQuery } from "@/api/app-status-query";
@@ -9,15 +9,16 @@ import { isApiFailure } from "@/api/client";
 import { startDirectChat } from "@/features/conversations";
 import { AvatarOwnerProvider, staysOnPage, useAvatarDraft, type AvatarDraft } from "@/entities/image-input";
 import { importCharacterCard } from "@/features/home";
-import { EditorSkeleton } from "@/shared/ui/skeletons";
 import { FailureState } from "@/shared/ui/FailureState";
 import { createCharacter } from "./data/actions";
 import { canLeave, createSteps, draftToSave, isTouched, newForm, withAddedScene, type CharacterDraft, type CharacterForm } from "./data/form";
 import { draftDefaultQuery, dynamicMemoryEnabledQuery } from "./data/queries";
+import { CreateSkeleton } from "./components/CreateSkeleton";
 import { DetailsStep } from "./components/DetailsStep";
 import { ExtrasStep } from "./components/ExtrasStep";
 import { IdentityStep } from "./components/IdentityStep";
 import { ScenesStep } from "./components/ScenesStep";
+import { useCreateSteps } from "./components/use-create-steps";
 
 function CreateFlow({ start }: { start: CharacterDraft }) {
   const { t } = useTranslation("characters");
@@ -52,10 +53,7 @@ function CreateFlow({ start }: { start: CharacterDraft }) {
   const selectedScene = form.draft.scenes.find((scene) => scene.id === selectedSceneId);
   const last = index === createSteps.length - 1;
   const touched = isTouched(form, start);
-  const stepsMeta = useMemo(() => {
-    const icons = { identity: User, scenes: BookOpen, details: FileText, extras: ListPlus };
-    return createSteps.map((id) => { const Icon = icons[id]; return { id, label: t(`steps.${id}`), icon: <Icon size={icon.sm} /> }; });
-  }, [t]);
+  const stepsMeta = useCreateSteps();
   const live = useRef({ index, touched, mobileSceneEditor });
   useLayoutEffect(() => {
     live.current = { index, touched, mobileSceneEditor };
@@ -199,10 +197,17 @@ export function CreateCharacterPage() {
   const api = useRouteContext({ from: "__root__", select: (context) => context.api });
   const start = useQuery(draftDefaultQuery(api));
   const dynamicMemory = useQuery(dynamicMemoryEnabledQuery(api));
-  if (start.isPending || dynamicMemory.isPending) return <Page title={t("create.title")}><EditorSkeleton /></Page>;
+  const navigate = useNavigate();
+  const router = useRouter();
+  const canGoBack = useCanGoBack();
+  const leave = () => {
+    if (canGoBack) router.history.back();
+    else void navigate({ to: "/" });
+  };
+  if (start.isPending || dynamicMemory.isPending) return <CreateSkeleton onBack={leave} />;
   if (start.isError || dynamicMemory.isError) {
     const failed = start.isError ? start : dynamicMemory;
-    return <Page title={t("create.title")}><FailureState error={failed.error} onRetry={() => void failed.refetch()} /></Page>;
+    return <Page title={t("create.title")} onBack={leave} backLabel={t("create.back")}><FailureState error={failed.error} onRetry={() => void failed.refetch()} /></Page>;
   }
   return <CreateFlow start={{ ...start.data, defaults: { ...start.data.defaults, memory_policy: dynamicMemory.data ? "dynamic" : "manual" } }} />;
 }

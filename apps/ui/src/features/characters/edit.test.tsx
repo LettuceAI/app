@@ -97,7 +97,7 @@ async function generateAvatarFromPanel() {
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 }
 
-async function renderEdit(view: CharacterView_Serialize, calls: MockCallHandlers = {}, streams: MockStreamHandlers = {}) {
+async function renderEdit(view: CharacterView_Serialize, calls: MockCallHandlers = {}, streams: MockStreamHandlers = {}, loaded = true) {
   window.history.replaceState(null, "", "/");
   const history = createBrowserHistory();
   const runtime = await createAppRuntime({
@@ -130,7 +130,7 @@ async function renderEdit(view: CharacterView_Serialize, calls: MockCallHandlers
   await act(async () => {
     history.push("/characters/c1/edit");
   });
-  await screen.findByPlaceholderText("Character name");
+  if (loaded) await screen.findByPlaceholderText("Character name");
   return { history, runtime };
 }
 
@@ -195,6 +195,20 @@ describe("character edit page", () => {
     expect(hint() !== null).toBe(hinted);
     fireEvent.click(screen.getByRole("radio", { name: "Circle" }));
     expect(hint()).toBeNull();
+  });
+
+  it("keeps the tabs, the way back and the field names in place while the character loads", async () => {
+    let open = () => {};
+    const waiting = new Promise<void>((resolve) => { open = resolve; });
+    const view = roleplay();
+    await renderEdit(view, { characterGet: async () => { await waiting; return ok(view); } }, {}, false);
+    expect(await screen.findByRole("status")).toBeTruthy();
+    expect(screen.getByText("Nickname")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Back" })).toBeTruthy();
+    expect(screen.queryByPlaceholderText("Character name")).toBeNull();
+    open();
+    await waitFor(() => expect(nameInput().value).toBe("Cassian"));
+    expect(screen.getByRole("button", { name: "Back" })).toBeTruthy();
   });
 
   it("shows the stored values, offers saving only after a change and discards back to them", async () => {

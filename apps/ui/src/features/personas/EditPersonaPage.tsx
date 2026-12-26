@@ -9,12 +9,12 @@ import type { PersonaDefaultView, PersonaView_Serialize } from "@/api/generated/
 import { AvatarOwnerProvider, staysOnPage, useAvatarDraft, type AvatarDraft } from "@/entities/image-input";
 import { exportEntry, refreshLibrary } from "@/features/library";
 import { EditSaveBar } from "@/shared/ui/EditSaveBar";
-import { EditorSkeleton } from "@/shared/ui/skeletons";
 import { FailureState } from "@/shared/ui/FailureState";
 import { deletePersona, loadPersona, readDefaultSlot, savePersonaEdits, setPersonaDefault, type EditBaseline } from "./data/actions";
 import { formFromView, isDirty, rebase } from "./data/edit";
 import { draftToSave, type PersonaForm } from "./data/form";
 import { personaEditQuery } from "./data/queries";
+import { EditSkeleton } from "./components/EditSkeleton";
 import { IdentityFields } from "./components/IdentityFields";
 import { PersonaIntro } from "./components/PersonaIntro";
 import { PersonaLook } from "./components/Look";
@@ -249,5 +249,5 @@ export function EditPersonaPage() {
     const missing = isApiFailure(loaded.error) && loaded.error.code === "not_found";
     return <Page title={t("edit.title")} onBack={toLibrary} backLabel={t("edit.backToLibrary")}><FailureState error={loaded.error} {...(missing ? {} : { onRetry: () => void loaded.refetch() })} /></Page>;
   }
-  return <Page title={t("edit.title")} onBack={toLibrary} backLabel={t("edit.backToLibrary")}><EditorSkeleton /></Page>;
+  return <EditSkeleton onBack={toLibrary} />;
 }

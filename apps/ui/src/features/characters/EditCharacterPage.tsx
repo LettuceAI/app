@@ -13,7 +13,6 @@ import { usePreferences } from "@/entities/preferences";
 import { AppearanceEditor, appearanceLook, AppearancePreviewOverlay, AppearancePreviewPanel, characterAppearance, useAppearancePreviewChrome, withCharacterAppearance } from "@/features/groups";
 import { exportEntry, refreshLibrary } from "@/features/library";
 import { EditSaveBar } from "@/shared/ui/EditSaveBar";
-import { EditorSkeleton } from "@/shared/ui/skeletons";
 import { FailureState } from "@/shared/ui/FailureState";
 import { archiveCharacter, duplicateCharacter, restoreCharacter, saveCharacterEdits, type EditBaseline } from "./data/actions";
 import { editTabs, formFromView, isDirty, lorebookIds, type EditTab } from "./data/edit";
@@ -22,6 +21,7 @@ import { characterEditQuery } from "./data/queries";
 import { ScenesStep } from "./components/ScenesStep";
 import { CharacterActions } from "./edit/CharacterActions";
 import { ChatTab } from "./edit/ChatTab";
+import { EditSkeleton } from "./edit/EditSkeleton";
 import { LookTab } from "./edit/LookTab";
 import { ProfileTab } from "./edit/ProfileTab";
 import { SoulTab } from "./edit/SoulTab";
@@ -283,12 +283,20 @@ export function EditCharacterPage() {
   const params = useParams({ strict: false });
   const characterId = "characterId" in params ? params.characterId : undefined;
   const api = useRouteContext({ from: "__root__", select: (context) => context.api });
+  const navigate = useNavigate();
+  const router = useRouter();
+  const canGoBack = useCanGoBack();
+  const search = useSearch({ from: "/characters/$characterId/edit" });
   const loaded = useQuery({ ...characterEditQuery(api, characterId ?? ""), enabled: Boolean(characterId) });
   const [snapshot, setSnapshot] = useState<{ view: CharacterView_Serialize; lorebooks: string[] } | null>(null);
   const data = loaded.data;
   if (data && data.view.id === characterId && snapshot?.view.id !== characterId) setSnapshot({ view: data.view, lorebooks: lorebookIds(data.bindings) });
   if (!characterId) return null;
   if (snapshot?.view.id === characterId) return <EditFlow key={characterId} characterId={characterId} view={snapshot.view} lorebooks={snapshot.lorebooks} />;
-  if (loaded.isError) return <Page title={t("edit.title")}><FailureState error={loaded.error} onRetry={() => void loaded.refetch()} /></Page>;
-  return <Page title={t("edit.title")}><EditorSkeleton /></Page>;
+  const leave = () => {
+    if (canGoBack) router.history.back();
+    else void navigate({ to: "/library" });
+  };
+  if (loaded.isError) return <Page title={t("edit.title")} onBack={leave} backLabel={t("edit.back")}><FailureState error={loaded.error} onRetry={() => void loaded.refetch()} /></Page>;
+  return <EditSkeleton tab={search.tab ?? "profile"} onBack={leave} />;
 }
