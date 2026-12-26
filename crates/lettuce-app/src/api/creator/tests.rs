@@ -868,3 +868,50 @@ async fn creator_attachments_reach_the_prompt_and_the_avatar_is_saved() {
     drop(harness);
     let _ = std::fs::remove_dir_all(root);
 }
+
+#[tokio::test]
+async fn creator_requests_use_the_reasoning_set_on_the_model() {
+    let harness = harness(Reply::Text("Done."));
+    let context = &harness.context;
+    let db = context.backend().database();
+    let model_id = GlobalSettingsStore::load(db)
+        .expect("settings")
+        .default_model_profile_id
+        .expect("default model");
+    let mut model = lettuce_models::ModelProfileRepository::get(db, model_id)
+        .expect("model")
+        .expect("model exists");
+    let revision = model.revision;
+    model.config.capabilities.reasoning = lettuce_models::CapabilityStatus::Supported;
+    model.config.chat_parameters.reasoning_mode = Some(lettuce_models::ReasoningMode::Enabled);
+    model.config.chat_parameters.reasoning_effort = Some(lettuce_models::ReasoningEffort::High);
+    lettuce_models::ModelProfileRepository::upsert(db, model, Some(revision))
+        .expect("reasoning model");
+    *harness.provider.response_hook.lock().expect("hook") = Some(Arc::new(|_, outcome| {
+        outcome.candidates[0].parts.insert(
+            0,
+            MessagePart::ReasoningSummary {
+                text: "thought".into(),
+            },
+        );
+    }));
+    let initial = creator_start(context, start_request(dto::CreatorKind::Persona, "start"))
+        .await
+        .expect("start");
+    creator_send(context, send_request(&initial, "send"))
+        .await
+        .expect("send");
+    run(context).await;
+    let finished = get(context, &initial).await;
+    assert_eq!(finished.turns[0].reasoning, "thought");
+    let requests = harness.provider.requests.lock().expect("requests");
+    let parameters = &requests[0].profile.chat_profile.parameters;
+    assert_eq!(
+        parameters.reasoning_mode,
+        Some(lettuce_models::ReasoningMode::Enabled)
+    );
+    assert_eq!(
+        parameters.reasoning_effort,
+        Some(lettuce_models::ReasoningEffort::High)
+    );
+}

@@ -1039,7 +1039,7 @@ fn profile(
     }
     let image_input = model.profile.config.capabilities.input_modalities.image
         == lettuce_models::CapabilityStatus::Supported;
-    let parameters = crate::feature_parameter_input(
+    let parameters = crate::with_model_reasoning(crate::feature_parameter_input(
         &model.profile.config.feature_parameters.creation_helper,
         crate::CREATION_HELPER_DEFAULTS,
         crate::FeatureRequestFields::Sampling,
@@ -1047,7 +1047,7 @@ fn profile(
         &GlobalModelSettingsRepository::global_model_settings(db)
             .map_err(|error| api_error(ApiErrorCode::Internal, error.to_string()))?
             .0,
-    );
+    ));
     let resolved = lettuce_models::resolve_chat_profile(
         &lettuce_models::ExpectedModelIdentity {
             model_profile_id: model.profile.id,
