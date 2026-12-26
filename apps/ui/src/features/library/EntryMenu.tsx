@@ -102,16 +102,16 @@ export function EntryMenu({
     </p>
   );
   const edit = () => {
-    if (entry.kind === "character") void navigate({ to: "/characters/$characterId/edit", params: { characterId: entry.id }, replace });
-    else if (entry.kind === "persona") void navigate({ to: "/personas/$personaId/edit", params: { personaId: entry.id }, replace });
-    else void navigate({ to: "/library/lorebooks/$lorebookId", params: { lorebookId: entry.id }, replace });
+    if (entry.kind === "character") void navigate({ to: "/characters/$characterId/edit", params: { characterId: entry.id }, state: { entityName: entry.name }, replace });
+    else if (entry.kind === "persona") void navigate({ to: "/personas/$personaId/edit", params: { personaId: entry.id }, state: { entityName: entry.name }, replace });
+    else void navigate({ to: "/library/lorebooks/$lorebookId", params: { lorebookId: entry.id }, state: { entityName: entry.name }, replace });
   };
   const kind = entry.kind;
   const actions: MenuAction[] = [
     ...(kind === "character" || kind === "persona" ? [{ id: "ai", icon: <Wand2 size={icon.lg} />, title: ai("editWithAi"), description: ai("editWithAiBody"), chevron: true, keepOpen: !point, disabled: busy || creator.pending, run: () => creator.start({ kind, targetId: entry.id, replace }) }] : []),
     ...(entry.kind === "character" ? [{ id: "start", icon: <MessageSquarePlus size={icon.lg} />, tone: "accent" as const, title: t("menu.start"), disabled: busy, run: () => void chats.openCharacter(entry.id, null) }] : []),
     { id: "edit", icon: <Pencil size={icon.lg} />, title: t(`menu.edit_${entry.kind}`), description: detail.data?.kind === "lorebook" ? t("entries", { count: detail.data.view.entries.length }) : undefined, chevron: true, keepOpen: !point, disabled: busy, run: edit },
-    ...(entry.kind === "lorebook" ? [{ id: "preview", icon: <Radar size={icon.lg} />, title: t("triggerPreview"), chevron: true, keepOpen: !point, disabled: busy || !ready, run: () => void navigate({ to: "/library/lorebooks/$lorebookId/preview", params: { lorebookId: entry.id }, replace }) }] : []),
+    ...(entry.kind === "lorebook" ? [{ id: "preview", icon: <Radar size={icon.lg} />, title: t("triggerPreview"), chevron: true, keepOpen: !point, disabled: busy || !ready, run: () => void navigate({ to: "/library/lorebooks/$lorebookId/preview", params: { lorebookId: entry.id }, state: { entityName: entry.name }, replace }) }] : []),
     ...(entry.kind === "persona" && !entry.isDefault ? [{ id: "default", icon: <UserCheck size={icon.lg} />, title: t("menu.default"), description: t("menu.defaultHint"), keepOpen: !point, disabled: busy || !defaultPersona, run: () => mutation.mutate("default") }] : []),
     { id: "duplicate", icon: <Copy size={icon.lg} />, title: dup("manage.duplicate"), description: dup("models.duplicateHint"), keepOpen: !point, disabled: busy, run: () => mutation.mutate("duplicate") },
     { id: "export", icon: <Download size={icon.lg} />, title: t("menu.export"), description: t(`menu.export_${entry.kind}`), keepOpen: !point || entry.kind === "lorebook", disabled: busy, run: () => (entry.kind === "lorebook" ? setChoosing(true) : mutation.mutate("export")) },

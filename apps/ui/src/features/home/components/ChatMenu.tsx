@@ -64,7 +64,7 @@ export function ChatMenu({ api, target, onClose }: { api: ApiClient; target: Cha
           { actions: [
             { id: "chat", icon: <Settings2 size={icon.lg} />, title: t("chatMenu.editChat"), chevron: true, run: () => void navigate({ to: "/chat/$conversationId", params: { conversationId: shown.chat.id }, search: { panel: "settings" } }) },
             shown.chat.source.type === "direct"
-              ? { id: "character", icon: <UserPen size={icon.lg} />, title: t("chatMenu.editCharacter"), chevron: true, run: () => { const source = shown.chat.source; if (source.type === "direct") void navigate({ to: "/characters/$characterId/edit", params: { characterId: source.character_id } }); } }
+              ? { id: "character", icon: <UserPen size={icon.lg} />, title: t("chatMenu.editCharacter"), chevron: true, run: () => { const source = shown.chat.source; if (source.type === "direct") void navigate({ to: "/characters/$characterId/edit", params: { characterId: source.character_id }, state: { entityName: shown.character?.name } }); } }
               : { id: "group", icon: <Users size={icon.lg} />, title: t("chatMenu.editGroup"), chevron: true, run: () => { const source = shown.chat.source; if (source.type === "group") void navigate({ to: "/groups/$groupId/edit", params: { groupId: source.group_id } }); } },
             { id: "rename", icon: <Pencil size={icon.lg} />, title: t("chatMenu.rename"), chevron: true, run: () => { setTitle(shown.chat.title); setRenaming(shown); } },
           ] },

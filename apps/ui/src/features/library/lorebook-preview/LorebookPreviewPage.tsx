@@ -1,6 +1,6 @@
 import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
-import { useNavigate, useParams, useRouter, useSearch } from "@tanstack/react-router";
+import { useLocation, useNavigate, useParams, useRouter, useSearch } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
 import { ChevronDown, ChevronRight, FileText, History, Library, Search } from "lucide-react";
 import {
@@ -340,6 +340,7 @@ export function LorebookPreviewPage() {
   const { phone } = usePageLayout();
   const { lorebookId } = useParams({ from: "/library/lorebooks/$lorebookId/preview" });
   const search = useSearch({ from: "/library/lorebooks/$lorebookId/preview" });
+  const openedName = useLocation({ select: (location) => location.state.entityName });
   const [entriesOpen, setEntriesOpen] = useState(false);
   const [text, setText] = useState("");
   const [debouncedText, setDebouncedText] = useState("");
@@ -689,7 +690,7 @@ export function LorebookPreviewPage() {
     <div className="relative flex h-full min-h-0 flex-col">
       <AppBar
         title={phone && entriesOpen ? t("entriesTab", { count: active.length, total: entries.length }) : t("title")}
-        meta={phone ? undefined : book.data?.lorebook.name}
+        meta={phone ? undefined : book.data?.lorebook.name ?? openedName}
         onBack={() => {
           if (editor?.open) setEditor({ ...editor, open: false });
           else if (phone && entriesOpen) setEntriesOpen(false);

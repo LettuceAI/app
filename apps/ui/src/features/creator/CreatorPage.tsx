@@ -139,8 +139,8 @@ function CreatorWorkspace() {
   const openSaved = () =>
     void navigate(
       work.summary.kind === "character"
-        ? { to: "/characters/$characterId/edit", params: { characterId: work.summary.applied_id! } }
-        : { to: "/personas/$personaId/edit", params: { personaId: work.summary.applied_id! } },
+        ? { to: "/characters/$characterId/edit", params: { characterId: work.summary.applied_id! }, state: { entityName: work.summary.name } }
+        : { to: "/personas/$personaId/edit", params: { personaId: work.summary.applied_id! }, state: { entityName: work.summary.name } },
     );
 
   const chat = (

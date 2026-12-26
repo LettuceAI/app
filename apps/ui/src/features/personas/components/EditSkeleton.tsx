@@ -1,4 +1,5 @@
 import { BookOpen } from "lucide-react";
+import { useLocation } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
 import { cn, icon, ListGroup, ListRow, Page, Skeleton } from "@lettuceai/crisp";
 import { usePageLayout } from "@/shared/hooks/usePageLayout";
@@ -11,8 +12,9 @@ export function EditSkeleton({ onBack }: { onBack: () => void }) {
   const { t } = useTranslation("personas");
   const { t: common } = useTranslation();
   const { phone } = usePageLayout();
+  const name = useLocation({ select: (location) => location.state.entityName });
   return <Page
-    title={t("edit.title")}
+    title={name || t("edit.title")}
     onBack={onBack}
     backLabel={t("edit.backToLibrary")}
     padding="none"

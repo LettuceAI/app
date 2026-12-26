@@ -45,12 +45,13 @@ export function LorebookChoiceSheet({
   const books = useQuery(lorebooksQuery(api));
   const navigate = useNavigate();
   const [query, setQuery] = useState("");
-  const edit = (lorebookId: string) => {
+  const edit = (lorebookId: string, name: string) => {
     setQuery("");
     onClose();
     void navigate({
       to: "/library/lorebooks/$lorebookId",
       params: { lorebookId },
+      state: { entityName: name },
     });
   };
   const toggle = (id: string, on: boolean) =>
@@ -137,7 +138,7 @@ export function LorebookChoiceSheet({
                             label={t("lorebookPicker.edit", { name: book.name })}
                             variant="ghost"
                             disabled={busy}
-                            onClick={() => edit(book.id)}
+                            onClick={() => edit(book.id, book.name)}
                           >
                             <Pencil size={icon.md} />
                           </IconButton>

@@ -1,6 +1,6 @@
 import { useCallback, useDeferredValue, useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useBlocker, useCanGoBack, useNavigate, useParams, useRouter } from "@tanstack/react-router";
+import { useBlocker, useCanGoBack, useLocation, useNavigate, useParams, useRouter } from "@tanstack/react-router";
 import { BookOpen, Download, MoreHorizontal, Plus, Radar, Search } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import {
@@ -65,6 +65,7 @@ export function LorebookEditorPage() {
   const canGoBack = useCanGoBack();
   const { phone } = usePageLayout();
   const { lorebookId } = useParams({ from: "/library/lorebooks/$lorebookId" });
+  const openedName = useLocation({ select: (location) => location.state.entityName });
   const mainRef = useRef<HTMLElement>(null);
   const book = useQuery(lorebookBookQuery(api, lorebookId));
   const writes = useBookWrites(lorebookId, book.data);
@@ -272,7 +273,9 @@ export function LorebookEditorPage() {
 
   const missing = isApiFailure(book.error) && book.error.code === "not_found";
   const loaded = book.data;
-  const name = loaded?.lorebook.name;
+  const name = loaded?.lorebook.name ?? (book.isError ? undefined : openedName);
+  const ready = loaded !== undefined;
+  const toolbar = ready || !book.isError;
   const total = entries?.length ?? 0;
   const newEntry = () => openEditor("new");
   const sheetEntry = editor?.target === "new" ? null : (editor?.target ?? null);
@@ -360,7 +363,7 @@ export function LorebookEditorPage() {
         meta={phone || !loaded ? undefined : t("live", { live, total })}
         onBack={leave}
         backLabel={t("back")}
-        {...(loaded
+        {...(toolbar
           ? {
               searchValue: query,
               onSearchChange: setQuery,
@@ -369,14 +372,16 @@ export function LorebookEditorPage() {
           : {})}
         contentClassName={phone ? "pb-[calc(6rem+var(--safe-bottom,0px))]" : "pb-10"}
         actions={
-          loaded && (
+          toolbar && (
             <div className="flex items-center gap-1.5">
               <IconButton
                 label={t("triggerPreview")}
+                disabled={!ready}
                 onClick={() =>
                   void navigate({
                     to: "/library/lorebooks/$lorebookId/preview",
                     params: { lorebookId },
+                    state: { entityName: name },
                   })
                 }
               >
@@ -384,6 +389,7 @@ export function LorebookEditorPage() {
               </IconButton>
               <IconButton
                 label={t("settings")}
+                disabled={!ready}
                 onClick={() =>
                   setSettings((current) => ({ open: true, session: current.session + 1 }))
                 }
@@ -393,7 +399,7 @@ export function LorebookEditorPage() {
               {!phone && (
                 <IconButton
                   label={t("export")}
-                  disabled={exporting.isPending}
+                  disabled={!ready || exporting.isPending}
                   onClick={() => setExportOpen(true)}
                 >
                   <Download size={icon.lg} />
@@ -403,6 +409,7 @@ export function LorebookEditorPage() {
                 <Button
                   variant="primary"
                   size="sm"
+                  disabled={!ready}
                   leading={<Plus size={icon.sm} />}
                   onClick={newEntry}
                 >
@@ -412,7 +419,7 @@ export function LorebookEditorPage() {
               {phone && (
                 <Menu>
                   <MenuTrigger>
-                    <IconButton label={t("more")}>
+                    <IconButton label={t("more")} disabled={!ready}>
                       <MoreHorizontal size={icon.lg} />
                     </IconButton>
                   </MenuTrigger>

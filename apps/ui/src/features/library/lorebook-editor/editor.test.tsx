@@ -178,6 +178,21 @@ const titles = () =>
     .map((item) => item.getAttribute("aria-label")!.replace(/ enabled$/, ""));
 
 describe("lorebook editor page", () => {
+  it("shows the name it was opened with while the entries load", async () => {
+    const store = backend();
+    let open = () => {};
+    const waiting = new Promise<void>((resolve) => { open = resolve; });
+    const { history } = await setup({ lorebookGet: async () => { await waiting; return ok(store.current()); } }, "other", store);
+    expect(screen.getByRole("heading", { name: "Lorebook" })).toBeTruthy();
+    await act(async () => { history.push("/library/lorebooks/book", { entityName: "World of Welan" }); });
+    expect(await screen.findByRole("heading", { name: /World of Welan/ })).toBeTruthy();
+    expect((screen.getByRole("button", { name: "New entry" }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.queryByText("Gate content")).toBeNull();
+    open();
+    expect(await screen.findByText("Gate content")).toBeTruthy();
+    expect((screen.getByRole("button", { name: "New entry" }) as HTMLButtonElement).disabled).toBe(false);
+  });
+
   it("lists entries with their keywords and live count, and search filters them", async () => {
     await setup();
     expect(await screen.findByText("Gate content")).toBeTruthy();

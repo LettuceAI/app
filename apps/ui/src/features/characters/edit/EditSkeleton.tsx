@@ -1,3 +1,4 @@
+import { useLocation } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
 import { cn, Page, Skeleton } from "@lettuceai/crisp";
 import { usePageLayout } from "@/shared/hooks/usePageLayout";
@@ -30,8 +31,9 @@ function ProfileSkeleton() {
 export function EditSkeleton({ tab, onBack }: { tab: EditTab; onBack: () => void }) {
   const { t } = useTranslation("characters");
   const { phone } = usePageLayout();
+  const name = useLocation({ select: (location) => location.state.entityName });
   return <Page
-    title={t("edit.title")}
+    title={name || t("edit.title")}
     onBack={onBack}
     backLabel={t("edit.back")}
     padding="none"

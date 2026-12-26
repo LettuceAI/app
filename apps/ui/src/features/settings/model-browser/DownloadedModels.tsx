@@ -160,6 +160,7 @@ function LocalDownloaded() {
     await navigate({
       to: "/settings/models/$modelId",
       params: { modelId: created.id },
+      state: { entityName: created.display_name },
     });
   };
   const move = () =>
@@ -201,6 +202,7 @@ function LocalDownloaded() {
                 void navigate({
                   to: "/settings/models/$modelId",
                   params: { modelId: reference.model_profile_id! },
+                  state: { entityName: reference.display_name ?? undefined },
                 })
               }
             >

@@ -145,7 +145,7 @@ export function NewLorebookPage() {
     queryFn: () => api.call("personaGet", { persona_id: draft.personaId! }),
     enabled: Boolean(draft.personaId),
   });
-  const finishSaved = async (id: string, destination: "editor" | "library") => {
+  const finishSaved = async (id: string, destination: "editor" | "library", name?: string) => {
     await refreshLibrary(client);
     if (!alive.current) return;
     client.removeQueries({ queryKey: briefDraftKey });
@@ -154,6 +154,7 @@ export function NewLorebookPage() {
       await navigate({
         to: "/library/lorebooks/$lorebookId",
         params: { lorebookId: id },
+        ...(name ? { state: { entityName: name } } : {}),
         replace: true,
       });
       return;
@@ -213,7 +214,7 @@ export function NewLorebookPage() {
           ...payload,
           client_operation_id: operation(payload),
         });
-        await finishSaved(result.lorebook.id, "editor");
+        await finishSaved(result.lorebook.id, "editor", result.lorebook.name);
         return;
       }
       if (mode === "import") {

@@ -193,7 +193,7 @@ export function ModelsPage() {
         }
         chevron={!isDefault}
         onClick={() =>
-          void navigate({ to: "/settings/models/$modelId", params: { modelId: model.id } })
+          void navigate({ to: "/settings/models/$modelId", params: { modelId: model.id }, state: { entityName: model.display_name } })
         }
         onContextMenu={(event) => {
           event.preventDefault();
@@ -555,6 +555,7 @@ export function ModelsPage() {
                 void navigate({
                   to: "/settings/models/$modelId",
                   params: { modelId: menu.id },
+                  state: { entityName: menu.display_name },
                 });
                 setMenu(null);
               }}

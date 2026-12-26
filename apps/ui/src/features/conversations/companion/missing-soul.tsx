@@ -43,12 +43,12 @@ export function useMissingSoulWarning(api: ApiClient, { editable = true }: { edi
     if (list.length > 0) setMissing(list);
   };
   const close = () => setMissing([]);
-  const editSoul = (characterId: string) => {
+  const editSoul = (characterId: string, name: string) => {
     close();
-    void navigate({ to: "/characters/$characterId/edit", params: { characterId }, search: { tab: "soul" } });
+    void navigate({ to: "/characters/$characterId/edit", params: { characterId }, search: { tab: "soul" }, state: { entityName: name } });
   };
   const dialog = <Dialog open={missing.length > 0} onClose={close} title={t("companion.soulWarning.title", { count: missing.length })} description={t("companion.soulWarning.body", { count: missing.length, names: new Intl.ListFormat(i18n.language, { style: "long", type: "conjunction" }).format(missing.map((entry) => entry.name)) })} footer={<div className="flex justify-end gap-2"><Button variant="primary" onClick={close}>{t("companion.soulWarning.continue")}</Button></div>}>
-    <ListGroup>{missing.map((entry) => <ListRow key={entry.id} title={entry.name} trailing={editable ? <Button size="sm" variant="secondary" aria-label={t("companion.soulWarning.editFor", { name: entry.name })} onClick={() => editSoul(entry.id)}>{t("companion.soulWarning.edit")}</Button> : undefined} />)}</ListGroup>
+    <ListGroup>{missing.map((entry) => <ListRow key={entry.id} title={entry.name} trailing={editable ? <Button size="sm" variant="secondary" aria-label={t("companion.soulWarning.editFor", { name: entry.name })} onClick={() => editSoul(entry.id, entry.name)}>{t("companion.soulWarning.edit")}</Button> : undefined} />)}</ListGroup>
   </Dialog>;
   return { warn, dialog };
 }

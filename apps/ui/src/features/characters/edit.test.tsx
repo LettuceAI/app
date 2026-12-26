@@ -128,7 +128,7 @@ async function renderEdit(view: CharacterView_Serialize, calls: MockCallHandlers
     render(<App runtime={runtime} />);
   });
   await act(async () => {
-    history.push("/characters/c1/edit");
+    history.push("/characters/c1/edit", { entityName: view.draft.profile.name });
   });
   if (loaded) await screen.findByPlaceholderText("Character name");
   return { history, runtime };
@@ -203,6 +203,7 @@ describe("character edit page", () => {
     const view = roleplay();
     await renderEdit(view, { characterGet: async () => { await waiting; return ok(view); } }, {}, false);
     expect(await screen.findByRole("status")).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Cassian" })).toBeTruthy();
     expect(screen.getByText("Nickname")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Back" })).toBeTruthy();
     expect(screen.queryByPlaceholderText("Character name")).toBeNull();

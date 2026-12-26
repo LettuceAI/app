@@ -126,7 +126,7 @@ export function GroupsPage() {
           { id: "new", icon: <Plus size={icon.lg} />, title: t("menu.newChat"), disabled: busy, run: () => startChat(shown) },
         ] },
         ...(shown.chats.length > 1 ? [{ label: t("menu.chats"), actions: shown.chats.map((chat) => ({ id: chat.id, title: chat.title, description: relativeTime(chat.updated_at, undefined, i18n.language), chevron: true, disabled: busy, run: () => openChat(chat.id) })) }] : []),
-        { actions: [{ id: "edit", icon: <Pencil size={icon.lg} />, title: t("menu.edit"), chevron: true, disabled: busy, run: () => void navigate({ to: "/groups/$groupId/edit", params: { groupId: shown.group.id } }) }] },
+        { actions: [{ id: "edit", icon: <Pencil size={icon.lg} />, title: t("menu.edit"), chevron: true, disabled: busy, run: () => void navigate({ to: "/groups/$groupId/edit", params: { groupId: shown.group.id }, state: { entityName: shown.group.draft.name } }) }] },
         { actions: [{ id: "delete", icon: <Trash2 size={icon.lg} />, title: t("menu.delete"), danger: true, disabled: busy, run: () => void run(async () => {
           if (!await confirm({ title: t("menu.deleteTitle", { name: shown.group.draft.name }), message: t("menu.deleteBody"), confirmLabel: t("menu.delete"), cancelLabel: common("actions.cancel"), destructive: true })) return;
           await api.call("groupDelete", { group_id: shown.group.id, expected_revision: shown.group.revision, client_operation_id: crypto.randomUUID() });

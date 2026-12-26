@@ -194,13 +194,14 @@ export function EditGroupPage() {
   const { groupId } = useParams({ from: "/groups/$groupId/edit" });
   const { section = "group" } = useSearch({ from: "/groups/$groupId/edit" });
   const { phone } = usePageLayout();
+  const name = useLocation({ select: (location) => location.state.entityName });
   const navigate = useNavigate();
   const loaded = useQuery(groupEditQuery(api, groupId));
   const cast = useQuery(castQuery(api));
   const settings = useQuery({ queryKey: queryKeys.settings.detail(), queryFn: () => api.call("settingsGet") });
   const failed = [loaded, cast, settings].find((query) => query.isError && !query.data);
   if (failed || !loaded.data || !cast.data || !settings.data) return <Page
-    title={t("create.editTitle")}
+    title={(!failed && name) || t("create.editTitle")}
     onBack={() => void navigate({ to: "/groups" })}
     backLabel={t("create.back")}
     padding="none"

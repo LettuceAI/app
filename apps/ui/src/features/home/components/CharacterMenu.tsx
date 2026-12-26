@@ -58,7 +58,7 @@ export function CharacterMenu({ api, home, point, onClose }: { api: ApiClient; h
         groups={shown && character ? [
           { actions: [
             { id: "history", icon: <History size={icon.lg} />, title: t("menu.history"), description: t("menu.historyBody"), chevron: true, disabled: busy, run: () => void navigate({ to: "/characters/$characterId/history", params: { characterId: character.id } }) },
-            { id: "edit", icon: <Pencil size={icon.lg} />, title: t("menu.edit"), disabled: busy, run: () => void navigate({ to: "/characters/$characterId/edit", params: { characterId: character.id } }) },
+            { id: "edit", icon: <Pencil size={icon.lg} />, title: t("menu.edit"), disabled: busy, run: () => void navigate({ to: "/characters/$characterId/edit", params: { characterId: character.id }, state: { entityName: character.name } }) },
             { id: "duplicate", icon: <Copy size={icon.lg} />, title: dup("manage.duplicate"), description: dup("models.duplicateHint"), disabled: busy, run: () => void run(async () => {
               const copy = await duplicateCharacter(services, character);
               toast.success(dup("characters:edit.duplicated", { name: copy.name }));

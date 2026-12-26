@@ -650,6 +650,7 @@ declare module "@tanstack/history" {
     logPanelPushed?: boolean;
     lorebookPanelPushed?: boolean;
     lorebookFlowPushed?: boolean;
+    entityName?: string | undefined;
     companionPickerPushed?: boolean;
     promptPushed?: boolean;
     panelPushed?: boolean;
