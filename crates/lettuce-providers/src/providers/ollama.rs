@@ -659,6 +659,9 @@ enum OllamaThink {
 }
 
 fn ollama_think(parameters: &lettuce_models::ResolvedChatParameters) -> Option<OllamaThink> {
+    if parameters.send_thinking_state && parameters.reasoning_mode == Some(ReasoningMode::Disabled) {
+        return Some(OllamaThink::Enabled(false));
+    }
     if parameters.reasoning_mode != Some(ReasoningMode::Enabled) {
         return None;
     }
@@ -892,6 +895,11 @@ mod tests {
         );
         parameters.reasoning_mode = Some(ReasoningMode::Disabled);
         assert!(ollama_think(&parameters).is_none());
+        parameters.send_thinking_state = true;
+        assert_eq!(
+            serde_json::to_value(ollama_think(&parameters)).expect("think json"),
+            serde_json::json!(false)
+        );
     }
 
     #[test]

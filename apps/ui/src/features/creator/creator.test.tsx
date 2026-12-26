@@ -3,7 +3,7 @@ import { createMemoryHistory } from "@tanstack/react-router";
 import { toast } from "@lettuceai/crisp";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CharacterSummary, CreatorEditRequest, CreatorRegenerateRequest, CreatorSendRequest, CreatorRevisionRequest, CreatorStartRequest, CreatorView, SettingsView } from "@/api/generated/bindings";
-import { createMockTransport, mockAppStatus, type MockCallHandlers } from "@/api/mock-transport";
+import { createMockTransport, mockAppStatus, type MockCallHandlers, type MockStreamHandlers } from "@/api/mock-transport";
 import { App } from "@/app/bootstrap/App";
 import { createAppRuntime } from "@/app/bootstrap/runtime";
 import { createTestI18n } from "@/shared/testing/i18n";
@@ -25,12 +25,12 @@ const initial = (): CreatorView => {
   };
 };
 
-async function setup(overrides: MockCallHandlers = {}, phone = false, path = "/creator/work") {
+async function setup(overrides: MockCallHandlers = {}, phone = false, path = "/creator/work", streams: MockStreamHandlers = {}) {
   let work = initial();
   const edits: CreatorEditRequest[] = [];
   const reviews: CreatorRevisionRequest[] = [];
   const applies: CreatorRevisionRequest[] = [];
-  const transport = createMockTransport({ calls: {
+  const transport = createMockTransport({ streams, calls: {
     appStatus: () => ok({ ...mockAppStatus, platform: phone ? "android" : "other", ui_state: { onboarding: { completed: true } } }),
     settingsGet: () => ok({ revision: 1, default_model_profile_id: null, global: { dynamic_memory: { enabled: false }, creation_helper: { model_profile_id: null, streaming: true, enabled_tools: null, tool_fallback: "native" } } } as unknown as SettingsView),
     modelsList: () => ok({ models: [], default_model_id: null, revision: 1 }),
@@ -95,16 +95,36 @@ describe("Smart creator", () => {
     await screen.findByText("This version is saved. Open the saved item to continue editing.");
   });
 
-  it("shows each tool call of a reply with its status", async () => {
+  it("shows streamed reasoning before the first reply text", async () => {
+    const work = initial();
+    work.active_job_id = "job";
+    work.turns.push({
+      id: "turn", message: "Make her older", reply: "", reasoning: "", status: "pending", job_id: "job", base_proposal_id: "first",
+      result_proposal_id: null, regenerated: false, regenerable: false, references: [], images: [], tools: [], steps: [],
+    });
+    await setup({ creatorGet: () => ok(work) }, false, "/creator/work", {
+      jobWatch: (_args, emit) => {
+        emit({ type: "text_delta", text: null, reasoning: "Checking " });
+        emit({ type: "text_delta", text: null, reasoning: "the age." });
+        return new Promise(() => undefined);
+      },
+    });
+    fireEvent.click(await screen.findByRole("button", { name: "Thought process" }));
+    expect(await screen.findByText("Checking the age.")).toBeTruthy();
+  });
+
+  it("shows saved reasoning and the status of each tool call", async () => {
     const work = initial();
     const turn = {
-      id: "turn", message: "Make her older", reply: "Done.", reasoning: "", status: "succeeded" as const, job_id: "job", base_proposal_id: "first",
+      id: "turn", message: "Make her older", reply: "Done.", reasoning: "Checking the age.", status: "succeeded" as const, job_id: "job", base_proposal_id: "first",
       result_proposal_id: null, regenerated: false, regenerable: true, references: [], images: [],
       tools: [{ name: "write_definition", status: "succeeded" as const, image: null }, { name: "set_name", status: "failed" as const, image: null }],
       steps: [{ kind: "text" as const, text: "Done." }, { kind: "tool" as const, index: 0 }, { kind: "tool" as const, index: 1 }],
     };
     await setup({ creatorGet: () => ok({ ...work, turns: [turn] }) });
     const steps = await screen.findByRole("list", { name: "Draft changes" });
+    fireEvent.click(screen.getByRole("button", { name: "Thought process" }));
+    expect(await screen.findByText("Checking the age.")).toBeTruthy();
     expect(within(steps).getByText("Update the definition")).toBeTruthy();
     expect(within(steps).getByLabelText("Done")).toBeTruthy();
     expect(within(steps).getByText("Set the name")).toBeTruthy();

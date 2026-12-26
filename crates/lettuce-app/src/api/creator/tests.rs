@@ -235,6 +235,83 @@ async fn creator_job_admission_is_atomic_and_serializes_workflow_writers() {
 }
 
 #[tokio::test]
+async fn creator_uses_model_reasoning_and_saves_summaries_separately_from_replies() {
+    use lettuce_models::{CapabilityStatus, ModelProfileRepository, ProviderProtocol, ReasoningEffort};
+    use lettuce_models::ReasoningMode::{Disabled, Enabled};
+
+    for (protocol, kind, configured, expected) in [
+        (ProviderProtocol::OpenAiCompatible, "openai", Enabled, Enabled),
+        (ProviderProtocol::OpenAiCompatible, "openai", Disabled, Disabled),
+        (ProviderProtocol::Ollama, "ollama", Enabled, Disabled),
+    ] {
+        let harness = harness(Reply::Text("Done."));
+        let context = &harness.context;
+        let db = context.backend().database();
+        let id = crate::launch::tests::seed_model(db, protocol, kind);
+        let mut model = ModelProfileRepository::get(db, id)
+            .expect("model")
+            .expect("exists");
+        if protocol == ProviderProtocol::OpenAiCompatible {
+            use lettuce_models::ProviderAccountRepository;
+            let mut account = ProviderAccountRepository::get(db, model.provider_account_id)
+                .expect("account")
+                .expect("exists");
+            let revision = account.revision;
+            account.api_key_ref = Some(lettuce_settings::SecretRef::new());
+            ProviderAccountRepository::upsert(db, account, Some(revision))
+                .expect("test credential reference");
+        }
+        let revision = model.revision;
+        let enabled = expected == Enabled;
+        model.config.capabilities.streaming = CapabilityStatus::Supported;
+        model.config.capabilities.reasoning = CapabilityStatus::Supported;
+        model.config.chat_parameters.reasoning_mode = Some(configured);
+        model.config.chat_parameters.send_thinking_state = Some(false);
+        model.config.chat_parameters.reasoning_effort =
+            (configured == Enabled).then_some(ReasoningEffort::High);
+        model.config.chat_parameters.reasoning_budget_tokens = (configured == Enabled).then_some(2048);
+        ModelProfileRepository::upsert(db, model, Some(revision)).expect("save model");
+        if enabled {
+            *harness.provider.response_hook.lock().expect("hook") = Some(Arc::new(|_, outcome| {
+                outcome.candidates[0].parts.insert(
+                    0,
+                    MessagePart::ReasoningSummary {
+                        text: "Reviewing the draft.".into(),
+                    },
+                );
+            }));
+        }
+        let work = creator_start(context, start_request(dto::CreatorKind::Persona, "start"))
+            .await
+            .expect("start");
+        let mut request = send_request(&work, "send");
+        request.model_profile_id = Some(id.to_string());
+        creator_send(context, request).await.expect("send");
+        run(context).await;
+        let finished = get(context, &work).await;
+        assert_eq!(finished.turns[0].reply, "Done.");
+        assert_eq!(
+            finished.turns[0].reasoning,
+            if enabled { "Reviewing the draft." } else { "" }
+        );
+        let requests = harness.provider.requests.lock().expect("requests");
+        assert!(requests[0].tools.is_some());
+        assert!(requests[0].stream_sink.is_some());
+        let parameters = &requests[0].profile.chat_profile.parameters;
+        assert_eq!(parameters.reasoning_mode, Some(expected));
+        assert_eq!(
+            parameters.send_thinking_state,
+            protocol == ProviderProtocol::Ollama
+        );
+        assert_eq!(
+            parameters.reasoning_effort,
+            enabled.then_some(ReasoningEffort::High)
+        );
+        assert_eq!(parameters.reasoning_budget_tokens, enabled.then_some(2048));
+    }
+}
+
+#[tokio::test]
 async fn creator_model_confirmation_does_not_replace_user_review() {
     let harness = harness(Reply::Text("The draft is ready."));
     let count = Arc::new(AtomicUsize::new(0));

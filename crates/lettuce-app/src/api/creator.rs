@@ -1039,16 +1039,21 @@ fn profile(
     }
     let image_input = model.profile.config.capabilities.input_modalities.image
         == lettuce_models::CapabilityStatus::Supported;
+    let ollama = model.account.protocol == lettuce_models::ProviderProtocol::Ollama;
     let parameters = crate::feature_parameter_input(
         &model.profile.config.feature_parameters.creation_helper,
         crate::CREATION_HELPER_DEFAULTS,
-        crate::FeatureRequestFields::Sampling,
+        if ollama {
+            crate::FeatureRequestFields::Sampling
+        } else {
+            crate::FeatureRequestFields::SamplingAndReasoning
+        },
         model.account.protocol,
         &GlobalModelSettingsRepository::global_model_settings(db)
             .map_err(|error| api_error(ApiErrorCode::Internal, error.to_string()))?
             .0,
     );
-    let resolved = lettuce_models::resolve_chat_profile(
+    let mut resolved = lettuce_models::resolve_chat_profile(
         &lettuce_models::ExpectedModelIdentity {
             model_profile_id: model.profile.id,
             model_revision: model.profile.revision,
@@ -1065,6 +1070,10 @@ fn profile(
         &Default::default(),
     )
     .map_err(|error| api_error(ApiErrorCode::ModelUnavailable, error.to_string()))?;
+    // Ollama rejects native tools with reasoning. Override models that think by default.
+    if ollama {
+        resolved.parameters.send_thinking_state = true;
+    }
     Ok((
         ResolvedInferenceProfile {
             chat_profile: resolved,

@@ -56,6 +56,7 @@ pub const CREATION_HELPER_DEFAULTS: FeatureSamplingDefaults =
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FeatureRequestFields {
     Sampling,
+    SamplingAndReasoning,
     SamplingAndPromptCache,
     Full,
 }
@@ -64,11 +65,9 @@ fn unset<T>(value: &ParameterOverride<T>) -> bool {
     !matches!(value, ParameterOverride::Set(_))
 }
 
-/// The parameters of one app feature request: the model's feature slot
-/// overrides the model, unset temperature and top_p (and the output cap when
-/// the feature has one) come from the feature defaults, reasoning is off, and
-/// a conversation's own model settings do not apply (the feature slot takes
-/// their place). The app layer still fills what the model leaves unset.
+/// The feature slot replaces conversation overrides. Feature defaults fill
+/// unset temperature, top_p and optional output caps. Only `SamplingAndReasoning`
+/// inherits the model's reasoning settings when the slot leaves them unset.
 #[must_use]
 pub fn feature_parameter_input(
     slot: &FeatureGenerationParameters,
@@ -89,9 +88,11 @@ pub fn feature_parameter_input(
     {
         operation.max_output_tokens = ParameterOverride::Set(max_output_tokens);
     }
-    operation.reasoning_mode = ParameterOverride::Set(ReasoningMode::Disabled);
-    operation.reasoning_effort = ParameterOverride::Clear;
-    operation.reasoning_budget_tokens = ParameterOverride::Clear;
+    if fields != FeatureRequestFields::SamplingAndReasoning {
+        operation.reasoning_mode = ParameterOverride::Set(ReasoningMode::Disabled);
+        operation.reasoning_effort = ParameterOverride::Clear;
+        operation.reasoning_budget_tokens = ParameterOverride::Clear;
+    }
     if protocol != ProviderProtocol::Ollama {
         operation.repetition_penalty = ParameterOverride::Clear;
         if fields != FeatureRequestFields::Full {
@@ -100,7 +101,10 @@ pub fn feature_parameter_input(
             operation.presence_penalty = ParameterOverride::Clear;
         }
     }
-    if fields == FeatureRequestFields::Sampling {
+    if matches!(
+        fields,
+        FeatureRequestFields::Sampling | FeatureRequestFields::SamplingAndReasoning
+    ) {
         operation.prompt_caching = ParameterOverride::Clear;
     }
     ChatParameterResolutionInput {
