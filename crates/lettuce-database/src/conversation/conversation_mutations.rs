@@ -9029,7 +9029,33 @@ pub(crate) mod tests {
             Some(settled)
         );
         store_fixture_model_snapshots(&fixture.database);
-        crate::backup::restore_writer::tests::assert_backup_round_trip(&fixture.database);
+        crate::backup::restore_writer::tests::backup_round_trip(&fixture.database, |graph| {
+            if stored_chat_settings.is_none() {
+                return;
+            }
+            // Recreate the runtime section as exported before the settings changed.
+            let mut runtime = graph.conversation_runtime.clone();
+            let record = runtime.conversations[0].turns[0].attempts[0]
+                .initial_inference.as_mut().expect("exported settlement");
+            assert_ne!(record.binding, binding);
+            record.binding = binding.clone();
+            let current = serde_json::to_string(&record.request).expect("current request");
+            let original = serde_json::to_string(&stored_request).expect("original request");
+            let section = serde_json::to_string(&runtime).expect("runtime")
+                .replace(&current, &original);
+            graph.conversation_runtime = serde_json::from_str(&section).expect("legacy runtime");
+            lettuce_transfer::canonicalize_and_validate(graph).expect("valid historical settlement");
+
+            let mut changed = binding.clone();
+            changed.request_fingerprint[0] ^= 1;
+            let corrupt = section.replace(
+                &serde_json::to_string(&binding).expect("binding"),
+                &serde_json::to_string(&changed).expect("changed binding"),
+            );
+            let mut invalid = graph.clone();
+            invalid.conversation_runtime = serde_json::from_str(&corrupt).expect("runtime");
+            assert!(lettuce_transfer::canonicalize_and_validate(&mut invalid).is_err());
+        });
     }
 
     #[test]

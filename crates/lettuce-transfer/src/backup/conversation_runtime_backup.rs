@@ -36,8 +36,46 @@ pub struct BackupGenerationAttemptRuntime {
     pub attempt_id: lettuce_types::GenerationAttemptId,
     pub checkpoints: Vec<BackupGenerationCheckpoint>,
     pub speaker_inference: Option<lettuce_conversations::SpeakerInferenceRecord>,
+    #[serde(default, deserialize_with = "deserialize_initial_inference")]
     pub initial_inference: Option<InitialInferenceRecord>,
     pub tools: Vec<ToolExecution>,
+}
+
+fn deserialize_initial_inference<'de, D>(
+    deserializer: D,
+) -> Result<Option<InitialInferenceRecord>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    use lettuce_conversations::InitialInferenceBinding;
+    use serde::de::Error;
+    use serde_json::value::RawValue;
+
+    #[derive(Deserialize)]
+    struct Original<'a> {
+        #[serde(borrow)]
+        request: &'a RawValue,
+    }
+
+    let Some(raw) = Option::<&RawValue>::deserialize(deserializer)? else {
+        return Ok(None);
+    };
+    let mut record: InitialInferenceRecord =
+        serde_json::from_str(raw.get()).map_err(D::Error::custom)?;
+    let conversation_id = record.binding.conversation_id;
+    // New defaults can change the serialized request. Only migrate a binding
+    // that matches the original bytes. Graph validation rejects other mismatches.
+    if let Ok(current) = InitialInferenceBinding::from_request(conversation_id, &record.request)
+        && current != record.binding
+    {
+        let original: Original<'_> = serde_json::from_str(raw.get()).map_err(D::Error::custom)?;
+        if InitialInferenceBinding::from_serialized_request(conversation_id, original.request.get())
+            .as_ref() == Ok(&record.binding)
+        {
+            record.binding = current;
+        }
+    }
+    Ok(Some(record))
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
