@@ -51,6 +51,7 @@
   "showMessageButtonsHint": "माउस संदेश पर होने पर दिखते हैं",
   "fullMenuOnRightClick": "राइट-क्लिक से पूरा मेनू खुले",
   "fullMenuOnRightClickHint": "पॉइंटर के पास वाले छोटे मेनू के बजाय",
+  "fullMenuOnCardsBody": "होम, लाइब्रेरी, ग्रुप्स और साइडबार में। चैट की अपनी सेटिंग है।",
   "messageMenuInfo": "राइट-क्लिक मेनू में जानकारी",
   "messageButtons": "बटन",
   "messageMenu": "राइट-क्लिक मेनू",

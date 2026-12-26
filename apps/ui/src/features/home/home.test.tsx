@@ -79,7 +79,7 @@ describe("home characters", () => {
   it("opens a character's history from its menu even before its first chat", async () => {
     const runtime = await renderHome([character("ch1", "Cassian")]);
     fireEvent.contextMenu((await screen.findByText("Cassian")).closest("button")!);
-    fireEvent.click(await screen.findByRole("button", { name: /^Chat history/ }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Chat history" }));
     await waitFor(() => expect(runtime.router.state.location.pathname).toBe("/characters/ch1/history"));
     expect(await screen.findByRole("heading", { name: "Chat history" })).toBeTruthy();
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
@@ -103,10 +103,54 @@ describe("home characters", () => {
       render(<App runtime={runtime} />);
     });
     fireEvent.contextMenu((await screen.findByText("Harbour talk")).closest("button")!);
-    expect(await screen.findByRole("button", { name: /^Edit chat/ })).toBeTruthy();
-    expect(screen.queryByRole("button", { name: /^Edit group/ })).toBeNull();
+    expect(await screen.findByRole("menuitem", { name: "Edit chat" })).toBeTruthy();
+    expect(screen.queryByRole("menuitem", { name: "Edit group" })).toBeNull();
+    fireEvent.click(screen.getByRole("menuitem", { name: "Edit character" }));
+    await waitFor(() => expect(runtime.router.state.location.pathname).toBe("/characters/ch1/edit"));
+  });
+
+  it("opens the full menu on right-click when that is turned on", async () => {
+    const runtime = await createAppRuntime({
+      transport: createMockTransport({
+        calls: {
+          appStatus: () => ({ status: "ok", data: { ...mockAppStatus, ui_state: { onboarding: { completed: true }, homeDesktopView: "list", fullMenuOnRightClick: true } } }),
+          charactersList: () => ({ status: "ok", data: { items: [character("ch1", "Cassian")], next_cursor: null } }),
+          conversationsList: () => ({ status: "ok", data: { items: [], next_cursor: null } }),
+          conversationsLatestByCharacter: () => ({ status: "ok", data: { items: [], next_cursor: null } }),
+        },
+      }),
+      history: createMemoryHistory({ initialEntries: ["/"] }),
+      i18n: await createTestI18n("en"),
+    });
+    await act(async () => {
+      render(<App runtime={runtime} />);
+    });
+    fireEvent.contextMenu((await screen.findByText("Cassian")).closest("button")!);
+    expect(await screen.findByRole("dialog", { name: "Cassian" })).toBeTruthy();
+    expect(screen.queryByRole("menu")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: /^Edit character/ }));
     await waitFor(() => expect(runtime.router.state.location.pathname).toBe("/characters/ch1/edit"));
+  });
+
+  it("tells untitled chats of one character apart by their last message", async () => {
+    const untitled = (id: string, text: string) => ({ id, title: "Cassian", updated_at: Date.now(), archived: false, avatars: [], last_message_preview: text, source: { type: "direct", character_id: "ch1" } }) as unknown as ConversationSummary;
+    const runtime = await createAppRuntime({
+      transport: createMockTransport({
+        calls: {
+          appStatus: () => ({ status: "ok", data: { ...mockAppStatus, ui_state: { onboarding: { completed: true } } } }),
+          charactersList: () => ({ status: "ok", data: { items: [character("ch1", "Cassian")], next_cursor: null } }),
+          conversationsList: () => ({ status: "ok", data: { items: [untitled("c1", "Speak."), untitled("c2", "You came back.")], next_cursor: null } }),
+          conversationsLatestByCharacter: () => ({ status: "ok", data: { items: [], next_cursor: null } }),
+        },
+      }),
+      history: createMemoryHistory({ initialEntries: ["/"] }),
+      i18n: await createTestI18n("en"),
+    });
+    await act(async () => {
+      render(<App runtime={runtime} />);
+    });
+    expect(await screen.findByText("Speak.")).toBeTruthy();
+    expect(screen.getByText("You came back.")).toBeTruthy();
   });
 
   it("puts the most recently active character first: its newest chat, else its own last change", () => {

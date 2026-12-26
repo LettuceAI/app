@@ -1,5 +1,5 @@
 import { useTranslation } from "react-i18next";
-import { CharacterCard, cn, InlineMarkdown, useLongPress } from "@lettuceai/crisp";
+import { CharacterCard, cn, InlineMarkdown, useLongPress, type Point } from "@lettuceai/crisp";
 import type { ApiClient } from "@/api/client";
 import type { CharacterSummary } from "@/api/generated/bindings";
 import { useCardColors } from "../data/gradient";
@@ -8,7 +8,7 @@ export interface HomeCharacterCardProps {
   api: ApiClient;
   character: CharacterSummary;
   onOpen: () => void;
-  onMenu: () => void;
+  onMenu: (point?: Point) => void;
   held: boolean;
 }
 

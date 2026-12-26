@@ -51,6 +51,7 @@
   "showMessageButtonsHint": "Pojawiają się po najechaniu myszą na wiadomość",
   "fullMenuOnRightClick": "Prawy przycisk myszy otwiera pełne menu",
   "fullMenuOnRightClickHint": "Zamiast małego menu przy kursorze",
+  "fullMenuOnCardsBody": "Na stronach Główna, Biblioteka, Grupy i na pasku bocznym. Czat ma osobne ustawienie.",
   "messageMenuInfo": "Informacje w menu prawego przycisku",
   "messageButtons": "Przyciski",
   "messageMenu": "Menu prawego przycisku",

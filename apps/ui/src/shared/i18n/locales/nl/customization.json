@@ -51,6 +51,7 @@
   "showMessageButtonsHint": "Ze verschijnen als de muis op een bericht staat",
   "fullMenuOnRightClick": "Rechtsklikken opent het volledige menu",
   "fullMenuOnRightClickHint": "In plaats van het kleine menu bij de aanwijzer",
+  "fullMenuOnCardsBody": "Op Start, Bibliotheek, Groepen en in de zijbalk. Chat heeft een eigen instelling.",
   "messageMenuInfo": "Info in het rechtsklikmenu",
   "messageButtons": "Knoppen",
   "messageMenu": "Rechtsklikmenu",

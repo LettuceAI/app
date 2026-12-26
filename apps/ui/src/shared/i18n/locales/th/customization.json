@@ -51,6 +51,7 @@
   "showMessageButtonsHint": "ปรากฏเมื่อเมาส์อยู่เหนือข้อความ",
   "fullMenuOnRightClick": "คลิกขวาเพื่อเปิดเมนูเต็ม",
   "fullMenuOnRightClickHint": "แทนเมนูเล็กที่ตัวชี้",
+  "fullMenuOnCardsBody": "ในหน้าแรก คลัง กลุ่ม และแถบด้านข้าง แชทมีการตั้งค่าของตัวเอง",
   "messageMenuInfo": "ข้อมูลในเมนูคลิกขวา",
   "messageButtons": "ปุ่ม",
   "messageMenu": "เมนูคลิกขวา",

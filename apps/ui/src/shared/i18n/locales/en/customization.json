@@ -51,6 +51,7 @@
   "showMessageButtonsHint": "They appear when the mouse is over a message",
   "fullMenuOnRightClick": "Right-click opens the full menu",
   "fullMenuOnRightClickHint": "Instead of the small menu at the pointer",
+  "fullMenuOnCardsBody": "On Home, Library, Groups and the sidebar. Chat has its own setting.",
   "messageMenuInfo": "Info in the right-click menu",
   "messageButtons": "Buttons",
   "messageMenu": "Right-click menu",

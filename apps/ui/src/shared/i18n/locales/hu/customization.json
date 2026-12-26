@@ -51,6 +51,7 @@
   "showMessageButtonsHint": "Akkor jelennek meg, ha az egér egy üzenet fölött van",
   "fullMenuOnRightClick": "A jobb kattintás a teljes menüt nyitja meg",
   "fullMenuOnRightClickHint": "Az egérmutatónál megjelenő kis menü helyett",
+  "fullMenuOnCardsBody": "A Kezdőlapon, a Könyvtárban, a Csoportokban és az oldalsávban. A beszélgetésnek saját beállítása van.",
   "messageMenuInfo": "Információk a jobb kattintásos menüben",
   "messageButtons": "Gombok",
   "messageMenu": "Jobb kattintásos menü",

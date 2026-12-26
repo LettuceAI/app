@@ -51,6 +51,7 @@
   "showMessageButtonsHint": "Xuất hiện khi chuột ở trên tin nhắn",
   "fullMenuOnRightClick": "Nhấp chuột phải mở menu đầy đủ",
   "fullMenuOnRightClickHint": "Thay cho menu nhỏ cạnh con trỏ",
+  "fullMenuOnCardsBody": "Ở Trang chủ, Thư viện, Nhóm và thanh bên. Trò chuyện có cài đặt riêng.",
   "messageMenuInfo": "Thông tin trong menu chuột phải",
   "messageButtons": "Nút",
   "messageMenu": "Menu chuột phải",

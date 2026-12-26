@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
-import { ArrowLeftRight, Carrot, CircleCheck, CircleX, Globe, PanelLeft, Send, Vibrate } from "lucide-react";
+import { ArrowLeftRight, Carrot, CircleCheck, CircleX, Globe, PanelLeft, Send, SquareMenu, Vibrate } from "lucide-react";
 import {
   Button,
   Field,
@@ -27,6 +27,7 @@ import {
 } from "@/entities/preferences";
 import { FailureState } from "@/shared/ui/FailureState";
 import { SettingsColumns } from "@/shared/ui/SettingsColumns";
+import { useFullMenuOnRightClick } from "@/shared/hooks/useFullMenuOnRightClick";
 import { useSidebarOnDetailPages } from "@/shared/hooks/useSidebarOnDetailPages";
 import { useSettingsApi } from "../data";
 import { Row } from "./ChatTab";
@@ -41,6 +42,7 @@ export function GeneralTab({ phone }: { phone: boolean }) {
   const { t, i18n } = useTranslation("customization");
   const api = useSettingsApi();
   const detailSidebar = useSidebarOnDetailPages(api);
+  const fullMenu = useFullMenuOnRightClick(api);
   const client = useQueryClient();
   const status = useQuery(appStatusQuery(api));
   const preferences = usePreferences();
@@ -147,6 +149,19 @@ export function GeneralTab({ phone }: { phone: boolean }) {
                 disabled={detailSidebar.pending}
                 onChange={(on) => detailSidebar.set(on)}
                 aria-label={t("detailSidebar")}
+              />
+            }
+          />
+          <ListRow
+            icon={<SquareMenu size={icon.lg} />}
+            title={t("fullMenuOnRightClick")}
+            description={t("fullMenuOnCardsBody")}
+            trailing={
+              <Switch
+                checked={fullMenu.enabled}
+                disabled={fullMenu.pending}
+                onChange={(on) => fullMenu.set(on)}
+                aria-label={t("fullMenuOnRightClick")}
               />
             }
           />

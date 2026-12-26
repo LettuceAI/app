@@ -260,8 +260,7 @@ describe("library design port", () => {
       fireEvent.click(filter);
       await waitFor(() => expect(filter.getAttribute("aria-checked")).toBe("true"));
       fireEvent.contextMenu(await screen.findByRole("button", { name: /Cassian/ }));
-      await waitFor(() => expect(runtime.router.state.resolvedLocation?.search.item).toBe(character.id));
-      fireEvent.click(await screen.findByRole("button", { name: /Edit with AI/ }));
+      fireEvent.click(await screen.findByRole("menuitem", { name: "Edit with AI" }));
       await waitFor(() => expect(start).toHaveBeenCalledExactlyOnceWith(
         expect.objectContaining({ kind: "character", target_id: character.id }),
       ));
@@ -280,6 +279,25 @@ describe("library design port", () => {
 });
 
 describe("library operations", () => {
+  it("asks before deleting from the right-click menu and names the kind only among mixed kinds", async () => {
+    const remove = vi.fn<NonNullable<MockCallHandlers["characterDelete"]>>(() => ok({} as never));
+    await setup({
+      characterGet: () => ok({ id: character.id, revision: 7, draft: newCharacterDraft(character.name, ""), assets: [], archived: false, created_at: 1, updated_at: 1 } as unknown as CharacterView_Serialize),
+      characterDelete: remove,
+    });
+    expect(await screen.findByText("Character")).toBeTruthy();
+    fireEvent.click(screen.getByRole("radio", { name: /^Characters/ }));
+    await waitFor(() => expect(screen.queryByText("Character")).toBeNull());
+    fireEvent.contextMenu(await screen.findByRole("button", { name: /Cassian/ }));
+    const item = await screen.findByRole("menuitem", { name: "Delete character" });
+    await waitFor(() => expect(item.getAttribute("aria-disabled")).toBeNull());
+    fireEvent.click(item);
+    const dialog = await screen.findByRole("dialog", { name: "Delete Cassian?" });
+    expect(remove).not.toHaveBeenCalled();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Delete" }));
+    await waitFor(() => expect(remove).toHaveBeenCalledOnce());
+  });
+
   it.each(["all", "characters"])(
     "opens the character wizard from the empty %s filter",
     async (filter) => {

@@ -2,13 +2,13 @@ import { useEffect, useRef, useState } from "react";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { MessageSquare } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { Avatar, AvatarGroup, cn, EmptyState, icon, InlineMarkdown, relativeTime, Skeleton, useLongPress } from "@lettuceai/crisp";
+import { Avatar, AvatarGroup, cn, EmptyState, icon, InlineMarkdown, relativeTime, Skeleton, useLongPress, type Point } from "@lettuceai/crisp";
 import type { ApiClient } from "@/api/client";
 import type { CharacterSummary, ConversationSummary } from "@/api/generated/bindings";
 import { FailureState } from "@/shared/ui/FailureState";
 import { byRecency, recentChatsQuery } from "../data/recent";
 
-export function RecentRow({ chat, character, onOpen, onMenu, held }: { chat: ConversationSummary; character: CharacterSummary | null; onOpen: () => void; onMenu: () => void; held: boolean }) {
+export function RecentRow({ chat, character, onOpen, onMenu, held }: { chat: ConversationSummary; character: CharacterSummary | null; onOpen: () => void; onMenu: (point?: Point) => void; held: boolean }) {
   const { i18n } = useTranslation("home");
   const name = character?.name ?? chat.title;
   const press = useLongPress(onMenu);
@@ -69,7 +69,7 @@ export function RecentList({
   characters: ReadonlyMap<string, CharacterSummary>;
   search: string;
   onOpen: (chat: ConversationSummary) => void;
-  onMenu: (chat: ConversationSummary, character: CharacterSummary | null) => void;
+  onMenu: (chat: ConversationSummary, character: CharacterSummary | null, point?: Point) => void;
   heldId: string | null;
 }) {
   const { t } = useTranslation("home");
@@ -115,7 +115,7 @@ export function RecentList({
         <section key={entry.group} aria-label={t(`recent.${entry.group}`)}>
           <h2 className="px-3 pb-1 text-sm font-medium text-fg-3">{t(`recent.${entry.group}`)}</h2>
           {entry.chats.map((chat) => (
-            <RecentRow key={chat.id} chat={chat} character={characterOf(chat)} held={chat.id === heldId} onOpen={() => onOpen(chat)} onMenu={() => onMenu(chat, characterOf(chat))} />
+            <RecentRow key={chat.id} chat={chat} character={characterOf(chat)} held={chat.id === heldId} onOpen={() => onOpen(chat)} onMenu={(point) => onMenu(chat, characterOf(chat), point)} />
           ))}
         </section>
       ))}

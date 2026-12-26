@@ -51,6 +51,7 @@
   "showMessageButtonsHint": "Fare bir mesajın üzerindeyken görünür",
   "fullMenuOnRightClick": "Sağ tık tam menüyü açsın",
   "fullMenuOnRightClickHint": "İmlecin yanındaki küçük menünün yerine",
+  "fullMenuOnCardsBody": "Ana sayfa, Kütüphane, Gruplar ve kenar çubuğunda. Sohbetin kendi ayarı var.",
   "messageMenuInfo": "Sağ tık menüsündeki bilgiler",
   "messageButtons": "Butonlar",
   "messageMenu": "Sağ tık menüsü",

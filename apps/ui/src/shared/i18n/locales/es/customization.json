@@ -51,6 +51,7 @@
   "showMessageButtonsHint": "Aparecen al pasar el ratón sobre un mensaje",
   "fullMenuOnRightClick": "El clic derecho abre el menú completo",
   "fullMenuOnRightClickHint": "En lugar del menú pequeño junto al puntero",
+  "fullMenuOnCardsBody": "En Inicio, Biblioteca, Grupos y la barra lateral. El chat tiene su propio ajuste.",
   "messageMenuInfo": "Información en el menú contextual",
   "messageButtons": "Botones",
   "messageMenu": "Menú contextual",

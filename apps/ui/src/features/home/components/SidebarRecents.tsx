@@ -2,16 +2,17 @@ import { useEffect, useRef, useState } from "react";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { useTranslation } from "react-i18next";
-import { Avatar, cn, motion as m, NavLabel, useLongPress, useNavExpanded } from "@lettuceai/crisp";
+import { Avatar, cn, InlineMarkdown, motion as m, NavLabel, useLongPress, useNavExpanded, type Point } from "@lettuceai/crisp";
 import type { ApiClient } from "@/api/client";
 import type { CharacterSummary, ConversationSummary } from "@/api/generated/bindings";
 import { homeCharactersQuery } from "../data/home-characters";
 import { byRecency, recentChatsQuery } from "../data/recent";
 import type { ChatMenuTarget } from "./ChatMenu";
 
-function SidebarChat({ chat, character, held, onOpen, onMenu }: { chat: ConversationSummary; character: CharacterSummary | null; held: boolean; onOpen: () => void; onMenu: () => void }) {
+function SidebarChat({ chat, character, held, onOpen, onMenu }: { chat: ConversationSummary; character: CharacterSummary | null; held: boolean; onOpen: () => void; onMenu: (point?: Point) => void }) {
   const press = useLongPress(onMenu);
   const name = character?.name ?? chat.title;
+  const untitled = character !== null && chat.title === character.name;
   return (
     <button
       type="button"
@@ -25,9 +26,16 @@ function SidebarChat({ chat, character, held, onOpen, onMenu }: { chat: Conversa
       )}
     >
       <span className="flex w-11 shrink-0 items-center justify-center">
-        <Avatar src={character?.avatar?.url ?? chat.avatars[0]?.url ?? null} name={name} size="xs" />
+        {chat.source.type === "group" && chat.avatars.length > 1 ? (
+          <span className="relative h-6 w-6">
+            <Avatar src={chat.avatars[0]!.url} name={chat.title} size="xs" className="absolute left-0 top-0 h-4 w-4" />
+            <Avatar src={chat.avatars[1]!.url} name={chat.title} size="xs" className="absolute bottom-0 right-0 h-4 w-4 border-0 ring-2 ring-nav" />
+          </span>
+        ) : (
+          <Avatar src={character?.avatar?.url ?? chat.avatars[0]?.url ?? null} name={name} size="xs" />
+        )}
       </span>
-      <NavLabel>{chat.title}</NavLabel>
+      <NavLabel>{chat.title}{untitled && chat.last_message_preview && <span className="ml-2 text-fg-3"><InlineMarkdown>{chat.last_message_preview}</InlineMarkdown></span>}</NavLabel>
     </button>
   );
 }
@@ -79,7 +87,7 @@ export function SidebarRecents({ api, onOpen, onMenu, heldId }: { api: ApiClient
             <AnimatePresence mode="popLayout" initial={false}>
               {entry.chats.map((chat) => (
                 <motion.div key={chat.id} layout exit={{ opacity: 0 }} transition={m.settle}>
-                  <SidebarChat chat={chat} character={characterOf(chat)} held={chat.id === heldId} onOpen={() => onOpen(chat)} onMenu={() => onMenu({ chat, character: characterOf(chat) })} />
+                  <SidebarChat chat={chat} character={characterOf(chat)} held={chat.id === heldId} onOpen={() => onOpen(chat)} onMenu={(point) => onMenu({ chat, character: characterOf(chat), point })} />
                 </motion.div>
               ))}
             </AnimatePresence>

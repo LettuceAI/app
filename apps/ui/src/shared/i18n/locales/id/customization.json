@@ -51,6 +51,7 @@
   "showMessageButtonsHint": "Muncul saat mouse berada di atas pesan",
   "fullMenuOnRightClick": "Klik kanan membuka menu lengkap",
   "fullMenuOnRightClickHint": "Sebagai ganti menu kecil di dekat penunjuk",
+  "fullMenuOnCardsBody": "Di Beranda, Perpustakaan, Grup, dan bilah sisi. Obrolan punya pengaturan sendiri.",
   "messageMenuInfo": "Info di menu klik kanan",
   "messageButtons": "Tombol",
   "messageMenu": "Menu klik kanan",

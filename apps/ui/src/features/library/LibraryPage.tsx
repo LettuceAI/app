@@ -24,11 +24,13 @@ import {
   relativeTime,
   Spinner,
   useLongPress,
+  type Point,
 } from "@lettuceai/crisp";
 import { FailureState } from "@/shared/ui/FailureState";
 import { MobileSettingsButton } from "@/shared/ui/MobileSettingsButton";
 import type { MediaLibraryItem } from "@/api/generated/bindings";
 import { mediaQuery } from "@/api/media-library-query";
+import { useClosingValue } from "@/shared/hooks/useClosingValue";
 import { mediaName } from "./data/actions";
 import {
   countsQuery,
@@ -51,15 +53,15 @@ const kindFilters = {
   lorebook: "lorebooks",
 } as const;
 
-function EntryCard({ entry, held, onOpen }: { entry: Entry; held: boolean; onOpen: () => void }) {
+function EntryCard({ entry, held, showKind, onOpen, onMenu }: { entry: Entry; held: boolean; showKind: boolean; onOpen: () => void; onMenu: (point: Point) => void }) {
   const { t } = useTranslation("library");
-  const press = useLongPress(onOpen);
+  const press = useLongPress((point) => (point && !entry.draft ? onMenu(point) : onOpen()));
   return (
     <MediaCard
       title={entry.name}
       description={entry.description}
       image={entry.image}
-      kind={t(`kinds.${entry.kind}`)}
+      {...(showKind ? { kind: t(`kinds.${entry.kind}`) } : {})}
       tone={tones[entry.kind]}
       tag={entry.isDefault ? t("you") : entry.draft ? t("draft") : undefined}
       aria-haspopup="dialog"
@@ -99,6 +101,8 @@ export function LibraryPage() {
   });
   const [query, setQuery] = useState("");
   const [term, setTerm] = useState("");
+  const [pointed, setPointed] = useState<{ entry: Entry; point: Point } | null>(null);
+  const lastPointed = useClosingValue(pointed);
   const [createMenu, setCreateMenu] = useState(false);
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -424,7 +428,9 @@ export function LibraryPage() {
         {(entry) => (
           <EntryCard
             entry={entry}
-            held={entry.id === activeEntry?.id && entry.kind === activeEntry.kind}
+            showKind={filter === "all"}
+            held={[activeEntry, pointed?.entry].some((held) => held?.id === entry.id && held.kind === entry.kind)}
+            onMenu={(point) => setPointed({ entry, point })}
             onOpen={() =>
               open(entry.draft ? { draft: entry.id } : { item: entry.id, kind: entry.kind })
             }
@@ -487,6 +493,17 @@ export function LibraryPage() {
           defaultPersona={defaultPersona}
           open={active?.type === "entry"}
           onClose={close}
+        />
+      )}
+      {lastPointed.shown && (
+        <EntryMenu
+          key={`${lastPointed.session}:${lastPointed.shown.entry.id}`}
+          api={api}
+          entry={lastPointed.shown.entry}
+          point={lastPointed.shown.point}
+          defaultPersona={defaultPersona}
+          open={pointed !== null}
+          onClose={() => setPointed(null)}
         />
       )}
       {retained?.type === "media" && (

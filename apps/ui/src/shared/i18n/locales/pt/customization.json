@@ -51,6 +51,7 @@
   "showMessageButtonsHint": "Aparecem quando o mouse está sobre uma mensagem",
   "fullMenuOnRightClick": "O clique direito abre o menu completo",
   "fullMenuOnRightClickHint": "Em vez do menu pequeno junto ao ponteiro",
+  "fullMenuOnCardsBody": "Em Início, Biblioteca, Grupos e na barra lateral. A conversa tem a sua própria definição.",
   "messageMenuInfo": "Informações no menu do clique direito",
   "messageButtons": "Botões",
   "messageMenu": "Menu do clique direito",

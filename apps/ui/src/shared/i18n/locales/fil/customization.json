@@ -51,6 +51,7 @@
   "showMessageButtonsHint": "Lumalabas kapag nasa mensahe ang mouse",
   "fullMenuOnRightClick": "Binubuksan ng right-click ang buong menu",
   "fullMenuOnRightClickHint": "Sa halip na ang maliit na menu sa pointer",
+  "fullMenuOnCardsBody": "Sa Home, Library, Mga Grupo at sidebar. May sariling setting ang chat.",
   "messageMenuInfo": "Impormasyon sa right-click menu",
   "messageButtons": "Mga button",
   "messageMenu": "Right-click menu",

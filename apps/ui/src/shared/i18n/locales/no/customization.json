@@ -51,6 +51,7 @@
   "showMessageButtonsHint": "De vises når musen er over en melding",
   "fullMenuOnRightClick": "Høyreklikk åpner hele menyen",
   "fullMenuOnRightClickHint": "I stedet for den lille menyen ved pekeren",
+  "fullMenuOnCardsBody": "På Hjem, Bibliotek, Grupper og i sidefeltet. Samtalen har sin egen innstilling.",
   "messageMenuInfo": "Info i høyreklikkmenyen",
   "messageButtons": "Knapper",
   "messageMenu": "Høyreklikkmeny",

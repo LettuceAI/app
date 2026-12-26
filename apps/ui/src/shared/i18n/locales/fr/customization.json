@@ -51,6 +51,7 @@
   "showMessageButtonsHint": "Ils apparaissent au survol d'un message",
   "fullMenuOnRightClick": "Le clic droit ouvre le menu complet",
   "fullMenuOnRightClickHint": "Au lieu du petit menu près du pointeur",
+  "fullMenuOnCardsBody": "Sur Accueil, Bibliothèque, Groupes et dans la barre latérale. La discussion a son propre réglage.",
   "messageMenuInfo": "Infos dans le menu du clic droit",
   "messageButtons": "Boutons",
   "messageMenu": "Menu du clic droit",

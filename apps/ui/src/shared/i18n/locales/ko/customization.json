@@ -51,6 +51,7 @@
   "showMessageButtonsHint": "마우스를 메시지 위에 올리면 나타납니다",
   "fullMenuOnRightClick": "오른쪽 클릭으로 전체 메뉴 열기",
   "fullMenuOnRightClickHint": "포인터 옆의 작은 메뉴 대신 열립니다",
+  "fullMenuOnCardsBody": "홈, 라이브러리, 그룹, 사이드바에 적용됩니다. 채팅에는 별도의 설정이 있습니다.",
   "messageMenuInfo": "오른쪽 클릭 메뉴에 표시할 정보",
   "messageButtons": "버튼",
   "messageMenu": "오른쪽 클릭 메뉴",

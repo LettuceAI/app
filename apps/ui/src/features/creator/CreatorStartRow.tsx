@@ -1,34 +1,21 @@
-import { useRef } from "react";
-import { useMutation } from "@tanstack/react-query";
-import { useNavigate } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
-import { UserPlus, UserRound, Wand2 } from "lucide-react";
-import { icon, ListRowButton, toast } from "@lettuceai/crisp";
-import { isApiFailure, type ApiClient } from "@/api/client";
+import { UserPlus, UserRound } from "lucide-react";
+import { icon, ListRowButton } from "@lettuceai/crisp";
+import type { ApiClient } from "@/api/client";
 import type { CreatorKind } from "@/api/generated/bindings";
+import { useCreatorStart } from "./use-creator-start";
 
-/** Starts a creator session for a new item of `kind`, or for improving the item `targetId`, and opens it. */
-export function CreatorStartRow({ api, kind, targetId, replace = false }: { api: ApiClient; kind: CreatorKind; targetId?: string; replace?: boolean }) {
+/** Starts a creator session for a new item of `kind` and opens it. */
+export function CreatorStartRow({ api, kind }: { api: ApiClient; kind: CreatorKind }) {
   const { t } = useTranslation("creator");
-  const { t: common } = useTranslation();
-  const navigate = useNavigate();
-  const key = useRef(crypto.randomUUID());
-  const start = useMutation({
-    mutationFn: () => api.call("creatorStart", { kind, target_id: targetId ?? null, draft: null, client_operation_id: key.current }),
-    onSuccess: (work) => {
-      key.current = crypto.randomUUID();
-      void navigate({ to: "/creator/$workflowId", params: { workflowId: work.summary.id }, replace });
-    },
-    onError: (error) => toast.error(common(`errors.code.${isApiFailure(error) ? error.code : "internal"}`)),
-  });
-  const glyph = targetId ? <Wand2 size={icon.lg} /> : kind === "character" ? <UserPlus size={icon.lg} /> : <UserRound size={icon.lg} />;
+  const { start, pending } = useCreatorStart(api);
   return (
     <ListRowButton
-      icon={glyph}
-      title={t(targetId ? "editWithAi" : `new.${kind}`)}
-      description={t(targetId ? "editWithAiBody" : `new.${kind}Body`)}
-      disabled={start.isPending}
-      onClick={() => start.mutate()}
+      icon={kind === "character" ? <UserPlus size={icon.lg} /> : <UserRound size={icon.lg} />}
+      title={t(`new.${kind}`)}
+      description={t(`new.${kind}Body`)}
+      disabled={pending}
+      onClick={() => start({ kind })}
     />
   );
 }

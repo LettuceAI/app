@@ -3,7 +3,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useBlocker, useNavigate, useRouteContext } from "@tanstack/react-router";
 import { History, LayoutGrid, List, MessageSquare, Pencil, Plus, Search, Trash2, Users } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { AvatarGroup, Button, cn, confirm, dismissTopLayer, EmptyState, icon, IconButton, InlineMarkdown, ListChoiceGroup, ListChoiceRow, ListGroup, ListRowButton, MediaCardSkeleton, Menu, MenuContent, MenuItem, MenuTrigger, relativeTime, Sheet, Skeleton, SkeletonRow, toast, useCompactLayout, useLongPress } from "@lettuceai/crisp";
+import { AvatarGroup, Button, cn, confirm, dismissTopLayer, EmptyState, icon, IconButton, InlineMarkdown, ListChoiceGroup, ListChoiceRow, MediaCardSkeleton, Menu, MenuContent, MenuItem, MenuTrigger, relativeTime, Sheet, Skeleton, SkeletonRow, toast, useCompactLayout, useLongPress, type Point } from "@lettuceai/crisp";
 import { Page } from "@lettuceai/crisp";
 import { appStatusQuery } from "@/api/app-status-query";
 import { isApiFailure } from "@/api/client";
@@ -12,6 +12,7 @@ import { queryKeys } from "@/api/query-keys";
 import { ChatMenu, type ChatMenuTarget } from "@/features/home";
 import { FailureState } from "@/shared/ui/FailureState";
 import { MobileSettingsButton } from "@/shared/ui/MobileSettingsButton";
+import { ActionMenu } from "@/shared/ui/ActionMenu";
 import { useClosingValue } from "@/shared/hooks/useClosingValue";
 import { GroupCard, type GroupEntry } from "./components/GroupCards";
 import { castQuery, groupChatsQuery, groupsQuery } from "./data/queries";
@@ -22,7 +23,7 @@ const layouts = ["list", "gallery", "recent"] as const;
 type Layout = typeof layouts[number];
 const layoutIcons = { list: List, gallery: LayoutGrid, recent: History };
 
-function RecentRow({ entry, chat, held, onOpen, onMenu }: { entry: GroupEntry | undefined; chat: ConversationSummary; held: boolean; onOpen: () => void; onMenu: () => void }) {
+function RecentRow({ entry, chat, held, onOpen, onMenu }: { entry: GroupEntry | undefined; chat: ConversationSummary; held: boolean; onOpen: () => void; onMenu: (point?: Point) => void }) {
   const { t, i18n } = useTranslation("groups");
   const press = useLongPress(onMenu);
   return <button type="button" aria-haspopup="dialog" {...press.handlers} onClick={press.guardClick(onOpen)} className={cn("touch-target flex w-full items-start gap-3 rounded-2xl px-3 py-2.5 text-left transition-colors motion-instant", held ? "bg-fill-2" : "hover:bg-fill")}>
@@ -63,6 +64,7 @@ export function GroupsPage() {
   const [query, setQuery] = useState("");
   const [layoutOpen, setLayoutOpen] = useState(false);
   const [menu, setMenu] = useState<GroupEntry | null>(null);
+  const [menuPoint, setMenuPoint] = useState<Point>();
   const [chatMenu, setChatMenu] = useState<ChatMenuTarget | null>(null);
   const { shown } = useClosingValue(menu);
   const [busy, setBusy] = useState(false);
@@ -105,23 +107,33 @@ export function GroupsPage() {
   const loading = groups.isPending || cast.isPending || chats.isPending;
   const grid = "grid grid-cols-2 gap-3 @3xl:grid-cols-3 @5xl:grid-cols-4 @6xl:grid-cols-5";
   return <Page title={t("title")} meta={loading ? undefined : needle ? t("count", { shown: new Intl.NumberFormat(i18n.language).format(count), total: new Intl.NumberFormat(i18n.language).format(total ?? 0) }) : total ? new Intl.NumberFormat(i18n.language).format(total) : undefined} searchValue={query} onSearchChange={setQuery} searchPlaceholder={t(layout === "recent" ? "searchChats" : "search")} mainRef={mainRef} padding="none" contentClassName={cn("pb-10 pt-1", phone ? "px-3" : "px-6")} actions={<>{phone ? <IconButton label={t("layout.current", { layout: t(`layout.${layout}`) })} onClick={() => setLayoutOpen(true)}><LayoutIcon size={icon.lg} /></IconButton> : <Menu><MenuTrigger><IconButton label={t("layout.current", { layout: t(`layout.${layout}`) })}><LayoutIcon size={icon.lg} /></IconButton></MenuTrigger><MenuContent align="end">{layouts.map((id) => { const Icon = layoutIcons[id]; return <MenuItem key={id} icon={<Icon size={icon.lg} />} selected={id === layout} onSelect={() => chooseLayout(id)}>{t(`layout.${id}`)}</MenuItem>; })}</MenuContent></Menu>}<MobileSettingsButton /></>}>
-    {failed ? <FailureState error={failed.error} onRetry={() => void failed.refetch()} /> : loading ? layout === "gallery" ? <div className={grid}>{Array.from({ length: 10 }, (_, i) => <MediaCardSkeleton key={i} />)}</div> : layout === "recent" ? <div className={cn("space-y-1 px-3", !phone && "mx-auto max-w-5xl")}>{Array.from({ length: 8 }, (_, i) => <SkeletonRow key={i} />)}</div> : <div className={cn("grid gap-3", !phone && "grid-cols-2")}>{Array.from({ length: 6 }, (_, i) => <GroupRowSkeleton key={i} compact={phone} />)}</div> : entries.length === 0 ? <EmptyState icon={<Users size={icon.xl} />} title={t("empty.title")} description={t((cast.data?.length ?? 0) >= 2 ? "empty.body" : "empty.needCharacters")} action={<Button variant="primary" onClick={() => void navigate({ to: (cast.data?.length ?? 0) >= 2 ? "/groups/new" : "/characters/new" })}>{t((cast.data?.length ?? 0) >= 2 ? "create.submit" : "members.create")}</Button>} /> : needle && count === 0 ? <EmptyState icon={<Search size={icon.xl} />} title={t("noMatch", { query: query.trim() })} description={t("noMatchBody")} action={<Button variant="secondary" onClick={() => setQuery("")}>{t("clear")}</Button>} /> : layout === "recent" ? recent.length === 0 ? <EmptyState icon={<MessageSquare size={icon.xl} />} title={t("empty.chatsTitle")} description={t("empty.chatsBody")} action={<Button variant="secondary" onClick={() => chooseLayout("list")}>{t("empty.showGroups")}</Button>} /> : <div className={cn("space-y-5", !phone && "mx-auto max-w-5xl")}>{(["today", "week", "earlier"] as const).map((bucket) => {
+    {failed ? <FailureState error={failed.error} onRetry={() => void failed.refetch()} /> : loading ? layout === "gallery" ? <div className={grid}>{Array.from({ length: 10 }, (_, i) => <MediaCardSkeleton key={i} />)}</div> : layout === "recent" ? <div className={cn("space-y-1 px-3", !phone && "mx-auto max-w-5xl")}>{Array.from({ length: 8 }, (_, i) => <SkeletonRow key={i} />)}</div> : <div className={cn("grid gap-3", phone ? "grid-cols-1" : "grid-cols-2")}>{Array.from({ length: 6 }, (_, i) => <GroupRowSkeleton key={i} compact={phone} />)}</div> : entries.length === 0 ? <EmptyState icon={<Users size={icon.xl} />} title={t("empty.title")} description={t((cast.data?.length ?? 0) >= 2 ? "empty.body" : "empty.needCharacters")} action={<Button variant="primary" onClick={() => void navigate({ to: (cast.data?.length ?? 0) >= 2 ? "/groups/new" : "/characters/new" })}>{t((cast.data?.length ?? 0) >= 2 ? "create.submit" : "members.create")}</Button>} /> : needle && count === 0 ? <EmptyState icon={<Search size={icon.xl} />} title={t("noMatch", { query: query.trim() })} description={t("noMatchBody")} action={<Button variant="secondary" onClick={() => setQuery("")}>{t("clear")}</Button>} /> : layout === "recent" ? recent.length === 0 ? <EmptyState icon={<MessageSquare size={icon.xl} />} title={t("empty.chatsTitle")} description={t("empty.chatsBody")} action={<Button variant="secondary" onClick={() => chooseLayout("list")}>{t("empty.showGroups")}</Button>} /> : <div className={cn("space-y-5", !phone && "mx-auto max-w-5xl")}>{(["today", "week", "earlier"] as const).map((bucket) => {
       const day = 24 * 60 * 60 * 1000;
       const items = recent.filter((chat) => { const age = now - chat.updated_at; return (age < day ? "today" : age < 7 * day ? "week" : "earlier") === bucket; });
-      return items.length > 0 && <section key={bucket} aria-label={t(`recent.${bucket}`)}><h2 className="px-3 pb-1 text-sm font-medium text-fg-3">{t(`recent.${bucket}`)}</h2>{items.map((chat) => <RecentRow key={chat.id} chat={chat} entry={chat.source.type === "group" ? byId.get(chat.source.group_id) : undefined} held={chatMenu?.chat.id === chat.id} onOpen={() => openChat(chat.id)} onMenu={() => setChatMenu({ chat, character: null })} />)}</section>;
-    })}</div> : <div className={layout === "gallery" ? grid : cn("grid gap-3", !phone && "grid-cols-2")}>{visible.map((entry) => <GroupCard key={entry.group.id} entry={entry} layout={layout} compact={phone} held={menu?.group.id === entry.group.id} onOpen={() => openGroup(entry)} onMenu={() => setMenu(entry)} />)}</div>}
+      return items.length > 0 && <section key={bucket} aria-label={t(`recent.${bucket}`)}><h2 className="px-3 pb-1 text-sm font-medium text-fg-3">{t(`recent.${bucket}`)}</h2>{items.map((chat) => <RecentRow key={chat.id} chat={chat} entry={chat.source.type === "group" ? byId.get(chat.source.group_id) : undefined} held={chatMenu?.chat.id === chat.id} onOpen={() => openChat(chat.id)} onMenu={(point) => setChatMenu({ chat, character: null, point })} />)}</section>;
+    })}</div> : <div className={layout === "gallery" ? grid : cn("grid gap-3", phone ? "grid-cols-1" : "grid-cols-2")}>{visible.map((entry) => <GroupCard key={entry.group.id} entry={entry} layout={layout} compact={phone} held={menu?.group.id === entry.group.id} onOpen={() => openGroup(entry)} onMenu={(point) => { setMenuPoint(point); setMenu(entry); }} />)}</div>}
     <Sheet open={layoutOpen} onClose={() => setLayoutOpen(false)} size="sm" title={t("layout.title")}><ListChoiceGroup aria-label={t("layout.title")}>{layouts.map((id) => { const Icon = layoutIcons[id]; return <ListChoiceRow key={id} selected={layout === id} icon={<Icon size={icon.lg} />} title={t(`layout.${id}`)} description={t(`layout.${id}Body`)} onClick={() => chooseLayout(id)} />; })}</ListChoiceGroup></Sheet>
-    <Sheet open={Boolean(menu)} onClose={() => { if (!busy) setMenu(null); }} dismissible={!busy} size="sm" title={shown?.group.draft.name} leftAction={shown && <AvatarGroup people={faces(shown.members)} max={2} size="xs" />}>
-      {shown && <div className="space-y-4 pb-1"><ListGroup>{shown.chats[0] && <ListRowButton icon={<MessageSquare size={icon.lg} />} title={t("menu.continue")} description={shown.chats[0].title} chevron={false} disabled={busy} onClick={() => { setMenu(null); openChat(shown.chats[0]!.id); }} />}<ListRowButton icon={<Plus size={icon.lg} />} title={t("menu.newChat")} chevron={false} disabled={busy} onClick={() => startChat(shown)} /></ListGroup>
-        {shown.chats.length > 1 && <ListGroup label={t("menu.chats")}>{shown.chats.map((chat) => <ListRowButton key={chat.id} title={chat.title} description={relativeTime(chat.updated_at, undefined, i18n.language)} disabled={busy} onClick={() => { setMenu(null); openChat(chat.id); }} />)}</ListGroup>}
-        <ListGroup><ListRowButton icon={<Pencil size={icon.lg} />} title={t("menu.edit")} disabled={busy} onClick={() => { setMenu(null); void navigate({ to: "/groups/$groupId/edit", params: { groupId: shown.group.id } }); }} /></ListGroup>
-        <ListGroup><ListRowButton icon={<Trash2 size={icon.lg} />} title={t("menu.delete")} tone="danger" disabled={busy} chevron={false} onClick={() => void run(async () => {
+    <ActionMenu
+      open={Boolean(menu)}
+      point={menuPoint}
+      onClose={() => { if (!busy) setMenu(null); }}
+      dismissible={!busy}
+      title={shown?.group.draft.name}
+      leading={shown && <AvatarGroup people={faces(shown.members)} max={2} size="xs" />}
+      groups={shown ? [
+        { actions: [
+          ...(shown.chats[0] ? [{ id: "continue", icon: <MessageSquare size={icon.lg} />, title: t("menu.continue"), description: shown.chats[0].title, disabled: busy, run: () => openChat(shown.chats[0]!.id) }] : []),
+          { id: "new", icon: <Plus size={icon.lg} />, title: t("menu.newChat"), disabled: busy, run: () => startChat(shown) },
+        ] },
+        ...(shown.chats.length > 1 ? [{ label: t("menu.chats"), actions: shown.chats.map((chat) => ({ id: chat.id, title: chat.title, description: relativeTime(chat.updated_at, undefined, i18n.language), chevron: true, disabled: busy, run: () => openChat(chat.id) })) }] : []),
+        { actions: [{ id: "edit", icon: <Pencil size={icon.lg} />, title: t("menu.edit"), chevron: true, disabled: busy, run: () => void navigate({ to: "/groups/$groupId/edit", params: { groupId: shown.group.id } }) }] },
+        { actions: [{ id: "delete", icon: <Trash2 size={icon.lg} />, title: t("menu.delete"), danger: true, disabled: busy, run: () => void run(async () => {
           if (!await confirm({ title: t("menu.deleteTitle", { name: shown.group.draft.name }), message: t("menu.deleteBody"), confirmLabel: t("menu.delete"), cancelLabel: common("actions.cancel"), destructive: true })) return;
           await api.call("groupDelete", { group_id: shown.group.id, expected_revision: shown.group.revision, client_operation_id: crypto.randomUUID() });
-          setMenu(null); await refreshGroups(queryClient);
-        })} /></ListGroup>
-      </div>}
-    </Sheet>
+          await refreshGroups(queryClient);
+        }) }] },
+      ] : []}
+    />
     <ChatMenu api={api} target={chatMenu} onClose={() => setChatMenu(null)} />
   </Page>;
 }

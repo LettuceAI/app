@@ -51,6 +51,7 @@
   "showMessageButtonsHint": "Appaiono quando il mouse è su un messaggio",
   "fullMenuOnRightClick": "Il clic destro apre il menu completo",
   "fullMenuOnRightClickHint": "Al posto del piccolo menu accanto al puntatore",
+  "fullMenuOnCardsBody": "In Home, Libreria, Gruppi e nella barra laterale. La chat ha un'impostazione propria.",
   "messageMenuInfo": "Informazioni nel menu del clic destro",
   "messageButtons": "Pulsanti",
   "messageMenu": "Menu del clic destro",

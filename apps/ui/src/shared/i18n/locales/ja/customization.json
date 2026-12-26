@@ -51,6 +51,7 @@
   "showMessageButtonsHint": "マウスをメッセージに重ねると表示されます",
   "fullMenuOnRightClick": "右クリックで完全なメニューを開く",
   "fullMenuOnRightClickHint": "ポインター横の小さなメニューの代わりに開きます",
+  "fullMenuOnCardsBody": "ホーム、ライブラリ、グループ、サイドバーで有効です。チャットには専用の設定があります。",
   "messageMenuInfo": "右クリックメニューに表示する情報",
   "messageButtons": "ボタン",
   "messageMenu": "右クリックメニュー",

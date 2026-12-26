@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { AvatarGroup, cn, InlineMarkdown, MediaCard, relativeTime, useLongPress } from "@lettuceai/crisp";
+import { AvatarGroup, cn, InlineMarkdown, MediaCard, relativeTime, useLongPress, type Point } from "@lettuceai/crisp";
 import { faces } from "../data/faces";
 import type { CharacterSummary, ConversationSummary, GroupView_Serialize } from "@/api/generated/bindings";
 
@@ -64,7 +64,7 @@ function useGroupCover(members: readonly CharacterSummary[]) {
   return cover?.key === key ? cover.url : null;
 }
 
-export function GroupCard({ entry, layout, compact, held, onOpen, onMenu }: { entry: GroupEntry; layout: "list" | "gallery"; compact: boolean; held: boolean; onOpen: () => void; onMenu: () => void }) {
+export function GroupCard({ entry, layout, compact, held, onOpen, onMenu }: { entry: GroupEntry; layout: "list" | "gallery"; compact: boolean; held: boolean; onOpen: () => void; onMenu: (point?: Point) => void }) {
   const { t, i18n } = useTranslation("groups");
   const press = useLongPress(onMenu);
   const cover = useGroupCover(layout === "gallery" ? entry.members : []);

@@ -51,6 +51,7 @@
   "showMessageButtonsHint": "Sie erscheinen, wenn die Maus über einer Nachricht ist",
   "fullMenuOnRightClick": "Rechtsklick öffnet das vollständige Menü",
   "fullMenuOnRightClickHint": "Statt des kleinen Menüs am Mauszeiger",
+  "fullMenuOnCardsBody": "Auf Start, Bibliothek, Gruppen und in der Seitenleiste. Der Chat hat eine eigene Einstellung.",
   "messageMenuInfo": "Infos im Rechtsklickmenü",
   "messageButtons": "Schaltflächen",
   "messageMenu": "Rechtsklickmenü",

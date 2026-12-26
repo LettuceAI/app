@@ -51,6 +51,7 @@
   "showMessageButtonsHint": "滑鼠停在訊息上時出現",
   "fullMenuOnRightClick": "按右鍵開啟完整選單",
   "fullMenuOnRightClickHint": "取代指標旁的小選單",
+  "fullMenuOnCardsBody": "適用於首頁、資源庫、群組和側邊欄。對話有單獨的設定。",
   "messageMenuInfo": "右鍵選單中的資訊",
   "messageButtons": "按鈕",
   "messageMenu": "右鍵選單",

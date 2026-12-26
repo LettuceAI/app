@@ -51,6 +51,7 @@
   "showMessageButtonsHint": "З'являються, коли миша над повідомленням",
   "fullMenuOnRightClick": "Правий клік відкриває повне меню",
   "fullMenuOnRightClickHint": "Замість малого меню біля курсора",
+  "fullMenuOnCardsBody": "На головній, у бібліотеці, групах і на бічній панелі. Чат має власне налаштування.",
   "messageMenuInfo": "Відомості в меню правого кліку",
   "messageButtons": "Кнопки",
   "messageMenu": "Меню правого кліку",

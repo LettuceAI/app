@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { MessageSquare } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { Avatar, Button, cn, icon, InlineMarkdown, MediaCard, relativeTime, Surface, tintFromName, useLongPress } from "@lettuceai/crisp";
+import { Avatar, Button, cn, icon, InlineMarkdown, MediaCard, relativeTime, Surface, tintFromName, useLongPress, type Point } from "@lettuceai/crisp";
 import type { ApiClient } from "@/api/client";
 import type { ConversationSummary } from "@/api/generated/bindings";
 import { useCardColors } from "../data/gradient";
@@ -11,7 +11,7 @@ const coverFocus = "50% 32%";
 
 export interface MenuProps {
   onOpen: () => void;
-  onMenu: () => void;
+  onMenu: (point?: Point) => void;
   held: boolean;
 }
 
