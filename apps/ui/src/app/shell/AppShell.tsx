@@ -167,10 +167,10 @@ export function AppShell() {
                   "[&_nav_.scrollbar-thin]:[scrollbar-width:none] [&_nav_.scrollbar-thin::-webkit-scrollbar]:hidden",
               )}
               items={settingsMode ? [backToApp] : items}
-              {...(tabs ? {} : { footerItems: [settings] })}
+              {...(tabs || settingsMode ? {} : { footerItems: [settings] })}
               value={destinationOf(pathname)}
               onChange={(id) => {
-                void navigate({ to: id === "settings" && settingsMode ? "/" : destinations[id] });
+                void navigate({ to: destinations[id] });
               }}
               {...(tabs
                 ? { onCreate: () => setCreateOpen(true), createLabel: t("navigation.create") }

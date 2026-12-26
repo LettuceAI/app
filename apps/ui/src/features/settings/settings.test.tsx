@@ -150,10 +150,10 @@ describe("settings routes", () => {
     expect(await screen.findByText("Nothing here")).toBeTruthy();
   });
 
-  it("keeps Settings selected in the navigation on a section page", async () => {
+  it("leaves the settings gear out while the settings groups are the sidebar", async () => {
     await renderAt("/settings/about");
-    const settings = await screen.findByRole("button", { name: "Settings" });
-    expect(settings.getAttribute("aria-current")).toBe("page");
+    expect(await screen.findByRole("button", { name: "Back to app" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Settings" })).toBeNull();
   });
 
   it("opens About straight away on desktop and has no Back button there", async () => {
@@ -176,17 +176,11 @@ describe("settings routes", () => {
     expect(runtime.router.state.location.pathname).toBe("/settings/about");
   });
 
-  it("leaves settings for Home from the gear", async () => {
-    const runtime = await renderAt("/settings/about");
-    fireEvent.click(await screen.findByRole("button", { name: "Settings" }));
-    await waitFor(() => expect(runtime.router.state.location.pathname).toBe("/"));
-    expect(await screen.findByRole("button", { name: "Home" })).toBeTruthy();
-  });
-
   it("leaves settings for Home from the Back to app item", async () => {
     const runtime = await renderAt("/settings/about");
     fireEvent.click(await screen.findByRole("button", { name: "Back to app" }));
     await waitFor(() => expect(runtime.router.state.location.pathname).toBe("/"));
+    expect(await screen.findByRole("button", { name: "Home" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Back to app" })).toBeNull();
   });
 

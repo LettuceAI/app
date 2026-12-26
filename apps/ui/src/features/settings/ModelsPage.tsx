@@ -173,20 +173,15 @@ export function ModelsPage() {
         tone={local ? "accent" : "info"}
         title={model.display_name}
         description={
-          <span className="flex min-w-0 flex-wrap items-center gap-x-1.5">
-            {parts.map((part, index) => (
-              <span
-                key={`${index}-${part}`}
-                className={
-                  index === (grouped ? 0 : 1) ? "min-w-0 truncate font-mono text-xs" : undefined
-                }
-              >
-                {index > 0 && (
-                  <span className="mr-1.5 text-fg-4 before:content-['·']" aria-hidden />
-                )}
-                {part}
-              </span>
-            ))}
+          <span className="block overflow-hidden">
+            <span className="-ml-3.5 flex min-w-0 flex-wrap items-center">
+              {parts.map((part, index) => (
+                <span key={`${index}-${part}`} className="relative min-w-0 truncate pl-3.5">
+                  <span className="absolute left-[5px] text-fg-4 before:content-['·']" aria-hidden />
+                  {index === (grouped ? 0 : 1) ? <span className="font-mono text-xs">{part}</span> : part}
+                </span>
+              ))}
+            </span>
           </span>
         }
         trailing={
