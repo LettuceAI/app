@@ -118,17 +118,6 @@ pub fn feature_parameter_input(
     }
 }
 
-/// Leaves reasoning to the model's own settings instead of switching it off.
-#[must_use]
-pub fn with_model_reasoning(
-    mut input: ChatParameterResolutionInput,
-) -> ChatParameterResolutionInput {
-    input.operation.reasoning_mode = ParameterOverride::Inherit;
-    input.operation.reasoning_effort = ParameterOverride::Inherit;
-    input.operation.reasoning_budget_tokens = ParameterOverride::Inherit;
-    input
-}
-
 #[cfg(test)]
 mod tests {
     use lettuce_models::ChatParameterProfile;
@@ -175,22 +164,6 @@ mod tests {
         assert_eq!(input.operation.prompt_caching, Clear);
         assert_eq!(input.session, ChatParameterOverrides::default());
         assert_eq!(input.global, global);
-    }
-
-    #[test]
-    fn model_reasoning_leaves_the_reasoning_fields_to_the_model() {
-        let input = with_model_reasoning(feature_parameter_input(
-            &slot(),
-            CREATION_HELPER_DEFAULTS,
-            FeatureRequestFields::Sampling,
-            ProviderProtocol::OpenAiCompatible,
-            &lettuce_models::ModelSettingsLayer::default(),
-        ));
-        assert_eq!(input.operation.reasoning_mode, Inherit);
-        assert_eq!(input.operation.reasoning_effort, Inherit);
-        assert_eq!(input.operation.reasoning_budget_tokens, Inherit);
-        assert_eq!(input.operation.temperature, Set(0.25));
-        assert_eq!(input.operation.max_output_tokens, Set(20480));
     }
 
     #[test]
