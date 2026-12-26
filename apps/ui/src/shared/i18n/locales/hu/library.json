@@ -74,7 +74,7 @@
     "character": "A beszélgetései és memóriái is törlődnek vele.",
     "persona": "Vele együtt törlődik az összes beszélgetése, kapcsolata és minden más, ami hozzá tartozik. Ez nem vonható vissza.",
     "lorebook": "A használó karakterek és beszélgetések elveszítik a hozzáférésüket a bejegyzéseihez.",
-    "image": "A kép eltávolításra kerül erről az eszközről. A használatban lévő képek nem törölhetők.",
+    "image": "A kép eltávolításra kerül erről az eszközről, az azt használó karakterekből, personákból és beszélgetésekből is. Ez nem vonható vissza.",
     "audio": "A felvétel eltávolításra kerül erről az eszközről. A használatban lévő felvételek nem törölhetők."
   },
   "empty": {

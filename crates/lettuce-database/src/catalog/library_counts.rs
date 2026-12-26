@@ -18,8 +18,8 @@ impl Database {
                 reason: error.to_string(),
             })?;
         connection.query_row(
-            "SELECT (SELECT count(*) FROM characters WHERE status='active'), (SELECT count(*) FROM personas WHERE status='active'), (SELECT count(*) FROM lorebooks WHERE status='active'), (SELECT count(*) FROM media_assets WHERE blob_kind='image'), (SELECT count(*) FROM media_assets WHERE blob_kind='audio')",
-            [],
+            "SELECT (SELECT count(*) FROM characters WHERE status='active'), (SELECT count(*) FROM personas WHERE status='active'), (SELECT count(*) FROM lorebooks WHERE status='active'), (SELECT count(*) FROM media_assets WHERE blob_kind='image' AND blob_id NOT IN (SELECT id FROM media_blobs WHERE content_hash=?1)), (SELECT count(*) FROM media_assets WHERE blob_kind='audio')",
+            [lettuce_media::REMOVED_IMAGE_HASH],
             |row| Ok(LibraryCounts { characters: row.get(0)?, personas: row.get(1)?, lorebooks: row.get(2)?, images: row.get(3)?, audio: row.get(4)? }),
         ).map_err(|error| RepositoryError::Storage { reason: error.to_string() })
     }

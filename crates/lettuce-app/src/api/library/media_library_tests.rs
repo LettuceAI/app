@@ -1115,3 +1115,58 @@ async fn an_unreadable_stray_database_file_blocks_only_media_collection() {
     drop(h);
     std::fs::remove_dir_all(root).expect("cleanup");
 }
+
+#[tokio::test]
+async fn deleting_an_avatar_takes_it_off_the_character_and_disk() {
+    use lettuce_characters::{CharacterMediaLink, CharacterMediaSlot, CharacterRepository};
+    let root = std::env::temp_dir().join(format!("lettuce-delete-avatar-{}", RequestId::new()));
+    let h = harness(&root);
+    let media = h.context.media().expect("media");
+    let object = media
+        .ingest(
+            crate::api::tests::png_bytes().as_slice(),
+            lettuce_media::IngestRequest::new(
+                lettuce_media::AssetKind::AvatarOriginal,
+                lettuce_media::AssetOrigin::Upload,
+                lettuce_media::RetentionClass::Library,
+                lettuce_media::AssetProvenanceV1::default(),
+            ),
+        )
+        .expect("asset");
+    let database = h.context.backend().database();
+    database
+        .attach_media(
+            h.character_id,
+            lettuce_types::Revision::INITIAL,
+            CharacterMediaLink {
+                asset_id: object.asset.id,
+                slot: CharacterMediaSlot::AvatarOriginal,
+                ordinal: 0,
+            },
+            TimestampMillis::new(12),
+        )
+        .expect("avatar");
+    crate::api::media_library_remove(
+        &h.context,
+        dto::MediaLibraryRemoveRequest {
+            asset_id: object.asset.id.to_string(),
+            client_operation_id: RequestId::new().to_string(),
+        },
+    )
+    .await
+    .expect("an avatar in use can be deleted");
+    let character = CharacterRepository::get(database, h.character_id)
+        .expect("character")
+        .expect("exists");
+    assert!(character.character.media.links.is_empty());
+    assert!(media.open_ready(object.asset.id).is_err());
+    let hash = object.blob.content_hash;
+    let path = root
+        .join("platform-v2/media-blobs/objects")
+        .join(&hash.as_str()[..2])
+        .join(&hash.as_str()[2..4])
+        .join(hash.as_str());
+    assert!(!path.exists());
+    drop(h);
+    std::fs::remove_dir_all(root).expect("cleanup");
+}

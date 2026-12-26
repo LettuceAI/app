@@ -74,7 +74,7 @@
     "character": "Sohbetleri ve anıları da onunla birlikte silinir.",
     "persona": "Tüm sohbetleri, ilişkileri ve ona ait diğer her şey de silinir. Bu geri alınamaz.",
     "lorebook": "Onu kullanan karakterler ve sohbetler girdilerine erişimi kaybeder.",
-    "image": "Görsel bu cihazdan kaldırılır. Hâlâ kullanımda olan görseller silinemez.",
+    "image": "Görsel bu cihazdan kaldırılır, onu kullanan karakterlerden, personalardan ve sohbetlerden de silinir. Bu işlem geri alınamaz.",
     "audio": "Kayıt bu cihazdan kaldırılır. Hâlâ kullanımda olan kayıtlar silinemez."
   },
   "empty": {

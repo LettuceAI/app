@@ -553,6 +553,13 @@ const MIGRATION_77: Migration = Migration {
     )),
 };
 
+const MIGRATION_78: Migration = Migration {
+    id: 78,
+    step: MigrationStep::Sql(include_str!(
+        "../migrations/0078_removed_image_import_proofs.sql"
+    )),
+};
+
 const MIGRATIONS: &[Migration] = &[
     MIGRATION_1,
     MIGRATION_2,
@@ -631,6 +638,7 @@ const MIGRATIONS: &[Migration] = &[
     MIGRATION_75,
     MIGRATION_76,
     MIGRATION_77,
+    MIGRATION_78,
 ];
 
 const PROVIDER_CONFIG_FORMAT_VERSION: u32 = 1;

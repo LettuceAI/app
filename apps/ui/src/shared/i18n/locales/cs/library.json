@@ -76,7 +76,7 @@
     "character": "Smažou se s ní i její chaty a paměti.",
     "persona": "Smažou se s ní všechny její chaty, vztahy a vše, co k ní patří. Tohle nejde vrátit.",
     "lorebook": "Postavy a chaty, které ho používají, ztratí přístup k jeho záznamům.",
-    "image": "Obrázek se odebere z tohoto zařízení. Obrázky, které se pořád používají, smazat nejde.",
+    "image": "Obrázek se odebere z tohoto zařízení, i z postav, person a chatů, které ho používají. Tuto akci nelze vrátit.",
     "audio": "Nahrávka se odebere z tohoto zařízení. Nahrávky, které se pořád používají, smazat nejde."
   },
   "empty": {

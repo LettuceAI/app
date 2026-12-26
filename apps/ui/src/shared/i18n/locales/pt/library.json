@@ -75,7 +75,7 @@
     "character": "Suas conversas e memórias são excluídas junto.",
     "persona": "Todas as suas conversas, relações e tudo o mais que pertence a ela também serão excluídos. Isto não pode ser desfeito.",
     "lorebook": "Personagens e conversas que o usam perdem acesso às suas entradas.",
-    "image": "A imagem é removida deste dispositivo. Imagens ainda em uso não podem ser excluídas.",
+    "image": "A imagem é removida deste dispositivo, incluindo das personagens, personas e conversas que a usam. Não é possível desfazer.",
     "audio": "A gravação é removida deste dispositivo. Gravações ainda em uso não podem ser excluídas."
   },
   "empty": {

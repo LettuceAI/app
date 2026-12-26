@@ -75,7 +75,7 @@
     "character": "Le sue chat e i suoi ricordi vengono eliminati con lui.",
     "persona": "Verranno eliminate anche tutte le sue chat, le sue relazioni e tutto ciò che le appartiene. Non è possibile annullare.",
     "lorebook": "I personaggi e le chat che lo usano perdono l'accesso alle sue voci.",
-    "image": "L'immagine viene rimossa da questo dispositivo. Le immagini ancora in uso non possono essere eliminate.",
+    "image": "L'immagine viene rimossa da questo dispositivo, anche dai personaggi, dalle persona e dalle chat che la usano. L'azione non può essere annullata.",
     "audio": "La registrazione viene rimossa da questo dispositivo. Le registrazioni ancora in uso non possono essere eliminate."
   },
   "empty": {

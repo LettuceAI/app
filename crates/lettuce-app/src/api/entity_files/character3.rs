@@ -425,7 +425,8 @@ pub(super) fn export(
             .book
             .icon_asset_id
             .map(|id| add_uec3_asset(context, id, &mut assets, &mut ids))
-            .transpose()?;
+            .transpose()?
+            .flatten();
         let key = format!("l{}", book_refs.len() + 1);
         let value = format!("dep:{key}");
         dependencies.push(wire::Dependency {
@@ -492,17 +493,18 @@ pub(super) fn export(
             document
                 .parts
                 .iter()
-                .map(|part| match part {
-                    ScenePart::Text { text } => Ok(wire::ScenePart::Text { text: text.clone() }),
+                .filter_map(|part| match part {
+                    ScenePart::Text { text } => {
+                        Some(Ok(wire::ScenePart::Text { text: text.clone() }))
+                    }
                     ScenePart::InlineAsset { link_id } => {
-                        let link = scene
-                            .assets
-                            .iter()
-                            .find(|link| link.id == *link_id)
-                            .ok_or_else(|| internal("missing scene inline link"))?;
-                        Ok(wire::ScenePart::Image {
-                            image: add_uec3_asset(context, link.asset_id, &mut assets, &mut ids)?,
-                        })
+                        let Some(link) = scene.assets.iter().find(|link| link.id == *link_id)
+                        else {
+                            return Some(Err(internal("missing scene inline link")));
+                        };
+                        add_uec3_asset(context, link.asset_id, &mut assets, &mut ids)
+                            .transpose()
+                            .map(|image| image.map(|image| wire::ScenePart::Image { image }))
                     }
                 })
                 .collect::<Result<Vec<_>, ApiError>>()
@@ -534,7 +536,8 @@ pub(super) fn export(
             .iter()
             .find(|link| link.slot == SceneAssetSlot::Background)
             .map(|link| add_uec3_asset(context, link.asset_id, &mut assets, &mut ids))
-            .transpose()?;
+            .transpose()?
+            .flatten();
         scenes.push(wire::Scene {
             key: scene_ids[&scene.id].clone(),
             format_version: scene.content.format_version,
@@ -627,6 +630,7 @@ pub(super) fn export(
             .find(|link| link.slot == slot)
             .map(|link| add_uec3_asset(context, link.asset_id, &mut assets, &mut ids))
             .transpose()
+            .map(Option::flatten)
     };
     let avatar = media(CharacterMediaSlot::AvatarOriginal)?;
     let banner = media(CharacterMediaSlot::Banner)?;
@@ -636,7 +640,9 @@ pub(super) fn export(
         .links
         .iter()
         .filter(|link| link.slot == CharacterMediaSlot::DesignReference)
-        .map(|link| add_uec3_asset(context, link.asset_id, &mut assets, &mut ids))
+        .filter_map(|link| {
+            add_uec3_asset(context, link.asset_id, &mut assets, &mut ids).transpose()
+        })
         .collect::<Result<_, _>>()?;
     let presentation = &character.presentation;
     let card = wire::Character {

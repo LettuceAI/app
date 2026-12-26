@@ -73,7 +73,7 @@
     "character": "Các cuộc trò chuyện và ký ức của nhân vật cũng bị xóa theo.",
     "persona": "Mọi cuộc trò chuyện, mối quan hệ và tất cả những gì thuộc về persona này cũng sẽ bị xóa. Không thể hoàn tác.",
     "lorebook": "Nhân vật và cuộc trò chuyện dùng sách này sẽ mất quyền truy cập các mục của nó.",
-    "image": "Hình ảnh sẽ bị gỡ khỏi thiết bị này. Hình ảnh vẫn đang được dùng không thể xóa.",
+    "image": "Hình ảnh sẽ bị gỡ khỏi thiết bị này, kể cả khỏi các nhân vật, persona và cuộc trò chuyện đang dùng. Không thể hoàn tác.",
     "audio": "Bản ghi âm sẽ bị gỡ khỏi thiết bị này. Bản ghi vẫn đang được dùng không thể xóa."
   },
   "empty": {

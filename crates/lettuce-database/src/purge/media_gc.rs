@@ -151,8 +151,15 @@ fn collect_in(
             released_blobs.insert(blob.clone());
         }
     }
+    release_blobs(transaction, released_blobs)
+}
+
+fn release_blobs(
+    transaction: &Connection,
+    blobs: BTreeSet<String>,
+) -> Result<Vec<ReleasedMediaObject>, PurgeError> {
     let mut released = Vec::new();
-    for blob in released_blobs {
+    for blob in blobs {
         let still_used: bool = transaction
             .query_row(
                 "SELECT EXISTS(SELECT 1 FROM media_assets WHERE blob_id = ?1)",
@@ -275,8 +282,8 @@ impl Database {
                 reason: "media library search: a storage step failed",
             }
         })?;
-        let ids: Vec<String> = transaction.prepare("SELECT id FROM media_assets WHERE blob_kind IN ('image','audio') AND (?1 IS NULL OR blob_kind=?1) AND media_library_search_key(COALESCE(json_extract(provenance_json,'$.source_label'),id)) LIKE ?5 ESCAPE '\\' AND (?2 IS NULL OR updated_at<?2 OR (updated_at=?2 AND id>?3)) ORDER BY updated_at DESC,id ASC LIMIT ?4")
-            .and_then(|mut statement| statement.query_map(rusqlite::params![role_name,cursor.as_ref().map(|cursor| cursor.updated_at),cursor.as_ref().map(|cursor| cursor.id.as_str()),i64::try_from(limit+1).map_err(|_| rusqlite::Error::InvalidQuery)?,pattern], |row| row.get(0))?.collect()).map_err(library_sql_error)?;
+        let ids: Vec<String> = transaction.prepare("SELECT id FROM media_assets WHERE blob_kind IN ('image','audio') AND (?1 IS NULL OR blob_kind=?1) AND media_library_search_key(COALESCE(json_extract(provenance_json,'$.source_label'),id)) LIKE ?5 ESCAPE '\\' AND (?2 IS NULL OR updated_at<?2 OR (updated_at=?2 AND id>?3)) AND blob_id NOT IN (SELECT id FROM media_blobs WHERE content_hash=?6) ORDER BY updated_at DESC,id ASC LIMIT ?4")
+            .and_then(|mut statement| statement.query_map(rusqlite::params![role_name,cursor.as_ref().map(|cursor| cursor.updated_at),cursor.as_ref().map(|cursor| cursor.id.as_str()),i64::try_from(limit+1).map_err(|_| rusqlite::Error::InvalidQuery)?,pattern,lettuce_media::REMOVED_IMAGE_HASH], |row| row.get(0))?.collect()).map_err(library_sql_error)?;
         let has_more = ids.len() > limit;
         let probes = if include_references {
             references::probes(&transaction).map_err(media_library_error)?
@@ -550,6 +557,11 @@ impl From<crate::ApiOperationError> for lettuce_media::MediaLibraryError {
 }
 
 impl crate::ApiOperationTransaction<'_, '_> {
+    /// Deletes a library asset. An image something still uses is taken off
+    /// its characters, personas and lorebooks; where history keeps naming it,
+    /// the stand-in from `store_removed_image` takes its place, so that must be
+    /// stored first. Audio in use, a running job and an unfinished import
+    /// keep the asset.
     pub fn remove_media_library_asset(
         &self,
         id: lettuce_types::AssetId,
@@ -557,25 +569,48 @@ impl crate::ApiOperationTransaction<'_, '_> {
     ) -> Result<Vec<ReleasedMediaObject>, lettuce_media::MediaLibraryError> {
         use lettuce_media::MediaLibraryError;
         let asset = id.to_string();
-        let exists: bool = self
+        let stored: Option<(String, String, String)> = self
             .transaction
             .query_row(
-                "SELECT EXISTS(SELECT 1 FROM media_assets WHERE id=?1)",
+                "SELECT asset.blob_id,asset.blob_kind,blob.content_hash FROM media_assets asset JOIN media_blobs blob ON blob.id=asset.blob_id WHERE asset.id=?1",
                 [&asset],
-                |row| row.get(0),
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
             )
+            .optional()
             .map_err(|error| {
                 tracing::warn!(%error, "remove media library asset failed");
                 MediaLibraryError::Storage {
                     reason: "remove media library asset: a storage step failed",
                 }
             })?;
-        if !exists {
+        let Some((blob, kind, hash)) = stored else {
+            return Err(MediaLibraryError::NotFound);
+        };
+        if hash == lettuce_media::REMOVED_IMAGE_HASH {
             return Err(MediaLibraryError::NotFound);
         }
-        let owners = references::owners(self.transaction, &asset).map_err(media_library_error)?;
+        let mut owners =
+            references::owners(self.transaction, &asset).map_err(media_library_error)?;
         if !owners.is_empty() {
-            return Err(MediaLibraryError::InUse(owners));
+            if kind != "image" || self.owned_by_running_work(&owners)? {
+                return Err(MediaLibraryError::InUse(owners));
+            }
+            self.detach_library_image(&asset, now)?;
+            owners = references::owners(self.transaction, &asset).map_err(media_library_error)?;
+        }
+        if !owners.is_empty() {
+            let replaced = self
+                .transaction
+                .execute(
+                    "UPDATE media_assets SET blob_id=(SELECT id FROM media_blobs WHERE content_hash=?2 AND state='ready'),retention='persistent',expires_at=NULL,revision=revision+1,updated_at=?3 WHERE id=?1 AND EXISTS(SELECT 1 FROM media_blobs WHERE content_hash=?2 AND state='ready')",
+                    rusqlite::params![asset, lettuce_media::REMOVED_IMAGE_HASH, now.get()],
+                )
+                .map_err(library_sql_error)?;
+            if replaced == 0 {
+                return Err(MediaLibraryError::InUse(owners));
+            }
+            return release_blobs(self.transaction, BTreeSet::from([blob]))
+                .map_err(media_library_error);
         }
         self.transaction.execute("UPDATE media_assets SET retention='persistent',expires_at=NULL,revision=revision+1,updated_at=?2 WHERE id=?1", rusqlite::params![asset,now.get()]).map_err(|error| {
             tracing::warn!(%error, "remove media library asset failed");
@@ -596,6 +631,106 @@ impl crate::ApiOperationTransaction<'_, '_> {
             })?;
         collect_in(self.transaction, now).map_err(media_library_error)
     }
+
+    fn owned_by_running_work(
+        &self,
+        owners: &[lettuce_media::MediaReference],
+    ) -> Result<bool, lettuce_media::MediaLibraryError> {
+        use lettuce_media::MediaReferenceKind as Kind;
+        for owner in owners {
+            let running = match owner.kind {
+                Kind::LegacyImport => true,
+                Kind::Job => self
+                    .transaction
+                    .query_row(
+                        &format!(
+                            "SELECT EXISTS(SELECT 1 FROM jobs WHERE id=?1 AND state NOT IN {FINISHED_JOB})"
+                        ),
+                        [&owner.owner_id],
+                        |row| row.get(0),
+                    )
+                    .map_err(library_sql_error)?,
+                _ => false,
+            };
+            if running {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+
+    fn detach_library_image(
+        &self,
+        asset: &str,
+        now: TimestampMillis,
+    ) -> Result<(), lettuce_media::MediaLibraryError> {
+        let detach_error = |error: lettuce_characters::RepositoryError| {
+            tracing::warn!(%error, "detach library image failed");
+            lettuce_media::MediaLibraryError::Storage {
+                reason: "detach library image: an owner could not be updated",
+            }
+        };
+        let characters: Vec<String> = self
+            .transaction
+            .prepare("SELECT character_id FROM character_media WHERE asset_id=?1")
+            .and_then(|mut statement| statement.query_map([asset], |row| row.get(0))?.collect())
+            .map_err(library_sql_error)?;
+        for id in characters {
+            let id = parse_owner(&id)?;
+            let character = self.library_character(id).map_err(detach_error)?;
+            let links = character.media.links.iter();
+            for link in links.filter(|link| link.asset_id.to_string() == asset) {
+                self.set_library_character_media(
+                    id,
+                    character.revision,
+                    link.slot,
+                    link.ordinal,
+                    None,
+                    now,
+                )
+                .map_err(detach_error)?;
+            }
+        }
+        let personas: Vec<(String, i64, String, u32)> = self
+            .transaction
+            .prepare("SELECT persona.id,persona.revision,media.slot,media.ordinal FROM persona_media media JOIN personas persona ON persona.id=media.persona_id WHERE media.asset_id=?1 AND persona.status='active'")
+            .and_then(|mut statement| {
+                statement
+                    .query_map([asset], |row| {
+                        Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?))
+                    })?
+                    .collect()
+            })
+            .map_err(library_sql_error)?;
+        for (id, revision, slot, ordinal) in personas {
+            let slot = if slot == "avatar" {
+                lettuce_characters::PersonaMediaSlot::Avatar
+            } else {
+                lettuce_characters::PersonaMediaSlot::DesignReference
+            };
+            let revision = u64::try_from(revision)
+                .map(lettuce_types::Revision::new)
+                .map_err(|_| lettuce_media::MediaLibraryError::InvalidData {
+                    reason: "detach library image: a stored revision is invalid",
+                })?;
+            self.set_library_persona_media(parse_owner(&id)?, revision, slot, ordinal, None, now)
+                .map_err(detach_error)?;
+        }
+        self.transaction
+            .execute(
+                "UPDATE lorebooks SET icon_asset_id=NULL,revision=revision+1,updated_at=max(updated_at,?2) WHERE icon_asset_id=?1",
+                rusqlite::params![asset, now.get()],
+            )
+            .map_err(library_sql_error)?;
+        Ok(())
+    }
+}
+
+fn parse_owner<T: std::str::FromStr>(id: &str) -> Result<T, lettuce_media::MediaLibraryError> {
+    id.parse()
+        .map_err(|_| lettuce_media::MediaLibraryError::InvalidData {
+            reason: "detach library image: a stored owner id is invalid",
+        })
 }
 
 #[cfg(test)]

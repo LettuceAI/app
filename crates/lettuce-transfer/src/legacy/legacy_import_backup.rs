@@ -194,7 +194,13 @@ impl LegacyImportBackup {
             )?;
             if assets
                 .get(asset)
-                .is_some_and(|asset| asset.blob_id.to_string() != blob)
+                .map(|asset| asset.blob_id.to_string())
+                .is_some_and(|stored| {
+                    stored != blob
+                        && !blobs
+                            .get(&stored)
+                            .is_some_and(|blob| lettuce_media::is_removed_image(&blob.content_hash))
+                })
                 || blobs.get(blob).is_some_and(|blob| {
                     blob.content_hash.as_str() != hash
                         || i64::try_from(blob.byte_size)

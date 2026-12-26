@@ -74,7 +74,7 @@
     "character": "Tatanggalin din ang mga chat at memory nito.",
     "persona": "Matatanggal din ang lahat ng chat, relasyon, at iba pang nakakabit dito. Hindi na ito maibabalik.",
     "lorebook": "Mawawalan ng access ang mga karakter at chat na gumagamit nito sa mga entry nito.",
-    "image": "Tatanggalin ang larawan sa device na ito. Hindi matatanggal ang mga larawang ginagamit pa.",
+    "image": "Tatanggalin ang larawan sa device na ito, pati sa mga character, persona at chat na gumagamit nito. Hindi na ito maibabalik.",
     "audio": "Tatanggalin ang recording sa device na ito. Hindi matatanggal ang mga recording na ginagamit pa."
   },
   "empty": {

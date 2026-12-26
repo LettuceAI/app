@@ -1856,7 +1856,8 @@ fn export_uec3_lorebook(
         .book
         .icon_asset_id
         .map(|id| add_uec3_asset(context, id, &mut assets, &mut ids))
-        .transpose()?;
+        .transpose()?
+        .flatten();
     Ok(Uec3Export::new(
         context,
         uec3::Entity::Lorebook(uec3::Lorebook::from_details(book, icon)),
@@ -2274,16 +2275,18 @@ fn add_uec3_asset(
     id: lettuce_types::AssetId,
     assets: &mut std::collections::BTreeMap<String, lettuce_transfer::uec3::Asset>,
     ids: &mut std::collections::BTreeMap<String, lettuce_types::AssetId>,
-) -> Result<String, ApiError> {
+) -> Result<Option<String>, ApiError> {
     let media = context
         .media()
         .ok_or_else(|| api_error(ApiErrorCode::Unavailable, "no media store is open"))?;
-    let opened = media
-        .open_ready(id)
-        .map_err(|error| api_error(ApiErrorCode::Unavailable, error.to_string()))?;
+    let opened = match media.open_ready(id) {
+        Ok(opened) => opened,
+        Err(lettuce_media::MediaStoreError::AssetNotFound) => return Ok(None),
+        Err(error) => return Err(api_error(ApiErrorCode::Unavailable, error.to_string())),
+    };
     let hash = opened.blob.content_hash.as_str();
     if let Some((key, _)) = assets.iter().find(|(_, asset)| asset.blake3 == hash) {
-        return Ok(format!("asset:{key}"));
+        return Ok(Some(format!("asset:{key}")));
     }
     let key = format!("a{}", assets.len() + 1);
     assets.insert(
@@ -2294,7 +2297,7 @@ fn add_uec3_asset(
         },
     );
     ids.insert(key.clone(), id);
-    Ok(format!("asset:{key}"))
+    Ok(Some(format!("asset:{key}")))
 }
 
 pub(super) struct Uec3Export {
@@ -2394,7 +2397,8 @@ pub(super) fn export_uec3_persona(
             .book
             .icon_asset_id
             .map(|id| add_uec3_asset(context, id, &mut assets, &mut ids))
-            .transpose()?;
+            .transpose()?
+            .flatten();
         let key = format!("l{}", dependencies.len() + 1);
         lorebooks.push(uec3::LorebookBinding {
             book: format!("dep:{key}"),
@@ -2411,7 +2415,8 @@ pub(super) fn export_uec3_persona(
         .iter()
         .find(|link| link.slot == lettuce_characters::PersonaMediaSlot::Avatar)
         .map(|link| add_uec3_asset(context, link.asset_id, &mut assets, &mut ids))
-        .transpose()?;
+        .transpose()?
+        .flatten();
     let mut references = persona
         .media
         .links
@@ -2421,7 +2426,9 @@ pub(super) fn export_uec3_persona(
     references.sort_by_key(|link| link.ordinal);
     let references = references
         .into_iter()
-        .map(|link| add_uec3_asset(context, link.asset_id, &mut assets, &mut ids))
+        .filter_map(|link| {
+            add_uec3_asset(context, link.asset_id, &mut assets, &mut ids).transpose()
+        })
         .collect::<Result<Vec<_>, _>>()?;
     Ok(Uec3Export::new(
         context,
@@ -2646,7 +2653,8 @@ fn export_uec3_template(
                     .book
                     .icon_asset_id
                     .map(|id| add_uec3_asset(context, id, &mut assets, &mut ids))
-                    .transpose()?;
+                    .transpose()?
+                    .flatten();
                 let key = format!("l{}", index + 1);
                 references.push(format!("dep:{key}"));
                 dependencies.push(uec3::Dependency {

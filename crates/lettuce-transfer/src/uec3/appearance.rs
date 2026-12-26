@@ -358,7 +358,7 @@ impl ChatAppearance {
 impl WidgetNode {
     pub fn from_native(
         value: &lettuce_characters::WidgetNode,
-        asset: &mut impl FnMut(lettuce_types::AssetId) -> Result<String, super::Error>,
+        asset: &mut impl FnMut(lettuce_types::AssetId) -> Result<Option<String>, super::Error>,
         character: &mut impl FnMut(lettuce_types::CharacterId) -> Result<String, super::Error>,
     ) -> Result<Self, super::Error> {
         Ok(match value {
@@ -431,8 +431,11 @@ impl WidgetNode {
                         WidgetImageSource::PersonaAvatar
                     }
                     lettuce_characters::WidgetImageSource::LogicalAsset { asset_id } => {
-                        WidgetImageSource::LogicalAsset {
-                            asset_id: asset(*asset_id)?,
+                        match asset(*asset_id)? {
+                            Some(asset_id) => WidgetImageSource::LogicalAsset { asset_id },
+                            None => WidgetImageSource::UnresolvedLegacy {
+                                token: asset_id.to_string(),
+                            },
                         }
                     }
                     lettuce_characters::WidgetImageSource::UnresolvedLegacy { token } => {

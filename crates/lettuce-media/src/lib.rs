@@ -10,6 +10,7 @@ mod asset;
 mod blob;
 mod library;
 mod local;
+mod removed;
 mod repository;
 
 pub use asset::{
@@ -32,4 +33,5 @@ pub use local::{
     OpenedMediaAsset, ReleasedMediaObject, SyncMediaAsset, install_backup_media_object,
     pin_media_objects, sniff_media_kind,
 };
+pub use removed::{REMOVED_IMAGE_HASH, is_removed_image};
 pub use repository::{MediaAssetRepository, MediaAssetRepositoryError};

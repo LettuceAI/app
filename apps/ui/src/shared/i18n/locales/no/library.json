@@ -74,7 +74,7 @@
     "character": "Samtalene og minnene slettes sammen med den.",
     "persona": "Alle samtalene, relasjonene og alt annet som hører til den, slettes også. Dette kan ikke angres.",
     "lorebook": "Karakterer og samtaler som bruker den, mister tilgang til oppføringene.",
-    "image": "Bildet fjernes fra denne enheten. Bilder som fortsatt er i bruk, kan ikke slettes.",
+    "image": "Bildet fjernes fra denne enheten, også fra karakterer, personaer og samtaler som bruker det. Dette kan ikke angres.",
     "audio": "Opptaket fjernes fra denne enheten. Opptak som fortsatt er i bruk, kan ikke slettes."
   },
   "empty": {

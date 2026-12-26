@@ -1075,3 +1075,87 @@ fn library_counts_include_media_without_reading_a_page() {
     assert!(page.next_cursor.is_some());
     assert_eq!(database.library_counts().expect("counts"), counts);
 }
+
+fn removed_image_blob(database: &Database) {
+    let blob = MediaBlobRepository::register(
+        database,
+        MediaBlob {
+            id: MediaBlobId::new(),
+            content_hash: ContentHash::parse(lettuce_media::REMOVED_IMAGE_HASH.to_owned())
+                .expect("hash"),
+            kind: MediaKind::Image,
+            mime_type: "image/png".into(),
+            byte_size: 98,
+            width: Some(64),
+            height: Some(64),
+            duration_ms: None,
+            validation_version: 1,
+            state: BlobState::Staged,
+            created_at: TimestampMillis::new(10),
+            updated_at: TimestampMillis::new(10),
+        },
+    )
+    .expect("register stand-in");
+    MediaBlobRepository::finalize_staged_to_ready(database, blob.id, blob.updated_at)
+        .expect("ready stand-in");
+}
+
+fn name_in_history(database: &Database, id: AssetId) {
+    let connection = database.connection().expect("connection");
+    connection
+        .execute_batch("CREATE TABLE IF NOT EXISTS message_pictures (id TEXT PRIMARY KEY, body TEXT NOT NULL) STRICT;")
+        .expect("history table");
+    connection
+        .execute(
+            "INSERT INTO message_pictures VALUES (?1,?2)",
+            params![uuid::Uuid::new_v4().to_string(), format!("[\"{id}\"]")],
+        )
+        .expect("history row");
+}
+
+#[test]
+fn removing_an_image_history_still_names_deletes_its_bytes_and_hides_it() {
+    let database = Database::open_in_memory().expect("database");
+    let (id, hash) = asset(&database, 'c', RetentionClass::Library);
+    let (twin, _) = asset(&database, 'c', RetentionClass::Library);
+    name_in_history(&database, id);
+    name_in_history(&database, twin);
+    let remove = |id, now| {
+        database.remove_media_library_asset(
+            id,
+            lettuce_types::RequestId::new(),
+            "remove",
+            TimestampMillis::new(now),
+        )
+    };
+    assert!(matches!(
+        remove(id, 11),
+        Err(lettuce_media::MediaLibraryError::InUse(_))
+    ));
+    removed_image_blob(&database);
+    assert!(remove(id, 12).expect("twin keeps the bytes").is_empty());
+    assert_eq!(database.library_counts().expect("counts").images, 1);
+    let released = remove(twin, 13).expect("last use of the bytes");
+    assert_eq!(released.len(), 1);
+    assert_eq!(released[0].content_hash, hash);
+    assert_eq!(database.library_counts().expect("counts").images, 0);
+    assert!(
+        MediaAssetRepository::get(&database, id)
+            .expect("asset")
+            .is_some()
+    );
+    let page = database
+        .media_library_page(
+            None,
+            lettuce_types::PageRequest {
+                cursor: None,
+                limit: lettuce_types::PageLimit::new(10),
+            },
+        )
+        .expect("page");
+    assert!(page.items.is_empty());
+    assert!(matches!(
+        remove(id, 14),
+        Err(lettuce_media::MediaLibraryError::NotFound)
+    ));
+}

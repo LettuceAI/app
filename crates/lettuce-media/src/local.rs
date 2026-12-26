@@ -849,7 +849,8 @@ where
             .collect())
     }
 
-    /// Opens only a ready catalog asset and returns a descriptor-backed reader.
+    /// Opens only a ready catalog asset and returns a descriptor-backed
+    /// reader. An image the user deleted is reported as not found.
     pub fn open_ready(&self, asset_id: AssetId) -> Result<OpenedMediaAsset, MediaStoreError> {
         let asset = self
             .assets
@@ -881,6 +882,9 @@ where
         }
         if blob.state != BlobState::Ready {
             return Err(MediaStoreError::NotReady);
+        }
+        if crate::is_removed_image(&blob.content_hash) {
+            return Err(MediaStoreError::AssetNotFound);
         }
         let key = object_key(&blob.content_hash)?;
         let metadata =

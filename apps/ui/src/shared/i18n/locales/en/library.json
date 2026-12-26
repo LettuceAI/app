@@ -74,7 +74,7 @@
     "character": "Its chats and memories are deleted with it.",
     "persona": "All of its chats, relationships and everything else that belongs to it are deleted too. This cannot be undone.",
     "lorebook": "Characters and chats that use it lose access to its entries.",
-    "image": "The image is removed from this device. Images still in use cannot be deleted.",
+    "image": "The image is removed from this device, including the characters, personas and chats that use it. This cannot be undone.",
     "audio": "The recording is removed from this device. Recordings still in use cannot be deleted."
   },
   "empty": {

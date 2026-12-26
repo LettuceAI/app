@@ -4427,6 +4427,11 @@ fn settle_media_asset_change(
             crate::media_from_row,
         )
         .map_err(|_| ApplyOneError::Storage)?;
+    if lettuce_media::is_removed_image(&blob.content_hash)
+        || lettuce_media::is_removed_image(&incoming.blob.content_hash)
+    {
+        return Ok(false);
+    }
     let expected = incoming.asset;
     if current.kind != expected.kind
         || current.origin != expected.origin

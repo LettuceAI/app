@@ -165,6 +165,15 @@ pub(super) async fn media_library_remove_with_checkpoint(
             let digest = blake3::hash(request.asset_id.as_bytes())
                 .to_hex()
                 .to_string();
+            let used = match context.backend().database().media_references(id) {
+                Ok(references) => !references.is_empty(),
+                Err(_) => false,
+            };
+            if used {
+                media
+                    .store_removed_image()
+                    .map_err(|error| media_error(Some(request.asset_id.clone()), error))?;
+            }
             let mut database_error = None;
             let removed = media
                 .remove_released_objects(|| {
