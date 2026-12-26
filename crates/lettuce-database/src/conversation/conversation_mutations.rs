@@ -9036,15 +9036,19 @@ pub(crate) mod tests {
             // Recreate the runtime section as exported before the settings changed.
             let mut runtime = graph.conversation_runtime.clone();
             let record = runtime.conversations[0].turns[0].attempts[0]
-                .initial_inference.as_mut().expect("exported settlement");
+                .initial_inference
+                .as_mut()
+                .expect("exported settlement");
             assert_ne!(record.binding, binding);
             record.binding = binding.clone();
             let current = serde_json::to_string(&record.request).expect("current request");
             let original = serde_json::to_string(&stored_request).expect("original request");
-            let section = serde_json::to_string(&runtime).expect("runtime")
+            let section = serde_json::to_string(&runtime)
+                .expect("runtime")
                 .replace(&current, &original);
             graph.conversation_runtime = serde_json::from_str(&section).expect("legacy runtime");
-            lettuce_transfer::canonicalize_and_validate(graph).expect("valid historical settlement");
+            lettuce_transfer::canonicalize_and_validate(graph)
+                .expect("valid historical settlement");
 
             let mut changed = binding.clone();
             changed.request_fingerprint[0] ^= 1;

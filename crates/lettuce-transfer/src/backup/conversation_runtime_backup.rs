@@ -70,7 +70,8 @@ where
     {
         let original: Original<'_> = serde_json::from_str(raw.get()).map_err(D::Error::custom)?;
         if InitialInferenceBinding::from_serialized_request(conversation_id, original.request.get())
-            .as_ref() == Ok(&record.binding)
+            .as_ref()
+            == Ok(&record.binding)
         {
             record.binding = current;
         }
