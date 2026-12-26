@@ -36,6 +36,8 @@
     "appearance": "卡片与聊天",
     "cardStyle": "卡片样式",
     "cardStyleBody": "角色在“聊天”页的显示方式",
+    "bannerNoAvatar": "横幅卡片建议搭配头像使用",
+    "bannerNoAvatarBody": "没有头像或横幅图片时，卡片只显示背景颜色。",
     "cardCircle": "圆形",
     "cardBanner": "横幅",
     "banner": "横幅图片",

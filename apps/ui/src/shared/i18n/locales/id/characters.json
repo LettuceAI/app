@@ -36,6 +36,8 @@
     "appearance": "Kartu dan obrolan",
     "cardStyle": "Gaya kartu",
     "cardStyleBody": "Tampilan karakter di Obrolan",
+    "bannerNoAvatar": "Kartu banner paling bagus dengan avatar",
+    "bannerNoAvatarBody": "Tanpa avatar atau gambar banner, kartu hanya menampilkan warna latarnya.",
     "cardCircle": "Lingkaran",
     "cardBanner": "Banner",
     "banner": "Gambar banner",

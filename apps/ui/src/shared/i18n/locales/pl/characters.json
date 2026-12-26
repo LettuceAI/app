@@ -39,6 +39,8 @@
     "appearance": "Karta i czat",
     "cardStyle": "Styl karty",
     "cardStyleBody": "Jak postać wygląda w Czatach",
+    "bannerNoAvatar": "Karty z banerem najlepiej wyglądają z awatarem",
+    "bannerNoAvatarBody": "Bez awatara lub obrazu banera karta pokazuje tylko kolor tła.",
     "cardCircle": "Koło",
     "cardBanner": "Baner",
     "banner": "Obraz banera",

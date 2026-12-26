@@ -37,6 +37,8 @@
     "appearance": "Karte und Chat",
     "cardStyle": "Kartenstil",
     "cardStyleBody": "Wie der Charakter unter Chats aussieht",
+    "bannerNoAvatar": "Bannerkarten sehen mit Avatar am besten aus",
+    "bannerNoAvatarBody": "Ohne Avatar oder Bannerbild zeigt die Karte nur ihre Hintergrundfarbe.",
     "cardCircle": "Kreis",
     "cardBanner": "Banner",
     "banner": "Bannerbild",

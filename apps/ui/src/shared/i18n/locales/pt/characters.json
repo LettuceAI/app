@@ -38,6 +38,8 @@
     "appearance": "Card e conversa",
     "cardStyle": "Estilo do card",
     "cardStyleBody": "Como o personagem aparece em Conversas",
+    "bannerNoAvatar": "Os cartões de banner ficam melhores com um avatar",
+    "bannerNoAvatarBody": "Sem avatar nem imagem do banner, o cartão mostra apenas a cor de fundo.",
     "cardCircle": "Círculo",
     "cardBanner": "Banner",
     "banner": "Imagem do banner",

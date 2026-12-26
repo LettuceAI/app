@@ -38,6 +38,8 @@
     "appearance": "Tarjeta y chat",
     "cardStyle": "Estilo de tarjeta",
     "cardStyleBody": "Cómo se ve el personaje en Chats",
+    "bannerNoAvatar": "Las tarjetas de banner lucen mejor con un avatar",
+    "bannerNoAvatarBody": "Sin avatar ni imagen de banner, la tarjeta solo muestra su color de fondo.",
     "cardCircle": "Círculo",
     "cardBanner": "Banner",
     "banner": "Imagen de banner",

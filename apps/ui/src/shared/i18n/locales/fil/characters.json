@@ -37,6 +37,8 @@
     "appearance": "Card at chat",
     "cardStyle": "Estilo ng card",
     "cardStyleBody": "Paano lumalabas ang karakter sa Chats",
+    "bannerNoAvatar": "Mas maganda ang banner card kapag may avatar",
+    "bannerNoAvatarBody": "Kung walang avatar o larawan ng banner, kulay ng background lang ang makikita sa card.",
     "cardCircle": "Bilog",
     "cardBanner": "Banner",
     "banner": "Larawan ng banner",

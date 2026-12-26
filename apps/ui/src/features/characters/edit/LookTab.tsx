@@ -4,7 +4,7 @@ import { DesignReferences } from "@/shared/ui/DesignReferences";
 import { AvatarLibraryButton } from "@/entities/image-input";
 import { CardStyleRows } from "../components/CardStyleRows";
 import { draftSetters } from "../components/draft-setters";
-import { CardPreview, ImageField } from "../components/ImageFields";
+import { BannerAvatarHint, CardPreview, ImageField } from "../components/ImageFields";
 import { useImagePicker } from "../components/use-image-picker";
 import type { StepProps } from "../components/step-props";
 import { withImage, withReferences } from "../data/form";
@@ -23,6 +23,7 @@ export function LookTab({ api, form, update }: StepProps) {
       <ListGroup>
         <CardStyleRows api={api} form={form} update={update} inline />
       </ListGroup>
+      <BannerAvatarHint form={form} />
       {form.draft.presentation.card_style === "banner" && image("banner", t("identity.banner"), t("identity.bannerBody"))}
     </div>
     <div className="min-w-0 space-y-6">

@@ -37,6 +37,8 @@
     "appearance": "Kort og samtale",
     "cardStyle": "Kortstil",
     "cardStyleBody": "Hvordan karakteren ser ut i Samtaler",
+    "bannerNoAvatar": "Bannerkort ser best ut med en avatar",
+    "bannerNoAvatarBody": "Uten avatar eller bannerbilde viser kortet bare bakgrunnsfargen.",
     "cardCircle": "Sirkel",
     "cardBanner": "Banner",
     "banner": "Bannerbilde",

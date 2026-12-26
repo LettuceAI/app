@@ -37,6 +37,8 @@
     "appearance": "Κάρτα και συνομιλία",
     "cardStyle": "Στυλ κάρτας",
     "cardStyleBody": "Πώς φαίνεται ο χαρακτήρας στις Συνομιλίες",
+    "bannerNoAvatar": "Οι κάρτες με πανό δείχνουν καλύτερα με avatar",
+    "bannerNoAvatarBody": "Χωρίς avatar ή εικόνα πανό, η κάρτα δείχνει μόνο το χρώμα φόντου.",
     "cardCircle": "Κύκλος",
     "cardBanner": "Πανό",
     "banner": "Εικόνα πανό",

@@ -36,6 +36,8 @@
     "appearance": "Thẻ và trò chuyện",
     "cardStyle": "Kiểu thẻ",
     "cardStyleBody": "Cách nhân vật hiển thị trong Trò chuyện",
+    "bannerNoAvatar": "Thẻ banner đẹp nhất khi có ảnh đại diện",
+    "bannerNoAvatarBody": "Nếu không có ảnh đại diện hoặc ảnh banner, thẻ chỉ hiện màu nền.",
     "cardCircle": "Tròn",
     "cardBanner": "Banner",
     "banner": "Ảnh banner",

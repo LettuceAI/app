@@ -37,6 +37,8 @@
     "appearance": "Kart ve sohbet",
     "cardStyle": "Kart stili",
     "cardStyleBody": "Karakterin Sohbetler ekranında nasıl göründüğü",
+    "bannerNoAvatar": "Banner kartlar avatarla daha iyi görünür",
+    "bannerNoAvatarBody": "Avatar veya banner görseli yoksa kartta yalnızca arka plan rengi görünür.",
     "cardCircle": "Daire",
     "cardBanner": "Banner",
     "banner": "Banner görseli",

@@ -38,6 +38,8 @@
     "appearance": "Carte et discussion",
     "cardStyle": "Style de carte",
     "cardStyleBody": "L'allure du personnage dans Discussions",
+    "bannerNoAvatar": "Les cartes bannière rendent mieux avec un avatar",
+    "bannerNoAvatarBody": "Sans avatar ni image de bannière, la carte n'affiche que sa couleur de fond.",
     "cardCircle": "Cercle",
     "cardBanner": "Bannière",
     "banner": "Image de bannière",

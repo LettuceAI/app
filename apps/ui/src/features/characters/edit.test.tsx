@@ -178,6 +178,25 @@ describe("character edit page", () => {
     expect(crop).toHaveBeenCalledTimes(1);
   });
 
+  it.each([
+    { slot: null, hinted: true },
+    { slot: "avatar_original" as const, hinted: false },
+    { slot: "banner" as const, hinted: false },
+  ])("recommends an avatar for a banner card without a picture ($slot)", async ({ slot, hinted }) => {
+    const view = roleplay();
+    view.draft.media = slot ? [{ asset_id: "picture", slot, ordinal: 0 }] : [];
+    view.assets = slot ? [{ asset_id: "picture", url: "asset://picture" }] : [];
+    await renderEdit(view);
+    fireEvent.click(tab("Look"));
+    const hint = () => screen.queryByText("Banner cards look best with an avatar");
+    const banner = await screen.findByRole("radio", { name: "Banner" });
+    expect(hint()).toBeNull();
+    fireEvent.click(banner);
+    expect(hint() !== null).toBe(hinted);
+    fireEvent.click(screen.getByRole("radio", { name: "Circle" }));
+    expect(hint()).toBeNull();
+  });
+
   it("shows the stored values, offers saving only after a change and discards back to them", async () => {
     await renderEdit(roleplay());
     expect(nameInput().value).toBe("Cassian");

@@ -37,6 +37,8 @@
     "appearance": "Kártya és beszélgetés",
     "cardStyle": "Kártyastílus",
     "cardStyleBody": "Hogyan jelenik meg a karakter a Beszélgetésekben",
+    "bannerNoAvatar": "A bannerkártyák avatarral mutatnak a legjobban",
+    "bannerNoAvatarBody": "Avatar vagy bannerkép nélkül a kártyán csak a háttérszín látszik.",
     "cardCircle": "Kör",
     "cardBanner": "Banner",
     "banner": "Bannerkép",

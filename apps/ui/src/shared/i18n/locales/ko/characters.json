@@ -36,6 +36,8 @@
     "appearance": "카드 및 채팅",
     "cardStyle": "카드 스타일",
     "cardStyleBody": "채팅 화면에서 캐릭터가 보이는 방식",
+    "bannerNoAvatar": "배너 카드는 아바타가 있을 때 가장 보기 좋아요",
+    "bannerNoAvatarBody": "아바타나 배너 이미지가 없으면 카드에 배경색만 보여요.",
     "cardCircle": "원형",
     "cardBanner": "배너",
     "banner": "배너 이미지",

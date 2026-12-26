@@ -6,7 +6,7 @@ import { withImage } from "../data/form";
 import { CardStyleRows } from "./CardStyleRows";
 import { CharacterMode } from "./CharacterMode";
 import { AvatarGenerate } from "./AvatarGenerate";
-import { AvatarPicker, CardPreview, ImageField } from "./ImageFields";
+import { AvatarPicker, BannerAvatarHint, CardPreview, ImageField } from "./ImageFields";
 import { useImagePicker } from "./use-image-picker";
 import { NameField } from "./ProfileFields";
 import type { StepProps } from "./step-props";
@@ -33,6 +33,7 @@ export function IdentityStep({ api, form, update, onImport, importing, onModeLoa
       <ListGroup>
         <CardStyleRows api={api} form={form} update={update} />
       </ListGroup>
+      <BannerAvatarHint form={form} />
       {draft.presentation.card_style === "banner" && image("banner", t("identity.banner"), t("identity.bannerBody"))}
     </div>
     <div className="space-y-6">

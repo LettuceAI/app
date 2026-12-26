@@ -36,6 +36,8 @@
     "appearance": "カードとチャット",
     "cardStyle": "カードスタイル",
     "cardStyleBody": "チャット画面でのキャラクターの見え方",
+    "bannerNoAvatar": "バナーカードにはアバターの設定がおすすめです",
+    "bannerNoAvatarBody": "アバターもバナー画像もない場合、カードには背景色だけが表示されます。",
     "cardCircle": "円形",
     "cardBanner": "バナー",
     "banner": "バナー画像",

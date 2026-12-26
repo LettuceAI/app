@@ -36,6 +36,8 @@
     "appearance": "角色卡與對話",
     "cardStyle": "角色卡樣式",
     "cardStyleBody": "角色在對話列表中的外觀",
+    "bannerNoAvatar": "橫幅卡片建議搭配大頭貼使用",
+    "bannerNoAvatarBody": "沒有大頭貼或橫幅圖片時，卡片只會顯示背景顏色。",
     "cardCircle": "圓形",
     "cardBanner": "橫幅",
     "banner": "橫幅圖片",

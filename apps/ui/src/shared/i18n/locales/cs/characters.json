@@ -39,6 +39,8 @@
     "appearance": "Karta a chat",
     "cardStyle": "Styl karty",
     "cardStyleBody": "Jak postava vypadá v Chatech",
+    "bannerNoAvatar": "Bannerové karty vypadají nejlépe s avatarem",
+    "bannerNoAvatarBody": "Bez avataru nebo obrázku banneru ukazuje karta jen barvu pozadí.",
     "cardCircle": "Kruh",
     "cardBanner": "Banner",
     "banner": "Obrázek banneru",

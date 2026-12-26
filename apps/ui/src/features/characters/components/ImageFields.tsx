@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { Camera, Image as ImageIcon, Trash2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { Avatar, BANNER_ASPECT_RATIO, Button, CharacterCard, Field, icon, IconButton } from "@lettuceai/crisp";
+import { Alert, Avatar, BANNER_ASPECT_RATIO, Button, CharacterCard, Field, icon, IconButton } from "@lettuceai/crisp";
 import type { AssetRef, CharacterSummary } from "@/api/generated/bindings";
 import { useCardColors } from "@/features/home";
 import type { StepProps } from "./step-props";
@@ -31,6 +31,13 @@ export function ImageField({ title, hint, image, busy, onChoose, onRemove, onRep
     </div> : <Button variant="secondary" block disabled={busy} className="h-36 whitespace-normal border-dashed bg-surface-1 @2xl:h-52" leading={<ImageIcon size={icon.xl} />} onClick={onChoose}>{t("identity.chooseImage")}</Button>}
     {actions}
   </Field>;
+}
+
+export function BannerAvatarHint({ form }: Pick<StepProps, "form">) {
+  const { t } = useTranslation("characters");
+  const { draft, images } = form;
+  if (draft.presentation.card_style !== "banner" || images.avatar_original || images.banner) return null;
+  return <Alert tone="warning" title={t("identity.bannerNoAvatar")} description={t("identity.bannerNoAvatarBody")} />;
 }
 
 export function CardPreview({ api, form }: Pick<StepProps, "api" | "form">) {
