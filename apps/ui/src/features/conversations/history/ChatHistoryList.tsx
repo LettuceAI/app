@@ -3,7 +3,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Archive, ArchiveRestore, ChevronDown, Download, MoreHorizontal, Pencil, Trash2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import {
-  Badge, Button, confirm, EmptyState, FilterBar, icon, IconButton, Input, ListGroup, ListRowButton, Menu, MenuContent, MenuItem, MenuTrigger, Pagination, SearchField, Sheet, toast, useCompactLayout,
+  Badge, Button, confirm, EmptyState, FilterBar, icon, IconButton, InlineMarkdown, Input, ListGroup, ListRowButton, Menu, MenuContent, MenuItem, MenuTrigger, Pagination, relativeTime, SearchField, Sheet, toast, useCompactLayout,
 } from "@lettuceai/crisp";
 import { RowsSkeleton } from "@/shared/ui/skeletons";
 import type { ConversationSummary, LifecycleFilter } from "@/api/generated/bindings";
@@ -16,6 +16,7 @@ interface ChatHistoryListProps {
   api: ApiClient;
   characterId: string | null;
   groupId?: string | null;
+  sourceName?: string | undefined;
   currentConversationId?: string;
   busy: boolean;
   run: <T>(task: () => Promise<T>) => Promise<T | undefined>;
@@ -51,7 +52,7 @@ export function RenameRow({ initial, onSave, onCancel, busy, label, saveLabel }:
   );
 }
 
-export function ChatHistoryList({ api, characterId, groupId = null, currentConversationId, busy, run, actionsOpen, onActionsOpenChange, onOpen, onRemoveCurrent, emptyAction }: ChatHistoryListProps) {
+export function ChatHistoryList({ api, characterId, groupId = null, sourceName, currentConversationId, busy, run, actionsOpen, onActionsOpenChange, onOpen, onRemoveCurrent, emptyAction }: ChatHistoryListProps) {
   const { t, i18n } = useTranslation("conversations");
   const queryClient = useQueryClient();
   const phone = useCompactLayout();
@@ -77,6 +78,8 @@ export function ChatHistoryList({ api, characterId, groupId = null, currentConve
   if (chats.isPending) return <RowsSkeleton icon={false} />;
   if (chats.isError) return <FailureState error={chats.error} onRetry={() => void chats.refetch()} />;
   const date = new Intl.DateTimeFormat(i18n.language, { dateStyle: "medium", timeStyle: "short" });
+
+  const untitled = (chat: ConversationSummary) => chat.title === sourceName && chat.last_message_preview !== null;
 
   const remove = async (chat: ConversationSummary) => {
     const sure = await confirm({
@@ -131,11 +134,11 @@ export function ChatHistoryList({ api, characterId, groupId = null, currentConve
             ) : (
               <div key={chat.id} className="flex items-center">
                 <ListRowButton
-                  title={chat.title || t("settings.history.untitled")}
+                  title={untitled(chat) ? <InlineMarkdown>{chat.last_message_preview!}</InlineMarkdown> : chat.title || t("settings.history.untitled")}
                   description={
                     <span className="block">
-                      {chat.last_message_preview && <span className="block truncate">{chat.last_message_preview}</span>}
-                      <span className="block text-xs text-fg-3">{t("settings.history.meta", { count: chat.message_count, date: date.format(chat.updated_at) })}</span>
+                      {chat.last_message_preview && !untitled(chat) && <span className="block truncate"><InlineMarkdown>{chat.last_message_preview}</InlineMarkdown></span>}
+                      <span className="block text-xs text-fg-3" title={date.format(chat.updated_at)}>{t("settings.history.meta", { count: chat.message_count, date: relativeTime(chat.updated_at, undefined, i18n.language) })}</span>
                     </span>
                   }
                   trailing={

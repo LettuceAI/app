@@ -9,10 +9,12 @@ import { ChatHistoryList } from "../../history/ChatHistoryList";
 import type { PanelCtx } from "./context";
 
 export function HistoryView({ ctx }: { ctx: PanelCtx }) {
+  const character = useQuery(characterQuery(ctx.api, ctx.characterId));
   return (
     <ChatHistoryList
       api={ctx.api}
       characterId={ctx.characterId}
+      sourceName={character.data?.draft.profile.name}
       groupId={ctx.view.source.type === "group" ? ctx.view.source.group_id : null}
       currentConversationId={ctx.conversationId}
       busy={ctx.busy}

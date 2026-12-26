@@ -540,7 +540,9 @@ describe("chat settings panel", () => {
       conversationsList: ({ character_id }) => ({ status: "ok", data: { items: character_id ? [summary("c1", "Harbour"), summary("c2", "Lighthouse", { archived: true })] : [], next_cursor: null } }),
     } });
     fireEvent.click(await screen.findByRole("button", { name: /^Chat history/ }));
-    expect((await screen.findByRole("button", { name: /^Harbour/ })).textContent).toContain("2023");
+    const harbour = await screen.findByRole("button", { name: /^Harbour/ });
+    expect(harbour.textContent).toMatch(/\d+ \w+ ago/);
+    expect(harbour.querySelector('[title*="2023"]')).toBeTruthy();
     fireEvent.click(screen.getByRole("radio", { name: "Archived" }));
     expect(screen.getByRole("button", { name: /^Lighthouse/ })).toBeTruthy();
     expect(screen.queryByRole("button", { name: /^Harbour/ })).toBeNull();

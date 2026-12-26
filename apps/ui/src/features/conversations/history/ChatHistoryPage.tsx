@@ -56,6 +56,7 @@ function HistoryScreen({ characterId }: { characterId: string }) {
   return (
     <Page
       title={t("settings.views.history")}
+      meta={character.data?.draft.profile.name}
       backLabel={t("header.back")}
       onBack={() => canGoBack ? router.history.back() : void navigate({ to: "/" })}
       actions={newChat}
@@ -64,11 +65,11 @@ function HistoryScreen({ characterId }: { characterId: string }) {
         <FailureState error={character.error} onRetry={() => void character.refetch()} />
       ) : (
         <div className="space-y-4">
-          <p className="truncate text-sm text-fg-3">{character.data.draft.profile.name}</p>
           {character.data.archived && <p className="text-sm text-fg-3">{t("historyPage.archivedCharacter")}</p>}
           <ChatHistoryList
             api={api}
             characterId={characterId}
+            sourceName={character.data.draft.profile.name}
             busy={busy}
             run={run}
             actionsOpen={actionsOpen}
