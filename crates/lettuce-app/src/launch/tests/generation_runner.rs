@@ -3348,7 +3348,12 @@ async fn app_backend_runs_resolved_group_speakers_and_rejects_unresolved_turns()
             })
             .collect::<Vec<_>>();
         assert!(texts.contains(&"[Traveller]: Hello cast."), "{texts:?}");
-        assert!(texts.contains(&"# Context Summary\nThe cast reached the harbor."));
+        assert!(
+            texts
+                .iter()
+                .any(|text| text.contains("# Context Summary\nThe cast reached the harbor.")),
+            "{texts:?}"
+        );
     }
     let replay = runner
         .run(
@@ -3963,6 +3968,15 @@ async fn bundled_default_prompt_renders_only_retrieved_memories_in_a_dynamic_dir
         "# Key Memories\nImportant facts to remember in this conversation:\nMemories within each section are ordered by estimated relevance to the current situation.\n- Mira prefers tea by the harbor."
             .to_string();
     let assert_retrieved_only = |system_texts: &[String]| {
+        // The bundled prompt sends one system message; its sections start at a heading.
+        let system_texts = &system_texts
+            .iter()
+            .flat_map(|text| text.split("\n\n# ").enumerate())
+            .map(|(index, section)| match index {
+                0 => section.to_owned(),
+                _ => format!("# {section}"),
+            })
+            .collect::<Vec<_>>();
         assert!(
             system_texts
                 .iter()

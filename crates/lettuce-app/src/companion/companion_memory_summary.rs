@@ -983,6 +983,9 @@ fn build_summary_request(
     {
         crate::companion::memory_cast::add_people(&mut messages, people);
     }
+    if prompt.condense {
+        crate::condense_prompt_messages(&mut messages);
+    }
     let user_label = fragment("summary_group_user_label", Vec::new())?;
     let character_label = fragment("summary_group_character_label", Vec::new())?;
     for source in sources {

@@ -941,6 +941,9 @@ fn build_first_request(
     {
         crate::companion::memory_cast::add_people(&mut messages, people);
     }
+    if prompt.condense {
+        crate::condense_prompt_messages(&mut messages);
+    }
     let mut in_chat = rendered
         .in_chat
         .iter()
@@ -1765,11 +1768,14 @@ mod tests {
                 _ => panic!("text-only memory prompt"),
             })
             .collect::<Vec<_>>();
-        assert!(text_messages.iter().any(|(role, text)| {
-            *role == MessageRole::System
-                && *text
-                    == "You maintain a long-term memory index for a conversation transcript. Extract durable facts, reconcile them against existing memories, and update the list without commentary."
-        }));
+        let system_messages = text_messages
+            .iter()
+            .filter(|(role, _)| *role == MessageRole::System)
+            .collect::<Vec<_>>();
+        assert_eq!(system_messages.len(), 1, "the built-in prompt condenses");
+        assert!(system_messages[0].1.starts_with(
+            "You maintain a long-term memory index for a conversation transcript. Extract durable facts, reconcile them against existing memories, and update the list without commentary.\n\n"
+        ));
         assert!(
             text_messages
                 .iter()
@@ -1783,12 +1789,12 @@ mod tests {
         assert!(
             !text_messages
                 .iter()
-                .any(|(_, text)| { text.starts_with("Companion memory rules:\n") })
+                .any(|(_, text)| { text.contains("Companion memory rules:\n") })
         );
         assert!(
             !text_messages
                 .iter()
-                .any(|(_, text)| { text.starts_with("Temporal memory rules:\n") })
+                .any(|(_, text)| { text.contains("Temporal memory rules:\n") })
         );
         let (last_role, last_text) = text_messages.last().expect("runtime input");
         assert_eq!(*last_role, MessageRole::User);
@@ -2168,7 +2174,7 @@ mod tests {
             .flat_map(|message| &message.parts)
             .any(|part| {
                 matches!(part, ProviderContextPart::Text { text }
-                    if text.starts_with("Temporal memory rules:\n"))
+                    if text.contains("Temporal memory rules:\n"))
             })
         };
         assert!(temporal_rules(&plain_run, false));

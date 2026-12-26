@@ -688,8 +688,9 @@ mod tests {
 
     #[test]
     fn design_reference_messages_follow_legacy_order() {
-        let document =
+        let mut document =
             crate::generation::built_in_prompts::seed_document(BuiltInPromptId::DesignReference);
+        document.condense = false;
         let (avatar, reference) = (AssetId::new(), AssetId::new());
         let messages = design_reference_messages(
             &document,

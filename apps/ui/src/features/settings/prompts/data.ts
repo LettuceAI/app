@@ -37,7 +37,7 @@ export function fromView(view: PromptView): Prompt {
 }
 export function newPrompt(source?: PromptView, name = ""): Prompt {
   const id = crypto.randomUUID();
-  if (!source) return { id, name, kind: "direct_chat", origin: { type: "user" }, condense: false, behavior: "legacy_v1", revision: null, sourceId: null, entries: [blankEntry("relative")] };
+  if (!source) return { id, name, kind: "direct_chat", origin: { type: "user" }, condense: true, behavior: "legacy_v1", revision: null, sourceId: null, entries: [blankEntry("relative")] };
   const draft = fromView(source);
   return { ...draft, id, name, revision: null, sourceId: source.prompt.id, origin: { type: "derived", source_id: source.prompt.id, source_name: source.prompt.name, source_deleted: false }, entries: draft.entries.map((entry) => ({ ...entry, id: crypto.randomUUID(), persisted: false, enabled: entry.enabled || entry.required, required: false, systemPrompt: false })) };
 }
