@@ -151,6 +151,21 @@ describe("playground generate", () => {
 });
 
 describe("playground feed", () => {
+  it("lists earlier generations as thumbnails once there is more than one", async () => {
+    const scroll = vi.spyOn(Element.prototype, "scrollTo");
+    await mount({ history: [entry({ id: "new", prompt: "a harbour", created_at: 2 }), entry({ id: "old", prompt: "a lighthouse", created_at: 1 })] });
+    const thumbnail = await waitFor(() => {
+      const found = document.querySelector<HTMLButtonElement>('button[title="a lighthouse"]');
+      expect(found).toBeTruthy();
+      return found!;
+    });
+    expect(document.querySelector('button[title="a harbour"]')?.getAttribute("aria-current")).toBe("true");
+    scroll.mockClear();
+    fireEvent.click(thumbnail);
+    expect(scroll).toHaveBeenCalledWith(expect.objectContaining({ behavior: "smooth" }));
+    scroll.mockRestore();
+  });
+
   it("shows a running generation as the live card and cancels it", async () => {
     const cancel = vi.fn<NonNullable<MockCallHandlers["jobCancel"]>>(() => ok(null));
     await mount({

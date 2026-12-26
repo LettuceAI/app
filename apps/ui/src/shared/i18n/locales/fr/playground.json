@@ -25,7 +25,7 @@
     "batch": "Nombre d'images",
     "quality": "Qualité",
     "style": "Style",
-    "defaultOption": "par défaut",
+    "defaultOption": "Par défaut",
     "hires": "Passe haute résolution",
     "hiresUpscaler": "Agrandisseur",
     "hiresNone": "Aucun agrandisseur installé",

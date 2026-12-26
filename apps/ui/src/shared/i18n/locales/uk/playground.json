@@ -25,7 +25,7 @@
     "batch": "Кількість зображень",
     "quality": "Якість",
     "style": "Стиль",
-    "defaultOption": "за замовчуванням",
+    "defaultOption": "За замовчуванням",
     "hires": "Hires fix",
     "hiresUpscaler": "Апскейлер",
     "hiresNone": "Немає встановлених апскейлерів",

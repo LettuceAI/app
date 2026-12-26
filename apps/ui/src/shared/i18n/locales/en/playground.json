@@ -25,7 +25,7 @@
     "batch": "Batch count",
     "quality": "Quality",
     "style": "Style",
-    "defaultOption": "default",
+    "defaultOption": "Default",
     "hires": "Hires fix",
     "hiresUpscaler": "Upscaler",
     "hiresNone": "No upscalers installed",

@@ -205,7 +205,7 @@ export function PlaygroundPage() {
       />
       {wide ? (
         <Resizable
-          defaultSize={300}
+          defaultSize={270}
           minSize={230}
           maxSize={480}
           storageKey="playground:pane:left"
@@ -214,7 +214,7 @@ export function PlaygroundPage() {
         >
           <Resizable
             side="right"
-            defaultSize={340}
+            defaultSize={310}
             minSize={270}
             maxSize={540}
             storageKey="playground:pane:right"

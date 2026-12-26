@@ -25,7 +25,7 @@
     "batch": "Antall i batch",
     "quality": "Kvalitet",
     "style": "Stil",
-    "defaultOption": "standard",
+    "defaultOption": "Standard",
     "hires": "Høyoppløsningspass",
     "hiresUpscaler": "Oppskalerer",
     "hiresNone": "Ingen oppskalerere installert",

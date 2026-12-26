@@ -25,7 +25,7 @@
     "batch": "Liczba obrazów",
     "quality": "Jakość",
     "style": "Styl",
-    "defaultOption": "domyślne",
+    "defaultOption": "Domyślne",
     "hires": "Wysoka rozdzielczość",
     "hiresUpscaler": "Skaler",
     "hiresNone": "Brak zainstalowanych skalerów",

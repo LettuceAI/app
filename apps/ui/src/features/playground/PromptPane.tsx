@@ -59,16 +59,16 @@ export function PromptPane({
   };
 
   return (
-    <div className="flex min-h-full flex-col gap-4">
-      <div className="flex min-h-0 flex-1 flex-col gap-4">
-        <Field label={t("prompt.label")} className="flex flex-1 flex-col">
+    <div className="flex flex-col gap-4">
+      <div className="flex flex-col gap-4">
+        <Field label={t("prompt.label")}>
           <Textarea
             data-tour-id="playground-prompt"
             value={prompt}
             onChange={(event) => onPromptChange(event.target.value)}
             onKeyDown={submitShortcut}
             placeholder={t("prompt.placeholder")}
-            className="min-h-36 flex-1"
+            rows={8}
           />
         </Field>
         {showNegative && (

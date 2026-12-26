@@ -885,10 +885,10 @@ describe("Hugging Face browser", () => {
       hfImageBundleInstall: install,
     });
     fireEvent.click(await screen.findByRole("button", { name: /^Real image model/ }));
-    fireEvent.click(await screen.findByRole("button", { name: /owner\/component/ }));
+    fireEvent.click(await screen.findByRole("button", { name: /component.*owner/ }));
     fireEvent.click(await screen.findByRole("button", { name: "Use this file" }));
     await waitFor(() => expect(runtime.router.state.location.search.role).toBe("vae"));
-    fireEvent.click(await screen.findByRole("button", { name: /owner\/component/ }));
+    fireEvent.click(await screen.findByRole("button", { name: /component.*owner/ }));
     fireEvent.click(await screen.findByRole("button", { name: "Use this file" }));
     await waitFor(() => expect(runtime.router.state.location.search.imageStep).toBe("review"));
     expect(screen.getByRole("button", { name: "Download and add" }).hasAttribute("disabled")).toBe(
@@ -1054,7 +1054,7 @@ describe("Hugging Face browser", () => {
         }),
     });
     fireEvent.click(await screen.findByRole("button", { name: /^Real image model/ }));
-    const card = await screen.findByRole("button", { name: /owner\/component/ });
+    const card = await screen.findByRole("button", { name: /component.*owner/ });
     expect(within(card).getByText("48K")).toBeTruthy();
     expect(within(card).getByText("1.3K")).toBeTruthy();
     expect(card.textContent).toMatch(/ago|week|day/);

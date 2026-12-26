@@ -130,7 +130,7 @@ export function SettingsPane({ choice, loading, failure, capabilities, draft, ba
                 aria-label={sizeLabel}
                 value={custom ? customSize : draft.size ?? defaultChoice}
                 options={[
-                  { value: defaultChoice, label: capabilities.default_size ? `${defaultOption} (${capabilities.default_size})` : defaultOption },
+                  { value: defaultChoice, label: capabilities.default_size ?? defaultOption, ...(capabilities.default_size ? { meta: defaultOption } : {}) },
                   ...sizes.map((size) => ({ value: size, label: size })),
                   { value: customSize, label: t("settings.customSize") },
                 ]}

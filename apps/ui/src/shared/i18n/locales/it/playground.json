@@ -25,7 +25,7 @@
     "batch": "Numero di batch",
     "quality": "Qualità",
     "style": "Stile",
-    "defaultOption": "predefinito",
+    "defaultOption": "Predefinito",
     "hires": "Passaggio ad alta risoluzione",
     "hiresUpscaler": "Upscaler",
     "hiresNone": "Nessun upscaler installato",

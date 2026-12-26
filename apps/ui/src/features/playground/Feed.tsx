@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 import { useQueryClient } from "@tanstack/react-query";
 import { motion } from "framer-motion";
 import { useTranslation } from "react-i18next";
-import { ImagePlus, Square } from "lucide-react";
+import { ImageOff, ImagePlus, Square } from "lucide-react";
 import { Button, cn, Dialog, EmptyState, icon, IconButton, ImageViewer, Panel, Progress, Skeleton, Spinner, motion as m, toast } from "@lettuceai/crisp";
 import { CardsSkeleton } from "@/shared/ui/skeletons";
 import type { ApiClient } from "@/api/client";
@@ -15,6 +15,45 @@ import { entryShape, playgroundKeys, useFailureText, type PlaygroundEntry } from
 
 const wheelThreshold = 40;
 const wheelLockMs = 350;
+
+function HistoryStrip({ entries, current, onSelect }: { entries: readonly PlaygroundEntry[]; current: string | undefined; onSelect: (index: number) => void }) {
+  const { t } = useTranslation("playground");
+  const selected = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    selected.current?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+  }, [current]);
+  return (
+    <div className="flex shrink-0 gap-2 overflow-x-auto border-t border-line px-4 py-3 [scrollbar-width:none]">
+      {entries.map((entry, index) => {
+        const asset = entry.images.find((image) => image.asset)?.asset;
+        const active = entry.id === current;
+        return (
+          <button
+            key={entry.id}
+            ref={active ? selected : undefined}
+            type="button"
+            aria-label={entry.prompt || t("title")}
+            aria-current={active || undefined}
+            title={entry.prompt}
+            onClick={() => onSelect(index)}
+            className={cn(
+              "flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-fill text-fg-3 ring-1 ring-inset ring-line transition-opacity motion-instant",
+              active ? "ring-2 ring-accent" : "opacity-60 hover:opacity-100",
+            )}
+          >
+            {asset ? (
+              <img src={asset.preview_url ?? asset.url} alt="" loading="lazy" className={cn("h-full w-full object-cover", active && "rounded-lg border-2 border-accent")} />
+            ) : entry.status === "pending" ? (
+              <Spinner size="sm" />
+            ) : (
+              <ImageOff size={icon.md} />
+            )}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
 
 type FeedActions = Omit<CardActions, "onOpenImage" | "onDelete">;
 
@@ -154,6 +193,7 @@ export function Feed({ api, entries, loading, error, onRetry, hasOlder, loadingO
   const initialized = useRef(false);
   const [viewer, setViewer] = useState<{ entryId: string; index: number } | null>(null);
   const [deleting, setDeleting] = useState<PlaygroundEntry | null>(null);
+  const [scrolledTo, setScrolledTo] = useState<string | null>(null);
   const hasEntries = entries.length > 0;
   const newestId = entries.at(-1)?.id;
   const oldestId = entries[0]?.id;
@@ -252,13 +292,19 @@ export function Feed({ api, entries, loading, error, onRetry, hasOlder, loadingO
   };
 
   return (
-    <div className="relative h-full min-h-0">
+    <div className="relative flex h-full min-h-0 flex-col">
       {hasOlder && (
         <Button variant="secondary" size="sm" loading={loadingOlder} onClick={loadOlder} className="absolute left-1/2 top-3 z-10 -translate-x-1/2">
           {t("feed.loadOlder")}
         </Button>
       )}
-      <div ref={scrollRef} className="h-full snap-y snap-proximity overflow-y-auto">
+      <div
+        ref={scrollRef}
+        onScroll={({ currentTarget: { scrollTop, clientHeight } }) => {
+          if (clientHeight > 0) setScrolledTo(entries[Math.round(scrollTop / clientHeight)]?.id ?? null);
+        }}
+        className="min-h-0 flex-1 snap-y snap-proximity overflow-y-auto"
+      >
         {entries.map((entry) => (
           <motion.div
             key={entry.id}
@@ -271,6 +317,16 @@ export function Feed({ api, entries, loading, error, onRetry, hasOlder, loadingO
           </motion.div>
         ))}
       </div>
+      {entries.length > 1 && (
+        <HistoryStrip
+          entries={entries}
+          current={entries.some((entry) => entry.id === scrolledTo) ? scrolledTo! : newestId}
+          onSelect={(index) => {
+            const element = scrollRef.current;
+            element?.scrollTo({ top: index * element.clientHeight, behavior: "smooth" });
+          }}
+        />
+      )}
       <ImageViewer
         images={viewable}
         index={viewer && viewable.length > 0 ? viewer.index : null}

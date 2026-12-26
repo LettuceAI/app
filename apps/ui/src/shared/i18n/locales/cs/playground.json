@@ -25,7 +25,7 @@
     "batch": "Počet obrázků",
     "quality": "Kvalita",
     "style": "Styl",
-    "defaultOption": "výchozí",
+    "defaultOption": "Výchozí",
     "hires": "Hires fix",
     "hiresUpscaler": "Upscaler",
     "hiresNone": "Žádný nainstalovaný upscaler",

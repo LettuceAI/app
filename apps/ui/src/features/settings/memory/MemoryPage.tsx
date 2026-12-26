@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLocation, useNavigate, useRouter, useSearch } from "@tanstack/react-router";
-import { Archive, BookOpen, Brain, Cpu, FileText, History, Layers, MemoryStick, Search, SlidersHorizontal, Trash2, User, Users } from "lucide-react";
+import { Archive, BookOpen, Brain, Cpu, FileText, History, Layers, MemoryStick, Ruler, Search, SlidersHorizontal, Trash2, User, Users } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import {
   Badge,
@@ -163,7 +163,6 @@ function MemoryForm({
   const { t: common } = useTranslation("common");
   const { t: characters } = useTranslation("characters");
   const api = useSettingsApi();
-  const { phone } = useSettingsLayout();
   const queryClient = useQueryClient();
   const write = useSettingsWrite(api);
   const chat = useChatModels(api);
@@ -576,13 +575,14 @@ function MemoryForm({
                 )}
                 {installed && (
                   <SettingsControlRow
-                    phone={phone}
+                    phone
+                    icon={<Ruler size={icon.lg} />}
                     title={t("memory.embedding.capacity")}
                     description={t("memory.embedding.capacityBody")}
                     control={
                       <Segmented<string>
                         size="sm"
-                        block={phone}
+                        block
                         aria-label={t("memory.embedding.capacity")}
                         value={String(tokens)}
                         onChange={(next) =>

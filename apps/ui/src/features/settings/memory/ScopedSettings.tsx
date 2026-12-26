@@ -1,9 +1,9 @@
 import type { ReactNode } from "react";
+import { Gauge, RefreshCw } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { Badge, ListGroup, ListRow, Segmented, Switch } from "@lettuceai/crisp";
+import { Badge, icon, ListGroup, ListRow, Segmented, Switch } from "@lettuceai/crisp";
 import type { SettingsDynamicMemorySettings, SettingsMemoryRetrievalStrategy, SettingsMemoryRunMode, SettingsMemoryStructuredFallbackFormat } from "@/api/generated/bindings";
 import { SettingsControlRow } from "@/shared/ui/SettingsControlRow";
-import { useSettingsLayout } from "../data";
 import { CommitNumber } from "./CommitNumber";
 import { basisPointsToDecimal, customThresholdBasisPoints, decimalToBasisPoints, presetIds, presetOf, presets, runModes } from "./presets";
 
@@ -24,18 +24,18 @@ export function ProfileRows({
   tour?: boolean;
 }) {
   const { t } = useTranslation("settings");
-  const { phone } = useSettingsLayout();
   const preset = presetOf(value);
   const set = (patch: Partial<Value>) => onChange((current) => ({ ...current, ...patch }));
   const modeRow = (
     <SettingsControlRow
-      phone={phone}
+      phone
+      icon={<RefreshCw size={icon.lg} />}
       title={t("memory.updates.title")}
       description={t(`memory.updates.${value.run_mode}Body`)}
       control={
         <Segmented<SettingsMemoryRunMode>
           size="sm"
-          block={phone}
+          block
           aria-label={t("memory.updates.title")}
           value={value.run_mode}
           onChange={(next) => void set({ run_mode: next })}
@@ -46,13 +46,14 @@ export function ProfileRows({
   );
   const presetRow = (
     <SettingsControlRow
-      phone={phone}
+      phone
+      icon={<Gauge size={icon.lg} />}
       title={t("memory.profile.title")}
       description={preset === "custom" ? t("memory.profile.customBody") : t(`memory.profile.${preset}Body`)}
       control={
         <Segmented
           size="sm"
-          block={phone}
+          block
           aria-label={t("memory.profile.title")}
           value={preset as (typeof presetIds)[number]}
           onChange={(next) => void onChange((current) => ({ ...current, ...presets[next] }))}

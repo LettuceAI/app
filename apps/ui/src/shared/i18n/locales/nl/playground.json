@@ -25,7 +25,7 @@
     "batch": "Aantal per batch",
     "quality": "Kwaliteit",
     "style": "Stijl",
-    "defaultOption": "standaard",
+    "defaultOption": "Standaard",
     "hires": "Hoge-resolutiepassage",
     "hiresUpscaler": "Opschaler",
     "hiresNone": "Geen opschalers geïnstalleerd",

@@ -25,7 +25,7 @@
     "batch": "Quantidade do lote",
     "quality": "Qualidade",
     "style": "Estilo",
-    "defaultOption": "padrão",
+    "defaultOption": "Padrão",
     "hires": "Correção de alta resolução",
     "hiresUpscaler": "Upscaler",
     "hiresNone": "Nenhum upscaler instalado",

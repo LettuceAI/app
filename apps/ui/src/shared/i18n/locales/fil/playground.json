@@ -25,7 +25,7 @@
     "batch": "Bilang ng batch",
     "quality": "Kalidad",
     "style": "Estilo",
-    "defaultOption": "default",
+    "defaultOption": "Default",
     "hires": "Hires fix",
     "hiresUpscaler": "Upscaler",
     "hiresNone": "Walang naka-install na upscaler",

@@ -25,7 +25,7 @@
     "batch": "Jumlah batch",
     "quality": "Kualitas",
     "style": "Gaya",
-    "defaultOption": "bawaan",
+    "defaultOption": "Bawaan",
     "hires": "Hires fix",
     "hiresUpscaler": "Peningkat resolusi",
     "hiresNone": "Tidak ada peningkat resolusi terpasang",

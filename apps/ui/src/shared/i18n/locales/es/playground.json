@@ -25,7 +25,7 @@
     "batch": "Número de lotes",
     "quality": "Calidad",
     "style": "Estilo",
-    "defaultOption": "predeterminado",
+    "defaultOption": "Predeterminado",
     "hires": "Pasada de alta resolución",
     "hiresUpscaler": "Ampliador",
     "hiresNone": "No hay ampliadores instalados",

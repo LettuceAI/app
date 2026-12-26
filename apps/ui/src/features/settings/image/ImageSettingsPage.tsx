@@ -22,6 +22,7 @@ const sceneModes = ["auto", "ask_first", "manual"] as const;
 
 export function ImageSettingsPage() {
   const { t } = useTranslation("settings");
+  const { t: common } = useTranslation("common");
   const { t: tPlayground } = useTranslation("playground");
   const api = useSettingsApi();
   const { back } = useSettingsLayout();
@@ -70,6 +71,7 @@ export function ImageSettingsPage() {
     void navigate({ to: "/settings/$section", params: { section: "imageGeneration" }, search: { imagePrompt }, state: { imagePickerPushed: true }, resetScroll: false });
   };
   const addModel = () => { void navigate({ to: "/settings/models/new", replace: picker !== null }); };
+  const addHint = <span className="text-sm text-fg-3">{t("image.addModel")}</span>;
   const mobile = status.data?.platform === "android" || status.data?.platform === "ios";
   const notLocalOnPhone = ({ account }: ModelChoice) => !(mobile && account.provider_kind.toLowerCase() === "sdcpp");
   const requirements: Record<ImagePicker, ModelRequirement> = {
@@ -116,17 +118,17 @@ export function ImageSettingsPage() {
         ) : (
           <div className="@container">
             {!mobile && images.length > 0 && <ListGroup className="mb-7"><ListRowButton data-tour-id="imagegen-playground" icon={<ImagePlus size={icon.lg} />} title={tPlayground("open")} description={tPlayground("openDescription")} onClick={() => { void navigate({ to: "/playground" }); }} /></ListGroup>}
-            {images.length === 0 && <ListGroup className="mb-7"><ListRowButton icon={<Plus size={icon.lg} />} title={t("image.empty.title")} description={t("image.empty.body")} trailing={<span className="text-sm text-fg-3">{t("image.addModel")}</span>} onClick={addModel} /></ListGroup>}
+            {images.length === 0 && <ListGroup className="mb-7"><ListRowButton icon={<Plus size={icon.lg} />} title={t("image.empty.title")} description={t("image.empty.body")} trailing={addHint} onClick={addModel} /></ListGroup>}
             <div className="grid grid-cols-1 gap-7 @4xl:grid-cols-2 @4xl:items-start @4xl:gap-x-10">
               <div className="min-w-0 space-y-7">
                 <ListGroup data-tour-id="imagegen-avatar" label={t("image.avatar.group")}>
                   <ListRow icon={<UserRound size={icon.lg} />} title={t("image.avatar.title")} description={t("image.avatar.body")} trailing={<Switch checked={value.avatar_enabled} onChange={(enabled) => { void change({ avatar_enabled: enabled }); }} disabled={busy} aria-label={t("image.avatar.title")} />} />
-                  <ListRowButton icon={<Image size={icon.lg} />} title={t("image.avatar.model")} description={value.avatar_enabled ? describe("avatar") : t("image.avatar.disabled")} disabled={busy || !value.avatar_enabled || avatars.length === 0} onClick={() => open("avatar")} />
+                  <ListRowButton icon={<Image size={icon.lg} />} title={t("image.avatar.model")} description={!value.avatar_enabled ? t("image.avatar.disabled") : avatars.length > 0 ? describe("avatar") : common("model.choice.empty")} trailing={value.avatar_enabled && avatars.length === 0 ? addHint : undefined} disabled={busy || !value.avatar_enabled} onClick={() => (avatars.length > 0 ? open("avatar") : addModel())} />
                   {promptRow("avatar_generation", !value.avatar_enabled)}
                   {promptRow("avatar_edit_request", !value.avatar_enabled)}
                 </ListGroup>
                 <ListGroup data-tour-id="imagegen-prompting" label={t("image.writer.group")}>
-                  <ListRowButton icon={<PenLine size={icon.lg} />} title={t("image.writer.model")} description={describe("writer")} disabled={busy || writers.length === 0} onClick={() => open("writer")} />
+                  <ListRowButton icon={<PenLine size={icon.lg} />} title={t("image.writer.model")} description={writers.length > 0 ? describe("writer") : common("model.choice.empty")} trailing={writers.length === 0 ? addHint : undefined} disabled={busy} onClick={() => (writers.length > 0 ? open("writer") : addModel())} />
                   {promptRow("scene_prompt_writer")}
                   {promptRow("design_reference_writer")}
                 </ListGroup>
@@ -134,7 +136,7 @@ export function ImageSettingsPage() {
               <div className="min-w-0 space-y-7">
                 <ListGroup data-tour-id="imagegen-scene" label={t("image.scene.group")}>
                   <ListRow icon={<Image size={icon.lg} />} title={t("image.scene.title")} description={t("image.scene.body")} trailing={<Switch checked={value.scene_enabled} onChange={(enabled) => { void change({ scene_enabled: enabled }); }} disabled={busy} aria-label={t("image.scene.title")} />} />
-                  <ListRowButton icon={<Image size={icon.lg} />} title={t("image.scene.model")} description={value.scene_enabled ? describe("scene") : t("image.scene.disabled")} disabled={busy || !value.scene_enabled || images.length === 0} onClick={() => open("scene")} />
+                  <ListRowButton icon={<Image size={icon.lg} />} title={t("image.scene.model")} description={!value.scene_enabled ? t("image.scene.disabled") : images.length > 0 ? describe("scene") : common("model.choice.empty")} trailing={value.scene_enabled && images.length === 0 ? addHint : undefined} disabled={busy || !value.scene_enabled} onClick={() => (images.length > 0 ? open("scene") : addModel())} />
                   {promptRow("scene_generation", !value.scene_enabled)}
                   <ListRow icon={<Image size={icon.lg} />} title={t("image.scene.automatic.title")} description={t(value.scene_enabled ? "image.scene.automatic.body" : "image.scene.automatic.disabled")} trailing={<Switch checked={value.scene_automatic_enabled} onChange={(enabled) => { void change({ scene_automatic_enabled: enabled }); }} disabled={busy || !value.scene_enabled} aria-label={t("image.scene.automatic.title")} />} />
                 </ListGroup>

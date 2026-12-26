@@ -25,7 +25,7 @@
     "batch": "Képek száma",
     "quality": "Minőség",
     "style": "Stílus",
-    "defaultOption": "alapértelmezett",
+    "defaultOption": "Alapértelmezett",
     "hires": "Hires fix",
     "hiresUpscaler": "Felskálázó",
     "hiresNone": "Nincs telepített felskálázó",

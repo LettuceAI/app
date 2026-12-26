@@ -5,7 +5,6 @@ import {
   ArrowDownToLine,
   ChevronDown,
   ExternalLink,
-  FileText,
   Heart,
   Image as ImageIcon,
   Plus,
@@ -205,10 +204,10 @@ export function TextModel({
             </div>
             <Tabs value={tab} onChange={(value) => onTab(value as typeof tab)}>
               <TabList aria-label={repo}>
-                <Tab value="info" icon={<FileText size={icon.sm} />}>
+                <Tab value="info">
                   {t("hf.info")}
                 </Tab>
-                <Tab value="download" icon={<ArrowDownToLine size={icon.sm} />}>
+                <Tab value="download">
                   <span data-tour-id="hf-rec-tabs">{t("hf.download")}</span>
                 </Tab>
               </TabList>

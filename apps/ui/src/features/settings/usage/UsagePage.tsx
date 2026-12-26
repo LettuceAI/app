@@ -3,12 +3,8 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLocation, useNavigate, useRouter, useSearch } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
 import {
-  Activity,
   Calculator,
-  Clock,
   Download,
-  Gauge,
-  List,
   MoreHorizontal,
   RefreshCw,
   Trash2,
@@ -204,17 +200,17 @@ function UsageContent() {
             }}
           >
             <TabList aria-label={t("sections")}>
-              <Tab value="overview" icon={phone ? undefined : <Activity size={icon.md} />}>
+              <Tab value="overview">
                 {t("tabs.overview")}
               </Tab>
-              <Tab value="requests" icon={phone ? undefined : <List size={icon.md} />}>
+              <Tab value="requests">
                 {t("tabs.requests")}
               </Tab>
-              <Tab value="time" icon={phone ? undefined : <Clock size={icon.md} />}>
+              <Tab value="time">
                 {t(phone ? "tabs.timeShort" : "tabs.time")}
               </Tab>
               {nanoAccounts.length > 0 && (
-                <Tab value="nanogpt" icon={phone ? undefined : <Gauge size={icon.md} />}>
+                <Tab value="nanogpt">
                   {t("tabs.nanogpt")}
                 </Tab>
               )}

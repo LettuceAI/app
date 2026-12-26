@@ -516,7 +516,8 @@ export function RepoCards({
         {models.map((model) => {
           const billions = parameterBillions(model.model_id);
           const parts = [
-            prettyPipeline(model.pipeline_tag),
+            model.author,
+            model.pipeline_tag === "text-generation" ? null : prettyPipeline(model.pipeline_tag),
             billions === null ? null : t("hf.parameters", { count: billions }),
             model.last_modified
               ? relativeTime(new Date(model.last_modified), undefined, i18n.language)
@@ -539,7 +540,7 @@ export function RepoCards({
                 }
                 title={
                   <span className="flex min-w-0 items-center gap-2">
-                    <span className="truncate">{model.model_id}</span>
+                    <span className="truncate" title={model.model_id}>{model.model_id.slice(model.model_id.indexOf("/") + 1)}</span>
                     {recommended?.includes(model.model_id) && (
                       <Badge tone="accent">{t("hf.recommended")}</Badge>
                     )}

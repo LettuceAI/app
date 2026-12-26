@@ -25,7 +25,7 @@
     "batch": "Toplu iş sayısı",
     "quality": "Kalite",
     "style": "Stil",
-    "defaultOption": "varsayılan",
+    "defaultOption": "Varsayılan",
     "hires": "Yüksek çözünürlük geçişi",
     "hiresUpscaler": "Büyütücü",
     "hiresNone": "Kurulu büyütücü yok",

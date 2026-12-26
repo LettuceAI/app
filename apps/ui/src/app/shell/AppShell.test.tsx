@@ -74,6 +74,16 @@ async function withTourLayout(run: () => Promise<void>) {
 }
 
 describe("primary navigation", () => {
+  it("leaves a way back when a page fails to draw", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const runtime = await renderShell({ calls: { settingsGet: () => ({ status: "ok", data: { global: {}, revision: 1 } }) as never } });
+    await act(async () => { await runtime.router.navigate({ to: "/settings/$section", params: { section: "security" } }); });
+    const retry = await screen.findByRole("button", { name: "Try again" });
+    expect(retry).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Back" }));
+    await waitFor(() => expect(runtime.router.state.location.pathname).toBe("/"));
+  });
+
   it("keeps the place an editor was opened from selected", async () => {
     const runtime = await renderShell({}, ui_state, "/library");
     const current = () => within(screen.getByRole("navigation", { name: "Main navigation" })).getByRole("button", { current: "page" }).textContent;

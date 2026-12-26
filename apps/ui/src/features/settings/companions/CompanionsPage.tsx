@@ -1,10 +1,8 @@
 import { useRef } from "react";
 import { useLocation, useNavigate, useRouter, useSearch } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
-import { HeartPulse, PenLine } from "lucide-react";
 import {
   CrispStringsProvider,
-  icon,
   Page,
   Tab,
   TabList,
@@ -75,10 +73,10 @@ export function CompanionsPage() {
             }}
           >
             <TabList aria-label={t("sections")}>
-              <Tab value="writer" icon={phone ? undefined : <PenLine size={icon.md} />}>
+              <Tab value="writer">
                 {t("writerTab")}
               </Tab>
-              <Tab value="emotions" icon={phone ? undefined : <HeartPulse size={icon.md} />}>
+              <Tab value="emotions">
                 {t("emotionsTab")}
               </Tab>
             </TabList>

@@ -1,3 +1,4 @@
+import { useEffect, useRef } from "react";
 import { motion, useReducedMotion } from "framer-motion";
 import { useTranslation } from "react-i18next";
 import { cn, motion as m, NavLabel, useNavExpanded } from "@lettuceai/crisp";
@@ -21,8 +22,12 @@ export function SidebarSettings({
   const reduced = useReducedMotion();
   const spring = reduced ? { duration: 0 } : m.sidebar;
   const fade = reduced ? { duration: 0 } : open ? { duration: 0.2, delay: 0.1 } : { duration: 0.1 };
+  const list = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    list.current?.querySelector("[aria-current]")?.scrollIntoView?.({ block: "nearest" });
+  }, [active]);
   return (
-    <div className="pb-2" aria-label={t("title")}>
+    <div ref={list} className="pb-2" aria-label={t("title")}>
       {settingsGroups.map((group, index) => (
         <motion.section
           key={group.id}
@@ -57,7 +62,7 @@ export function SidebarSettings({
                   title={open ? undefined : title}
                   onClick={() => navigation.open(section)}
                   className={cn(
-                    "flex h-9 w-full items-center overflow-hidden rounded-lg text-left text-sm transition-colors motion-instant",
+                    "flex h-9 w-full scroll-my-12 items-center overflow-hidden rounded-lg text-left text-sm transition-colors motion-instant",
                     !built && "cursor-not-allowed opacity-40",
                     current ? "bg-fill-2 text-fg" : section.danger ? "text-danger/80" : "text-fg-2",
                     built &&
