@@ -934,7 +934,7 @@ describe("local model tools", () => {
       hfDownload: download,
     });
     await click(/Get models/);
-    await click(/author\/model/);
+    await click(/model.*author/);
     await click("Choose a file");
     fireEvent.click(await screen.findByRole("radio", { name: /Q4_K_M/ }));
     await click("Download Q4_K_M");

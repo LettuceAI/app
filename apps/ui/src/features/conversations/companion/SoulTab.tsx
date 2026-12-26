@@ -58,14 +58,14 @@ export function SoulTab({ api, conversationId, soul, onSources }: { api: ApiClie
         const core = category === "essence" || category === "traits" || category === "backstory";
         return <Panel key={category} className="gap-0">
           <Text variant="caption" className="flex items-center gap-1.5 text-sm font-medium text-fg-2">{t(`companion.soul.categories.${category}`)}{core && <Tooltip content={t("companion.soul.core")}><Lock size={icon.xs} aria-label={t("companion.soul.core")} /></Tooltip>}</Text>
-          <Text variant="body" className={cn("mt-1 whitespace-pre-line text-sm leading-relaxed", text ? "text-fg" : "italic text-fg-4")}>{text || t("companion.soul.notWritten")}</Text>
+          <Text variant="body" className={cn("mt-1 whitespace-pre-line text-sm leading-relaxed", text ? "text-fg" : "italic text-fg-3")}>{text || t("companion.soul.notWritten")}</Text>
         </Panel>;
       })}</div>
     </section>
     <section>
       <SectionHead title={t("companion.soul.growth")} right={soul.growth.facts.length > 0 ? <Button size="sm" variant="ghost" leading={<Trash2 size={icon.sm} />} className="-my-1" disabled={pending !== null} onClick={() => setConfirmation("clear")}>{t("companion.soul.clear")}</Button> : t("companion.soul.zero")} />
       <Text variant="secondary" className="mb-2 px-1 text-sm text-fg-3">{t("companion.soul.intro")}</Text>
-      {active.length === 0 ? <Text variant="hint" className="px-1 text-sm italic text-fg-4">{t("companion.soul.empty")}</Text> : <div className="space-y-2">{active.map((fact) => {
+      {active.length === 0 ? <Text variant="hint" className="px-1 text-sm italic text-fg-3">{t("companion.soul.empty")}</Text> : <div className="space-y-2">{active.map((fact) => {
         const before = fact.kind === "adjust" ? fact.supersedes.flatMap((id) => {
           const source = [...soul.growth.facts, ...soul.config.authored_facts].find((entry) => entry.id === id);
           return source ? [source.value] : [];

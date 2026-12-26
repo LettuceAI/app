@@ -26,9 +26,9 @@ export function BondTile({ axis, value, reference, compact = false, narrow = fal
           </Text>
         </Tooltip>}
       </div>
-      <Text variant="title" className={cn("mt-0.5 font-semibold tabular-nums text-fg", compact ? "text-lg" : "text-xl")}>{bipolar ? signed(value, i18n.language) : new Intl.NumberFormat(i18n.language).format(points(value))}{!compact && <span className="ml-1 text-xs font-normal text-fg-4">{outOf}</span>}</Text>
+      <Text variant="title" className={cn("mt-0.5 font-semibold tabular-nums text-fg", compact ? "text-lg" : "text-xl")}>{bipolar ? signed(value, i18n.language) : new Intl.NumberFormat(i18n.language).format(points(value))}{!compact && <span className="ml-1 text-xs font-normal text-fg-3">{outOf}</span>}</Text>
       <Scale value={value} min={bipolar ? -1 : 0} max={1} {...(reference === null ? {} : { reference, referenceLabel: t("companion.defaultMark") })} tone={axis === "tension" ? "warning" : "accent"} negativeTone="danger" size="sm" label={t(`companion.axes.${axis}.label`)} className="mt-2" />
-      {!compact && <div className="mt-1 flex justify-between gap-1"><Text as="span" variant="caption" className="text-2xs text-fg-4">{t(`companion.axes.${axis}.low`)}</Text>{bipolar && !narrow && <Text as="span" variant="caption" className="text-2xs text-fg-4">{t(`companion.axes.${axis}.mid`)}</Text>}<Text as="span" variant="caption" className="text-2xs text-fg-4">{t(`companion.axes.${axis}.high`)}</Text></div>}
+      {!compact && <div className="mt-1 flex justify-between gap-1"><Text as="span" variant="caption" className="text-2xs text-fg-3">{t(`companion.axes.${axis}.low`)}</Text>{bipolar && !narrow && <Text as="span" variant="caption" className="text-2xs text-fg-3">{t(`companion.axes.${axis}.mid`)}</Text>}<Text as="span" variant="caption" className="text-2xs text-fg-3">{t(`companion.axes.${axis}.high`)}</Text></div>}
     </Panel>
   );
 }
@@ -51,7 +51,7 @@ export function Feelings({ values, fading, limit }: { values: CompanionFeelings;
     {entries.length > 0 ? <div className="mt-3 grid gap-x-6 gap-y-2 @2xl:grid-cols-2">{entries.map(([feeling, value]) => <div key={feeling}>
       <div className="flex min-h-6 items-center justify-between gap-2"><Text as="span" variant="secondary" className="text-sm text-fg-2">{t(`companion.feelings.${feeling}`)}{fading.includes(feeling) && <Badge className="ml-2">{t("companion.fading")}</Badge>}</Text><Text as="span" variant="caption" className="text-sm tabular-nums text-fg-3">{new Intl.NumberFormat(i18n.language).format(Math.round(value))}</Text></div>
       <Scale value={value} min={0} max={100} tone={feeling === "sadness" || feeling === "anger" || feeling === "fear" ? "warning" : "accent"} size="sm" label={t(`companion.feelings.${feeling}`)} className="mt-1" />
-    </div>)}</div> : <Text variant="hint" className="mt-3 text-sm italic text-fg-4">{t("companion.nothingNow")}</Text>}
+    </div>)}</div> : <Text variant="hint" className="mt-3 text-sm italic text-fg-3">{t("companion.nothingNow")}</Text>}
   </Panel>;
 }
 

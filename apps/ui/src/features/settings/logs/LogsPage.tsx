@@ -1527,7 +1527,7 @@ function LogViewer({
       <Sheet open={filtersOpen} onClose={() => setFiltersOpen(false)} title={t("Filters")}>
         <div className="space-y-5 pb-2">
           <section className="space-y-2">
-            <Text variant="label" className="px-1">
+            <Text variant="label" className="block px-1">
               {t("Levels")}
             </Text>
             {levelToggles}
@@ -1562,7 +1562,7 @@ function LogViewer({
             </div>
           </section>
           <section className="space-y-2">
-            <Text variant="label" className="px-1">
+            <Text variant="label" className="block px-1">
               {t("Time")}
             </Text>
             <div className="grid grid-cols-2 gap-3">
@@ -1580,7 +1580,7 @@ function LogViewer({
             </div>
           </section>
           <section className="space-y-2">
-            <Text variant="label" className="px-1">
+            <Text variant="label" className="block px-1">
               {t("Display")}
             </Text>
             <Segmented

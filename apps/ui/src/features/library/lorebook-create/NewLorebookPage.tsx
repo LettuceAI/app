@@ -425,7 +425,7 @@ export function NewLorebookPage() {
         </Field>
         {draft.step === "start" ? (
           <section className="space-y-2">
-            <Text variant="label">{t("howToStart")}</Text>
+            <Text variant="label" className="block">{t("howToStart")}</Text>
             <div className="grid gap-2">
               {(["empty", "ai", "import"] as const).map((option) => (
                 <ChoiceCard

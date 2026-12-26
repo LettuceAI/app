@@ -38,7 +38,6 @@ import { EditorRow } from "@/shared/ui/EditorRow";
 import { FailureState } from "@/shared/ui/FailureState";
 import { useSettingsAction, useSettingsApi, useSettingsLayout } from "./data";
 import { runtimeFieldDefault } from "./model-editor-defaults";
-import { ModelEditorColumns } from "./ModelEditorColumns";
 import { FolderMoves } from "./model-browser/FolderMoves";
 import { useFolderMoves } from "./model-browser/folder-move-data";
 import { HfTokenSheet } from "./model-browser/HfTokenSheet";
@@ -121,13 +120,17 @@ export function RuntimeDefaultsPage() {
       contentClassName={`pt-1 ${phone ? "px-4 pb-[calc(6rem+var(--safe-bottom,0px))]" : "px-6 pb-10"}`}
     >
       {settings.isPending ? (
-        <div className="space-y-6" role="status" aria-label={crisp.loadingState}>
-          {[2, 5, 2].map((count, index) => (
-            <ListGroup key={index} label={<Skeleton className="h-4 w-28" />}>
-              {Array.from({ length: count }, (_, row) => (
-                <ListRow key={row} title={<Skeleton className="h-5 w-36" />} description={<Skeleton className="h-4 w-56 max-w-full" />} trailing={<Skeleton className="h-8 w-28" />} />
+        <div className="grid grid-cols-1 gap-6 @4xl:grid-cols-2 @4xl:items-start @4xl:gap-x-10" role="status" aria-label={crisp.loadingState}>
+          {[[1, 1, 1], [5, 2]].map((groups, column) => (
+            <div key={column} className="min-w-0 space-y-6">
+              {groups.map((count, index) => (
+                <ListGroup key={index} label={<Skeleton className="h-4 w-28" />}>
+                  {Array.from({ length: count }, (_, row) => (
+                    <ListRow key={row} title={<Skeleton className="h-5 w-36" />} description={<Skeleton className="h-4 w-56 max-w-full" />} trailing={<Skeleton className="h-8 w-28" />} />
+                  ))}
+                </ListGroup>
               ))}
-            </ListGroup>
+            </div>
           ))}
         </div>
       ) : settings.isError ? (
@@ -241,104 +244,100 @@ function RuntimeDefaults({ settings }: { settings: SettingsView }) {
   return (
     <div className="space-y-6">
       {action.isError && <FailureState error={action.error} size="sm" />}
-      <ModelEditorColumns
-        primary={
-          <>
-            <StorageSection />
-            <TokensSection />
-          </>
-        }
-        secondary={
-          <>
-            <Section tourTarget="runtime-defaults-llama" label={t("runtime.llama")} hint={t("runtime.llamaHint")}>
-              <EditorRow label={t("tools.context")} hint={t("tools.defaultHint")}>
-                <Input
-                  aria-label={t("tools.context")}
-                  type="number"
-                  min={1}
-                  step={1}
-                  value={draft.context}
-                  placeholder={String(defaultContextLength)}
-                  onChange={(event) => setDraft((current) => ({ ...current, context: event.target.value }))}
-                />
-              </EditorRow>
-              <EditorRow label={t("tools.kv")} hint={t("runtime.kvHint")}>
-                <Select
-                  aria-label={t("tools.kv")}
-                  value={draft.kv}
-                  options={[
-                    { value: "", label: t("tools.inherit") },
-                    ...kvCacheTypes.map((value) => ({ value, label: value })),
-                  ]}
-                  onChange={(event) => setDraft((current) => ({ ...current, kv: event.target.value as Draft["kv"] }))}
-                />
-              </EditorRow>
-              {field("llamaBatchSize")}
-              {field("llamaUbatchSize")}
-              {field("llamaRepeatPenalty")}
-              {field("llamaNPenRange")}
-            </Section>
-            <ListGroup data-tour-id="runtime-defaults-multigpu" label={t("modelEditor.groups.multipleGpus")}>
-              <EditorRow
-                label={t("modelEditor.fields.llamaMultiGpuEnabled")}
-                hint={multiGpuAvailable ? t("runtime.multiGpuHint") : t("runtime.multiGpuNeedsTwo")}
-                inline
-              >
-                <Switch
-                  aria-label={t("modelEditor.fields.llamaMultiGpuEnabled")}
-                  disabled={!multiGpuAvailable}
-                  checked={multiGpu}
-                  onChange={(checked) => setLlama("multi_gpu_enabled", checked ? true : undefined)}
-                />
-              </EditorRow>
-              {devices.isError && <FailureState error={devices.error} onRetry={() => void devices.refetch()} size="sm" />}
-              {multiGpu && (
-                <>
-                  {discrete.map((device) => (
-                    <EditorRow
-                      key={device.index}
-                      label={deviceLabel(device)}
-                      hint={`${fileSize(device.memory_free, i18n.language)} / ${fileSize(device.memory_total, i18n.language)} · ${device.backend}`}
-                      inline
-                    >
-                      <Switch
-                        aria-label={deviceLabel(device)}
-                        checked={selected.includes(device.index)}
-                        onChange={(checked) => {
-                          const next = checked
-                            ? [...selected.filter((id) => id !== device.index), device.index].sort((a, b) => a - b)
-                            : selected.filter((id) => id !== device.index);
-                          setLlama("gpu_device_ids", next.length > 0 ? next : undefined);
-                        }}
-                      />
-                    </EditorRow>
-                  ))}
-                  {selected.length === 1 && (
-                    <Text variant="hint" className="px-4 pb-3 text-warning">
-                      {t("runtime.pickTwo")}
-                    </Text>
-                  )}
-                  {field(
-                    "llamaGpuDistributionMode",
-                    distributionModes.map((value) => ({ value, label: t(`modelEditor.options.llamaGpuDistributionMode.${value}`) })),
-                  )}
-                  {llama.gpu_distribution_mode === "priority" && field("llamaPriorityVramLimitBytes")}
-                  {field("llamaKvPlacement")}
-                  {llama.kv_placement === "pin" &&
-                    selectedDevices.length > 0 &&
-                    field(
-                      "llamaMainGpu",
-                      selectedDevices.map((device) => ({ value: String(device.index), label: deviceLabel(device) })),
-                    )}
-                  <Text variant="hint" className="px-4 pb-3">
-                    {t("runtime.manualPerModel")}
+      <div className="grid grid-cols-1 gap-6 @4xl:grid-cols-2 @4xl:items-start @4xl:gap-x-10">
+        <div className="@container min-w-0 space-y-6">
+          <StorageSection />
+          <TokensSection />
+        </div>
+        <div className="@container min-w-0 space-y-6">
+          <Section tourTarget="runtime-defaults-llama" label={t("runtime.llama")} hint={t("runtime.llamaHint")}>
+            <EditorRow label={t("tools.context")} hint={t("tools.defaultHint")}>
+              <Input
+                aria-label={t("tools.context")}
+                type="number"
+                min={1}
+                step={1}
+                value={draft.context}
+                placeholder={String(defaultContextLength)}
+                onChange={(event) => setDraft((current) => ({ ...current, context: event.target.value }))}
+              />
+            </EditorRow>
+            <EditorRow label={t("tools.kv")} hint={t("runtime.kvHint")}>
+              <Select
+                aria-label={t("tools.kv")}
+                value={draft.kv}
+                options={[
+                  { value: "", label: t("tools.inherit") },
+                  ...kvCacheTypes.map((value) => ({ value, label: value })),
+                ]}
+                onChange={(event) => setDraft((current) => ({ ...current, kv: event.target.value as Draft["kv"] }))}
+              />
+            </EditorRow>
+            {field("llamaBatchSize")}
+            {field("llamaUbatchSize")}
+            {field("llamaRepeatPenalty")}
+            {field("llamaNPenRange")}
+          </Section>
+          <ListGroup data-tour-id="runtime-defaults-multigpu" label={t("modelEditor.groups.multipleGpus")}>
+            <EditorRow
+              label={t("modelEditor.fields.llamaMultiGpuEnabled")}
+              hint={multiGpuAvailable ? t("runtime.multiGpuHint") : t("runtime.multiGpuNeedsTwo")}
+              inline
+            >
+              <Switch
+                aria-label={t("modelEditor.fields.llamaMultiGpuEnabled")}
+                disabled={!multiGpuAvailable}
+                checked={multiGpu}
+                onChange={(checked) => setLlama("multi_gpu_enabled", checked ? true : undefined)}
+              />
+            </EditorRow>
+            {devices.isError && <FailureState error={devices.error} onRetry={() => void devices.refetch()} size="sm" />}
+            {multiGpu && (
+              <>
+                {discrete.map((device) => (
+                  <EditorRow
+                    key={device.index}
+                    label={deviceLabel(device)}
+                    hint={`${fileSize(device.memory_free, i18n.language)} / ${fileSize(device.memory_total, i18n.language)} · ${device.backend}`}
+                    inline
+                  >
+                    <Switch
+                      aria-label={deviceLabel(device)}
+                      checked={selected.includes(device.index)}
+                      onChange={(checked) => {
+                        const next = checked
+                          ? [...selected.filter((id) => id !== device.index), device.index].sort((a, b) => a - b)
+                          : selected.filter((id) => id !== device.index);
+                        setLlama("gpu_device_ids", next.length > 0 ? next : undefined);
+                      }}
+                    />
+                  </EditorRow>
+                ))}
+                {selected.length === 1 && (
+                  <Text variant="hint" className="px-4 pb-3 text-warning">
+                    {t("runtime.pickTwo")}
                   </Text>
-                </>
-              )}
-            </ListGroup>
-          </>
-        }
-      />
+                )}
+                {field(
+                  "llamaGpuDistributionMode",
+                  distributionModes.map((value) => ({ value, label: t(`modelEditor.options.llamaGpuDistributionMode.${value}`) })),
+                )}
+                {llama.gpu_distribution_mode === "priority" && field("llamaPriorityVramLimitBytes")}
+                {field("llamaKvPlacement")}
+                {llama.kv_placement === "pin" &&
+                  selectedDevices.length > 0 &&
+                  field(
+                    "llamaMainGpu",
+                    selectedDevices.map((device) => ({ value: String(device.index), label: deviceLabel(device) })),
+                  )}
+                <Text variant="hint" className="px-4 pb-3">
+                  {t("runtime.manualPerModel")}
+                </Text>
+              </>
+            )}
+          </ListGroup>
+        </div>
+      </div>
       <div className="flex justify-end">
         <Button variant="primary" disabled={!dirty || blocked} loading={action.isPending && reconfigure === null} onClick={save}>
           {t("manage.save")}
@@ -418,7 +417,6 @@ function StorageSection() {
         ) : (
           <ListRow
             icon={<HardDrive size={icon.lg} />}
-            tone="info"
             title={
               <span className="flex items-center gap-2">
                 {t("hf.folder")}
@@ -502,7 +500,6 @@ function TokensSection() {
       <Section label={t("runtime.huggingFace")} hint={t("hf.tokenSheetHint")}>
         <ListRowButton
           icon={<KeyRound size={icon.lg} />}
-          tone="info"
           title={t("hf.token")}
           description={hf.isError ? t("hf.tokenUnknown") : hfStatus}
           trailing={<Text variant="hint">{t(hfSaved ? "image.local.lora.tokenReplace" : "image.local.lora.tokenAdd")}</Text>}
@@ -512,7 +509,6 @@ function TokensSection() {
       <Section tourTarget="runtime-defaults-civitai" label={t("runtime.civitai")} hint={t("image.local.lora.tokenBody")}>
         <ListRowButton
           icon={<KeyRound size={icon.lg} />}
-          tone="info"
           title={t("image.local.lora.token")}
           description={civitai.isError ? t("hf.tokenUnknown") : civitaiStatus}
           trailing={<Text variant="hint">{t(civitai.data?.saved ? "image.local.lora.tokenReplace" : "image.local.lora.tokenAdd")}</Text>}

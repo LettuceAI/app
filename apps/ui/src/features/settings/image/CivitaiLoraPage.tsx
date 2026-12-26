@@ -133,17 +133,17 @@ function LoraDetail({ model, downloads }: { model: CivitaiModelDetail; downloads
           {version.trained_words.length ? <div className="flex flex-wrap gap-1.5">{version.trained_words.map((word) => <Chip key={word} className={wrappingChip} icon={<Copy size={icon.xs} className="shrink-0" />} aria-label={t("image.local.lora.copyWord", { word })} onClick={() => copy(word)}>{word}</Chip>)}</div> : <Text variant="hint">{t("image.local.lora.noneListed")}</Text>}
         </div>}
         <div className="space-y-2">
-          <Text variant="label">{t("image.local.lora.tags")}</Text>
+          <Text variant="label" className="block">{t("image.local.lora.tags")}</Text>
           {model.tags.length ? <div className="flex flex-wrap gap-1.5">{model.tags.map((tag) => <Chip key={tag}>{tag}</Chip>)}</div> : <Text variant="hint">{t("image.local.lora.noneListed")}</Text>}
         </div>
       </aside>
       {description && <section className="min-w-0 space-y-2 @4xl:col-start-1 @4xl:row-start-2">
-        <Text variant="label">{t("image.local.lora.description")}</Text>
+        <Text variant="label" className="block">{t("image.local.lora.description")}</Text>
         <Text variant="secondary" className={long && !expanded ? "line-clamp-6 whitespace-pre-line" : "whitespace-pre-line"}>{description}</Text>
         {long && <Button variant="ghost" size="sm" aria-expanded={expanded} onClick={() => setExpanded((current) => !current)}>{t(expanded ? "image.local.lora.showLess" : "image.local.lora.showMore")}</Button>}
       </section>}
       {(more.length > 0 || (held.length > 0 && shown.length > 0)) && <section aria-label={t("image.local.lora.moreImages")} className="min-w-0 space-y-2 @4xl:col-start-1 @4xl:row-start-3">
-        <Text variant="label">{t("image.local.lora.moreImages")}</Text>
+        <Text variant="label" className="block">{t("image.local.lora.moreImages")}</Text>
         <Masonry>
           {more.map((image) => <MediaTile key={image.url} src={civitaiImage(image.url, civitaiWidths.card)} alt={t("image.local.lora.imageAlt", { name: model.name, index: shown.indexOf(image) + 1 })} style={{ aspectRatio: aspectOf(image) ?? "3 / 4" }} onClick={() => viewerIndex(image)} />)}
           {shown.length > 0 && held.map((image) => <Button key={image.url} variant="secondary" block onClick={() => reveal([image.url])}>{t("image.local.lora.reveal")}</Button>)}

@@ -47,7 +47,7 @@ export function LorebookCoverField({
       </div>
       <div className="min-w-0 space-y-2">
         <p className="text-sm font-medium text-fg">{t("coverImage")}</p>
-        <div className="flex flex-wrap gap-1">
+        <div className="flex flex-wrap gap-2">
           <Button
             size="sm"
             variant="secondary"
@@ -57,7 +57,7 @@ export function LorebookCoverField({
           >
             {images("upload.action")}
           </Button>
-          <AvatarLibraryButton disabled={busy} onClick={onChoose} />
+          <AvatarLibraryButton variant="secondary" disabled={busy} onClick={onChoose} />
         </div>
       </div>
     </section>

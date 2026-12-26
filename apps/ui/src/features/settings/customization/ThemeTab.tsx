@@ -424,7 +424,7 @@ export function ThemeTab({ phone, onRename }: { phone: boolean; onRename: (id: s
         )}
       </section>
       <section className="space-y-3">
-        <Text variant="label" className="px-1">
+        <Text variant="label" className="block px-1">
           {t("themes")}
         </Text>
         <div className={grid}>

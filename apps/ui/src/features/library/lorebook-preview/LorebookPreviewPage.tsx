@@ -577,7 +577,7 @@ export function LorebookPreviewPage() {
             ([label, items]) =>
               items.length > 0 && (
                 <section key={label}>
-                  <Text variant="label" className="mb-2">
+                  <Text variant="label" className="mb-2 block">
                     {t("sectionCount", { label, count: items.length })}
                   </Text>
                   <div className="grid grid-cols-[minmax(0,1fr)] gap-3">

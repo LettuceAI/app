@@ -52,7 +52,7 @@ export function GenerationChart({ samples }: { samples: readonly MetricSample[] 
       <ResponsiveContainer width="100%" height="100%">
         <LineChart data={data} margin={{ top: 4, right: 0, bottom: 0, left: -16 }}>
           <CartesianGrid stroke="var(--color-line)" vertical={false} />
-          <XAxis dataKey="s" unit="s" {...axis} />
+          <XAxis type="number" dataKey="s" domain={["dataMin", "dataMax"]} tickCount={7} minTickGap={24} unit="s" {...axis} />
           <YAxis yAxisId="tps" width={48} {...axis} />
           <YAxis yAxisId="ctx" orientation="right" domain={[0, 100]} width={40} unit="%" {...axis} />
           <Tooltip cursor={{ stroke: "var(--color-line-2)" }} {...tooltip} />

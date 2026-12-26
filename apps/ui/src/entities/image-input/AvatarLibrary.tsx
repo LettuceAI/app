@@ -7,9 +7,9 @@ import type { AssetRef } from "@/api/generated/bindings";
 import { mediaQuery } from "@/api/media-library-query";
 import { FailureState } from "@/shared/ui/FailureState";
 
-export function AvatarLibraryButton({ onClick, disabled, banner = false }: { onClick: () => void; disabled: boolean; banner?: boolean }) {
+export function AvatarLibraryButton({ onClick, disabled, banner = false, variant = "ghost" }: { onClick: () => void; disabled: boolean; banner?: boolean; variant?: "ghost" | "secondary" }) {
   const { t } = useTranslation("image-input");
-  return <Button size="sm" variant="ghost" disabled={disabled} onClick={onClick}>{t(banner ? "chooseBannerFromLibrary" : "chooseFromLibrary")}</Button>;
+  return <Button size="sm" variant={variant} disabled={disabled} onClick={onClick}>{t(banner ? "chooseBannerFromLibrary" : "chooseFromLibrary")}</Button>;
 }
 
 function LibraryImages({ api, onPick }: { api: ApiClient; onPick: (asset: AssetRef) => void }) {

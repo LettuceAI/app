@@ -9,10 +9,9 @@ import { homeCharactersQuery } from "../data/home-characters";
 import { byRecency, recentChatsQuery } from "../data/recent";
 import type { ChatMenuTarget } from "./ChatMenu";
 
-function SidebarChat({ chat, character, held, onOpen, onMenu }: { chat: ConversationSummary; character: CharacterSummary | null; held: boolean; onOpen: () => void; onMenu: (point?: Point) => void }) {
+function SidebarChat({ chat, character, sharesTitle, held, onOpen, onMenu }: { chat: ConversationSummary; character: CharacterSummary | null; sharesTitle: boolean; held: boolean; onOpen: () => void; onMenu: (point?: Point) => void }) {
   const press = useLongPress(onMenu);
   const name = character?.name ?? chat.title;
-  const untitled = character !== null && chat.title === character.name;
   return (
     <button
       type="button"
@@ -35,7 +34,7 @@ function SidebarChat({ chat, character, held, onOpen, onMenu }: { chat: Conversa
           <Avatar src={character?.avatar?.url ?? chat.avatars[0]?.url ?? null} name={name} size="xs" />
         )}
       </span>
-      <NavLabel>{chat.title}{untitled && chat.last_message_preview && <span className="ml-2 text-fg-3"><InlineMarkdown>{chat.last_message_preview}</InlineMarkdown></span>}</NavLabel>
+      <NavLabel>{chat.title}{sharesTitle && chat.last_message_preview && <span className="ml-2 text-fg-3"><InlineMarkdown>{chat.last_message_preview}</InlineMarkdown></span>}</NavLabel>
     </button>
   );
 }
@@ -67,6 +66,8 @@ export function SidebarRecents({ api, onOpen, onMenu, heldId }: { api: ApiClient
 
   const byId = new Map((characters.data ?? []).map((home) => [home.character.id, home.character]));
   const characterOf = (chat: ConversationSummary) => (chat.source.type === "direct" ? (byId.get(chat.source.character_id) ?? null) : null);
+  const titles = new Map<string, number>();
+  for (const { title } of all) titles.set(title, (titles.get(title) ?? 0) + 1);
   const spring = reduced ? { duration: 0 } : m.sidebar;
   const fade = reduced ? { duration: 0 } : open ? { duration: 0.2, delay: 0.1 } : { duration: 0.1 };
 
@@ -87,7 +88,7 @@ export function SidebarRecents({ api, onOpen, onMenu, heldId }: { api: ApiClient
             <AnimatePresence mode="popLayout" initial={false}>
               {entry.chats.map((chat) => (
                 <motion.div key={chat.id} layout exit={{ opacity: 0 }} transition={m.settle}>
-                  <SidebarChat chat={chat} character={characterOf(chat)} held={chat.id === heldId} onOpen={() => onOpen(chat)} onMenu={(point) => onMenu({ chat, character: characterOf(chat), point })} />
+                  <SidebarChat chat={chat} character={characterOf(chat)} sharesTitle={titles.get(chat.title)! > 1} held={chat.id === heldId} onOpen={() => onOpen(chat)} onMenu={(point) => onMenu({ chat, character: characterOf(chat), point })} />
                 </motion.div>
               ))}
             </AnimatePresence>

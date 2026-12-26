@@ -74,6 +74,23 @@ async function withTourLayout(run: () => Promise<void>) {
 }
 
 describe("primary navigation", () => {
+  it("leaves a way back from an address that doesn't exist", async () => {
+    const runtime = await renderShell({}, ui_state, "/nowhere");
+    await screen.findByText("This page doesn't exist in the app.");
+    fireEvent.click(screen.getByRole("button", { name: "Back" }));
+    await waitFor(() => expect(runtime.router.state.location.pathname).toBe("/"));
+  });
+
+  it("tells chats with the same title apart by their last message", async () => {
+    const item = (id: string, title: string, last_message_preview: string) => ({ ...chat(id, title, Date.now()), last_message_preview });
+    await renderShell({ calls: {
+      conversationsList: () => ({ status: "ok", data: { items: [item("a", "Cassian", "The gate holds."), item("b", "Cassian", "Speak."), item("c", "Night watch", "All quiet.")], next_cursor: null } }),
+    } }, ui_state, "/discover");
+    expect(await screen.findByText("The gate holds.")).toBeTruthy();
+    expect(screen.getByText("Speak.")).toBeTruthy();
+    expect(screen.queryByText("All quiet.")).toBeNull();
+  });
+
   it("leaves a way back when a page fails to draw", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     const runtime = await renderShell({ calls: { settingsGet: () => ({ status: "ok", data: { global: {}, revision: 1 } }) as never } });
