@@ -19,6 +19,7 @@ import {
   Space,
   SquareMenu,
   SquareRoundCorner,
+  TextCursorInput,
   Type,
   User,
   Users,
@@ -47,7 +48,7 @@ import {
 import { contrastRatio } from "@lettuceai/crisp";
 import { cn } from "@lettuceai/crisp";
 import { icon } from "@lettuceai/crisp";
-import { useTheme, themeToVars } from "@lettuceai/crisp";
+import { mixHex, useTheme, themeToVars } from "@lettuceai/crisp";
 import backdropImage from "@/shared/assets/customization/throne-room.webp";
 import seraAvatar from "@/shared/assets/customization/sera-face.webp";
 import hunterAvatar from "@/shared/assets/customization/hunter-face.webp";
@@ -62,6 +63,7 @@ export { SettingsControlRow as Row } from "@/shared/ui/SettingsControlRow";
 
 export { SettingsPick as Pick } from "@/shared/ui/SettingsPick";
 
+const SAMPLE = "Aa";
 const idle = () => {};
 const previewActions: MessageActions = {
   run: {
@@ -259,7 +261,7 @@ export function ChatPreview({
 function ColorRow({
   phone,
   title,
-  description,
+  icon: rowIcon,
   value,
   fallback,
   onChange,
@@ -268,7 +270,7 @@ function ColorRow({
 }: {
   phone: boolean;
   title: string;
-  description?: string;
+  icon?: ReactNode;
   value: string | null;
   fallback: string;
   checkContrast?: boolean;
@@ -282,11 +284,8 @@ function ColorRow({
     <Row
       phone={phone}
       title={title}
-      description={
-        low
-          ? t("lowContrast", { ratio: contrastRatio(value!, theme.colors.surface).toFixed(1) })
-          : own ? undefined : (value ?? description ?? t("themeDefault"))
-      }
+      icon={rowIcon}
+      description={low && t("lowContrast", { ratio: contrastRatio(value, theme.colors.surface).toFixed(1) })}
       {...(low ? { tone: "warning" as const } : {})}
       own={own ?? { set: value !== null, resetLabel: t("resetColor", { title }), reset: () => onChange(null) }}
       control={
@@ -423,6 +422,21 @@ export function ChatSettings({
       }
     />
   );
+
+  const spoken = look.messageTextColorHex ?? look.plainTextColorHex ?? theme.colors.fg;
+  const quietStrength = parseFloat(themeToVars(theme)["--color-fg-2"]?.match(/[\d.]+(?=%)/)?.[0] ?? "100") / 100;
+  const textColors = [
+    { key: "messageTextColorHex", title: t("allMessageText"), fallback: theme.colors.fg, sample: SAMPLE },
+    { key: "plainTextColorHex", title: t("plainText"), fallback: look.messageTextColorHex ?? theme.colors.fg, sample: SAMPLE },
+    { key: "italicTextColorHex", title: t("italicActions"), fallback: spoken, sample: <em>{SAMPLE}</em> },
+    { key: "quotedTextColorHex", title: t("quotesDialogue"), fallback: spoken, sample: `“${SAMPLE}”` },
+    {
+      key: "inlineCodeTextColorHex",
+      title: t("inlineCode"),
+      fallback: look.messageTextColorHex ?? mixHex(theme.colors.surface, theme.colors.fg, quietStrength),
+      sample: <code className="font-mono">{SAMPLE}</code>,
+    },
+  ] as const;
 
   return (
     <div className="space-y-7">
@@ -764,7 +778,7 @@ export function ChatSettings({
             phone={phone}
             checkContrast={false}
             title={t("composer")}
-            description={t("themeDefault")}
+            icon={<TextCursorInput size={icon.lg} />}
             value={look.footerInputColorHex}
               {...ownProp("footerInputColorHex", t("composer"))}
             fallback={themeToVars(theme)["--color-surface-el"] ?? theme.colors.surface}
@@ -775,49 +789,20 @@ export function ChatSettings({
           title={t("textColors")}
           description={t("narrationDialogueAndCodeCanEachHaveTheirOwnColor")}
           variant="panel"
+          contentClassName="divide-y divide-line p-0"
         >
-          <ListGroup>
+          {textColors.map(({ key, title, fallback, sample }) => (
             <ColorRow
-            phone={phone}
-              title={t("allMessageText")}
-              value={look.messageTextColorHex}
-              {...ownProp("messageTextColorHex", t("allMessageText"))}
-              fallback={theme.colors.fg}
-              onChange={(v) => set("messageTextColorHex", v)}
+              key={key}
+              phone={phone}
+              icon={<span aria-hidden="true" className="text-sm" style={{ color: look[key] ?? fallback }}>{sample}</span>}
+              title={title}
+              value={look[key]}
+              {...ownProp(key, title)}
+              fallback={fallback}
+              onChange={(v) => set(key, v)}
             />
-            <ColorRow
-            phone={phone}
-              title={t("plainText")}
-              value={look.plainTextColorHex}
-              {...ownProp("plainTextColorHex", t("plainText"))}
-              fallback={theme.colors.fg}
-              onChange={(v) => set("plainTextColorHex", v)}
-            />
-            <ColorRow
-            phone={phone}
-              title={t("italicActions")}
-              value={look.italicTextColorHex}
-              {...ownProp("italicTextColorHex", t("italicActions"))}
-              fallback={theme.colors.fg}
-              onChange={(v) => set("italicTextColorHex", v)}
-            />
-            <ColorRow
-            phone={phone}
-              title={t("quotesDialogue")}
-              value={look.quotedTextColorHex}
-              {...ownProp("quotedTextColorHex", t("quotesDialogue"))}
-              fallback={theme.colors.fg}
-              onChange={(v) => set("quotedTextColorHex", v)}
-            />
-            <ColorRow
-            phone={phone}
-              title={t("inlineCode")}
-              value={look.inlineCodeTextColorHex}
-              {...ownProp("inlineCodeTextColorHex", t("inlineCode"))}
-              fallback={theme.colors.fg}
-              onChange={(v) => set("inlineCodeTextColorHex", v)}
-            />
-          </ListGroup>
+          ))}
         </Collapsible>
       </section>
 
