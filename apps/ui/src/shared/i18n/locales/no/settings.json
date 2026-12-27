@@ -1327,7 +1327,13 @@
     "pinRouting": "Bruk alltid én leverandør",
     "pinRoutingHint": "Samme pris og oppførsel hver gang. Feiler hvis leverandøren er nede",
     "automaticRoutingHint": "Sender hver forespørsel til en tilgjengelig leverandør, med reserve når en er nede",
-    "loraAdds": "Legger til: {{keywords}}",
+    "loraRequired": "Skriv inn utløserord eller velg «Alltid aktiv».",
+    "loraShared": "Endringene gjelder alle modeller som bruker denne LoRA-en.",
+    "loraFinding": "Leter etter utløserord",
+    "loraFileMissing": "Fant ikke filen i biblioteket",
+    "loraBlocked": "Fjern den inkompatible LoRA-en for å lagre.",
+    "loraFormat": "Skill ord med komma, semikolon eller linjeskift.",
+    "loraAlwaysHint": "Bruker LoRA-en uten utløserord.",
     "scopeHints": {
       "inputs": {
         "image": "Bilder i meldinger",

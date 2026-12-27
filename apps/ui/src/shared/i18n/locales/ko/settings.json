@@ -1315,7 +1315,13 @@
     "pinRouting": "항상 제공자 하나 사용",
     "pinRoutingHint": "매번 같은 가격과 동작. 해당 제공자가 다운되면 실패",
     "automaticRoutingHint": "각 요청을 사용 가능한 제공자로 보내고, 다운되면 대체해요",
-    "loraAdds": "추가: {{keywords}}",
+    "loraRequired": "트리거 단어를 입력하거나 ‘항상 활성’를 선택하세요.",
+    "loraShared": "이 LoRA를 사용하는 모든 모델에 변경 사항이 적용됩니다.",
+    "loraFinding": "트리거 단어를 찾는 중",
+    "loraFileMissing": "라이브러리에서 파일을 찾을 수 없음",
+    "loraBlocked": "저장하려면 호환되지 않는 LoRA를 제거하세요.",
+    "loraFormat": "단어를 쉼표, 세미콜론 또는 줄바꿈으로 구분하세요.",
+    "loraAlwaysHint": "트리거 단어 없이 LoRA를 사용합니다.",
     "scopeHints": {
       "inputs": {
         "image": "메시지 속 그림",

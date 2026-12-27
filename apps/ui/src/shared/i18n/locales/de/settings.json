@@ -1327,7 +1327,13 @@
     "pinRouting": "Immer einen Anbieter verwenden",
     "pinRoutingHint": "Jedes Mal gleicher Preis und gleiches Verhalten. Schlägt fehl, wenn dieser Anbieter nicht erreichbar ist",
     "automaticRoutingHint": "Sendet jede Anfrage an einen verfügbaren Anbieter und weicht aus, wenn einer nicht erreichbar ist",
-    "loraAdds": "Fügt hinzu: {{keywords}}",
+    "loraRequired": "Gib Triggerwörter ein oder wähle „Immer aktiv“.",
+    "loraShared": "Änderungen gelten für alle Modelle, die diese LoRA verwenden.",
+    "loraFinding": "Triggerwörter werden gesucht",
+    "loraFileMissing": "Datei nicht in deiner Bibliothek gefunden",
+    "loraBlocked": "Entferne das inkompatible LoRA, um zu speichern.",
+    "loraFormat": "Trenne Wörter mit Kommas, Semikolons oder neuen Zeilen.",
+    "loraAlwaysHint": "Verwendet das LoRA ohne Triggerwörter.",
     "scopeHints": {
       "inputs": {
         "image": "Bilder in Nachrichten",

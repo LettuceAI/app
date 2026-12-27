@@ -21,7 +21,9 @@ import { editorSections, type EditorGroup, type EditorKind } from "@/entities/mo
 import { ModelEditorField } from "@/entities/model/ModelEditorField";
 import { ModelEditorReveal } from "@/entities/model/ModelEditorReveal";
 import { ModelComponentPicker, ModelFilePicker, type PickedModel } from "./ModelFilePicker";
-import { LlamaRuntimeInfo, ModelLoras, OpenRouterEndpoints } from "./ModelEditorRuntime";
+import { useModelLoras } from "./use-model-loras";
+import { ModelLoras } from "./ModelLoras";
+import { LlamaRuntimeInfo, OpenRouterEndpoints } from "./ModelEditorRuntime";
 import { ModelTemplate } from "./ModelTemplate";
 import { ModelEditorColumns } from "./ModelEditorColumns";
 import { ModelEditorSkeleton } from "./ModelEditorSkeleton";
@@ -104,15 +106,23 @@ function ModelEditor({ model, accounts, catalog, defaults, defaultsError, retryD
   const dirty = JSON.stringify(draft) !== JSON.stringify(baseline) || Object.values(invalid).some(Boolean);
   const update = (patch: Partial<Draft>) => setDraft((value) => ({ ...value, ...patch }));
   const setConfig = (config: ModelConfig) => update({ config });
+  const loraEditor = useModelLoras(draft.config, sections.some((item) => item.id === "loras"), section === "loras");
   const back = () => { void navigate({ to: "/settings/$section", params: { section: "models" } }); };
-  const leave = async () => {
-    if (!dirty || await confirm({ title: t("modelEditor.leaveTitle"), message: t("modelEditor.leaveBody"), confirmLabel: t("modelEditor.discard"), cancelLabel: t("manage.cancel") })) back();
+  const openLoraLibrary = () => { void navigate({ to: "/settings/$section", params: { section: "imageGeneration" }, search: { localImageView: "loras" } }); };
+  const leave = async (go = back) => {
+    if (!dirty || await confirm({ title: t("modelEditor.leaveTitle"), message: t("modelEditor.leaveBody"), confirmLabel: t("modelEditor.discard"), cancelLabel: t("manage.cancel") })) go();
   };
   const save = () => {
+    if (loraEditor.incompatible) { setSection("loras"); return; }
+    if (loraEditor.missing) {
+      setSection("loras");
+      loraEditor.setEditing(loraEditor.missing.path);
+      return;
+    }
     if (!formRef.current?.reportValidity()) return;
     action.mutate(async () => {
       const saved = await api.call("modelSave", {
-        model: { id: savedModel?.id ?? null, provider_account_id: draft.accountId, external_model_id: draft.externalId.trim(), display_name: draft.name.trim() || defaultModelName(null, draft.externalId), kind: kind === "image" ? "image" : savedModel?.kind === "embedding" || savedModel?.kind === "speech" ? savedModel.kind : "chat", config: serializeModelConfig(draft.config), input_scopes: draft.inputs, output_scopes: draft.outputs, remote_metadata: draft.remote },
+        model: { id: savedModel?.id ?? null, provider_account_id: draft.accountId, external_model_id: draft.externalId.trim(), display_name: draft.name.trim() || defaultModelName(null, draft.externalId), kind: kind === "image" ? "image" : savedModel?.kind === "embedding" || savedModel?.kind === "speech" ? savedModel.kind : "chat", config: serializeModelConfig(loraEditor.resolvedConfig), input_scopes: draft.inputs, output_scopes: draft.outputs, remote_metadata: draft.remote },
         expected_revision: savedModel?.revision ?? null, client_operation_id: crypto.randomUUID(),
       });
       setSavedModel(saved);
@@ -265,7 +275,7 @@ function ModelEditor({ model, accounts, catalog, defaults, defaultsError, retryD
       {secondaryGroups.map(renderGroup)}
     </> : undefined} secondaryLabel={section === "memory" ? t("modelEditor.sections.gpu") : undefined} />}
     {section === "routing" && <OpenRouterEndpoints externalId={draft.externalId} config={draft.config} defaults={defaults} onChange={setConfig} />}
-    {section === "loras" && <ListGroup><div className="px-4 py-3"><ModelLoras config={draft.config} onChange={setConfig} /></div></ListGroup>}
+    {section === "loras" && <ModelLoras editor={loraEditor} config={draft.config} onChange={setConfig} onOpenLibrary={() => void leave(openLoraLibrary)} />}
   </div> : overview;
   const nav = [{ id: "overview", summary: draft.name || t("modelEditor.overviewSummary") }, ...sections.map((item) => {
     const valueOf = (id: FieldId) => effectiveField(draft.config, defaults, "chat", editorFields[id]) ?? runtimeFieldDefault(kind, id, draft.config, defaults, "chat", imageProfile);
@@ -327,6 +337,7 @@ function ModelEditor({ model, accounts, catalog, defaults, defaultsError, retryD
         <Button variant="primary" className={phone ? "flex-1" : undefined} loading={action.isPending} disabled={!draft.accountId || !draft.externalId.trim() || picking || pickingField !== null || Object.values(invalid).some(Boolean) || (Boolean(savedModel) && !dirty)} onClick={save}>{t(savedModel ? "manage.save" : "modelEditor.add")}</Button>
       </div>
       {Object.values(invalid).some(Boolean) && <p className="text-xs text-danger" role="alert">{t("modelEditor.invalid")}</p>}
+      {loraEditor.incompatible && <p className="text-xs text-danger" role="alert">{t("modelEditor.loraBlocked")}</p>}
     </motion.div>}</AnimatePresence>
     <ModelComponentPicker field={componentField} onClose={() => setComponentField(null)} onPick={(path) => { if (componentField) setConfig(writeField(draft.config, "chat", "cpp", componentField, path)); }} />
     <ModelFilePicker key={`${draft.accountId}-${kind}`} open={picker} providerKind={account?.provider_kind ?? null} providerName={account?.label ?? ""} selectedId={draft.externalId || null} accountId={draft.accountId} kind={kind} onClose={() => setPicker(false)} onPick={(picked) => void pickModel(picked)} />

@@ -3,17 +3,16 @@ import { ModelLayerPlacement } from "./ModelLayerPlacement";
 import { useLlamaContext } from "./model-editor-runtime-data";
 import { SelectMenuField } from "@/shared/ui/SelectMenuField";
 import { useState } from "react";
-import { Trash2 } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
-import { Button, fileSize, icon, IconButton, Input, ListChoiceGroup, ListChoiceRow, ListGroup, ListRowButton, Sheet, Skeleton, Slider, Switch, Text, useCompactLayout } from "@lettuceai/crisp";
+import { Button, fileSize, Input, ListChoiceGroup, ListChoiceRow, Skeleton, Slider, Switch } from "@lettuceai/crisp";
 import { RowsSkeleton } from "@/shared/ui/skeletons";
 import type { SettingsModelSettingsLayer } from "@/api/generated/bindings";
 import { FailureState } from "@/shared/ui/FailureState";
 import { EditorRow } from "@/shared/ui/EditorRow";
 import { SliderValue } from "@/shared/ui/SliderValue";
 import { useSettingsApi } from "./data";
-import { effectiveField, readField, writeField, type ModelConfig, type ModelLora } from "@/entities/model/model-config";
+import { effectiveField, readField, writeField, type ModelConfig } from "@/entities/model/model-config";
 
 export function LlamaRuntimeInfo({ path, config, defaults, onChange, gpu = false, contextEditor = false, splitOnly = false, devicesOnly = false, layersOnly = false, cpuLayers = false }: { path: string; config: ModelConfig; defaults: SettingsModelSettingsLayer | undefined; onChange: (value: ModelConfig) => void; gpu?: boolean; contextEditor?: boolean; splitOnly?: boolean; devicesOnly?: boolean; layersOnly?: boolean; cpuLayers?: boolean }) {
   const { t, i18n } = useTranslation("settings");
@@ -163,35 +162,5 @@ export function OpenRouterEndpoints({ externalId, config, defaults, onChange }: 
     </div>
     <p className="px-1 text-xs text-fg-3">{t("modelEditor.uptimeHint")}</p>
     </section>}
-  </div>;
-}
-
-export function ModelLoras({ config, onChange }: { config: ModelConfig; onChange: (value: ModelConfig) => void }) {
-  const { t } = useTranslation("settings");
-  const api = useSettingsApi();
-  const list = useQuery({ queryKey: ["loras", config.stable_diffusion.cpp?.profile_id ?? null], queryFn: () => api.call("lorasList", { profile_id: config.stable_diffusion.cpp?.profile_id ?? null }) });
-  const loras = config.stable_diffusion.base_loras ?? [];
-  const phone = useCompactLayout();
-  const [picker, setPicker] = useState(false);
-  const set = (values: ModelLora[]) => onChange(writeField(config, "chat", "sd", "base_loras", values));
-  return <div className="space-y-3">
-    {list.isError && <FailureState error={list.error} onRetry={() => void list.refetch()} />}
-    <div className="space-y-3">{loras.map((lora, index) => {
-      const name = lora.path.split(/[\\/]/).at(-1) ?? lora.path;
-      const strength = lora.multiplier ?? 1;
-      const change = (multiplier: number) => set(loras.map((item, i) => i === index ? { ...item, multiplier } : item));
-      return <div key={lora.path} className="flex flex-wrap items-center gap-4">
-        <div className="min-w-0 flex-1 basis-32"><p className="truncate font-mono text-xs text-fg">{name}</p>{lora.keywords.length > 0 && <p className="text-xs text-fg-3">{t("modelEditor.loraAdds", { keywords: lora.keywords.join(", ") })}</p>}</div>
-        <Slider aria-label={t("modelEditor.strength", { name })} value={strength} min={0} max={2} step={0.05} onChange={change} className="w-32" />
-        <SliderValue value={strength} text={strength.toFixed(2)} overridden min={0} max={2} step={0.05} label={t("modelEditor.valueLabel", { field: t("modelEditor.strength", { name }) })} onCommit={change} />
-        <IconButton size="sm" label={t("modelEditor.removeLora", { name })} onClick={() => set(loras.filter((_, i) => i !== index))}><Trash2 size={icon.sm} /></IconButton>
-      </div>;
-    })}</div>
-    {loras.length === 0 && <Text variant="hint">{t("modelEditor.noLoras")}</Text>}
-    <Button variant="secondary" size="sm" onClick={() => setPicker(true)}>{t("modelEditor.addLora")}</Button>
-    <Sheet open={picker} onClose={() => setPicker(false)} placement={phone ? "bottom" : "center"} size="md" title={t("modelEditor.addLora")}>
-      {list.isPending && <RowsSkeleton icon={false} />}
-      <ListGroup>{(list.data?.loras ?? []).filter((lora) => !loras.some((item) => item.path === lora.path)).map((lora) => <ListRowButton key={lora.path} title={lora.filename} description={lora.keywords.join(", ")} onClick={() => { set([...loras, { path: lora.path, multiplier: 1, keywords: lora.keywords, is_high_noise: false }]); setPicker(false); }} />)}</ListGroup>
-    </Sheet>
   </div>;
 }

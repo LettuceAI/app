@@ -1327,7 +1327,13 @@
     "pinRouting": "Mindig egy szolgáltató használata",
     "pinRoutingHint": "Minden alkalommal ugyanaz az ár és viselkedés. Meghiúsul, ha az a szolgáltató elérhetetlen",
     "automaticRoutingHint": "Minden kérést egy elérhető szolgáltatóhoz küld, és visszaesik, ha az egyik elérhetetlen",
-    "loraAdds": "Hozzáad: {{keywords}}",
+    "loraRequired": "Adj meg aktiváló szavakat, vagy válaszd a „Mindig aktív” lehetőséget.",
+    "loraShared": "A módosítások minden olyan modellre érvényesek, amely ezt a LoRA-t használja.",
+    "loraFinding": "Aktiváló szavak keresése",
+    "loraFileMissing": "A fájl nem található a könyvtárban",
+    "loraBlocked": "A mentéshez távolítsd el a nem kompatibilis LoRA-t.",
+    "loraFormat": "A szavakat vesszővel, pontosvesszővel vagy új sorral válaszd el.",
+    "loraAlwaysHint": "Aktiváló szavak nélkül használja a LoRA-t.",
     "scopeHints": {
       "inputs": {
         "image": "Képek az üzenetekben",

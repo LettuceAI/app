@@ -1315,7 +1315,13 @@
     "pinRouting": "始终使用一个服务商",
     "pinRoutingHint": "每次价格和行为都相同。该服务商不可用时会失败",
     "automaticRoutingHint": "将每个请求发送给可用的服务商，不可用时自动回退",
-    "loraAdds": "添加：{{keywords}}",
+    "loraRequired": "输入触发词或选择“始终生效”。",
+    "loraShared": "更改将应用于使用此 LoRA 的所有模型。",
+    "loraFinding": "正在查找触发词",
+    "loraFileMissing": "在库中找不到该文件",
+    "loraBlocked": "移除不兼容的 LoRA 后才能保存。",
+    "loraFormat": "用逗号、分号或换行分隔词语。",
+    "loraAlwaysHint": "不使用触发词即可应用此 LoRA。",
     "scopeHints": {
       "inputs": {
         "image": "消息中的图片",

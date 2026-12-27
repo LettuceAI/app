@@ -1315,7 +1315,13 @@
     "pinRouting": "一律使用單一供應商",
     "pinRoutingHint": "每次價格和行為都相同。該供應商無法使用時會失敗",
     "automaticRoutingHint": "將每個請求傳送給可用的供應商，無法使用時自動退回",
-    "loraAdds": "加入：{{keywords}}",
+    "loraRequired": "輸入觸發詞或選擇「一律啟用」。",
+    "loraShared": "變更將套用至使用此 LoRA 的所有模型。",
+    "loraFinding": "正在尋找觸發詞",
+    "loraFileMissing": "在資料庫中找不到該檔案",
+    "loraBlocked": "移除不相容的 LoRA 後才能儲存。",
+    "loraFormat": "以逗號、分號或換行分隔詞語。",
+    "loraAlwaysHint": "不使用觸發詞即可套用此 LoRA。",
     "scopeHints": {
       "inputs": {
         "image": "訊息中的圖片",

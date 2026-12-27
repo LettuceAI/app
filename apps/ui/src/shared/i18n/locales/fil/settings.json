@@ -1327,7 +1327,13 @@
     "pinRouting": "Laging gumamit ng isang provider",
     "pinRoutingHint": "Pareho ang presyo at gawi sa bawat oras. Mabibigo kung down ang provider na iyon",
     "automaticRoutingHint": "Ipinapadala ang bawat request sa available na provider, bumabalik kapag down ang isa",
-    "loraAdds": "Nagdadagdag: {{keywords}}",
+    "loraRequired": "Maglagay ng mga trigger word o piliin ang Laging aktibo.",
+    "loraShared": "Malalapat ang mga pagbabago sa lahat ng modelong gumagamit ng LoRA na ito.",
+    "loraFinding": "Naghahanap ng mga trigger word",
+    "loraFileMissing": "Hindi nakita ang file sa library mo",
+    "loraBlocked": "Alisin ang hindi compatible na LoRA para makapag-save.",
+    "loraFormat": "Paghiwalayin ang mga salita gamit ang kuwit, semicolon o bagong linya.",
+    "loraAlwaysHint": "Ginagamit ang LoRA nang walang trigger word.",
     "scopeHints": {
       "inputs": {
         "image": "Mga larawan sa mensahe",

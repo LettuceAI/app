@@ -1339,7 +1339,13 @@
     "pinRouting": "Toujours utiliser un seul fournisseur",
     "pinRoutingHint": "Même prix et même comportement à chaque fois. Échoue si ce fournisseur est indisponible",
     "automaticRoutingHint": "Envoie chaque requête à un fournisseur disponible, avec repli en cas d'indisponibilité",
-    "loraAdds": "Ajoute : {{keywords}}",
+    "loraRequired": "Saisissez des mots déclencheurs ou choisissez « Toujours actif ».",
+    "loraShared": "Les changements concernent tous les modèles qui utilisent ce LoRA.",
+    "loraFinding": "Recherche des mots déclencheurs",
+    "loraFileMissing": "Fichier introuvable dans votre bibliothèque",
+    "loraBlocked": "Retirez le LoRA incompatible pour enregistrer.",
+    "loraFormat": "Séparez les mots par des virgules, des points-virgules ou des retours à la ligne.",
+    "loraAlwaysHint": "Utilise le LoRA sans mots déclencheurs.",
     "scopeHints": {
       "inputs": {
         "image": "Images dans les messages",

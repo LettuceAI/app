@@ -1315,7 +1315,13 @@
     "pinRouting": "Luôn dùng một nhà cung cấp",
     "pinRoutingHint": "Cùng giá và hành vi mỗi lần. Thất bại nếu nhà cung cấp đó ngừng hoạt động",
     "automaticRoutingHint": "Gửi mỗi yêu cầu đến một nhà cung cấp khả dụng, chuyển dự phòng khi một cái ngừng hoạt động",
-    "loraAdds": "Thêm: {{keywords}}",
+    "loraRequired": "Nhập từ kích hoạt hoặc chọn Luôn hoạt động.",
+    "loraShared": "Thay đổi áp dụng cho mọi mô hình dùng LoRA này.",
+    "loraFinding": "Đang tìm từ kích hoạt",
+    "loraFileMissing": "Không tìm thấy tệp trong thư viện của bạn",
+    "loraBlocked": "Xóa LoRA không tương thích để lưu.",
+    "loraFormat": "Phân tách các từ bằng dấu phẩy, dấu chấm phẩy hoặc dòng mới.",
+    "loraAlwaysHint": "Dùng LoRA mà không cần từ kích hoạt.",
     "scopeHints": {
       "inputs": {
         "image": "Hình ảnh trong tin nhắn",

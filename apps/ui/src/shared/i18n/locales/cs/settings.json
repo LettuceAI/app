@@ -1351,7 +1351,13 @@
     "pinRouting": "Vždy používat jednoho poskytovatele",
     "pinRoutingHint": "Vždy stejná cena a chování. Selže, pokud poskytovatel nefunguje",
     "automaticRoutingHint": "Posílá každý požadavek dostupnému poskytovateli a při výpadku přejde na jiného",
-    "loraAdds": "Přidává: {{keywords}}",
+    "loraRequired": "Zadejte spouštěcí slova nebo zvolte „Vždy aktivní“.",
+    "loraShared": "Změny se projeví u všech modelů používajících tuto LoRA.",
+    "loraFinding": "Hledají se spouštěcí slova",
+    "loraFileMissing": "Soubor nebyl v knihovně nalezen",
+    "loraBlocked": "Pro uložení odeberte nekompatibilní LoRA.",
+    "loraFormat": "Slova oddělte čárkami, středníky nebo novými řádky.",
+    "loraAlwaysHint": "Použije LoRA bez spouštěcích slov.",
     "scopeHints": {
       "inputs": {
         "image": "Obrázky ve zprávách",

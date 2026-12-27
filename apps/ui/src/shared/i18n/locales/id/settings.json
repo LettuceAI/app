@@ -1315,7 +1315,13 @@
     "pinRouting": "Selalu gunakan satu penyedia",
     "pinRoutingHint": "Harga dan perilaku sama setiap kali. Gagal jika penyedia itu mati",
     "automaticRoutingHint": "Mengirim setiap permintaan ke penyedia yang tersedia, beralih saat satu mati",
-    "loraAdds": "Menambahkan: {{keywords}}",
+    "loraRequired": "Masukkan kata pemicu atau pilih Selalu aktif.",
+    "loraShared": "Perubahan berlaku untuk semua model yang menggunakan LoRA ini.",
+    "loraFinding": "Mencari kata pemicu",
+    "loraFileMissing": "File tidak ditemukan di pustaka Anda",
+    "loraBlocked": "Hapus LoRA yang tidak kompatibel untuk menyimpan.",
+    "loraFormat": "Pisahkan kata dengan koma, titik koma, atau baris baru.",
+    "loraAlwaysHint": "Menggunakan LoRA tanpa kata pemicu.",
     "scopeHints": {
       "inputs": {
         "image": "Gambar dalam pesan",

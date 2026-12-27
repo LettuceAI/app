@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { createMemoryHistory } from "@tanstack/react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createMockTransport, mockAppStatus, type MockCallHandlers } from "@/api/mock-transport";
+import { createMockTransport, mockAppStatus, type MockCallHandlers, type MockStreamHandlers } from "@/api/mock-transport";
 import type { ModelSaveRequest, ModelView, ProviderAccountView, SettingsView } from "@/api/generated/bindings";
 import { App } from "@/app/bootstrap/App";
 import { createAppRuntime } from "@/app/bootstrap/runtime";
@@ -14,9 +14,9 @@ const account: ProviderAccountView = { id: "provider", provider_kind: "openroute
 const gpuDevices = [0, 1].map((index) => ({ index, name: `GPU ${index}`, description: "", backend: "CUDA", device_type: "Gpu", memory_free: 8 * 1024 ** 3, memory_total: 8 * 1024 ** 3 }));
 const model: ModelView = { id: "model", provider_account_id: account.id, display_name: "Editor model", external_model_id: "vendor/model", kind: "chat", input_scopes: ["text", "image"], output_scopes: ["text"], config: full, revision: 9, created_at: 0, updated_at: 0 };
 const settings = { global: { developer_mode_enabled: false }, sampler_defaults: { chat_parameters: { temperature: 0.65 }, llama_cpp: { sampler: {} }, stable_diffusion: { cpp: {} } }, revision: 1 } as unknown as SettingsView;
-async function mount(path = "/settings/models/model", calls: MockCallHandlers = {}, phone = false) {
+async function mount(path = "/settings/models/model", calls: MockCallHandlers = {}, phone = false, streams: MockStreamHandlers = {}) {
   if (phone) vi.spyOn(window, "matchMedia").mockImplementation((query) => ({ matches: query.includes("max-width"), media: query, onchange: null, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {}, dispatchEvent: () => false }));
-  const transport = createMockTransport({ calls: {
+  const transport = createMockTransport({ streams, calls: {
     appStatus: () => ({ status: "ok", data: { ...mockAppStatus, ui_state: { onboarding: { completed: true } } } }),
     providerAccountsList: () => ({ status: "ok", data: [account] }), providerCatalog: () => ({ status: "ok", data: { providers: [] } }),
     providerModels: () => ({ status: "ok", data: [] }), modelGet: () => ({ status: "ok", data: model }),
@@ -590,6 +590,118 @@ describe("model editor page", () => {
     await click(/^Routing/);
     expect((await screen.findByRole("radio", { name: /^Let OpenRouter choose/ }) as HTMLButtonElement).disabled).toBe(true);
     expect(screen.getByRole("radio", { name: /^Always use one provider/ }).getAttribute("aria-checked")).toBe("true");
+  });
+  it.each(["discovered", "manual", "always", "incompatible", "existing"])("handles %s LoRA keywords in the image model editor", async (mode) => {
+    const path = "film.safetensors";
+    const file = { path, filename: path, bytes_on_disk: 50, keywords: [] as string[], keyword_source: "none" as const, architecture: null, architecture_source: "none" as const, compatibility: "unknown" as const };
+    const discovery = { keywords: mode === "discovered" || mode === "existing" ? ["cinema"] : [], source: mode === "discovered" || mode === "existing" ? "civitai" as const : "none" as const, sha256: null, architecture: "flux", architecture_source: "metadata" as const, compatibility: mode === "incompatible" ? "incompatible" as const : "compatible" as const };
+    const discover = vi.fn(() => ({ status: "ok" as const, data: { job_id: "find" } }));
+    const update = vi.fn<NonNullable<MockCallHandlers["lorasUpdateKeywords"]>>((request) => ({ status: "ok", data: { ...discovery, source: "manual", keywords: request.keywords } }));
+    let saved: ModelSaveRequest | undefined;
+    await mount(undefined, {
+      providerAccountsList: () => ({ status: "ok", data: [{ ...account, provider_kind: "sdcpp" }] }),
+      modelGet: () => ({ status: "ok", data: { ...model, kind: "image", config: { ...full, stable_diffusion: { cpp: { profile_id: "flux" }, base_loras: mode === "existing" ? [{ path, multiplier: 0.8, keywords: ["old"], is_high_noise: true }] : [] } } } }),
+      lorasList: () => ({ status: "ok", data: { loras: [file] } }),
+      loraKeywordsDiscover: discover, lorasUpdateKeywords: update,
+      modelSave: (request) => { saved = request; return { status: "ok", data: { ...model, kind: "image", config: request.model.config } }; },
+    }, mode === "always", { jobWatch: () => ({ status: "ok", data: {
+      id: "find", kind: "maintenance", subject: { kind: "artifact_install", id: path }, subject_detail: null, state: "succeeded",
+      progress: { current: 1, total: 1, unit: "bytes", label_code: "download", bytes_per_second: null }, created_at: 1, updated_at: 1, failure: null,
+      result: { type: "lora_discovered", discovered: { discovery } },
+    } }) });
+    await click(/^LoRAs/);
+    if (mode !== "existing") {
+      await click("Add a LoRA");
+      await click(/film.safetensors/);
+    }
+    await waitFor(() => expect(discover).toHaveBeenCalledWith(expect.objectContaining({ path, profile_id: "flux" })));
+    if (mode === "incompatible") {
+      expect(await screen.findByText(/Incompatible LoRA/)).toBeTruthy();
+      expect(screen.queryByRole("slider")).toBeNull();
+      return;
+    }
+    const keywords = mode === "always" ? [] : mode === "manual" ? ["cinema", "grain"] : ["cinema"];
+    if (mode === "existing") {
+      expect(await screen.findByText(/Adds: cinema/)).toBeTruthy();
+      await click("Edit keywords");
+      expect((await screen.findByRole("textbox", { name: "Edit keywords" }) as HTMLTextAreaElement).value).toBe("cinema");
+      const dialog = await screen.findByRole("dialog", { name: path });
+      fireEvent.click(within(dialog).getByRole("switch", { name: "Always active" }));
+      fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+      await click("Save");
+      await waitFor(() => expect(saved?.model.config).toMatchObject({ stable_diffusion: { base_loras: [{ path, keywords: [], is_high_noise: true }] } }));
+      expect(discover).toHaveBeenCalledTimes(1);
+      return;
+    }
+    if (mode === "discovered") {
+      expect(await screen.findByText(/Adds: cinema/)).toBeTruthy();
+    } else {
+      const dialog = await screen.findByRole("dialog", { name: path });
+      if (mode === "manual") {
+        fireEvent.keyDown(dialog, { key: "Escape" });
+        await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+        await click("Save");
+        expect(saved).toBeUndefined();
+        const reopened = await screen.findByRole("dialog", { name: path });
+        fireEvent.change(within(reopened).getByRole("textbox"), { target: { value: "cinema, grain; CINEMA" } });
+        fireEvent.click(within(reopened).getByRole("button", { name: "Save" }));
+      } else {
+        fireEvent.click(within(dialog).getByRole("switch", { name: "Always active" }));
+        fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+      }
+      await waitFor(() => expect(update).toHaveBeenCalledWith({ path, profile_id: "flux", keywords }));
+    }
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await click("Save");
+    await waitFor(() => expect(saved?.model.config).toMatchObject({ stable_diffusion: { base_loras: [{ path, keywords, multiplier: 0.8 }] } }));
+  });
+  it("saves while a LoRA scan is still running", async () => {
+    const path = "film.safetensors";
+    let saved: ModelSaveRequest | undefined;
+    const discover = vi.fn(() => new Promise<never>(() => {}));
+    await mount(undefined, {
+      providerAccountsList: () => ({ status: "ok", data: [{ ...account, provider_kind: "sdcpp" }] }),
+      modelGet: () => ({ status: "ok", data: { ...model, kind: "image", config: { ...full, stable_diffusion: { cpp: { profile_id: "flux" }, base_loras: [{ path, multiplier: 0.8, keywords: [], is_high_noise: false }] } } } }),
+      lorasList: () => ({ status: "ok", data: { loras: [{ path, filename: path, bytes_on_disk: 10, keywords: [], keyword_source: "none", architecture: null, architecture_source: "none", compatibility: "unknown" }] } }),
+      loraKeywordsDiscover: discover,
+      modelSave: (request) => { saved = request; return { status: "ok", data: { ...model, kind: "image", config: request.model.config } }; },
+    });
+    await click(/^LoRAs/);
+    expect(await screen.findByText("Looking for trigger words")).toBeTruthy();
+    fireEvent.change(screen.getByRole("slider", { name: "film.safetensors strength" }), { target: { value: "0.85" } });
+    await click("Save");
+    await waitFor(() => expect(saved?.model.config).toMatchObject({ stable_diffusion: { base_loras: [{ path, multiplier: 0.85 }] } }));
+  });
+  it("explains why an incompatible LoRA blocks saving", async () => {
+    const path = "film.safetensors";
+    const modelSave = vi.fn<NonNullable<MockCallHandlers["modelSave"]>>(() => ({ status: "ok", data: model }));
+    await mount(undefined, {
+      providerAccountsList: () => ({ status: "ok", data: [{ ...account, provider_kind: "sdcpp" }] }),
+      modelGet: () => ({ status: "ok", data: { ...model, kind: "image", config: { ...full, stable_diffusion: { cpp: { profile_id: "flux" }, base_loras: [{ path, multiplier: 0.8, keywords: ["film"], is_high_noise: false }] } } } }),
+      lorasList: () => ({ status: "ok", data: { loras: [{ path, filename: path, bytes_on_disk: 10, keywords: ["film"], keyword_source: "manual", architecture: "krea-2", architecture_source: "metadata", compatibility: "incompatible" }] } }),
+      modelSave,
+    });
+    await click(/^LoRAs/);
+    fireEvent.change(await screen.findByRole("slider", { name: "film.safetensors strength" }), { target: { value: "0.85" } });
+    await click("Save");
+    expect(await screen.findByText("Remove the incompatible LoRA to save.")).toBeTruthy();
+    expect(modelSave).not.toHaveBeenCalled();
+  });
+  it("honors an empty manual keyword choice when reopening a model with stale keywords", async () => {
+    const path = "style.safetensors";
+    let saved: ModelSaveRequest | undefined;
+    await mount(undefined, {
+      providerAccountsList: () => ({ status: "ok", data: [{ ...account, provider_kind: "sdcpp" }] }),
+      modelGet: () => ({ status: "ok", data: { ...model, kind: "image", config: { ...full, stable_diffusion: { base_loras: [{ path, multiplier: 0.6, keywords: ["stale"], is_high_noise: false }] } } } }),
+      lorasList: () => ({ status: "ok", data: { loras: [{ path, filename: path, bytes_on_disk: 10, keywords: [], keyword_source: "manual", architecture: "flux", architecture_source: "metadata", compatibility: "compatible" }] } }),
+      modelSave: (request) => { saved = request; return { status: "ok", data: { ...model, kind: "image", config: request.model.config } }; },
+    });
+    await click(/^LoRAs/);
+    expect(await screen.findByText(/Always active/)).toBeTruthy();
+    fireEvent.change(screen.getByRole("slider", { name: "style.safetensors strength" }), { target: { value: "0.85" } });
+    await click("Save");
+    await waitFor(() => expect(saved?.model.config).toMatchObject({ stable_diffusion: { base_loras: [{ path, keywords: [], multiplier: 0.85 }] } }));
   });
   it("saves LoRA strength without losing its keywords or noise flag", async () => {
     let saved: ModelSaveRequest | undefined;

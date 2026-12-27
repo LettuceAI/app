@@ -1351,7 +1351,13 @@
     "pinRouting": "Zawsze używaj jednego dostawcy",
     "pinRoutingHint": "Ta sama cena i zachowanie za każdym razem. Zawodzi, jeśli ten dostawca nie działa",
     "automaticRoutingHint": "Wysyła każde żądanie do dostępnego dostawcy, przełączając się, gdy jeden nie działa",
-    "loraAdds": "Dodaje: {{keywords}}",
+    "loraRequired": "Wpisz słowa wyzwalające lub wybierz „Zawsze aktywna”.",
+    "loraShared": "Zmiany dotyczą wszystkich modeli korzystających z tej LoRA.",
+    "loraFinding": "Szukanie słów wyzwalających",
+    "loraFileMissing": "Nie znaleziono pliku w bibliotece",
+    "loraBlocked": "Usuń niezgodną LoRA, aby zapisać.",
+    "loraFormat": "Oddziel słowa przecinkami, średnikami lub nowymi wierszami.",
+    "loraAlwaysHint": "Używa LoRA bez słów wyzwalających.",
     "scopeHints": {
       "inputs": {
         "image": "Obrazy w wiadomościach",

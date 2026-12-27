@@ -1327,7 +1327,13 @@
     "pinRouting": "Altijd één provider gebruiken",
     "pinRoutingHint": "Elke keer dezelfde prijs en hetzelfde gedrag. Faalt als die provider uitligt",
     "automaticRoutingHint": "Stuurt elk verzoek naar een beschikbare provider en valt terug als er een uitligt",
-    "loraAdds": "Voegt toe: {{keywords}}",
+    "loraRequired": "Voer triggerwoorden in of kies ‘Altijd actief’.",
+    "loraShared": "Wijzigingen gelden voor alle modellen die deze LoRA gebruiken.",
+    "loraFinding": "Triggerwoorden zoeken",
+    "loraFileMissing": "Bestand niet gevonden in je bibliotheek",
+    "loraBlocked": "Verwijder de incompatibele LoRA om op te slaan.",
+    "loraFormat": "Scheid woorden met komma's, puntkomma's of nieuwe regels.",
+    "loraAlwaysHint": "Gebruikt de LoRA zonder triggerwoorden.",
     "scopeHints": {
       "inputs": {
         "image": "Afbeeldingen in berichten",

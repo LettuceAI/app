@@ -1328,7 +1328,13 @@
     "pinRouting": "Her zaman tek bir sağlayıcı kullan",
     "pinRoutingHint": "Her seferinde aynı fiyat ve davranış. O sağlayıcı çalışmıyorsa başarısız olur",
     "automaticRoutingHint": "Her isteği kullanılabilir bir sağlayıcıya gönderir, biri çalışmadığında yedeğe geçer",
-    "loraAdds": "Ekler: {{keywords}}",
+    "loraRequired": "Tetikleyici kelimeleri gir veya Her zaman etkin seçeneğini seç.",
+    "loraShared": "Değişiklikler bu LoRA’yı kullanan tüm modeller için geçerlidir.",
+    "loraFinding": "Tetikleyici kelimeler aranıyor",
+    "loraFileMissing": "Dosya kütüphanede bulunamadı",
+    "loraBlocked": "Kaydetmek için uyumsuz LoRA'yı kaldırın.",
+    "loraFormat": "Kelimeleri virgül, noktalı virgül veya yeni satırla ayırın.",
+    "loraAlwaysHint": "LoRA'yı tetikleyici kelime olmadan kullanır.",
     "scopeHints": {
       "inputs": {
         "image": "Mesajlardaki resimler",

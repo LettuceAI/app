@@ -1315,7 +1315,13 @@
     "pinRouting": "常に1つのプロバイダーを使用",
     "pinRoutingHint": "毎回同じ価格と動作。そのプロバイダーがダウンしていると失敗",
     "automaticRoutingHint": "各リクエストを利用可能なプロバイダーに送り、1つがダウンしているとフォールバック",
-    "loraAdds": "追加：{{keywords}}",
+    "loraRequired": "トリガーワードを入力するか、「常に有効」を選択してください。",
+    "loraShared": "変更はこのLoRAを使用するすべてのモデルに適用されます。",
+    "loraFinding": "トリガーワードを検索中",
+    "loraFileMissing": "ファイルがライブラリに見つかりません",
+    "loraBlocked": "保存するには互換性のないLoRAを削除してください。",
+    "loraFormat": "単語はカンマ、セミコロン、改行で区切ってください。",
+    "loraAlwaysHint": "トリガーワードなしでLoRAを使用します。",
     "scopeHints": {
       "inputs": {
         "image": "メッセージ内の画像",

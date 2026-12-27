@@ -1328,7 +1328,13 @@
     "pinRouting": "Always use one provider",
     "pinRoutingHint": "Same price and behaviour every time. Fails if that provider is down",
     "automaticRoutingHint": "Sends each request to an available provider, falling back when one is down",
-    "loraAdds": "Adds: {{keywords}}",
+    "loraRequired": "Enter trigger words or choose Always active.",
+    "loraShared": "Changes apply to every model that uses this LoRA.",
+    "loraFinding": "Looking for trigger words",
+    "loraFileMissing": "File not found in your library",
+    "loraBlocked": "Remove the incompatible LoRA to save.",
+    "loraFormat": "Separate words with commas, semicolons or new lines.",
+    "loraAlwaysHint": "Uses the LoRA without trigger words.",
     "scopeHints": {
       "inputs": {
         "image": "Pictures in messages",

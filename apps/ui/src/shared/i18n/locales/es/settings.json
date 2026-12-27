@@ -1339,7 +1339,13 @@
     "pinRouting": "Usar siempre un proveedor",
     "pinRoutingHint": "El mismo precio y comportamiento siempre. Falla si ese proveedor no está disponible",
     "automaticRoutingHint": "Envía cada solicitud a un proveedor disponible y recurre a otro si falla",
-    "loraAdds": "Añade: {{keywords}}",
+    "loraRequired": "Introduce palabras de activación o elige «Siempre activo».",
+    "loraShared": "Los cambios se aplican a todos los modelos que usan este LoRA.",
+    "loraFinding": "Buscando palabras de activación",
+    "loraFileMissing": "No se encontró el archivo en tu biblioteca",
+    "loraBlocked": "Quita el LoRA incompatible para guardar.",
+    "loraFormat": "Separa las palabras con comas, puntos y coma o líneas nuevas.",
+    "loraAlwaysHint": "Usa el LoRA sin palabras de activación.",
     "scopeHints": {
       "inputs": {
         "image": "Imágenes en los mensajes",
