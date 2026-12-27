@@ -13,7 +13,7 @@ describe("Hugging Face browser input", () => {
     const initial = fitSettingsKey({ gpu_policy: null, sidecars: null, plan: null });
     const current = {
       gpu_policy: null,
-      sidecars: { mmproj: null, mtp: null, mtp_bundled: false },
+      sidecars: { mmproj: null, dflash: null, mtp: null, mtp_bundled: false },
       plan,
     };
     expect(fitSettingsKey(current)).toBe(initial);

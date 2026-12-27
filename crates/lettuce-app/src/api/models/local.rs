@@ -265,6 +265,7 @@ fn draft_settings(draft: &dto::LlamaSettingsDraft) -> Result<LlamaCppSettings, A
         kv_type_k: parse(draft.kv_type_k.as_ref(), "kv_type_k")?,
         kv_type_v: parse(draft.kv_type_v.as_ref(), "kv_type_v")?,
         gpu_layers: draft.gpu_layers,
+        cpu_layers: draft.cpu_layers,
         multi_gpu_enabled: draft.multi_gpu_enabled,
         gpu_device_ids: draft.gpu_device_ids.clone(),
         gpu_distribution_mode: draft.gpu_distribution.map(distribution),
@@ -360,6 +361,7 @@ fn context_info_request(
         llama_kv_type_k: settings.kv_type_k.and_then(kv_type_name),
         llama_kv_type_v: settings.kv_type_v.and_then(kv_type_name),
         llama_gpu_layers: settings.gpu_layers,
+        llama_cpu_layers: settings.cpu_layers,
         llama_multi_gpu_enabled: settings.multi_gpu_enabled,
         llama_gpu_device_ids: settings
             .gpu_device_ids

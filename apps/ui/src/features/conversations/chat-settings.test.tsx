@@ -641,9 +641,9 @@ describe("chat settings panel", () => {
     await waitFor(() => expect(runtime.router.state.location.pathname).toBe("/"));
   });
 
-  it("stores CPU layer edits as GPU placement and allows disabling local streaming per chat", async () => {
+  it.each([null, 5])("preserves explicit CPU layer edits and allows disabling local streaming per chat (legacy CPU count %s)", async (cpuLayers) => {
     const update = vi.fn((args: ConversationSettingsUpdateRequest_Deserialize) => ({ status: "ok" as const, data: { ...settings, model_settings: args.patch.model_settings ?? null } }));
-    const own = { chat_parameters: { temperature: 0.5 }, llama_cpp: {}, stable_diffusion: {} } as never;
+    const own = { chat_parameters: { temperature: 0.5 }, llama_cpp: cpuLayers === null ? {} : { cpu_layers: cpuLayers }, stable_diffusion: {} } as never;
     await open({
       path: "/chat/c1?panel=settings",
       calls: {
@@ -662,7 +662,7 @@ describe("chat settings panel", () => {
     });
     fireEvent.click(await screen.findByRole("button", { name: /^Model settings/ }));
     const cpu = await screen.findByRole("slider", { name: "Keep on the CPU" });
-    expect((cpu as HTMLInputElement).value).toBe("3");
+    expect((cpu as HTMLInputElement).value).toBe(String(cpuLayers ?? 3));
     fireEvent.change(cpu, { target: { value: "8" } });
     const streaming = screen.getByRole("switch", { name: "Stream replies" });
     expect(streaming.getAttribute("aria-checked")).toBe("true");
@@ -670,7 +670,7 @@ describe("chat settings panel", () => {
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(update).toHaveBeenCalled());
     expect(update.mock.calls[0]?.[0].patch.model_settings?.llama_cpp).toEqual({
-      gpu_layers: 25, streaming_enabled: false,
+      cpu_layers: 8, streaming_enabled: false,
     });
   });
 

@@ -924,7 +924,12 @@ fn generate(
             "local thinking mode overridden by trailing message directive"
         );
     }
-    let runtime = request.resolve_runtime();
+    let mut runtime = request.resolve_runtime();
+    if runtime.gpu_layers.is_none() && let Some(cpu) = request.runtime.cpu_layers {
+        let metadata = load_model_metadata(model_path)
+            .map_err(|error| LlamaGenerationError::Failed(error.to_string()))?;
+        runtime.gpu_layers = Some(metadata.gpu_layers_for_cpu(cpu));
+    }
     let media = extract_inline_media(&request.messages)?;
     let image_count = media
         .iter()
@@ -1277,7 +1282,7 @@ impl Run<'_> {
         let backend_supports_gpu_offload = shared_backend()?.supports_gpu_offload();
         if backend_supports_gpu_offload
             && !manual_distribution
-            && let Some(requested) = rt.gpu_layers
+            && let Some(requested) = self.request.runtime.gpu_layers
             && let Ok(metadata) = load_model_metadata(model_path)
         {
             let normalized = metadata.normalize_requested_gpu_layers(requested);
@@ -1322,16 +1327,13 @@ impl Run<'_> {
             })
             .transpose()?
             .unwrap_or(0);
-        let mtp_drafter_on_gpu = if !backend_supports_gpu_offload || mtp_external_path.is_none() {
-            false
-        } else {
-            match rt.mtp_placement.as_str() {
-                "cpu" => false,
-                "gpu" => true,
-                _ => available_vram_bytes
-                    .is_some_and(|bytes| mtp_gpu_reserve_bytes < bytes.saturating_mul(9) / 10),
-            }
-        };
+        let mtp_drafter_on_gpu = mtp_external_path.is_some()
+            && crate::offload::draft_on_gpu(
+                &rt.mtp_placement,
+                backend_supports_gpu_offload,
+                available_vram_bytes,
+                mtp_gpu_reserve_bytes,
+            );
         let mtp_gpu_device_id = if !mtp_drafter_on_gpu {
             None
         } else if multi_gpu_active {
@@ -4039,7 +4041,10 @@ mod tests {
         .expect("both draft preferences");
         assert_eq!(result.content, first.content);
 
+        // A legacy CPU-only count should reuse the same placement and cache.
         let mut followup = base.clone();
+        followup.runtime.gpu_layers = None;
+        followup.runtime.cpu_layers = Some(load_model_metadata(&path).expect("metadata").offload_layer_count());
         followup
             .messages
             .push(json!({"role": "assistant", "content": first.content}));
@@ -4074,6 +4079,7 @@ mod tests {
             .expect("report")
             .clone()
             .expect("stored report");
+        assert_eq!(report["requestedGpuLayers"], json!(0));
         assert_eq!(report["promptCacheHit"], json!(true));
 
         let mut split_kv = base.clone();

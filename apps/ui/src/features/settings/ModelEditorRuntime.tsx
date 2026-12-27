@@ -12,7 +12,7 @@ import { FailureState } from "@/shared/ui/FailureState";
 import { EditorRow } from "@/shared/ui/EditorRow";
 import { SliderValue } from "@/shared/ui/SliderValue";
 import { useSettingsApi } from "./data";
-import { effectiveField, readField, writeField, type ModelConfig } from "@/entities/model/model-config";
+import { effectiveField, gpuSelection, layerPlacement, readField, writeField, type ModelConfig } from "@/entities/model/model-config";
 
 const runStatuses = ["succeeded", "failed", "aborted", "cpuFallbackSucceeded", "cpuFallbackFailed"] as const;
 const runBackends: Record<string, string> = { gpu_offload: "GPU", cpu: "CPU" };
@@ -25,6 +25,7 @@ export function LlamaRuntimeInfo({ path, config, defaults, onChange, gpu = false
   const result = info.data;
   const last = result?.last_run;
   const lastStatus = runStatuses.find((status) => status === last?.status);
+  const selection = gpuSelection(config.llama_cpp, defaults?.llama_cpp);
   const selectedDevices = config.llama_cpp.gpu_device_ids ?? defaults?.llama_cpp.gpu_device_ids ?? result?.selected_gpu_device_ids ?? [];
   const write = (key: string, value: unknown) => onChange(writeField(config, "chat", "llama", key, value));
   const context = effectiveField(config, defaults, "chat", { store: "chat", key: "context_length" });
@@ -43,20 +44,37 @@ export function LlamaRuntimeInfo({ path, config, defaults, onChange, gpu = false
   const compactContext = (value: number) => value >= 1024 ? `${Math.round(value / 1024)}K` : new Intl.NumberFormat(i18n.language).format(value);
   const setContext = (value: number | undefined) => onChange(writeField(config, "chat", "chat", "context_length", value));
   if (layersOnly) {
-    const field = { store: "llama", key: "gpu_layers" } as const;
-    const own = readField(config, "chat", field.store, field.key);
-    const value = effectiveField(config, defaults, "chat", field);
+    const own = readField(config, "chat", "llama", "gpu_layers");
+    const manual = selection.multi_gpu_enabled && selection.single_gpu_device_id == null &&
+      (config.llama_cpp.gpu_distribution_mode ?? defaults?.llama_cpp.gpu_distribution_mode) === "manual" &&
+      (result ? (result.estimated_placement?.per_device_layers.length ?? 0) > 1 : new Set(selectedDevices).size > 1);
+    const overridden = !manual && (own.overridden || config.llama_cpp.cpu_layers != null);
+    const placement = layerPlacement(config.llama_cpp, defaults?.llama_cpp);
     const maximum = result?.max_gpu_layers;
-    const disabled = result?.supports_gpu_offload === false || cpuLayers && maximum == null;
+    const requestedGpu = placement.gpu_layers != null && result?.layer_count && placement.gpu_layers >= result.layer_count
+      ? maximum : placement.gpu_layers;
+    const value = manual ? result?.estimated_placement?.total_gpu_layers : requestedGpu ?? (placement.cpu_layers != null && maximum != null
+      ? Math.max(0, maximum - placement.cpu_layers) : undefined);
+    const disabled = manual || result?.supports_gpu_offload === false || cpuLayers && maximum == null;
     const gpuCount = result?.supports_gpu_offload === false ? 0 : typeof value === "number" ? Math.min(maximum ?? value, Math.max(0, value)) : result?.estimated_placement?.total_gpu_layers;
     const count = cpuLayers ? maximum != null && gpuCount != null ? Math.max(0, maximum - gpuCount) : undefined : gpuCount;
-    const setCount = (count: number) => write("gpu_layers", cpuLayers && maximum != null ? maximum - count : count);
+    const setCount = (count: number | undefined) => {
+      if (manual) return;
+      // Legacy GPU counts at the block count mean full offload, including
+      // output and NextN layers. A CPU count preserves an exact partial split.
+      if (cpuLayers) return write("cpu_layers", count);
+      if (count != null && maximum != null && result?.layer_count != null &&
+          count >= result.layer_count && count < maximum) {
+        return write("cpu_layers", maximum - count);
+      }
+      write("gpu_layers", count);
+    };
     const label = t(cpuLayers ? "modelEditor.fields.llamaCpuLayers" : "modelEditor.fields.llamaGpuLayers");
-    return <fieldset data-tour-id="model-runtime-gpu" disabled={disabled} className={disabled ? "min-w-0 opacity-50" : "min-w-0"}><EditorRow label={label} overridden={own.overridden} onReset={() => write("gpu_layers", undefined)} resetLabel={t("modelEditor.resetField", { field: label })}>
-      {maximum != null && count != null ? <div className="flex items-center gap-3"><Slider aria-label={label} min={0} max={maximum} step={1} value={count} onChange={setCount} className="min-w-0 flex-1" /><SliderValue label={t("modelEditor.valueLabel", { field: label })} min={0} max={maximum} step={1} value={count} text={count === maximum ? t("modelEditor.allLayers") : String(count)} overridden={own.overridden} onCommit={setCount} /></div> : <Input aria-label={label} type="number" min={0} max={maximum ?? 512} value={cpuLayers || own.value === undefined ? "" : String(own.value)} placeholder={t("modelEditor.automatic")} onChange={(event) => event.target.value === "" ? write("gpu_layers", undefined) : setCount(Number(event.target.value))} />}
+    return <fieldset data-tour-id="model-runtime-gpu" disabled={disabled} className={disabled ? "min-w-0 opacity-50" : "min-w-0"}><EditorRow label={label} overridden={overridden} onReset={() => setCount(undefined)} resetLabel={t("modelEditor.resetField", { field: label })}>
+      {maximum != null && count != null ? <div className="flex items-center gap-3"><Slider aria-label={label} min={0} max={maximum} step={1} value={count} onChange={setCount} className="min-w-0 flex-1" /><SliderValue label={t("modelEditor.valueLabel", { field: label })} min={0} max={maximum} step={1} value={count} text={count === maximum ? t("modelEditor.allLayers") : String(count)} overridden={overridden} onCommit={setCount} /></div> : <Input aria-label={label} type="number" min={0} max={maximum ?? 512} value={manual || cpuLayers || own.value === undefined ? "" : String(own.value)} placeholder={t("modelEditor.automatic")} onChange={(event) => setCount(event.target.value === "" ? undefined : Number(event.target.value))} />}
     </EditorRow></fieldset>;
   }
-  if (splitOnly && result) return <ModelLayerPlacement info={result} devices={devices.data?.devices ?? []} singleDeviceId={config.llama_cpp.single_gpu_device_id ?? defaults?.llama_cpp.single_gpu_device_id} />;
+  if (splitOnly && result) return <ModelLayerPlacement info={result} devices={devices.data?.devices ?? []} singleDeviceId={selection.single_gpu_device_id} />;
   return <div aria-busy={info.isPending} className={contextEditor ? "overflow-hidden rounded-xl border border-line bg-surface-1" : "space-y-3"}>
     {contextEditor && <div className="mb-3 border-b border-line" data-tour-id={info.isPending ? undefined : "model-runtime-context"}><EditorRow label={contextLabel} hint={limit ? t("modelEditor.contextLimit", { value: compactContext(limit) }) : info.isPending ? <Skeleton className="h-3 w-40" /> : undefined} overridden={contextOwn.overridden} onReset={() => setContext(undefined)} resetLabel={t("modelEditor.resetField", { field: contextLabel })}>
       {limit && contextValue !== undefined ? <div className="flex items-center gap-3">
@@ -91,7 +109,7 @@ export function LlamaRuntimeInfo({ path, config, defaults, onChange, gpu = false
         <p className="text-xs text-fg-3">{contextEditor ? <><span className="text-fg-2">{t("modelEditor.recommendedCompact", { value: compactContext(result.recommended_context_length) })}</span> {t(result.memory_fit?.some((fit) => fit.gpu && fit.context_bytes > 0) ? "modelEditor.recommendedGpuHint" : "modelEditor.recommendedRamHint")}</> : t("modelEditor.recommended", { count: result.recommended_context_length })}</p>
         {contextValue !== result.recommended_context_length && <Button size="sm" variant="secondary" onClick={() => setContext(result.recommended_context_length ?? undefined)}>{contextEditor ? t("modelEditor.useContext", { value: compactContext(result.recommended_context_length) }) : t("modelEditor.useRecommended")}</Button>}
       </div>}
-      {gpu && <ModelLayerPlacement info={result} devices={devices.data?.devices ?? []} singleDeviceId={config.llama_cpp.single_gpu_device_id ?? defaults?.llama_cpp.single_gpu_device_id} />}
+      {gpu && <ModelLayerPlacement info={result} devices={devices.data?.devices ?? []} singleDeviceId={selection.single_gpu_device_id} />}
     </div>}
     {gpu && !splitOnly && <>
       {devices.isError && <FailureState error={devices.error} onRetry={() => void devices.refetch()} size="sm" />}

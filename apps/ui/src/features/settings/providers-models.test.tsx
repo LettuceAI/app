@@ -896,6 +896,7 @@ describe("local model tools", () => {
               quantization: "Q4_K_M",
               is_mmproj: false,
               is_mtp: false,
+              is_dflash: false,
               imatrix: false,
             },
           ],

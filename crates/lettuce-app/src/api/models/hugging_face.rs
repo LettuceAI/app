@@ -128,6 +128,7 @@ pub async fn hf_model_files(
                 quantization: file.quantization,
                 is_mmproj: file.is_mmproj,
                 is_mtp: file.is_mtp,
+                is_dflash: file.is_dflash,
                 imatrix: file.imatrix,
             })
             .collect(),

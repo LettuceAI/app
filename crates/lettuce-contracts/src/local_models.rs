@@ -75,6 +75,7 @@ pub struct LlamaSettingsDraft {
     pub kv_type_k: Option<String>,
     pub kv_type_v: Option<String>,
     pub gpu_layers: Option<u32>,
+    pub cpu_layers: Option<u32>,
     pub multi_gpu_enabled: Option<bool>,
     pub gpu_device_ids: Option<Vec<u32>>,
     pub gpu_distribution: Option<LlamaGpuDistribution>,

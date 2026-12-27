@@ -2,11 +2,39 @@ import type { SettingsModelSettingsLayer } from "@/api/generated/bindings";
 import { describe, expect, it } from "vitest";
 import { runtimeFieldDefault } from "./model-editor-defaults";
 import full from "./fixtures/model-profile-config.json";
-import { effectiveField, featureKeys, parseModelConfig, readField, resetFeature, serializeModelConfig, writeField } from "@/entities/model/model-config";
+import { effectiveField, featureKeys, gpuSelection, mergeLayers, parseModelConfig, readField, resetFeature, serializeModelConfig, writeField } from "@/entities/model/model-config";
 
 it("round-trips every model setting from the Rust entity-file example in its stored encoding", () => {
   expect(serializeModelConfig(parseModelConfig(full))).toEqual(full);
   expect(Object.keys(full.feature_parameters).sort()).toEqual([...featureKeys].sort());
+});
+
+it("resolves single GPU selection at the same precedence as the runtime", () => {
+  const multi = { multi_gpu_enabled: true };
+  const pin = { single_gpu_device_id: 0 };
+  expect(gpuSelection(multi, pin).single_gpu_device_id).toBeNull();
+  expect(gpuSelection(pin, multi).single_gpu_device_id).toBe(0);
+  expect(gpuSelection({ ...pin, ...multi }).single_gpu_device_id).toBeNull();
+  const layer = (llama_cpp: typeof multi | typeof pin) => ({ llama_cpp }) as SettingsModelSettingsLayer;
+  const inherited = mergeLayers(layer(multi), layer(pin)).llama_cpp;
+  expect(gpuSelection({}, inherited).single_gpu_device_id).toBe(0);
+  expect(gpuSelection(multi, inherited).single_gpu_device_id).toBeNull();
+});
+
+it("keeps one CPU layer through save and reload and clears conflicting placement fields", () => {
+  const config = writeField(parseModelConfig(full), "chat", "llama", "gpu_layers", 24);
+  const cpu = writeField(config, "chat", "llama", "cpu_layers", 1);
+  const saved = parseModelConfig(serializeModelConfig(cpu));
+  expect(saved.llama_cpp.cpu_layers).toBe(1);
+  expect(saved.llama_cpp.gpu_layers).toBeUndefined();
+  const gpu = writeField(saved, "chat", "llama", "gpu_layers", 7);
+  expect(gpu.llama_cpp.cpu_layers).toBeUndefined();
+  expect(gpu.llama_cpp.gpu_layers).toBe(7);
+  for (const key of ["cpu_layers", "gpu_layers"]) {
+    const reset = writeField(saved, "chat", "llama", key, undefined);
+    expect(reset.llama_cpp.cpu_layers).toBeUndefined();
+    expect(reset.llama_cpp.gpu_layers).toBeUndefined();
+  }
 });
 
 it("clears a custom template and its preset together", () => {

@@ -69,6 +69,7 @@ pub(crate) enum LocalModelJobDetail {
         file: String,
         mmproj_file: Option<String>,
         mtp_file: Option<String>,
+        dflash_file: Option<String>,
         display_name: String,
         root: String,
         setup: Box<StoredGgufSetup>,
@@ -524,6 +525,7 @@ fn gguf_model_setup(setup: &dto::HfDownloadSetup, mtp_bundled: bool) -> GgufMode
         kv_type: setup.kv_type.clone(),
         offload_kqv: setup.offload_kqv,
         gpu_layers: setup.gpu_layers,
+        total_layers: setup.total_layers,
         model_offload: setup.model_offload.map_or_else(
             || {
                 lettuce_model_hub::gpu_layers_to_model_offload(
@@ -555,6 +557,7 @@ pub(crate) fn resume_gguf_install(
         file,
         mmproj_file,
         mtp_file,
+        dflash_file,
         root,
         setup,
         install_id,
@@ -601,6 +604,7 @@ pub(crate) fn resume_gguf_install(
             model_file: file,
             mmproj_file,
             mtp_file,
+            dflash_file,
         },
         create_model: setup
             .setup
@@ -760,6 +764,8 @@ struct DownloadDigest<'a> {
     file: &'a str,
     mmproj_file: Option<&'a str>,
     mtp_file: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    dflash_file: Option<&'a str>,
     mtp_bundled: bool,
     setup: &'a dto::HfDownloadSetup,
 }
@@ -792,12 +798,19 @@ pub(crate) async fn admit_gguf_download(
     let revision = optional_file(request.revision.as_ref());
     let mmproj_file = optional_file(request.mmproj_file.as_ref());
     let mtp_file = optional_file(request.mtp_file.as_ref());
+    let dflash_file = optional_file(request.dflash_file.as_ref());
+    if let Some(draft) = &dflash_file
+        && (draft == &file || Some(draft) == mmproj_file.as_ref() || Some(draft) == mtp_file.as_ref())
+    {
+        return Err(invalid_field("dflash_file", "DFlash requires a separate draft file"));
+    }
     let digest = digest(&DownloadDigest {
         repo: &repo,
         revision: revision.as_deref(),
         file: &file,
         mmproj_file: mmproj_file.as_deref(),
         mtp_file: mtp_file.as_deref(),
+        dflash_file: dflash_file.as_deref(),
         mtp_bundled: request.mtp_bundled,
         setup: &request.setup,
     })?;
@@ -824,6 +837,7 @@ pub(crate) async fn admit_gguf_download(
         model_file: file.clone(),
         mmproj_file: mmproj_file.clone(),
         mtp_file: mtp_file.clone(),
+        dflash_file: dflash_file.clone(),
     };
     let plan = context
         .local_models()
@@ -873,6 +887,7 @@ pub(crate) async fn admit_gguf_download(
         file,
         mmproj_file,
         mtp_file,
+        dflash_file,
         display_name: setup
             .display_name
             .clone()

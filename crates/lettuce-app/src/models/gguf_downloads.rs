@@ -65,6 +65,7 @@ pub struct GgufDownload {
     pub model_file: String,
     pub mmproj_file: Option<String>,
     pub mtp_file: Option<String>,
+    pub dflash_file: Option<String>,
 }
 
 impl GgufDownload {
@@ -72,6 +73,7 @@ impl GgufDownload {
         std::iter::once(self.model_file.as_str())
             .chain(self.mmproj_file.as_deref())
             .chain(self.mtp_file.as_deref())
+            .chain(self.dflash_file.as_deref())
             .collect()
     }
 
@@ -118,6 +120,7 @@ impl GgufDownload {
             model_path: path(&self.model_file),
             mmproj_path: self.mmproj_file.as_deref().map(path),
             mtp_path: self.mtp_file.as_deref().map(path),
+            dflash_path: self.dflash_file.as_deref().map(path),
         }
     }
 
@@ -243,6 +246,7 @@ pub struct GgufModelSetup {
     pub kv_type: Option<String>,
     pub offload_kqv: Option<bool>,
     pub gpu_layers: Option<u32>,
+    pub total_layers: Option<u32>,
     pub model_offload: ModelOffload,
     /// The model file carries its own MTP head.
     pub mtp_bundled: bool,
@@ -254,6 +258,7 @@ pub struct InstalledGguf {
     pub model_path: String,
     pub mmproj_path: Option<String>,
     pub mtp_path: Option<String>,
+    pub dflash_path: Option<String>,
 }
 
 impl GgufModelSetup {
@@ -263,6 +268,11 @@ impl GgufModelSetup {
             ModelOffload::Gpu | ModelOffload::Mixed => self.gpu_layers,
             ModelOffload::Auto => None,
         };
+        // A legacy GPU count at the block count means full offload. Keep
+        // partial placements exact even when only the output stays on CPU.
+        let cpu_layers = gpu_layers.zip(self.total_layers)
+            .filter(|(gpu, total)| *gpu > 0 && gpu < total)
+            .map(|(gpu, total)| total - gpu);
         let context_length = self
             .context_length
             .filter(|length| *length > 0)
@@ -271,7 +281,8 @@ impl GgufModelSetup {
             "maxOutputTokens": 2048,
             "contextLength": context_length,
             "llamaKvType": self.kv_type.as_deref().filter(|kv| !kv.is_empty()).unwrap_or("q8_0"),
-            "llamaGpuLayers": gpu_layers,
+            "llamaGpuLayers": gpu_layers.filter(|_| cpu_layers.is_none()),
+            "llamaCpuLayers": cpu_layers,
             "llamaMultiGpuEnabled": self.gpu_policy.as_ref().map(|policy| policy.multi_gpu_enabled),
             "llamaGpuDeviceIds": self.gpu_policy.as_ref().map(|policy| &policy.gpu_device_ids),
             "llamaSingleGpuDeviceId": self.gpu_policy.as_ref().and_then(|policy| policy.single_gpu_device_id),
@@ -282,6 +293,8 @@ impl GgufModelSetup {
             "llamaMmprojPath": installed.mmproj_path,
             "llamaMtpEnabled": (installed.mtp_path.is_some() || self.mtp_bundled).then_some(true),
             "llamaMtpModelPath": installed.mtp_path,
+            "llamaDflashEnabled": installed.dflash_path.is_some().then_some(true),
+            "llamaDflashModelPath": installed.dflash_path,
         });
         match settings {
             Value::Object(settings) => settings,
@@ -325,7 +338,8 @@ where
 
 /// Adds the downloaded model as a llama.cpp chat model: image input when it
 /// has a projector, MTP when it has a draft model or carries its own head.
-/// A llama.cpp model already using the file is returned instead.
+/// Reuse an existing profile, attaching a newly requested DFlash file
+/// without replacing the user's other model settings.
 pub fn register_downloaded_gguf<R>(
     repository: &R,
     root: &Path,
@@ -337,11 +351,22 @@ where
     R: lettuce_models::ModelCatalog
         + ModelLookup
         + ModelImportRepository
+        + lettuce_models::ModelProfileRepository
         + ProviderAccountRepository
         + ?Sized,
 {
     let installed = download.installed(root);
-    if let Some(existing) = llama_model_for_path(repository, &installed.model_path)? {
+    if let Some(mut existing) = llama_model_for_path(repository, &installed.model_path)? {
+        let llama = &mut existing.config.llama_cpp;
+        if let Some(path) = installed.dflash_path
+            && (llama.dflash_model_path.as_ref() != Some(&path) || llama.dflash_enabled != Some(true))
+        {
+            llama.dflash_enabled = Some(true);
+            llama.dflash_model_path = Some(path);
+            existing.updated_at = now.max(existing.updated_at);
+            let revision = existing.revision;
+            return Ok(lettuce_models::ModelProfileRepository::upsert(repository, existing, Some(revision))?);
+        }
         return Ok(existing);
     }
     local_llama_account(repository, now)?;
@@ -385,6 +410,7 @@ mod tests {
             model_file: "Q4/Model-Q4_K_M.GGUF".to_owned(),
             mmproj_file: Some("mmproj-F16.gguf".to_owned()),
             mtp_file: None,
+            dflash_file: None,
         }
     }
 
@@ -477,6 +503,13 @@ mod tests {
             profile.config.capabilities.input_modalities.image,
             lettuce_models::CapabilityStatus::Supported
         );
+        let with_draft = GgufDownload { dflash_file: Some("draft/dflash.gguf".into()), ..download() };
+        let attached = register_downloaded_gguf(database, root, &with_draft, &setup, TimestampMillis::new(6))
+            .expect("attach draft to an existing model");
+        assert_eq!(attached.id, profile.id);
+        assert_eq!(attached.config.llama_cpp.mtp_enabled, Some(true));
+        assert_eq!(attached.config.llama_cpp.dflash_enabled, Some(true));
+        assert_eq!(attached.config.llama_cpp.dflash_model_path, with_draft.installed(root).dflash_path);
         let mixed = GgufModelSetup {
             display_name: Some("Mine".to_owned()),
             context_length: Some(32768),
@@ -497,7 +530,7 @@ mod tests {
         )
         .expect("same file");
         assert_eq!(
-            reused, profile,
+            reused, attached,
             "legacy created a second model for every completed download of the same file"
         );
         let again = register_downloaded_gguf(
@@ -516,6 +549,17 @@ mod tests {
         assert_eq!(again.provider_account_id, profile.provider_account_id);
         assert_eq!(again.display_name, "Mine");
         assert_eq!(again.config.llama_cpp.gpu_layers, Some(20));
+        let partial = register_downloaded_gguf(
+            database,
+            root,
+            &GgufDownload { model_file: "partial.gguf".to_owned(), ..download() },
+            &GgufModelSetup { gpu_layers: Some(32), total_layers: Some(33), ..mixed.clone() },
+            TimestampMillis::new(8),
+        ).expect("partial model");
+        let stored = ModelProfileRepository::get(database, partial.id)
+            .expect("get").expect("stored").config.llama_cpp;
+        assert_eq!(stored.gpu_layers, None);
+        assert_eq!(stored.cpu_layers, Some(1));
         assert_eq!(again.config.llama_cpp.mtp_enabled, None);
         assert_eq!(
             ModelProfileRepository::get(database, again.id)
@@ -560,6 +604,7 @@ mod tests {
                 model_file: "nested/model-Q8_0-00001-of-00002.gguf".to_owned(),
                 mmproj_file: None,
                 mtp_file: None,
+                dflash_file: None,
             };
             let result = browser
                 .gguf_install_plan(

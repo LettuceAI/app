@@ -136,6 +136,10 @@ pub fn parse_gguf_preview(data: &[u8]) -> Option<GgufPreviewMetadata> {
             split_no = reader.read_value_as_u64(kind)?;
         } else if key == "split.tensors.count" {
             split_tensors_count = Some(reader.read_value_as_u64(kind)?);
+        } else if key == "dflash.block_size" {
+            // The runtime checks the presence of this key regardless of its type.
+            reader.skip_value(kind)?;
+            values.insert(key, Vec::new());
         } else if key.contains(".attention.")
             || key.ends_with(".block_count")
             || key.ends_with(".embedding_length")

@@ -176,6 +176,7 @@ export function writeField(config: ModelConfig, layer: Layer, store: Store, key:
       }
       assign(next.llama_cpp, key, value);
       if (key === "gpu_layers") delete next.llama_cpp.cpu_layers;
+      if (key === "cpu_layers") delete next.llama_cpp.gpu_layers;
       if (key === "chat_template_override" && !value && next.llama_cpp.chat_template_preset === "custom") {
         delete next.llama_cpp.chat_template_preset;
       }
@@ -276,10 +277,37 @@ export function layerOf(config: Pick<ModelConfig, "chat_parameters" | "llama_cpp
   return structuredClone({ chat_parameters: config.chat_parameters, llama_cpp: config.llama_cpp, stable_diffusion: config.stable_diffusion }) as unknown as SettingsLayerParts;
 }
 
+/** A multi-GPU choice overrides a pin at the same or a lower settings level. */
+export function gpuSelection(own: LlamaCpp | undefined, inherited?: LlamaCpp) {
+  const multi = own?.multi_gpu_enabled ?? inherited?.multi_gpu_enabled ?? null;
+  const pin = own?.single_gpu_device_id ?? inherited?.single_gpu_device_id ?? null;
+  return {
+    multi_gpu_enabled: multi,
+    single_gpu_device_id: multi && (own?.multi_gpu_enabled === true || own?.single_gpu_device_id == null)
+      ? null : pin,
+  };
+}
+
+/** Resolve the two representations of layer placement at the same precedence. */
+export function layerPlacement(own: LlamaCpp | undefined, inherited?: LlamaCpp) {
+  const source = own?.gpu_layers != null || own?.cpu_layers != null ? own : inherited;
+  return {
+    gpu_layers: source?.gpu_layers ?? null,
+    cpu_layers: source?.gpu_layers == null ? source?.cpu_layers ?? null : null,
+  };
+}
+
 /** Lays `over` on top of `base`, leaving a value of `base` wherever `over` has none. */
 export function mergeLayers(base: SettingsModelSettingsLayer | undefined, over: Partial<SettingsLayerParts> | undefined): SettingsModelSettingsLayer {
   const merged = mergeDeep(record(base ?? {}), record(over ?? {}));
-  return { chat_parameters: record(merged.chat_parameters), llama_cpp: record(merged.llama_cpp), stable_diffusion: record(merged.stable_diffusion) } as unknown as SettingsModelSettingsLayer;
+  const llama = { ...record(merged.llama_cpp) };
+  // Keep a higher-priority model pin distinct from an inherited multi-GPU
+  // setting when flattening the model and global levels for chat previews.
+  if (over?.llama_cpp?.single_gpu_device_id != null && over.llama_cpp.multi_gpu_enabled == null &&
+      base?.llama_cpp.multi_gpu_enabled) llama.multi_gpu_enabled = false;
+  if (over?.llama_cpp?.gpu_layers != null) delete llama.cpu_layers;
+  else if (over?.llama_cpp?.cpu_layers != null) delete llama.gpu_layers;
+  return { chat_parameters: record(merged.chat_parameters), llama_cpp: llama, stable_diffusion: record(merged.stable_diffusion) } as unknown as SettingsModelSettingsLayer;
 }
 
 function leaves(value: unknown): number {

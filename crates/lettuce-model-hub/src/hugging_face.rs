@@ -998,6 +998,7 @@ pub struct HfModelFile {
     pub quantization: String,
     pub is_mmproj: bool,
     pub is_mtp: bool,
+    pub is_dflash: bool,
     pub imatrix: bool,
 }
 
@@ -1117,6 +1118,7 @@ pub fn model_info(
             quantization: extract_quantization(&sibling.rfilename),
             is_mmproj: sibling.rfilename.to_lowercase().contains("mmproj"),
             is_mtp: is_mtp_asset(&sibling.rfilename),
+            is_dflash: !image && is_dflash_asset(&sibling.rfilename),
             imatrix: is_imatrix_quant(&sibling.rfilename),
         })
         .collect::<Vec<_>>();
@@ -1242,6 +1244,17 @@ pub fn is_imatrix_quant(filename: &str) -> bool {
 
 fn is_imatrix_data(filename: &str) -> bool {
     filename.to_lowercase().contains("imatrix") && extract_quantization(filename) == "Unknown"
+}
+
+/// Match a draft family name in the file or directory, not the repository
+/// name (which can also describe the target weights).
+#[must_use]
+pub fn is_dflash_asset(name: &str) -> bool {
+    let name = name.to_ascii_lowercase();
+    name.ends_with(".gguf")
+        && !name.contains("mmproj")
+        && name.split(|c: char| !c.is_ascii_alphanumeric())
+            .any(|token| matches!(token, "dflash" | "dflash2" | "dspark"))
 }
 
 /// A multi-token-prediction head shipped next to a model.
@@ -1546,6 +1559,16 @@ mod tests {
                 .last_modified,
             None
         );
+    }
+
+    #[test]
+    fn dflash_names_identify_sidecars_without_matching_projectors_or_substrings() {
+        for name in ["DFlash/model-Q8_0.gguf", "Qwen-DFlash2.gguf", "dspark_Q4_K_M.GGUF"] {
+            assert!(is_dflash_asset(name));
+        }
+        for name in ["model-Q4.gguf", "notdflash.gguf", "DFlash/mmproj.gguf", "dflash.json"] {
+            assert!(!is_dflash_asset(name));
+        }
     }
 
     #[test]

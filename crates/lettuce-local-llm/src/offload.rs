@@ -50,6 +50,12 @@ impl LlamaModelMetadata {
         self.model_layer_count().saturating_add(1)
     }
 
+    /// CPU counts already include the output layer. Do not normalize the
+    /// result as a legacy GPU count or a single CPU layer would be lost.
+    pub fn gpu_layers_for_cpu(&self, cpu_layers: u32) -> u32 {
+        self.offload_layer_count().saturating_sub(cpu_layers)
+    }
+
     pub fn normalize_requested_gpu_layers(&self, requested: u32) -> u32 {
         if requested >= self.layer_count.max(1) {
             self.offload_layer_count()
@@ -481,7 +487,17 @@ const ATTENTION_SCORE_BYTES: u64 = 4;
 const COMPUTE_BUFFER_SAFETY_FACTOR: u64 = 2;
 const COMPUTE_RESERVE_FLOOR_BYTES: u64 = 256 * 1024 * 1024;
 
-/// VRAM a bundled MTP draft needs beside the target: its weights plus a
+/// Automatic placement leaves ten percent of the available VRAM free.
+#[must_use]
+pub fn draft_on_gpu(placement: &str, supports_gpu: bool, available: Option<u64>, reserve: u64) -> bool {
+    supports_gpu && match placement {
+        "cpu" => false,
+        "gpu" => true,
+        _ => available.is_some_and(|bytes| reserve < bytes.saturating_mul(9) / 10),
+    }
+}
+
+/// Memory a draft needs beside the target: its weights plus a
 /// second KV cache of the planned context.
 #[must_use]
 pub fn estimate_mtp_gpu_reserve_bytes(
@@ -1452,6 +1468,9 @@ mod tests {
         let metadata = large_context_metadata();
 
         assert_eq!(metadata.offload_layer_count(), 61);
+        assert_eq!(metadata.gpu_layers_for_cpu(0), 61);
+        assert_eq!(metadata.gpu_layers_for_cpu(1), 60);
+        assert_eq!(metadata.gpu_layers_for_cpu(512), 0);
         assert_eq!(metadata.normalize_requested_gpu_layers(59), 59);
         assert_eq!(metadata.normalize_requested_gpu_layers(60), 61);
         assert_eq!(metadata.normalize_requested_gpu_layers(99), 61);

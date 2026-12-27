@@ -1,4 +1,5 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { queryKeys } from "@/api/query-keys";
 import { createMemoryHistory } from "@tanstack/react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type {
@@ -78,6 +79,7 @@ async function mount(path: string, calls: MockCallHandlers = {}, mobile = false)
               quantization: "Q4_K_M",
               is_mmproj: false,
               is_mtp: false,
+              is_dflash: false,
               imatrix: false,
             },
           ],
@@ -193,6 +195,7 @@ function logicalSplitInfo() {
         quantization: "BF16",
         is_mmproj: false,
         is_mtp: false,
+        is_dflash: false,
         imatrix: false,
         parts: [
           { filename: "BF16/model-BF16-00001-of-00002.gguf", size: 2000 },
@@ -264,6 +267,27 @@ describe("Hugging Face browser", () => {
         expect.objectContaining({ file: "BF16/model-BF16-00001-of-00002.gguf" }),
       ),
     );
+  });
+
+  it("refreshes both recommendations and the selected plan when runtime defaults change", async () => {
+    const recommend = vi.fn<NonNullable<MockCallHandlers["hfRecommendation"]>>((request) =>
+      ok(nativeRecommendation(request)),
+    );
+    const { runtime } = await mount("/settings/model-browser?repo=owner%2Fmodel&tab=download", {
+      hfModelFiles: () => ok(logicalSplitInfo()),
+      hfRecommendation: recommend,
+    });
+    await waitFor(() => expect(recommend.mock.calls.some(([request]) => request.plan)).toBe(true));
+    recommend.mockClear();
+    act(() => {
+      runtime.queryClient.setQueryData(queryKeys.settings.detail(), {
+        global: {}, sampler_defaults: { llama_cpp: { cpu_layers: 8 } },
+      });
+    });
+    await waitFor(() => {
+      expect(recommend.mock.calls.some(([request]) => !request.plan)).toBe(true);
+      expect(recommend.mock.calls.some(([request]) => request.plan)).toBe(true);
+    });
   });
 
   it("uses compact choice rows, segmented placement controls and actual GPU/RAM weight pools", async () => {
@@ -560,6 +584,7 @@ describe("Hugging Face browser", () => {
             context_length: 32768,
             kv_type: "q8_0",
             gpu_layers: 17,
+            total_layers: 17,
             gpu_policy: expect.objectContaining({ single_gpu_device_id: 2 }),
           }),
         }),
@@ -602,6 +627,7 @@ describe("Hugging Face browser", () => {
               quantization: "Q4_K_M",
               is_mmproj: false,
               is_mtp: false,
+              is_dflash: false,
               imatrix: false,
             },
             {
@@ -612,6 +638,18 @@ describe("Hugging Face browser", () => {
               quantization: "Q5_K_M",
               is_mmproj: false,
               is_mtp: false,
+              is_dflash: false,
+              imatrix: false,
+            },
+            {
+              filename: "draft-DFlash.gguf",
+              display_name: null,
+              parts: [],
+              size: 250,
+              quantization: "Q8_0",
+              is_mmproj: false,
+              is_mtp: false,
+              is_dflash: true,
               imatrix: false,
             },
             {
@@ -622,6 +660,7 @@ describe("Hugging Face browser", () => {
               quantization: "Q8_0",
               is_mmproj: false,
               is_mtp: true,
+              is_dflash: false,
               imatrix: false,
             },
           ],
@@ -629,6 +668,11 @@ describe("Hugging Face browser", () => {
     });
     const button = await screen.findByRole("button", { name: "Download Q4_K_M" });
     await waitFor(() => expect(button.hasAttribute("disabled")).toBe(false));
+    expect(recommendation.mock.calls[0]?.[0].files.map((file) => file.filename)).toEqual(["real-Q4_K_M.gguf", "other-Q5_K_M.gguf"]);
+    fireEvent.click(screen.getByRole("switch", { name: "DFlash" }));
+    await waitFor(() => expect(recommendation.mock.calls.some(([request]) =>
+      request.sidecars?.dflash?.filename === "draft-DFlash.gguf" && request.sidecar_reserve_bytes === 250,
+    )).toBe(true));
     fireEvent.click(screen.getByRole("switch", { name: "Multi-token prediction" }));
     await waitFor(() =>
       expect(
@@ -641,7 +685,7 @@ describe("Hugging Face browser", () => {
     fireEvent.click(button);
     await waitFor(() =>
       expect(download).toHaveBeenLastCalledWith(
-        expect.objectContaining({ mtp_bundled: true, mtp_file: null }),
+        expect.objectContaining({ mtp_bundled: true, mtp_file: null, dflash_file: "draft-DFlash.gguf" }),
       ),
     );
     fireEvent.click(screen.getByRole("radio", { name: /Q5_K_M/ }));
@@ -699,6 +743,7 @@ describe("Hugging Face browser", () => {
               quantization: "Q4_K_M",
               is_mmproj: false,
               is_mtp: false,
+              is_dflash: false,
               imatrix: false,
             },
             {
@@ -709,6 +754,7 @@ describe("Hugging Face browser", () => {
               quantization: "F16",
               is_mmproj: true,
               is_mtp: false,
+              is_dflash: false,
               imatrix: false,
             },
           ],
@@ -960,6 +1006,7 @@ describe("Hugging Face browser", () => {
       quantization,
       is_mmproj: false,
       is_mtp: false,
+      is_dflash: false,
       imatrix: false,
     });
     await mount("/settings/model-browser?repo=owner%2Fmodel&tab=download", {

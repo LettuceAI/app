@@ -1023,6 +1023,12 @@ async fn finish_artifact(
             download,
             create_model,
         } => {
+            #[cfg(not(any(target_os = "android", target_os = "ios")))]
+            if let Some(path) = download.installed(&root).dflash_path
+                && !lettuce_local_llm::dflash::model_is_dflash(&path)
+            {
+                return Err("The selected GGUF is not a DFlash drafter".into());
+            }
             let model_profile_id = match create_model {
                 Some(setup) => Some(
                     crate::register_downloaded_gguf(database, &root, &download, &setup, now)

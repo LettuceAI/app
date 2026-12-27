@@ -60,16 +60,19 @@ pub fn resolve_llama_settings(
         (multi_gpu_leveled, pin_leveled),
         (Some((true, multi_level)), Some((_, pin_level))) if multi_level >= pin_level
     );
+    // CPU and GPU counts describe the same placement. A session CPU count
+    // must override a model GPU count (and vice versa).
+    let placement = layers.iter().find(|layer| layer.gpu_layers.is_some() || layer.cpu_layers.is_some());
     let kv_layer = layers.iter().find(|layer| {
         layer.kv_type.is_some() || layer.kv_type_k.is_some() || layer.kv_type_v.is_some()
     });
     let mut settings = LlamaCppSettings {
-        gpu_layers: pick!(gpu_layers),
+        gpu_layers: placement.and_then(|layer| layer.gpu_layers),
         multi_gpu_enabled: multi_gpu_leveled.map(|(value, _)| value),
         gpu_device_ids: pick!(gpu_device_ids),
         gpu_distribution_mode: pick!(gpu_distribution_mode),
         gpu_manual_layers: pick!(gpu_manual_layers),
-        cpu_layers: pick!(cpu_layers),
+        cpu_layers: placement.and_then(|layer| layer.cpu_layers),
         kv_placement: pick!(kv_placement),
         main_gpu: pick!(main_gpu),
         single_gpu_device_id: pin_leveled
@@ -346,6 +349,18 @@ mod tests {
         let kept = resolve_llama_settings(&pinned_model, &multi(false)).settings;
         assert_eq!(kept.single_gpu_device_id, Some(1));
         assert_eq!(kept.multi_gpu_enabled, Some(true));
+    }
+
+    #[test]
+    fn layer_placement_uses_the_most_specific_count() {
+        let mut input = LlamaResolutionInput::default();
+        input.global.cpu_layers = Some(3);
+        let model = LlamaCppSettings { gpu_layers: Some(22), ..Default::default() };
+        let inherited = resolve_llama_settings(&model, &input).settings;
+        assert_eq!((inherited.gpu_layers, inherited.cpu_layers), (Some(22), None));
+        input.session.cpu_layers = Some(5);
+        let local = resolve_llama_settings(&model, &input).settings;
+        assert_eq!((local.gpu_layers, local.cpu_layers), (None, Some(5)));
     }
 
     #[test]

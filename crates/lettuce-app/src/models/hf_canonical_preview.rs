@@ -27,6 +27,7 @@ pub(crate) struct CanonicalModel {
 
 #[derive(Clone, Debug)]
 pub(crate) struct CanonicalFileMetadata {
+    is_dflash: bool,
     pub model: Option<CanonicalModel>,
     pub nextn_predict_layers: Option<u32>,
 }
@@ -258,6 +259,7 @@ impl HuggingFaceBrowser {
                     .and_then(|value| u32::try_from(value).ok())
             });
         let metadata = std::sync::Arc::new(CanonicalFileMetadata {
+            is_dflash: header.architecture == "dflash" || header.values.contains_key("dflash.block_size"),
             model: native,
             nextn_predict_layers,
         });
@@ -452,6 +454,10 @@ pub(crate) fn preview_options(
                 .map_or("q8_0", |choice| choice.kv_type.trim())
                 .to_ascii_lowercase(),
         ),
+        llama_cpu_layers: match choice.map(|choice| choice.model_offload) {
+            None | Some(dto::HfModelOffload::Auto) => settings.cpu_layers,
+            _ => None,
+        },
         llama_gpu_layers: match choice.map(|choice| choice.model_offload) {
             Some(dto::HfModelOffload::Cpu) => Some(0),
             Some(dto::HfModelOffload::Gpu) => Some(u32::MAX),
@@ -813,11 +819,60 @@ fn automatic_probe_budget(options: &PreviewRequest, hardware: &PreviewHardware) 
     })
 }
 
+/// The draft KV allocation changes for each context and cache type probed.
+struct DraftPreview<'a> {
+    mmproj_bytes: u64,
+    bundled: bool,
+    model: Option<&'a CanonicalModel>,
+    placement: Option<lettuce_models::LlamaMtpPlacement>,
+}
+
+impl DraftPreview<'_> {
+    fn reserve(&self, options: &PreviewRequest, hardware: &PreviewHardware) -> PreviewSidecars {
+        use lettuce_models::LlamaMtpPlacement;
+        let reserve = self.model.map_or(0, |draft| {
+            lettuce_local_llm::offload::estimate_mtp_gpu_reserve_bytes(
+                &draft.metadata,
+                Some(&draft.geometry),
+                options.context_length.unwrap_or(16_384),
+                options.batch_size.unwrap_or(512),
+                KvCacheTypes::from_settings(
+                    options.llama_kv_type.as_deref(),
+                    options.llama_kv_type_k.as_deref(),
+                    options.llama_kv_type_v.as_deref(),
+                ),
+            )
+        });
+        let placement = match self.placement {
+            Some(LlamaMtpPlacement::Cpu) => "cpu",
+            Some(LlamaMtpPlacement::Gpu) => "gpu",
+            _ => "auto",
+        };
+        PreviewSidecars::with_draft(
+            self.mmproj_bytes,
+            self.bundled,
+            reserve,
+            placement,
+            hardware.supports_gpu_offload,
+            lettuce_local_llm::context_preview::effective_available_vram(options, hardware),
+        )
+    }
+
+    fn plan(
+        &self,
+        target: &CanonicalModel,
+        options: &PreviewRequest,
+        hardware: &PreviewHardware,
+    ) -> LlamaCppContextInfo {
+        plan_preview(target, options, hardware, self.reserve(options, hardware))
+    }
+}
+
 struct UpgradeSearch<'a> {
     options: &'a PreviewRequest,
     policy: &'a dto::HfGpuPolicy,
     hardware: &'a PreviewHardware,
-    sidecars: PreviewSidecars,
+    sidecars: &'a DraftPreview<'a>,
     probe_budget: Option<u64>,
 }
 
@@ -870,7 +925,7 @@ async fn upgrade_file<S: SecretStore + ?Sized, H: GgufHeaderSource + ?Sized>(
             .context_length
             .unwrap_or(8192)
             .min(native.metadata.max_context_length);
-        let info = plan_preview(native, options, hardware, sidecars);
+        let info = sidecars.plan(native, options, hardware);
         let Some(plan) = canonical_plan(&file.filename, context, policy, hardware, info) else {
             continue;
         };
@@ -935,41 +990,24 @@ pub(crate) async fn canonical_recommendation<
         .as_ref()
         .and_then(|sidecars| sidecars.mmproj.as_ref())
         .map_or(0, |file| file.size);
-    let mut sidecars = PreviewSidecars {
-        vram_reserve_bytes: mmproj_bytes,
-        bundled_mtp_draft: request
-            .sidecars
-            .as_ref()
-            .is_some_and(|sidecars| sidecars.mtp_bundled),
-        ..PreviewSidecars::default()
+    let files = request.sidecars.as_ref();
+    let bundled = files.is_some_and(|files| files.dflash.is_none() && files.mtp_bundled);
+    let external = files.filter(|_| !bundled)
+        .and_then(|files| files.dflash.as_ref().or(files.mtp.as_ref()));
+    let parsed_draft = match external {
+        Some(file) => browser.canonical_file(secrets, source, model, file).await?,
+        None => None,
     };
-    let mut sidecars_known = true;
-    if let Some(draft) = request
-        .sidecars
-        .as_ref()
-        .and_then(|sidecars| sidecars.mtp.as_ref())
-    {
-        if let Some(parsed) = browser
-            .canonical_file(secrets, source, model, draft)
-            .await?
-        {
-            if let Some(draft) = parsed.model.as_ref() {
-                let reserve = lettuce_local_llm::offload::estimate_mtp_gpu_reserve_bytes(
-                    &draft.metadata,
-                    Some(&draft.geometry),
-                    options.context_length.unwrap_or(initial_context),
-                    512,
-                    KvCacheTypes::from_settings(options.llama_kv_type.as_deref(), None, None),
-                );
-                sidecars.mtp_vram_reserve_bytes = reserve;
-                sidecars.vram_reserve_bytes = sidecars.vram_reserve_bytes.saturating_add(reserve);
-            } else {
-                sidecars_known = false;
-            }
-        } else {
-            sidecars_known = false;
-        }
-    }
+    let sidecars = DraftPreview {
+        mmproj_bytes,
+        bundled,
+        model: parsed_draft.as_ref()
+            .filter(|file| file.is_dflash == files.is_some_and(|files| files.dflash.is_some()))
+            .and_then(|file| file.model.as_ref()),
+        placement: defaults.settings.mtp_placement,
+    };
+    // Missing draft metadata cannot support a fit claim, even if the target fits.
+    let sidecars_known = external.is_none() || sidecars.model.is_some();
     let mut reports = Vec::new();
     let mut eligible = Vec::new();
     let mut selected = None;
@@ -1033,7 +1071,7 @@ pub(crate) async fn canonical_recommendation<
         options.context_length = options
             .context_length
             .map(|context| context.min(max_context));
-        let info = plan_preview(native, &options, hardware, sidecars);
+        let info = sidecars.plan(native, &options, hardware);
         let label = preview_label(&info);
         let initial_kv = (request.plan.is_none() && max_context >= initial_context.min(8192))
             .then(|| {
@@ -1046,7 +1084,7 @@ pub(crate) async fn canonical_recommendation<
                     let mut initial_options = options.clone();
                     initial_options.context_length = Some(initial_context.min(max_context));
                     initial_options.llama_kv_type = Some((*kv).to_owned());
-                    preview_label(&plan_preview(native, &initial_options, hardware, sidecars))
+                    preview_label(&sidecars.plan(native, &initial_options, hardware))
                         .is_some_and(|label| label != dto::RunnabilityLabel::Unrunnable)
                 })
             })
@@ -1071,7 +1109,7 @@ pub(crate) async fn canonical_recommendation<
         }
         let mut optimal_options = options.clone();
         optimal_options.context_length = None;
-        let optimal = plan_preview(native, &optimal_options, hardware, sidecars);
+        let optimal = sidecars.plan(native, &optimal_options, hardware);
         let context = options
             .context_length
             .unwrap_or(8192)
@@ -1079,7 +1117,7 @@ pub(crate) async fn canonical_recommendation<
         let mut gpu_options = optimal_options.clone();
         gpu_options.llama_gpu_layers = Some(u32::MAX);
         gpu_options.llama_offload_kqv = Some(true);
-        let gpu = plan_preview(native, &gpu_options, hardware, sidecars);
+        let gpu = sidecars.plan(native, &gpu_options, hardware);
         reports.push(dto::HfCanonicalFile {
             nextn_predict_layers: Some(native.metadata.nextn_layer_count),
             filename: file.filename.clone(),
@@ -1094,9 +1132,9 @@ pub(crate) async fn canonical_recommendation<
                 .map(|kv_type| {
                     let mut kv_options = options.clone();
                     kv_options.llama_kv_type = Some((*kv_type).to_owned());
-                    let current = plan_preview(native, &kv_options, hardware, sidecars);
+                    let current = sidecars.plan(native, &kv_options, hardware);
                     kv_options.context_length = None;
-                    let limit = plan_preview(native, &kv_options, hardware, sidecars);
+                    let limit = sidecars.plan(native, &kv_options, hardware);
                     dto::HfCanonicalKv {
                         kv_type: (*kv_type).to_owned(),
                         cache_bytes: current
@@ -1134,7 +1172,7 @@ pub(crate) async fn canonical_recommendation<
                     options: &options,
                     policy: &policy,
                     hardware,
-                    sidecars,
+                    sidecars: &sidecars,
                     probe_budget,
                 },
             )
@@ -1184,6 +1222,44 @@ mod tests {
     use std::sync::Mutex;
     const FIXTURE: &[u8] =
         include_bytes!("../../../lettuce-model-hub/tests/fixtures/preview-llama.gguf");
+
+    #[test]
+    fn draft_memory_tracks_context_cache_type_and_placement() {
+        use lettuce_models::LlamaMtpPlacement;
+        let model = canonical_model(&lettuce_model_hub::parse_gguf_preview(FIXTURE).expect("header"))
+            .expect("draft");
+        let mut draft = DraftPreview {
+            mmproj_bytes: 123,
+            bundled: false,
+            model: Some(&model),
+            placement: Some(LlamaMtpPlacement::Gpu),
+        };
+        let mut options = PreviewRequest {
+            context_length: Some(1024),
+            llama_kv_type: Some("f16".into()),
+            batch_size: Some(128),
+            ..Default::default()
+        };
+        let mut machine = hardware();
+        let short = draft.reserve(&options, &machine);
+        assert!(short.mtp_vram_reserve_bytes > model.metadata.model_size_bytes);
+        options.context_length = Some(8192);
+        let long = draft.reserve(&options, &machine);
+        assert!(long.mtp_vram_reserve_bytes > short.mtp_vram_reserve_bytes);
+        options.llama_kv_type = Some("q8_0".into());
+        let quantized = draft.reserve(&options, &machine);
+        assert!(quantized.mtp_vram_reserve_bytes < long.mtp_vram_reserve_bytes);
+        draft.placement = Some(LlamaMtpPlacement::Cpu);
+        let cpu = draft.reserve(&options, &machine);
+        assert_eq!(cpu.vram_reserve_bytes, 123);
+        assert_eq!(cpu.ram_reserve_bytes, quantized.mtp_vram_reserve_bytes);
+        draft.placement = None;
+        machine.available_vram_bytes = Some(1);
+        assert_eq!(draft.reserve(&options, &machine).ram_reserve_bytes, cpu.ram_reserve_bytes);
+        machine.supports_gpu_offload = false;
+        draft.placement = Some(LlamaMtpPlacement::Gpu);
+        assert_eq!(draft.reserve(&options, &machine).mtp_vram_reserve_bytes, 0);
+    }
 
     #[test]
     fn mixed_placement_uses_the_current_fit_instead_of_a_global_cpu_override() {
@@ -1468,6 +1544,11 @@ mod tests {
             } else {
                 FIXTURE.to_vec()
             };
+            if filename.starts_with("verified-") {
+                let key = b"general.file_type";
+                let at = bytes.windows(key.len()).position(|value| value == key).expect("file type");
+                bytes[at..at + key.len()].copy_from_slice(b"dflash.block_size");
+            }
             if quantized && self.unknown_quant {
                 bytes[..4].copy_from_slice(b"nope");
             }
@@ -1510,6 +1591,35 @@ mod tests {
             plan: None,
             gpu_policy: None,
             sidecars: None,
+        }
+    }
+
+    #[tokio::test]
+    async fn unknown_dflash_blocks_fit_even_if_bundled_mtp_is_available() {
+        let browser = HuggingFaceBrowser::new(lettuce_network::JsonClient::new().expect("client"));
+        let mut request = recommendation_request(&["target-F16.gguf"]);
+        request.sidecars = Some(dto::HfPreviewSidecars {
+            dflash: recommendation_request(&["draft-Q8_0.gguf"]).files.pop(),
+            mtp_bundled: true,
+            ..Default::default()
+        });
+        for (filename, unknown_quant, valid) in [
+            ("draft-Q8_0.gguf", true, false),
+            ("DFlash/model-Q8_0.gguf", false, false),
+            ("verified-Q8_0.gguf", false, true),
+        ] {
+            request.sidecars.as_mut().unwrap().dflash = recommendation_request(&[filename]).files.pop();
+            let report = canonical_recommendation(
+                &browser,
+                &InMemorySecretStore::default(),
+                &QuantizedFiles { unknown_quant, too_short_context: false },
+                RemoteModel { id: "test/model", revision: "main" },
+                &request,
+                &hardware(),
+                &PreviewDefaults::default(),
+            ).await.expect("report");
+            assert_eq!(report.files[0].label.is_some(), valid);
+            assert_eq!(report.recommended_filename.is_some(), valid);
         }
     }
 

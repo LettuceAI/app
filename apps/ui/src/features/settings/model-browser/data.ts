@@ -17,7 +17,7 @@ export function fitSettingsKey(
   const sidecars = request.sidecars;
   return JSON.stringify({
     gpu_policy: request.gpu_policy ?? null,
-    sidecars: sidecars?.mmproj || sidecars?.mtp || sidecars?.mtp_bundled ? sidecars : null,
+    sidecars: sidecars?.mmproj || sidecars?.dflash || sidecars?.mtp || sidecars?.mtp_bundled ? sidecars : null,
     context_length: request.plan?.context_length ?? 8192,
     model_offload: request.plan?.model_offload ?? "auto",
     kv_placement: request.plan?.kv_placement ?? "auto",

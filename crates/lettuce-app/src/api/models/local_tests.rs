@@ -60,11 +60,27 @@ async fn serve(route: Route) -> (String, Arc<Mutex<Vec<String>>>) {
     (format!("http://{address}"), seen)
 }
 
+fn draft_bytes() -> Vec<u8> {
+    let mut bytes = b"GGUF".to_vec();
+    bytes.extend(3u32.to_le_bytes());
+    bytes.extend(0u64.to_le_bytes());
+    bytes.extend(1u64.to_le_bytes());
+    bytes.extend(17u64.to_le_bytes());
+    bytes.extend(b"dflash.block_size");
+    bytes.extend(4u32.to_le_bytes());
+    bytes.extend(16u32.to_le_bytes());
+    bytes
+}
+
 fn pin_listing() -> String {
+    let draft = draft_bytes();
+    let draft_sha = format!("{:x}", Sha256::digest(&draft));
+    let draft_len = draft.len();
     let sha = format!("{:x}", Sha256::digest(MODEL_BYTES));
     format!(
         r#"{{"sha": "{}", "siblings": [
             {{"rfilename": "Q4/m-Q4_K_M.gguf", "size": {len}, "lfs": {{"size": {len}, "sha256": "{sha}"}}}},
+            {{"rfilename": "draft/m-DFlash.gguf", "size": {draft_len}, "lfs": {{"size": {draft_len}, "sha256": "{draft_sha}"}}}},
             {{"rfilename": "m-Q8_0.gguf", "size": {len}, "lfs": {{"size": {len}, "sha256": "{sha}"}}}}
         ]}}"#,
         "c".repeat(40),
@@ -117,6 +133,7 @@ async fn adoption_relocates_the_saved_model_projector_and_runtime_report() {
         model_file: "main.gguf".into(),
         mmproj_file: Some("mmproj.gguf".into()),
         mtp_file: None,
+        dflash_file: None,
     };
     let installed = download.installed(&external);
     std::fs::create_dir_all(external.join("org--model")).expect("outside folder");
@@ -175,6 +192,7 @@ fn download(operation: &str, file: &str, setup: dto::HfDownloadSetup) -> dto::Hf
         file: file.to_owned(),
         mmproj_file: None,
         mtp_file: None,
+        dflash_file: None,
         mtp_bundled: false,
         setup,
         client_operation_id: operation.to_owned(),
@@ -234,7 +252,7 @@ impl ArtifactBody for Bytes {
 impl ArtifactSourceClient for Arc<Files> {
     async fn open(
         &self,
-        _source: &ArtifactSource,
+        source: &ArtifactSource,
         offset: u64,
         _expected_size: u64,
     ) -> Result<Box<dyn ArtifactBody>, ArtifactSourceError> {
@@ -243,7 +261,11 @@ impl ArtifactSourceClient for Arc<Files> {
             return Err(refusal);
         }
         let start = usize::try_from(offset).expect("offset");
-        Ok(Box::new(Bytes(Some(MODEL_BYTES[start..].to_vec()), offset)))
+        let bytes = match source {
+            ArtifactSource::HuggingFace { path, .. } if path == "draft/m-DFlash.gguf" => draft_bytes(),
+            _ => MODEL_BYTES.to_vec(),
+        };
+        Ok(Box::new(Bytes(Some(bytes[start..].to_vec()), offset)))
     }
 }
 
@@ -338,6 +360,50 @@ async fn a_second_request_for_one_install_joins_it_or_conflicts() {
         })
     );
     assert_eq!(state(context, job_id(&first)), JobState::Queued);
+    std::fs::remove_dir_all(folder).ok();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn dflash_rejects_a_regular_model_before_creating_a_profile() {
+    let (harness, folder) = local_harness("invalid-dflash");
+    let context = &harness.context;
+    hugging_face(context).await;
+    let mut request = download("invalid-dflash", "m-Q8_0.gguf", setup(8192));
+    request.dflash_file = Some("Q4/m-Q4_K_M.gguf".into());
+    let job = hf_download(context, request).await.expect("download");
+    run(&runner(context, None)).await;
+    assert_eq!(state(context, job_id(&job)), JobState::Failed);
+    assert!(context.backend().database().model_profiles().expect("models")
+        .iter().all(|profile| !profile.external_model_id.ends_with("m-Q8_0.gguf")));
+    std::fs::remove_dir_all(folder).ok();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn dflash_is_installed_with_the_target_and_attached_to_its_profile() {
+    let (harness, folder) = local_harness("dflash");
+    let context = &harness.context;
+    hugging_face(context).await;
+    let mut request = download("dflash", "m-Q8_0.gguf", dto::HfDownloadSetup {
+        model_offload: Some(dto::HfModelOffload::Mixed),
+        gpu_layers: Some(32),
+        total_layers: Some(33),
+        ..setup(8192)
+    });
+    request.dflash_file = Some("draft/m-DFlash.gguf".into());
+    let job = hf_download(context, request).await.expect("download");
+    run(&runner(context, None)).await;
+    assert_eq!(state(context, job_id(&job)), JobState::Succeeded);
+    let profile = context.backend().database().model_profiles().expect("models")
+        .into_iter().find(|profile| profile.external_model_id.ends_with("m-Q8_0.gguf")).expect("profile");
+    let llama = profile.config.llama_cpp;
+    assert_eq!(llama.dflash_enabled, Some(true));
+    assert_eq!(llama.gpu_layers, None);
+    assert_eq!(llama.cpu_layers, Some(1));
+    assert!(llama.mtp_model_path.is_none());
+    let draft = PathBuf::from(llama.dflash_model_path.expect("draft path"));
+    assert!(draft.ends_with("draft/m-DFlash.gguf"));
+    assert_eq!(std::fs::read(draft).expect("draft"), draft_bytes());
+    assert_eq!(std::fs::read(profile.external_model_id).expect("model"), MODEL_BYTES);
     std::fs::remove_dir_all(folder).ok();
 }
 
@@ -614,6 +680,7 @@ async fn deleting_a_loaded_file_unloads_it_and_names_its_models() {
         model_file: "m.gguf".to_owned(),
         mmproj_file: None,
         mtp_file: None,
+        dflash_file: None,
     };
     let path = download.installed(&root).model_path;
     std::fs::create_dir_all(root.join("org--m")).expect("folder");
@@ -808,6 +875,7 @@ async fn a_download_admitted_before_its_detail_was_kept_is_joined_and_described(
                 model_file: "m-Q8_0.gguf".to_owned(),
                 mmproj_file: None,
                 mtp_file: None,
+                dflash_file: None,
             },
             None,
         )

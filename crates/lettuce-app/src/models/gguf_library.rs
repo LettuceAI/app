@@ -1479,6 +1479,7 @@ mod tests {
             model_file: "m-Q4_K_M.gguf".to_owned(),
             mmproj_file: Some("mmproj.gguf".to_owned()),
             mtp_file: None,
+            dflash_file: None,
         };
         let installed = download.installed(&root);
         std::fs::create_dir_all(root.join("org--m")).expect("folder");
@@ -1837,6 +1838,7 @@ mod tests {
             model_file: "m.gguf".to_owned(),
             mmproj_file: Some("mmproj.gguf".to_owned()),
             mtp_file: None,
+            dflash_file: None,
         };
         let installed = download.installed(root);
         let model = register_downloaded_gguf(

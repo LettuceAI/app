@@ -90,6 +90,7 @@ pub struct HfModelFile {
     pub quantization: String,
     pub is_mmproj: bool,
     pub is_mtp: bool,
+    pub is_dflash: bool,
     pub imatrix: bool,
 }
 
@@ -529,11 +530,14 @@ pub struct HfDownloadSetup {
     pub kv_type: Option<String>,
     pub offload_kqv: Option<bool>,
     pub gpu_layers: Option<u32>,
+    /// Includes the output and prediction layers of the selected preview.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub total_layers: Option<u32>,
     pub model_offload: Option<HfModelOffload>,
     pub create_model: bool,
 }
 
-/// Downloads a GGUF file with its projector and MTP draft model as one
+/// Downloads a GGUF file with its projector and optional draft models as one
 /// job, pinned to `revision` (the current one when absent).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
@@ -544,6 +548,7 @@ pub struct HfDownloadRequest {
     pub file: String,
     pub mmproj_file: Option<String>,
     pub mtp_file: Option<String>,
+    pub dflash_file: Option<String>,
     /// The model file carries its own MTP head.
     pub mtp_bundled: bool,
     pub setup: HfDownloadSetup,
@@ -644,6 +649,7 @@ pub struct HfCanonicalRecommendation {
 pub struct HfPreviewSidecars {
     pub mmproj: Option<HfRunnabilityFile>,
     pub mtp: Option<HfRunnabilityFile>,
+    pub dflash: Option<HfRunnabilityFile>,
     pub mtp_bundled: bool,
 }
 

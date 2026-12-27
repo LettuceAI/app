@@ -470,6 +470,7 @@ fn runtime_input(settings: &LlamaCppSettings) -> LlamaRuntimeInput {
     let device = |id: u32| usize::try_from(id).unwrap_or(usize::MAX);
     LlamaRuntimeInput {
         gpu_layers: settings.gpu_layers,
+        cpu_layers: settings.cpu_layers,
         multi_gpu_enabled: settings.multi_gpu_enabled.unwrap_or(false),
         gpu_device_ids: settings
             .gpu_device_ids

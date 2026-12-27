@@ -356,6 +356,30 @@ describe("model editor page", () => {
     expect((saved?.model.config.llama_cpp as Record<string, unknown> | undefined)?.kv_type_k).toBeUndefined();
     expect((saved?.model.config.llama_cpp as Record<string, unknown> | undefined)?.kv_type_v).toBeUndefined();
   });
+  it("shows the manual device total even with stale CPU and single GPU overrides", async () => {
+    let pin: number | null | undefined;
+    await mount(undefined, {
+      providerAccountsList: () => ({ status: "ok", data: [{ ...account, provider_kind: "llamacpp" }] }),
+      modelGet: () => ({ status: "ok", data: { ...model, config: { ...full, llama_cpp: {
+        cpu_layers: 1, single_gpu_device_id: 0, multi_gpu_enabled: true, gpu_device_ids: [0, 1], gpu_distribution_mode: "manual",
+        gpu_manual_layers: [{ device_id: 0, layers: 12 }, { device_id: 1, layers: 8 }],
+      } } } }),
+      llamaDevices: () => ({ status: "ok", data: { devices: [0, 1].map((index) => ({
+        index, name: `GPU ${index}`, description: "", backend: "CUDA", device_type: "Gpu", memory_free: 8 * 1024 ** 3, memory_total: 8 * 1024 ** 3,
+      })) } }),
+      llamaContextInfo: (request) => {
+        if (request.target.type === "draft") pin = request.target.settings?.single_gpu_device_id;
+        return { status: "ok", data: { last_run: null, max_context_length: 32768, recommended_context_length: 6144, available_memory_bytes: null, available_vram_bytes: null, model_size_bytes: null, layer_count: 32, max_gpu_layers: 33, supports_gpu_offload: true, selected_gpu_device_ids: [0, 1], per_device_vram: null, estimated_placement: { total_gpu_layers: 20, per_device_layers: [12, 8] }, memory_fit: [] } };
+      },
+    });
+    await click(/^Context & memory/);
+    for (const [name, count] of [["GPU layers", "20"], ["Keep on the CPU", "13"]] as const) {
+      const slider = await screen.findByRole("slider", { name });
+      expect(slider).toHaveProperty("value", count);
+      expect(slider.matches(":disabled")).toBe(true);
+    }
+    expect(pin).toBeNull();
+  });
   it.each([false, true])("updates the single GPU and CPU layer distribution with either slider (phone: %s)", async (phone) => {
     let saved: ModelSaveRequest | undefined;
     await mount(undefined, {
@@ -364,7 +388,8 @@ describe("model editor page", () => {
       modelSave: (request) => { saved = request; return { status: "ok", data: { ...model, config: request.model.config } }; },
       llamaDevices: () => ({ status: "ok", data: { devices: [{ index: 3, name: "CUDA device 3", description: "", backend: "CUDA", device_type: "Gpu", memory_free: 8 * 1024 ** 3, memory_total: 8 * 1024 ** 3 }] } }),
       llamaContextInfo: (request) => {
-        const layers = request.target.type === "draft" ? request.target.settings.gpu_layers ?? 24 : 24;
+        const placement = request.target.type === "draft" ? request.target.settings : null;
+        const layers = placement?.cpu_layers != null ? 33 - placement.cpu_layers : placement?.gpu_layers ?? 24;
         return { status: "ok", data: { last_run: null, max_context_length: 32768, recommended_context_length: 6144, available_memory_bytes: null, available_vram_bytes: null, model_size_bytes: null, layer_count: 32, max_gpu_layers: 33, supports_gpu_offload: true, selected_gpu_device_ids: null, per_device_vram: null, estimated_placement: { total_gpu_layers: layers, per_device_layers: [layers] }, memory_fit: [] } };
       },
     }, phone);
@@ -393,9 +418,12 @@ describe("model editor page", () => {
     fireEvent.change(cpu, { target: { value: "5" } });
     expect(slider).toHaveProperty("value", "28");
     await waitFor(() => expect(bar.textContent).toContain("CPU · 5 layers"));
+    fireEvent.change(cpu, { target: { value: "1" } });
+    expect(slider).toHaveProperty("value", "32");
     await click("Save");
-    await waitFor(() => expect(saved?.model.config).toMatchObject({ llama_cpp: { gpu_layers: 28 } }));
-    expect(saved?.model.config.llama_cpp).not.toHaveProperty("cpu_layers");
+    await waitFor(() => expect(saved?.model.config).toMatchObject({ llama_cpp: { cpu_layers: 1 } }));
+    expect(saved?.model.config.llama_cpp).not.toHaveProperty("gpu_layers");
+    expect(cpu).toHaveProperty("value", "1");
   });
   it("groups GPU controls, converts GiB to bytes and preserves the other settings", async () => {
     let saved: ModelSaveRequest | undefined;

@@ -288,9 +288,12 @@ function DownloadPlan({
   const queryClient = useQueryClient();
   const size = useByteSize();
   const action = useSettingsAction();
-  const files = info.files.filter((file) => !file.is_mmproj && !file.is_mtp);
+  const files = info.files.filter((file) => !file.is_mmproj && !file.is_mtp && !file.is_dflash);
   const projectors = info.files.filter((file) => file.is_mmproj);
-  const drafts = info.files.filter((file) => file.is_mtp);
+  const drafts = info.files.filter((file) => file.is_mtp && !file.is_dflash);
+  const dflashFiles = info.files.filter((file) => file.is_dflash);
+  const [dflash, setDflash] = useState(false);
+  const [dflashName, setDflashName] = useState(dflashFiles[0]?.filename ?? "");
   const [selected, setSelected] = useState("");
   const [knownFiles, setKnownFiles] = useState<Record<string, HfCanonicalFile>>({});
   const [checkedFits, setCheckedFits] = useState<Record<string, Record<string, HfCanonicalFile>>>(
@@ -337,9 +340,12 @@ function DownloadPlan({
   const settings = useQuery({ queryKey: queryKeys.settings.detail(), queryFn: () => api.call("settingsGet") });
   const initialContext = settings.data?.global.llama_default_context_length ?? 8192;
   const initialKv = settings.data?.global.llama_default_kv_cache_type;
+  const defaultsKey = JSON.stringify([settings.data?.revision, initialContext, initialKv, settings.data?.sampler_defaults?.llama_cpp]);
+  const runtimeFitKey = (value: Parameters<typeof fitSettingsKey>[0]) =>
+    JSON.stringify([defaultsKey, fitSettingsKey(value)]);
   const initialRequest = { ...base, gpu_policy: null };
   const recommendations = useQuery({
-    queryKey: [...browserKey, "recommendation", initialRequest, initialContext, initialKv],
+    queryKey: [...browserKey, "recommendation", initialRequest, defaultsKey],
     queryFn: async () => {
       const result = await api.call("hfRecommendation", {
         ...initialRequest,
@@ -349,7 +355,7 @@ function DownloadPlan({
       });
       rememberPreview(
         result.preview,
-        fitSettingsKey({ gpu_policy: null, sidecars: null, plan: null }),
+        runtimeFitKey({ gpu_policy: null, sidecars: null, plan: null }),
       );
       return result;
     },
@@ -367,6 +373,7 @@ function DownloadPlan({
     ]) ??
     recommendations.data?.preview?.files.find((file) => file.filename === filename);
   const bundledAvailable = (fileMetadata?.nextn_predict_layers ?? 0) > 0;
+  const drafter = !account && dflash ? dflashFiles.find((file) => file.filename === dflashName) : null;
   const bundledMtp = !account && mtp && bundledAvailable;
   const externalMtp =
     !account && mtp && !bundledAvailable
@@ -380,6 +387,9 @@ function DownloadPlan({
         mmproj: mmproj
           ? { filename: mmproj.filename, size: mmproj.size, parts: mmproj.parts ?? [] }
           : null,
+        dflash: drafter
+          ? { filename: drafter.filename, size: drafter.size, parts: drafter.parts ?? [] }
+          : null,
         mtp: externalMtp
           ? {
               filename: externalMtp.filename,
@@ -389,7 +399,7 @@ function DownloadPlan({
           : null,
         mtp_bundled: bundledMtp,
       };
-  const sidecar = (mmproj?.size ?? 0) + (externalMtp?.size ?? 0);
+  const sidecar = (mmproj?.size ?? 0) + (externalMtp?.size ?? 0) + (drafter?.size ?? 0);
   const effectiveKv = kvChoice ?? recommendations.data?.preview?.recommended_kv_type ?? (initialKv && initialKv !== "auto" ? initialKv : "q8_0");
   const effectiveContext = context ?? Math.min(initialContext, fileMetadata?.max_context ?? info.context_length ?? initialContext);
   const choice: HfPlanChoice | null = filename
@@ -408,26 +418,26 @@ function DownloadPlan({
     sidecar_reserve_bytes: sidecar,
     plan: choice,
   };
-  const requestSignature = JSON.stringify(request);
+  const requestSignature = JSON.stringify([defaultsKey, request]);
   const settledRequest = {
     ...base,
     sidecars,
     sidecar_reserve_bytes: sidecar,
     plan: settledChoice,
   };
-  const settledSignature = JSON.stringify(settledRequest);
+  const settledSignature = JSON.stringify([defaultsKey, settledRequest]);
   const plan = useQuery({
-    queryKey: [...browserKey, "plan", settledRequest],
+    queryKey: [...browserKey, "plan", settledRequest, defaultsKey],
     queryFn: async () => {
       const result = await api.call("hfRecommendation", settledRequest);
-      const fitSignature = fitSettingsKey(settledRequest);
+      const fitSignature = runtimeFitKey(settledRequest);
       rememberPreview(result.preview, fitSignature);
       return { signature: settledSignature, fitSignature, recommendation: result };
     },
-    enabled: supportsFit && settledChoice !== null,
+    enabled: supportsFit && !settings.isPending && settledChoice !== null,
     placeholderData: (previous) => previous,
   });
-  const fitSignature = fitSettingsKey(request);
+  const fitSignature = runtimeFitKey(request);
   const data =
     plan.data?.signature === requestSignature ? plan.data.recommendation : recommendations.data;
   const canonical = data?.preview;
@@ -445,7 +455,7 @@ function DownloadPlan({
   const responseFiles =
     plan.data?.fitSignature === fitSignature
       ? plan.data.recommendation.preview?.files
-      : fitSettingsKey({ gpu_policy: null, sidecars: null, plan: null }) === fitSignature
+      : runtimeFitKey({ gpu_policy: null, sidecars: null, plan: null }) === fitSignature
         ? recommendations.data?.preview?.files
         : [];
   const matchingFits = {
@@ -532,6 +542,7 @@ function DownloadPlan({
             file: file.filename,
             mmproj_file: vision ? projector || null : null,
             mtp_file: externalMtp?.filename ?? null,
+            dflash_file: drafter?.filename ?? null,
             mtp_bundled: bundledMtp,
             setup: {
               create_model: true,
@@ -540,6 +551,7 @@ function DownloadPlan({
               kv_type: effectiveKv,
               offload_kqv: currentPlan?.offload_kqv ?? null,
               gpu_layers: currentPlan?.gpu_layers ?? null,
+              total_layers: currentPlan?.total_layers ?? null,
               model_offload: offload,
               gpu_policy: currentPlan?.gpu_policy ?? gpuPolicy ?? canonical?.gpu_policy ?? null,
             },
@@ -941,6 +953,31 @@ function DownloadPlan({
             }
           />
           {projectorSelect}
+        </>
+      )}
+      {!account && dflashFiles.length > 0 && (
+        <>
+          <ListRow
+            icon={<Zap size={icon.lg} />}
+            title={t("hf.dflashKind")}
+            description={drafter && mtp ? t("modelEditor.draftPriority") : dflashName}
+            trailing={<Switch checked={dflash} onChange={setDflash} aria-label={t("hf.dflashKind")} />}
+          />
+          {dflash && dflashFiles.length > 1 && (
+            <div className="px-4 py-3">
+              <Field label={t("modelEditor.fields.llamaDflashModelPath")}>
+                <SelectMenu
+                  value={dflashName}
+                  onChange={(value) => value && setDflashName(value)}
+                  options={dflashFiles.map((item) => ({
+                    value: item.filename,
+                    label: item.filename,
+                    meta: <span className="tabular-nums text-fg-3">{size(item.size)}</span>,
+                  }))}
+                />
+              </Field>
+            </div>
+          )}
         </>
       )}
       {!account && (drafts.length > 0 || bundledAvailable) && (

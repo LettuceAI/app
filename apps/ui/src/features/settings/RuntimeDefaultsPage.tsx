@@ -216,6 +216,7 @@ function RuntimeDefaults({ settings }: { settings: SettingsView }) {
       for (const model of reconfigure.models) {
         const config = parseModelConfig(model.config);
         delete config.llama_cpp.gpu_layers;
+        delete config.llama_cpp.cpu_layers;
         delete config.llama_cpp.multi_gpu_enabled;
         delete config.llama_cpp.single_gpu_device_id;
         if (reconfigure.kind === "single" && reconfigure.gpu) config.llama_cpp.single_gpu_device_id = reconfigure.gpu.index;

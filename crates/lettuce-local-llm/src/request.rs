@@ -126,6 +126,7 @@ pub struct LlamaSamplingInput {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct LlamaRuntimeInput {
     pub gpu_layers: Option<u32>,
+    pub cpu_layers: Option<u32>,
     pub multi_gpu_enabled: bool,
     pub gpu_device_ids: Vec<usize>,
     pub gpu_distribution_mode: Option<String>,

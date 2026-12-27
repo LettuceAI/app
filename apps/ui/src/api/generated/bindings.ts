@@ -3454,13 +3454,13 @@ export type HfCanonicalRecommendation_Serialize = {
 };
 
 /**
- *  Downloads a GGUF file with its projector and MTP draft model as one
+ *  Downloads a GGUF file with its projector and optional draft models as one
  *  job, pinned to `revision` (the current one when absent).
  */
 export type HfDownloadRequest = HfDownloadRequest_Serialize | HfDownloadRequest_Deserialize;
 
 /**
- *  Downloads a GGUF file with its projector and MTP draft model as one
+ *  Downloads a GGUF file with its projector and optional draft models as one
  *  job, pinned to `revision` (the current one when absent).
  */
 export type HfDownloadRequest_Deserialize = {
@@ -3469,6 +3469,7 @@ export type HfDownloadRequest_Deserialize = {
 	file: string,
 	mmproj_file: string | null,
 	mtp_file: string | null,
+	dflash_file: string | null,
 	/**  The model file carries its own MTP head. */
 	mtp_bundled: boolean,
 	setup: HfDownloadSetup_Deserialize,
@@ -3476,7 +3477,7 @@ export type HfDownloadRequest_Deserialize = {
 };
 
 /**
- *  Downloads a GGUF file with its projector and MTP draft model as one
+ *  Downloads a GGUF file with its projector and optional draft models as one
  *  job, pinned to `revision` (the current one when absent).
  */
 export type HfDownloadRequest_Serialize = {
@@ -3485,6 +3486,7 @@ export type HfDownloadRequest_Serialize = {
 	file: string,
 	mmproj_file: string | null,
 	mtp_file: string | null,
+	dflash_file: string | null,
 	/**  The model file carries its own MTP head. */
 	mtp_bundled: boolean,
 	setup: HfDownloadSetup_Serialize,
@@ -3508,6 +3510,8 @@ export type HfDownloadSetup_Deserialize = {
 	kv_type: string | null,
 	offload_kqv: boolean | null,
 	gpu_layers: number | null,
+	/**  Includes the output and prediction layers of the selected preview. */
+	total_layers?: number | null,
 	model_offload: HfModelOffload | null,
 	create_model: boolean,
 };
@@ -3523,6 +3527,8 @@ export type HfDownloadSetup_Serialize = {
 	kv_type: string | null,
 	offload_kqv: boolean | null,
 	gpu_layers: number | null,
+	/**  Includes the output and prediction layers of the selected preview. */
+	total_layers?: number,
 	model_offload: HfModelOffload | null,
 	create_model: boolean,
 };
@@ -3643,6 +3649,7 @@ export type HfModelFile_Deserialize = {
 	quantization: string,
 	is_mmproj: boolean,
 	is_mtp: boolean,
+	is_dflash: boolean,
 	imatrix: boolean,
 };
 
@@ -3654,6 +3661,7 @@ export type HfModelFile_Serialize = {
 	quantization: string,
 	is_mmproj: boolean,
 	is_mtp: boolean,
+	is_dflash: boolean,
 	imatrix: boolean,
 };
 
@@ -3789,12 +3797,14 @@ export type HfPreviewSidecars = HfPreviewSidecars_Serialize | HfPreviewSidecars_
 export type HfPreviewSidecars_Deserialize = {
 	mmproj: HfRunnabilityFile_Deserialize | null,
 	mtp: HfRunnabilityFile_Deserialize | null,
+	dflash: HfRunnabilityFile_Deserialize | null,
 	mtp_bundled: boolean,
 };
 
 export type HfPreviewSidecars_Serialize = {
 	mmproj: HfRunnabilityFile_Serialize | null,
 	mtp: HfRunnabilityFile_Serialize | null,
+	dflash: HfRunnabilityFile_Serialize | null,
 	mtp_bundled: boolean,
 };
 
@@ -5799,6 +5809,7 @@ export type LlamaSettingsDraft = {
 	kv_type_k: string | null,
 	kv_type_v: string | null,
 	gpu_layers: number | null,
+	cpu_layers: number | null,
 	multi_gpu_enabled: boolean | null,
 	gpu_device_ids: number[] | null,
 	gpu_distribution: LlamaGpuDistribution | null,

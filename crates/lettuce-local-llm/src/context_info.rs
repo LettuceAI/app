@@ -38,6 +38,7 @@ pub struct ContextInfoRequest {
     pub llama_kv_type_k: Option<String>,
     pub llama_kv_type_v: Option<String>,
     pub llama_gpu_layers: Option<u32>,
+    pub llama_cpu_layers: Option<u32>,
     pub llama_multi_gpu_enabled: Option<bool>,
     pub llama_gpu_device_ids: Option<Vec<usize>>,
     pub llama_gpu_distribution_mode: Option<String>,
@@ -117,6 +118,7 @@ pub fn context_info(request: ContextInfoRequest) -> Result<LlamaCppContextInfo, 
         llama_kv_type_k: request.llama_kv_type_k.clone(),
         llama_kv_type_v: request.llama_kv_type_v.clone(),
         llama_gpu_layers: request.llama_gpu_layers,
+        llama_cpu_layers: request.llama_cpu_layers,
         llama_multi_gpu_enabled: request.llama_multi_gpu_enabled,
         llama_gpu_device_ids: request.llama_gpu_device_ids,
         llama_gpu_distribution_mode: request.llama_gpu_distribution_mode,
@@ -151,30 +153,18 @@ pub fn context_info(request: ContextInfoRequest) -> Result<LlamaCppContextInfo, 
         request.llama_mtp_enabled == Some(true),
         request.llama_mtp_model_path.as_deref(),
     );
-    let requested_reserve = if supports_gpu_offload && mtp_placement != "cpu" {
-        drafter
-            .path()
-            .map(|path| {
-                estimate_mtp_gpu_reserve_bytes(
-                    path,
-                    request.context_length.unwrap_or(16_384),
-                    request.batch_size.unwrap_or(512),
-                    kv_types,
-                )
-            })
-            .transpose()?
-            .unwrap_or(0)
-    } else {
-        0
-    };
-    let mtp_reserve = if mtp_placement == "gpu"
-        || mtp_placement == "auto"
-            && available_vram.is_some_and(|bytes| requested_reserve < bytes.saturating_mul(9) / 10)
-    {
-        requested_reserve
-    } else {
-        0
-    };
+    let requested_reserve = drafter
+        .path()
+        .map(|path| {
+            estimate_mtp_gpu_reserve_bytes(
+                path,
+                request.context_length.unwrap_or(16_384),
+                request.batch_size.unwrap_or(512),
+                kv_types,
+            )
+        })
+        .transpose()?
+        .unwrap_or(0);
     let mmproj_reserve = mmproj_reserve_bytes(request.llama_mmproj_path.as_deref());
     let n_batch = request.batch_size.unwrap_or(512).max(1);
     let probe = |gpu_layers: u32, context: u32| {
@@ -203,15 +193,14 @@ pub fn context_info(request: ContextInfoRequest) -> Result<LlamaCppContextInfo, 
         },
         &options,
         &hardware,
-        PreviewSidecars {
-            vram_reserve_bytes: if supports_gpu_offload {
-                mmproj_reserve.saturating_add(mtp_reserve)
-            } else {
-                0
-            },
-            mtp_vram_reserve_bytes: mtp_reserve,
-            bundled_mtp_draft: drafter == DraftSource::BundledMtp,
-        },
+        PreviewSidecars::with_draft(
+            mmproj_reserve,
+            drafter == DraftSource::BundledMtp,
+            requested_reserve,
+            &mtp_placement,
+            supports_gpu_offload,
+            available_vram,
+        ),
         Some(&probe),
     ))
 }
