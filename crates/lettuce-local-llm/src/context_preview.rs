@@ -236,7 +236,8 @@ pub fn preview_context(
         request.llama_kv_type_v.as_deref(),
     );
     let available_memory_bytes = hardware.available_memory_bytes;
-    let planning_ram = available_memory_bytes.map(|bytes| bytes.saturating_sub(sidecars.ram_reserve_bytes));
+    let planning_ram =
+        available_memory_bytes.map(|bytes| bytes.saturating_sub(sidecars.ram_reserve_bytes));
     let selection = DeviceSelection::new(request, hardware);
     let multi_gpu_active = selection.multi_gpu_active();
     let selection_valid = selection.valid();
@@ -275,20 +276,37 @@ pub fn preview_context(
             .map(|measured| measured.device_bytes)
             .filter(|bytes| *bytes > 0)
     };
-    let manual = (multi_gpu_active && request.llama_gpu_distribution_mode.as_deref() == Some("manual"))
-        .then(|| {
-            selected_gpu_device_ids.iter().map(|id| {
-                request.llama_gpu_manual_layers.as_ref()
+    let manual = (multi_gpu_active
+        && request.llama_gpu_distribution_mode.as_deref() == Some("manual"))
+    .then(|| {
+        selected_gpu_device_ids
+            .iter()
+            .map(|id| {
+                request
+                    .llama_gpu_manual_layers
+                    .as_ref()
                     .and_then(|manual| manual.iter().find(|entry| entry.device_id == *id))
                     .map_or(0, |entry| entry.layers)
-            }).collect::<Vec<_>>()
-        });
+            })
+            .collect::<Vec<_>>()
+    });
     let requested_layers = if let Some(counts) = &manual {
-        Some(counts.iter().copied().sum::<u32>().min(metadata.offload_layer_count()))
+        Some(
+            counts
+                .iter()
+                .copied()
+                .sum::<u32>()
+                .min(metadata.offload_layer_count()),
+        )
     } else {
-        request.llama_gpu_layers
+        request
+            .llama_gpu_layers
             .map(|gpu| metadata.normalize_requested_gpu_layers(gpu))
-            .or_else(|| request.llama_cpu_layers.map(|cpu| metadata.gpu_layers_for_cpu(cpu)))
+            .or_else(|| {
+                request
+                    .llama_cpu_layers
+                    .map(|cpu| metadata.gpu_layers_for_cpu(cpu))
+            })
     };
     let resolved_gpu_layers = if !supports_gpu_offload {
         0
@@ -393,7 +411,10 @@ pub fn preview_context(
             &distribution.tensor_split,
             &fit_device_free,
         );
-        if manual.is_none() && requested_layers.is_some() && distribution.n_gpu_layers < resolved_gpu_layers {
+        if manual.is_none()
+            && requested_layers.is_some()
+            && distribution.n_gpu_layers < resolved_gpu_layers
+        {
             placement_fits = false;
             let count = selected_gpu_device_ids.len() as u32;
             distribution.n_gpu_layers = resolved_gpu_layers;
@@ -434,13 +455,15 @@ pub fn preview_context(
         .as_ref()
         .map_or(resolved_gpu_layers, |placement| placement.total_gpu_layers);
     // The runtime forces the drafter onto the host when the target stays on CPU.
-    let ram_reserve = sidecars.ram_reserve_bytes.saturating_add(if !supports_gpu_offload {
-        sidecar_vram_reserve_bytes
-    } else if gpu_layers == 0 {
-        mtp_vram_reserve_bytes
-    } else {
-        0
-    });
+    let ram_reserve = sidecars
+        .ram_reserve_bytes
+        .saturating_add(if !supports_gpu_offload {
+            sidecar_vram_reserve_bytes
+        } else if gpu_layers == 0 {
+            mtp_vram_reserve_bytes
+        } else {
+            0
+        });
     let recommended_context_length = if gpu_layers == 0 || !supports_gpu_offload {
         compute_cpu_safe_recommended_context_for_metadata(
             &metadata,
@@ -804,11 +827,18 @@ mod tests {
         let (metadata, _, _) = fixture();
         let total = metadata.offload_layer_count();
         for cpu in [0, 1, 3, total, total + 1] {
-            let info = run(&PreviewRequest {
-                llama_cpu_layers: Some(cpu),
-                ..multi(&[0, 1])
-            }, &hardware());
-            assert_eq!(info.estimated_placement.map_or(0, |placement| placement.total_gpu_layers), total.saturating_sub(cpu));
+            let info = run(
+                &PreviewRequest {
+                    llama_cpu_layers: Some(cpu),
+                    ..multi(&[0, 1])
+                },
+                &hardware(),
+            );
+            assert_eq!(
+                info.estimated_placement
+                    .map_or(0, |placement| placement.total_gpu_layers),
+                total.saturating_sub(cpu)
+            );
         }
     }
 
@@ -818,8 +848,15 @@ mod tests {
         metadata.nextn_layer_count = 1;
         for cpu in [1, 2] {
             let info = preview_context(
-                OffloadModel { metadata, costs: None, geometry: None },
-                &PreviewRequest { llama_cpu_layers: Some(cpu), ..request() },
+                OffloadModel {
+                    metadata,
+                    costs: None,
+                    geometry: None,
+                },
+                &PreviewRequest {
+                    llama_cpu_layers: Some(cpu),
+                    ..request()
+                },
                 &hardware(),
                 PreviewSidecars::default(),
                 None,
@@ -924,17 +961,35 @@ mod tests {
         let request = PreviewRequest {
             llama_gpu_distribution_mode: Some("manual".into()),
             llama_gpu_manual_layers: Some(vec![
-                GpuLayerAssignment { device_id: 0, layers: 3 },
-                GpuLayerAssignment { device_id: 1, layers: 2 },
+                GpuLayerAssignment {
+                    device_id: 0,
+                    layers: 3,
+                },
+                GpuLayerAssignment {
+                    device_id: 1,
+                    layers: 2,
+                },
             ]),
             ..multi(&[1, 0])
         };
         let baseline = run(&request, &hardware());
-        assert_eq!(baseline.estimated_placement.as_ref().expect("placement").per_device_layers, [2, 3]);
+        assert_eq!(
+            baseline
+                .estimated_placement
+                .as_ref()
+                .expect("placement")
+                .per_device_layers,
+            [2, 3]
+        );
         for (cpu, gpu) in [(Some(1), None), (Some(8), None), (None, Some(8))] {
-            let info = run(&PreviewRequest {
-                llama_cpu_layers: cpu, llama_gpu_layers: gpu, ..request.clone()
-            }, &hardware());
+            let info = run(
+                &PreviewRequest {
+                    llama_cpu_layers: cpu,
+                    llama_gpu_layers: gpu,
+                    ..request.clone()
+                },
+                &hardware(),
+            );
             assert_eq!(info, baseline);
         }
     }
@@ -992,16 +1047,36 @@ mod tests {
     #[test]
     fn zero_gpu_layers_always_charge_the_draft_once_to_ram() {
         for req in [
-            PreviewRequest { llama_gpu_layers: Some(0), ..request() },
-            PreviewRequest { llama_cpu_layers: Some(9), ..request() },
-            PreviewRequest { llama_gpu_distribution_mode: Some("manual".into()), ..multi(&[0, 1]) },
+            PreviewRequest {
+                llama_gpu_layers: Some(0),
+                ..request()
+            },
+            PreviewRequest {
+                llama_cpu_layers: Some(9),
+                ..request()
+            },
+            PreviewRequest {
+                llama_gpu_distribution_mode: Some("manual".into()),
+                ..multi(&[0, 1])
+            },
         ] {
             let baseline = run(&req, &hardware());
-            assert_eq!(baseline.estimated_placement.as_ref().unwrap().total_gpu_layers, 0);
+            assert_eq!(
+                baseline
+                    .estimated_placement
+                    .as_ref()
+                    .expect("placement")
+                    .total_gpu_layers,
+                0
+            );
             for placement in ["cpu", "auto", "gpu"] {
-                let sidecars = PreviewSidecars::with_draft(0, false, GIB, placement, true, Some(6 * GIB));
+                let sidecars =
+                    PreviewSidecars::with_draft(0, false, GIB, placement, true, Some(6 * GIB));
                 let info = preview(&req, &hardware(), sidecars, None);
-                assert_eq!(info.memory_fit[0].working_bytes, baseline.memory_fit[0].working_bytes + GIB);
+                assert_eq!(
+                    info.memory_fit[0].working_bytes,
+                    baseline.memory_fit[0].working_bytes + GIB
+                );
                 assert!(gpu_pool(&info).is_none_or(|pool| pool.working_bytes == 0));
             }
         }

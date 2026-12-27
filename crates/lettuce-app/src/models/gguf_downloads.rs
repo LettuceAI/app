@@ -270,7 +270,8 @@ impl GgufModelSetup {
         };
         // A legacy GPU count at the block count means full offload. Keep
         // partial placements exact even when only the output stays on CPU.
-        let cpu_layers = gpu_layers.zip(self.total_layers)
+        let cpu_layers = gpu_layers
+            .zip(self.total_layers)
             .filter(|(gpu, total)| *gpu > 0 && gpu < total)
             .map(|(gpu, total)| total - gpu);
         let context_length = self
@@ -359,13 +360,18 @@ where
     if let Some(mut existing) = llama_model_for_path(repository, &installed.model_path)? {
         let llama = &mut existing.config.llama_cpp;
         if let Some(path) = installed.dflash_path
-            && (llama.dflash_model_path.as_ref() != Some(&path) || llama.dflash_enabled != Some(true))
+            && (llama.dflash_model_path.as_ref() != Some(&path)
+                || llama.dflash_enabled != Some(true))
         {
             llama.dflash_enabled = Some(true);
             llama.dflash_model_path = Some(path);
             existing.updated_at = now.max(existing.updated_at);
             let revision = existing.revision;
-            return Ok(lettuce_models::ModelProfileRepository::upsert(repository, existing, Some(revision))?);
+            return Ok(lettuce_models::ModelProfileRepository::upsert(
+                repository,
+                existing,
+                Some(revision),
+            )?);
         }
         return Ok(existing);
     }
@@ -503,13 +509,20 @@ mod tests {
             profile.config.capabilities.input_modalities.image,
             lettuce_models::CapabilityStatus::Supported
         );
-        let with_draft = GgufDownload { dflash_file: Some("draft/dflash.gguf".into()), ..download() };
-        let attached = register_downloaded_gguf(database, root, &with_draft, &setup, TimestampMillis::new(6))
-            .expect("attach draft to an existing model");
+        let with_draft = GgufDownload {
+            dflash_file: Some("draft/dflash.gguf".into()),
+            ..download()
+        };
+        let attached =
+            register_downloaded_gguf(database, root, &with_draft, &setup, TimestampMillis::new(6))
+                .expect("attach draft to an existing model");
         assert_eq!(attached.id, profile.id);
         assert_eq!(attached.config.llama_cpp.mtp_enabled, Some(true));
         assert_eq!(attached.config.llama_cpp.dflash_enabled, Some(true));
-        assert_eq!(attached.config.llama_cpp.dflash_model_path, with_draft.installed(root).dflash_path);
+        assert_eq!(
+            attached.config.llama_cpp.dflash_model_path,
+            with_draft.installed(root).dflash_path
+        );
         let mixed = GgufModelSetup {
             display_name: Some("Mine".to_owned()),
             context_length: Some(32768),
@@ -552,12 +565,23 @@ mod tests {
         let partial = register_downloaded_gguf(
             database,
             root,
-            &GgufDownload { model_file: "partial.gguf".to_owned(), ..download() },
-            &GgufModelSetup { gpu_layers: Some(32), total_layers: Some(33), ..mixed.clone() },
+            &GgufDownload {
+                model_file: "partial.gguf".to_owned(),
+                ..download()
+            },
+            &GgufModelSetup {
+                gpu_layers: Some(32),
+                total_layers: Some(33),
+                ..mixed.clone()
+            },
             TimestampMillis::new(8),
-        ).expect("partial model");
+        )
+        .expect("partial model");
         let stored = ModelProfileRepository::get(database, partial.id)
-            .expect("get").expect("stored").config.llama_cpp;
+            .expect("get")
+            .expect("stored")
+            .config
+            .llama_cpp;
         assert_eq!(stored.gpu_layers, None);
         assert_eq!(stored.cpu_layers, Some(1));
         assert_eq!(again.config.llama_cpp.mtp_enabled, None);

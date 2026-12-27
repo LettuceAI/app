@@ -62,7 +62,9 @@ pub fn resolve_llama_settings(
     );
     // CPU and GPU counts describe the same placement. A session CPU count
     // must override a model GPU count (and vice versa).
-    let placement = layers.iter().find(|layer| layer.gpu_layers.is_some() || layer.cpu_layers.is_some());
+    let placement = layers
+        .iter()
+        .find(|layer| layer.gpu_layers.is_some() || layer.cpu_layers.is_some());
     let kv_layer = layers.iter().find(|layer| {
         layer.kv_type.is_some() || layer.kv_type_k.is_some() || layer.kv_type_v.is_some()
     });
@@ -355,9 +357,15 @@ mod tests {
     fn layer_placement_uses_the_most_specific_count() {
         let mut input = LlamaResolutionInput::default();
         input.global.cpu_layers = Some(3);
-        let model = LlamaCppSettings { gpu_layers: Some(22), ..Default::default() };
+        let model = LlamaCppSettings {
+            gpu_layers: Some(22),
+            ..Default::default()
+        };
         let inherited = resolve_llama_settings(&model, &input).settings;
-        assert_eq!((inherited.gpu_layers, inherited.cpu_layers), (Some(22), None));
+        assert_eq!(
+            (inherited.gpu_layers, inherited.cpu_layers),
+            (Some(22), None)
+        );
         input.session.cpu_layers = Some(5);
         let local = resolve_llama_settings(&model, &input).settings;
         assert_eq!((local.gpu_layers, local.cpu_layers), (None, Some(5)));

@@ -1253,7 +1253,8 @@ pub fn is_dflash_asset(name: &str) -> bool {
     let name = name.to_ascii_lowercase();
     name.ends_with(".gguf")
         && !name.contains("mmproj")
-        && name.split(|c: char| !c.is_ascii_alphanumeric())
+        && name
+            .split(|c: char| !c.is_ascii_alphanumeric())
             .any(|token| matches!(token, "dflash" | "dflash2" | "dspark"))
 }
 
@@ -1563,10 +1564,19 @@ mod tests {
 
     #[test]
     fn dflash_names_identify_sidecars_without_matching_projectors_or_substrings() {
-        for name in ["DFlash/model-Q8_0.gguf", "Qwen-DFlash2.gguf", "dspark_Q4_K_M.GGUF"] {
+        for name in [
+            "DFlash/model-Q8_0.gguf",
+            "Qwen-DFlash2.gguf",
+            "dspark_Q4_K_M.GGUF",
+        ] {
             assert!(is_dflash_asset(name));
         }
-        for name in ["model-Q4.gguf", "notdflash.gguf", "DFlash/mmproj.gguf", "dflash.json"] {
+        for name in [
+            "model-Q4.gguf",
+            "notdflash.gguf",
+            "DFlash/mmproj.gguf",
+            "dflash.json",
+        ] {
             assert!(!is_dflash_asset(name));
         }
     }

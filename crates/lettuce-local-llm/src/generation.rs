@@ -925,7 +925,9 @@ fn generate(
         );
     }
     let mut runtime = request.resolve_runtime();
-    if runtime.gpu_layers.is_none() && let Some(cpu) = request.runtime.cpu_layers {
+    if runtime.gpu_layers.is_none()
+        && let Some(cpu) = request.runtime.cpu_layers
+    {
         let metadata = load_model_metadata(model_path)
             .map_err(|error| LlamaGenerationError::Failed(error.to_string()))?;
         runtime.gpu_layers = Some(metadata.gpu_layers_for_cpu(cpu));
@@ -4044,7 +4046,11 @@ mod tests {
         // A legacy CPU-only count should reuse the same placement and cache.
         let mut followup = base.clone();
         followup.runtime.gpu_layers = None;
-        followup.runtime.cpu_layers = Some(load_model_metadata(&path).expect("metadata").offload_layer_count());
+        followup.runtime.cpu_layers = Some(
+            load_model_metadata(&path)
+                .expect("metadata")
+                .offload_layer_count(),
+        );
         followup
             .messages
             .push(json!({"role": "assistant", "content": first.content}));

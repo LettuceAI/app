@@ -262,7 +262,9 @@ impl ArtifactSourceClient for Arc<Files> {
         }
         let start = usize::try_from(offset).expect("offset");
         let bytes = match source {
-            ArtifactSource::HuggingFace { path, .. } if path == "draft/m-DFlash.gguf" => draft_bytes(),
+            ArtifactSource::HuggingFace { path, .. } if path == "draft/m-DFlash.gguf" => {
+                draft_bytes()
+            }
             _ => MODEL_BYTES.to_vec(),
         };
         Ok(Box::new(Bytes(Some(bytes[start..].to_vec()), offset)))
@@ -373,8 +375,15 @@ async fn dflash_rejects_a_regular_model_before_creating_a_profile() {
     let job = hf_download(context, request).await.expect("download");
     run(&runner(context, None)).await;
     assert_eq!(state(context, job_id(&job)), JobState::Failed);
-    assert!(context.backend().database().model_profiles().expect("models")
-        .iter().all(|profile| !profile.external_model_id.ends_with("m-Q8_0.gguf")));
+    assert!(
+        context
+            .backend()
+            .database()
+            .model_profiles()
+            .expect("models")
+            .iter()
+            .all(|profile| !profile.external_model_id.ends_with("m-Q8_0.gguf"))
+    );
     std::fs::remove_dir_all(folder).ok();
 }
 
@@ -383,18 +392,28 @@ async fn dflash_is_installed_with_the_target_and_attached_to_its_profile() {
     let (harness, folder) = local_harness("dflash");
     let context = &harness.context;
     hugging_face(context).await;
-    let mut request = download("dflash", "m-Q8_0.gguf", dto::HfDownloadSetup {
-        model_offload: Some(dto::HfModelOffload::Mixed),
-        gpu_layers: Some(32),
-        total_layers: Some(33),
-        ..setup(8192)
-    });
+    let mut request = download(
+        "dflash",
+        "m-Q8_0.gguf",
+        dto::HfDownloadSetup {
+            model_offload: Some(dto::HfModelOffload::Mixed),
+            gpu_layers: Some(32),
+            total_layers: Some(33),
+            ..setup(8192)
+        },
+    );
     request.dflash_file = Some("draft/m-DFlash.gguf".into());
     let job = hf_download(context, request).await.expect("download");
     run(&runner(context, None)).await;
     assert_eq!(state(context, job_id(&job)), JobState::Succeeded);
-    let profile = context.backend().database().model_profiles().expect("models")
-        .into_iter().find(|profile| profile.external_model_id.ends_with("m-Q8_0.gguf")).expect("profile");
+    let profile = context
+        .backend()
+        .database()
+        .model_profiles()
+        .expect("models")
+        .into_iter()
+        .find(|profile| profile.external_model_id.ends_with("m-Q8_0.gguf"))
+        .expect("profile");
     let llama = profile.config.llama_cpp;
     assert_eq!(llama.dflash_enabled, Some(true));
     assert_eq!(llama.gpu_layers, None);
@@ -403,7 +422,10 @@ async fn dflash_is_installed_with_the_target_and_attached_to_its_profile() {
     let draft = PathBuf::from(llama.dflash_model_path.expect("draft path"));
     assert!(draft.ends_with("draft/m-DFlash.gguf"));
     assert_eq!(std::fs::read(draft).expect("draft"), draft_bytes());
-    assert_eq!(std::fs::read(profile.external_model_id).expect("model"), MODEL_BYTES);
+    assert_eq!(
+        std::fs::read(profile.external_model_id).expect("model"),
+        MODEL_BYTES
+    );
     std::fs::remove_dir_all(folder).ok();
 }
 

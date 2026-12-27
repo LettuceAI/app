@@ -259,7 +259,8 @@ impl HuggingFaceBrowser {
                     .and_then(|value| u32::try_from(value).ok())
             });
         let metadata = std::sync::Arc::new(CanonicalFileMetadata {
-            is_dflash: header.architecture == "dflash" || header.values.contains_key("dflash.block_size"),
+            is_dflash: header.architecture == "dflash"
+                || header.values.contains_key("dflash.block_size"),
             model: native,
             nextn_predict_layers,
         });
@@ -992,7 +993,8 @@ pub(crate) async fn canonical_recommendation<
         .map_or(0, |file| file.size);
     let files = request.sidecars.as_ref();
     let bundled = files.is_some_and(|files| files.dflash.is_none() && files.mtp_bundled);
-    let external = files.filter(|_| !bundled)
+    let external = files
+        .filter(|_| !bundled)
         .and_then(|files| files.dflash.as_ref().or(files.mtp.as_ref()));
     let parsed_draft = match external {
         Some(file) => browser.canonical_file(secrets, source, model, file).await?,
@@ -1001,7 +1003,8 @@ pub(crate) async fn canonical_recommendation<
     let sidecars = DraftPreview {
         mmproj_bytes,
         bundled,
-        model: parsed_draft.as_ref()
+        model: parsed_draft
+            .as_ref()
             .filter(|file| file.is_dflash == files.is_some_and(|files| files.dflash.is_some()))
             .and_then(|file| file.model.as_ref()),
         placement: defaults.settings.mtp_placement,
@@ -1226,8 +1229,9 @@ mod tests {
     #[test]
     fn draft_memory_tracks_context_cache_type_and_placement() {
         use lettuce_models::LlamaMtpPlacement;
-        let model = canonical_model(&lettuce_model_hub::parse_gguf_preview(FIXTURE).expect("header"))
-            .expect("draft");
+        let model =
+            canonical_model(&lettuce_model_hub::parse_gguf_preview(FIXTURE).expect("header"))
+                .expect("draft");
         let mut draft = DraftPreview {
             mmproj_bytes: 123,
             bundled: false,
@@ -1255,7 +1259,10 @@ mod tests {
         assert_eq!(cpu.ram_reserve_bytes, quantized.mtp_vram_reserve_bytes);
         draft.placement = None;
         machine.available_vram_bytes = Some(1);
-        assert_eq!(draft.reserve(&options, &machine).ram_reserve_bytes, cpu.ram_reserve_bytes);
+        assert_eq!(
+            draft.reserve(&options, &machine).ram_reserve_bytes,
+            cpu.ram_reserve_bytes
+        );
         machine.supports_gpu_offload = false;
         draft.placement = Some(LlamaMtpPlacement::Gpu);
         assert_eq!(draft.reserve(&options, &machine).mtp_vram_reserve_bytes, 0);
@@ -1546,7 +1553,10 @@ mod tests {
             };
             if filename.starts_with("verified-") {
                 let key = b"general.file_type";
-                let at = bytes.windows(key.len()).position(|value| value == key).expect("file type");
+                let at = bytes
+                    .windows(key.len())
+                    .position(|value| value == key)
+                    .expect("file type");
                 bytes[at..at + key.len()].copy_from_slice(b"dflash.block_size");
             }
             if quantized && self.unknown_quant {
@@ -1608,16 +1618,25 @@ mod tests {
             ("DFlash/model-Q8_0.gguf", false, false),
             ("verified-Q8_0.gguf", false, true),
         ] {
-            request.sidecars.as_mut().unwrap().dflash = recommendation_request(&[filename]).files.pop();
+            request.sidecars.as_mut().expect("sidecars").dflash =
+                recommendation_request(&[filename]).files.pop();
             let report = canonical_recommendation(
                 &browser,
                 &InMemorySecretStore::default(),
-                &QuantizedFiles { unknown_quant, too_short_context: false },
-                RemoteModel { id: "test/model", revision: "main" },
+                &QuantizedFiles {
+                    unknown_quant,
+                    too_short_context: false,
+                },
+                RemoteModel {
+                    id: "test/model",
+                    revision: "main",
+                },
                 &request,
                 &hardware(),
                 &PreviewDefaults::default(),
-            ).await.expect("report");
+            )
+            .await
+            .expect("report");
             assert_eq!(report.files[0].label.is_some(), valid);
             assert_eq!(report.recommended_filename.is_some(), valid);
         }

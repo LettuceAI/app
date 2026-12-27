@@ -800,9 +800,14 @@ pub(crate) async fn admit_gguf_download(
     let mtp_file = optional_file(request.mtp_file.as_ref());
     let dflash_file = optional_file(request.dflash_file.as_ref());
     if let Some(draft) = &dflash_file
-        && (draft == &file || Some(draft) == mmproj_file.as_ref() || Some(draft) == mtp_file.as_ref())
+        && (draft == &file
+            || Some(draft) == mmproj_file.as_ref()
+            || Some(draft) == mtp_file.as_ref())
     {
-        return Err(invalid_field("dflash_file", "DFlash requires a separate draft file"));
+        return Err(invalid_field(
+            "dflash_file",
+            "DFlash requires a separate draft file",
+        ));
     }
     let digest = digest(&DownloadDigest {
         repo: &repo,

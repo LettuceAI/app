@@ -489,12 +489,18 @@ const COMPUTE_RESERVE_FLOOR_BYTES: u64 = 256 * 1024 * 1024;
 
 /// Automatic placement leaves ten percent of the available VRAM free.
 #[must_use]
-pub fn draft_on_gpu(placement: &str, supports_gpu: bool, available: Option<u64>, reserve: u64) -> bool {
-    supports_gpu && match placement {
-        "cpu" => false,
-        "gpu" => true,
-        _ => available.is_some_and(|bytes| reserve < bytes.saturating_mul(9) / 10),
-    }
+pub fn draft_on_gpu(
+    placement: &str,
+    supports_gpu: bool,
+    available: Option<u64>,
+    reserve: u64,
+) -> bool {
+    supports_gpu
+        && match placement {
+            "cpu" => false,
+            "gpu" => true,
+            _ => available.is_some_and(|bytes| reserve < bytes.saturating_mul(9) / 10),
+        }
 }
 
 /// Memory a draft needs beside the target: its weights plus a

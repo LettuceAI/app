@@ -978,7 +978,13 @@ async fn creator_attachments_reach_the_prompt_and_the_avatar_is_saved() {
         .await
         .expect("resume");
     assert_eq!(
-        resumed.proposal.draft.avatar.as_ref().unwrap().asset_id,
+        resumed
+            .proposal
+            .draft
+            .avatar
+            .as_ref()
+            .expect("resumed avatar")
+            .asset_id,
         image.to_string()
     );
     let mut draft = resumed.proposal.draft.clone();
@@ -1001,8 +1007,8 @@ async fn creator_attachments_reach_the_prompt_and_the_avatar_is_saved() {
         .await
         .expect("save changes");
     let updated = PersonaRepository::get(context.backend().database(), persona.id)
-        .unwrap()
-        .unwrap();
+        .expect("load persona")
+        .expect("updated persona");
     assert!(
         !updated
             .media
@@ -1020,18 +1026,21 @@ async fn creator_resume_can_copy_an_archived_character() {
     let context = &harness.context;
     let work = creator_start(context, start_request(dto::CreatorKind::Character, "start"))
         .await
-        .unwrap();
+        .expect("start");
     let work = edited(context, &work, "edit").await;
     let review = creator_review(context, revision(&work, "review"))
         .await
-        .unwrap();
+        .expect("review");
     let saved = creator_apply(context, revision(&review, "save"))
         .await
-        .unwrap();
-    let original = saved.summary.applied_id.clone().unwrap();
-    let current = CharacterRepository::get(context.backend().database(), original.parse().unwrap())
-        .unwrap()
-        .unwrap();
+        .expect("save");
+    let original = saved.summary.applied_id.clone().expect("original id");
+    let current = CharacterRepository::get(
+        context.backend().database(),
+        original.parse().expect("character id"),
+    )
+    .expect("load character")
+    .expect("saved character");
     crate::api::character_archive(
         context,
         dto::CharacterLifecycleRequest {
@@ -1041,15 +1050,15 @@ async fn creator_resume_can_copy_an_archived_character() {
         },
     )
     .await
-    .unwrap();
+    .expect("archive");
     let resumed = creator_resume(context, revision(&saved, "resume"))
         .await
-        .unwrap();
+        .expect("resume");
     assert!(resumed.target_changed);
     assert_eq!(resumed.proposal.draft, saved.proposal.draft);
     let review = creator_review(context, revision(&resumed, "review-copy"))
         .await
-        .unwrap();
+        .expect("review copy");
     assert!(
         creator_apply(context, revision(&review, "overwrite"))
             .await
@@ -1057,8 +1066,8 @@ async fn creator_resume_can_copy_an_archived_character() {
     );
     let copy = creator_save_copy(context, revision(&review, "copy"))
         .await
-        .unwrap();
-    assert_ne!(copy.summary.applied_id.unwrap(), original);
+        .expect("save copy");
+    assert_ne!(copy.summary.applied_id.expect("copy id"), original);
 }
 
 #[tokio::test]
@@ -1160,7 +1169,12 @@ async fn creator_resume_preserves_dialogue_and_saves_only_to_the_chosen_destinat
         .await
         .expect("rename");
         let linked_name = || initial_draft(db, kind, Some(&original)).expect("linked").1;
-        assert_eq!(draft_view(context, &linked_name()).unwrap().name, "Mira");
+        assert_eq!(
+            draft_view(context, &linked_name())
+                .expect("linked draft")
+                .name,
+            "Mira"
+        );
         let review = creator_review(context, revision(&changed, "review2"))
             .await
             .expect("review");
@@ -1169,7 +1183,9 @@ async fn creator_resume_preserves_dialogue_and_saves_only_to_the_chosen_destinat
             .expect("update");
         assert_eq!(updated.summary.applied_id.as_ref(), Some(&original));
         assert_eq!(
-            draft_view(context, &linked_name()).unwrap().name,
+            draft_view(context, &linked_name())
+                .expect("linked draft")
+                .name,
             "Mira Finch"
         );
 
@@ -1203,10 +1219,13 @@ async fn creator_resume_preserves_dialogue_and_saves_only_to_the_chosen_destinat
         let new_id = copied.summary.applied_id.clone().expect("new item");
         assert_ne!(new_id, original);
         let new_draft = initial_draft(db, kind, Some(&new_id)).expect("copy").1;
-        assert_eq!(draft_view(context, &new_draft).unwrap().name, "A copy");
+        assert_eq!(
+            draft_view(context, &new_draft).expect("new draft").name,
+            "A copy"
+        );
         if kind == dto::CreatorKind::Character {
             assert_ne!(
-                draft_view(context, &new_draft).unwrap().scenes[0].id,
+                draft_view(context, &new_draft).expect("new draft").scenes[0].id,
                 review.proposal.draft.scenes[0].id
             );
         }
@@ -1230,7 +1249,9 @@ async fn creator_resume_preserves_dialogue_and_saves_only_to_the_chosen_destinat
             ApiErrorCode::NotFound
         );
         assert_eq!(
-            draft_view(context, &linked_name()).unwrap().name,
+            draft_view(context, &linked_name())
+                .expect("linked draft")
+                .name,
             "Mira Finch"
         );
         assert!(initial_draft(db, kind, Some(&new_id)).is_ok());

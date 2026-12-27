@@ -378,8 +378,8 @@ async fn avatar_local_edits_forward_a_painted_reference_mask_and_model_size() {
     );
     let database = context.backend().database();
     let mut profile = ModelProfileRepository::get(database, model)
-        .unwrap()
-        .unwrap();
+        .expect("load profile")
+        .expect("local model");
     let revision = profile.revision;
     profile.config.stable_diffusion.size = Some("832x1216".to_owned());
     ModelProfileRepository::upsert(database, profile, Some(revision)).expect("size");
@@ -396,7 +396,7 @@ async fn avatar_local_edits_forward_a_painted_reference_mask_and_model_size() {
     assert_eq!(
         assets_ingest(context, ingest(dto::AssetIngestRole::Avatar))
             .await
-            .unwrap_err()
+            .expect_err("avatar role")
             .code,
         ApiErrorCode::InvalidInput
     );
@@ -408,7 +408,7 @@ async fn avatar_local_edits_forward_a_painted_reference_mask_and_model_size() {
     assert_eq!(
         avatar_generate(context, request.clone())
             .await
-            .unwrap_err()
+            .expect_err("missing source")
             .code,
         ApiErrorCode::InvalidInput
     );
@@ -422,11 +422,11 @@ async fn avatar_local_edits_forward_a_painted_reference_mask_and_model_size() {
     let accepted = avatar_generate(context, request)
         .await
         .expect("masked edit");
-    let record =
-        ImageGenerationRepository::get(database, accepted.job_id.parse().unwrap()).unwrap();
+    let record = ImageGenerationRepository::get(database, accepted.job_id.parse().expect("job id"))
+        .expect("image record");
     assert_eq!(
         record.request.mask_image,
-        Some(mask.asset_id.parse().unwrap())
+        Some(mask.asset_id.parse().expect("mask id"))
     );
     assert_eq!(record.request.size.as_deref(), Some("832x1216"));
 }

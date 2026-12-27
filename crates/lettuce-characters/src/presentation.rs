@@ -992,8 +992,8 @@ impl CharacterPresentationV1 {
 #[cfg(test)]
 mod tests {
     use super::{
-        CharacterPresentationV1, ChatAppearanceV1, Crop, MessageButton, WidgetImageShape,
-        WidgetImageSource, WidgetNode,
+        CharacterPresentationV1, ChatAppearanceV1, Crop, WidgetImageShape, WidgetImageSource,
+        WidgetNode,
     };
     use lettuce_types::AssetId;
 
