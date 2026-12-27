@@ -669,11 +669,18 @@ describe("Hugging Face browser", () => {
     const button = await screen.findByRole("button", { name: "Download Q4_K_M" });
     await waitFor(() => expect(button.hasAttribute("disabled")).toBe(false));
     expect(recommendation.mock.calls[0]?.[0].files.map((file) => file.filename)).toEqual(["real-Q4_K_M.gguf", "other-Q5_K_M.gguf"]);
-    fireEvent.click(screen.getByRole("switch", { name: "DFlash" }));
+    fireEvent.click(screen.getByRole("radio", { name: "DFlash" }));
     await waitFor(() => expect(recommendation.mock.calls.some(([request]) =>
       request.sidecars?.dflash?.filename === "draft-DFlash.gguf" && request.sidecar_reserve_bytes === 250,
     )).toBe(true));
-    fireEvent.click(screen.getByRole("switch", { name: "Multi-token prediction" }));
+    await waitFor(() => expect(button.hasAttribute("disabled")).toBe(false));
+    fireEvent.click(button);
+    await waitFor(() =>
+      expect(download).toHaveBeenLastCalledWith(
+        expect.objectContaining({ mtp_bundled: false, mtp_file: null, dflash_file: "draft-DFlash.gguf" }),
+      ),
+    );
+    fireEvent.click(screen.getByRole("radio", { name: "MTP" }));
     await waitFor(() =>
       expect(
         recommendation.mock.calls.some(
@@ -685,7 +692,7 @@ describe("Hugging Face browser", () => {
     fireEvent.click(button);
     await waitFor(() =>
       expect(download).toHaveBeenLastCalledWith(
-        expect.objectContaining({ mtp_bundled: true, mtp_file: null, dflash_file: "draft-DFlash.gguf" }),
+        expect.objectContaining({ mtp_bundled: true, mtp_file: null, dflash_file: null }),
       ),
     );
     fireEvent.click(screen.getByRole("radio", { name: /Q5_K_M/ }));

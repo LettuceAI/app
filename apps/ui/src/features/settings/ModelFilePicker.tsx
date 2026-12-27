@@ -91,7 +91,7 @@ export function ModelComponentPicker({ field, onClose, onPick }: { field: Compon
   const gguf = useQuery({ queryKey: queryKeys.localModels.all, queryFn: () => api.call("localModelsList"), enabled: field !== null && local });
   const library = local ? gguf : sd;
   const files = local
-    ? gguf.data?.files.filter((file) => shown === "mmproj_path" ? file.is_mmproj : shown === "mtp_model_path" ? file.is_mtp : file.is_dflash)
+    ? gguf.data?.files.filter((file) => shown === "mmproj_path" ? file.is_mmproj : shown === "mtp_model_path" ? file.is_mtp && !file.is_dflash : file.is_dflash)
     : sd.data?.files.filter((file) => file.role === null || `${file.role}_path` === shown);
   const select = (path: string) => { onPick(path); onClose(); };
   const [picking, setPicking] = useState(false);

@@ -379,6 +379,7 @@ describe("model editor page", () => {
       expect(slider.matches(":disabled")).toBe(true);
     }
     expect(pin).toBeNull();
+    expect(screen.getAllByText("Set by the per-GPU layers below.")).toHaveLength(1);
   });
   it.each([false, true])("updates the single GPU and CPU layer distribution with either slider (phone: %s)", async (phone) => {
     let saved: ModelSaveRequest | undefined;

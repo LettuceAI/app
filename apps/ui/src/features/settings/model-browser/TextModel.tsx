@@ -292,7 +292,7 @@ function DownloadPlan({
   const projectors = info.files.filter((file) => file.is_mmproj);
   const drafts = info.files.filter((file) => file.is_mtp && !file.is_dflash);
   const dflashFiles = info.files.filter((file) => file.is_dflash);
-  const [dflash, setDflash] = useState(false);
+  const [draftMode, setDraftMode] = useState<"off" | "dflash" | "mtp">("off");
   const [dflashName, setDflashName] = useState(dflashFiles[0]?.filename ?? "");
   const [selected, setSelected] = useState("");
   const [knownFiles, setKnownFiles] = useState<Record<string, HfCanonicalFile>>({});
@@ -305,7 +305,6 @@ function DownloadPlan({
   const [placement, setPlacement] = useState<HfKvPlacement>("auto");
   const [vision, setVision] = useState(false);
   const [projector, setProjector] = useState(projectors[0]?.filename ?? "");
-  const [mtp, setMtp] = useState(false);
   const [kvChoice, setKvChoice] = useState<string | null>(null);
   const [draft, setDraft] = useState(drafts[0]?.filename ?? "");
   const [name, setName] = useState(info.model_id.split("/").at(-1) ?? info.model_id);
@@ -373,10 +372,12 @@ function DownloadPlan({
     ]) ??
     recommendations.data?.preview?.files.find((file) => file.filename === filename);
   const bundledAvailable = (fileMetadata?.nextn_predict_layers ?? 0) > 0;
-  const drafter = !account && dflash ? dflashFiles.find((file) => file.filename === dflashName) : null;
-  const bundledMtp = !account && mtp && bundledAvailable;
+  const mtpAvailable = drafts.length > 0 || bundledAvailable;
+  const drafting = account || (draftMode === "mtp" && !mtpAvailable) ? "off" : draftMode;
+  const drafter = drafting === "dflash" ? dflashFiles.find((file) => file.filename === dflashName) : null;
+  const bundledMtp = drafting === "mtp" && bundledAvailable;
   const externalMtp =
-    !account && mtp && !bundledAvailable
+    drafting === "mtp" && !bundledAvailable
       ? (drafts.find((file) => file.filename === draft) ?? null)
       : null;
   const mmproj =
@@ -913,19 +914,42 @@ function DownloadPlan({
       </Field>
     </div>
   );
-  const draftSelect = mtp && !bundledAvailable && drafts.length > 1 && (
-    <div className="px-4 py-3">
-      <Field label={t("hf.mtp")}>
-        <SelectMenu
-          value={draft}
-          onChange={(value) => value && setDraft(value)}
-          options={drafts.map((item) => ({
-            value: item.filename,
-            label: item.filename,
-            meta: <span className="tabular-nums text-fg-3">{size(item.size)}</span>,
-          }))}
+  const drafterFiles = drafting === "dflash" ? dflashFiles : drafting === "mtp" && !bundledAvailable ? drafts : [];
+  const draftHint =
+    drafting === "dflash"
+      ? t("hf.dflashBody", { size: size(drafter?.size ?? 0) })
+      : drafting === "mtp"
+        ? t(bundledAvailable ? "hf.mtpBundledBody" : "hf.mtpBody")
+        : undefined;
+  const draftControl = !account && (dflashFiles.length > 0 || mtpAvailable) && (
+    <div className="space-y-4 px-4 py-3">
+      <Field label={t("modelEditor.sections.speculative")} hint={draftHint}>
+        <Segmented
+          block
+          size="sm"
+          value={drafting}
+          onChange={setDraftMode}
+          aria-label={t("modelEditor.sections.speculative")}
+          options={[
+            { value: "off" as const, label: t("modelEditor.off") },
+            ...(dflashFiles.length > 0 ? [{ value: "dflash" as const, label: t("hf.dflashKind") }] : []),
+            ...(mtpAvailable ? [{ value: "mtp" as const, label: t("hf.mtpKind") }] : []),
+          ]}
         />
       </Field>
+      {drafterFiles.length > 1 && (
+        <Field label={t(drafting === "dflash" ? "modelEditor.fields.llamaDflashModelPath" : "modelEditor.fields.llamaMtpModelPath")}>
+          <SelectMenu
+            value={drafting === "dflash" ? dflashName : draft}
+            onChange={(value) => value && (drafting === "dflash" ? setDflashName : setDraft)(value)}
+            options={drafterFiles.map((item) => ({
+              value: item.filename,
+              label: item.filename,
+              meta: <span className="tabular-nums text-fg-3">{size(item.size)}</span>,
+            }))}
+          />
+        </Field>
+      )}
     </div>
   );
   const contextCard = supportsFit && (max > 0 || !account) && (
@@ -955,42 +979,7 @@ function DownloadPlan({
           {projectorSelect}
         </>
       )}
-      {!account && dflashFiles.length > 0 && (
-        <>
-          <ListRow
-            icon={<Zap size={icon.lg} />}
-            title={t("hf.dflashKind")}
-            description={drafter && mtp ? t("modelEditor.draftPriority") : dflashName}
-            trailing={<Switch checked={dflash} onChange={setDflash} aria-label={t("hf.dflashKind")} />}
-          />
-          {dflash && dflashFiles.length > 1 && (
-            <div className="px-4 py-3">
-              <Field label={t("modelEditor.fields.llamaDflashModelPath")}>
-                <SelectMenu
-                  value={dflashName}
-                  onChange={(value) => value && setDflashName(value)}
-                  options={dflashFiles.map((item) => ({
-                    value: item.filename,
-                    label: item.filename,
-                    meta: <span className="tabular-nums text-fg-3">{size(item.size)}</span>,
-                  }))}
-                />
-              </Field>
-            </div>
-          )}
-        </>
-      )}
-      {!account && (drafts.length > 0 || bundledAvailable) && (
-        <>
-          <ListRow
-            icon={<Zap size={icon.lg} />}
-            title={t("hf.mtp")}
-            description={t(bundledAvailable ? "hf.mtpBundledBody" : "hf.mtpBody")}
-            trailing={<Switch checked={mtp} onChange={setMtp} aria-label={t("hf.mtp")} />}
-          />
-          {draftSelect}
-        </>
-      )}
+      {draftControl}
     </ListGroup>
   );
   const kvOptions = [

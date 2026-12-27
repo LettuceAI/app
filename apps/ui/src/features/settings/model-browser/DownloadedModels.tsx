@@ -251,10 +251,10 @@ function LocalDownloaded() {
   const kindLabel = (file: LocalModelFile) =>
     file.is_mmproj
       ? t("hf.visionKind")
-      : file.is_mtp
-        ? t("hf.mtpKind")
-        : file.is_dflash
-          ? t("hf.dflashKind")
+      : file.is_dflash
+        ? t("hf.dflashKind")
+        : file.is_mtp
+          ? t("hf.mtpKind")
           : file.quantization;
   const usedBy = (file: LocalModelFile) =>
     file.used_by.map((item) => item.display_name ?? t("hf.globalDefaults")).join(", ");
@@ -370,7 +370,7 @@ function LocalDownloaded() {
                     <ImageIcon size={icon.sm} />
                     {kindLabel(file)}
                   </span>
-                ) : file.is_mtp ? (
+                ) : file.is_dflash || file.is_mtp ? (
                   <span className="flex items-center gap-1.5">
                     <Zap size={icon.sm} />
                     {kindLabel(file)}
