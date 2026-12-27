@@ -144,7 +144,7 @@ where
             &source_id,
             &context,
             SessionSettingsSource {
-                author_note: None,
+                author_note: chat.author_note(),
                 prompt_source_id: None,
                 prompt_purposes: &[
                     lettuce_context::PromptPurpose::DirectChat,
@@ -415,7 +415,7 @@ where
             &source_id,
             &context,
             SessionSettingsSource {
-                author_note: None,
+                author_note: chat.author_note(),
                 prompt_source_id: None,
                 prompt_purposes: &[lettuce_context::PromptPurpose::GroupChatRoleplay],
                 prompt_snapshot_purpose:
@@ -775,6 +775,10 @@ where
                 .first()
                 .map_or(now.get(), |item| item.message.effective_time.get()),
             group,
+            author_note: conversation
+                .current_settings
+                .as_ref()
+                .and_then(|settings| settings.author_note.clone()),
         };
         Ok(ExportedChatFile {
             filename: lettuce_transfer::chat_jsonl_filename(&conversation.title, group, now.get()),
@@ -970,12 +974,37 @@ mod tests {
                 .and_then(serde_json::Value::as_str),
             Some("Ada")
         );
+        assert_eq!(parsed.author_note(), None);
         assert_eq!(parsed.messages.len(), 2);
         assert_eq!(parsed.messages[0].content.as_deref(), Some("Hello"));
         assert_eq!(parsed.messages[1].content.as_deref(), Some("Second"));
         assert_eq!(parsed.messages[1].swipes, vec!["First", "Second"]);
         assert_eq!(parsed.messages[1].swipe_id, Some(1));
         assert_eq!(parsed.messages[1].created_at, 1_767_323_046_000);
+        let noted = raw.replace(
+            r#""chat_metadata":{}"#,
+            r#""chat_metadata":{"note_prompt":"Keep \"replies\"\nshort"}"#,
+        );
+        let noted = apply(
+            backend.database(),
+            files.prepare_direct(
+                lettuce_transfer::parse_chat_jsonl(&noted, 60).expect("parse transcript"),
+                Some("file"),
+                Some(character_id),
+                TimestampMillis::new(60),
+            ),
+            TimestampMillis::new(60),
+        )
+        .expect("import with a note");
+        let exported = files
+            .export(noted, TimestampMillis::new(80))
+            .expect("export with a note");
+        assert_eq!(
+            lettuce_transfer::parse_chat_jsonl(&exported.content, 0)
+                .expect("parse")
+                .author_note(),
+            Some("Keep \"replies\"\nshort")
+        );
     }
 
     #[test]
@@ -1114,7 +1143,7 @@ mod tests {
         let ada = character(&backend, false);
         let ben = named(&backend, "Ben", false);
         let raw = [
-            r#"{"user_name":"You","character_name":"Harbour crew","chat_metadata":{"group":true}}"#,
+            r#"{"user_name":"You","character_name":"Harbour crew","chat_metadata":{"group":true,"note_prompt":"Stay in the harbour"}}"#,
             r#"{"name":"You","is_user":true,"mes":"Hello both","send_date":"2026-01-02T03:04:05.000Z"}"#,
             r#"{"name":"Ada","is_user":false,"mes":"Hi","send_date":"2026-01-02T03:04:06.000Z"}"#,
             r#"{"name":"Ben","is_user":false,"mes":"Hey","send_date":"2026-01-02T03:04:07.000Z"}"#,
@@ -1162,10 +1191,19 @@ mod tests {
             .conversation;
         assert_eq!(conversation.title, "Harbour crew");
         assert!(matches!(conversation.kind, ConversationKind::Group(_)));
+        assert_eq!(
+            conversation
+                .current_settings
+                .and_then(|settings| settings.author_note)
+                .as_deref(),
+            Some("Stay in the harbour")
+        );
         let exported = files
             .export(conversation_id, TimestampMillis::new(70))
             .expect("export");
         let parsed = lettuce_transfer::parse_chat_jsonl(&exported.content, 0).expect("parse");
+        assert!(parsed.is_group());
+        assert_eq!(parsed.author_note(), Some("Stay in the harbour"));
         let speakers = parsed
             .messages
             .iter()

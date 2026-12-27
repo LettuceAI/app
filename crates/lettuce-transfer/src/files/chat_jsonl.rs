@@ -22,6 +22,7 @@ pub struct ChatJsonlHeader {
     pub character_name: String,
     pub created_at: i64,
     pub group: bool,
+    pub author_note: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -47,11 +48,14 @@ pub fn chat_jsonl_send_date(created_at: i64) -> String {
 /// out.
 #[must_use]
 pub fn export_chat_jsonl(header: &ChatJsonlHeader, lines: &[ChatJsonlLine]) -> String {
-    let chat_metadata = if header.group {
+    let mut chat_metadata = if header.group {
         json!({ "group": true })
     } else {
         json!({})
     };
+    if let Some(note) = &header.author_note {
+        chat_metadata["note_prompt"] = json!(note);
+    }
     std::iter::once(json!({
         "user_name": header.user_name,
         "character_name": header.character_name,
@@ -305,6 +309,22 @@ impl ChatJsonl {
             .unwrap_or_else(|| file_stem.unwrap_or("Imported Chat").to_owned())
     }
 
+    /// The header's trimmed author's note (`chat_metadata.note_prompt`), unless it is blank, holds a NUL or is too long to store.
+    #[must_use]
+    pub fn author_note(&self) -> Option<&str> {
+        self.metadata
+            .as_ref()
+            .and_then(|metadata| metadata.get("chat_metadata"))
+            .and_then(|metadata| metadata.get("note_prompt"))
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|note| {
+                !note.is_empty()
+                    && !note.contains('\0')
+                    && note.len() <= lettuce_types::limits::MAX_TEXT_BYTES
+            })
+    }
+
     /// Distinct names of assistant messages that carry one.
     #[must_use]
     pub fn speakers(&self) -> BTreeSet<String> {
@@ -396,6 +416,7 @@ mod tests {
                 character_name: "Ada".into(),
                 created_at: 0,
                 group: false,
+                author_note: Some("Keep \"replies\"\nshort".into()),
             },
             &[
                 ChatJsonlLine {
@@ -428,7 +449,7 @@ mod tests {
         assert_eq!(lines.len(), 3);
         assert_eq!(
             lines[0],
-            r#"{"character_name":"Ada","chat_metadata":{},"create_date":"1970-01-01T00:00:00.000Z","user_name":"User"}"#
+            r#"{"character_name":"Ada","chat_metadata":{"note_prompt":"Keep \"replies\"\nshort"},"create_date":"1970-01-01T00:00:00.000Z","user_name":"User"}"#
         );
         assert_eq!(
             lines[1],
@@ -436,6 +457,18 @@ mod tests {
         );
         let parsed = parse_chat_jsonl(&raw, 99).expect("parse");
         assert!(parsed.metadata.is_some());
+        assert_eq!(parsed.author_note(), Some("Keep \"replies\"\nshort"));
+        let note = |note: &str| {
+            let header = format!(r#"{{"chat_metadata":{{"note_prompt":{note}}}}}"#);
+            parse_chat_jsonl(&header, 0)
+                .expect("parse")
+                .author_note()
+                .map(str::to_owned)
+        };
+        assert_eq!(note(r#""  short \n""#).as_deref(), Some("short"));
+        for dropped in [r#""  ""#, r#""\u0000 short""#, "7"] {
+            assert_eq!(note(dropped), None);
+        }
         assert_eq!(parsed.messages.len(), 2);
         assert_eq!(parsed.messages[0].role, ChatJsonlRole::User);
         assert_eq!(parsed.messages[1].swipes.len(), 2);
