@@ -293,9 +293,9 @@ describe("companion chat", () => {
     app.world.effect = effect({ feelings: feelings({ warmth: -5 }), feeling_levels: feelings({ warmth: 19 }) });
     await act(async () => app.transport.emitAppEvent({ type: "conversation_changed", conversation_id: "c1" }));
     expect(await within(sheet).findByText("(-5)")).toBeTruthy();
-    app.world.effect = effect({ feelings: feelings({ warmth: 30 }), feeling_levels: feelings({ warmth: 49 }) });
+    app.world.effect = effect({ feelings: feelings({ warmth: 35 }), feeling_levels: feelings({ warmth: 54 }) });
     await act(async () => app.transport.emitAppEvent({ type: "generation_settled", conversation_id: "c1", turn_id: "t1" }));
-    expect(await within(sheet).findByText("(+30)")).toBeTruthy();
+    expect(await within(sheet).findByText("(+35)")).toBeTruthy();
   });
 
   it("says that nothing was recognised when a reply only lets the feelings fade", async () => {
