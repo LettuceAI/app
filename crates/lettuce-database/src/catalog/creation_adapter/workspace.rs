@@ -100,11 +100,14 @@ fn latest_turn_id(
     connection: &Connection,
     id: CreationWorkflowId,
 ) -> Result<Option<CreationTurnId>, CreationRepositoryError> {
-    connection.query_row(
-        "SELECT id FROM creation_turns WHERE workflow_id=?1 ORDER BY ordinal DESC LIMIT 1",
-        [id.to_string()],
-        |row| parse_id(row.get(0)?),
-    ).optional().map_err(storage)
+    connection
+        .query_row(
+            "SELECT id FROM creation_turns WHERE workflow_id=?1 ORDER BY ordinal DESC LIMIT 1",
+            [id.to_string()],
+            |row| parse_id(row.get(0)?),
+        )
+        .optional()
+        .map_err(storage)
 }
 
 fn applied_id(
@@ -153,33 +156,46 @@ fn resume_proposal(
     connection: &Connection,
     id: CreationWorkflowId,
 ) -> Result<Option<CreationProposalId>, CreationRepositoryError> {
-    connection.query_row(
-        "SELECT p.id FROM creation_turns t JOIN creation_proposals p ON p.turn_id=t.id
+    connection
+        .query_row(
+            "SELECT p.id FROM creation_turns t JOIN creation_proposals p ON p.turn_id=t.id
          WHERE t.workflow_id=?1 AND json_extract(t.inputs_json,'$.resumed')=1
          ORDER BY t.ordinal DESC LIMIT 1",
-        [id.to_string()],
-        |row| parse_id(row.get(0)?),
-    ).optional().map_err(storage)
+            [id.to_string()],
+            |row| parse_id(row.get(0)?),
+        )
+        .optional()
+        .map_err(storage)
 }
 
 fn archive_save(
     tx: &Transaction<'_>,
     id: CreationWorkflowId,
 ) -> Result<bool, CreationRepositoryError> {
-    let saved = tx.execute(
-        "INSERT INTO creator_saved_versions
+    let saved = tx
+        .execute(
+            "INSERT INTO creator_saved_versions
          SELECT workflow_id,workflow_revision,proposal_id,character_id,character_revision,applied_at
          FROM creation_character_apply_receipts WHERE workflow_id=?1
          UNION ALL
          SELECT workflow_id,workflow_revision,proposal_id,persona_id,persona_revision,applied_at
          FROM creation_apply_receipts WHERE workflow_id=?1",
-        [id.to_string()],
-    ).map_err(storage)?;
+            [id.to_string()],
+        )
+        .map_err(storage)?;
     if saved == 0 {
         return Ok(false);
     }
-    tx.execute("DELETE FROM creation_character_apply_receipts WHERE workflow_id=?1", [id.to_string()]).map_err(storage)?;
-    tx.execute("DELETE FROM creation_apply_receipts WHERE workflow_id=?1", [id.to_string()]).map_err(storage)?;
+    tx.execute(
+        "DELETE FROM creation_character_apply_receipts WHERE workflow_id=?1",
+        [id.to_string()],
+    )
+    .map_err(storage)?;
+    tx.execute(
+        "DELETE FROM creation_apply_receipts WHERE workflow_id=?1",
+        [id.to_string()],
+    )
+    .map_err(storage)?;
     Ok(true)
 }
 
@@ -192,12 +208,14 @@ pub(crate) fn delete_creator_in(
         Err(CreationRepositoryError::NotFound) => return Ok(true),
         Err(error) => return Err(error),
     };
-    let active: bool = tx.query_row(
-        "SELECT EXISTS(SELECT 1 FROM creation_inference_attempts
+    let active: bool = tx
+        .query_row(
+            "SELECT EXISTS(SELECT 1 FROM creation_inference_attempts
          WHERE workflow_id=?1 AND status IN ('created','running'))",
-        [id.to_string()],
-        |row| row.get(0),
-    ).map_err(storage)?;
+            [id.to_string()],
+            |row| row.get(0),
+        )
+        .map_err(storage)?;
     if workflow.target.kind() == CreationTargetKind::Lorebook || active {
         return Ok(false);
     }
@@ -215,30 +233,62 @@ pub(crate) fn delete_creator_in(
             "INSERT OR IGNORE INTO media_gc_candidates(asset_id, queued_at)
              SELECT id, ?2 FROM media_assets WHERE id=?1 AND retention <> 'library'",
             params![asset.to_string(), workflow.updated_at.get()],
-        ).map_err(storage)?;
+        )
+        .map_err(storage)?;
     }
     archive_save(tx, id)?;
     tx.execute(
         "UPDATE creation_workflows SET current_proposal_id=NULL, revision=revision+1 WHERE id=?1",
         [id.to_string()],
-    ).map_err(storage)?;
-    for table in ["creation_generated_images", "creation_admitted_tool_calls", "creation_inference_rounds"] {
-        tx.execute(&format!("DELETE FROM {table} WHERE workflow_id=?1"), [id.to_string()]).map_err(storage)?;
+    )
+    .map_err(storage)?;
+    for table in [
+        "creation_generated_images",
+        "creation_admitted_tool_calls",
+        "creation_inference_rounds",
+    ] {
+        tx.execute(
+            &format!("DELETE FROM {table} WHERE workflow_id=?1"),
+            [id.to_string()],
+        )
+        .map_err(storage)?;
     }
     for artifact in replay_ids {
         crate::conversation::conversation_artifact_adapter::cleanup_orphan_replay_in(tx, &artifact)
             .map_err(storage)?;
     }
     // Retry attempts, regenerated turns and child proposals reference their predecessors.
-    for attempt in ids_in(tx, "SELECT id FROM creation_inference_attempts WHERE workflow_id=?1 ORDER BY ordinal DESC", id)? {
-        tx.execute("DELETE FROM creation_inference_attempts WHERE id=?1", [attempt]).map_err(storage)?;
+    for attempt in ids_in(
+        tx,
+        "SELECT id FROM creation_inference_attempts WHERE workflow_id=?1 ORDER BY ordinal DESC",
+        id,
+    )? {
+        tx.execute(
+            "DELETE FROM creation_inference_attempts WHERE id=?1",
+            [attempt],
+        )
+        .map_err(storage)?;
     }
-    for turn in ids_in(tx, "SELECT id FROM creation_turns WHERE workflow_id=?1 ORDER BY ordinal DESC", id)? {
-        tx.execute("DELETE FROM creation_proposals WHERE turn_id=?1", [&turn]).map_err(storage)?;
-        tx.execute("DELETE FROM creation_turns WHERE id=?1", [&turn]).map_err(storage)?;
+    for turn in ids_in(
+        tx,
+        "SELECT id FROM creation_turns WHERE workflow_id=?1 ORDER BY ordinal DESC",
+        id,
+    )? {
+        tx.execute("DELETE FROM creation_proposals WHERE turn_id=?1", [&turn])
+            .map_err(storage)?;
+        tx.execute("DELETE FROM creation_turns WHERE id=?1", [&turn])
+            .map_err(storage)?;
     }
-    tx.execute("DELETE FROM creation_proposals WHERE workflow_id=?1", [id.to_string()]).map_err(storage)?;
-    tx.execute("DELETE FROM creation_workflows WHERE id=?1", [id.to_string()]).map_err(storage)?;
+    tx.execute(
+        "DELETE FROM creation_proposals WHERE workflow_id=?1",
+        [id.to_string()],
+    )
+    .map_err(storage)?;
+    tx.execute(
+        "DELETE FROM creation_workflows WHERE id=?1",
+        [id.to_string()],
+    )
+    .map_err(storage)?;
     Ok(true)
 }
 
@@ -252,7 +302,8 @@ impl ApiOperationTransaction<'_, '_> {
         expected_applied: Option<&str>,
     ) -> Result<(), CreationRepositoryError> {
         let workflow = load_workflow_conn(self.transaction, id)?;
-        if workflow.revision != expected || workflow.current_proposal_id != proposal
+        if workflow.revision != expected
+            || workflow.current_proposal_id != proposal
             || latest_turn_id(self.transaction, id)? != expected_turn
             || applied_id(self.transaction, id)?.as_deref() != expected_applied
             || !delete_creator_in(self.transaction, id)?
@@ -274,25 +325,33 @@ impl ApiOperationTransaction<'_, '_> {
         let target = if let Some(target) = target {
             target
         } else if let Some(receipt) = load_character_apply_receipt(self.transaction, id)? {
-            CreationTarget::ExistingCharacter { id: receipt.character_id, revision: receipt.character_revision }
+            CreationTarget::ExistingCharacter {
+                id: receipt.character_id,
+                revision: receipt.character_revision,
+            }
         } else {
-            let receipt = load_apply_receipt(self.transaction, id)?.ok_or(CreationRepositoryError::Conflict)?;
-            CreationTarget::ExistingPersona { id: receipt.persona_id, revision: receipt.persona_revision }
+            let receipt = load_apply_receipt(self.transaction, id)?
+                .ok_or(CreationRepositoryError::Conflict)?;
+            CreationTarget::ExistingPersona {
+                id: receipt.persona_id,
+                revision: receipt.persona_revision,
+            }
         };
         let linked = match target {
             CreationTarget::ExistingCharacter { id, .. } => id.to_string(),
             CreationTarget::ExistingPersona { id, .. } => id.to_string(),
             _ => return Err(CreationRepositoryError::Conflict),
         };
-        if applied_id(self.transaction, id)? != Some(linked)
-            || !archive_save(self.transaction, id)?
+        if applied_id(self.transaction, id)? != Some(linked) || !archive_save(self.transaction, id)?
         {
             return Err(CreationRepositoryError::Conflict);
         }
-        self.transaction.execute(
-            "UPDATE creation_workflows SET target_json=?2 WHERE id=?1",
-            params![id.to_string(), encode(&target)?],
-        ).map_err(storage)?;
+        self.transaction
+            .execute(
+                "UPDATE creation_workflows SET target_json=?2 WHERE id=?1",
+                params![id.to_string(), encode(&target)?],
+            )
+            .map_err(storage)?;
         self.record_edit(input, true)?;
         Ok(())
     }
@@ -308,10 +367,12 @@ impl ApiOperationTransaction<'_, '_> {
             CreationTarget::ExistingPersona { .. } => CreationTarget::NewPersona,
             _ => return Err(CreationRepositoryError::Conflict),
         };
-        self.transaction.execute(
-            "UPDATE creation_workflows SET target_json=?2 WHERE id=?1",
-            params![id.to_string(), encode(&target)?],
-        ).map_err(storage)?;
+        self.transaction
+            .execute(
+                "UPDATE creation_workflows SET target_json=?2 WHERE id=?1",
+                params![id.to_string(), encode(&target)?],
+            )
+            .map_err(storage)?;
         Ok(target)
     }
 
@@ -418,7 +479,10 @@ impl ApiOperationTransaction<'_, '_> {
             .draft
             .avatar();
         let target = load_workflow_conn(self.transaction, workflow_id)?.target;
-        if matches!(target, CreationTarget::NewCharacter | CreationTarget::NewPersona) {
+        if matches!(
+            target,
+            CreationTarget::NewCharacter | CreationTarget::NewPersona
+        ) {
             return Ok(applied.map(Some));
         }
         let initial_id = match resume_proposal(self.transaction, workflow_id)? {
@@ -515,7 +579,10 @@ impl ApiOperationTransaction<'_, '_> {
             });
         }
         let ordinal = next_ordinal(self.transaction, "creation_turns", id)?;
-        let inputs = lettuce_creation::CreationTurnInputs { resumed, ..Default::default() };
+        let inputs = lettuce_creation::CreationTurnInputs {
+            resumed,
+            ..Default::default()
+        };
         self.transaction.execute(
             "INSERT INTO creation_turns(id,workflow_id,ordinal,base_proposal_id,user_message,created_at,inputs_json)
              VALUES(?1,?2,?3,?4,?1,?5,?6)",

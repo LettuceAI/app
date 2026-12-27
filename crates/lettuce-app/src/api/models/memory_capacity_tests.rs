@@ -98,6 +98,14 @@ impl ModelLoader for CapacityModels {
     }
 }
 
+// These tests poll generation both inside run_capacity and in the surrounding
+// scenario. Construct the large worker future outside both async stack frames.
+fn generate(
+    worker: &ConversationGenerationWorker,
+) -> impl Future<Output = Result<bool, dto::ApiError>> + '_ {
+    Box::pin(worker.run_once())
+}
+
 async fn roleplay_capacity(batch: bool) {
     let harness = harness_in(
         Reply::Text("The adventure continues."),
@@ -197,7 +205,7 @@ async fn run_capacity(
             )
             .await
             .expect("send");
-            assert!(generation.run_once().await.expect("generate"));
+            assert!(generate(&generation).await.expect("generate"));
             assert!(memory.step().await.expect("automatic memory worker"));
         }
         let view = crate::api::memory_get(
@@ -302,7 +310,7 @@ async fn automatic_roleplay_drains_coalesced_windows_and_recovers_after_a_failed
             )
             .await
             .expect("burst send");
-            assert!(generation.run_once().await.expect("burst reply"));
+            assert!(generate(&generation).await.expect("burst reply"));
         }
     }
     assert!(memory.step().await.expect("drain automatic work"));
@@ -352,7 +360,7 @@ async fn automatic_roleplay_drains_coalesced_windows_and_recovers_after_a_failed
         )
         .await
         .expect("send before failure");
-        assert!(generation.run_once().await.expect("reply before failure"));
+        assert!(generate(&generation).await.expect("reply before failure"));
     }
     assert!(
         memory
@@ -381,7 +389,7 @@ async fn automatic_roleplay_drains_coalesced_windows_and_recovers_after_a_failed
     )
     .await
     .expect("recovery send");
-    assert!(generation.run_once().await.expect("recovery reply"));
+    assert!(generate(&generation).await.expect("recovery reply"));
     assert!(
         memory
             .step()
@@ -448,7 +456,7 @@ async fn automatic_memory_pauses_after_three_failed_cycles_until_a_manual_run_su
         )
         .await
         .expect("send");
-        assert!(generation.run_once().await.expect("reply"));
+        assert!(generate(&generation).await.expect("reply"));
         if turn >= 9 {
             assert!(
                 memory.step().await.expect("failed cycle settles"),
@@ -476,7 +484,7 @@ async fn automatic_memory_pauses_after_three_failed_cycles_until_a_manual_run_su
         )
         .await
         .expect("send while paused");
-        assert!(generation.run_once().await.expect("reply while paused"));
+        assert!(generate(&generation).await.expect("reply while paused"));
         // The worker still handles the wake-up of the turn, but starts no cycle.
         memory.step().await.expect("paused");
         assert_eq!(
@@ -601,7 +609,7 @@ async fn prepare_roleplay_memory_lab() {
         )
         .await
         .expect("pending source message");
-        assert!(generation.run_once().await.expect("pending reply"));
+        assert!(generate(&generation).await.expect("pending reply"));
         // Leave this window unprocessed for the real model in the desktop app.
     }
     let pending = crate::api::memory_get(

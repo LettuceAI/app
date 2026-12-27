@@ -236,7 +236,10 @@ async fn creator_job_admission_is_atomic_and_serializes_workflow_writers() {
     assert!(stopped.active_job_id.is_none());
     assert_eq!(stopped.proposal, work.proposal);
     assert_eq!(
-        creator_delete(context, deletion(&work, "before-message")).await.expect_err("stale delete").code,
+        creator_delete(context, deletion(&work, "before-message"))
+            .await
+            .expect_err("stale delete")
+            .code,
         ApiErrorCode::Conflict
     );
     assert_eq!(
@@ -251,12 +254,24 @@ async fn creator_job_admission_is_atomic_and_serializes_workflow_writers() {
 
 #[tokio::test]
 async fn creator_uses_model_reasoning_and_saves_summaries_separately_from_replies() {
-    use lettuce_models::{CapabilityStatus, ModelProfileRepository, ProviderProtocol, ReasoningEffort};
     use lettuce_models::ReasoningMode::{Disabled, Enabled};
+    use lettuce_models::{
+        CapabilityStatus, ModelProfileRepository, ProviderProtocol, ReasoningEffort,
+    };
 
     for (protocol, kind, configured, expected) in [
-        (ProviderProtocol::OpenAiCompatible, "openai", Enabled, Enabled),
-        (ProviderProtocol::OpenAiCompatible, "openai", Disabled, Disabled),
+        (
+            ProviderProtocol::OpenAiCompatible,
+            "openai",
+            Enabled,
+            Enabled,
+        ),
+        (
+            ProviderProtocol::OpenAiCompatible,
+            "openai",
+            Disabled,
+            Disabled,
+        ),
         (ProviderProtocol::Ollama, "ollama", Enabled, Disabled),
     ] {
         let harness = harness(Reply::Text("Done."));
@@ -284,7 +299,8 @@ async fn creator_uses_model_reasoning_and_saves_summaries_separately_from_replie
         model.config.chat_parameters.send_thinking_state = Some(false);
         model.config.chat_parameters.reasoning_effort =
             (configured == Enabled).then_some(ReasoningEffort::High);
-        model.config.chat_parameters.reasoning_budget_tokens = (configured == Enabled).then_some(2048);
+        model.config.chat_parameters.reasoning_budget_tokens =
+            (configured == Enabled).then_some(2048);
         ModelProfileRepository::upsert(db, model, Some(revision)).expect("save model");
         if enabled {
             *harness.provider.response_hook.lock().expect("hook") = Some(Arc::new(|_, outcome| {
@@ -958,20 +974,42 @@ async fn creator_attachments_reach_the_prompt_and_the_avatar_is_saved() {
         persona.media.links.iter().any(|link| link.asset_id == image
             && link.slot == lettuce_characters::PersonaMediaSlot::Avatar)
     );
-    let resumed = creator_resume(context, revision(&saved, "resume")).await.expect("resume");
-    assert_eq!(resumed.proposal.draft.avatar.as_ref().unwrap().asset_id, image.to_string());
+    let resumed = creator_resume(context, revision(&saved, "resume"))
+        .await
+        .expect("resume");
+    assert_eq!(
+        resumed.proposal.draft.avatar.as_ref().unwrap().asset_id,
+        image.to_string()
+    );
     let mut draft = resumed.proposal.draft.clone();
     draft.avatar = None;
-    let removed = creator_edit(context, dto::CreatorEditRequest {
-        workflow_id: resumed.summary.id.clone(),
-        expected_revision: resumed.revision,
-        draft,
-        client_operation_id: "remove-avatar".into(),
-    }).await.expect("remove avatar");
-    let reviewed = creator_review(context, revision(&removed, "review-again")).await.expect("review");
-    creator_apply(context, revision(&reviewed, "save-again")).await.expect("save changes");
-    let updated = PersonaRepository::get(context.backend().database(), persona.id).unwrap().unwrap();
-    assert!(!updated.media.links.iter().any(|link| link.asset_id == image));
+    let removed = creator_edit(
+        context,
+        dto::CreatorEditRequest {
+            workflow_id: resumed.summary.id.clone(),
+            expected_revision: resumed.revision,
+            draft,
+            client_operation_id: "remove-avatar".into(),
+        },
+    )
+    .await
+    .expect("remove avatar");
+    let reviewed = creator_review(context, revision(&removed, "review-again"))
+        .await
+        .expect("review");
+    creator_apply(context, revision(&reviewed, "save-again"))
+        .await
+        .expect("save changes");
+    let updated = PersonaRepository::get(context.backend().database(), persona.id)
+        .unwrap()
+        .unwrap();
+    assert!(
+        !updated
+            .media
+            .links
+            .iter()
+            .any(|link| link.asset_id == image)
+    );
     drop(harness);
     let _ = std::fs::remove_dir_all(root);
 }
@@ -980,23 +1018,46 @@ async fn creator_attachments_reach_the_prompt_and_the_avatar_is_saved() {
 async fn creator_resume_can_copy_an_archived_character() {
     let harness = harness(Reply::Text("Ready."));
     let context = &harness.context;
-    let work = creator_start(context, start_request(dto::CreatorKind::Character, "start")).await.unwrap();
+    let work = creator_start(context, start_request(dto::CreatorKind::Character, "start"))
+        .await
+        .unwrap();
     let work = edited(context, &work, "edit").await;
-    let review = creator_review(context, revision(&work, "review")).await.unwrap();
-    let saved = creator_apply(context, revision(&review, "save")).await.unwrap();
+    let review = creator_review(context, revision(&work, "review"))
+        .await
+        .unwrap();
+    let saved = creator_apply(context, revision(&review, "save"))
+        .await
+        .unwrap();
     let original = saved.summary.applied_id.clone().unwrap();
-    let current = CharacterRepository::get(context.backend().database(), original.parse().unwrap()).unwrap().unwrap();
-    crate::api::character_archive(context, dto::CharacterLifecycleRequest {
-        character_id: original.clone(),
-        expected_revision: current.character.revision.get(),
-        client_operation_id: "archive".into(),
-    }).await.unwrap();
-    let resumed = creator_resume(context, revision(&saved, "resume")).await.unwrap();
+    let current = CharacterRepository::get(context.backend().database(), original.parse().unwrap())
+        .unwrap()
+        .unwrap();
+    crate::api::character_archive(
+        context,
+        dto::CharacterLifecycleRequest {
+            character_id: original.clone(),
+            expected_revision: current.character.revision.get(),
+            client_operation_id: "archive".into(),
+        },
+    )
+    .await
+    .unwrap();
+    let resumed = creator_resume(context, revision(&saved, "resume"))
+        .await
+        .unwrap();
     assert!(resumed.target_changed);
     assert_eq!(resumed.proposal.draft, saved.proposal.draft);
-    let review = creator_review(context, revision(&resumed, "review-copy")).await.unwrap();
-    assert!(creator_apply(context, revision(&review, "overwrite")).await.is_err());
-    let copy = creator_save_copy(context, revision(&review, "copy")).await.unwrap();
+    let review = creator_review(context, revision(&resumed, "review-copy"))
+        .await
+        .unwrap();
+    assert!(
+        creator_apply(context, revision(&review, "overwrite"))
+            .await
+            .is_err()
+    );
+    let copy = creator_save_copy(context, revision(&review, "copy"))
+        .await
+        .unwrap();
     assert_ne!(copy.summary.applied_id.unwrap(), original);
 }
 
@@ -1006,15 +1067,25 @@ async fn creator_resume_preserves_dialogue_and_saves_only_to_the_chosen_destinat
         let harness = harness(Reply::Text("Ready."));
         let context = &harness.context;
         let db = context.backend().database();
-        let work = creator_start(context, start_request(kind, "start")).await.expect("start");
-        creator_send(context, send_request(&work, "send")).await.expect("send");
+        let work = creator_start(context, start_request(kind, "start"))
+            .await
+            .expect("start");
+        creator_send(context, send_request(&work, "send"))
+            .await
+            .expect("send");
         assert_eq!(
-            creator_delete(context, deletion(&work, "busy")).await.expect_err("active").code,
+            creator_delete(context, deletion(&work, "busy"))
+                .await
+                .expect_err("active")
+                .code,
             ApiErrorCode::Conflict
         );
         run(context).await;
         assert_eq!(
-            creator_delete(context, deletion(&work, "before-reply")).await.expect_err("stale").code,
+            creator_delete(context, deletion(&work, "before-reply"))
+                .await
+                .expect_err("stale")
+                .code,
             ApiErrorCode::Conflict
         );
         let work = edited(context, &get(context, &work).await, "edit").await;
@@ -1026,74 +1097,142 @@ async fn creator_resume_preserves_dialogue_and_saves_only_to_the_chosen_destinat
                 direction: None,
             });
         }
-        let work = creator_edit(context, dto::CreatorEditRequest {
-            workflow_id: work.summary.id.clone(),
-            expected_revision: work.revision,
-            draft,
-            client_operation_id: "scene".into(),
-        }).await.expect("scene");
-        let reviewed = creator_review(context, revision(&work, "review")).await.expect("review");
-        let saved = creator_apply(context, revision(&reviewed, "save")).await.expect("save");
+        let work = creator_edit(
+            context,
+            dto::CreatorEditRequest {
+                workflow_id: work.summary.id.clone(),
+                expected_revision: work.revision,
+                draft,
+                client_operation_id: "scene".into(),
+            },
+        )
+        .await
+        .expect("scene");
+        let reviewed = creator_review(context, revision(&work, "review"))
+            .await
+            .expect("review");
+        let saved = creator_apply(context, revision(&reviewed, "save"))
+            .await
+            .expect("save");
         assert_eq!(
-            creator_delete(context, deletion(&reviewed, "before-save")).await.expect_err("stale").code,
+            creator_delete(context, deletion(&reviewed, "before-save"))
+                .await
+                .expect_err("stale")
+                .code,
             ApiErrorCode::Conflict
         );
         let original = saved.summary.applied_id.clone().expect("original");
         let resume = revision(&saved, "resume");
-        let reopened = creator_resume(context, resume.clone()).await.expect("resume");
-        assert_eq!(creator_resume(context, resume).await.expect("replay"), reopened);
+        let reopened = creator_resume(context, resume.clone())
+            .await
+            .expect("resume");
+        assert_eq!(
+            creator_resume(context, resume).await.expect("replay"),
+            reopened
+        );
         assert_eq!(reopened.summary.id, saved.summary.id);
         assert_eq!(reopened.summary.target_id.as_ref(), Some(&original));
-        assert_eq!(reopened.resume_proposal_id.as_ref(), Some(&reopened.proposal.id));
+        assert_eq!(
+            reopened.resume_proposal_id.as_ref(),
+            Some(&reopened.proposal.id)
+        );
         assert!(reopened.summary.applied_id.is_none() && !reopened.reviewed);
         assert_eq!(reopened.turns[0].reply, "Ready.");
         assert_eq!(reopened.proposal.draft, saved.proposal.draft);
         assert_eq!(
-            creator_delete(context, deletion(&saved, "stale")).await.expect_err("stale").code,
+            creator_delete(context, deletion(&saved, "stale"))
+                .await
+                .expect_err("stale")
+                .code,
             ApiErrorCode::Conflict
         );
         let mut draft = reopened.proposal.draft.clone();
         draft.name = "Mira Finch".into();
-        let changed = creator_edit(context, dto::CreatorEditRequest {
-            workflow_id: reopened.summary.id.clone(),
-            expected_revision: reopened.revision,
-            draft,
-            client_operation_id: "rename".into(),
-        }).await.expect("rename");
+        let changed = creator_edit(
+            context,
+            dto::CreatorEditRequest {
+                workflow_id: reopened.summary.id.clone(),
+                expected_revision: reopened.revision,
+                draft,
+                client_operation_id: "rename".into(),
+            },
+        )
+        .await
+        .expect("rename");
         let linked_name = || initial_draft(db, kind, Some(&original)).expect("linked").1;
         assert_eq!(draft_view(context, &linked_name()).unwrap().name, "Mira");
-        let review = creator_review(context, revision(&changed, "review2")).await.expect("review");
-        let updated = creator_apply(context, revision(&review, "update")).await.expect("update");
+        let review = creator_review(context, revision(&changed, "review2"))
+            .await
+            .expect("review");
+        let updated = creator_apply(context, revision(&review, "update"))
+            .await
+            .expect("update");
         assert_eq!(updated.summary.applied_id.as_ref(), Some(&original));
-        assert_eq!(draft_view(context, &linked_name()).unwrap().name, "Mira Finch");
+        assert_eq!(
+            draft_view(context, &linked_name()).unwrap().name,
+            "Mira Finch"
+        );
 
-        let reopened = creator_resume(context, revision(&updated, "again")).await.expect("again");
+        let reopened = creator_resume(context, revision(&updated, "again"))
+            .await
+            .expect("again");
         let mut draft = reopened.proposal.draft.clone();
         draft.name = "A copy".into();
-        let changed = creator_edit(context, dto::CreatorEditRequest {
-            workflow_id: reopened.summary.id.clone(),
-            expected_revision: reopened.revision,
-            draft,
-            client_operation_id: "copy-name".into(),
-        }).await.expect("edit");
-        let review = creator_review(context, revision(&changed, "review3")).await.expect("review");
+        let changed = creator_edit(
+            context,
+            dto::CreatorEditRequest {
+                workflow_id: reopened.summary.id.clone(),
+                expected_revision: reopened.revision,
+                draft,
+                client_operation_id: "copy-name".into(),
+            },
+        )
+        .await
+        .expect("edit");
+        let review = creator_review(context, revision(&changed, "review3"))
+            .await
+            .expect("review");
         let copy = revision(&review, "copy");
-        let copied = creator_save_copy(context, copy.clone()).await.expect("copy");
-        assert_eq!(creator_save_copy(context, copy).await.expect("copy replay"), copied);
+        let copied = creator_save_copy(context, copy.clone())
+            .await
+            .expect("copy");
+        assert_eq!(
+            creator_save_copy(context, copy).await.expect("copy replay"),
+            copied
+        );
         let new_id = copied.summary.applied_id.clone().expect("new item");
         assert_ne!(new_id, original);
         let new_draft = initial_draft(db, kind, Some(&new_id)).expect("copy").1;
         assert_eq!(draft_view(context, &new_draft).unwrap().name, "A copy");
         if kind == dto::CreatorKind::Character {
-            assert_ne!(draft_view(context, &new_draft).unwrap().scenes[0].id, review.proposal.draft.scenes[0].id);
+            assert_ne!(
+                draft_view(context, &new_draft).unwrap().scenes[0].id,
+                review.proposal.draft.scenes[0].id
+            );
         }
         let delete = deletion(&copied, "delete");
-        creator_delete(context, delete.clone()).await.expect("delete");
-        creator_delete(context, delete).await.expect("delete replay");
-        assert_eq!(creator_get(context, dto::CreatorGetRequest {
-            workflow_id: copied.summary.id,
-        }).await.expect_err("removed").code, ApiErrorCode::NotFound);
-        assert_eq!(draft_view(context, &linked_name()).unwrap().name, "Mira Finch");
+        creator_delete(context, delete.clone())
+            .await
+            .expect("delete");
+        creator_delete(context, delete)
+            .await
+            .expect("delete replay");
+        assert_eq!(
+            creator_get(
+                context,
+                dto::CreatorGetRequest {
+                    workflow_id: copied.summary.id,
+                }
+            )
+            .await
+            .expect_err("removed")
+            .code,
+            ApiErrorCode::NotFound
+        );
+        assert_eq!(
+            draft_view(context, &linked_name()).unwrap().name,
+            "Mira Finch"
+        );
         assert!(initial_draft(db, kind, Some(&new_id)).is_ok());
     }
 }

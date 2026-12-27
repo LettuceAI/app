@@ -2968,7 +2968,11 @@ const CREATION_WORKFLOW_CODEC: SnapshotCodec = SnapshotCodec {
             .map_err(|_| ApplyOneError::Storage)
     }),
     delete: Some(|tx, change, _| {
-        let id = change.entity().id().parse().map_err(|_| ApplyOneError::Corrupt)?;
+        let id = change
+            .entity()
+            .id()
+            .parse()
+            .map_err(|_| ApplyOneError::Corrupt)?;
         crate::catalog::creation_adapter::delete_creator_in(tx, id).map_err(creation_apply_error)
     }),
 };

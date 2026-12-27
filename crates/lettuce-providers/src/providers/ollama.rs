@@ -659,7 +659,8 @@ enum OllamaThink {
 }
 
 fn ollama_think(parameters: &lettuce_models::ResolvedChatParameters) -> Option<OllamaThink> {
-    if parameters.send_thinking_state && parameters.reasoning_mode == Some(ReasoningMode::Disabled) {
+    if parameters.send_thinking_state && parameters.reasoning_mode == Some(ReasoningMode::Disabled)
+    {
         return Some(OllamaThink::Enabled(false));
     }
     if parameters.reasoning_mode != Some(ReasoningMode::Enabled) {

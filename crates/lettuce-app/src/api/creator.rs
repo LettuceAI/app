@@ -651,9 +651,7 @@ fn initial_draft(
                         .media
                         .links
                         .iter()
-                        .find(|link| {
-                            link.slot == lettuce_characters::PersonaMediaSlot::Avatar
-                        })
+                        .find(|link| link.slot == lettuce_characters::PersonaMediaSlot::Avatar)
                         .map(|link| link.asset_id),
                 },
             )
@@ -879,20 +877,31 @@ pub async fn creator_delete(
     let id = parse_id(&request.workflow_id, "workflow_id")?;
     let expected = crate::api::lorebooks::revision(request.expected_revision, "expected_revision")?;
     let proposal = parse_id(&request.proposal_id, "proposal_id")?;
-    let turn = request.latest_turn_id.as_deref().map(|id| parse_id(id, "latest_turn_id")).transpose()?;
+    let turn = request
+        .latest_turn_id
+        .as_deref()
+        .map(|id| parse_id(id, "latest_turn_id"))
+        .transpose()?;
     operation_key("creator_delete", &request.client_operation_id)?;
     let request_digest = digest(&request)?;
-    context.blocking(move |context| {
-        let db = context.backend().database();
-        db.creator_reconcile(id, context.now()).map_err(failure)?;
-        db.commit_api_operation(
-            "creator_delete",
-            &request.client_operation_id,
-            &request_digest,
-            context.now(),
-            |scope| scope.creator_delete(id, expected, proposal, turn, request.applied_id.as_deref()).map_err(|error| Failure(failure(error))),
-        ).map_err(|error: Failure| error.0)
-    }).await
+    context
+        .blocking(move |context| {
+            let db = context.backend().database();
+            db.creator_reconcile(id, context.now()).map_err(failure)?;
+            db.commit_api_operation(
+                "creator_delete",
+                &request.client_operation_id,
+                &request_digest,
+                context.now(),
+                |scope| {
+                    scope
+                        .creator_delete(id, expected, proposal, turn, request.applied_id.as_deref())
+                        .map_err(|error| Failure(failure(error)))
+                },
+            )
+            .map_err(|error: Failure| error.0)
+        })
+        .await
 }
 
 pub async fn creator_resume(
@@ -904,48 +913,75 @@ pub async fn creator_resume(
     let proposal = parse_id(&request.proposal_id, "proposal_id")?;
     operation_key("creator_resume", &request.client_operation_id)?;
     let request_digest = digest(&request)?;
-    context.blocking(move |context| {
-        let db = context.backend().database();
-        if let Some(prior) = db.lookup_api_operation("creator_resume", &request.client_operation_id)
-            .map_err(|error| api_error(ApiErrorCode::Internal, error.to_string()))?
-        {
-            if prior.request_digest != request_digest {
-                return Err(api_error(ApiErrorCode::Conflict, "creator operation changed"));
+    context
+        .blocking(move |context| {
+            let db = context.backend().database();
+            if let Some(prior) = db
+                .lookup_api_operation("creator_resume", &request.client_operation_id)
+                .map_err(|error| api_error(ApiErrorCode::Internal, error.to_string()))?
+            {
+                if prior.request_digest != request_digest {
+                    return Err(api_error(
+                        ApiErrorCode::Conflict,
+                        "creator operation changed",
+                    ));
+                }
+                return Ok(());
             }
-            return Ok(());
-        }
-        let work = db.creator_workspace(id).map_err(failure)?;
-        let saved = work.applied_id.as_deref()
-            .ok_or_else(|| api_error(ApiErrorCode::Conflict, "the session is already open"))?;
-        let (target, draft) = match initial_draft(db, summary(context, &work)?.kind, Some(saved)) {
-            Ok((target, draft)) => (Some(target), draft),
-            Err(error) if matches!(error.code, ApiErrorCode::NotFound | ApiErrorCode::Unavailable | ApiErrorCode::Unsupported) => {
-                (None, work.proposal.draft.clone())
-            }
-            Err(error) => return Err(error),
-        };
-        let now = context.now();
-        db.commit_api_operation(
-            "creator_resume",
-            &request.client_operation_id,
-            &request_digest,
-            now,
-            |scope| scope.creator_resume(
-                lettuce_database::CreatorUserEdit {
-                    workflow_id: id,
-                    expected_revision: expected,
-                    turn_id: CreationTurnId::new(),
-                    proposal_id: CreationProposalId::new(),
-                    draft,
-                    review: false,
-                    now,
+            let work = db.creator_workspace(id).map_err(failure)?;
+            let saved = work
+                .applied_id
+                .as_deref()
+                .ok_or_else(|| api_error(ApiErrorCode::Conflict, "the session is already open"))?;
+            let (target, draft) =
+                match initial_draft(db, summary(context, &work)?.kind, Some(saved)) {
+                    Ok((target, draft)) => (Some(target), draft),
+                    Err(error)
+                        if matches!(
+                            error.code,
+                            ApiErrorCode::NotFound
+                                | ApiErrorCode::Unavailable
+                                | ApiErrorCode::Unsupported
+                        ) =>
+                    {
+                        (None, work.proposal.draft.clone())
+                    }
+                    Err(error) => return Err(error),
+                };
+            let now = context.now();
+            db.commit_api_operation(
+                "creator_resume",
+                &request.client_operation_id,
+                &request_digest,
+                now,
+                |scope| {
+                    scope
+                        .creator_resume(
+                            lettuce_database::CreatorUserEdit {
+                                workflow_id: id,
+                                expected_revision: expected,
+                                turn_id: CreationTurnId::new(),
+                                proposal_id: CreationProposalId::new(),
+                                draft,
+                                review: false,
+                                now,
+                            },
+                            proposal,
+                            target,
+                        )
+                        .map_err(|error| Failure(failure(error)))
                 },
-                proposal,
-                target,
-            ).map_err(|error| Failure(failure(error))),
-        ).map_err(|error: Failure| error.0)
-    }).await?;
-    creator_get(context, dto::CreatorGetRequest { workflow_id: request.workflow_id }).await
+            )
+            .map_err(|error: Failure| error.0)
+        })
+        .await?;
+    creator_get(
+        context,
+        dto::CreatorGetRequest {
+            workflow_id: request.workflow_id,
+        },
+    )
+    .await
 }
 
 pub async fn creator_save_copy(
@@ -967,7 +1003,11 @@ async fn apply(
     request: dto::CreatorRevisionRequest,
     copy: bool,
 ) -> Result<dto::CreatorView, ApiError> {
-    let operation = if copy { "creator_save_copy" } else { "creator_apply" };
+    let operation = if copy {
+        "creator_save_copy"
+    } else {
+        "creator_apply"
+    };
     let id = parse_id(&request.workflow_id, "workflow_id")?;
     let expected = crate::api::lorebooks::revision(request.expected_revision, "expected_revision")?;
     let proposal_id: CreationProposalId = parse_id(&request.proposal_id, "proposal_id")?;
@@ -993,12 +1033,17 @@ async fn apply(
                 now,
                 |scope| {
                     let target = if copy {
-                        scope.creator_copy_target(id, expected)
+                        scope
+                            .creator_copy_target(id, expected)
                             .map_err(|error| Failure(failure(error)))?
                     } else {
                         workflow.target
                     };
-                    let destination = if copy { proposal_id.to_string() } else { id.to_string() };
+                    let destination = if copy {
+                        proposal_id.to_string()
+                    } else {
+                        id.to_string()
+                    };
                     match target {
                         CreationTarget::NewCharacter => {
                             scope
@@ -1265,7 +1310,11 @@ fn turn_inputs(
             Ok(asset_id)
         })
         .collect::<Result<Vec<_>, ApiError>>()?;
-    let inputs = CreationTurnInputs { references, images, resumed: false };
+    let inputs = CreationTurnInputs {
+        references,
+        images,
+        resumed: false,
+    };
     inputs
         .validate()
         .map_err(|_| invalid_field("references", "an attachment is repeated"))?;

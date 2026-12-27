@@ -871,21 +871,30 @@ pub fn canonicalize_and_validate(
             .proposals
             .sort_by_key(|proposal| (proposal.ordinal, proposal.created_at, proposal.id));
         entry.turns.sort_by_key(|turn| turn.ordinal);
-        entry.saved_versions.sort_by_key(|save| save.workflow_revision);
+        entry
+            .saved_versions
+            .sort_by_key(|save| save.workflow_revision);
         let mut saved = BTreeSet::new();
         let mut previous = 0;
         for save in &entry.saved_versions {
             let valid_target = match entry.workflow.target.kind() {
-                lettuce_creation::CreationTargetKind::Character => save.target_id.parse::<CharacterId>().is_ok(),
-                lettuce_creation::CreationTargetKind::Persona => save.target_id.parse::<PersonaId>().is_ok(),
+                lettuce_creation::CreationTargetKind::Character => {
+                    save.target_id.parse::<CharacterId>().is_ok()
+                }
+                lettuce_creation::CreationTargetKind::Persona => {
+                    save.target_id.parse::<PersonaId>().is_ok()
+                }
                 lettuce_creation::CreationTargetKind::Lorebook => false,
             };
-            if !valid_target || save.target_revision.get() == 0
+            if !valid_target
+                || save.target_revision.get() == 0
                 || save.workflow_revision.get() <= previous
                 || save.workflow_revision >= entry.workflow.revision
                 || !saved.insert(save.proposal_id)
-                || !entry.proposals.iter().any(|proposal| proposal.id == save.proposal_id
-                    && proposal.stage == lettuce_creation::CreationStage::AwaitingConfirmation)
+                || !entry.proposals.iter().any(|proposal| {
+                    proposal.id == save.proposal_id
+                        && proposal.stage == lettuce_creation::CreationStage::AwaitingConfirmation
+                })
             {
                 return Err(ProviderBackupGraphError::InvalidGraph {
                     reason: "invalid archived creator save",
