@@ -3,13 +3,13 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useApi } from "@/api/use-api";
 import type { ApiClient } from "@/api/client";
-import type { CreatorView } from "@/api/generated/bindings";
+import type { CreatorSummary, CreatorView } from "@/api/generated/bindings";
+import { queryKeys } from "@/api/query-keys";
 
-export const creatorKeys = {
-  all: ["creator"] as const,
-  lists: ["creator", "list"] as const,
-  detail: (id: string) => ["creator", "detail", id] as const,
-};
+export const creatorKeys = queryKeys.creator;
+
+/** Where a session keeps the message being written. */
+export const composeKey = (id: string) => ["creator", "compose", id] as const;
 
 const creatorQuery = (api: ApiClient, id: string) => ({
   queryKey: creatorKeys.detail(id),
@@ -33,9 +33,6 @@ export function useCreator(id: string) {
     const subscription = new AbortController();
     void api.subscribe((event) => {
       if (subscription.signal.aborted) return;
-      if (event.type === "job_updated" && event.job.kind === "creation_run" && event.job.subject.kind === "creation_project" && event.job.subject.id === id) {
-        void client.invalidateQueries({ queryKey: creatorKeys.detail(id) });
-      }
       if (event.type === "database_reloaded") {
         epoch.current += 1;
         alive.current = false;
@@ -86,3 +83,8 @@ export function useCreator(id: string) {
   };
   return { api, query, busy, error, perform, operation, refresh };
 }
+
+export const savedItemLink = ({ kind, applied_id, name }: CreatorSummary) =>
+  kind === "character"
+    ? ({ to: "/characters/$characterId/edit", params: { characterId: applied_id! }, state: { entityName: name } } as const)
+    : ({ to: "/personas/$personaId/edit", params: { personaId: applied_id! }, state: { entityName: name } } as const);

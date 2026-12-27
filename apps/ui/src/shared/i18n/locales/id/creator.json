@@ -1,11 +1,16 @@
 {
   "title": "Smart creator",
   "create": "Buat",
-  "new": {
-    "character": "Karakter baru",
-    "characterBody": "Buat karakter dengan mengobrol",
-    "persona": "Persona baru",
-    "personaBody": "Tulis persona dengan AI"
+  "start": "Mulai",
+  "startEmpty": "Mulai dengan draf kosong",
+  "startEmptyBody": "Isi sendiri atau lewat obrolan",
+  "improve": {
+    "character": "Perbaiki karakter yang ada",
+    "persona": "Perbaiki persona yang ada"
+  },
+  "idea": {
+    "character": "Jelaskan karakter yang kamu bayangkan",
+    "persona": "Jelaskan kamu ingin menjadi siapa di obrolan"
   },
   "kind": {
     "character": "Karakter",
@@ -16,13 +21,30 @@
   "settings": "Pengaturan",
   "openCreator": "Buka Smart creator",
   "openCreatorBody": "Buat atau tingkatkan karakter dan persona",
-  "drafts": "Karya Anda",
+  "inProgress": "Sedang dikerjakan",
   "empty": "Belum ada draf",
   "emptyBody": "Pilih karakter atau persona untuk memulai",
   "untitled": "Draf tanpa judul",
   "saved": "Tersimpan",
   "notSaved": "Draf",
-  "savedBody": "Versi ini tersimpan. Buka item tersimpan untuk melanjutkan pengeditan.",
+  "savedBody": "Versi ini telah disimpan.",
+  "resume": "Lanjutkan",
+  "deleteSession": "Hapus sesi “{{name}}”?",
+  "delete": "Hapus",
+  "deleteBody": "Obrolan dan riwayat draf akan dihapus. Karakter dan persona yang disimpan akan tetap ada di pustaka.",
+  "destination": {
+    "label": "Simpan ke mana",
+    "update": "Perbarui “{{name}}”",
+    "updateBody": "Menggantikan versi tersimpan",
+    "newBody": {
+      "character": "“{{name}}” tetap seperti semula. Hanya nama, definisi, adegan, dan avatar yang disalin.",
+      "persona": "“{{name}}” tetap seperti semula."
+    }
+  },
+  "saveNew": {
+    "character": "Buat karakter baru",
+    "persona": "Buat persona baru"
+  },
   "openSaved": "Buka item tersimpan",
   "loadMore": "Muat lebih banyak",
   "chat": "Obrolan",

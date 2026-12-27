@@ -1,11 +1,16 @@
 {
   "title": "Smart creator",
   "create": "Create",
-  "new": {
-    "character": "New character",
-    "characterBody": "Build a character by chatting",
-    "persona": "New persona",
-    "personaBody": "Write a persona with AI"
+  "start": "Start",
+  "startEmpty": "Start with an empty draft",
+  "startEmptyBody": "Fill it in yourself or by chatting",
+  "improve": {
+    "character": "Improve an existing character",
+    "persona": "Improve an existing persona"
+  },
+  "idea": {
+    "character": "Describe the character you have in mind",
+    "persona": "Describe who you want to be in chats"
   },
   "kind": {
     "character": "Character",
@@ -16,13 +21,30 @@
   "settings": "Settings",
   "openCreator": "Open Smart creator",
   "openCreatorBody": "Create or improve characters and personas",
-  "drafts": "Your work",
+  "inProgress": "In progress",
   "empty": "No drafts yet",
   "emptyBody": "Choose a character or persona to start",
   "untitled": "Untitled draft",
   "saved": "Saved",
   "notSaved": "Draft",
-  "savedBody": "This version is saved. Open the saved item to continue editing.",
+  "savedBody": "This version is saved.",
+  "resume": "Resume",
+  "deleteSession": "Delete session “{{name}}”?",
+  "delete": "Delete",
+  "deleteBody": "The chat and draft history will be deleted. Saved characters and personas will stay in your library.",
+  "destination": {
+    "label": "Where to save",
+    "update": "Update “{{name}}”",
+    "updateBody": "Replaces the saved version",
+    "newBody": {
+      "character": "“{{name}}” stays as it is. Only the name, definition, scenes and avatar are carried over.",
+      "persona": "“{{name}}” stays as it is."
+    }
+  },
+  "saveNew": {
+    "character": "Create new character",
+    "persona": "Create new persona"
+  },
   "openSaved": "Open saved item",
   "loadMore": "Load more",
   "chat": "Chat",

@@ -1,11 +1,16 @@
 {
   "title": "Smart creator",
   "create": "Vytvořit",
-  "new": {
-    "character": "Nová postava",
-    "characterBody": "Vytvoř postavu povídáním",
-    "persona": "Nová persona",
-    "personaBody": "Napiš personu s AI"
+  "start": "Začít",
+  "startEmpty": "Začít s prázdným konceptem",
+  "startEmptyBody": "Vyplníš ho ručně nebo v chatu",
+  "improve": {
+    "character": "Vylepšit existující postavu",
+    "persona": "Vylepšit existující personu"
+  },
+  "idea": {
+    "character": "Popiš postavu, kterou máš na mysli",
+    "persona": "Popiš, kým chceš v chatu být"
   },
   "kind": {
     "character": "Postava",
@@ -16,13 +21,30 @@
   "settings": "Nastavení",
   "openCreator": "Otevřít Smart creator",
   "openCreatorBody": "Vytvářej nebo vylepšuj postavy a persony",
-  "drafts": "Tvoje práce",
+  "inProgress": "Rozpracované",
   "empty": "Zatím žádné koncepty",
   "emptyBody": "Začni výběrem postavy nebo persony",
   "untitled": "Nepojmenovaný koncept",
   "saved": "Uloženo",
   "notSaved": "Koncept",
-  "savedBody": "Tahle verze je uložená. Pro pokračování v úpravách otevři uloženou položku.",
+  "savedBody": "Tato verze je uložená.",
+  "resume": "Pokračovat",
+  "deleteSession": "Smazat relaci „{{name}}“?",
+  "delete": "Smazat",
+  "deleteBody": "Chat a historie návrhů budou smazány. Uložené postavy a persony zůstanou v knihovně.",
+  "destination": {
+    "label": "Kam uložit",
+    "update": "Aktualizovat „{{name}}“",
+    "updateBody": "Nahradí uloženou verzi",
+    "newBody": {
+      "character": "„{{name}}“ zůstane beze změny. Přenese se jen jméno, definice, scény a avatar.",
+      "persona": "„{{name}}“ zůstane beze změny."
+    }
+  },
+  "saveNew": {
+    "character": "Vytvořit novou postavu",
+    "persona": "Vytvořit novou personu"
+  },
   "openSaved": "Otevřít uloženou položku",
   "loadMore": "Načíst další",
   "chat": "Chat",

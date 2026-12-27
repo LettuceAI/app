@@ -1,11 +1,16 @@
 {
   "title": "Smart creator",
   "create": "Criar",
-  "new": {
-    "character": "Novo personagem",
-    "characterBody": "Crie um personagem conversando",
-    "persona": "Nova persona",
-    "personaBody": "Escreva uma persona com AI"
+  "start": "Começar",
+  "startEmpty": "Começar com um rascunho vazio",
+  "startEmptyBody": "Preencha você mesmo ou conversando",
+  "improve": {
+    "character": "Melhorar um personagem existente",
+    "persona": "Melhorar uma persona existente"
+  },
+  "idea": {
+    "character": "Descreva o personagem que você tem em mente",
+    "persona": "Descreva quem você quer ser nas conversas"
   },
   "kind": {
     "character": "Personagem",
@@ -16,13 +21,30 @@
   "settings": "Configurações",
   "openCreator": "Abrir Smart creator",
   "openCreatorBody": "Crie ou melhore personagens e personas",
-  "drafts": "Seu trabalho",
+  "inProgress": "Em andamento",
   "empty": "Nenhum rascunho ainda",
   "emptyBody": "Escolha um personagem ou uma persona para começar",
   "untitled": "Rascunho sem título",
   "saved": "Salvo",
   "notSaved": "Rascunho",
-  "savedBody": "Esta versão está salva. Abra o item salvo para continuar editando.",
+  "savedBody": "Esta versão foi salva.",
+  "resume": "Retomar",
+  "deleteSession": "Excluir a sessão “{{name}}”?",
+  "delete": "Excluir",
+  "deleteBody": "A conversa e o histórico de rascunhos serão excluídos. Personagens e personas salvos continuarão na biblioteca.",
+  "destination": {
+    "label": "Onde salvar",
+    "update": "Atualizar “{{name}}”",
+    "updateBody": "Substitui a versão salva",
+    "newBody": {
+      "character": "“{{name}}” continua como está. Só o nome, a definição, as cenas e o avatar são copiados.",
+      "persona": "“{{name}}” continua como está."
+    }
+  },
+  "saveNew": {
+    "character": "Criar novo personagem",
+    "persona": "Criar nova persona"
+  },
   "openSaved": "Abrir item salvo",
   "loadMore": "Carregar mais",
   "chat": "Conversa",

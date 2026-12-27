@@ -13,6 +13,9 @@ export const commands = {
 	creatorEdit: (request: CreatorEditRequest_Deserialize) => typedError<CreatorView_Serialize, ApiError_Serialize>(__TAURI_INVOKE("creator_edit", { request })),
 	creatorReview: (request: CreatorRevisionRequest) => typedError<CreatorView_Serialize, ApiError_Serialize>(__TAURI_INVOKE("creator_review", { request })),
 	creatorApply: (request: CreatorRevisionRequest) => typedError<CreatorView_Serialize, ApiError_Serialize>(__TAURI_INVOKE("creator_apply", { request })),
+	creatorResume: (request: CreatorRevisionRequest) => typedError<CreatorView_Serialize, ApiError_Serialize>(__TAURI_INVOKE("creator_resume", { request })),
+	creatorSaveCopy: (request: CreatorRevisionRequest) => typedError<CreatorView_Serialize, ApiError_Serialize>(__TAURI_INVOKE("creator_save_copy", { request })),
+	creatorDelete: (request: CreatorDeleteRequest) => typedError<null, ApiError_Serialize>(__TAURI_INVOKE("creator_delete", { request })),
 	creatorSend: (request: CreatorSendRequest) => typedError<JobAccepted, ApiError_Serialize>(__TAURI_INVOKE("creator_send", { request })),
 	creatorRegenerate: (request: CreatorRegenerateRequest) => typedError<JobAccepted, ApiError_Serialize>(__TAURI_INVOKE("creator_regenerate", { request })),
 	syncShareStart: () => typedError<SyncSharing, ApiError_Serialize>(__TAURI_INVOKE("sync_share_start")),
@@ -2369,6 +2372,15 @@ export type ConversationsListRequest_Serialize = {
 	limit: number | null,
 };
 
+export type CreatorDeleteRequest = {
+	workflow_id: string,
+	expected_revision: number,
+	proposal_id: string,
+	latest_turn_id: string | null,
+	applied_id: string | null,
+	client_operation_id: string,
+};
+
 export type CreatorDraft = CreatorDraft_Serialize | CreatorDraft_Deserialize;
 
 export type CreatorDraft_Deserialize = {
@@ -2626,8 +2638,10 @@ export type CreatorView_Deserialize = {
 	proposal: CreatorProposalView_Deserialize,
 	history: CreatorProposalView_Deserialize[],
 	turns: CreatorTurnView_Deserialize[],
+	latest_turn_id: string | null,
 	active_job_id: string | null,
 	reviewed: boolean,
+	resume_proposal_id: string | null,
 	/**
 	 *  The saved character or persona changed or was archived after this session started, so this draft can no
 	 *  longer be saved over it.
@@ -2644,8 +2658,10 @@ export type CreatorView_Serialize = {
 	proposal: CreatorProposalView_Serialize,
 	history: CreatorProposalView_Serialize[],
 	turns: CreatorTurnView_Serialize[],
+	latest_turn_id: string | null,
 	active_job_id: string | null,
 	reviewed: boolean,
+	resume_proposal_id: string | null,
 	/**
 	 *  The saved character or persona changed or was archived after this session started, so this draft can no
 	 *  longer be saved over it.

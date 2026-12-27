@@ -470,6 +470,8 @@ pub(crate) fn workflow_images_in(
              WHERE turn.workflow_id=?1 \
              UNION SELECT asset_id FROM creation_generated_images \
              WHERE workflow_id=?1 AND asset_id IS NOT NULL \
+             UNION SELECT source_asset_id FROM creation_generated_images \
+             WHERE workflow_id=?1 AND source_asset_id IS NOT NULL \
              UNION SELECT json_extract(draft_json,'$.avatar') FROM creation_proposals \
              WHERE workflow_id=?1 AND json_extract(draft_json,'$.avatar') IS NOT NULL",
         )
@@ -1411,9 +1413,28 @@ pub(crate) fn sync_merge_workflow(
                 params![id.to_string(), root.id.to_string()],
             )
             .map_err(storage)?;
-    } else if workflow_applied(transaction, id)? {
+    } else if workflow_applied(transaction, id)? || workflow_has_active_attempt(transaction, id)? {
         let local = sync_load_workflow(transaction, id)?;
         return Ok(local.as_ref() == Some(incoming));
+    } else if load_workflow_conn(transaction, id)?.target != workflow.target {
+        let local = sync_load_workflow(transaction, id)?.ok_or(CreationRepositoryError::NotFound)?;
+        // Only follow a destination change along the same append-only history.
+        if local.workflow.target.kind() != workflow.target.kind()
+            || local.workflow.created_at != workflow.created_at
+            || !incoming.turns.starts_with(&local.turns)
+            || !incoming.proposals.starts_with(&local.proposals)
+            || local.proposals.last().map(|p| p.id) != Some(local.workflow.current_proposal_id)
+            || incoming.proposals.last().map(|p| p.id) != Some(current.id)
+        {
+            return Ok(false);
+        }
+        let resumed = incoming.turns[local.turns.len()..].iter().any(|turn| turn.inputs.resumed);
+        let copied = matches!(workflow.target, CreationTarget::NewCharacter | CreationTarget::NewPersona)
+            && current.stage == CreationStage::AwaitingConfirmation
+            && incoming.turns.iter().any(|turn| turn.inputs.resumed);
+        if !resumed && !copied {
+            return Ok(false);
+        }
     }
     let proposal_here = |proposal: CreationProposalId| -> Result<bool, CreationRepositoryError> {
         transaction
@@ -1502,16 +1523,17 @@ pub(crate) fn sync_merge_workflow(
             |row| row.get(0),
         )
         .map_err(storage)?;
-    if local_current != current.id.to_string() {
+    if local_current != current.id.to_string() || load_workflow_conn(transaction, id)?.target != workflow.target {
         transaction
             .execute(
                 "UPDATE creation_workflows SET stage=?2,current_proposal_id=?3,\
-                 revision=revision+1,updated_at=max(updated_at,?4) WHERE id=?1",
+                 revision=revision+1,updated_at=max(updated_at,?4),target_json=?5 WHERE id=?1",
                 params![
                     id.to_string(),
                     stage_name(current.stage),
                     current.id.to_string(),
                     workflow.updated_at.get(),
+                    encode(&workflow.target)?,
                 ],
             )
             .map_err(storage)?;
@@ -1561,7 +1583,7 @@ impl CreationApplyRepository for Database {
         let transaction = connection
             .transaction_with_behavior(TransactionBehavior::Immediate)
             .map_err(storage)?;
-        let result = apply_new_character_in(&transaction, request)?;
+        let result = apply_new_character_in(&transaction, request, false)?;
         transaction.commit().map_err(storage)?;
         Ok(result)
     }
@@ -3163,6 +3185,7 @@ fn admit_regeneration_in(
 }
 
 mod workspace;
+pub(crate) use workspace::delete_creator_in;
 pub use workspace::{
     CreatorDialogue, CreatorGeneratedImage, CreatorUserEdit, CreatorWorkspace,
     NewCreatorGeneratedImage,
@@ -3317,6 +3340,7 @@ fn apply_existing_persona_in(
 fn apply_new_character_in(
     transaction: &Transaction<'_>,
     request: ConfirmedCharacterApply,
+    copy: bool,
 ) -> Result<CreationCharacterApplyReceipt, CreationRepositoryError> {
     if let Some(receipt) = load_character_apply_receipt(transaction, request.workflow_id)? {
         let workflow = load_workflow_conn(transaction, request.workflow_id)?;
@@ -3385,7 +3409,7 @@ fn apply_new_character_in(
         .enumerate()
         .map(|(ordinal, draft)| {
             let mut scene = Scene::new(
-                draft.id,
+                if copy { lettuce_types::SceneId::new() } else { draft.id },
                 SceneOwner::Character(request.destination_character_id),
                 u32::try_from(ordinal).map_err(|error| {
                     tracing::warn!(%error, "apply new character failed");
@@ -3851,6 +3875,77 @@ mod tests {
                 0
             );
         }
+        {
+            let mut connection = a.connection().unwrap();
+            let tx = connection.transaction().unwrap();
+            assert!(super::delete_creator_in(&tx, workflow_id).expect("delete session"));
+            tx.commit().unwrap();
+        }
+        sync_once(&a, &b, 700);
+        assert!(matches!(
+            b.load_workflow(workflow_id),
+            Err(CreationRepositoryError::NotFound)
+        ));
+    }
+
+    #[test]
+    fn creation_helper_sessions_continue_after_restore_without_retargeting_other_devices() {
+        let db = Database::open_in_memory().expect("database");
+        let draft = CreationDraft::Persona {
+            name: Some("Navigator".into()),
+            description: Some("Keeps the journey on course.".into()),
+            avatar: None,
+        };
+        let (workflow, saved) = confirmed_workflow(&db, CreationTarget::NewPersona, draft.clone(), 10);
+        let persona = PersonaId::new();
+        db.apply_new_persona(ConfirmedPersonaApply {
+            workflow_id: workflow.id,
+            expected_workflow_revision: workflow.revision,
+            proposal_id: saved,
+            destination_persona_id: persona,
+            now: TimestampMillis::new(15),
+        }).expect("apply");
+        let peer = Database::open_in_memory().expect("peer");
+        sync_once(&db, &peer, 16);
+        assert_eq!(peer.load_workflow(workflow.id).unwrap().target, CreationTarget::NewPersona);
+        let baseline = CreationProposalId::new();
+        let now = TimestampMillis::new(20);
+        db.commit_api_operation("creator_resume", "resume", "digest", now, |scope| {
+            scope.creator_resume(
+                super::CreatorUserEdit {
+                    workflow_id: workflow.id,
+                    expected_revision: workflow.revision,
+                    turn_id: CreationTurnId::new(),
+                    proposal_id: baseline,
+                    draft,
+                    review: false,
+                    now,
+                },
+                saved,
+                Some(CreationTarget::ExistingPersona { id: persona, revision: Revision::INITIAL }),
+            ).expect("resume");
+            Ok::<_, crate::ApiOperationError>(())
+        }).expect("commit");
+        sync_once(&db, &peer, 21);
+        let synced = peer.creator_workspace(workflow.id).expect("synced resume");
+        assert_eq!(synced.resume_proposal_id, Some(baseline));
+        assert_eq!(synced.workflow.target, db.load_workflow(workflow.id).unwrap().target);
+        let restored = Database::open_in_memory().expect("restored");
+        {
+            let mut source = db.connection().unwrap();
+            let source = source.transaction().unwrap();
+            let backup = read_workflows_in(&source).expect("backup");
+            let mut destination = restored.connection().unwrap();
+            let tx = destination.transaction().unwrap();
+            insert_restored_workflow_in(&tx, &backup[0]).expect("restore");
+            let mut incoming = super::sync_load_workflow(&source, workflow.id).unwrap().unwrap();
+            incoming.workflow.target = CreationTarget::NewPersona;
+            assert!(!super::sync_merge_workflow(&tx, &incoming).expect("reject mismatched target"));
+            tx.commit().unwrap();
+        }
+        let work = restored.creator_workspace(workflow.id).expect("restored session");
+        assert_eq!(work.resume_proposal_id, Some(baseline));
+        assert!(matches!(work.workflow.target, CreationTarget::ExistingPersona { id, .. } if id == persona));
     }
 
     fn confirmed_workflow(
@@ -3938,7 +4033,41 @@ mod tests {
         }
     }
 
+    #[test]
+    fn creator_delete_releases_only_unreferenced_persistent_images() {
+        let db = Database::open_in_memory().unwrap();
+        let avatar = image_with_retention(&db, 42, RetentionClass::Persistent);
+        let library = image_asset(&db, 43);
+        let create = |asset| db.create_workflow(NewCreationWorkflow {
+            id: CreationWorkflowId::new(),
+            initial_proposal_id: CreationProposalId::new(),
+            target: CreationTarget::NewPersona,
+            initial_draft: CreationDraft::Persona {
+                name: None, description: None, avatar: Some(asset),
+            },
+            now: TimestampMillis::new(10),
+        }).unwrap().id;
+        let first = create(avatar);
+        let second = create(avatar);
+        let third = create(library);
+        let delete = |id| {
+            let mut conn = db.connection().unwrap();
+            let tx = conn.transaction().unwrap();
+            assert!(super::delete_creator_in(&tx, id).unwrap());
+            tx.commit().unwrap();
+        };
+        delete(first);
+        delete(third);
+        assert!(db.collect_media_garbage(TimestampMillis::new(20)).unwrap().is_empty());
+        delete(second);
+        assert_eq!(db.collect_media_garbage(TimestampMillis::new(30)).unwrap().len(), 1);
+    }
+
     fn image_asset(database: &Database, marker: u8) -> AssetId {
+        image_with_retention(database, marker, RetentionClass::Library)
+    }
+
+    fn image_with_retention(database: &Database, marker: u8, retention: RetentionClass) -> AssetId {
         let blob_id = MediaBlobId::new();
         let asset_id = AssetId::new();
         let blob = MediaBlobRepository::register(
@@ -3972,7 +4101,7 @@ mod tests {
                 blob.id,
                 AssetKind::Illustration,
                 AssetOrigin::Upload,
-                RetentionClass::Library,
+                retention,
                 AssetProvenanceV1::default(),
                 Revision::INITIAL,
                 TimestampMillis::new(1),

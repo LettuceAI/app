@@ -533,6 +533,11 @@ mod tests {
         );
         assert_eq!(crate::PROMPT_SYNC_VERSION, 3);
         assert_eq!(
+            crate::CREATION_WORKFLOW_SYNC_VERSION,
+            2,
+            "creator turns preserve the baseline of resumed sessions"
+        );
+        assert_eq!(
             crate::JOB_USAGE_SYNC_VERSION,
             2,
             "job usage carries frozen attribution and failure snapshots"
@@ -564,7 +569,7 @@ mod tests {
         );
         assert_eq!(
             current_sync_schema_fingerprint().as_str(),
-            "887c588c6ec5101c94a93f2c8aeff529e4a726b044d8123c8adcac5725adfa12"
+            "6d78077a223f7950f0cf4c76f4c300afd477420987567bfca9a95ceac1f26b0e"
         );
     }
 

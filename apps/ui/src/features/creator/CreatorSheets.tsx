@@ -1,10 +1,12 @@
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ArrowLeft } from "lucide-react";
-import { Alert, Badge, Button, icon, IconButton, ListGroup, ListRowButton, Sheet } from "@lettuceai/crisp";
+import { Alert, Badge, Button, ChoiceCard, icon, IconButton, ListGroup, ListRowButton, Sheet } from "@lettuceai/crisp";
 import type { CreatorDraft, CreatorProposalView, CreatorView } from "@/api/generated/bindings";
+import { FailureState } from "@/shared/ui/FailureState";
 import { DraftDiff } from "./DraftDiff";
 
-export function ReviewSheet({ open, phone, work, baseline, complete, canSave, busy, onClose, onApply }: {
+export function ReviewSheet({ open, phone, work, baseline, complete, canSave, busy, error, onClose, onApply }: {
   open: boolean;
   phone: boolean;
   work: CreatorView;
@@ -13,11 +15,16 @@ export function ReviewSheet({ open, phone, work, baseline, complete, canSave, bu
   canSave: boolean;
   busy: boolean;
   onClose: () => void;
-  onApply: (chat: boolean) => void;
+  error: unknown;
+  onApply: (action: "save" | "copy" | "chat") => void;
 }) {
   const { t } = useTranslation("creator");
   const existing = work.summary.target_id !== null;
+  const choose = existing && (work.resume_proposal_id !== null || work.target_changed);
   const chat = work.summary.kind === "character" && !existing;
+  const [picked, setPicked] = useState<"save" | "copy">("save");
+  const destination = !choose ? "save" : work.target_changed ? "copy" : picked;
+  const primary = destination === "copy" ? t(`saveNew.${work.summary.kind}`) : t(existing ? "saveChanges" : "create");
   return (
     <Sheet
       open={open}
@@ -25,17 +32,41 @@ export function ReviewSheet({ open, phone, work, baseline, complete, canSave, bu
       placement={phone ? "bottom" : "side"}
       size="lg"
       title={t("review")}
-      description={t(existing ? "reviewEdit" : "reviewNew")}
+      {...(choose ? {} : { description: t(existing ? "reviewEdit" : "reviewNew") })}
       footer={
         <div className="flex gap-2">
-          {chat && <Button variant="secondary" className="flex-1" disabled={!canSave || busy} onClick={() => onApply(true)}>{t("createAndChat")}</Button>}
-          <Button variant="primary" className="flex-1" disabled={!canSave} loading={busy} onClick={() => onApply(false)}>{t(existing ? "saveChanges" : "create")}</Button>
+          {chat && <Button variant="secondary" className="flex-1" disabled={!canSave || busy} onClick={() => onApply("chat")}>{t("createAndChat")}</Button>}
+          <Button variant="primary" className="flex-1" disabled={!canSave} loading={busy} onClick={() => onApply(destination)}>{primary}</Button>
         </div>
       }
     >
-      {complete
-        ? <DraftDiff before={baseline} after={work.proposal.draft} kind={work.summary.kind} />
-        : <Alert tone="warning" title={t("incomplete")} />}
+      <div className="space-y-6">
+        {error !== null && <FailureState size="sm" error={error} />}
+        {choose && (
+          <section className="space-y-2" role="group" aria-label={t("destination.label")}>
+            <p className="text-sm font-medium text-fg">{t("destination.label")}</p>
+            <div className="grid gap-2">
+              <ChoiceCard
+                selected={destination === "save"}
+                disabled={busy || work.target_changed}
+                onClick={() => setPicked("save")}
+                title={t("destination.update", { name: baseline.name })}
+                description={work.target_changed ? t(`targetChanged.${work.summary.kind}`) : t("destination.updateBody")}
+              />
+              <ChoiceCard
+                selected={destination === "copy"}
+                disabled={busy}
+                onClick={() => setPicked("copy")}
+                title={t(`saveNew.${work.summary.kind}`)}
+                description={t(`destination.newBody.${work.summary.kind}`, { name: baseline.name })}
+              />
+            </div>
+          </section>
+        )}
+        {complete
+          ? <DraftDiff before={baseline} after={work.proposal.draft} kind={work.summary.kind} />
+          : <Alert tone="warning" title={t("incomplete")} />}
+      </div>
     </Sheet>
   );
 }

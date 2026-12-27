@@ -1,11 +1,16 @@
 {
   "title": "Smart creator",
   "create": "Gumawa",
-  "new": {
-    "character": "Bagong karakter",
-    "characterBody": "Bumuo ng karakter sa pamamagitan ng chat",
-    "persona": "Bagong persona",
-    "personaBody": "Sumulat ng persona gamit ang AI"
+  "start": "Magsimula",
+  "startEmpty": "Magsimula sa blangkong draft",
+  "startEmptyBody": "Punan ito nang mag-isa o sa pakikipag-chat",
+  "improve": {
+    "character": "Pagandahin ang kasalukuyang karakter",
+    "persona": "Pagandahin ang kasalukuyang persona"
+  },
+  "idea": {
+    "character": "Ilarawan ang karakter na nasa isip mo",
+    "persona": "Ilarawan kung sino ang gusto mong maging sa chat"
   },
   "kind": {
     "character": "Karakter",
@@ -16,13 +21,30 @@
   "settings": "Mga Setting",
   "openCreator": "Buksan ang Smart creator",
   "openCreatorBody": "Gumawa o paghusayin ang mga karakter at persona",
-  "drafts": "Mga gawa mo",
+  "inProgress": "Ginagawa pa",
   "empty": "Wala pang draft",
   "emptyBody": "Pumili ng karakter o persona para magsimula",
   "untitled": "Draft na walang pamagat",
   "saved": "Nai-save",
   "notSaved": "Draft",
-  "savedBody": "Nai-save ang bersyong ito. Buksan ang nai-save na item para magpatuloy sa pag-edit.",
+  "savedBody": "Naka-save na ang bersyong ito.",
+  "resume": "Ipagpatuloy",
+  "deleteSession": "I-delete ang session na “{{name}}”?",
+  "delete": "I-delete",
+  "deleteBody": "Mabubura ang chat at kasaysayan ng mga draft. Mananatili sa library ang mga naka-save na karakter at persona.",
+  "destination": {
+    "label": "Saan ise-save",
+    "update": "I-update ang “{{name}}”",
+    "updateBody": "Papalitan ang naka-save na bersyon",
+    "newBody": {
+      "character": "Mananatiling ganoon ang “{{name}}”. Ang pangalan, depinisyon, mga eksena at avatar lang ang madadala.",
+      "persona": "Mananatiling ganoon ang “{{name}}”."
+    }
+  },
+  "saveNew": {
+    "character": "Gumawa ng bagong karakter",
+    "persona": "Gumawa ng bagong persona"
+  },
   "openSaved": "Buksan ang nai-save na item",
   "loadMore": "Mag-load pa",
   "chat": "Chat",

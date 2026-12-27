@@ -1447,7 +1447,7 @@ fn supported_change(change: &CanonicalChange) -> Result<bool, IncomingChangeErro
         | (
             lettuce_sync::CREATION_WORKFLOW_SYNC_KIND,
             lettuce_sync::CREATION_WORKFLOW_SYNC_SCHEMA,
-            lettuce_sync::CREATION_WORKFLOW_SYNC_VERSION,
+            1 | lettuce_sync::CREATION_WORKFLOW_SYNC_VERSION,
         )
         | (
             lettuce_sync::COMPANION_SOUL_SYNC_KIND,
@@ -2967,7 +2967,10 @@ const CREATION_WORKFLOW_CODEC: SnapshotCodec = SnapshotCodec {
         crate::catalog::creation_adapter::sync_workflow_ids(connection)
             .map_err(|_| ApplyOneError::Storage)
     }),
-    delete: None,
+    delete: Some(|tx, change, _| {
+        let id = change.entity().id().parse().map_err(|_| ApplyOneError::Corrupt)?;
+        crate::catalog::creation_adapter::delete_creator_in(tx, id).map_err(creation_apply_error)
+    }),
 };
 
 row_codec!(

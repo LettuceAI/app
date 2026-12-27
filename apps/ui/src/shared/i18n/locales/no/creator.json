@@ -1,11 +1,16 @@
 {
   "title": "Smart creator",
   "create": "Opprett",
-  "new": {
-    "character": "Ny karakter",
-    "characterBody": "Lag en karakter ved å chatte",
-    "persona": "Ny persona",
-    "personaBody": "Skriv en persona med AI"
+  "start": "Start",
+  "startEmpty": "Start med et tomt utkast",
+  "startEmptyBody": "Fyll det ut selv eller i chatten",
+  "improve": {
+    "character": "Forbedre en eksisterende karakter",
+    "persona": "Forbedre en eksisterende persona"
+  },
+  "idea": {
+    "character": "Beskriv karakteren du har i tankene",
+    "persona": "Beskriv hvem du vil være i chatter"
   },
   "kind": {
     "character": "Karakter",
@@ -16,13 +21,30 @@
   "settings": "Innstillinger",
   "openCreator": "Åpne Smart creator",
   "openCreatorBody": "Lag eller forbedre karakterer og personaer",
-  "drafts": "Arbeidet ditt",
+  "inProgress": "Pågår",
   "empty": "Ingen utkast ennå",
   "emptyBody": "Velg en karakter eller persona for å begynne",
   "untitled": "Utkast uten tittel",
   "saved": "Lagret",
   "notSaved": "Utkast",
-  "savedBody": "Denne versjonen er lagret. Åpne det lagrede elementet for å fortsette å redigere.",
+  "savedBody": "Denne versjonen er lagret.",
+  "resume": "Fortsett",
+  "deleteSession": "Slette økten «{{name}}»?",
+  "delete": "Slett",
+  "deleteBody": "Chatten og utkastloggen slettes. Lagrede figurer og personaer blir værende i biblioteket.",
+  "destination": {
+    "label": "Hvor det lagres",
+    "update": "Oppdater «{{name}}»",
+    "updateBody": "Erstatter den lagrede versjonen",
+    "newBody": {
+      "character": "«{{name}}» forblir som før. Bare navn, definisjon, scener og avatar blir med.",
+      "persona": "«{{name}}» forblir som før."
+    }
+  },
+  "saveNew": {
+    "character": "Opprett ny figur",
+    "persona": "Opprett ny persona"
+  },
   "openSaved": "Åpne lagret element",
   "loadMore": "Last inn flere",
   "chat": "Samtale",

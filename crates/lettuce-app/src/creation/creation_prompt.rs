@@ -1267,6 +1267,7 @@ mod tests {
             },
         );
         let inputs = CreationTurnInputs {
+            resumed: false,
             references: vec![
                 CreationReference::Character { id: ada },
                 CreationReference::Persona { id: gone },

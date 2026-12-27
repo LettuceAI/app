@@ -1,11 +1,16 @@
 {
   "title": "Smart creator",
   "create": "Létrehozás",
-  "new": {
-    "character": "Új karakter",
-    "characterBody": "Karakter építése beszélgetéssel",
-    "persona": "Új persona",
-    "personaBody": "Persona írása AI-val"
+  "start": "Kezdés",
+  "startEmpty": "Kezdés üres piszkozattal",
+  "startEmptyBody": "Töltsd ki kézzel vagy csevegve",
+  "improve": {
+    "character": "Meglévő karakter javítása",
+    "persona": "Meglévő perszóna javítása"
+  },
+  "idea": {
+    "character": "Írd le a karaktert, akire gondolsz",
+    "persona": "Írd le, ki szeretnél lenni a csevegésben"
   },
   "kind": {
     "character": "Karakter",
@@ -16,13 +21,30 @@
   "settings": "Beállítások",
   "openCreator": "Smart creator megnyitása",
   "openCreatorBody": "Karakterek és personák létrehozása vagy fejlesztése",
-  "drafts": "A munkáid",
+  "inProgress": "Folyamatban",
   "empty": "Még nincsenek piszkozatok",
   "emptyBody": "Válassz egy karaktert vagy personát a kezdéshez",
   "untitled": "Névtelen piszkozat",
   "saved": "Mentve",
   "notSaved": "Piszkozat",
-  "savedBody": "Ez a verzió mentve van. A szerkesztés folytatásához nyisd meg a mentett elemet.",
+  "savedBody": "Ez a verzió el van mentve.",
+  "resume": "Folytatás",
+  "deleteSession": "Törlöd a(z) „{{name}}” munkamenetet?",
+  "delete": "Törlés",
+  "deleteBody": "A csevegés és a vázlatelőzmények törlődnek. A mentett karakterek és perszónák a könyvtárban maradnak.",
+  "destination": {
+    "label": "Mentés helye",
+    "update": "„{{name}}” frissítése",
+    "updateBody": "Lecseréli a mentett verziót",
+    "newBody": {
+      "character": "„{{name}}” változatlan marad. Csak a név, a leírás, a jelenetek és az avatár kerül át.",
+      "persona": "„{{name}}” változatlan marad."
+    }
+  },
+  "saveNew": {
+    "character": "Új karakter létrehozása",
+    "persona": "Új perszóna létrehozása"
+  },
   "openSaved": "Mentett elem megnyitása",
   "loadMore": "Továbbiak betöltése",
   "chat": "Beszélgetés",

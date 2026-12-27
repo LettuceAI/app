@@ -1,11 +1,16 @@
 {
   "title": "Smart creator",
   "create": "Erstellen",
-  "new": {
-    "character": "Neuer Charakter",
-    "characterBody": "Erstelle einen Charakter im Chat",
-    "persona": "Neue Persona",
-    "personaBody": "Schreibe eine Persona mit AI"
+  "start": "Starten",
+  "startEmpty": "Mit leerem Entwurf starten",
+  "startEmptyBody": "Selbst ausfüllen oder im Chat",
+  "improve": {
+    "character": "Vorhandenen Charakter verbessern",
+    "persona": "Vorhandene Persona verbessern"
+  },
+  "idea": {
+    "character": "Beschreibe den Charakter, den du im Kopf hast",
+    "persona": "Beschreibe, wer du im Chat sein willst"
   },
   "kind": {
     "character": "Charakter",
@@ -16,13 +21,30 @@
   "settings": "Einstellungen",
   "openCreator": "Smart creator öffnen",
   "openCreatorBody": "Charaktere und Personas erstellen oder verbessern",
-  "drafts": "Deine Arbeiten",
+  "inProgress": "In Arbeit",
   "empty": "Noch keine Entwürfe",
   "emptyBody": "Wähle einen Charakter oder eine Persona, um zu beginnen",
   "untitled": "Unbenannter Entwurf",
   "saved": "Gespeichert",
   "notSaved": "Entwurf",
-  "savedBody": "Diese Version ist gespeichert. Öffne das gespeicherte Element, um weiter zu bearbeiten.",
+  "savedBody": "Diese Version ist gespeichert.",
+  "resume": "Fortsetzen",
+  "deleteSession": "Sitzung „{{name}}“ löschen?",
+  "delete": "Löschen",
+  "deleteBody": "Chat und Entwurfsverlauf werden gelöscht. Gespeicherte Charaktere und Personas bleiben in deiner Bibliothek.",
+  "destination": {
+    "label": "Speicherziel",
+    "update": "„{{name}}“ aktualisieren",
+    "updateBody": "Ersetzt die gespeicherte Version",
+    "newBody": {
+      "character": "„{{name}}“ bleibt unverändert. Nur Name, Definition, Szenen und Avatar werden übernommen.",
+      "persona": "„{{name}}“ bleibt unverändert."
+    }
+  },
+  "saveNew": {
+    "character": "Neuen Charakter erstellen",
+    "persona": "Neue Persona erstellen"
+  },
   "openSaved": "Gespeichertes Element öffnen",
   "loadMore": "Mehr laden",
   "chat": "Chat",

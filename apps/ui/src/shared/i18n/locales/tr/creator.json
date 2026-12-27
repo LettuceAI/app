@@ -1,11 +1,16 @@
 {
   "title": "Smart creator",
   "create": "Oluştur",
-  "new": {
-    "character": "Yeni karakter",
-    "characterBody": "Sohbet ederek karakter oluştur",
-    "persona": "Yeni persona",
-    "personaBody": "AI ile persona yaz"
+  "start": "Başla",
+  "startEmpty": "Boş taslakla başla",
+  "startEmptyBody": "Kendin doldur ya da sohbetle ilerle",
+  "improve": {
+    "character": "Var olan bir karakteri iyileştir",
+    "persona": "Var olan bir personayı iyileştir"
+  },
+  "idea": {
+    "character": "Aklındaki karakteri anlat",
+    "persona": "Sohbetlerde kim olmak istediğini anlat"
   },
   "kind": {
     "character": "Karakter",
@@ -16,13 +21,30 @@
   "settings": "Ayarlar",
   "openCreator": "Smart creator'ı aç",
   "openCreatorBody": "Karakter ve persona oluştur veya geliştir",
-  "drafts": "Çalışmaların",
+  "inProgress": "Devam edenler",
   "empty": "Henüz taslak yok",
   "emptyBody": "Başlamak için karakter veya persona seç",
   "untitled": "İsimsiz taslak",
   "saved": "Kaydedildi",
   "notSaved": "Taslak",
-  "savedBody": "Bu sürüm kaydedildi. Düzenlemeye devam etmek için kaydedilen öğeyi aç.",
+  "savedBody": "Bu sürüm kaydedildi.",
+  "resume": "Devam et",
+  "deleteSession": "“{{name}}” oturumu silinsin mi?",
+  "delete": "Sil",
+  "deleteBody": "Sohbet ve taslak geçmişi silinecek. Kayıtlı karakterler ve personalar kütüphanende kalacak.",
+  "destination": {
+    "label": "Nereye kaydedilsin",
+    "update": "“{{name}}” güncellensin",
+    "updateBody": "Kayıtlı sürümün yerini alır",
+    "newBody": {
+      "character": "“{{name}}” olduğu gibi kalır. Yalnızca ad, tanım, sahneler ve avatar aktarılır.",
+      "persona": "“{{name}}” olduğu gibi kalır."
+    }
+  },
+  "saveNew": {
+    "character": "Yeni karakter oluştur",
+    "persona": "Yeni persona oluştur"
+  },
   "openSaved": "Kaydedilen öğeyi aç",
   "loadMore": "Daha fazla yükle",
   "chat": "Sohbet",

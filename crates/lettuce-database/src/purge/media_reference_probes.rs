@@ -30,6 +30,7 @@ fn reference_kind(table: &str) -> Result<MediaReferenceKind, PurgeError> {
         ("turn_", Kind::Conversation),
         ("starter_", Kind::Character),
         ("creation_", Kind::Creation),
+        ("creator_", Kind::Creation),
         ("speech_", Kind::Speech),
         ("asr_", Kind::Speech),
         ("audio_", Kind::Speech),

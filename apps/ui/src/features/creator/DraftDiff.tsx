@@ -41,7 +41,7 @@ export function DraftDiff({ before, after, kind }: { before: CreatorDraft; after
             beforeLabel={t("before")}
             afterLabel={t("after")}
             context={2}
-            className="[&_.overflow-x-auto]:grid [&_.overflow-x-auto]:grid-cols-[minmax(100%,max-content)]"
+            className="[&_p]:whitespace-pre-wrap [&_p]:wrap-anywhere"
           />
         </section>
       ))}

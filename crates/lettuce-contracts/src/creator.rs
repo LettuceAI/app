@@ -103,6 +103,19 @@ pub struct CreatorRevisionRequest {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(deny_unknown_fields)]
+pub struct CreatorDeleteRequest {
+    pub workflow_id: String,
+    #[cfg_attr(feature = "specta", specta(type = specta_typescript::Number))]
+    pub expected_revision: u64,
+    pub proposal_id: String,
+    pub latest_turn_id: Option<String>,
+    pub applied_id: Option<String>,
+    pub client_operation_id: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[serde(deny_unknown_fields)]
 pub struct CreatorEditRequest {
     pub workflow_id: String,
     #[cfg_attr(feature = "specta", specta(type = specta_typescript::Number))]
@@ -260,8 +273,10 @@ pub struct CreatorView {
     pub proposal: CreatorProposalView,
     pub history: Vec<CreatorProposalView>,
     pub turns: Vec<CreatorTurnView>,
+    pub latest_turn_id: Option<String>,
     pub active_job_id: Option<String>,
     pub reviewed: bool,
+    pub resume_proposal_id: Option<String>,
     /// The saved character or persona changed or was archived after this session started, so this draft can no
     /// longer be saved over it.
     pub target_changed: bool,

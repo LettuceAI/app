@@ -560,6 +560,11 @@ const MIGRATION_78: Migration = Migration {
     )),
 };
 
+const MIGRATION_79: Migration = Migration {
+    id: 79,
+    step: MigrationStep::Sql(include_str!("../migrations/0079_creator_sessions.sql")),
+};
+
 const MIGRATIONS: &[Migration] = &[
     MIGRATION_1,
     MIGRATION_2,
@@ -639,6 +644,7 @@ const MIGRATIONS: &[Migration] = &[
     MIGRATION_76,
     MIGRATION_77,
     MIGRATION_78,
+    MIGRATION_79,
 ];
 
 const PROVIDER_CONFIG_FORMAT_VERSION: u32 = 1;
@@ -7368,6 +7374,7 @@ mod tests {
                 "creation_staged_lorebook_writer_runs",
                 "creation_turns",
                 "creation_workflows",
+                "creator_saved_versions",
                 "device_settings",
                 "device_ui_state",
                 "discovered_tts_voices",

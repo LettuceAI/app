@@ -1,7 +1,7 @@
 import { Fragment, type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
-import { Check, Copy, GitCompare, ImagePlus, RefreshCw, RotateCcw, User, UserRound, Wand2, X } from "lucide-react";
+import { Check, CircleCheck, Copy, GitCompare, ImagePlus, RefreshCw, RotateCcw, User, UserRound, Wand2, X } from "lucide-react";
 import { Badge, Button, cn, Composer, EmptyState, icon, ListGroup, ListRowButton, MediaTile, Message, Prose, Sheet, Spinner, toast } from "@lettuceai/crisp";
 import { isApiFailure, type ApiClient } from "@/api/client";
 import type { AssetRef, CreatorKind, CreatorToolImage, CreatorToolView, CreatorTurnView, CreatorView } from "@/api/generated/bindings";
@@ -10,6 +10,7 @@ import { watchJob } from "@/entities/job";
 import { useMessageAppearance } from "@/entities/preferences";
 import { FailureState } from "@/shared/ui/FailureState";
 import { CreatorImageViewer } from "./CreatorImageViewer";
+import { composeKey } from "./data";
 import { type PickedReference, ReferenceSheet } from "./ReferenceSheet";
 
 export interface CreatorAttachments {
@@ -286,14 +287,16 @@ export interface CreatorChatProps {
   regenerate: (turnId: string) => void;
   stop: () => void;
   settled: () => Promise<unknown>;
+  /** Set once the session is saved; a link to the saved item then takes the composer's place. */
+  onOpenSaved?: () => void;
 }
 
 /** The conversation with the creator: past turns, the reply being written, and the composer. */
-export function CreatorChat({ api, work, phone, busy, hasModel, onModel, onChanges, send, regenerate, stop, settled, panel, onPanel, onUseAvatar }: CreatorChatProps) {
+export function CreatorChat({ api, work, phone, busy, hasModel, onModel, onChanges, send, regenerate, stop, settled, panel, onPanel, onUseAvatar, onOpenSaved }: CreatorChatProps) {
   const { t } = useTranslation("creator");
   const { t: common } = useTranslation();
   const client = useQueryClient();
-  const cacheKey = ["creator", "compose", work.summary.id];
+  const cacheKey = composeKey(work.summary.id);
   const attachKey = ["creator", "attachments", work.summary.id];
   const [text, setText] = useState(() => client.getQueryData<string>(cacheKey) ?? "");
   const [attached, setAttached] = useState<CreatorAttachments>(() => client.getQueryData<CreatorAttachments>(attachKey) ?? { references: [], images: [] });
@@ -401,26 +404,34 @@ export function CreatorChat({ api, work, phone, busy, hasModel, onModel, onChang
         )}
       </div>
       <div className="shrink-0 px-3 pb-[calc(var(--safe-bottom)+10px)] pt-2 @xl:px-6">
-        <Composer
-          value={text}
-          onChange={change}
-          onSend={() => void submit()}
-          onStop={stop}
-          sending={active}
-          disabled={busy || submitting || (!active && !hasModel)}
-          enterSends={!phone}
-          placeholder={t("placeholder")}
-          onAttach={() => onPanel("attach")}
-          attachments={[
-            ...attached.images.map((image) => ({ id: `image:${image.asset_id}`, src: image.preview_url ?? image.url, name: t("attach.image") })),
-            ...attached.references.map((reference) => ({ id: `${reference.kind}:${reference.id}`, name: reference.name })),
-          ]}
-          onRemoveAttachment={(id) => attach({
-            images: attached.images.filter((image) => `image:${image.asset_id}` !== id),
-            references: attached.references.filter((reference) => `${reference.kind}:${reference.id}` !== id),
-          })}
-          {...(notice ? { notice } : {})}
-        />
+        {onOpenSaved ? (
+          <div className="flex items-center gap-2 rounded-2xl border border-line bg-surface-1 py-2 pl-4 pr-2">
+            <CircleCheck size={icon.md} className="shrink-0 text-accent" aria-hidden />
+            <p className="min-w-0 flex-1 text-sm text-fg-2">{t("savedBody")}</p>
+            <Button size="sm" variant="secondary" onClick={onOpenSaved}>{t("openSaved")}</Button>
+          </div>
+        ) : (
+          <Composer
+            value={text}
+            onChange={change}
+            onSend={() => void submit()}
+            onStop={stop}
+            sending={active}
+            disabled={busy || submitting || (!active && !hasModel)}
+            enterSends={!phone}
+            placeholder={t("placeholder")}
+            onAttach={() => onPanel("attach")}
+            attachments={[
+              ...attached.images.map((image) => ({ id: `image:${image.asset_id}`, src: image.preview_url ?? image.url, name: t("attach.image") })),
+              ...attached.references.map((reference) => ({ id: `${reference.kind}:${reference.id}`, name: reference.name })),
+            ]}
+            onRemoveAttachment={(id) => attach({
+              images: attached.images.filter((image) => `image:${image.asset_id}` !== id),
+              references: attached.references.filter((reference) => `${reference.kind}:${reference.id}` !== id),
+            })}
+            {...(notice ? { notice } : {})}
+          />
+        )}
       </div>
       <Sheet open={panel === "attach"} onClose={() => onPanel(null)} size="sm" title={t("attach.title")}>
         <div className="pb-1">

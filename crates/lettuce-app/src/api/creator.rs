@@ -285,9 +285,11 @@ fn view(
             .collect::<Result<_, _>>()?,
         active_job_id,
         reviewed,
+        resume_proposal_id: work.resume_proposal_id.map(|id| id.to_string()),
         target_changed,
         model_profile_id,
         images: gallery,
+        latest_turn_id: work.latest_turn_id.map(|id| id.to_string()),
         turns: work
             .dialogue
             .into_iter()
@@ -571,6 +573,111 @@ pub async fn creators_list(
         .await
 }
 
+fn initial_draft(
+    db: &lettuce_database::Database,
+    kind: dto::CreatorKind,
+    target_id: Option<&str>,
+) -> Result<(CreationTarget, CreationDraft), ApiError> {
+    Ok(match (kind, target_id) {
+        (dto::CreatorKind::Character, Some(id)) => {
+            let id: CharacterId = parse_id(id, "target_id")?;
+            let character = CharacterRepository::get(db, id)
+                .map_err(IntoApiError::into_api_error)?
+                .ok_or_else(|| api_error(ApiErrorCode::NotFound, "character missing"))?;
+            if character.character.status != LifecycleStatus::Active {
+                return Err(api_error(
+                    ApiErrorCode::Unavailable,
+                    "character is archived",
+                ));
+            }
+            if character.scenes.iter().any(|scene| {
+                scene.content.parts.len() != 1
+                    || !matches!(scene.content.parts[0], ScenePart::Text { .. })
+            }) {
+                return Err(api_error(
+                    ApiErrorCode::Unsupported,
+                    "rich scenes require the full character editor",
+                ));
+            }
+            let avatar = crate::api::mapping::character_avatar(&character.character);
+            let draft = CreationDraft::Character {
+                name: Some(character.character.profile.name),
+                definition: character.character.profile.definition,
+                scenes: character
+                    .scenes
+                    .into_iter()
+                    .map(|scene| CreationScene {
+                        id: scene.id,
+                        content: scene
+                            .content
+                            .parts
+                            .into_iter()
+                            .filter_map(|part| match part {
+                                ScenePart::Text { text } => Some(text),
+                                _ => None,
+                            })
+                            .collect::<Vec<_>>()
+                            .join("\n"),
+                        direction: scene.direction,
+                    })
+                    .collect(),
+                avatar,
+            };
+            (
+                CreationTarget::ExistingCharacter {
+                    id,
+                    revision: character.character.revision,
+                },
+                draft,
+            )
+        }
+        (dto::CreatorKind::Persona, Some(id)) => {
+            let id: PersonaId = parse_id(id, "target_id")?;
+            let persona = PersonaRepository::get(db, id)
+                .map_err(IntoApiError::into_api_error)?
+                .ok_or_else(|| api_error(ApiErrorCode::NotFound, "persona missing"))?;
+            if persona.status != LifecycleStatus::Active {
+                return Err(api_error(ApiErrorCode::Unavailable, "persona is archived"));
+            }
+            (
+                CreationTarget::ExistingPersona {
+                    id,
+                    revision: persona.revision,
+                },
+                CreationDraft::Persona {
+                    name: Some(persona.title),
+                    description: Some(persona.description),
+                    avatar: persona
+                        .media
+                        .links
+                        .iter()
+                        .find(|link| {
+                            link.slot == lettuce_characters::PersonaMediaSlot::Avatar
+                        })
+                        .map(|link| link.asset_id),
+                },
+            )
+        }
+        (dto::CreatorKind::Character, None) => (
+            CreationTarget::NewCharacter,
+            CreationDraft::Character {
+                name: None,
+                definition: None,
+                scenes: Vec::new(),
+                avatar: None,
+            },
+        ),
+        (dto::CreatorKind::Persona, None) => (
+            CreationTarget::NewPersona,
+            CreationDraft::Persona {
+                name: None,
+                description: None,
+                avatar: None,
+            },
+        ),
+    })
+}
+
 pub async fn creator_start(
     context: &ApiContext,
     request: dto::CreatorStartRequest,
@@ -593,104 +700,7 @@ pub async fn creator_start(
                 return serde_json::from_value::<String>(prior.result)
                     .map_err(|_| api_error(ApiErrorCode::Internal, "invalid creator receipt"));
             }
-            let (target, initial) = match (request.kind, request.target_id.as_deref()) {
-                (dto::CreatorKind::Character, Some(id)) => {
-                    let id: CharacterId = parse_id(id, "target_id")?;
-                    let character = CharacterRepository::get(db, id)
-                        .map_err(IntoApiError::into_api_error)?
-                        .ok_or_else(|| api_error(ApiErrorCode::NotFound, "character missing"))?;
-                    if character.character.status != LifecycleStatus::Active {
-                        return Err(api_error(
-                            ApiErrorCode::Unavailable,
-                            "character is archived",
-                        ));
-                    }
-                    if character.scenes.iter().any(|scene| {
-                        scene.content.parts.len() != 1
-                            || !matches!(scene.content.parts[0], ScenePart::Text { .. })
-                    }) {
-                        return Err(api_error(
-                            ApiErrorCode::Unsupported,
-                            "rich scenes require the full character editor",
-                        ));
-                    }
-                    let avatar = crate::api::mapping::character_avatar(&character.character);
-                    let draft = CreationDraft::Character {
-                        name: Some(character.character.profile.name),
-                        definition: character.character.profile.definition,
-                        scenes: character
-                            .scenes
-                            .into_iter()
-                            .map(|scene| CreationScene {
-                                id: scene.id,
-                                content: scene
-                                    .content
-                                    .parts
-                                    .into_iter()
-                                    .filter_map(|part| match part {
-                                        ScenePart::Text { text } => Some(text),
-                                        _ => None,
-                                    })
-                                    .collect::<Vec<_>>()
-                                    .join("\n"),
-                                direction: scene.direction,
-                            })
-                            .collect(),
-                        avatar,
-                    };
-                    (
-                        CreationTarget::ExistingCharacter {
-                            id,
-                            revision: character.character.revision,
-                        },
-                        draft,
-                    )
-                }
-                (dto::CreatorKind::Persona, Some(id)) => {
-                    let id: PersonaId = parse_id(id, "target_id")?;
-                    let persona = PersonaRepository::get(db, id)
-                        .map_err(IntoApiError::into_api_error)?
-                        .ok_or_else(|| api_error(ApiErrorCode::NotFound, "persona missing"))?;
-                    if persona.status != LifecycleStatus::Active {
-                        return Err(api_error(ApiErrorCode::Unavailable, "persona is archived"));
-                    }
-                    (
-                        CreationTarget::ExistingPersona {
-                            id,
-                            revision: persona.revision,
-                        },
-                        CreationDraft::Persona {
-                            name: Some(persona.title),
-                            description: Some(persona.description),
-                            avatar: persona
-                                .media
-                                .links
-                                .iter()
-                                .find(|link| {
-                                    link.slot == lettuce_characters::PersonaMediaSlot::Avatar
-                                })
-                                .map(|link| link.asset_id),
-                        },
-                    )
-                }
-                (dto::CreatorKind::Character, None) => (
-                    CreationTarget::NewCharacter,
-                    CreationDraft::Character {
-                        name: None,
-                        definition: None,
-                        scenes: Vec::new(),
-                        avatar: None,
-                    },
-                ),
-                (dto::CreatorKind::Persona, None) => (
-                    CreationTarget::NewPersona,
-                    CreationDraft::Persona {
-                        name: None,
-                        description: None,
-                        avatar: None,
-                    },
-                ),
-            };
+            let (target, initial) = initial_draft(db, request.kind, request.target_id.as_deref())?;
             let requested = request
                 .draft
                 .map(|draft| domain_draft(request.kind, draft))
@@ -862,14 +872,106 @@ pub async fn creator_review(
     .await
 }
 
-pub async fn creator_apply(
+pub async fn creator_delete(
+    context: &ApiContext,
+    request: dto::CreatorDeleteRequest,
+) -> Result<(), ApiError> {
+    let id = parse_id(&request.workflow_id, "workflow_id")?;
+    let expected = crate::api::lorebooks::revision(request.expected_revision, "expected_revision")?;
+    let proposal = parse_id(&request.proposal_id, "proposal_id")?;
+    let turn = request.latest_turn_id.as_deref().map(|id| parse_id(id, "latest_turn_id")).transpose()?;
+    operation_key("creator_delete", &request.client_operation_id)?;
+    let request_digest = digest(&request)?;
+    context.blocking(move |context| {
+        let db = context.backend().database();
+        db.creator_reconcile(id, context.now()).map_err(failure)?;
+        db.commit_api_operation(
+            "creator_delete",
+            &request.client_operation_id,
+            &request_digest,
+            context.now(),
+            |scope| scope.creator_delete(id, expected, proposal, turn, request.applied_id.as_deref()).map_err(|error| Failure(failure(error))),
+        ).map_err(|error: Failure| error.0)
+    }).await
+}
+
+pub async fn creator_resume(
     context: &ApiContext,
     request: dto::CreatorRevisionRequest,
 ) -> Result<dto::CreatorView, ApiError> {
     let id = parse_id(&request.workflow_id, "workflow_id")?;
     let expected = crate::api::lorebooks::revision(request.expected_revision, "expected_revision")?;
+    let proposal = parse_id(&request.proposal_id, "proposal_id")?;
+    operation_key("creator_resume", &request.client_operation_id)?;
+    let request_digest = digest(&request)?;
+    context.blocking(move |context| {
+        let db = context.backend().database();
+        if let Some(prior) = db.lookup_api_operation("creator_resume", &request.client_operation_id)
+            .map_err(|error| api_error(ApiErrorCode::Internal, error.to_string()))?
+        {
+            if prior.request_digest != request_digest {
+                return Err(api_error(ApiErrorCode::Conflict, "creator operation changed"));
+            }
+            return Ok(());
+        }
+        let work = db.creator_workspace(id).map_err(failure)?;
+        let saved = work.applied_id.as_deref()
+            .ok_or_else(|| api_error(ApiErrorCode::Conflict, "the session is already open"))?;
+        let (target, draft) = match initial_draft(db, summary(context, &work)?.kind, Some(saved)) {
+            Ok((target, draft)) => (Some(target), draft),
+            Err(error) if matches!(error.code, ApiErrorCode::NotFound | ApiErrorCode::Unavailable | ApiErrorCode::Unsupported) => {
+                (None, work.proposal.draft.clone())
+            }
+            Err(error) => return Err(error),
+        };
+        let now = context.now();
+        db.commit_api_operation(
+            "creator_resume",
+            &request.client_operation_id,
+            &request_digest,
+            now,
+            |scope| scope.creator_resume(
+                lettuce_database::CreatorUserEdit {
+                    workflow_id: id,
+                    expected_revision: expected,
+                    turn_id: CreationTurnId::new(),
+                    proposal_id: CreationProposalId::new(),
+                    draft,
+                    review: false,
+                    now,
+                },
+                proposal,
+                target,
+            ).map_err(|error| Failure(failure(error))),
+        ).map_err(|error: Failure| error.0)
+    }).await?;
+    creator_get(context, dto::CreatorGetRequest { workflow_id: request.workflow_id }).await
+}
+
+pub async fn creator_save_copy(
+    context: &ApiContext,
+    request: dto::CreatorRevisionRequest,
+) -> Result<dto::CreatorView, ApiError> {
+    apply(context, request, true).await
+}
+
+pub async fn creator_apply(
+    context: &ApiContext,
+    request: dto::CreatorRevisionRequest,
+) -> Result<dto::CreatorView, ApiError> {
+    apply(context, request, false).await
+}
+
+async fn apply(
+    context: &ApiContext,
+    request: dto::CreatorRevisionRequest,
+    copy: bool,
+) -> Result<dto::CreatorView, ApiError> {
+    let operation = if copy { "creator_save_copy" } else { "creator_apply" };
+    let id = parse_id(&request.workflow_id, "workflow_id")?;
+    let expected = crate::api::lorebooks::revision(request.expected_revision, "expected_revision")?;
     let proposal_id: CreationProposalId = parse_id(&request.proposal_id, "proposal_id")?;
-    operation_key("creator_apply", &request.client_operation_id)?;
+    operation_key(operation, &request.client_operation_id)?;
     let request_digest = digest(&request)?;
     context
         .blocking(move |context| {
@@ -885,12 +987,19 @@ pub async fn creator_apply(
             }
             let now = context.now();
             db.commit_api_operation(
-                "creator_apply",
+                operation,
                 &request.client_operation_id,
                 &request_digest,
                 now,
                 |scope| {
-                    match workflow.target {
+                    let target = if copy {
+                        scope.creator_copy_target(id, expected)
+                            .map_err(|error| Failure(failure(error)))?
+                    } else {
+                        workflow.target
+                    };
+                    let destination = if copy { proposal_id.to_string() } else { id.to_string() };
+                    match target {
                         CreationTarget::NewCharacter => {
                             scope
                                 .creator_apply_new_character(
@@ -899,10 +1008,11 @@ pub async fn creator_apply(
                                         expected_workflow_revision: expected,
                                         proposal_id,
                                         destination_character_id: CharacterId::from_uuid(
-                                            stable_uuid(&["creator-character", &id.to_string()]),
+                                            stable_uuid(&["creator-character", &destination]),
                                         ),
                                         now,
                                     },
+                                    copy,
                                 )
                                 .map_err(|error| Failure(failure(error)))?;
                         }
@@ -931,7 +1041,7 @@ pub async fn creator_apply(
                                         expected_workflow_revision: expected,
                                         proposal_id,
                                         destination_persona_id: PersonaId::from_uuid(stable_uuid(
-                                            &["creator-persona", &id.to_string()],
+                                            &["creator-persona", &destination],
                                         )),
                                         now,
                                     },
@@ -1155,7 +1265,7 @@ fn turn_inputs(
             Ok(asset_id)
         })
         .collect::<Result<Vec<_>, ApiError>>()?;
-    let inputs = CreationTurnInputs { references, images };
+    let inputs = CreationTurnInputs { references, images, resumed: false };
     inputs
         .validate()
         .map_err(|_| invalid_field("references", "an attachment is repeated"))?;

@@ -1,11 +1,16 @@
 {
   "title": "Smart creator",
   "create": "Tạo",
-  "new": {
-    "character": "Nhân vật mới",
-    "characterBody": "Tạo nhân vật bằng cách trò chuyện",
-    "persona": "Persona mới",
-    "personaBody": "Viết persona bằng AI"
+  "start": "Bắt đầu",
+  "startEmpty": "Bắt đầu với bản nháp trống",
+  "startEmptyBody": "Tự điền hoặc vừa trò chuyện vừa điền",
+  "improve": {
+    "character": "Cải thiện nhân vật có sẵn",
+    "persona": "Cải thiện persona có sẵn"
+  },
+  "idea": {
+    "character": "Mô tả nhân vật bạn đang nghĩ tới",
+    "persona": "Mô tả bạn muốn là ai trong các cuộc trò chuyện"
   },
   "kind": {
     "character": "Nhân vật",
@@ -16,13 +21,30 @@
   "settings": "Cài đặt",
   "openCreator": "Mở Smart creator",
   "openCreatorBody": "Tạo hoặc cải thiện nhân vật và persona",
-  "drafts": "Tác phẩm của bạn",
+  "inProgress": "Đang làm",
   "empty": "Chưa có bản nháp",
   "emptyBody": "Chọn nhân vật hoặc persona để bắt đầu",
   "untitled": "Bản nháp chưa đặt tên",
   "saved": "Đã lưu",
   "notSaved": "Bản nháp",
-  "savedBody": "Phiên bản này đã được lưu. Mở mục đã lưu để tiếp tục chỉnh sửa.",
+  "savedBody": "Đã lưu phiên bản này.",
+  "resume": "Tiếp tục",
+  "deleteSession": "Xóa phiên “{{name}}”?",
+  "delete": "Xóa",
+  "deleteBody": "Cuộc trò chuyện và lịch sử bản nháp sẽ bị xóa. Nhân vật và persona đã lưu vẫn ở trong thư viện.",
+  "destination": {
+    "label": "Lưu vào đâu",
+    "update": "Cập nhật “{{name}}”",
+    "updateBody": "Thay thế phiên bản đã lưu",
+    "newBody": {
+      "character": "“{{name}}” giữ nguyên. Chỉ tên, định nghĩa, cảnh và ảnh đại diện được sao chép.",
+      "persona": "“{{name}}” giữ nguyên."
+    }
+  },
+  "saveNew": {
+    "character": "Tạo nhân vật mới",
+    "persona": "Tạo persona mới"
+  },
   "openSaved": "Mở mục đã lưu",
   "loadMore": "Tải thêm",
   "chat": "Trò chuyện",

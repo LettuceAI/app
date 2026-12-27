@@ -1,11 +1,16 @@
 {
   "title": "Smart creator",
   "create": "Crear",
-  "new": {
-    "character": "Nuevo personaje",
-    "characterBody": "Crea un personaje conversando",
-    "persona": "Nueva persona",
-    "personaBody": "Escribe una persona con AI"
+  "start": "Empezar",
+  "startEmpty": "Empezar con un borrador vacío",
+  "startEmptyBody": "Complétalo tú o conversando",
+  "improve": {
+    "character": "Mejorar un personaje existente",
+    "persona": "Mejorar una persona existente"
+  },
+  "idea": {
+    "character": "Describe el personaje que tienes en mente",
+    "persona": "Describe quién quieres ser en los chats"
   },
   "kind": {
     "character": "Personaje",
@@ -16,13 +21,30 @@
   "settings": "Ajustes",
   "openCreator": "Abrir Smart creator",
   "openCreatorBody": "Crea o mejora personajes y personas",
-  "drafts": "Tu trabajo",
+  "inProgress": "En curso",
   "empty": "Aún no hay borradores",
   "emptyBody": "Elige un personaje o una persona para empezar",
   "untitled": "Borrador sin título",
   "saved": "Guardado",
   "notSaved": "Borrador",
-  "savedBody": "Esta versión está guardada. Abre el elemento guardado para seguir editando.",
+  "savedBody": "Esta versión se ha guardado.",
+  "resume": "Reanudar",
+  "deleteSession": "¿Eliminar la sesión «{{name}}»?",
+  "delete": "Eliminar",
+  "deleteBody": "Se eliminarán el chat y el historial de borradores. Los personajes y las personas guardados seguirán en tu biblioteca.",
+  "destination": {
+    "label": "Dónde guardar",
+    "update": "Actualizar «{{name}}»",
+    "updateBody": "Reemplaza la versión guardada",
+    "newBody": {
+      "character": "«{{name}}» se queda como está. Solo se copian el nombre, la definición, las escenas y el avatar.",
+      "persona": "«{{name}}» se queda como está."
+    }
+  },
+  "saveNew": {
+    "character": "Crear un personaje nuevo",
+    "persona": "Crear una persona nueva"
+  },
   "openSaved": "Abrir elemento guardado",
   "loadMore": "Cargar más",
   "chat": "Chat",

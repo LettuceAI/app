@@ -1,11 +1,16 @@
 {
   "title": "Smart creator",
   "create": "Créer",
-  "new": {
-    "character": "Nouveau personnage",
-    "characterBody": "Créer un personnage en discutant",
-    "persona": "Nouveau persona",
-    "personaBody": "Écrire un persona avec AI"
+  "start": "Commencer",
+  "startEmpty": "Commencer avec un brouillon vide",
+  "startEmptyBody": "À remplir à la main ou en discutant",
+  "improve": {
+    "character": "Améliorer un personnage existant",
+    "persona": "Améliorer un persona existant"
+  },
+  "idea": {
+    "character": "Décris le personnage que tu as en tête",
+    "persona": "Décris qui tu veux être dans les discussions"
   },
   "kind": {
     "character": "Personnage",
@@ -16,13 +21,30 @@
   "settings": "Paramètres",
   "openCreator": "Ouvrir Smart creator",
   "openCreatorBody": "Créer ou améliorer des personnages et des personas",
-  "drafts": "Votre travail",
+  "inProgress": "En cours",
   "empty": "Aucun brouillon pour l'instant",
   "emptyBody": "Choisissez un personnage ou un persona pour commencer",
   "untitled": "Brouillon sans titre",
   "saved": "Enregistré",
   "notSaved": "Brouillon",
-  "savedBody": "Cette version est enregistrée. Ouvrez l'élément enregistré pour continuer à le modifier.",
+  "savedBody": "Cette version est enregistrée.",
+  "resume": "Reprendre",
+  "deleteSession": "Supprimer la session « {{name}} » ?",
+  "delete": "Supprimer",
+  "deleteBody": "Le chat et l’historique des brouillons seront supprimés. Les personnages et personas enregistrés resteront dans la bibliothèque.",
+  "destination": {
+    "label": "Où enregistrer",
+    "update": "Mettre à jour « {{name}} »",
+    "updateBody": "Remplace la version enregistrée",
+    "newBody": {
+      "character": "« {{name}} » reste tel quel. Seuls le nom, la définition, les scènes et l’avatar sont repris.",
+      "persona": "« {{name}} » reste tel quel."
+    }
+  },
+  "saveNew": {
+    "character": "Créer un nouveau personnage",
+    "persona": "Créer un nouveau persona"
+  },
   "openSaved": "Ouvrir l'élément enregistré",
   "loadMore": "Charger plus",
   "chat": "Discussion",

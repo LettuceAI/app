@@ -13,7 +13,7 @@ import { terminalJobStates } from "@/entities/job";
 import { AssetAudio } from "@/shared/ui/AssetAudio";
 import { FailureState } from "@/shared/ui/FailureState";
 import { useSettingsLayout } from "../data";
-import { ActionRow } from "./ActionRow";
+import { ActionRow } from "@/shared/ui/ActionRow";
 import { KokoroLibrary } from "./KokoroLibrary";
 import { kokoroAvailableQuery, kokoroInstalled, kokoroInventoryQuery, kokoroVariantOf, kokoroVariantsQuery, kokoroVoiceName, parseBlend, parseSpeed, serializeSpeed, speedRange, speedText, useInvalidate, useSynthesis, useVoicesNavigation, userVoicesQuery } from "./data";
 import { LibrarySkeleton, VoicesSkeleton } from "./VoicesSkeleton";

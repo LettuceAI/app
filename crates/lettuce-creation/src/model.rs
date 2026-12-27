@@ -259,10 +259,13 @@ pub enum CreationReference {
     Persona { id: PersonaId },
 }
 
-/// What the user attached to a message besides its text.
+/// Attachments and session metadata carried by a creation turn.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct CreationTurnInputs {
+    /// This manual edit snapshots the linked library item when resuming a saved session.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub resumed: bool,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub references: Vec<CreationReference>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -272,7 +275,7 @@ pub struct CreationTurnInputs {
 impl CreationTurnInputs {
     #[must_use]
     pub fn is_empty(&self) -> bool {
-        self.references.is_empty() && self.images.is_empty()
+        !self.resumed && self.references.is_empty() && self.images.is_empty()
     }
 
     pub fn validate(&self) -> Result<(), super::CreationProposalError> {

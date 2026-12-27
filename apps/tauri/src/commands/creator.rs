@@ -81,3 +81,33 @@ pub async fn creator_regenerate(
     let context = context.snapshot()?;
     api::creator_regenerate(&context, request).await
 }
+
+#[tauri::command]
+#[specta::specta]
+pub async fn creator_resume(
+    context: State<'_, ApiContextSlot>,
+    request: dto::CreatorRevisionRequest,
+) -> Result<dto::CreatorView, ApiError> {
+    let context = context.snapshot()?;
+    api::creator_resume(&context, request).await
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn creator_save_copy(
+    context: State<'_, ApiContextSlot>,
+    request: dto::CreatorRevisionRequest,
+) -> Result<dto::CreatorView, ApiError> {
+    let context = context.snapshot()?;
+    api::creator_save_copy(&context, request).await
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn creator_delete(
+    context: State<'_, ApiContextSlot>,
+    request: dto::CreatorDeleteRequest,
+) -> Result<(), ApiError> {
+    let context = context.snapshot()?;
+    api::creator_delete(&context, request).await
+}

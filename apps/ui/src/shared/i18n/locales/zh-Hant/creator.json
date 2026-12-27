@@ -1,11 +1,16 @@
 {
   "title": "Smart creator",
   "create": "建立",
-  "new": {
-    "character": "新角色",
-    "characterBody": "透過對話建立角色",
-    "persona": "新人設",
-    "personaBody": "用 AI 撰寫人設"
+  "start": "開始",
+  "startEmpty": "從空白草稿開始",
+  "startEmptyBody": "自己填寫，或在聊天中完成",
+  "improve": {
+    "character": "改進現有角色",
+    "persona": "改進現有人設"
+  },
+  "idea": {
+    "character": "描述你想要的角色",
+    "persona": "描述你想在聊天中成為誰"
   },
   "kind": {
     "character": "角色",
@@ -16,13 +21,30 @@
   "settings": "設定",
   "openCreator": "開啟 Smart creator",
   "openCreatorBody": "建立或改進角色與人設",
-  "drafts": "你的作品",
+  "inProgress": "進行中",
   "empty": "尚無草稿",
   "emptyBody": "選擇角色或人設以開始",
   "untitled": "未命名草稿",
   "saved": "已儲存",
   "notSaved": "草稿",
-  "savedBody": "此版本已儲存。開啟已儲存的項目以繼續編輯。",
+  "savedBody": "此版本已儲存。",
+  "resume": "繼續",
+  "deleteSession": "刪除工作階段「{{name}}」？",
+  "delete": "刪除",
+  "deleteBody": "聊天和草稿記錄將被刪除。已儲存的角色和使用者人設會保留在資料庫中。",
+  "destination": {
+    "label": "儲存到哪裡",
+    "update": "更新「{{name}}」",
+    "updateBody": "取代已儲存的版本",
+    "newBody": {
+      "character": "「{{name}}」保持不變。只會帶上名稱、定義、場景和頭像。",
+      "persona": "「{{name}}」保持不變。"
+    }
+  },
+  "saveNew": {
+    "character": "建立新角色",
+    "persona": "建立新使用者人設"
+  },
   "openSaved": "開啟已儲存的項目",
   "loadMore": "載入更多",
   "chat": "對話",

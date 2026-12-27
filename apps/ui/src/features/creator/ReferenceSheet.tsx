@@ -1,23 +1,16 @@
 import { useState } from "react";
-import { useInfiniteQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { Avatar, Button, EmptyState, ListGroup, ListChoiceRow, SearchField, Sheet } from "@lettuceai/crisp";
 import { RowsSkeleton } from "@/shared/ui/skeletons";
 import type { ApiClient } from "@/api/client";
 import type { CreatorKind } from "@/api/generated/bindings";
 import { FailureState } from "@/shared/ui/FailureState";
+import { useLibraryRows, type LibraryRow } from "./use-library-rows";
 
 export interface PickedReference {
   kind: CreatorKind;
   id: string;
   name: string;
-}
-
-interface Row {
-  id: string;
-  name: string;
-  detail: string | null;
-  avatar: string | null;
 }
 
 /** Characters or personas to attach to the next message, any number of them. */
@@ -30,24 +23,10 @@ export function ReferenceSheet({ api, kind, value, onChange, onClose }: {
 }) {
   const { t } = useTranslation("creator");
   const [query, setQuery] = useState("");
-  const search = query.trim() || null;
-  const rows = useInfiniteQuery({
-    queryKey: ["creator", "references", kind, search],
-    enabled: kind !== null,
-    initialPageParam: null as string | null,
-    queryFn: async ({ pageParam }): Promise<{ items: Row[]; next: string | null }> => {
-      if (kind === "persona") {
-        const page = await api.call("personasList", { cursor: pageParam, limit: null, query: search, sort: null });
-        return { items: page.items.map((item) => ({ id: item.id, name: item.title, detail: item.description || null, avatar: item.avatar?.url ?? null })), next: page.next_cursor };
-      }
-      const page = await api.call("charactersList", { cursor: pageParam, limit: null, query: search });
-      return { items: page.items.map((item) => ({ id: item.id, name: item.name, detail: item.description, avatar: item.avatar?.url ?? null })), next: page.next_cursor };
-    },
-    getNextPageParam: (page) => page.next ?? undefined,
-  });
+  const rows = useLibraryRows(api, kind, query);
   const items = rows.data?.pages.flatMap((page) => page.items) ?? [];
   const picked = (id: string) => value.some((entry) => entry.kind === kind && entry.id === id);
-  const toggle = (row: Row) => {
+  const toggle = (row: LibraryRow) => {
     if (!kind) return;
     onChange(picked(row.id) ? value.filter((entry) => !(entry.kind === kind && entry.id === row.id)) : [...value, { kind, id: row.id, name: row.name }]);
   };

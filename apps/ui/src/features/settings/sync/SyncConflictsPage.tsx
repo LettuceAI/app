@@ -9,7 +9,7 @@ import { queryKeys } from "@/api/query-keys";
 import { useClosingValue } from "@/shared/hooks/useClosingValue";
 import { FailureState } from "@/shared/ui/FailureState";
 import { useSettingsApi } from "../data";
-import { ActionRow } from "../voices/ActionRow";
+import { ActionRow } from "@/shared/ui/ActionRow";
 import { ConflictSheet, LegacyConflictSheet } from "./ConflictSheets";
 import { describeValue, openConflictCount, syncConflictsQuery, useSyncFailureText } from "./sync-data";
 

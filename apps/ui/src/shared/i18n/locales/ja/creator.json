@@ -1,11 +1,16 @@
 {
   "title": "Smart creator",
   "create": "作成",
-  "new": {
-    "character": "新しいキャラクター",
-    "characterBody": "チャットでキャラクターを作成",
-    "persona": "新しいペルソナ",
-    "personaBody": "AIでペルソナを書く"
+  "start": "始める",
+  "startEmpty": "空の下書きから始める",
+  "startEmptyBody": "自分で入力するか、チャットで埋めます",
+  "improve": {
+    "character": "既存のキャラクターを改良",
+    "persona": "既存のペルソナを改良"
+  },
+  "idea": {
+    "character": "思い描いているキャラクターを説明してください",
+    "persona": "チャットでなりたい自分を説明してください"
   },
   "kind": {
     "character": "キャラクター",
@@ -16,13 +21,30 @@
   "settings": "設定",
   "openCreator": "Smart creatorを開く",
   "openCreatorBody": "キャラクターとペルソナを作成・改善",
-  "drafts": "あなたの作業",
+  "inProgress": "作業中",
   "empty": "下書きはまだありません",
   "emptyBody": "始めるにはキャラクターまたはペルソナを選択",
   "untitled": "無題の下書き",
   "saved": "保存済み",
   "notSaved": "下書き",
-  "savedBody": "このバージョンは保存されています。編集を続けるには保存済みの項目を開いてください。",
+  "savedBody": "このバージョンは保存済みです。",
+  "resume": "再開",
+  "deleteSession": "セッション「{{name}}」を削除しますか？",
+  "delete": "削除",
+  "deleteBody": "チャットと下書きの履歴が削除されます。保存済みのキャラクターとペルソナはライブラリに残ります。",
+  "destination": {
+    "label": "保存先",
+    "update": "「{{name}}」を更新",
+    "updateBody": "保存済みのバージョンを置き換えます",
+    "newBody": {
+      "character": "「{{name}}」はそのまま残ります。引き継がれるのは名前、定義、シーン、アバターだけです。",
+      "persona": "「{{name}}」はそのまま残ります。"
+    }
+  },
+  "saveNew": {
+    "character": "新しいキャラクターを作成",
+    "persona": "新しいペルソナを作成"
+  },
   "openSaved": "保存済みの項目を開く",
   "loadMore": "さらに読み込む",
   "chat": "チャット",

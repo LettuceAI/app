@@ -16,7 +16,7 @@ import { type AttachPanel, type CreatorAttachments, CreatorChat } from "./Creato
 import { HistorySheet, ReviewSheet } from "./CreatorSheets";
 import { CreatorSkeleton } from "./CreatorSkeleton";
 import { DraftEditor } from "./DraftEditor";
-import { useCreator } from "./data";
+import { savedItemLink, useCreator } from "./data";
 
 type Panel = "history" | "review" | "model" | AttachPanel;
 
@@ -109,17 +109,24 @@ function CreatorWorkspace() {
     });
     if (next) await navigate({ to: "/creator/$workflowId", params: { workflowId: next.summary.id }, replace: true });
   };
-  const apply = async (chat: boolean) => {
+  const resume = () => void perform((value) => {
+    const payload = revision(value);
+    return api.call("creatorResume", { ...payload, client_operation_id: operation("resume", payload) });
+  });
+  const apply = async (action: "save" | "copy" | "chat") => {
     const saved = await perform(async (value) => {
       const reviewPayload = revision(value);
       const reviewed = value.reviewed ? value : await api.call("creatorReview", { ...reviewPayload, client_operation_id: operation("review", reviewPayload) });
       const payload = revision(reviewed);
+      if (action === "copy") {
+        return api.call("creatorSaveCopy", { ...payload, client_operation_id: operation("copy", payload) });
+      }
       return api.call("creatorApply", { ...payload, client_operation_id: operation("apply", payload) });
     });
     if (!saved) return;
     await refreshLibrary(client);
     close();
-    if (chat && saved.summary.applied_id) await launchChat(saved.summary.applied_id);
+    if (action === "chat" && saved.summary.applied_id) await launchChat(saved.summary.applied_id);
   };
 
   if (query.isPending) return <CreatorSkeleton phone={phone} tab={search.tab ?? "chat"} onBack={() => void navigate({ to: "/creator" })} />;
@@ -134,14 +141,10 @@ function CreatorWorkspace() {
   const review = async () => {
     if (await flush()) open("review");
   };
-  const baseline = work.history[0]?.draft ?? work.proposal.draft;
+  const baseline = work.history.find((item) => item.id === work.resume_proposal_id)?.draft
+    ?? work.history[0]?.draft ?? work.proposal.draft;
   const tab = search.tab ?? "chat";
-  const openSaved = () =>
-    void navigate(
-      work.summary.kind === "character"
-        ? { to: "/characters/$characterId/edit", params: { characterId: work.summary.applied_id! }, state: { entityName: work.summary.name } }
-        : { to: "/personas/$personaId/edit", params: { personaId: work.summary.applied_id! }, state: { entityName: work.summary.name } },
-    );
+  const openSaved = () => void navigate(savedItemLink(work.summary));
 
   const chat = (
     <CreatorChat
@@ -162,6 +165,7 @@ function CreatorWorkspace() {
       regenerate={regenerate}
       stop={() => { if (work.active_job_id) void perform(() => api.call("jobCancel", { job_id: work.active_job_id! })); }}
       settled={settled}
+      {...(applied ? { onOpenSaved: openSaved } : {})}
     />
   );
   const draft = <DraftEditor key={work.proposal.id} api={api} images={work.images} initial={work.proposal.draft} kind={work.summary.kind} disabled={locked} phone={phone} save={saveDraft} onDirty={setDirty} onPending={holdPending} />;
@@ -177,8 +181,10 @@ function CreatorWorkspace() {
             <IconButton label={t("history")} variant="ghost" onClick={() => open("history")}>
               <History size={icon.lg} />
             </IconButton>
-            {!applied && (
-              <Button size="sm" variant="tonal" aria-label={t("review")} disabled={locked || stale} onClick={() => void review()}>
+            {applied ? (
+              <Button size="sm" variant="tonal" loading={busy} onClick={resume}>{t("resume")}</Button>
+            ) : (
+              <Button size="sm" variant="tonal" aria-label={t("review")} disabled={locked || (stale && !work.resume_proposal_id)} onClick={() => void review()}>
                 {t(phone ? "reviewShort" : "review")}
               </Button>
             )}
@@ -195,7 +201,7 @@ function CreatorWorkspace() {
           ) : undefined
         }
       />
-      {(error !== null || settings.isError || chatFailure !== null || applied || stale) && (
+      {(error !== null || settings.isError || chatFailure !== null || stale) && (
         <div className="shrink-0 space-y-2 px-4 pb-2 @xl:px-6">
           {stale && (
             <Alert
@@ -204,7 +210,6 @@ function CreatorWorkspace() {
               action={<Button size="sm" variant="ghost" disabled={locked} onClick={() => void carryOver()}>{t("targetChanged.carry")}</Button>}
             />
           )}
-          {applied && <Alert tone="success" title={t("savedBody")} action={<Button size="sm" variant="ghost" onClick={openSaved}>{t("openSaved")}</Button>} />}
           {error !== null && <FailureState size="sm" error={error} />}
           {settings.isError && <FailureState size="sm" error={settings.error} onRetry={() => void settings.refetch()} />}
           {chatFailure !== null && <FailureState size="sm" error={chatFailure} onRetry={() => { if (work.summary.applied_id) void launchChat(work.summary.applied_id); }} />}
@@ -232,7 +237,7 @@ function CreatorWorkspace() {
         requirement={{ kind: "chat", input: ["text"], output: ["text"] }}
         onAddModel={() => void navigate({ to: "/settings/$section", params: { section: "models" } })}
       />
-      <ReviewSheet open={search.panel === "review"} phone={phone} work={work} baseline={baseline} complete={complete} canSave={canReview && !stale} busy={busy} onClose={close} onApply={(chat) => void apply(chat)} />
+      <ReviewSheet key={work.resume_proposal_id ?? work.summary.id} open={search.panel === "review"} phone={phone} work={work} baseline={baseline} complete={complete} canSave={canReview} busy={busy} error={error} onClose={close} onApply={(action) => void apply(action)} />
       <HistorySheet
         open={search.panel === "history"}
         phone={phone}

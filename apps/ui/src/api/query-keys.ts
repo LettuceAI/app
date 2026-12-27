@@ -1,6 +1,11 @@
 import type { AppEvent, LibraryInteractionMode, PromptKind } from "./generated/bindings";
 
 export const queryKeys = {
+  creator: {
+    all: ["creator"] as const,
+    lists: ["creator", "list"] as const,
+    detail: (id: string) => ["creator", "detail", id] as const,
+  },
   logs: { all: ["logs"] as const },
   app: {
     all: ["app"] as const,
@@ -244,6 +249,9 @@ export const appEventInvalidations: AppEventInvalidations = {
   prompts_changed: () => [queryKeys.prompts.all],
   sync_conflicts_changed: () => [queryKeys.sync.conflicts()],
   job_updated: (event) => [
+    ...(event.job.kind === "creation_run" && event.job.subject.kind === "creation_project"
+      ? [queryKeys.creator.detail(event.job.subject.id), queryKeys.creator.lists]
+      : []),
     ...(event.job.subject_detail?.type === "lorebook_project"
       ? [queryKeys.lorebookProjects.all]
       : []),

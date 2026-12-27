@@ -1,11 +1,16 @@
 {
   "title": "Smart creator",
   "create": "Crea",
-  "new": {
-    "character": "Nuovo personaggio",
-    "characterBody": "Crea un personaggio conversando",
-    "persona": "Nuova persona",
-    "personaBody": "Scrivi una persona con AI"
+  "start": "Inizia",
+  "startEmpty": "Inizia con una bozza vuota",
+  "startEmptyBody": "Compilala a mano o chattando",
+  "improve": {
+    "character": "Migliora un personaggio esistente",
+    "persona": "Migliora una persona esistente"
+  },
+  "idea": {
+    "character": "Descrivi il personaggio che hai in mente",
+    "persona": "Descrivi chi vuoi essere nelle chat"
   },
   "kind": {
     "character": "Personaggio",
@@ -16,13 +21,30 @@
   "settings": "Impostazioni",
   "openCreator": "Apri Smart creator",
   "openCreatorBody": "Crea o migliora personaggi e persone",
-  "drafts": "I tuoi lavori",
+  "inProgress": "In corso",
   "empty": "Nessuna bozza ancora",
   "emptyBody": "Scegli un personaggio o una persona per iniziare",
   "untitled": "Bozza senza titolo",
   "saved": "Salvato",
   "notSaved": "Bozza",
-  "savedBody": "Questa versione è salvata. Apri l'elemento salvato per continuare a modificarlo.",
+  "savedBody": "Questa versione è stata salvata.",
+  "resume": "Riprendi",
+  "deleteSession": "Eliminare la sessione “{{name}}”?",
+  "delete": "Elimina",
+  "deleteBody": "La chat e la cronologia delle bozze verranno eliminate. I personaggi e le personas salvati resteranno nella libreria.",
+  "destination": {
+    "label": "Dove salvare",
+    "update": "Aggiorna “{{name}}”",
+    "updateBody": "Sostituisce la versione salvata",
+    "newBody": {
+      "character": "“{{name}}” resta com’è. Vengono copiati solo nome, definizione, scene e avatar.",
+      "persona": "“{{name}}” resta com’è."
+    }
+  },
+  "saveNew": {
+    "character": "Crea un nuovo personaggio",
+    "persona": "Crea una nuova persona"
+  },
   "openSaved": "Apri elemento salvato",
   "loadMore": "Carica altro",
   "chat": "Chat",

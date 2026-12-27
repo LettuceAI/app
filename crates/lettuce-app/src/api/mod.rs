@@ -18,7 +18,7 @@ mod context;
 pub(crate) mod creator;
 pub use creator::{
     creator_apply, creator_edit, creator_get, creator_regenerate, creator_review, creator_send,
-    creator_start, creators_list,
+    creator_delete, creator_resume, creator_save_copy, creator_start, creators_list,
 };
 pub(crate) mod conversations;
 mod error;

@@ -2,7 +2,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { createMemoryHistory } from "@tanstack/react-router";
 import { toast } from "@lettuceai/crisp";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { CharacterSummary, CreatorEditRequest, CreatorRegenerateRequest, CreatorSendRequest, CreatorRevisionRequest, CreatorStartRequest, CreatorView, SettingsView } from "@/api/generated/bindings";
+import type { CharacterSummary, CreatorDeleteRequest, CreatorEditRequest, CreatorRegenerateRequest, CreatorSendRequest, CreatorRevisionRequest, CreatorStartRequest, CreatorView, SettingsView } from "@/api/generated/bindings";
 import { createMockTransport, mockAppStatus, type MockCallHandlers, type MockStreamHandlers } from "@/api/mock-transport";
 import { App } from "@/app/bootstrap/App";
 import { createAppRuntime } from "@/app/bootstrap/runtime";
@@ -21,7 +21,7 @@ const initial = (): CreatorView => {
   const proposal = { id: "first", parent_id: null, ordinal: 0, source: "start" as const, draft, created_at: 1 };
   return {
     summary: { id: "work", kind: "character", name: "Mira", target_id: null, applied_id: null, updated_at: 1 },
-    revision: 1, proposal, history: [proposal], turns: [], active_job_id: null, reviewed: false, target_changed: false, model_profile_id: null, images: [],
+    revision: 1, proposal, history: [proposal], turns: [], latest_turn_id: null, active_job_id: null, reviewed: false, resume_proposal_id: null, target_changed: false, model_profile_id: null, images: [],
   };
 };
 
@@ -62,11 +62,162 @@ async function setup(overrides: MockCallHandlers = {}, phone = false, path = "/c
   const history = createMemoryHistory({ initialEntries: [path] });
   const runtime = await createAppRuntime({ transport, history, i18n: await createTestI18n("en") });
   await act(async () => { render(<App runtime={runtime} />); });
-  await screen.findByDisplayValue("Mira");
+  if (path !== "/creator") await screen.findByDisplayValue("Mira");
   return { runtime, history, edits, reviews, applies };
 }
 
 describe("Smart creator", () => {
+  it.each(["Save changes", "Create new character"])("resumes the same session and waits for %s at review", async (choice) => {
+    let work = initial();
+    work.summary.applied_id = "original";
+    work.reviewed = true;
+    const writes: string[] = [];
+    const save = (id: string) => {
+      writes.push(id);
+      work = { ...work, summary: { ...work.summary, applied_id: id } };
+      return ok(work);
+    };
+    await setup({
+      creatorGet: () => ok(structuredClone(work)),
+      creatorResume: (request) => {
+        expect(request).toMatchObject({ workflow_id: "work", proposal_id: work.proposal.id, expected_revision: work.revision });
+        const proposal = { ...work.proposal, id: writes.length ? "again" : "resumed", parent_id: work.proposal.id, ordinal: work.history.length, source: "edit" as const };
+        work = {
+          ...work, revision: 2, proposal, reviewed: false, resume_proposal_id: proposal.id,
+          history: [...work.history, proposal], summary: { ...work.summary, applied_id: null, target_id: "original" },
+        };
+        return ok(work);
+      },
+      creatorReview: (request) => {
+        expect(request.proposal_id).toBe("resumed");
+        work = { ...work, reviewed: true, revision: 3, proposal: { ...work.proposal, id: "reviewed" } };
+        return ok(work);
+      },
+      creatorApply: () => save("original"),
+      creatorSaveCopy: () => save("copy"),
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Resume" }));
+    const review = await screen.findByRole("button", { name: "Review and save" });
+    await waitFor(() => expect((review as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(review);
+    const sheet = await screen.findByRole("dialog", { name: "Review and save" });
+    expect(within(sheet).getByText(/Update “Mira”/)).toBeTruthy();
+    expect(writes).toEqual([]);
+    if (choice !== "Save changes") fireEvent.click(within(sheet).getByRole("button", { name: /^Create new character.*stays as it is/ }));
+    fireEvent.click(within(sheet).getByRole("button", { name: choice }));
+    await waitFor(() => expect(writes).toEqual([choice === "Save changes" ? "original" : "copy"]));
+    const resume = await screen.findByRole("button", { name: "Resume" });
+    fireEvent.click(resume);
+    const again = await screen.findByRole("button", { name: "Review and save" });
+    await waitFor(() => expect((again as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(again);
+    const next = await screen.findByRole("dialog", { name: "Review and save" });
+    expect(within(next).getByRole("button", { name: "Save changes" })).toBeTruthy();
+  });
+
+  it("keeps the copy option when the linked character changes during a resumed session", async () => {
+    const work = initial();
+    work.summary.target_id = "original";
+    work.resume_proposal_id = work.proposal.id;
+    work.target_changed = true;
+    await setup({ creatorGet: () => ok(work) }, true);
+    fireEvent.click(screen.getByRole("button", { name: "Review and save" }));
+    const sheet = await screen.findByRole("dialog", { name: "Review and save" });
+    expect((within(sheet).getByRole("button", { name: /^Update “Mira”/ }) as HTMLButtonElement).disabled).toBe(true);
+    expect((within(sheet).getByRole("button", { name: "Create new character" }) as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it("confirms deletion of a session and refreshes the list", async () => {
+    const work = initial();
+    work.latest_turn_id = "last";
+    const deleted: CreatorDeleteRequest[] = [];
+    const { runtime } = await setup({
+      creatorGet: () => ok(work),
+      creatorsList: () => ok({ items: deleted.length ? [] : [work.summary], next_cursor: null }),
+      creatorDelete: (request) => { deleted.push(request); return ok(null); },
+    }, true, "/creator");
+    runtime.queryClient.setQueryData(["creator", "compose", "work"], "unsent");
+    const openMenu = async () => {
+      fireEvent.click(await screen.findByRole("button", { name: "More for Mira" }));
+      fireEvent.click(await screen.findByRole("menuitem", { name: "Delete" }));
+    };
+    await openMenu();
+    const cancel = await screen.findByRole("button", { name: "Cancel" });
+    fireEvent.click(cancel);
+    expect(deleted).toHaveLength(0);
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Cancel" })).toBeNull());
+    await openMenu();
+    fireEvent.click(await screen.findByRole("button", { name: "Delete" }));
+    await screen.findByText("No drafts yet");
+    expect(deleted[0]).toMatchObject({ workflow_id: "work", expected_revision: 1, proposal_id: "first", latest_turn_id: "last", applied_id: null });
+    expect(runtime.queryClient.getQueryData(["creator", "compose", "work"])).toBeUndefined();
+  });
+
+  it("refreshes the list after starting an empty session", async () => {
+    let started = false;
+    const { runtime, history } = await setup({
+      creatorsList: () => ok({ items: started ? [initial().summary] : [], next_cursor: null }),
+      creatorStart: () => { started = true; return ok(initial()); },
+    }, false, "/creator");
+    await screen.findByText("No drafts yet");
+    fireEvent.click(screen.getByRole("button", { name: /Start with an empty draft/ }));
+    await waitFor(() => expect(history.location.pathname).toBe("/creator/work"));
+    await act(async () => { await runtime.router.navigate({ to: "/creator" }); });
+    await screen.findByText("Mira");
+  });
+
+  it("keeps the idea and its kind together across navigation", async () => {
+    const { runtime } = await setup({}, false, "/creator");
+    fireEvent.click(await screen.findByRole("radio", { name: "Persona" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "What would you like to make?" }), { target: { value: "A cartographer" } });
+    await act(async () => { await runtime.router.navigate({ to: "/creator/$workflowId", params: { workflowId: "work" } }); });
+    await screen.findByDisplayValue("Mira");
+    await act(async () => { await runtime.router.navigate({ to: "/creator" }); });
+    await screen.findByDisplayValue("A cartographer");
+    expect(screen.getByRole("radio", { name: "Persona", checked: true })).toBeTruthy();
+  });
+
+  it("starts a session from an idea and sends it as the first message", async () => {
+    const started: unknown[] = [];
+    const sent: unknown[] = [];
+    const { history } = await setup({
+      creatorStart: (request) => { started.push(request); return ok(initial()); },
+      creatorSend: (request) => { sent.push(request); return failure(); },
+    }, false, "/creator");
+    const begin = await screen.findByRole("button", { name: "Start" });
+    expect((begin as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(screen.getByRole("radio", { name: "Persona" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "What would you like to make?" }), { target: { value: "  A tired cartographer " } });
+    fireEvent.click(begin);
+    await waitFor(() => expect(history.location.pathname).toBe("/creator/work"));
+    expect(started[0]).toMatchObject({ kind: "persona", target_id: null });
+    expect(sent[0]).toMatchObject({ workflow_id: "work", expected_revision: 1, message: "A tired cartographer" });
+    expect(await screen.findByDisplayValue("A tired cartographer")).toBeTruthy();
+  });
+
+  it("starts from a saved character and resumes a saved session from its menu", async () => {
+    const work = initial();
+    work.summary.applied_id = "original";
+    const started: unknown[] = [];
+    const resumed: unknown[] = [];
+    const { runtime, history } = await setup({
+      creatorsList: () => ok({ items: [work.summary], next_cursor: null }),
+      creatorGet: () => ok(work),
+      creatorStart: (request) => { started.push(request); return ok(work); },
+      creatorResume: (request) => { resumed.push(request); return ok({ ...work, summary: { ...work.summary, applied_id: null, target_id: "original" } }); },
+      charactersList: () => ok({ items: [{ id: "ada", name: "Ada", description: "A clerk", avatar: null, banner: null, card_style: "circle", gradient: { type: "none" }, created_at: 1, updated_at: 1 }], next_cursor: null } as never),
+    }, false, "/creator");
+    fireEvent.click(await screen.findByRole("button", { name: /^Improve an existing character/ }));
+    fireEvent.click(await within(await screen.findByRole("dialog")).findByRole("button", { name: /Ada/ }));
+    await waitFor(() => expect(started[0]).toMatchObject({ kind: "character", target_id: "ada" }));
+    await waitFor(() => expect(history.location.pathname).toBe("/creator/work"));
+    await act(async () => { await runtime.router.navigate({ to: "/creator" }); });
+    fireEvent.click(await screen.findByRole("button", { name: "More for Mira" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Resume" }));
+    await waitFor(() => expect(resumed[0]).toMatchObject({ workflow_id: "work", expected_revision: 1, proposal_id: "first" }));
+    await waitFor(() => expect(history.location.pathname).toBe("/creator/work"));
+  });
+
   it("saves hand edits before review and keeps them when saving fails", async () => {
     let attempts = 0;
     const app = await setup({ creatorEdit: () => { attempts += 1; return failure(); } });
@@ -92,7 +243,7 @@ describe("Smart creator", () => {
     await waitFor(() => expect(app.applies).toHaveLength(1));
     expect(app.reviews[0]).toMatchObject({ expected_revision: 1, proposal_id: "first" });
     expect(app.applies[0]).toMatchObject({ expected_revision: 2, proposal_id: "reviewed" });
-    await screen.findByText("This version is saved. Open the saved item to continue editing.");
+    await screen.findByText("This version is saved.");
   });
 
   it("shows streamed reasoning before the first reply text", async () => {

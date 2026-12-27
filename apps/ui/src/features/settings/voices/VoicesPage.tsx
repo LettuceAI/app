@@ -11,7 +11,7 @@ import { useClosingValue } from "@/shared/hooks/useClosingValue";
 import { AssetAudio } from "@/shared/ui/AssetAudio";
 import { FailureState } from "@/shared/ui/FailureState";
 import { useSettingsApi, useSettingsLayout } from "../data";
-import { ActionRow } from "./ActionRow";
+import { ActionRow } from "@/shared/ui/ActionRow";
 import { KokoroBlendEditor } from "./KokoroBlendEditor";
 import { KokoroSetupSheet } from "./KokoroSetupSheet";
 import { KokoroStudio } from "./KokoroStudio";

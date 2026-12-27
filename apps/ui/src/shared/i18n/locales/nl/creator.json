@@ -1,11 +1,16 @@
 {
   "title": "Smart creator",
   "create": "Maken",
-  "new": {
-    "character": "Nieuw karakter",
-    "characterBody": "Maak een karakter door te chatten",
-    "persona": "Nieuwe persona",
-    "personaBody": "Schrijf een persona met AI"
+  "start": "Beginnen",
+  "startEmpty": "Beginnen met een leeg concept",
+  "startEmptyBody": "Vul het zelf in of al chattend",
+  "improve": {
+    "character": "Bestaand personage verbeteren",
+    "persona": "Bestaande persona verbeteren"
+  },
+  "idea": {
+    "character": "Beschrijf het personage dat je in gedachten hebt",
+    "persona": "Beschrijf wie je in chats wilt zijn"
   },
   "kind": {
     "character": "Karakter",
@@ -16,13 +21,30 @@
   "settings": "Instellingen",
   "openCreator": "Smart creator openen",
   "openCreatorBody": "Maak of verbeter karakters en persona's",
-  "drafts": "Je werk",
+  "inProgress": "Mee bezig",
   "empty": "Nog geen concepten",
   "emptyBody": "Kies een karakter of persona om te beginnen",
   "untitled": "Naamloos concept",
   "saved": "Opgeslagen",
   "notSaved": "Concept",
-  "savedBody": "Deze versie is opgeslagen. Open het opgeslagen item om verder te bewerken.",
+  "savedBody": "Deze versie is opgeslagen.",
+  "resume": "Hervatten",
+  "deleteSession": "Sessie ‘{{name}}’ verwijderen?",
+  "delete": "Verwijderen",
+  "deleteBody": "De chat en de conceptgeschiedenis worden verwijderd. Opgeslagen personages en persona’s blijven in je bibliotheek.",
+  "destination": {
+    "label": "Waar opslaan",
+    "update": "“{{name}}” bijwerken",
+    "updateBody": "Vervangt de opgeslagen versie",
+    "newBody": {
+      "character": "“{{name}}” blijft zoals het is. Alleen naam, definitie, scènes en avatar gaan mee.",
+      "persona": "“{{name}}” blijft zoals het is."
+    }
+  },
+  "saveNew": {
+    "character": "Nieuw personage maken",
+    "persona": "Nieuwe persona maken"
+  },
   "openSaved": "Opgeslagen item openen",
   "loadMore": "Meer laden",
   "chat": "Chat",

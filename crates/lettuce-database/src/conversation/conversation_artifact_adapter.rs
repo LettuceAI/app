@@ -967,10 +967,26 @@ impl ConversationArtifactStore for Database {
         let transaction = connection
             .transaction_with_behavior(TransactionBehavior::Immediate)
             .map_err(db_error)?;
-        transaction.execute("DELETE FROM conversation_replay_artifacts WHERE artifact_id = ?1 AND NOT EXISTS (SELECT 1 FROM conversation_message_revisions WHERE provider_replay_artifact_id = ?1) AND NOT EXISTS (SELECT 1 FROM conversation_message_candidates WHERE provider_replay_artifact_id = ?1) AND NOT EXISTS (SELECT 1 FROM tool_executions WHERE provider_replay_artifact_id = ?1) AND NOT EXISTS (SELECT 1 FROM generation_initial_replay_refs WHERE artifact_id = ?1) AND NOT EXISTS (SELECT 1 FROM creation_inference_rounds WHERE provider_replay_artifact_id = ?1) AND NOT EXISTS (SELECT 1 FROM creation_admitted_tool_calls WHERE provider_replay_artifact_id = ?1)", [artifact_id.to_string()]).map_err(db_error)?;
+        cleanup_orphan_replay_in(&transaction, &artifact_id.to_string()).map_err(db_error)?;
         transaction.commit().map_err(db_error)?;
         Ok(())
     }
+}
+
+pub(crate) fn cleanup_orphan_replay_in(
+    transaction: &Transaction<'_>,
+    artifact_id: &str,
+) -> rusqlite::Result<usize> {
+    transaction.execute(
+        "DELETE FROM conversation_replay_artifacts WHERE artifact_id = ?1
+         AND NOT EXISTS (SELECT 1 FROM conversation_message_revisions WHERE provider_replay_artifact_id = ?1)
+         AND NOT EXISTS (SELECT 1 FROM conversation_message_candidates WHERE provider_replay_artifact_id = ?1)
+         AND NOT EXISTS (SELECT 1 FROM tool_executions WHERE provider_replay_artifact_id = ?1)
+         AND NOT EXISTS (SELECT 1 FROM generation_initial_replay_refs WHERE artifact_id = ?1)
+         AND NOT EXISTS (SELECT 1 FROM creation_inference_rounds WHERE provider_replay_artifact_id = ?1)
+         AND NOT EXISTS (SELECT 1 FROM creation_admitted_tool_calls WHERE provider_replay_artifact_id = ?1)",
+        [artifact_id],
+    )
 }
 
 impl ProviderReplayArtifactPort for Database {

@@ -85,6 +85,19 @@ describe("AppEventBridge", () => {
     expect(invalidated()).toEqual(["jobs/detail/j1", "jobs/list"]);
   });
 
+  it("refreshes creator sessions when a background reply finishes", async () => {
+    const { transport, queryClient } = await setup();
+    const detail = queryKeys.creator.detail("work");
+    queryClient.setQueryData(detail, {});
+    queryClient.setQueryData(queryKeys.creator.lists, {});
+    await act(async () => transport.emitAppEvent({
+      type: "job_updated",
+      job: { ...job, kind: "creation_run", subject: { kind: "creation_project", id: "work" } },
+    }));
+    expect(queryClient.getQueryState(detail)?.isInvalidated).toBe(true);
+    expect(queryClient.getQueryState(queryKeys.creator.lists)?.isInvalidated).toBe(true);
+  });
+
   it("refreshes a conversation and its messages when a generation settles", async () => {
     const { transport, invalidated } = await setup();
     await act(async () => transport.emitAppEvent({ type: "generation_settled", conversation_id: "c1", turn_id: "t1" }));

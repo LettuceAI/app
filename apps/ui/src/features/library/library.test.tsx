@@ -241,7 +241,7 @@ describe("library design port", () => {
     };
     const work: CreatorView = {
       summary: { id: "work", kind: "character", name: character.name, target_id: character.id, applied_id: null, updated_at: 1 },
-      revision: 1, proposal, history: [proposal], turns: [], active_job_id: null, reviewed: false,
+      revision: 1, proposal, history: [proposal], turns: [], latest_turn_id: null, active_job_id: null, reviewed: false, resume_proposal_id: null,
       target_changed: false, model_profile_id: null, images: [],
     };
     const start = vi.fn<NonNullable<MockCallHandlers["creatorStart"]>>(() => ok(work));

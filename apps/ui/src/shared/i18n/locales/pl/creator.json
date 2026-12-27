@@ -1,11 +1,16 @@
 {
   "title": "Smart creator",
   "create": "Utwórz",
-  "new": {
-    "character": "Nowa postać",
-    "characterBody": "Zbuduj postać przez rozmowę",
-    "persona": "Nowa persona",
-    "personaBody": "Napisz personę z AI"
+  "start": "Zacznij",
+  "startEmpty": "Zacznij od pustego szkicu",
+  "startEmptyBody": "Wypełnij go samodzielnie lub na czacie",
+  "improve": {
+    "character": "Ulepsz istniejącą postać",
+    "persona": "Ulepsz istniejącą personę"
+  },
+  "idea": {
+    "character": "Opisz postać, którą masz na myśli",
+    "persona": "Opisz, kim chcesz być na czacie"
   },
   "kind": {
     "character": "Postać",
@@ -16,13 +21,30 @@
   "settings": "Ustawienia",
   "openCreator": "Otwórz Smart creator",
   "openCreatorBody": "Twórz lub ulepszaj postacie i persony",
-  "drafts": "Twoja praca",
+  "inProgress": "W toku",
   "empty": "Nie ma jeszcze szkiców",
   "emptyBody": "Wybierz postać lub personę, aby zacząć",
   "untitled": "Szkic bez tytułu",
   "saved": "Zapisano",
   "notSaved": "Szkic",
-  "savedBody": "Ta wersja jest zapisana. Aby kontynuować edycję, otwórz zapisaną pozycję.",
+  "savedBody": "Ta wersja została zapisana.",
+  "resume": "Wznów",
+  "deleteSession": "Usunąć sesję „{{name}}”?",
+  "delete": "Usuń",
+  "deleteBody": "Czat i historia szkiców zostaną usunięte. Zapisane postacie i persony pozostaną w bibliotece.",
+  "destination": {
+    "label": "Gdzie zapisać",
+    "update": "Zaktualizuj „{{name}}”",
+    "updateBody": "Zastępuje zapisaną wersję",
+    "newBody": {
+      "character": "„{{name}}” pozostanie bez zmian. Przenoszone są tylko nazwa, definicja, sceny i awatar.",
+      "persona": "„{{name}}” pozostanie bez zmian."
+    }
+  },
+  "saveNew": {
+    "character": "Utwórz nową postać",
+    "persona": "Utwórz nową personę"
+  },
   "openSaved": "Otwórz zapisaną pozycję",
   "loadMore": "Wczytaj więcej",
   "chat": "Czat",
