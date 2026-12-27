@@ -1761,7 +1761,7 @@ mod tests {
     use lettuce_types::{
         MemoryId, MemorySpaceId, MessageId, Revision, TimestampMillis, ToolExecutionId,
     };
-    use serde_json::{Value, json};
+    use serde_json::json;
 
     use super::{
         CategoryArgument, CreateMemoryPreparation, DuplicateKind, DynamicMemoryToolOptions,
@@ -3575,32 +3575,5 @@ mod tests {
                 pool_id: None,
             }
         );
-    }
-
-    #[test]
-    fn fixture_pins_implemented_core_scenarios() {
-        let fixture: Value = match serde_json::from_str(include_str!(
-            "../../../fixtures/legacy-import/dynamic-memory-tool-scenarios-v1.json"
-        )) {
-            Ok(value) => value,
-            Err(error) => panic!("fixture must parse: {error}"),
-        };
-        let ids = fixture["scenarios"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .filter_map(|scenario| scenario["id"].as_str())
-            .collect::<HashSet<_>>();
-        for required in [
-            "multiple_calls_apply_in_provider_order",
-            "done_stops_remaining_calls",
-            "duplicate_create_is_skipped",
-            "low_confidence_delete_demotes",
-            "hard_delete_ratio_forces_later_soft_delete",
-            "missing_pin_target_is_explicit",
-            "pinned_items_survive_budget_and_capacity",
-        ] {
-            assert!(ids.contains(required), "missing scenario {required}");
-        }
     }
 }

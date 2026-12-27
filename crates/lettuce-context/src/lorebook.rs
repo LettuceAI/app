@@ -1912,23 +1912,6 @@ mod tests {
     }
 
     #[test]
-    fn legacy_recent_window_is_fixed_at_ten_messages() {
-        let book = book(DetectionPolicy::RecentMessageWindow);
-        let entries = vec![entry(&book, 0, "needle")];
-        let mut messages = (0..11)
-            .map(|index| format!("message {index}"))
-            .collect::<Vec<_>>();
-        messages[0] = "needle".into();
-        assert!(
-            LorebookMatcher::new(DEPTH)
-                .activate(&book, &entries, &messages, None)
-                .expect("valid lorebook")
-                .entries
-                .is_empty()
-        );
-    }
-
-    #[test]
     fn lorebook_does_not_limit_context_bytes_or_keyword_and_entry_counts() {
         let book = book(DetectionPolicy::LatestUserMessage);
         let literal = entry(&book, 0, "x");

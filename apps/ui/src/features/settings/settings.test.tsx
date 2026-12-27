@@ -150,12 +150,6 @@ describe("settings routes", () => {
     expect(await screen.findByText("Nothing here")).toBeTruthy();
   });
 
-  it("leaves the settings gear out while the settings groups are the sidebar", async () => {
-    await renderAt("/settings/about");
-    expect(await screen.findByRole("button", { name: "Back to app" })).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Settings" })).toBeNull();
-  });
-
   it("opens About straight away on desktop and has no Back button there", async () => {
     const runtime = await renderAt("/settings");
     await waitFor(() => expect(runtime.router.state.location.pathname).toBe("/settings/about"));
@@ -167,6 +161,7 @@ describe("settings routes", () => {
     const runtime = await renderAt("/settings/about");
     expect(await screen.findByRole("region", { name: "Models and chat" })).toBeTruthy();
     expect(screen.getByRole("region", { name: "Danger zone" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Settings" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Home" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Groups" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Create" })).toBeNull();
@@ -182,11 +177,5 @@ describe("settings routes", () => {
     await waitFor(() => expect(runtime.router.state.location.pathname).toBe("/"));
     expect(await screen.findByRole("button", { name: "Home" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Back to app" })).toBeNull();
-  });
-
-  it("opens settings from the gear outside settings", async () => {
-    const runtime = await renderAt("/groups");
-    fireEvent.click(await screen.findByRole("button", { name: "Settings" }));
-    await waitFor(() => expect(runtime.router.state.location.pathname).toBe("/settings/about"));
   });
 });

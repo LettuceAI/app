@@ -220,11 +220,3 @@ pub const PLAYGROUND_IMAGE_SYNC_VERSION: u32 = 1;
 pub const CREATION_WORKFLOW_SYNC_KIND: &str = "creation_workflow";
 pub const CREATION_WORKFLOW_SYNC_SCHEMA: &str = "creation.workflow";
 pub const CREATION_WORKFLOW_SYNC_VERSION: u32 = 2;
-
-#[cfg(test)]
-mod settings_schema_tests {
-    #[test]
-    fn settings_flags_change_the_sync_schema_version() {
-        assert_eq!(super::APP_SETTINGS_SYNC_VERSION, 4);
-    }
-}

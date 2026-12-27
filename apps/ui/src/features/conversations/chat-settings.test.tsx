@@ -374,13 +374,6 @@ describe("chat settings panel", () => {
     expect(redirected.router.state.location.search).toEqual({ panel: "settings" });
   });
 
-  it("opens from the header options button", async () => {
-    const runtime = await open({ calls: panelCalls });
-    fireEvent.click(await screen.findByRole("button", { name: "Chat options" }));
-    await waitFor(() => expect(runtime.router.state.location.search).toEqual({ panel: "settings" }));
-    expect(await screen.findByRole("dialog")).toBeTruthy();
-  });
-
   it("loads activity before opening settings without fetching character history", async () => {
     const activity = { count: 0, updated_at: 1_700_000_000_000 };
     const count = vi.fn<NonNullable<MockCallHandlers["conversationMessageCount"]>>(() => ({ status: "ok", data: activity }));
@@ -780,10 +773,11 @@ describe("chat settings panel", () => {
     await waitFor(() => expect(panel.queryByRole("button", { name: "Save" })).toBeNull());
   });
 
-  it("closes a pushed panel by going back, leaving no extra history entry", async () => {
+  it("opens settings from the header and closes without leaving a history entry", async () => {
     const runtime = await open({ calls: panelCalls });
     fireEvent.click(await screen.findByRole("button", { name: "Chat options" }));
     await screen.findByRole("dialog");
+    expect(runtime.router.state.location.search).toEqual({ panel: "settings" });
     expect(runtime.router.history.location.state.panelPushed).toBe(true);
     fireEvent.click(screen.getByRole("button", { name: "Close" }));
     await waitFor(() => expect(runtime.router.state.location.search).toEqual({}));
