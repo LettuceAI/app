@@ -1041,7 +1041,20 @@ pub(crate) fn read_workflows_in(
             })
         })
         .collect::<Result<Vec<_>, CreationRepositoryError>>()?;
+        let saved_versions = transaction.prepare(
+            "SELECT workflow_revision, proposal_id, target_id, target_revision, applied_at
+             FROM creator_saved_versions WHERE workflow_id=?1 ORDER BY workflow_revision",
+        ).map_err(storage)?.query_map([workflow_id.to_string()], |row| {
+            Ok(lettuce_transfer::BackupCreatorSave {
+                workflow_revision: revision(row.get(0)?)?,
+                proposal_id: parse_id(row.get(1)?)?,
+                target_id: row.get(2)?,
+                target_revision: revision(row.get(3)?)?,
+                applied_at: TimestampMillis::new(row.get(4)?),
+            })
+        }).map_err(storage)?.collect::<rusqlite::Result<Vec<_>>>().map_err(storage)?;
         workflows.push(lettuce_transfer::BackupCreationWorkflow {
+            saved_versions,
             workflow,
             proposals,
             turns,
@@ -1052,6 +1065,44 @@ pub(crate) fn read_workflows_in(
         });
     }
     Ok(workflows)
+}
+
+// An older peer advanced the revision once per sync batch. The intermediate
+// proposals still exist, but only local attempts and the final workflow record
+// specify exactly which revision had to be current. Replay between those points.
+fn restore_draft_path(
+    tx: &Transaction<'_>,
+    id: CreationWorkflowId,
+    path: &mut Vec<&CreationProposal>,
+    revision: &mut u64,
+    expected: Revision,
+) -> Result<(), CreationRepositoryError> {
+    let invalid = CreationRepositoryError::Invalid { reason: "inconsistent creator revision history" };
+    let count = expected.get().checked_sub(*revision)
+        .and_then(|n| usize::try_from(n).ok())
+        .filter(|n| *n < path.len())
+        .ok_or(invalid)?;
+    // Keep both endpoints. A rewind A -> B -> A can disappear as a pair,
+    // while A -> B -> C can become A -> C. SQLite disallows A -> A.
+    while path.len() > count + 1 {
+        let end = path.len() - 1;
+        if end >= count + 2 && path[end - 2].id == path[end].id {
+            path.truncate(end - 1);
+        } else if let Some(index) = path.windows(3).rposition(|p| p[0].id != p[2].id) {
+            path.remove(index + 1);
+        } else {
+            return Err(invalid);
+        }
+    }
+    for proposal in path.iter().skip(1) {
+        tx.execute(
+            "UPDATE creation_workflows SET stage=?2,current_proposal_id=?3,revision=revision+1 WHERE id=?1",
+            params![id.to_string(), stage_name(proposal.stage), proposal.id.to_string()],
+        ).map_err(storage)?;
+    }
+    path.drain(..count);
+    *revision = expected.get();
+    Ok(())
 }
 
 /// Writes a backed-up creation workflow: its proposal chain advances turn by
@@ -1091,6 +1142,7 @@ pub(crate) fn insert_restored_workflow_in(
     let mut revision = 1_u64;
     let mut current = first.id;
     let mut restored_proposals = 1_usize;
+    let mut path = vec![first];
     {
         for turn in &backup.turns {
             if turn.base_proposal_id != current {
@@ -1101,19 +1153,7 @@ pub(crate) fn insert_restored_workflow_in(
                     .ok_or(CreationRepositoryError::Invalid {
                         reason: "insert restored workflow in: a required value is missing",
                     })?;
-                revision += 1;
-                transaction
-                    .execute(
-                        "UPDATE creation_workflows SET stage=?2,current_proposal_id=?3,revision=?4,updated_at=?5 WHERE id=?1",
-                        params![
-                            workflow.id.to_string(),
-                            stage_name(base.stage),
-                            base.id.to_string(),
-                            sql_u64(revision)?,
-                            turn.created_at.get(),
-                        ],
-                    )
-                    .map_err(storage)?;
+                path.push(base);
                 current = base.id;
             }
             transaction
@@ -1139,6 +1179,7 @@ pub(crate) fn insert_restored_workflow_in(
                 .filter(|value| value.attempt.turn_id == turn.id)
             {
                 let attempt = &value.attempt;
+                restore_draft_path(transaction, workflow.id, &mut path, &mut revision, attempt.workflow_revision)?;
                 transaction
                 .execute(
                     "INSERT INTO creation_inference_attempts \
@@ -1240,24 +1281,12 @@ pub(crate) fn insert_restored_workflow_in(
             }
             insert_proposal(transaction, workflow.id, proposal)?;
             restored_proposals += 1;
-            revision += 1;
-            transaction
-                .execute(
-                    "UPDATE creation_workflows SET stage=?2,current_proposal_id=?3,revision=?4,updated_at=?5 WHERE id=?1",
-                    params![
-                        workflow.id.to_string(),
-                        stage_name(proposal.stage),
-                        proposal.id.to_string(),
-                        sql_u64(revision)?,
-                        proposal.created_at.get(),
-                    ],
-                )
-                .map_err(storage)?;
+            path.push(proposal);
             current = proposal.id;
         }
     }
-    if revision != workflow.revision.get()
-        || current != workflow.current_proposal_id
+    restore_draft_path(transaction, workflow.id, &mut path, &mut revision, workflow.revision)?;
+    if current != workflow.current_proposal_id
         || restored_proposals != backup.proposals.len()
     {
         return Err(CreationRepositoryError::Invalid {
@@ -1270,6 +1299,16 @@ pub(crate) fn insert_restored_workflow_in(
             params![workflow.id.to_string(), workflow.updated_at.get()],
         )
         .map_err(storage)?;
+    for save in &backup.saved_versions {
+        transaction.execute(
+            "INSERT INTO creator_saved_versions
+             (workflow_id, workflow_revision, proposal_id, target_id, target_revision, applied_at)
+             VALUES (?1,?2,?3,?4,?5,?6)",
+            params![workflow.id.to_string(), sql_u64(save.workflow_revision.get())?,
+                save.proposal_id.to_string(), save.target_id, sql_u64(save.target_revision.get())?,
+                save.applied_at.get()],
+        ).map_err(storage)?;
+    }
     if let Some(receipt) = &backup.persona_receipt {
         insert_apply_receipt(transaction, receipt)?;
     }
@@ -1422,9 +1461,7 @@ pub(crate) fn sync_merge_workflow(
         if local.workflow.target.kind() != workflow.target.kind()
             || local.workflow.created_at != workflow.created_at
             || !incoming.turns.starts_with(&local.turns)
-            || !incoming.proposals.starts_with(&local.proposals)
-            || local.proposals.last().map(|p| p.id) != Some(local.workflow.current_proposal_id)
-            || incoming.proposals.last().map(|p| p.id) != Some(current.id)
+            || !local.proposals.iter().all(|proposal| incoming.proposals.contains(proposal))
         {
             return Ok(false);
         }
@@ -1444,6 +1481,15 @@ pub(crate) fn sync_merge_workflow(
                 |row| row.get(0),
             )
             .map_err(storage)
+    };
+    // Follow every draft transition, including a regeneration's rewind. Restore
+    // replays the same transitions, even when sync delivered them in one batch.
+    let advance = |proposal: &CreationProposal| {
+        transaction.execute(
+            "UPDATE creation_workflows SET stage=?2,current_proposal_id=?3,revision=revision+1
+             WHERE id=?1 AND current_proposal_id<>?3",
+            params![id.to_string(), stage_name(proposal.stage), proposal.id.to_string()],
+        ).map_err(storage)
     };
     let mut turns = incoming.turns.iter().collect::<Vec<_>>();
     turns.sort_by_key(|turn| turn.ordinal);
@@ -1468,6 +1514,9 @@ pub(crate) fn sync_merge_workflow(
                 };
                 if taken || !regenerated_here || !proposal_here(turn.base_proposal_id)? {
                     return Ok(false);
+                }
+                if turn.regenerated_turn_id.is_some() {
+                    advance(&load_proposal_conn(transaction, turn.base_proposal_id)?)?;
                 }
                 transaction
                     .execute(
@@ -1512,39 +1561,15 @@ pub(crate) fn sync_merge_workflow(
             return Ok(false);
         }
         insert_proposal(transaction, id, proposal)?;
+        advance(proposal)?;
     }
-    if !proposal_here(current.id)? {
+    if load_workflow_conn(transaction, id)?.current_proposal_id != current.id {
         return Ok(false);
     }
-    let local_current: String = transaction
-        .query_row(
-            "SELECT current_proposal_id FROM creation_workflows WHERE id=?1",
-            [id.to_string()],
-            |row| row.get(0),
-        )
-        .map_err(storage)?;
-    if local_current != current.id.to_string() || load_workflow_conn(transaction, id)?.target != workflow.target {
-        transaction
-            .execute(
-                "UPDATE creation_workflows SET stage=?2,current_proposal_id=?3,\
-                 revision=revision+1,updated_at=max(updated_at,?4),target_json=?5 WHERE id=?1",
-                params![
-                    id.to_string(),
-                    stage_name(current.stage),
-                    current.id.to_string(),
-                    workflow.updated_at.get(),
-                    encode(&workflow.target)?,
-                ],
-            )
-            .map_err(storage)?;
-    } else {
-        transaction
-            .execute(
-                "UPDATE creation_workflows SET updated_at=max(updated_at,?2) WHERE id=?1",
-                params![id.to_string(), workflow.updated_at.get()],
-            )
-            .map_err(storage)?;
-    }
+    transaction.execute(
+        "UPDATE creation_workflows SET target_json=?2,updated_at=max(updated_at,?3) WHERE id=?1",
+        params![id.to_string(), encode(&workflow.target)?, workflow.updated_at.get()],
+    ).map_err(storage)?;
     Ok(true)
 }
 
@@ -3930,6 +3955,17 @@ mod tests {
         let synced = peer.creator_workspace(workflow.id).expect("synced resume");
         assert_eq!(synced.resume_proposal_id, Some(baseline));
         assert_eq!(synced.workflow.target, db.load_workflow(workflow.id).unwrap().target);
+        let late = Database::open_in_memory().unwrap();
+        sync_once(&db, &late, 22);
+        let synced = late.load_workflow(workflow.id).unwrap();
+        assert_eq!(synced.revision, db.load_workflow(workflow.id).unwrap().revision);
+        use crate::backup::restore_writer::tests::backup_round_trip;
+        backup_round_trip(&late, |graph| {
+            assert!(graph.creation.workflows[0].saved_versions.is_empty());
+        });
+        backup_round_trip(&late, |graph| {
+            graph.creation.workflows[0].workflow.revision = Revision::new(2);
+        });
         let restored = Database::open_in_memory().expect("restored");
         {
             let mut source = db.connection().unwrap();
@@ -3943,9 +3979,83 @@ mod tests {
             assert!(!super::sync_merge_workflow(&tx, &incoming).expect("reject mismatched target"));
             tx.commit().unwrap();
         }
+        use lettuce_transfer::{ProviderBackupSource, ProviderBackupRestoreWriter};
+        let graph = db.read_provider_backup_graph().unwrap();
+        let versions = &graph.creation.workflows[0].saved_versions;
+        assert_eq!(versions.len(), 1);
+        assert_eq!(versions[0].target_id, persona.to_string());
+        let sections = lettuce_transfer::provider_backup_sections(graph, vec![], vec![], vec![]).unwrap();
+        let bytes = lettuce_transfer::seal_backup("test", now, "test-password", sections).unwrap();
+        let plan = lettuce_transfer::decode_provider_backup_restore_plan(
+            std::io::Cursor::new(bytes), "test-password",
+        ).unwrap();
+        let restored = Database::open_in_memory().unwrap();
+        restored.restore_provider_backup_graph(&plan.graph, &plan.artifacts).unwrap();
+        let graph = restored.read_provider_backup_graph().unwrap();
+        assert_eq!(graph.creation, plan.graph.creation);
+        assert_eq!(graph.creation.workflows[0].saved_versions.len(), 1);
         let work = restored.creator_workspace(workflow.id).expect("restored session");
         assert_eq!(work.resume_proposal_id, Some(baseline));
         assert!(matches!(work.workflow.target, CreationTarget::ExistingPersona { id, .. } if id == persona));
+    }
+
+    #[test]
+    fn creation_helper_sessions_continue_after_saving_a_character_copy() {
+        use crate::backup::restore_writer::tests::backup_round_trip;
+        let db = Database::open_in_memory().unwrap();
+        let draft = CreationDraft::Character {
+            name: Some("Aster".into()),
+            definition: Some("A quiet navigator.".into()),
+            scenes: vec![],
+            avatar: None,
+        };
+        let (workflow, saved) = confirmed_workflow(&db, CreationTarget::NewCharacter, draft.clone(), 10);
+        let original = CharacterId::new();
+        let copy = CharacterId::new();
+        db.apply_new_character(ConfirmedCharacterApply {
+            workflow_id: workflow.id,
+            expected_workflow_revision: workflow.revision,
+            proposal_id: saved,
+            destination_character_id: original,
+            now: TimestampMillis::new(15),
+        }).unwrap();
+        let edit = |expected_revision, review, at| super::CreatorUserEdit {
+            workflow_id: workflow.id,
+            expected_revision,
+            turn_id: CreationTurnId::new(),
+            proposal_id: CreationProposalId::new(),
+            draft: draft.clone(),
+            review,
+            now: TimestampMillis::new(at),
+        };
+        db.commit_api_operation("creator_resume", "copy", "digest", TimestampMillis::new(25), |scope| {
+            scope.creator_resume(edit(workflow.revision, false, 20), saved, None).unwrap();
+            let review = scope.creator_edit(edit(workflow.revision.next().unwrap(), true, 21)).unwrap();
+            scope.creator_copy_target(workflow.id, review.revision).unwrap();
+            scope.creator_apply_new_character(ConfirmedCharacterApply {
+                workflow_id: workflow.id,
+                expected_workflow_revision: review.revision,
+                proposal_id: review.current_proposal_id,
+                destination_character_id: copy,
+                now: TimestampMillis::new(22),
+            }, true).unwrap();
+            Ok::<_, crate::ApiOperationError>(())
+        }).unwrap();
+        let (graph, restored) = backup_round_trip(&db, |_| {});
+        let history = &graph.creation.workflows[0];
+        assert_eq!(history.saved_versions[0].target_id, original.to_string());
+        assert_eq!(history.character_receipt.as_ref().unwrap().character_id, copy);
+        let work = restored.creator_workspace(workflow.id).unwrap();
+        restored.commit_api_operation("creator_resume", "again", "digest", TimestampMillis::new(30), |scope| {
+            scope.creator_resume(edit(work.workflow.revision, false, 30), work.proposal.id, None).unwrap();
+            Ok::<_, crate::ApiOperationError>(())
+        }).unwrap();
+        let (graph, restored) = backup_round_trip(&restored, |_| {});
+        let versions = &graph.creation.workflows[0].saved_versions;
+        assert_eq!(versions.len(), 2);
+        assert_eq!(versions[1].target_id, copy.to_string());
+        assert!(matches!(restored.load_workflow(workflow.id).unwrap().target,
+            CreationTarget::ExistingCharacter { id, .. } if id == copy));
     }
 
     fn confirmed_workflow(
@@ -7152,6 +7262,16 @@ mod tests {
         drop(transaction);
         drop(connection);
         assert_eq!(backup[0].proposals.len(), 3);
+        let mut old_sync = backup[0].clone();
+        old_sync.attempts.clear();
+        old_sync.workflow.revision = Revision::new(2);
+        let old_peer = Database::open_in_memory().unwrap();
+        {
+            let mut conn = old_peer.connection().unwrap();
+            let tx = conn.transaction().unwrap();
+            insert_restored_workflow_in(&tx, &old_sync).expect("batched sync with rewind");
+            assert_eq!(read_workflows_in(&tx).unwrap(), vec![old_sync]);
+        }
         let restored = Database::open_in_memory().expect("restored database");
         let mut connection = restored.connection().expect("connection");
         let transaction = connection.transaction().expect("transaction");

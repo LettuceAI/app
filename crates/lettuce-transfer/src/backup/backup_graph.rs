@@ -177,9 +177,21 @@ pub struct BackupCreationWorkflow {
     pub proposals: Vec<lettuce_creation::CreationProposal>,
     pub turns: Vec<lettuce_creation::CreationTurn>,
     pub attempts: Vec<BackupCreationAttempt>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub saved_versions: Vec<BackupCreatorSave>,
     pub persona_receipt: Option<lettuce_creation::CreationApplyReceipt>,
     pub character_receipt: Option<lettuce_creation::CreationCharacterApplyReceipt>,
     pub lorebook_receipt: Option<lettuce_creation::CreationLorebookApplyReceipt>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BackupCreatorSave {
+    pub workflow_revision: Revision,
+    pub proposal_id: lettuce_types::CreationProposalId,
+    pub target_id: String,
+    pub target_revision: Revision,
+    pub applied_at: TimestampMillis,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -859,6 +871,28 @@ pub fn canonicalize_and_validate(
             .proposals
             .sort_by_key(|proposal| (proposal.ordinal, proposal.created_at, proposal.id));
         entry.turns.sort_by_key(|turn| turn.ordinal);
+        entry.saved_versions.sort_by_key(|save| save.workflow_revision);
+        let mut saved = BTreeSet::new();
+        let mut previous = 0;
+        for save in &entry.saved_versions {
+            let valid_target = match entry.workflow.target.kind() {
+                lettuce_creation::CreationTargetKind::Character => save.target_id.parse::<CharacterId>().is_ok(),
+                lettuce_creation::CreationTargetKind::Persona => save.target_id.parse::<PersonaId>().is_ok(),
+                lettuce_creation::CreationTargetKind::Lorebook => false,
+            };
+            if !valid_target || save.target_revision.get() == 0
+                || save.workflow_revision.get() <= previous
+                || save.workflow_revision >= entry.workflow.revision
+                || !saved.insert(save.proposal_id)
+                || !entry.proposals.iter().any(|proposal| proposal.id == save.proposal_id
+                    && proposal.stage == lettuce_creation::CreationStage::AwaitingConfirmation)
+            {
+                return Err(ProviderBackupGraphError::InvalidGraph {
+                    reason: "invalid archived creator save",
+                });
+            }
+            previous = save.workflow_revision.get();
+        }
         let turn_ordinals = entry
             .turns
             .iter()
