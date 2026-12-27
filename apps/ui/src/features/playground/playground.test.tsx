@@ -175,6 +175,25 @@ describe("playground generate", () => {
     expect(screen.queryByRole("button", { name: "Remove mask" })).toBeNull();
   });
 
+  it("lists usable LoRAs first, searches them and toggles a pick", async () => {
+    const lora = (path: string, compatibility: "compatible" | "incompatible" = "compatible", keywords: string[] = []) => ({ path: `/loras/${path}`, filename: path, bytes_on_disk: 1, keywords, keyword_source: "manual" as const, architecture: "flux", architecture_source: "metadata" as const, compatibility });
+    await mount({ calls: { lorasList: () => ok({ loras: [lora("wrong", "incompatible"), lora("base.safetensors"), ...["a", "b", "c", "d", "e", "f", "g"].map((name) => lora(`${name}-style`)), lora("rain", "compatible", ["wet street"])] }) } });
+    fireEvent.click(await screen.findByRole("button", { name: "Add" }));
+    const rows = await screen.findAllByRole("checkbox", { name: /flux/ });
+    expect(rows[0]!.textContent).toContain("a-style");
+    expect(rows.at(-2)!.textContent).toContain("base.safetensors");
+    expect(rows.at(-2)!.getAttribute("aria-checked")).toBe("true");
+    expect(rows.at(-1)!.textContent).toContain("Incompatible LoRA");
+    expect((rows.at(-1) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.change(screen.getByRole("searchbox", { name: "Search LoRAs" }), { target: { value: "wet" } });
+    const found = screen.getByRole("checkbox", { name: /rain/ });
+    expect(screen.queryByRole("checkbox", { name: /a-style/ })).toBeNull();
+    fireEvent.click(found);
+    expect(await screen.findByRole("checkbox", { name: /rain/, checked: true })).toBeTruthy();
+    fireEvent.click(screen.getByRole("checkbox", { name: /rain/ }));
+    expect(await screen.findByRole("checkbox", { name: /rain/, checked: false })).toBeTruthy();
+  });
+
   it("sends a local run with its own LoRAs and the model's settings", async () => {
     const { generate } = await mount();
     await writePrompt("  a lighthouse  ");

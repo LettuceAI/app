@@ -1,16 +1,16 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
-import { AlertTriangle, Check, Layers, Plus, RefreshCw, Trash2 } from "lucide-react";
-import { EmptyState, icon, IconButton, ListGroup, ListRowButton, Sheet, Slider, Text } from "@lettuceai/crisp";
+import { Plus, RefreshCw, Trash2 } from "lucide-react";
+import { icon, IconButton, ListGroup, ListRowButton, Slider, Text } from "@lettuceai/crisp";
 import { appStatusQuery } from "@/api/app-status-query";
 import type { ApiClient } from "@/api/client";
 import type { LibraryImageRecommendation } from "@/api/generated/bindings";
 import { queryKeys } from "@/api/query-keys";
 import { parseModelConfig } from "@/entities/model/model-config";
-import { FailureState } from "@/shared/ui/FailureState";
 import { SliderValue } from "@/shared/ui/SliderValue";
-import { RowsSkeleton } from "@/shared/ui/skeletons";
+import { LoraPicker } from "./LoraPicker";
+import { useOpenLoraLibrary } from "./use-open-lora-library";
 
 const defaultStrength = 0.8;
 
@@ -22,6 +22,7 @@ export function SceneLora({ api, value, onChange }: {
   const { t } = useTranslation("playground");
   const { t: settings } = useTranslation("settings");
   const [open, setOpen] = useState(false);
+  const openLibrary = useOpenLoraLibrary();
   const platform = useQuery(appStatusQuery(api)).data?.platform;
   const preferences = useQuery({ queryKey: queryKeys.settings.detail(), queryFn: () => api.call("settingsGet"), enabled: open });
   const modelId = preferences.data?.global.image_generation?.scene_model_profile_id;
@@ -51,23 +52,17 @@ export function SceneLora({ api, value, onChange }: {
       <ListRowButton icon={value ? <RefreshCw size={icon.lg} /> : <Plus size={icon.lg} />} title={value ? settings("modelEditor.changeComponent") : t("loras.pickerTitle")} chevron={false} onClick={() => setOpen(true)} />
     </ListGroup>
     <Text variant="hint">{t("loras.sceneHint")}</Text>
-    <Sheet open={open} placement="auto" title={t("loras.pickerTitle")} onClose={() => setOpen(false)}>
-      {library.isError ? <FailureState size="sm" error={library.error} onRetry={() => void library.refetch()} />
-        : library.isPending ? <RowsSkeleton icon={false} />
-        : !library.data.loras.length ? <EmptyState size="sm" title={settings("image.local.lora.empty")} description={settings("image.local.lora.emptyBody")} />
-        : <ListGroup>{library.data.loras.map((file) => {
-          const chosen = file.path === value?.unresolved_legacy_name;
-          const incompatible = file.compatibility === "incompatible";
-          const architecture = file.architecture ?? t("loras.unknownBase");
-          const detail = incompatible ? t("loras.incompatible") : file.keywords.slice(0, 4).join(", ");
-          return <ListRowButton key={file.path} icon={<Layers size={icon.lg} />} title={file.filename} chevron={false} disabled={incompatible}
-            description={detail ? `${architecture} · ${detail}` : architecture}
-            trailing={chosen ? <Check size={icon.md} className="text-accent" /> : incompatible ? <AlertTriangle size={icon.md} className="text-danger" /> : undefined}
-            onClick={() => {
-              onChange({ artifact_id: null, unresolved_legacy_name: file.path, strength });
-              setOpen(false);
-            }} />;
-        })}</ListGroup>}
-    </Sheet>
+    <LoraPicker
+      open={open}
+      onClose={() => setOpen(false)}
+      title={value ? t("loras.changeTitle") : t("loras.pickerTitle")}
+      library={library}
+      selected={new Set(value?.unresolved_legacy_name ? [value.unresolved_legacy_name] : [])}
+      onPick={(file) => {
+        onChange({ artifact_id: null, unresolved_legacy_name: file.path, strength });
+        setOpen(false);
+      }}
+      onOpenLibrary={openLibrary}
+    />
   </div>;
 }

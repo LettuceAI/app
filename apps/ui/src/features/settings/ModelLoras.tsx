@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from "react";
-import { AlertTriangle, Check, FolderOpen, Layers, Plus, Tags, Trash2 } from "lucide-react";
+import { Plus, Tags, Trash2 } from "lucide-react";
 import { useMutation } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
-import { Button, EmptyState, Field, icon, IconButton, ListGroup, ListRow, ListRowButton, Sheet, Slider, Switch, Textarea } from "@lettuceai/crisp";
+import { Button, Field, icon, IconButton, ListGroup, ListRow, ListRowButton, Sheet, Slider, Switch, Textarea } from "@lettuceai/crisp";
 import type { InstalledLora, LoraKeywordDiscovery } from "@/api/generated/bindings";
+import { LoraPicker } from "@/entities/image-input";
 import { writeField, type ModelConfig, type ModelLora } from "@/entities/model/model-config";
 import { FailureState } from "@/shared/ui/FailureState";
-import { RowsSkeleton } from "@/shared/ui/skeletons";
 import { SliderValue } from "@/shared/ui/SliderValue";
 import { useSettingsApi } from "./data";
 import type { useModelLoras } from "./use-model-loras";
@@ -52,8 +52,9 @@ export function ModelLoras({ config, onChange, editor, onOpenLibrary }: {
     if ((result?.compatibility ?? file.compatibility) === "incompatible") return;
     const keywords = result?.keywords ?? file.keywords;
     set([...loras, { path: file.path, multiplier: defaultMultiplier, keywords, is_high_noise: false }]);
+    if (keywords.length || (result?.source ?? file.keyword_source) !== "none") return;
     setPicking(false);
-    if (!keywords.length && (result?.source ?? file.keyword_source) === "none") setEditing(file.path);
+    setEditing(file.path);
   };
   const closePicker = () => {
     watcher.current?.abort();
@@ -72,7 +73,6 @@ export function ModelLoras({ config, onChange, editor, onOpenLibrary }: {
       : t(file?.keyword_source === "manual" ? "image.local.lora.alwaysActive" : "image.local.lora.noKeywords");
     return { text: file ? `${architecture(file)} · ${keywords}` : keywords };
   };
-  const library = list.data?.loras ?? [];
   const chosen = new Set(loras.map((lora) => lora.path));
 
   return <>
@@ -102,26 +102,21 @@ export function ModelLoras({ config, onChange, editor, onOpenLibrary }: {
       })}
       <ListRowButton icon={<Plus size={icon.lg} />} title={t("modelEditor.addLora")} chevron={false} onClick={() => setPicking(true)} />
     </ListGroup>
-    <Sheet open={picking} onClose={closePicker} placement="auto" size="md" title={t("modelEditor.addLora")}>
-      <div className="space-y-5">
-        <ListGroup>
-          <ListRowButton icon={<FolderOpen size={icon.lg} />} title={playground("loras.openLibrary")} description={playground("loras.libraryDescription")} onClick={() => { closePicker(); onOpenLibrary(); }} />
-        </ListGroup>
-        {list.isError ? <FailureState size="sm" error={list.error} onRetry={() => void list.refetch()} />
-          : list.isPending ? <RowsSkeleton icon={false} />
-          : library.length === 0 ? <EmptyState size="sm" title={t("image.local.lora.empty")} />
-          : <ListGroup>{library.map((file) => {
-            const on = chosen.has(file.path);
-            const incompatible = file.compatibility === "incompatible";
-            const finding = discover.isPending && discover.variables.path === file.path;
-            return <ListRowButton key={file.path} icon={<Layers size={icon.lg} />} title={file.filename} chevron={false}
-              description={finding ? <span role="status">{t("modelEditor.loraFinding")}</span> : incompatible ? `${architecture(file)} · ${playground("loras.incompatible")}` : architecture(file)}
-              trailing={on ? <Check size={icon.md} className="text-accent" /> : incompatible ? <AlertTriangle size={icon.md} className="text-danger" /> : undefined}
-              disabled={on || incompatible || (discover.isPending && !finding)}
-              onClick={() => { if (!discover.isPending) discover.mutate(file, { onSuccess: (result) => add(file, result), onError: () => add(file) }); }} />;
-          })}</ListGroup>}
-      </div>
-    </Sheet>
+    <LoraPicker
+      multiple
+      open={picking}
+      onClose={closePicker}
+      title={t("modelEditor.addLora")}
+      library={list}
+      selected={chosen}
+      finding={discover.isPending ? discover.variables.path : undefined}
+      onPick={(file) => {
+        if (discover.isPending) return;
+        if (chosen.has(file.path)) return set(loras.filter((lora) => lora.path !== file.path));
+        discover.mutate(file, { onSuccess: (result) => add(file, result), onError: () => add(file) });
+      }}
+      onOpenLibrary={onOpenLibrary}
+    />
     <LoraKeywordSheet editor={editor} onSaved={(path, keywords) => set(loras.map((item) => item.path === path ? { ...item, keywords } : item))} />
   </>;
 }

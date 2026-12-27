@@ -1,16 +1,14 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { useNavigate } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
-import { AlertTriangle, Check, FolderOpen, Layers, Plus, Trash2 } from "lucide-react";
-import { EmptyState, icon, IconButton, ListGroup, ListRow, ListRowButton, Sheet, Slider } from "@lettuceai/crisp";
-import { RowsSkeleton } from "@/shared/ui/skeletons";
+import { Plus, Trash2 } from "lucide-react";
+import { icon, IconButton, ListGroup, ListRow, ListRowButton, Slider } from "@lettuceai/crisp";
 import type { InstalledLora } from "@/api/generated/bindings";
 import { queryKeys } from "@/api/query-keys";
 import { useApi } from "@/api/use-api";
 import type { ModelChoice } from "@/entities/model";
+import { LoraPicker, useOpenLoraLibrary } from "@/entities/image-input";
 import { parseModelConfig } from "@/entities/model/model-config";
-import { FailureState } from "@/shared/ui/FailureState";
 import { SliderValue } from "@/shared/ui/SliderValue";
 import type { PlaygroundDraft } from "./playground-data";
 
@@ -24,7 +22,7 @@ export function LoraSection({ choice, draft, update }: {
 }) {
   const { t } = useTranslation("playground");
   const api = useApi();
-  const navigate = useNavigate();
+  const openLibrary = useOpenLoraLibrary();
   const [picking, setPicking] = useState(false);
   const profileId = parseModelConfig(choice.model.config).stable_diffusion.cpp?.profile_id ?? null;
   const library = useQuery({
@@ -36,11 +34,11 @@ export function LoraSection({ choice, draft, update }: {
   const chosen = new Set(selected.map((lora) => lora.path));
   const architecture = (file: InstalledLora | undefined) => file?.architecture ?? t("loras.unknownBase");
 
-  const add = (file: InstalledLora) => {
-    if (chosen.has(file.path)) return;
-    update({ loras: [...selected, { path: file.path, multiplier: defaultMultiplier, keywords: file.keywords }] });
-    setPicking(false);
-  };
+  const toggle = (file: InstalledLora) => update({
+    loras: chosen.has(file.path)
+      ? selected.filter((item) => item.path !== file.path)
+      : [...selected, { path: file.path, multiplier: defaultMultiplier, keywords: file.keywords }],
+  });
 
   return (
     <>
@@ -72,44 +70,7 @@ export function LoraSection({ choice, draft, update }: {
         <ListRowButton icon={<Plus size={icon.lg} />} title={t("loras.add")} chevron={false} onClick={() => setPicking(true)} />
       </ListGroup>
 
-      <Sheet open={picking} onClose={() => setPicking(false)} size="md" title={t("loras.pickerTitle")}>
-        <div className="space-y-5">
-          <ListGroup>
-            <ListRowButton
-              icon={<FolderOpen size={icon.lg} />}
-              title={t("loras.openLibrary")}
-              description={t("loras.libraryDescription")}
-              onClick={() => void navigate({ to: "/settings/$section", params: { section: "imageGeneration" }, search: { localImageView: "loras" } })}
-            />
-          </ListGroup>
-          {library.isError ? (
-            <FailureState size="sm" error={library.error} onRetry={() => void library.refetch()} />
-          ) : library.isPending ? (
-            <RowsSkeleton icon={false} />
-          ) : files.length === 0 ? (
-            <EmptyState size="sm" title={t("loras.none")} />
-          ) : (
-            <ListGroup>
-              {files.map((file) => {
-                const incompatible = file.compatibility === "incompatible";
-                const on = chosen.has(file.path);
-                return (
-                  <ListRowButton
-                    key={file.path}
-                    icon={<Layers size={icon.lg} />}
-                    title={file.filename}
-                    description={incompatible ? `${architecture(file)} · ${t("loras.incompatible")}` : architecture(file)}
-                    chevron={false}
-                    trailing={on ? <Check size={icon.md} className="text-accent" /> : incompatible ? <AlertTriangle size={icon.md} className="text-danger" /> : undefined}
-                    disabled={on || incompatible}
-                    onClick={() => add(file)}
-                  />
-                );
-              })}
-            </ListGroup>
-          )}
-        </div>
-      </Sheet>
+      <LoraPicker multiple open={picking} onClose={() => setPicking(false)} title={t("loras.pickerTitle")} library={library} selected={chosen} onPick={toggle} onOpenLibrary={openLibrary} />
     </>
   );
 }

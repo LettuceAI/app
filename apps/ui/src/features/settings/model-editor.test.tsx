@@ -657,7 +657,7 @@ describe("model editor page", () => {
     await click(/^LoRAs/);
     if (mode !== "existing") {
       await click("Add a LoRA");
-      await click(/film.safetensors/);
+      fireEvent.click(await screen.findByRole("checkbox", { name: /film.safetensors/ }));
     }
     await waitFor(() => expect(discover).toHaveBeenCalledWith(expect.objectContaining({ path, profile_id: "flux" })));
     if (mode === "incompatible") {
@@ -680,7 +680,9 @@ describe("model editor page", () => {
       return;
     }
     if (mode === "discovered") {
-      expect(await screen.findByText(/Adds: cinema/)).toBeTruthy();
+      expect(await screen.findByRole("checkbox", { name: /film.safetensors/, checked: true })).toBeTruthy();
+      expect(screen.getByText(/Adds: cinema/)).toBeTruthy();
+      fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
     } else {
       const dialog = await screen.findByRole("dialog", { name: path });
       if (mode === "manual") {

@@ -393,7 +393,7 @@ describe("character creation", () => {
     fireEvent.click(continueButton());
     fireEvent.change(await screen.findByRole("textbox", { name: "Design note" }), { target: { value: " Grey coat " } });
     fireEvent.click(await screen.findByRole("button", { name: "Add a LoRA" }));
-    fireEvent.click(await screen.findByRole("button", { name: /coat.safetensors/ }));
+    fireEvent.click(await screen.findByRole("radio", { name: /coat.safetensors/ }));
     fireEvent.change(await screen.findByRole("slider", { name: "coat.safetensors strength" }), { target: { value: "0.55" } });
     fireEvent.click(screen.getByRole("button", { name: "Add image" }));
     fireEvent.click(await screen.findByRole("button", { name: "Remove image" }));
