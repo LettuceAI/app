@@ -1079,9 +1079,13 @@
       "llamaChatTemplatePreset": {
         "": "Depuis le modèle",
         "chatml": "ChatML",
+        "llama2": "Llama 2",
+        "vicuna": "Vicuna",
+        "mistral-v1": "Mistral v1",
+        "mistral-v3": "Mistral v3",
+        "mistral-v7": "Mistral v7",
         "llama3": "Llama 3",
         "gemma": "Gemma",
-        "mistral": "Mistral",
         "custom": "Personnalisé"
       },
       "sdSize": {
@@ -1334,6 +1338,15 @@
     "editsImagesUnknown": "Modifie des images",
     "takesLoras": "Accepte les LoRAs",
     "globalPin": "Défini globalement : {{name}}",
+    "lastRun": "Dernière exécution",
+    "runStatus": {
+      "succeeded": "Terminée",
+      "failed": "Échec",
+      "aborted": "Arrêtée",
+      "cpuFallbackSucceeded": "Terminée sur le CPU",
+      "cpuFallbackFailed": "Échec aussi sur le CPU"
+    },
+    "draftPriority": "DFlash est prioritaire si un modèle de brouillon est trouvé. Sinon, MTP est essayé.",
     "onDevice": "Sur cet appareil",
     "allLayers": "Toutes",
     "pinRouting": "Toujours utiliser un seul fournisseur",

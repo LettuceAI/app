@@ -1079,9 +1079,13 @@
       "llamaChatTemplatePreset": {
         "": "Del modelo",
         "chatml": "ChatML",
+        "llama2": "Llama 2",
+        "vicuna": "Vicuna",
+        "mistral-v1": "Mistral v1",
+        "mistral-v3": "Mistral v3",
+        "mistral-v7": "Mistral v7",
         "llama3": "Llama 3",
         "gemma": "Gemma",
-        "mistral": "Mistral",
         "custom": "Personalizada"
       },
       "sdSize": {
@@ -1334,6 +1338,15 @@
     "editsImagesUnknown": "Edita imágenes",
     "takesLoras": "Admite LoRAs",
     "globalPin": "Definido globalmente: {{name}}",
+    "lastRun": "Última ejecución",
+    "runStatus": {
+      "succeeded": "Completada",
+      "failed": "Fallida",
+      "aborted": "Detenida",
+      "cpuFallbackSucceeded": "Completada en la CPU",
+      "cpuFallbackFailed": "También falló en la CPU"
+    },
+    "draftPriority": "Si se encuentra un modelo de borrador, se usa DFlash. En caso contrario, se prueba MTP.",
     "onDevice": "En este dispositivo",
     "allLayers": "Todas",
     "pinRouting": "Usar siempre un proveedor",

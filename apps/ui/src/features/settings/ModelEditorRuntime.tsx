@@ -14,12 +14,17 @@ import { SliderValue } from "@/shared/ui/SliderValue";
 import { useSettingsApi } from "./data";
 import { effectiveField, readField, writeField, type ModelConfig } from "@/entities/model/model-config";
 
+const runStatuses = ["succeeded", "failed", "aborted", "cpuFallbackSucceeded", "cpuFallbackFailed"] as const;
+const runBackends: Record<string, string> = { gpu_offload: "GPU", cpu: "CPU" };
+
 export function LlamaRuntimeInfo({ path, config, defaults, onChange, gpu = false, contextEditor = false, splitOnly = false, devicesOnly = false, layersOnly = false, cpuLayers = false }: { path: string; config: ModelConfig; defaults: SettingsModelSettingsLayer | undefined; onChange: (value: ModelConfig) => void; gpu?: boolean; contextEditor?: boolean; splitOnly?: boolean; devicesOnly?: boolean; layersOnly?: boolean; cpuLayers?: boolean }) {
   const { t, i18n } = useTranslation("settings");
   const api = useSettingsApi();
   const info = useLlamaContext(path, config, defaults);
   const devices = useQuery({ queryKey: ["llama", "devices"], queryFn: () => api.call("llamaDevices"), enabled: gpu });
   const result = info.data;
+  const last = result?.last_run;
+  const lastStatus = runStatuses.find((status) => status === last?.status);
   const selectedDevices = config.llama_cpp.gpu_device_ids ?? defaults?.llama_cpp.gpu_device_ids ?? result?.selected_gpu_device_ids ?? [];
   const write = (key: string, value: unknown) => onChange(writeField(config, "chat", "llama", key, value));
   const context = effectiveField(config, defaults, "chat", { store: "chat", key: "context_length" });
@@ -62,6 +67,21 @@ export function LlamaRuntimeInfo({ path, config, defaults, onChange, gpu = false
     {info.isPending && !devicesOnly && <RuntimeMemorySkeleton contextEditor={contextEditor} splitOnly={splitOnly} />}
     {info.isError && <FailureState error={info.error} onRetry={() => void info.refetch()} size="sm" />}
     {!devicesOnly && result && <div data-tour-id={contextEditor ? "model-runtime-report" : undefined} className={`space-y-3 rounded-xl bg-fill px-4 py-3 ${contextEditor ? "mx-4 mb-3" : ""}`}>
+      {contextEditor && last && <div className="space-y-1 border-b border-line pb-3 text-xs text-fg-2">
+        <h3 className="text-sm font-medium text-fg">{t("modelEditor.lastRun")}</h3>
+        <p>{[lastStatus && t(`modelEditor.runStatus.${lastStatus}`), runBackends[last.backendPathUsed ?? ""], last.draftMethod === "none" ? null : last.draftMethod].filter(Boolean).join(" · ")}</p>
+        <dl className="grid grid-cols-[1fr_auto] gap-x-3 gap-y-1 tabular-nums">
+          {([
+            [t("modelEditor.fields.contextLength"), last.actualContextUsed],
+            [t("modelEditor.fields.llamaGpuLayers"), last.actualGpuLayersUsed],
+            [t("modelEditor.fields.llamaBatchSize"), last.actualBatchUsed],
+            [t("modelEditor.fields.llamaUbatchSize"), last.actualUbatchUsed],
+            [t("modelEditor.fields.llamaKvType"), last.actualKvTypeUsed],
+          ] as const).map(([label, value]) => value != null && <div className="contents" key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
+        </dl>
+        {last.gpuLoadFallbackActivated && <p className="break-words text-warning">{["GPU → CPU", last.gpuFallbackReason].filter(Boolean).join(" ")}</p>}
+        {last.errorMessage && <p className="break-words text-danger">{last.errorMessage}</p>}
+      </div>}
       {!splitOnly && result.memory_fit?.map((fit, index) => <ModelMemoryFit key={index} fit={fit} cacheType={cacheType} />)}
       {!contextEditor && !splitOnly && !result.memory_fit?.length && <h3 className="text-sm font-medium">{t("modelEditor.memory")}</h3>}
       {!splitOnly && !result.memory_fit?.length && result.model_size_bytes !== null && <p className="text-xs text-fg-3">{t("modelEditor.modelBytes", { size: fileSize(result.model_size_bytes, i18n.language) })}</p>}

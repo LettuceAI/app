@@ -885,6 +885,13 @@ async fn upgrade_file<S: SecretStore + ?Sized, H: GgufHeaderSource + ?Sized>(
     Ok(None)
 }
 
+#[derive(Default)]
+pub(crate) struct PreviewDefaults {
+    pub settings: lettuce_models::LlamaCppSettings,
+    pub context: Option<u32>,
+    pub kv: Option<lettuce_settings::LlamaDefaultKvCacheType>,
+}
+
 pub(crate) async fn canonical_recommendation<
     S: SecretStore + ?Sized,
     H: GgufHeaderSource + ?Sized,
@@ -895,12 +902,12 @@ pub(crate) async fn canonical_recommendation<
     model: RemoteModel<'_>,
     request: &dto::HfRecommendationRequest,
     hardware: &PreviewHardware,
-    defaults: &lettuce_models::LlamaCppSettings,
+    defaults: &PreviewDefaults,
 ) -> Result<dto::HfCanonicalRecommendation, HfBrowseError> {
     let mut policy = request
         .gpu_policy
         .clone()
-        .unwrap_or_else(|| preview_policy(defaults));
+        .unwrap_or_else(|| preview_policy(&defaults.settings));
     if !policy.multi_gpu_enabled && policy.single_gpu_device_id.is_none() {
         policy.single_gpu_device_id = hardware
             .devices
@@ -908,7 +915,13 @@ pub(crate) async fn canonical_recommendation<
             .max_by_key(|device| device.memory_free)
             .map(|device| device.index as u32);
     }
-    let mut options = preview_options(&policy, request.plan.as_ref(), defaults);
+    let mut options = preview_options(&policy, request.plan.as_ref(), &defaults.settings);
+    let initial_context = defaults.context.unwrap_or(8192);
+    let explicit_kv = defaults.kv.map(|kv| kv.as_str()).filter(|kv| *kv != "auto");
+    if request.plan.is_none() {
+        options.context_length = Some(initial_context);
+        options.llama_kv_type = Some(explicit_kv.unwrap_or("q8_0").to_owned());
+    }
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
     if request.ollama_account_id.is_none() && options.flash_attention.is_none() {
         options.flash_attention = Some(lettuce_local_llm::context_info::flash_attention_policy());
@@ -944,9 +957,9 @@ pub(crate) async fn canonical_recommendation<
                 let reserve = lettuce_local_llm::offload::estimate_mtp_gpu_reserve_bytes(
                     &draft.metadata,
                     Some(&draft.geometry),
-                    16384,
+                    options.context_length.unwrap_or(initial_context),
                     512,
-                    KvCacheTypes::from_settings(Some("q8_0"), None, None),
+                    KvCacheTypes::from_settings(options.llama_kv_type.as_deref(), None, None),
                 );
                 sidecars.mtp_vram_reserve_bytes = reserve;
                 sidecars.vram_reserve_bytes = sidecars.vram_reserve_bytes.saturating_add(reserve);
@@ -1015,13 +1028,23 @@ pub(crate) async fn canonical_recommendation<
             }
             continue;
         };
+        let max_context = native.metadata.max_context_length;
+        let mut options = options.clone();
+        options.context_length = options
+            .context_length
+            .map(|context| context.min(max_context));
         let info = plan_preview(native, &options, hardware, sidecars);
         let label = preview_label(&info);
-        let initial_kv = (native.metadata.max_context_length >= 8192)
+        let initial_kv = (request.plan.is_none() && max_context >= initial_context.min(8192))
             .then(|| {
-                ["q8_0", "q6_k"].into_iter().find(|kv| {
+                let candidates = if explicit_kv.is_some() {
+                    explicit_kv.as_slice()
+                } else {
+                    &["q8_0", "q6_k"]
+                };
+                candidates.iter().copied().find(|kv| {
                     let mut initial_options = options.clone();
-                    initial_options.context_length = Some(8192);
+                    initial_options.context_length = Some(initial_context.min(max_context));
                     initial_options.llama_kv_type = Some((*kv).to_owned());
                     preview_label(&plan_preview(native, &initial_options, hardware, sidecars))
                         .is_some_and(|label| label != dto::RunnabilityLabel::Unrunnable)
@@ -1508,7 +1531,7 @@ mod tests {
             },
             &request,
             &hardware(),
-            &lettuce_models::LlamaCppSettings::default(),
+            &PreviewDefaults::default(),
         )
         .await
         .expect("report");
@@ -1559,7 +1582,7 @@ mod tests {
             },
             &request,
             &hardware(),
-            &lettuce_models::LlamaCppSettings::default(),
+            &PreviewDefaults::default(),
         )
         .await
         .expect("report");
@@ -1588,7 +1611,7 @@ mod tests {
             },
             &request,
             &hardware(),
-            &lettuce_models::LlamaCppSettings::default(),
+            &PreviewDefaults::default(),
         )
         .await
         .expect("report");
@@ -1609,11 +1632,55 @@ mod tests {
             },
             &request,
             &hardware(),
-            &lettuce_models::LlamaCppSettings::default(),
+            &PreviewDefaults::default(),
         )
         .await
         .expect("report");
         assert_eq!(short.recommended_filename, None);
+        let short = canonical_recommendation(
+            &browser,
+            &InMemorySecretStore::default(),
+            &QuantizedFiles {
+                unknown_quant: false,
+                too_short_context: true,
+            },
+            RemoteModel {
+                id: "test/model",
+                revision: "main",
+            },
+            &request,
+            &hardware(),
+            &PreviewDefaults {
+                context: Some(4096),
+                kv: Some(lettuce_settings::LlamaDefaultKvCacheType::Q4_0),
+                ..Default::default()
+            },
+        )
+        .await
+        .expect("report");
+        assert!(short.recommended_filename.is_some());
+        assert_eq!(short.recommended_kv_type.as_deref(), Some("q4_0"));
+        let above_model_limit = canonical_recommendation(
+            &browser,
+            &InMemorySecretStore::default(),
+            &source,
+            RemoteModel {
+                id: "test/model",
+                revision: "main",
+            },
+            &request,
+            &hardware(),
+            &PreviewDefaults {
+                context: Some(u32::MAX),
+                ..Default::default()
+            },
+        )
+        .await
+        .expect("report");
+        assert_eq!(
+            above_model_limit.recommended_filename.as_deref(),
+            Some("model-F16.gguf")
+        );
         let mut insufficient = hardware();
         insufficient.available_memory_bytes = Some(1);
         insufficient.available_vram_bytes = Some(1);
@@ -1630,7 +1697,7 @@ mod tests {
             },
             &request,
             &insufficient,
-            &lettuce_models::LlamaCppSettings::default(),
+            &PreviewDefaults::default(),
         )
         .await
         .expect("report");
@@ -1838,7 +1905,7 @@ mod tests {
             model,
             &request,
             &hardware(),
-            &lettuce_models::LlamaCppSettings::default(),
+            &PreviewDefaults::default(),
         )
         .await
         .expect("report");
@@ -1861,7 +1928,7 @@ mod tests {
             model,
             &request,
             &hardware(),
-            &lettuce_models::LlamaCppSettings::default(),
+            &PreviewDefaults::default(),
         )
         .await
         .expect("selected");
@@ -1876,7 +1943,7 @@ mod tests {
             model,
             &request,
             &hardware(),
-            &lettuce_models::LlamaCppSettings::default(),
+            &PreviewDefaults::default(),
         )
         .await
         .expect("cached");
@@ -1907,7 +1974,7 @@ mod tests {
             },
             &request,
             &hardware(),
-            &lettuce_models::LlamaCppSettings::default(),
+            &PreviewDefaults::default(),
         )
         .await
         .expect("unknown");
@@ -2093,7 +2160,7 @@ mod tests {
             },
             &request,
             &device,
-            &lettuce_models::LlamaCppSettings::default(),
+            &PreviewDefaults::default(),
         )
         .await
         .expect("recommendation");
@@ -2129,7 +2196,7 @@ mod tests {
             },
             &request,
             &device,
-            &lettuce_models::LlamaCppSettings::default(),
+            &PreviewDefaults::default(),
         )
         .await
         .expect("no plausible candidate");
@@ -2238,7 +2305,13 @@ mod tests {
         assert!(q6_bytes < q8_bytes);
         device.available_memory_bytes = Some(q6_bytes + (q8_bytes - q6_bytes) / 2);
         let initial = canonical_recommendation(
-            &browser, &secrets, &source, remote, &request, &device, &defaults,
+            &browser,
+            &secrets,
+            &source,
+            remote,
+            &request,
+            &device,
+            &PreviewDefaults::default(),
         )
         .await
         .expect("auto");
@@ -2249,7 +2322,13 @@ mod tests {
         assert_eq!(initial.recommended_kv_type.as_deref(), Some("q6_k"));
         device.available_memory_bytes = Some(q4_bytes + (q6_bytes - q4_bytes) / 2);
         let too_small = canonical_recommendation(
-            &browser, &secrets, &source, remote, &request, &device, &defaults,
+            &browser,
+            &secrets,
+            &source,
+            remote,
+            &request,
+            &device,
+            &PreviewDefaults::default(),
         )
         .await
         .expect("automatic limit");
@@ -2262,7 +2341,13 @@ mod tests {
             kv_placement: dto::HfKvPlacement::Ram,
         });
         let large = canonical_recommendation(
-            &browser, &secrets, &source, remote, &request, &device, &defaults,
+            &browser,
+            &secrets,
+            &source,
+            remote,
+            &request,
+            &device,
+            &PreviewDefaults::default(),
         )
         .await
         .expect("f16");
@@ -2273,7 +2358,13 @@ mod tests {
         assert_eq!(large.recommended_filename, None);
         request.plan.as_mut().expect("choice").kv_type = "q4_0".to_owned();
         let small = canonical_recommendation(
-            &browser, &secrets, &source, remote, &request, &device, &defaults,
+            &browser,
+            &secrets,
+            &source,
+            remote,
+            &request,
+            &device,
+            &PreviewDefaults::default(),
         )
         .await
         .expect("q4");
@@ -2452,7 +2543,7 @@ mod tests {
             },
             &request,
             device,
-            &lettuce_models::LlamaCppSettings::default(),
+            &PreviewDefaults::default(),
         )
         .await
         .expect("report")

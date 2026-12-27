@@ -1091,9 +1091,13 @@
       "llamaChatTemplatePreset": {
         "": "З моделі",
         "chatml": "ChatML",
+        "llama2": "Llama 2",
+        "vicuna": "Vicuna",
+        "mistral-v1": "Mistral v1",
+        "mistral-v3": "Mistral v3",
+        "mistral-v7": "Mistral v7",
         "llama3": "Llama 3",
         "gemma": "Gemma",
-        "mistral": "Mistral",
         "custom": "Власний"
       },
       "sdSize": {
@@ -1346,6 +1350,15 @@
     "editsImagesUnknown": "Редагує зображення",
     "takesLoras": "Приймає LoRA",
     "globalPin": "Задано глобально: {{name}}",
+    "lastRun": "Останній запуск",
+    "runStatus": {
+      "succeeded": "Завершено",
+      "failed": "Помилка",
+      "aborted": "Зупинено",
+      "cpuFallbackSucceeded": "Завершено на CPU",
+      "cpuFallbackFailed": "Помилка і на CPU"
+    },
+    "draftPriority": "Якщо знайдено чернеткову модель, перевагу має DFlash. Інакше система спробує MTP.",
     "onDevice": "На цьому пристрої",
     "allLayers": "Усі",
     "pinRouting": "Завжди використовувати одного провайдера",

@@ -1055,9 +1055,13 @@
       "llamaChatTemplatePreset": {
         "": "モデルから",
         "chatml": "ChatML",
+        "llama2": "Llama 2",
+        "vicuna": "Vicuna",
+        "mistral-v1": "Mistral v1",
+        "mistral-v3": "Mistral v3",
+        "mistral-v7": "Mistral v7",
         "llama3": "Llama 3",
         "gemma": "Gemma",
-        "mistral": "Mistral",
         "custom": "カスタム"
       },
       "sdSize": {
@@ -1310,6 +1314,15 @@
     "editsImagesUnknown": "画像を編集",
     "takesLoras": "LoRAを使用",
     "globalPin": "グローバル設定：{{name}}",
+    "lastRun": "前回の実行",
+    "runStatus": {
+      "succeeded": "完了",
+      "failed": "失敗",
+      "aborted": "停止",
+      "cpuFallbackSucceeded": "CPUで完了",
+      "cpuFallbackFailed": "CPUでも失敗"
+    },
+    "draftPriority": "ドラフトモデルが見つかれば DFlash を優先し、それ以外は MTP を試します。",
     "onDevice": "このデバイス上",
     "allLayers": "すべて",
     "pinRouting": "常に1つのプロバイダーを使用",

@@ -452,6 +452,7 @@ pub async fn llama_context_info(
             return Err(invalid_field("batch_size", "batch size must be positive"));
         }
         let file = llama_target(context, request.target).await?;
+        let model_path = file.model_path.clone();
         let mut estimate = context_info_request(file);
         estimate.context_length = request.context_length;
         estimate.batch_size = request.batch_size.or(estimate.batch_size);
@@ -483,7 +484,19 @@ pub async fn llama_context_info(
                 }
                 error => api_error(ApiErrorCode::Unavailable, error.to_string()),
             })?;
+        let last_run = context
+            .blocking(move |context| {
+                Ok(context
+                    .backend()
+                    .database()
+                    .llama_runtime_report(&model_path)
+                    .ok()
+                    .flatten()
+                    .and_then(|report| serde_json::from_value(report).ok()))
+            })
+            .await?;
         Ok(dto::LlamaContextInfo {
+            last_run,
             memory_fit: info
                 .memory_fit
                 .into_iter()
@@ -730,21 +743,40 @@ pub async fn local_model_adopt(
     context
         .blocking(move |context| {
             let root = models_root(context)?;
-            crate::move_model_into_library(&root, &source, model_name.as_deref())
-                .map(|path| dto::LocalModelAdopted { path })
-                .map_err(|error| {
-                    if error.starts_with("Source file does not exist") {
-                        api_error(ApiErrorCode::NotFound, error)
-                    } else if error.starts_with("Source path is not a file") {
-                        invalid_field("source", error)
-                    } else if error.starts_with("The model name cannot be used") {
-                        invalid_field("model_name", error)
-                    } else if error.starts_with("A different file") {
-                        api_error(ApiErrorCode::Conflict, error)
-                    } else {
-                        api_error(ApiErrorCode::Unavailable, error)
-                    }
-                })
+            crate::models::gguf_library::adopt_model_into_library(
+                &root,
+                &source,
+                model_name.as_deref(),
+                |sources, targets| {
+                    lettuce_models::ModelPathRelocation::relocate_model_paths(
+                        context.backend().database(),
+                        &|path| {
+                            sources
+                                .iter()
+                                .zip(targets)
+                                .find(|(source, _)| source.as_path() == std::path::Path::new(path))
+                                .map(|(_, target)| target.to_string_lossy().into_owned())
+                        },
+                        context.now(),
+                    )
+                    .map(|_| ())
+                    .map_err(|error| error.to_string())
+                },
+            )
+            .map(|path| dto::LocalModelAdopted { path })
+            .map_err(|error| {
+                if error.starts_with("Source file does not exist") {
+                    api_error(ApiErrorCode::NotFound, error)
+                } else if error.starts_with("Source path is not a file") {
+                    invalid_field("source", error)
+                } else if error.starts_with("The model name cannot be used") {
+                    invalid_field("model_name", error)
+                } else if error.starts_with("A different file") {
+                    api_error(ApiErrorCode::Conflict, error)
+                } else {
+                    api_error(ApiErrorCode::Unavailable, error)
+                }
+            })
         })
         .await
 }

@@ -1067,9 +1067,13 @@
       "llamaChatTemplatePreset": {
         "": "मॉडल से",
         "chatml": "ChatML",
+        "llama2": "Llama 2",
+        "vicuna": "Vicuna",
+        "mistral-v1": "Mistral v1",
+        "mistral-v3": "Mistral v3",
+        "mistral-v7": "Mistral v7",
         "llama3": "Llama 3",
         "gemma": "Gemma",
-        "mistral": "Mistral",
         "custom": "कस्टम"
       },
       "sdSize": {
@@ -1322,6 +1326,15 @@
     "editsImagesUnknown": "छवियाँ संपादित करता है",
     "takesLoras": "LoRA लेता है",
     "globalPin": "वैश्विक रूप से सेट: {{name}}",
+    "lastRun": "पिछला रन",
+    "runStatus": {
+      "succeeded": "पूरा हुआ",
+      "failed": "विफल",
+      "aborted": "रोका गया",
+      "cpuFallbackSucceeded": "CPU पर पूरा हुआ",
+      "cpuFallbackFailed": "CPU पर भी विफल"
+    },
+    "draftPriority": "ड्राफ़्ट मॉडल मिलने पर DFlash को प्राथमिकता मिलती है। अन्यथा MTP आज़माया जाता है।",
     "onDevice": "इस डिवाइस पर",
     "allLayers": "सभी",
     "pinRouting": "हमेशा एक प्रदाता उपयोग करें",

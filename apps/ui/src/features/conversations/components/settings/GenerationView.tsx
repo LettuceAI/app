@@ -7,6 +7,7 @@ import { Button, icon, ListGroup } from "@lettuceai/crisp";
 import { GroupsSkeleton } from "@/shared/ui/skeletons";
 import type { ProviderAccountView } from "@/api/generated/bindings";
 import { queryKeys } from "@/api/query-keys";
+import { LlamaRuntimeInfo } from "@/features/settings";
 import { ModelMark } from "@/entities/model/PickerModelMark";
 import { ModelEditorField } from "@/entities/model/ModelEditorField";
 import { ModelEditorReveal } from "@/entities/model/ModelEditorReveal";
@@ -68,20 +69,25 @@ export function GenerationView({ ctx }: { ctx: PanelCtx }) {
   };
   const sections = editorSections(kind, false).filter((section) => sectionsFor[kind].includes(section.id));
   const empty = parseModelConfig({ ...(modelConfig ?? {}), ...emptyLayer, feature_parameters: {} });
-  const field = (id: FieldId) => <ModelEditorField
-    key={id}
-    kind={kind}
-    runtimeDefault={undefined}
-    id={id}
-    config={config}
-    defaults={inherited}
-    layer="chat"
-    compact
-    disabled={ctx.busy}
-    onChange={setDraft}
-    onFile={noop}
-    onInvalid={(key, value) => setInvalid((state) => ({ ...state, [key]: value }))}
-  />;
+  const field = (id: FieldId) => {
+    if (model && kind === "local" && (id === "llamaCpuLayers" || id === "llamaGpuLayers")) {
+      return <LlamaRuntimeInfo key={id} path={model.external_model_id} config={config} defaults={inherited} onChange={setDraft} layersOnly cpuLayers={id === "llamaCpuLayers"} />;
+    }
+    return <ModelEditorField
+      key={id}
+      kind={kind}
+      runtimeDefault={id === "llamaStreamingEnabled" ? account?.streaming_enabled : undefined}
+      id={id}
+      config={config}
+      defaults={inherited}
+      layer="chat"
+      compact
+      disabled={ctx.busy}
+      onChange={setDraft}
+      onFile={noop}
+      onInvalid={(key, value) => setInvalid((state) => ({ ...state, [key]: value }))}
+    />;
+  };
 
   return (
     <div className="@container space-y-6 pb-2">
@@ -104,6 +110,7 @@ export function GenerationView({ ctx }: { ctx: PanelCtx }) {
       <fieldset disabled={ctx.busy} className="min-w-0 space-y-6">
         {sections.map((section) => (
           <div key={section.id} className="space-y-5">
+            {kind === "local" && section.id === "performance" && <ListGroup label={settingsText("modelEditor.groups.output")}>{field("llamaStreamingEnabled")}</ListGroup>}
             {section.groups.map((group, index) => {
               const fields = group.fields.filter(supports);
               if (!group.toggle && fields.length === 0) return null;

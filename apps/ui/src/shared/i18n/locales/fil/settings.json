@@ -1067,9 +1067,13 @@
       "llamaChatTemplatePreset": {
         "": "Mula sa modelo",
         "chatml": "ChatML",
+        "llama2": "Llama 2",
+        "vicuna": "Vicuna",
+        "mistral-v1": "Mistral v1",
+        "mistral-v3": "Mistral v3",
+        "mistral-v7": "Mistral v7",
         "llama3": "Llama 3",
         "gemma": "Gemma",
-        "mistral": "Mistral",
         "custom": "Custom"
       },
       "sdSize": {
@@ -1322,6 +1326,15 @@
     "editsImagesUnknown": "Nag-e-edit ng larawan",
     "takesLoras": "Tumatanggap ng LoRA",
     "globalPin": "Naka-set sa lahat: {{name}}",
+    "lastRun": "Huling pagpapatakbo",
+    "runStatus": {
+      "succeeded": "Natapos",
+      "failed": "Nabigo",
+      "aborted": "Itinigil",
+      "cpuFallbackSucceeded": "Natapos sa CPU",
+      "cpuFallbackFailed": "Nabigo rin sa CPU"
+    },
+    "draftPriority": "Uunahin ang DFlash kung may draft model. Kung wala, susubukan ang MTP.",
     "onDevice": "Sa device",
     "allLayers": "Lahat",
     "pinRouting": "Laging gumamit ng isang provider",

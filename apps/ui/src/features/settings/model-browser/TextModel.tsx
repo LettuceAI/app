@@ -56,6 +56,7 @@ import type {
   ProviderAccountView,
 } from "@/api/generated/bindings";
 import { FailureState } from "@/shared/ui/FailureState";
+import { queryKeys } from "@/api/query-keys";
 import { useSettingsAction, useSettingsApi } from "../data";
 import { useByteSize } from "../image/local-data";
 import {
@@ -333,9 +334,12 @@ function DownloadPlan({
     setKnownFiles((previous) => ({ ...previous, ...files }));
     setCheckedFits((previous) => ({ ...previous, [key]: { ...previous[key], ...files } }));
   };
+  const settings = useQuery({ queryKey: queryKeys.settings.detail(), queryFn: () => api.call("settingsGet") });
+  const initialContext = settings.data?.global.llama_default_context_length ?? 8192;
+  const initialKv = settings.data?.global.llama_default_kv_cache_type;
   const initialRequest = { ...base, gpu_policy: null };
   const recommendations = useQuery({
-    queryKey: [...browserKey, "recommendation", initialRequest],
+    queryKey: [...browserKey, "recommendation", initialRequest, initialContext, initialKv],
     queryFn: async () => {
       const result = await api.call("hfRecommendation", {
         ...initialRequest,
@@ -349,7 +353,7 @@ function DownloadPlan({
       );
       return result;
     },
-    enabled: supportsFit && files.length > 0,
+    enabled: supportsFit && files.length > 0 && !settings.isPending,
   });
   const filename = selected || recommendations.data?.preview?.recommended_filename || "";
   const fileMetadata =
@@ -386,8 +390,8 @@ function DownloadPlan({
         mtp_bundled: bundledMtp,
       };
   const sidecar = (mmproj?.size ?? 0) + (externalMtp?.size ?? 0);
-  const effectiveKv = kvChoice ?? recommendations.data?.preview?.recommended_kv_type ?? "q8_0";
-  const effectiveContext = context ?? 8192;
+  const effectiveKv = kvChoice ?? recommendations.data?.preview?.recommended_kv_type ?? (initialKv && initialKv !== "auto" ? initialKv : "q8_0");
+  const effectiveContext = context ?? Math.min(initialContext, fileMetadata?.max_context ?? info.context_length ?? initialContext);
   const choice: HfPlanChoice | null = filename
     ? {
         filename,

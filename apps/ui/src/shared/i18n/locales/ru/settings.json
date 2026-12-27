@@ -1091,9 +1091,13 @@
       "llamaChatTemplatePreset": {
         "": "Из модели",
         "chatml": "ChatML",
+        "llama2": "Llama 2",
+        "vicuna": "Vicuna",
+        "mistral-v1": "Mistral v1",
+        "mistral-v3": "Mistral v3",
+        "mistral-v7": "Mistral v7",
         "llama3": "Llama 3",
         "gemma": "Gemma",
-        "mistral": "Mistral",
         "custom": "Свой"
       },
       "sdSize": {
@@ -1346,6 +1350,15 @@
     "editsImagesUnknown": "Редактирует изображения",
     "takesLoras": "Поддерживает LoRA",
     "globalPin": "Задано глобально: {{name}}",
+    "lastRun": "Последний запуск",
+    "runStatus": {
+      "succeeded": "Завершено",
+      "failed": "Ошибка",
+      "aborted": "Остановлено",
+      "cpuFallbackSucceeded": "Завершено на CPU",
+      "cpuFallbackFailed": "Ошибка и на CPU"
+    },
+    "draftPriority": "Если найдена черновая модель, приоритет у DFlash. Иначе будет предпринята попытка использовать MTP.",
     "onDevice": "На этом устройстве",
     "allLayers": "Все",
     "pinRouting": "Всегда использовать одного провайдера",

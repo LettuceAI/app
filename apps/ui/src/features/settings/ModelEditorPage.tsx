@@ -20,7 +20,7 @@ import { editorFields, type FieldId } from "@/entities/model/model-editor-fields
 import { editorSections, type EditorGroup, type EditorKind } from "@/entities/model/model-editor-sections";
 import { ModelEditorField } from "@/entities/model/ModelEditorField";
 import { ModelEditorReveal } from "@/entities/model/ModelEditorReveal";
-import { ModelComponentPicker, ModelFilePicker, type PickedModel } from "./ModelFilePicker";
+import { ModelComponentPicker, ModelFilePicker, type ComponentField, type PickedModel } from "./ModelFilePicker";
 import { useModelLoras } from "./use-model-loras";
 import { ModelLoras } from "./ModelLoras";
 import { LlamaRuntimeInfo, OpenRouterEndpoints } from "./ModelEditorRuntime";
@@ -78,12 +78,11 @@ function ModelEditor({ model, accounts, catalog, defaults, defaultsError, retryD
   const [section, setSection] = useState("overview");
   const [layer, setLayer] = useState<Layer>("chat");
   const [picker, setPicker] = useState(false);
-  const [componentField, setComponentField] = useState<"text_encoder_path" | "vae_path" | "vision_encoder_path" | null>(null);
+  const [componentField, setComponentField] = useState<ComponentField | null>(null);
   const [resetVersion, setResetVersion] = useState(0);
   const [invalid, setInvalid] = useState<Record<string, boolean>>({});
   const [fileError, setFileError] = useState<unknown>(null);
   const [picking, setPicking] = useState(false);
-  const [pickingField, setPickingField] = useState<FieldId | null>(null);
   const account = accounts.find((entry) => entry.id === draft.accountId);
   const descriptor = catalog.find((entry) => entry.kind === account?.provider_kind);
   const kind: EditorKind = account?.provider_kind === "llamacpp" ? "local" : account?.protocol === "stable_diffusion" || account?.provider_kind === "sdcpp" || (draft.outputs.includes("image") && !draft.outputs.includes("text")) ? "image" : account?.provider_kind === "ollama" ? "ollama" : "cloud";
@@ -126,7 +125,20 @@ function ModelEditor({ model, accounts, catalog, defaults, defaultsError, retryD
   const activeLayer = current?.perFeature ? layer : "chat";
   const dirty = JSON.stringify(draft) !== JSON.stringify(baseline) || Object.values(invalid).some(Boolean);
   const update = (patch: Partial<Draft>) => setDraft((value) => ({ ...value, ...patch }));
-  const setConfig = (config: ModelConfig) => update({ config });
+  const setConfig = (config: ModelConfig) => {
+    if (kind !== "local" || config.llama_cpp.mmproj_path === draft.config.llama_cpp.mmproj_path) {
+      update({ config });
+      return;
+    }
+    const vision = Boolean(config.llama_cpp.mmproj_path ?? defaults?.llama_cpp.mmproj_path);
+    const inputs: ModelModality[] = draft.inputs.filter((input) => input !== "image");
+    if (vision) inputs.push("image");
+    const capabilities = config.capabilities;
+    update({ inputs, config: { ...config, capabilities: {
+      ...capabilities,
+      input_modalities: { ...capabilities.input_modalities, image: vision ? "supported" : "unknown" },
+    } } });
+  };
   const loraEditor = useModelLoras(draft.config, sections.some((item) => item.id === "loras"), section === "loras");
   const back = () => { void navigate({ to: "/settings/$section", params: { section: "models" } }); };
   const openLoraLibrary = () => { void navigate({ to: "/settings/$section", params: { section: "imageGeneration" }, search: { localImageView: "loras" } }); };
@@ -190,19 +202,9 @@ function ModelEditor({ model, accounts, catalog, defaults, defaultsError, retryD
     } catch (error) { setFileError(error); }
     finally { setPicking(false); }
   };
-  const pickFieldFile = async (id: FieldId) => {
-    if (id === "textEncoder" || id === "vae" || id === "visionEncoder") { setComponentField(editorFields[id].key); return; }
-    setFileError(null); setPickingField(id);
-    try {
-      const files = await api.call("filesPickOpen", { kinds: ["any"], multiple: false });
-      const source = files.sources[0];
-      if (source) {
-        if (source.uri.includes("://")) throw new Error(t("modelEditor.pickError"));
-        const field = editorFields[id];
-        setConfig(writeField(draft.config, "chat", field.store, field.key, source.uri));
-      }
-    } catch (error) { setFileError(error); }
-    finally { setPickingField(null); }
+  const pickFieldFile = (id: FieldId) => {
+    const field = editorFields[id];
+    if (field.type === "file") setComponentField(field.key);
   };
   const fieldOptions = (id: FieldId) => {
     if ((id === "llamaMainGpu" || id === "llamaSingleGpuDeviceId") && devices.data) return devices.data.devices.map((device) => ({ value: String(device.index), label: device.name }));
@@ -210,7 +212,7 @@ function ModelEditor({ model, accounts, catalog, defaults, defaultsError, retryD
     return values?.length ? values.map((value) => ({ value, label: id === "sdSize" ? value.replace("x", "×") : value })) : undefined;
   };
   const runtimeDefault = (id: FieldId) => runtimeFieldDefault(kind, id, draft.config, defaults, activeLayer, imageProfile) ?? (id === "sdSize" ? imageOptions.data?.default_size ?? undefined : undefined);
-  const field = (id: FieldId) => <ModelEditorField loading={pickingField === id} kind={kind} runtimeDefault={runtimeDefault(id)} multiGpuAvailable={multiGpuAvailable} disabled={id === "llamaSingleGpuDeviceId" && devices.data?.devices.length === 1 || (pickingField !== null && editorFields[id].type === "file") || gpuUnavailable && ["llamaCpuLayers", "llamaMultiGpuEnabled", "llamaGpuDistributionMode", "llamaMainGpu", "llamaPriorityVramLimitBytes", "llamaSingleGpuDeviceId"].includes(id)} disabledOptions={gpuUnavailable ? id === "llamaKvPlacement" ? ["split", "pin"] : id === "llamaMtpPlacement" ? ["gpu"] : [] : []} options={fieldOptions(id)} key={`${resetVersion}.${activeLayer}.${id}`} id={id} config={draft.config} defaults={defaults} layer={activeLayer} onChange={setConfig} onFile={(key) => void pickFieldFile(key)} onInvalid={(key, value) => setInvalid((state) => ({ ...state, [key]: value }))} />;
+  const field = (id: FieldId) => <ModelEditorField kind={kind} runtimeDefault={runtimeDefault(id)} multiGpuAvailable={multiGpuAvailable} disabled={id === "llamaSingleGpuDeviceId" && devices.data?.devices.length === 1 || gpuUnavailable && ["llamaCpuLayers", "llamaMultiGpuEnabled", "llamaGpuDistributionMode", "llamaMainGpu", "llamaPriorityVramLimitBytes", "llamaSingleGpuDeviceId"].includes(id)} disabledOptions={gpuUnavailable ? id === "llamaKvPlacement" ? ["split", "pin"] : id === "llamaMtpPlacement" ? ["gpu"] : [] : []} options={fieldOptions(id)} key={`${resetVersion}.${activeLayer}.${id}`} id={id} config={draft.config} defaults={defaults} layer={activeLayer} onChange={setConfig} onFile={(key) => void pickFieldFile(key)} onInvalid={(key, value) => setInvalid((state) => ({ ...state, [key]: value }))} />;
   const supports = (id: FieldId) => {
     if (id === "llamaKvTypeK" || id === "llamaKvTypeV") return effectiveField(draft.config, defaults, "chat", editorFields.llamaKvType) === "split";
     if (kind === "image") {
@@ -306,6 +308,8 @@ function ModelEditor({ model, accounts, catalog, defaults, defaultsError, retryD
     const enabled = group.toggle ? effectiveField(draft.config, defaults, activeLayer, editorFields[group.toggle]) ?? runtimeDefault(group.toggle) : true;
     return <ListGroup key={index} label={group.label ? t(`modelEditor.groups.${group.label}` as never) : undefined}>
       {group.toggle && field(group.toggle)}
+      {group.toggle === "llamaDflashEnabled" && enabled === true && effectiveField(draft.config, defaults, activeLayer, editorFields.llamaMtpEnabled) === true &&
+        <p className="px-4 py-2 text-xs text-fg-3">{t("modelEditor.draftPriority")}</p>}
       <ModelEditorReveal open={!group.toggle || enabled === true || enabled === "enabled"}>
         {group.area === "gpu" && group.toggle && <LlamaRuntimeInfo path={draft.externalId} config={draft.config} defaults={defaults} onChange={setConfig} gpu devicesOnly />}
         {group.fields.filter(supports).map((id) => <Fragment key={id}>{(id === "llamaGpuLayers" || id === "llamaCpuLayers") ? <LlamaRuntimeInfo path={draft.externalId} config={draft.config} defaults={defaults} onChange={setConfig} gpu layersOnly cpuLayers={id === "llamaCpuLayers"} /> : id === "llamaChatTemplateOverride" ? <ModelTemplate path={draft.externalId} config={draft.config} defaults={defaults} onChange={setConfig} /> : field(id)}</Fragment>)}
@@ -383,13 +387,13 @@ function ModelEditor({ model, accounts, catalog, defaults, defaultsError, retryD
       <div className="flex items-center gap-2">
         <span className={phone ? "sr-only" : "mr-auto text-sm text-fg-3"} role="status">{t("modelEditor.unsaved")}</span>
         <Button variant="ghost" className={phone ? "flex-1" : undefined} disabled={!dirty || action.isPending} onClick={() => { setDraft(structuredClone(baseline)); setInvalid({}); setResetVersion((value) => value + 1); }}>{t("modelEditor.discard")}</Button>
-        <Button variant="primary" className={phone ? "flex-1" : undefined} loading={action.isPending} disabled={!draft.accountId || !draft.externalId.trim() || picking || pickingField !== null || Object.values(invalid).some(Boolean) || (Boolean(savedModel) && !dirty)} onClick={save}>{t(savedModel ? "manage.save" : "modelEditor.add")}</Button>
+        <Button variant="primary" className={phone ? "flex-1" : undefined} loading={action.isPending} disabled={!draft.accountId || !draft.externalId.trim() || picking || componentField !== null || Object.values(invalid).some(Boolean) || (Boolean(savedModel) && !dirty)} onClick={save}>{t(savedModel ? "manage.save" : "modelEditor.add")}</Button>
       </div>
       {Object.values(invalid).some(Boolean) && <p className="text-xs text-danger" role="alert">{t("modelEditor.invalid")}</p>}
       {missingComponent && Boolean(draft.externalId) && <p className="text-xs text-danger" role="alert">{t("modelEditor.componentsMissing")}</p>}
       {loraEditor.incompatible && <p className="text-xs text-danger" role="alert">{t("modelEditor.loraBlocked")}</p>}
     </motion.div>}</AnimatePresence>
-    <ModelComponentPicker field={componentField} onClose={() => setComponentField(null)} onPick={(path) => { if (componentField) setConfig(writeField(draft.config, "chat", "cpp", componentField, path)); }} />
+    <ModelComponentPicker field={componentField} onClose={() => setComponentField(null)} onPick={(path) => { if (componentField) setConfig(writeField(draft.config, "chat", kind === "local" ? "llama" : "cpp", componentField, path)); }} />
     <ModelFilePicker key={`${draft.accountId}-${kind}`} open={picker} providerKind={account?.provider_kind ?? null} providerName={account?.label ?? ""} selectedId={draft.externalId || null} accountId={draft.accountId} kind={kind} onClose={() => setPicker(false)} onPick={(picked) => void pickModel(picked)} />
   </div>;
 }

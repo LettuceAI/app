@@ -1067,9 +1067,13 @@
       "llamaChatTemplatePreset": {
         "": "Van het model",
         "chatml": "ChatML",
+        "llama2": "Llama 2",
+        "vicuna": "Vicuna",
+        "mistral-v1": "Mistral v1",
+        "mistral-v3": "Mistral v3",
+        "mistral-v7": "Mistral v7",
         "llama3": "Llama 3",
         "gemma": "Gemma",
-        "mistral": "Mistral",
         "custom": "Aangepast"
       },
       "sdSize": {
@@ -1322,6 +1326,15 @@
     "editsImagesUnknown": "Bewerkt afbeeldingen",
     "takesLoras": "Accepteert LoRA's",
     "globalPin": "Globaal ingesteld: {{name}}",
+    "lastRun": "Laatste uitvoering",
+    "runStatus": {
+      "succeeded": "Voltooid",
+      "failed": "Mislukt",
+      "aborted": "Gestopt",
+      "cpuFallbackSucceeded": "Voltooid op de CPU",
+      "cpuFallbackFailed": "Ook op de CPU mislukt"
+    },
+    "draftPriority": "DFlash krijgt voorrang als er een conceptmodel is gevonden. Anders wordt MTP geprobeerd.",
     "onDevice": "Op dit apparaat",
     "allLayers": "Alle",
     "pinRouting": "Altijd één provider gebruiken",

@@ -154,11 +154,30 @@ pub struct LlamaMemoryFit {
     pub working_bytes: u64,
 }
 
+/// Observed values from the last generation using this file.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[serde(rename_all = "camelCase")]
+pub struct LlamaRuntimeReport {
+    pub status: Option<String>,
+    pub actual_context_used: Option<u32>,
+    pub actual_batch_used: Option<u32>,
+    pub actual_ubatch_used: Option<u32>,
+    pub actual_gpu_layers_used: Option<u32>,
+    pub actual_kv_type_used: Option<String>,
+    pub backend_path_used: Option<String>,
+    pub gpu_load_fallback_activated: Option<bool>,
+    pub gpu_fallback_reason: Option<String>,
+    pub error_message: Option<String>,
+    pub draft_method: Option<String>,
+}
+
 /// How a model fits this machine with the given settings.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(deny_unknown_fields)]
 pub struct LlamaContextInfo {
+    pub last_run: Option<LlamaRuntimeReport>,
     pub max_context_length: u32,
     pub recommended_context_length: Option<u32>,
     #[cfg_attr(feature = "specta", specta(type = Option<specta_typescript::Number>))]

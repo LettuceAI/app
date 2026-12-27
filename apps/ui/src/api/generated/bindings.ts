@@ -5693,6 +5693,7 @@ export type LlamaChatTemplateRequest = {
 
 /**  How a model fits this machine with the given settings. */
 export type LlamaContextInfo = {
+	last_run: LlamaRuntimeReport | null,
 	max_context_length: number,
 	recommended_context_length: number | null,
 	available_memory_bytes: number | null,
@@ -5771,6 +5772,21 @@ export type LlamaModelTarget = { type: "draft"; model: FileSource; settings: Lla
 export type LlamaPlacement = {
 	total_gpu_layers: number,
 	per_device_layers: number[],
+};
+
+/**  Observed values from the last generation using this file. */
+export type LlamaRuntimeReport = {
+	status: string | null,
+	actualContextUsed: number | null,
+	actualBatchUsed: number | null,
+	actualUbatchUsed: number | null,
+	actualGpuLayersUsed: number | null,
+	actualKvTypeUsed: string | null,
+	backendPathUsed: string | null,
+	gpuLoadFallbackActivated: boolean | null,
+	gpuFallbackReason: string | null,
+	errorMessage: string | null,
+	draftMethod: string | null,
 };
 
 /**

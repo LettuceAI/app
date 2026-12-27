@@ -641,6 +641,39 @@ describe("chat settings panel", () => {
     await waitFor(() => expect(runtime.router.state.location.pathname).toBe("/"));
   });
 
+  it("stores CPU layer edits as GPU placement and allows disabling local streaming per chat", async () => {
+    const update = vi.fn((args: ConversationSettingsUpdateRequest_Deserialize) => ({ status: "ok" as const, data: { ...settings, model_settings: args.patch.model_settings ?? null } }));
+    const own = { chat_parameters: { temperature: 0.5 }, llama_cpp: {}, stable_diffusion: {} } as never;
+    await open({
+      path: "/chat/c1?panel=settings",
+      calls: {
+        ...panelCalls,
+        providerAccountsList: () => ({ status: "ok", data: [{ id: "a", provider_kind: "llamacpp", protocol: "llama_cpp", label: "Local", base_url: null, enabled: true, streaming_enabled: true, allow_invalid_tls: false, api_key_set: false, config: {}, revision: 1, created_at: 1, updated_at: 1 }] }),
+        llamaContextInfo: () => ({ status: "ok", data: {
+          last_run: null, max_context_length: 8192, recommended_context_length: 4096, available_memory_bytes: null, available_vram_bytes: null,
+          model_size_bytes: null, layer_count: 32, max_gpu_layers: 33, supports_gpu_offload: true, selected_gpu_device_ids: [],
+          per_device_vram: null, estimated_placement: null, memory_fit: [],
+        } }),
+        conversationSettingsGet: () => ({ status: "ok", data: { ...settings, model_settings: own } }),
+        conversationSettingsUpdate: update,
+        settingsGet: () => ({ status: "ok", data: { sampler_defaults: { chat_parameters: {}, llama_cpp: {}, stable_diffusion: {} }, global: { help_me_reply: { enabled: true } } } as never }),
+        modelsList: () => ({ status: "ok", data: { models: [{ id: "m1", provider_account_id: "a", external_model_id: "x", display_name: "Vision", kind: "chat", config: { llama_cpp: { gpu_layers: 30 }, capabilities: { parameter_support: {} } }, input_scopes: ["text"], output_scopes: ["text"], revision: 1, created_at: 1, updated_at: 1 }], default_model_id: "m1", revision: 1 } }),
+      },
+    });
+    fireEvent.click(await screen.findByRole("button", { name: /^Model settings/ }));
+    const cpu = await screen.findByRole("slider", { name: "Keep on the CPU" });
+    expect((cpu as HTMLInputElement).value).toBe("3");
+    fireEvent.change(cpu, { target: { value: "8" } });
+    const streaming = screen.getByRole("switch", { name: "Stream replies" });
+    expect(streaming.getAttribute("aria-checked")).toBe("true");
+    fireEvent.click(streaming);
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(update).toHaveBeenCalled());
+    expect(update.mock.calls[0]?.[0].patch.model_settings?.llama_cpp).toEqual({
+      gpu_layers: 25, streaming_enabled: false,
+    });
+  });
+
   it("counts the chat's own sampler values and clears them with reset all", async () => {
     const update = vi.fn((args: ConversationSettingsUpdateRequest_Deserialize) => ({ status: "ok" as const, data: { ...settings, model_settings: args.patch.model_settings ?? null } }));
     const own = { chat_parameters: { temperature: 0.5 }, llama_cpp: {}, stable_diffusion: {} } as never;

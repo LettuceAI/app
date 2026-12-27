@@ -92,12 +92,54 @@ fn relocate_in(
             .collect::<Result<Vec<_>, _>>()
             .map_err(model_error)?
     };
+    let mut defaults = transaction
+        .query_row(
+            "SELECT model_settings_json FROM app_settings WHERE id = 1",
+            [],
+            |row| crate::decode_global_model_settings(row.get(0)?),
+        )
+        .map_err(model_error)?;
+    let llama = &mut defaults.llama_cpp;
+    let mut updated = false;
+    for path in [
+        &mut llama.mmproj_path,
+        &mut llama.mtp_model_path,
+        &mut llama.dflash_model_path,
+    ]
+    .into_iter()
+    .flatten()
+    {
+        if let Some(next) = relocate(path)
+            && *path != next
+        {
+            *path = next;
+            updated = true;
+        }
+    }
+    if updated {
+        let payload = crate::encode_global_model_settings(&defaults).map_err(|error| {
+            ModelRepositoryError::InvalidData {
+                reason: error.to_string(),
+            }
+        })?;
+        transaction.execute(
+            "UPDATE app_settings SET model_settings_json=?1, revision=revision+1, updated_at=MAX(updated_at, ?2) WHERE id=1",
+            params![payload, now.get()],
+        ).map_err(model_error)?;
+    }
     let mut changed = 0_u32;
     for (mut profile, protocol) in rows {
+        let old_path = profile.external_model_id.clone();
         if !lettuce_models::relocate_profile_paths(&mut profile, protocol, relocate) {
             continue;
         }
         validate_profile(&profile)?;
+        if old_path != profile.external_model_id {
+            transaction.execute(
+                "UPDATE llama_runtime_reports SET model_path=?1 WHERE model_profile_id=?2 AND model_path=?3",
+                params![profile.external_model_id, profile.id.to_string(), old_path],
+            ).map_err(model_error)?;
+        }
         let config = encode_versioned(&profile.config, MODEL_PROFILE_CONFIG_FORMAT_VERSION)
             .map_err(|error| ModelRepositoryError::InvalidData {
                 reason: error.to_string(),

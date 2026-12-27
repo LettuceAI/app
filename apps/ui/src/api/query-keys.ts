@@ -221,6 +221,7 @@ export const appEventInvalidations: AppEventInvalidations = {
     queryKeys.library.all,
     queryKeys.media.library(),
   ],
+  local_model_runtime_report_changed: () => [["llama", "context"]],
   models_changed: () => [
     queryKeys.companions.all,
     queryKeys.models.all,

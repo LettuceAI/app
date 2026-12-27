@@ -1067,9 +1067,13 @@
       "llamaChatTemplatePreset": {
         "": "A modellből",
         "chatml": "ChatML",
+        "llama2": "Llama 2",
+        "vicuna": "Vicuna",
+        "mistral-v1": "Mistral v1",
+        "mistral-v3": "Mistral v3",
+        "mistral-v7": "Mistral v7",
         "llama3": "Llama 3",
         "gemma": "Gemma",
-        "mistral": "Mistral",
         "custom": "Egyéni"
       },
       "sdSize": {
@@ -1322,6 +1326,15 @@
     "editsImagesUnknown": "Képeket szerkeszt",
     "takesLoras": "LoRÁkat fogad",
     "globalPin": "Globálisan beállítva: {{name}}",
+    "lastRun": "Legutóbbi futtatás",
+    "runStatus": {
+      "succeeded": "Befejeződött",
+      "failed": "Sikertelen",
+      "aborted": "Leállítva",
+      "cpuFallbackSucceeded": "A CPU-n fejeződött be",
+      "cpuFallbackFailed": "A CPU-n is sikertelen"
+    },
+    "draftPriority": "Ha van javaslattevő modell, a DFlash élvez elsőbbséget. Egyébként a rendszer az MTP-t próbálja meg.",
     "onDevice": "Ezen az eszközön",
     "allLayers": "Mind",
     "pinRouting": "Mindig egy szolgáltató használata",

@@ -461,9 +461,13 @@ export const editorFields = {
     "options": [
       "",
       "chatml",
+      "llama2",
+      "vicuna",
+      "mistral-v1",
+      "mistral-v3",
+      "mistral-v7",
       "llama3",
       "gemma",
-      "mistral",
       "custom"
     ]
   },

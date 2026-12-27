@@ -9,6 +9,17 @@ it("round-trips every model setting from the Rust entity-file example in its sto
   expect(Object.keys(full.feature_parameters).sort()).toEqual([...featureKeys].sort());
 });
 
+it("clears a custom template and its preset together", () => {
+  const config = writeField(parseModelConfig(full), "chat", "llama", "chat_template_preset", "custom");
+  const reset = writeField(config, "chat", "llama", "chat_template_override", undefined);
+  expect(reset.llama_cpp.chat_template_override).toBeUndefined();
+  expect(reset.llama_cpp.chat_template_preset).toBeUndefined();
+});
+
+it("reads the old mistral preset as a template llama.cpp knows", () => {
+  expect(parseModelConfig({ llama_cpp: { chat_template_preset: "mistral" } }).llama_cpp.chat_template_preset).toBe("mistral-v1");
+});
+
 describe("feature override encoding", () => {
   it("writes tagged overrides and leaves chat, other features and local settings untouched", () => {
     const config = parseModelConfig(full);

@@ -1055,9 +1055,13 @@
       "llamaChatTemplatePreset": {
         "": "จากโมเดล",
         "chatml": "ChatML",
+        "llama2": "Llama 2",
+        "vicuna": "Vicuna",
+        "mistral-v1": "Mistral v1",
+        "mistral-v3": "Mistral v3",
+        "mistral-v7": "Mistral v7",
         "llama3": "Llama 3",
         "gemma": "Gemma",
-        "mistral": "Mistral",
         "custom": "กำหนดเอง"
       },
       "sdSize": {
@@ -1310,6 +1314,15 @@
     "editsImagesUnknown": "แก้ไขภาพ",
     "takesLoras": "รับ LoRA",
     "globalPin": "ตั้งค่าทั่วโลก: {{name}}",
+    "lastRun": "การทำงานครั้งล่าสุด",
+    "runStatus": {
+      "succeeded": "เสร็จสิ้น",
+      "failed": "ล้มเหลว",
+      "aborted": "หยุดแล้ว",
+      "cpuFallbackSucceeded": "เสร็จสิ้นบน CPU",
+      "cpuFallbackFailed": "ล้มเหลวบน CPU ด้วย"
+    },
+    "draftPriority": "หากพบโมเดลร่าง จะใช้ DFlash ก่อน หากไม่พบจะลองใช้ MTP",
     "onDevice": "บนอุปกรณ์นี้",
     "allLayers": "ทั้งหมด",
     "pinRouting": "ใช้ผู้ให้บริการรายเดียวเสมอ",

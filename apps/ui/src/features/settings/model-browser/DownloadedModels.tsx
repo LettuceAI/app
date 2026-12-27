@@ -76,6 +76,8 @@ function LocalDownloaded() {
   const refresh = async () => {
     await Promise.all([
       client.invalidateQueries({ queryKey: queryKeys.localModels.all }),
+      client.invalidateQueries({ queryKey: queryKeys.models.all }),
+      client.invalidateQueries({ queryKey: queryKeys.settings.all }),
       client.invalidateQueries({ queryKey: browserKey }),
     ]);
   };
@@ -293,9 +295,19 @@ function LocalDownloaded() {
                   kinds: ["gguf_model"],
                   multiple: true,
                 });
-                for (const source of picked.sources)
-                  await api.call("localModelAdopt", { source, model_name: null });
-                await refresh();
+                const seen = new Set<string>();
+                try {
+                  for (const source of picked.sources) {
+                    const key = source.uri.replace(/-(\d{5})-of-(\d{5})\.gguf$/, (suffix, part, total) =>
+                      Number(total) > 1 && Number(part) >= 1 && Number(part) <= Number(total)
+                        ? suffix.replace(part, "00001") : suffix);
+                    if (seen.has(key)) continue;
+                    seen.add(key);
+                    await api.call("localModelAdopt", { source, model_name: null });
+                  }
+                } finally {
+                  await refresh();
+                }
               })
             }
           >

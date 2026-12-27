@@ -94,12 +94,14 @@ function record(value: unknown): Record<string, unknown> {
 
 export function parseModelConfig(raw: Record<string, unknown>): ModelConfig {
   const copy = structuredClone(raw);
+  const llama = record(copy.llama_cpp) as LlamaCpp;
+  if (llama.chat_template_preset === "mistral") llama.chat_template_preset = "mistral-v1";
   return {
     ...copy,
     chat_parameters: record(copy.chat_parameters) as ChatParameters,
     feature_parameters: record(copy.feature_parameters) as FeatureParameters,
     capabilities: copy.capabilities as ModelCapabilities,
-    llama_cpp: record(copy.llama_cpp) as LlamaCpp,
+    llama_cpp: llama,
     stable_diffusion: record(copy.stable_diffusion) as StableDiffusion,
   };
 }
@@ -173,6 +175,11 @@ export function writeField(config: ModelConfig, layer: Layer, store: Store, key:
         return next;
       }
       assign(next.llama_cpp, key, value);
+      if (key === "gpu_layers") delete next.llama_cpp.cpu_layers;
+      if (key === "chat_template_override" && !value && next.llama_cpp.chat_template_preset === "custom") {
+        delete next.llama_cpp.chat_template_preset;
+      }
+      if (key === "chat_template_preset" && value !== "custom") delete next.llama_cpp.chat_template_override;
       if (key === "kv_type") { delete next.llama_cpp.kv_type_k; delete next.llama_cpp.kv_type_v; }
       if (key === "kv_type_k" || key === "kv_type_v") {
         delete next.llama_cpp.kv_type;

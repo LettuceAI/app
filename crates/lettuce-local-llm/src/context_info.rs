@@ -10,6 +10,7 @@ use crate::context_preview::{
     MeasuredCompute, PreviewDevice, PreviewHardware, PreviewRequest, PreviewSidecars,
     effective_available_vram, preview_context,
 };
+use crate::dflash::DraftSource;
 use crate::engine::using_rocm_backend;
 use crate::hardware::{
     get_available_memory_bytes, get_available_vram_bytes, get_total_memory_bytes, list_gpu_devices,
@@ -18,8 +19,7 @@ use crate::llama::{
     LlamaRuntimeError, ProjectionShape, estimate_mtp_gpu_reserve_bytes, load_kv_geometry,
     load_model_metadata, load_offload_costs, project_memory, shared_backend,
 };
-use crate::mtp::model_has_mtp;
-use crate::offload::{FlashAttentionPolicy, KvCacheTypes, OffloadModel, drafter_reserve_path};
+use crate::offload::{FlashAttentionPolicy, KvCacheTypes, OffloadModel};
 use crate::request::{normalized_mtp_placement, resolve_kv_offload};
 
 pub use crate::context_preview::{
@@ -144,7 +144,8 @@ pub fn context_info(request: ContextInfoRequest) -> Result<LlamaCppContextInfo, 
     };
     let available_vram = effective_available_vram(&options, &hardware);
     let mtp_placement = normalized_mtp_placement(request.llama_mtp_placement.as_deref());
-    let drafter = drafter_reserve_path(
+    let drafter = DraftSource::resolve(
+        &model_path,
         request.llama_dflash_enabled == Some(true),
         request.llama_dflash_model_path.as_deref(),
         request.llama_mtp_enabled == Some(true),
@@ -152,7 +153,15 @@ pub fn context_info(request: ContextInfoRequest) -> Result<LlamaCppContextInfo, 
     );
     let requested_reserve = if supports_gpu_offload && mtp_placement != "cpu" {
         drafter
-            .map(|path| estimate_mtp_gpu_reserve_bytes(path, 16_384, 512, kv_types))
+            .path()
+            .map(|path| {
+                estimate_mtp_gpu_reserve_bytes(
+                    path,
+                    request.context_length.unwrap_or(16_384),
+                    request.batch_size.unwrap_or(512),
+                    kv_types,
+                )
+            })
             .transpose()?
             .unwrap_or(0)
     } else {
@@ -201,8 +210,7 @@ pub fn context_info(request: ContextInfoRequest) -> Result<LlamaCppContextInfo, 
                 0
             },
             mtp_vram_reserve_bytes: mtp_reserve,
-            bundled_mtp_draft: request.llama_mtp_enabled == Some(true)
-                && model_has_mtp(&model_path),
+            bundled_mtp_draft: drafter == DraftSource::BundledMtp,
         },
         Some(&probe),
     ))

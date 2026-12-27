@@ -1079,9 +1079,13 @@
       "llamaChatTemplatePreset": {
         "": "Do modelo",
         "chatml": "ChatML",
+        "llama2": "Llama 2",
+        "vicuna": "Vicuna",
+        "mistral-v1": "Mistral v1",
+        "mistral-v3": "Mistral v3",
+        "mistral-v7": "Mistral v7",
         "llama3": "Llama 3",
         "gemma": "Gemma",
-        "mistral": "Mistral",
         "custom": "Personalizado"
       },
       "sdSize": {
@@ -1334,6 +1338,15 @@
     "editsImagesUnknown": "Edita imagens",
     "takesLoras": "Aceita LoRAs",
     "globalPin": "Definido globalmente: {{name}}",
+    "lastRun": "Última execução",
+    "runStatus": {
+      "succeeded": "Concluída",
+      "failed": "Falhou",
+      "aborted": "Interrompida",
+      "cpuFallbackSucceeded": "Concluída na CPU",
+      "cpuFallbackFailed": "Falhou também na CPU"
+    },
+    "draftPriority": "Se houver um modelo de rascunho, o DFlash tem prioridade. Caso contrário, o MTP será testado.",
     "onDevice": "Neste dispositivo",
     "allLayers": "Todas",
     "pinRouting": "Sempre usar um provedor",

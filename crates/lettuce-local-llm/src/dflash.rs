@@ -214,6 +214,49 @@ pub fn resolve_drafter(configured: Option<&str>, model_path: &str) -> Option<Str
         .or_else(|| discover_external_dflash(model_path))
 }
 
+/// Planning and generation share a single draft context. Resolve DFlash first,
+/// then allow bundled or external MTP when no DFlash drafter was found.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum DraftSource {
+    Dflash(String),
+    BundledMtp,
+    ExternalMtp(String),
+    None,
+}
+
+impl DraftSource {
+    pub(crate) fn resolve(
+        model: &str,
+        dflash: bool,
+        dflash_path: Option<&str>,
+        mtp: bool,
+        mtp_path: Option<&str>,
+    ) -> Self {
+        if dflash && let Some(path) = resolve_drafter(dflash_path, model) {
+            return Self::Dflash(path);
+        }
+        if !mtp {
+            return Self::None;
+        }
+        if crate::mtp::model_has_mtp(model) {
+            return Self::BundledMtp;
+        }
+        mtp_path
+            .map(str::trim)
+            .filter(|path| !path.is_empty())
+            .map(str::to_owned)
+            .or_else(|| crate::mtp::discover_external_mtp(model))
+            .map_or(Self::None, Self::ExternalMtp)
+    }
+
+    pub(crate) fn path(&self) -> Option<&str> {
+        match self {
+            Self::Dflash(path) | Self::ExternalMtp(path) => Some(path),
+            Self::BundledMtp | Self::None => None,
+        }
+    }
+}
+
 fn block_size_for(model: &LlamaModel) -> usize {
     parse_block_size(model.meta_val_str(DFLASH_BLOCK_SIZE_KEY).ok().as_deref())
 }
@@ -1302,6 +1345,24 @@ mod tests {
         assert_eq!(
             resolve_drafter(Some(model_path), model_path),
             Some(found.clone())
+        );
+        let mtp = dir.join("mtp-qwen3-8b.gguf");
+        write_gguf(&mtp, &[("qwen3.nextn_predict_layers", 1)]);
+        let mtp = mtp.to_str().expect("path");
+        assert_eq!(
+            DraftSource::resolve(model_path, true, Some(explicit), true, Some(mtp)),
+            DraftSource::Dflash(explicit.to_owned()),
+        );
+        let other = dir.join("unrelated.gguf");
+        write_gguf(&other, &[("llama.block_count", 32)]);
+        let other = other.to_str().expect("path");
+        assert_eq!(
+            DraftSource::resolve(other, true, None, true, Some(mtp)),
+            DraftSource::ExternalMtp(mtp.to_owned()),
+        );
+        assert_eq!(
+            DraftSource::resolve(other, true, None, false, Some(mtp)),
+            DraftSource::None
         );
         let dspark = dir.join("qwen3-dspark.gguf");
         write_gguf_with_tensors(

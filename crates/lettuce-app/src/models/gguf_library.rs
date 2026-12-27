@@ -1069,10 +1069,23 @@ pub fn move_model_into_library(
     source_path: &str,
     model_name: Option<&str>,
 ) -> Result<String, String> {
-    let paths = lettuce_local_llm::model_files::gguf_model_paths(Path::new(source_path));
-    if paths.len() == 1 {
-        return move_single_model_into_library(root, source_path, model_name);
+    adopt_model_into_library(root, source_path, model_name, |_, _| Ok(()))
+}
+
+pub(crate) fn adopt_model_into_library(
+    root: &Path,
+    source_path: &str,
+    model_name: Option<&str>,
+    commit: impl FnOnce(&[PathBuf], &[PathBuf]) -> Result<(), String>,
+) -> Result<String, String> {
+    let source = Path::new(source_path);
+    if !source.exists() {
+        return Err(format!("Source file does not exist: {source_path}"));
     }
+    if !source.is_file() {
+        return Err(format!("Source path is not a file: {source_path}"));
+    }
+    let paths = lettuce_local_llm::model_files::gguf_model_paths(source);
     let first = paths
         .first()
         .ok_or_else(|| "Source file does not exist".to_owned())?;
@@ -1089,6 +1102,7 @@ pub fn move_model_into_library(
         .or_else(|| {
             lettuce_model_hub::GgufShardName::parse(first.file_name()?.to_str()?)
                 .map(|shard| shard.stem)
+                .or_else(|| first.file_stem()?.to_str().map(str::to_owned))
         })
         .ok_or_else(|| "The model name cannot be used".to_owned())?
         .replace('/', "--");
@@ -1107,8 +1121,32 @@ pub fn move_model_into_library(
     let _guard = LIBRARY_MOVES
         .lock()
         .map_err(|_| "Another model move failed while holding the library".to_owned())?;
-    let targets = stage_split_model(&paths, &destination, copy_verified)?;
-    for source in paths.iter().rev() {
+    if let [source] = paths.as_slice() {
+        let target = destination.join(source.file_name().unwrap_or_default());
+        if !supports_hard_links(source, &destination) && rename_new(source, &target) {
+            if let Err(error) = commit(&paths, std::slice::from_ref(&target)) {
+                std::fs::rename(&target, source).map_err(|restore| {
+                    format!(
+                        "{error}; the model stayed at {}: {restore}",
+                        target.display()
+                    )
+                })?;
+                return Err(error);
+            }
+            return Ok(target.to_string_lossy().into_owned());
+        }
+    }
+    let targets = stage_split_model(&paths, &destination, |from, to| {
+        if !from.is_symlink() && std::fs::hard_link(from, to).is_ok() {
+            return Ok(());
+        }
+        copy_verified(from, to)
+    })?;
+    commit(&paths, &targets)?;
+    for (source, target) in paths.iter().zip(&targets).rev() {
+        if source.canonicalize().ok() == target.canonicalize().ok() {
+            continue;
+        }
         std::fs::remove_file(source)
             .map_err(|error| format!("Model copied but failed to remove original: {error}"))?;
     }
@@ -1117,6 +1155,21 @@ pub fn move_model_into_library(
         .ok_or_else(|| "Source file does not exist".to_owned())?
         .to_string_lossy()
         .into_owned())
+}
+
+fn supports_hard_links(source: &Path, destination: &Path) -> bool {
+    let probe = destination.join(format!(".{}.partial", uuid::Uuid::new_v4()));
+    let linked = std::fs::hard_link(source, &probe).is_ok();
+    if linked {
+        let _ = std::fs::remove_file(probe);
+    }
+    linked
+}
+
+fn rename_new(source: &Path, target: &Path) -> bool {
+    !source.is_symlink()
+        && std::fs::symlink_metadata(target).is_err()
+        && std::fs::rename(source, target).is_ok()
 }
 
 fn stage_split_model(
@@ -1163,105 +1216,9 @@ fn stage_split_model(
     Ok(targets)
 }
 
-fn move_single_model_into_library(
-    root: &Path,
-    source_path: &str,
-    model_name: Option<&str>,
-) -> Result<String, String> {
-    let source = PathBuf::from(source_path);
-    if !source.exists() {
-        return Err(format!("Source file does not exist: {source_path}"));
-    }
-    if !source.is_file() {
-        return Err(format!("Source path is not a file: {source_path}"));
-    }
-    created(root)?;
-    if source.starts_with(root) {
-        return Ok(source_path.to_owned());
-    }
-    let filename = source
-        .file_name()
-        .ok_or_else(|| "Cannot determine filename from source path".to_owned())?;
-    let folder = model_name
-        .filter(|name| !name.trim().is_empty())
-        .map_or_else(
-            || {
-                source
-                    .file_stem()
-                    .unwrap_or_default()
-                    .to_string_lossy()
-                    .into_owned()
-            },
-            |name| name.replace('/', "--"),
-        );
-    if !matches!(
-        Path::new(&folder)
-            .components()
-            .collect::<Vec<_>>()
-            .as_slice(),
-        [std::path::Component::Normal(_)]
-    ) {
-        return Err("The model name cannot be used as a folder name".to_owned());
-    }
-    let destination_dir = root.join(folder);
-    std::fs::create_dir_all(&destination_dir)
-        .map_err(|error| format!("Failed to create destination directory: {error}"))?;
-    let destination = destination_dir.join(filename);
-    let moved = destination.to_string_lossy().into_owned();
-    let _guard = LIBRARY_MOVES
-        .lock()
-        .map_err(|_| "Another model move failed while holding the library".to_owned())?;
-    if std::fs::symlink_metadata(&destination).is_ok() {
-        return remove_duplicate_original(&source, &destination, &moved);
-    }
-    match publish_no_clobber(&source, &destination) {
-        Ok(()) => return Ok(moved),
-        Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
-            return remove_duplicate_original(&source, &destination, &moved);
-        }
-        Err(_) => {}
-    }
-    let staged = destination_dir.join(format!(
-        ".{}.{}.partial",
-        filename.to_string_lossy(),
-        uuid::Uuid::new_v4().simple()
-    ));
-    let published = copy_verified(&source, &staged).and_then(|()| {
-        publish_no_clobber(&staged, &destination).map_err(|error| {
-            if error.kind() == std::io::ErrorKind::AlreadyExists {
-                format!("A different file appeared at {moved}; the original was kept")
-            } else {
-                format!("Failed to move the copied model into place: {error}")
-            }
-        })
-    });
-    if let Err(error) = published {
-        let _ = std::fs::remove_file(&staged);
-        return Err(error);
-    }
-    std::fs::remove_file(&source)
-        .map_err(|error| format!("File copied but failed to remove original: {error}"))?;
-    Ok(moved)
-}
-
 /// Serializes library moves in this process, so the existence check and the
 /// rename that follows it cannot interleave with another move.
 static LIBRARY_MOVES: std::sync::Mutex<()> = std::sync::Mutex::new(());
-
-fn remove_duplicate_original(
-    source: &Path,
-    destination: &Path,
-    moved: &str,
-) -> Result<String, String> {
-    if !same_contents(source, destination)? {
-        return Err(format!(
-            "A different file already exists at {moved}; the original was kept"
-        ));
-    }
-    std::fs::remove_file(source)
-        .map_err(|error| format!("Failed to remove the duplicate original: {error}"))?;
-    Ok(moved.to_owned())
-}
 
 /// Moves `from` to `to` without ever replacing an existing `to`: a hard link
 /// where the filesystem allows one, else an existence check and a rename under
@@ -1304,6 +1261,15 @@ fn same_contents(left: &Path, right: &Path) -> Result<bool, String> {
     let read_error = |error: std::io::Error| format!("Failed to compare model files: {error}");
     let mut left = std::fs::File::open(left).map_err(read_error)?;
     let mut right = std::fs::File::open(right).map_err(read_error)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        let a = left.metadata().map_err(read_error)?;
+        let b = right.metadata().map_err(read_error)?;
+        if (a.dev(), a.ino()) == (b.dev(), b.ino()) {
+            return Ok(true);
+        }
+    }
     if left.metadata().map_err(read_error)?.len() != right.metadata().map_err(read_error)?.len() {
         return Ok(false);
     }
@@ -1958,6 +1924,13 @@ mod tests {
         );
         assert_eq!(std::fs::read(&copy_target).expect("kept"), b"GGUF copy");
         assert!(other.exists());
+        assert!(supports_hard_links(&other, &app));
+        assert!(!rename_new(&other, &copy_target));
+        assert_eq!(std::fs::read(&copy_target).expect("kept"), b"GGUF copy");
+        let renamed = app.join("Renamed.gguf");
+        assert!(rename_new(&other, &renamed));
+        assert!(!other.exists());
+        assert_eq!(std::fs::read(&renamed).expect("renamed"), b"GGUF other");
         std::fs::remove_dir_all(&app).expect("cleanup");
     }
 
@@ -1967,6 +1940,17 @@ mod tests {
         let root = app.join("library");
         let source = app.join("Model.Q8_0.gguf");
         std::fs::write(&source, b"GGUF").expect("source");
+        let rejected = adopt_model_into_library(
+            &root,
+            &source.to_string_lossy(),
+            Some("org/model"),
+            |originals, targets| {
+                assert!(originals[0].is_file() && targets[0].is_file());
+                Err("transaction failed".to_owned())
+            },
+        );
+        assert_eq!(rejected, Err("transaction failed".to_owned()));
+        assert!(source.is_file());
         let moved = move_model_into_library(&root, &source.to_string_lossy(), Some("org/model"))
             .expect("moved");
         assert_eq!(

@@ -36,7 +36,7 @@ use crate::context::{
     compute_recommended_context, context_attempt_candidates, context_error_detail,
     is_likely_context_oom_error,
 };
-use crate::dflash::{DflashRuntime, resolve_drafter};
+use crate::dflash::{DflashRuntime, DraftSource};
 use crate::engine::{
     BackendPath, EngineLoadRequest, EngineObserver, LlamaEngine, LlamaEngineError, LlamaGpuConfig,
     NativeFitPlan, emit_model_load_complete, emit_model_load_failed, emit_model_load_finalizing,
@@ -48,7 +48,7 @@ use crate::hardware::{
 };
 use crate::llama::{flash_attention_type, load_model_metadata, shared_backend};
 use crate::model_files::ModelFileRegistry;
-use crate::mtp::{MtpRuntime, discover_external_mtp, model_has_mtp};
+use crate::mtp::MtpRuntime;
 use crate::offload::{
     FlashAttentionPolicy, MultiGpuDistribution, OffloadRequest, context_bucket_upper,
     merge_cached_candidate_layers, plan_multi_gpu_distribution, reserve_device_vram,
@@ -1292,23 +1292,16 @@ impl Run<'_> {
         }
         let active_mmproj_path = rt.mmproj_path.as_deref().filter(|_| media_requested);
         let planned_mmproj_path = rt.mmproj_path.as_deref();
-        let dflash_external_path = if rt.dflash_enabled && !media_requested {
-            resolve_drafter(rt.dflash_model_path.as_deref(), model_path)
-        } else {
-            None
-        };
-        let dflash_requested = dflash_external_path.is_some();
-        let mtp_bundled =
-            !dflash_requested && rt.mtp_enabled && !media_requested && model_has_mtp(model_path);
-        let mtp_external_path = if dflash_requested {
-            dflash_external_path
-        } else if rt.mtp_enabled && !media_requested && !mtp_bundled {
-            rt.mtp_model_path
-                .clone()
-                .or_else(|| discover_external_mtp(model_path))
-        } else {
-            None
-        };
+        let draft = DraftSource::resolve(
+            model_path,
+            rt.dflash_enabled && !media_requested,
+            rt.dflash_model_path.as_deref(),
+            rt.mtp_enabled && !media_requested,
+            rt.mtp_model_path.as_deref(),
+        );
+        let dflash_requested = matches!(draft, DraftSource::Dflash(_));
+        let mtp_bundled = draft == DraftSource::BundledMtp;
+        let mtp_external_path = draft.path().map(str::to_owned);
         if let Some(external) = mtp_external_path.as_deref() {
             if dflash_requested {
                 tracing::info!(external, "DFlash external draft model resolved");
@@ -1857,14 +1850,8 @@ impl Run<'_> {
         }
         let use_vision = media_requested && mtmd_ctx.is_some();
         let dflash_active = dflash_requested && !use_vision && mtp_draft_model.is_some();
-        if dflash_active && rt.mtp_enabled {
-            tracing::warn!(
-                reason = "dflash and mtp share one draft slot",
-                "DFlash and MTP are both enabled but they share one draft slot; continuing with DFlash only"
-            );
-        }
         let mtp_active = rt.mtp_enabled
-            && !dflash_active
+            && !dflash_requested
             && !use_vision
             && {
                 let capable = mtp_bundled || mtp_draft_model.is_some();
@@ -2611,6 +2598,16 @@ impl Run<'_> {
             "llama runtime"
         );
         for (key, value) in [
+            (
+                "draftMethod",
+                json!(if dflash_runtime.is_some() {
+                    "DFlash"
+                } else if mtp_runtime.is_some() {
+                    "MTP"
+                } else {
+                    "none"
+                }),
+            ),
             ("actualContextUsed", json!(ctx_size)),
             ("actualBatchUsed", json!(n_batch)),
             ("actualUbatchUsed", json!(n_ubatch)),
@@ -4026,6 +4023,21 @@ mod tests {
         assert_eq!(report["status"], json!("succeeded"));
         assert_eq!(report["backendPathUsed"], json!("cpu"));
         assert!(first.metrics.is_some());
+
+        let mut combined = base.clone();
+        combined.prompt_cache_key = None;
+        combined.runtime.mtp_enabled = true;
+        combined.runtime.dflash_enabled = true;
+        combined.runtime.mtp_model_path = std::env::var("LETTUCE_MTP_MODEL").ok();
+        combined.runtime.dflash_model_path = std::env::var("LETTUCE_DFLASH_MODEL").ok();
+        let result = run_blocking(
+            &runtime,
+            combined,
+            Arc::new(Recorder::default()),
+            reports.clone(),
+        )
+        .expect("both draft preferences");
+        assert_eq!(result.content, first.content);
 
         let mut followup = base.clone();
         followup

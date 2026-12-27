@@ -96,6 +96,8 @@ pub enum PromptError {
     SerializeMessages(String),
     #[error("Failed to apply llama.cpp OpenAI-compatible chat template: {error}{diagnostics}")]
     OpenAICompatTemplate { error: String, diagnostics: String },
+    #[error("Failed to apply llama chat template from {source_label}: {error}")]
+    BuiltInTemplate { source_label: String, error: String },
     #[error(
         "Failed to apply llama chat template from {source_label} via oaicompat ({oaicompat}) and legacy ({legacy})"
     )]
@@ -111,6 +113,8 @@ pub struct ResolvedChatTemplate {
     pub template: LlamaChatTemplate,
     pub source_label: String,
     pub template_text: String,
+    /// Whether `template` holds the name of a llama.cpp built-in instead of template source.
+    pub built_in: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -506,6 +510,16 @@ fn build_plain_templated_prompt(
     chat_messages: &[LlamaChatMessage],
     resolved_template: &ResolvedChatTemplate,
 ) -> Result<BuiltPrompt, PromptError> {
+    if resolved_template.built_in {
+        return model
+            .apply_chat_template(&resolved_template.template, chat_messages, true)
+            .map(|prompt| templated_prompt(prompt, resolved_template, PromptMode::TemplatedChat))
+            .map_err(|error| PromptError::BuiltInTemplate {
+                source_label: resolved_template.source_label.clone(),
+                error: error.to_string(),
+            });
+    }
+
     let messages_json = serde_json::to_string(request.messages)
         .map_err(|error| PromptError::SerializeMessages(error.to_string()))?;
 
@@ -554,6 +568,13 @@ fn chat_template_text(template: &LlamaChatTemplate) -> String {
     template.as_c_str().to_string_lossy().into_owned()
 }
 
+fn built_in_template_name(preset: &str) -> &str {
+    match preset {
+        "mistral" => "mistral-v1",
+        name => name,
+    }
+}
+
 pub fn resolve_chat_template(
     model: &LlamaModel,
     chat_template_override: Option<&str>,
@@ -567,6 +588,7 @@ pub fn resolve_chat_template(
             template,
             source_label: "explicit override".to_string(),
             template_text: template_override.to_string(),
+            built_in: false,
         });
     }
 
@@ -575,10 +597,15 @@ pub fn resolve_chat_template(
             template_text: chat_template_text(&template),
             template,
             source_label: "embedded gguf".to_string(),
+            built_in: false,
         });
     }
 
-    if let Some(template_preset) = chat_template_preset.filter(|value| !value.trim().is_empty()) {
+    if let Some(template_preset) = chat_template_preset
+        .map(str::trim)
+        .filter(|value| !matches!(*value, "" | "auto" | "custom"))
+    {
+        let template_preset = built_in_template_name(template_preset);
         let template = LlamaChatTemplate::new(template_preset).map_err(|error| {
             PromptError::InvalidPreset {
                 preset: template_preset.to_string(),
@@ -589,6 +616,7 @@ pub fn resolve_chat_template(
             template_text: template_preset.to_string(),
             template,
             source_label: format!("preset '{template_preset}'"),
+            built_in: template_preset != "chatml",
         });
     }
 
@@ -640,6 +668,12 @@ pub fn build_prompt(
     };
 
     if needs_openai_compat {
+        if resolved_template.built_in {
+            return Err(PromptError::BuiltInTemplate {
+                source_label: resolved_template.source_label,
+                error: "it cannot format tools or attachments".to_owned(),
+            });
+        }
         return build_oaicompat_prompt(model, request, &resolved_template);
     }
 
@@ -728,6 +762,13 @@ mod tests {
     use serde_json::json;
 
     use super::*;
+
+    #[test]
+    fn the_old_mistral_preset_maps_to_a_llama_cpp_template_name() {
+        assert_eq!(built_in_template_name("mistral"), "mistral-v1");
+        assert_eq!(built_in_template_name("mistral-v7"), "mistral-v7");
+        assert_eq!(built_in_template_name("vicuna"), "vicuna");
+    }
 
     #[test]
     fn muse_templates_are_recognized_by_their_markers() {

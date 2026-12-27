@@ -106,6 +106,68 @@ fn local_harness(label: &str) -> (Harness, PathBuf) {
     (harness, folder)
 }
 
+#[tokio::test(flavor = "multi_thread")]
+async fn adoption_relocates_the_saved_model_projector_and_runtime_report() {
+    let (harness, folder) = local_harness("adopt-profile");
+    let context = &harness.context;
+    let database = context.backend().database();
+    let external = folder.join("outside");
+    let download = crate::GgufDownload {
+        model_id: "org/model".into(),
+        model_file: "main.gguf".into(),
+        mmproj_file: Some("mmproj.gguf".into()),
+        mtp_file: None,
+    };
+    let installed = download.installed(&external);
+    std::fs::create_dir_all(external.join("org--model")).expect("outside folder");
+    let projector = installed.mmproj_path.expect("projector");
+    for path in [&installed.model_path, &projector] {
+        std::fs::write(path, MODEL_BYTES).expect("source");
+    }
+    let profile = crate::register_downloaded_gguf(
+        database,
+        &external,
+        &download,
+        &crate::GgufModelSetup::default(),
+        context.now(),
+    )
+    .expect("profile");
+    let report = serde_json::json!({"status": "succeeded", "actualContextUsed": 4096});
+    assert!(
+        database
+            .store_llama_runtime_report(&installed.model_path, &report, 10)
+            .expect("report")
+    );
+    let mut paths = Vec::new();
+    for uri in [installed.model_path, projector] {
+        let moved = super::local::local_model_adopt(
+            context,
+            dto::LocalModelAdoptRequest {
+                source: dto::FileSource { uri: uri.clone() },
+                model_name: None,
+            },
+        )
+        .await
+        .expect("adopt");
+        assert!(!Path::new(&uri).exists());
+        assert!(Path::new(&moved.path).is_file());
+        paths.push(moved.path);
+    }
+    let moved = database
+        .model_profiles()
+        .expect("profiles")
+        .into_iter()
+        .find(|model| model.id == profile.id)
+        .expect("same profile");
+    assert_eq!(moved.external_model_id, paths[0]);
+    assert_eq!(moved.config.llama_cpp.mmproj_path.as_ref(), Some(&paths[1]));
+    assert_eq!(
+        database.llama_runtime_report(&paths[0]).expect("load"),
+        Some(report)
+    );
+    std::fs::remove_dir_all(folder).ok();
+}
+
 fn download(operation: &str, file: &str, setup: dto::HfDownloadSetup) -> dto::HfDownloadRequest {
     dto::HfDownloadRequest {
         repo: "org/m".to_owned(),

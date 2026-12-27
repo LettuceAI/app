@@ -1067,9 +1067,13 @@
       "llamaChatTemplatePreset": {
         "": "Από το μοντέλο",
         "chatml": "ChatML",
+        "llama2": "Llama 2",
+        "vicuna": "Vicuna",
+        "mistral-v1": "Mistral v1",
+        "mistral-v3": "Mistral v3",
+        "mistral-v7": "Mistral v7",
         "llama3": "Llama 3",
         "gemma": "Gemma",
-        "mistral": "Mistral",
         "custom": "Προσαρμοσμένο"
       },
       "sdSize": {
@@ -1322,6 +1326,15 @@
     "editsImagesUnknown": "Επεξεργάζεται εικόνες",
     "takesLoras": "Δέχεται LoRA",
     "globalPin": "Ορίστηκε καθολικά: {{name}}",
+    "lastRun": "Τελευταία εκτέλεση",
+    "runStatus": {
+      "succeeded": "Ολοκληρώθηκε",
+      "failed": "Απέτυχε",
+      "aborted": "Διακόπηκε",
+      "cpuFallbackSucceeded": "Ολοκληρώθηκε στη CPU",
+      "cpuFallbackFailed": "Απέτυχε και στη CPU"
+    },
+    "draftPriority": "Αν βρεθεί μοντέλο προσχεδίου, προτιμάται το DFlash. Διαφορετικά δοκιμάζεται το MTP.",
     "onDevice": "Σε αυτήν τη συσκευή",
     "allLayers": "Όλα",
     "pinRouting": "Χρήση πάντα ενός παρόχου",

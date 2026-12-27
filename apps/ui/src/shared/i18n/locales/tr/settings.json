@@ -1068,9 +1068,13 @@
       "llamaChatTemplatePreset": {
         "": "Modelden",
         "chatml": "ChatML",
+        "llama2": "Llama 2",
+        "vicuna": "Vicuna",
+        "mistral-v1": "Mistral v1",
+        "mistral-v3": "Mistral v3",
+        "mistral-v7": "Mistral v7",
         "llama3": "Llama 3",
         "gemma": "Gemma",
-        "mistral": "Mistral",
         "custom": "Özel"
       },
       "sdSize": {
@@ -1323,6 +1327,15 @@
     "editsImagesUnknown": "Görselleri düzenler",
     "takesLoras": "LoRA alır",
     "globalPin": "Genel olarak ayarlandı: {{name}}",
+    "lastRun": "Son çalıştırma",
+    "runStatus": {
+      "succeeded": "Tamamlandı",
+      "failed": "Başarısız",
+      "aborted": "Durduruldu",
+      "cpuFallbackSucceeded": "CPU üzerinde tamamlandı",
+      "cpuFallbackFailed": "CPU üzerinde de başarısız"
+    },
+    "draftPriority": "Taslak modeli bulunursa DFlash kullanılır. Aksi halde MTP denenir.",
     "onDevice": "Bu cihazda",
     "allLayers": "Tümü",
     "pinRouting": "Her zaman tek bir sağlayıcı kullan",

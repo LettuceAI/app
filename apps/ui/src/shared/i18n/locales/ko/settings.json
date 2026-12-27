@@ -1055,9 +1055,13 @@
       "llamaChatTemplatePreset": {
         "": "모델에서",
         "chatml": "ChatML",
+        "llama2": "Llama 2",
+        "vicuna": "Vicuna",
+        "mistral-v1": "Mistral v1",
+        "mistral-v3": "Mistral v3",
+        "mistral-v7": "Mistral v7",
         "llama3": "Llama 3",
         "gemma": "Gemma",
-        "mistral": "Mistral",
         "custom": "사용자 지정"
       },
       "sdSize": {
@@ -1310,6 +1314,15 @@
     "editsImagesUnknown": "이미지 편집",
     "takesLoras": "LoRA 사용",
     "globalPin": "전역 설정: {{name}}",
+    "lastRun": "마지막 실행",
+    "runStatus": {
+      "succeeded": "완료",
+      "failed": "실패",
+      "aborted": "중지됨",
+      "cpuFallbackSucceeded": "CPU에서 완료",
+      "cpuFallbackFailed": "CPU에서도 실패"
+    },
+    "draftPriority": "초안 모델을 찾으면 DFlash를 우선 사용하고, 없으면 MTP를 시도합니다.",
     "onDevice": "이 기기에 있음",
     "allLayers": "전체",
     "pinRouting": "항상 제공자 하나 사용",

@@ -215,7 +215,10 @@ describe("model editor page", () => {
     await mount(undefined, {
       providerAccountsList: () => ({ status: "ok", data: [{ ...account, provider_kind: "llamacpp" }] }),
       modelGet: () => ({ status: "ok", data: local }),
-      llamaContextInfo: () => ({ status: "ok", data: { max_context_length: 32768, recommended_context_length: 6144, available_memory_bytes: null, available_vram_bytes: null, model_size_bytes: null, layer_count: 32, max_gpu_layers: 33, supports_gpu_offload: true, selected_gpu_device_ids: [], per_device_vram: null, estimated_placement: null, memory_fit: [] } }),
+      llamaContextInfo: () => ({ status: "ok", data: { last_run: {
+        status: "cpuFallbackSucceeded", actualContextUsed: 4096, actualBatchUsed: 512, actualUbatchUsed: 128, actualGpuLayersUsed: 0,
+        actualKvTypeUsed: "q8_0", backendPathUsed: "cpu", gpuLoadFallbackActivated: true, gpuFallbackReason: "low VRAM", errorMessage: null, draftMethod: "DFlash",
+      }, max_context_length: 32768, recommended_context_length: 6144, available_memory_bytes: null, available_vram_bytes: null, model_size_bytes: null, layer_count: 32, max_gpu_layers: 33, supports_gpu_offload: true, selected_gpu_device_ids: [], per_device_vram: null, estimated_placement: null, memory_fit: [] } }),
       modelSave: (request) => { saved = request; return { status: "ok", data: { ...local, config: request.model.config } }; },
     });
     expect(await screen.findByRole("button", { name: "example.gguf" })).toBeTruthy();
@@ -231,6 +234,9 @@ describe("model editor page", () => {
     expect(contextSlider.getAttribute("step")).toBe("2048");
     expect((await screen.findByRole("textbox", { name: "Context length value" }) as HTMLInputElement).value).toBe("6K");
     expect(await screen.findByText("The model supports up to 32K")).toBeTruthy();
+    expect(await screen.findByText("Last run")).toBeTruthy();
+    expect(screen.getByText("Finished on the CPU · CPU · DFlash")).toBeTruthy();
+    expect(screen.getByText(/low VRAM/)).toBeTruthy();
     expect(await screen.findByRole("combobox", { name: "Key cache type" })).toBeTruthy();
     expect(await screen.findByRole("combobox", { name: "Value cache type" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Use 6K" })).toBeNull();
@@ -250,7 +256,7 @@ describe("model editor page", () => {
       modelGet: () => ({ status: "ok", data: { ...model, external_model_id: "/models/example.gguf", config: { ...full, chat_parameters: {}, llama_cpp: {} } } }),
       llamaContextInfo: async () => {
         await ready;
-        return { status: "ok", data: { max_context_length: 32768, recommended_context_length: 6144, available_memory_bytes: null, available_vram_bytes: 12 * 1024 ** 3, model_size_bytes: 5 * 1024 ** 3, layer_count: 32, max_gpu_layers: 33, supports_gpu_offload: true, selected_gpu_device_ids: [], per_device_vram: null, estimated_placement: null, memory_fit: [{ gpu: true, devices: ["Actual GPU"], capacity_bytes: 12 * 1024 ** 3, available_bytes: 12 * 1024 ** 3, model_bytes: 5 * 1024 ** 3, context_bytes: 1024 ** 3, working_bytes: 512 * 1024 ** 2 }] } };
+        return { status: "ok", data: { last_run: null, max_context_length: 32768, recommended_context_length: 6144, available_memory_bytes: null, available_vram_bytes: 12 * 1024 ** 3, model_size_bytes: 5 * 1024 ** 3, layer_count: 32, max_gpu_layers: 33, supports_gpu_offload: true, selected_gpu_device_ids: [], per_device_vram: null, estimated_placement: null, memory_fit: [{ gpu: true, devices: ["Actual GPU"], capacity_bytes: 12 * 1024 ** 3, available_bytes: 12 * 1024 ** 3, model_bytes: 5 * 1024 ** 3, context_bytes: 1024 ** 3, working_bytes: 512 * 1024 ** 2 }] } };
       },
     }, phone);
     await click(/^Context & memory/);
@@ -272,7 +278,7 @@ describe("model editor page", () => {
     await mount(undefined, {
       providerAccountsList: () => ({ status: "ok", data: [{ ...account, provider_kind: "llamacpp" }] }),
       modelGet: () => ({ status: "ok", data: { ...model, config: { ...full, chat_parameters: { context_length: 16384 } } } }),
-      llamaContextInfo: () => ({ status: "ok", data: { max_context_length: 32768, recommended_context_length: 19541, available_memory_bytes: null, available_vram_bytes: null, model_size_bytes: null, layer_count: 32, max_gpu_layers: 33, supports_gpu_offload: true, selected_gpu_device_ids: [], per_device_vram: null, estimated_placement: null, memory_fit: [] } }),
+      llamaContextInfo: () => ({ status: "ok", data: { last_run: null, max_context_length: 32768, recommended_context_length: 19541, available_memory_bytes: null, available_vram_bytes: null, model_size_bytes: null, layer_count: 32, max_gpu_layers: 33, supports_gpu_offload: true, selected_gpu_device_ids: [], per_device_vram: null, estimated_placement: null, memory_fit: [] } }),
       modelSave: (request) => { saved = request; return { status: "ok", data: { ...model, config: request.model.config } }; },
     });
     await click(/^Context & memory/);
@@ -299,7 +305,7 @@ describe("model editor page", () => {
         const context = request.context_length ?? 8192;
         requests.push(context);
         if (context === 16384) await new Promise<void>((resolve) => { release = resolve; });
-        return { status: "ok", data: { max_context_length: 131072, recommended_context_length: 43008, available_memory_bytes: null, available_vram_bytes: 12 * 1024 ** 3, model_size_bytes: 5 * 1024 ** 3, layer_count: 32, max_gpu_layers: 33, supports_gpu_offload: true, selected_gpu_device_ids: [], per_device_vram: null, estimated_placement: null, memory_fit: [{ gpu: true, devices: ["Actual GPU"], capacity_bytes: 12 * 1024 ** 3, available_bytes: 12 * 1024 ** 3, model_bytes: 5 * 1024 ** 3, context_bytes: context / 8192 * 1024 ** 3, working_bytes: 512 * 1024 ** 2 }] } };
+        return { status: "ok", data: { last_run: null, max_context_length: 131072, recommended_context_length: 43008, available_memory_bytes: null, available_vram_bytes: 12 * 1024 ** 3, model_size_bytes: 5 * 1024 ** 3, layer_count: 32, max_gpu_layers: 33, supports_gpu_offload: true, selected_gpu_device_ids: [], per_device_vram: null, estimated_placement: null, memory_fit: [{ gpu: true, devices: ["Actual GPU"], capacity_bytes: 12 * 1024 ** 3, available_bytes: 12 * 1024 ** 3, model_bytes: 5 * 1024 ** 3, context_bytes: context / 8192 * 1024 ** 3, working_bytes: 512 * 1024 ** 2 }] } };
       },
     });
     await click(/^Context & memory/);
@@ -359,7 +365,7 @@ describe("model editor page", () => {
       llamaDevices: () => ({ status: "ok", data: { devices: [{ index: 3, name: "CUDA device 3", description: "", backend: "CUDA", device_type: "Gpu", memory_free: 8 * 1024 ** 3, memory_total: 8 * 1024 ** 3 }] } }),
       llamaContextInfo: (request) => {
         const layers = request.target.type === "draft" ? request.target.settings.gpu_layers ?? 24 : 24;
-        return { status: "ok", data: { max_context_length: 32768, recommended_context_length: 6144, available_memory_bytes: null, available_vram_bytes: null, model_size_bytes: null, layer_count: 32, max_gpu_layers: 33, supports_gpu_offload: true, selected_gpu_device_ids: null, per_device_vram: null, estimated_placement: { total_gpu_layers: layers, per_device_layers: [layers] }, memory_fit: [] } };
+        return { status: "ok", data: { last_run: null, max_context_length: 32768, recommended_context_length: 6144, available_memory_bytes: null, available_vram_bytes: null, model_size_bytes: null, layer_count: 32, max_gpu_layers: 33, supports_gpu_offload: true, selected_gpu_device_ids: null, per_device_vram: null, estimated_placement: { total_gpu_layers: layers, per_device_layers: [layers] }, memory_fit: [] } };
       },
     }, phone);
     await click(/^Context & memory/);
@@ -396,7 +402,7 @@ describe("model editor page", () => {
     await mount(undefined, {
       providerAccountsList: () => ({ status: "ok", data: [{ ...account, provider_kind: "llamacpp" }] }),
       modelGet: () => ({ status: "ok", data: { ...model, config: { ...full, llama_cpp: { ...full.llama_cpp, multi_gpu_enabled: false } } } }),
-      llamaContextInfo: () => ({ status: "ok", data: { max_context_length: 32768, recommended_context_length: 6144, available_memory_bytes: null, available_vram_bytes: null, model_size_bytes: null, layer_count: 32, max_gpu_layers: 33, supports_gpu_offload: true, selected_gpu_device_ids: [], per_device_vram: null, estimated_placement: { total_gpu_layers: 24, per_device_layers: [24] }, memory_fit: [] } }),
+      llamaContextInfo: () => ({ status: "ok", data: { last_run: null, max_context_length: 32768, recommended_context_length: 6144, available_memory_bytes: null, available_vram_bytes: null, model_size_bytes: null, layer_count: 32, max_gpu_layers: 33, supports_gpu_offload: true, selected_gpu_device_ids: [], per_device_vram: null, estimated_placement: { total_gpu_layers: 24, per_device_layers: [24] }, memory_fit: [] } }),
       llamaDevices: () => ({ status: "ok", data: { devices: gpuDevices } }),
       modelSave: (request) => { saved = request; return { status: "ok", data: { ...model, config: request.model.config } }; },
     });
@@ -415,7 +421,7 @@ describe("model editor page", () => {
     await mount(undefined, {
       providerAccountsList: () => ({ status: "ok", data: [{ ...account, provider_kind: "llamacpp" }] }),
       modelGet: () => ({ status: "ok", data: { ...model, config: { ...full, llama_cpp: { kv_placement: "split", offload_kqv: false, multi_gpu_enabled: false } } } }),
-      llamaContextInfo: () => ({ status: "ok", data: { max_context_length: 32768, recommended_context_length: 6144, available_memory_bytes: null, available_vram_bytes: null, model_size_bytes: null, layer_count: 32, max_gpu_layers: 33, supports_gpu_offload: true, selected_gpu_device_ids: [], per_device_vram: null, estimated_placement: null, memory_fit: [] } }),
+      llamaContextInfo: () => ({ status: "ok", data: { last_run: null, max_context_length: 32768, recommended_context_length: 6144, available_memory_bytes: null, available_vram_bytes: null, model_size_bytes: null, layer_count: 32, max_gpu_layers: 33, supports_gpu_offload: true, selected_gpu_device_ids: [], per_device_vram: null, estimated_placement: null, memory_fit: [] } }),
       modelSave: (request) => { saved = request; return { status: "ok", data: { ...model, config: request.model.config } }; },
     }, phone);
     await click(/^Context & memory/);
@@ -442,7 +448,7 @@ describe("model editor page", () => {
     await mount(undefined, {
       providerAccountsList: () => ({ status: "ok", data: [{ ...account, provider_kind: "llamacpp" }] }),
       modelGet: () => ({ status: "ok", data: { ...model, config: { ...full, llama_cpp: { kv_placement: "split", multi_gpu_enabled: false } } } }),
-      llamaContextInfo: () => ({ status: "ok", data: { max_context_length: 32768, recommended_context_length: 6144, available_memory_bytes: null, available_vram_bytes: null, model_size_bytes: null, layer_count: 32, max_gpu_layers: 33, supports_gpu_offload: true, selected_gpu_device_ids: [], per_device_vram: null, estimated_placement: null, memory_fit: [] } }),
+      llamaContextInfo: () => ({ status: "ok", data: { last_run: null, max_context_length: 32768, recommended_context_length: 6144, available_memory_bytes: null, available_vram_bytes: null, model_size_bytes: null, layer_count: 32, max_gpu_layers: 33, supports_gpu_offload: true, selected_gpu_device_ids: [], per_device_vram: null, estimated_placement: null, memory_fit: [] } }),
       llamaDevices: () => ({ status: "ok", data: { devices: gpuDevices } }),
     });
     await click(/^Context & memory/);
@@ -464,7 +470,7 @@ describe("model editor page", () => {
     await mount(undefined, {
       providerAccountsList: () => ({ status: "ok", data: [{ ...account, provider_kind: "llamacpp" }] }),
       llamaDevices: () => ({ status: "ok", data: { devices: gpuDevices } }),
-      llamaContextInfo: () => ({ status: "ok", data: { max_context_length: 131072, recommended_context_length: 16384, available_memory_bytes: null, available_vram_bytes: null, model_size_bytes: null, layer_count: 32, max_gpu_layers: 33, supports_gpu_offload: false, selected_gpu_device_ids: null, per_device_vram: null, estimated_placement: null, memory_fit: [] } }),
+      llamaContextInfo: () => ({ status: "ok", data: { last_run: null, max_context_length: 131072, recommended_context_length: 16384, available_memory_bytes: null, available_vram_bytes: null, model_size_bytes: null, layer_count: 32, max_gpu_layers: 33, supports_gpu_offload: false, selected_gpu_device_ids: null, per_device_vram: null, estimated_placement: null, memory_fit: [] } }),
     });
     await click(/^Context & memory/);
     expect(screen.queryByRole("switch", { name: "Offload attention to the GPU" })).toBeNull();
@@ -501,13 +507,17 @@ describe("model editor page", () => {
     expect(screen.queryByRole("region", { name: "GPU" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
   });
-  it("keeps native file picking busy inside its field and clears it on cancel or selection", async () => {
+  it("offers downloaded projectors and keeps native browsing busy until cancel or selection", async () => {
     let release: (() => void) | undefined;
     let picks = 0;
     let saved: ModelSaveRequest | undefined;
     await mount(undefined, {
       providerAccountsList: () => ({ status: "ok", data: [{ ...account, provider_kind: "llamacpp" }] }),
-      modelGet: () => ({ status: "ok", data: { ...model, config: { ...full, llama_cpp: {} } } }),
+      modelGet: () => ({ status: "ok", data: { ...model, input_scopes: ["text"], config: { ...full, llama_cpp: {} } } }),
+      localModelsList: () => ({ status: "ok", data: { files: [{
+        filename: "vision.gguf", path: "/library/vision.gguf", repo: "org/model", size: 1024, quantization: "F16",
+        is_mtp: false, is_mmproj: true, is_dflash: false, architecture: null, context_length: null, used_by: [],
+      }] } }),
       filesPickOpen: async () => {
         picks += 1;
         await new Promise<void>((resolve) => { release = resolve; });
@@ -516,7 +526,9 @@ describe("model editor page", () => {
       modelSave: (request) => { saved = request; return { status: "ok", data: { ...model, config: request.model.config } }; },
     });
     await click(/^Template & output/);
-    const file = await screen.findByRole("button", { name: "None" });
+    await click("None");
+    expect(await screen.findByText("vision.gguf")).toBeTruthy();
+    const file = await screen.findByRole("button", { name: "Choose a file on this computer" });
     fireEvent.click(file);
     await waitFor(() => expect(release).toBeDefined());
     expect(file.getAttribute("aria-busy")).toBe("true");
@@ -525,7 +537,7 @@ describe("model editor page", () => {
     await waitFor(() => expect(screen.queryByRole("button", { name: "Save" })).toBeNull());
     await act(async () => { release?.(); });
     await waitFor(() => expect(file.hasAttribute("aria-busy")).toBe(false));
-    expect(file.textContent).toBe("None");
+    expect(file.textContent).toBe("Choose a file on this computer");
     expect(screen.queryByRole("button", { name: "Reset Vision projector" })).toBeNull();
     release = undefined;
     fireEvent.click(file);
@@ -534,7 +546,11 @@ describe("model editor page", () => {
     expect(await screen.findByRole("button", { name: "mmproj.gguf" })).toBeTruthy();
     expect(screen.queryByText("Loading...")).toBeNull();
     await click("Save");
-    await waitFor(() => expect(saved?.model.config).toMatchObject({ llama_cpp: { mmproj_path: "/models/mmproj.gguf" } }));
+    await waitFor(() => expect(saved?.model.config).toMatchObject({ llama_cpp: { mmproj_path: "/models/mmproj.gguf" }, capabilities: { input_modalities: { image: "supported" } } }));
+    expect(saved?.model.input_scopes).toEqual(["text", "image"]);
+    await click("Reset Vision projector");
+    await click("Save");
+    await waitFor(() => expect(saved?.model.input_scopes).toEqual(["text"]));
   });
   it("views a highlighted template in a drawer and saves edits only after Apply", async () => {
     const source = "{% for message in messages %}\n{{ message['content'] }}\n{% endfor %}";

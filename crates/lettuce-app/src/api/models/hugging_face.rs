@@ -249,11 +249,18 @@ pub async fn hf_recommendation(
         canonical_hardware(context, request.ollama_account_id.as_deref()).await?;
     let canonical_defaults = context
         .blocking(|context| {
+            let global = super::global_settings(context.backend().database())?;
             context
                 .backend()
                 .database()
                 .global_model_settings()
-                .map(|(settings, _)| settings.llama_cpp)
+                .map(
+                    |(settings, _)| crate::models::hf_canonical_preview::PreviewDefaults {
+                        settings: settings.llama_cpp,
+                        context: global.llama_default_context_length,
+                        kv: global.llama_default_kv_cache_type,
+                    },
+                )
                 .map_err(|error| api_error(ApiErrorCode::Internal, error.to_string()))
         })
         .await?;

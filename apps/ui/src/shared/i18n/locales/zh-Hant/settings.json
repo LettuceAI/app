@@ -1055,9 +1055,13 @@
       "llamaChatTemplatePreset": {
         "": "從模型",
         "chatml": "ChatML",
+        "llama2": "Llama 2",
+        "vicuna": "Vicuna",
+        "mistral-v1": "Mistral v1",
+        "mistral-v3": "Mistral v3",
+        "mistral-v7": "Mistral v7",
         "llama3": "Llama 3",
         "gemma": "Gemma",
-        "mistral": "Mistral",
         "custom": "自訂"
       },
       "sdSize": {
@@ -1310,6 +1314,15 @@
     "editsImagesUnknown": "編輯圖片",
     "takesLoras": "接受 LoRA",
     "globalPin": "全域設定：{{name}}",
+    "lastRun": "上次執行",
+    "runStatus": {
+      "succeeded": "已完成",
+      "failed": "失敗",
+      "aborted": "已停止",
+      "cpuFallbackSucceeded": "已在 CPU 上完成",
+      "cpuFallbackFailed": "在 CPU 上也失敗"
+    },
+    "draftPriority": "找到草稿模型時優先使用 DFlash，否則嘗試 MTP。",
     "onDevice": "在此裝置上",
     "allLayers": "全部",
     "pinRouting": "一律使用單一供應商",

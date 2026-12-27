@@ -41,6 +41,7 @@ async function mount(path: string, calls: MockCallHandlers = {}, mobile = false)
           platform: mobile ? "android" : "other",
           ui_state: { onboarding: { completed: true } },
         }),
+      settingsGet: () => ok({ global: {} } as never),
       providerAccountsList: () => ok([]),
       providerCatalog: () => ok({ providers: [] }),
       modelsList: () => ok({ models: [], default_model_id: null, revision: 1 }),
@@ -203,6 +204,21 @@ function logicalSplitInfo() {
 }
 
 describe("Hugging Face browser", () => {
+  it("adopts a split GGUF once even if all parts were selected", async () => {
+    const paths = ["/dir/m-00002-of-00002.gguf", "/dir/m-00001-of-00002.gguf", "/dir/m.gguf"];
+    const adopted: string[] = [];
+    await mount("/settings/model-browser?view=downloaded", {
+      localModelsDirGet: () => ok({ path: "/models", default_path: "/models", is_custom: false, model_count: 0 }),
+      filesPickOpen: () => ok({ sources: paths.map((uri) => ({ uri })) }),
+      localModelAdopt: ({ source }) => {
+        adopted.push(source.uri);
+        return ok({ path: source.uri });
+      },
+    });
+    fireEvent.click(await screen.findByRole("button", { name: "Add file" }));
+    await waitFor(() => expect(adopted).toEqual([paths[0], paths[2]]));
+  });
+
   it("shows structured pending file and memory layouts without invented fit values", async () => {
     const never = new Promise<Awaited<ReturnType<NonNullable<MockCallHandlers["hfModelFiles"]>>>>(
       () => {},

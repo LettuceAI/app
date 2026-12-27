@@ -1067,9 +1067,13 @@
       "llamaChatTemplatePreset": {
         "": "Fra modellen",
         "chatml": "ChatML",
+        "llama2": "Llama 2",
+        "vicuna": "Vicuna",
+        "mistral-v1": "Mistral v1",
+        "mistral-v3": "Mistral v3",
+        "mistral-v7": "Mistral v7",
         "llama3": "Llama 3",
         "gemma": "Gemma",
-        "mistral": "Mistral",
         "custom": "Egendefinert"
       },
       "sdSize": {
@@ -1322,6 +1326,15 @@
     "editsImagesUnknown": "Redigerer bilder",
     "takesLoras": "Tar LoRA-er",
     "globalPin": "Angitt globalt: {{name}}",
+    "lastRun": "Siste kjøring",
+    "runStatus": {
+      "succeeded": "Fullført",
+      "failed": "Mislyktes",
+      "aborted": "Stoppet",
+      "cpuFallbackSucceeded": "Fullført på CPU-en",
+      "cpuFallbackFailed": "Mislyktes også på CPU-en"
+    },
+    "draftPriority": "DFlash prioriteres hvis det finnes en utkastmodell. Ellers prøves MTP.",
     "onDevice": "På denne enheten",
     "allLayers": "Alle",
     "pinRouting": "Bruk alltid én leverandør",

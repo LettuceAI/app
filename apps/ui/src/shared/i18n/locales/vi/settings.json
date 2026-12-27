@@ -1055,9 +1055,13 @@
       "llamaChatTemplatePreset": {
         "": "Từ mô hình",
         "chatml": "ChatML",
+        "llama2": "Llama 2",
+        "vicuna": "Vicuna",
+        "mistral-v1": "Mistral v1",
+        "mistral-v3": "Mistral v3",
+        "mistral-v7": "Mistral v7",
         "llama3": "Llama 3",
         "gemma": "Gemma",
-        "mistral": "Mistral",
         "custom": "Tùy chỉnh"
       },
       "sdSize": {
@@ -1310,6 +1314,15 @@
     "editsImagesUnknown": "Chỉnh sửa hình ảnh",
     "takesLoras": "Nhận LoRA",
     "globalPin": "Đặt toàn cục: {{name}}",
+    "lastRun": "Lần chạy gần nhất",
+    "runStatus": {
+      "succeeded": "Hoàn tất",
+      "failed": "Thất bại",
+      "aborted": "Đã dừng",
+      "cpuFallbackSucceeded": "Hoàn tất trên CPU",
+      "cpuFallbackFailed": "Cũng thất bại trên CPU"
+    },
+    "draftPriority": "Ưu tiên DFlash khi tìm thấy mô hình nháp. Nếu không, hệ thống sẽ thử MTP.",
     "onDevice": "Trên thiết bị này",
     "allLayers": "Tất cả",
     "pinRouting": "Luôn dùng một nhà cung cấp",

@@ -79,14 +79,25 @@ export function ModelFilePicker({ open, accountId, kind, providerKind, providerN
   </Sheet>;
 }
 
-export function ModelComponentPicker({ field, onClose, onPick }: { field: "text_encoder_path" | "vae_path" | "vision_encoder_path" | null; onClose: () => void; onPick: (path: string) => void }) {
+export type ComponentField = "text_encoder_path" | "vae_path" | "vision_encoder_path" | "mmproj_path" | "mtp_model_path" | "dflash_model_path";
+
+export function ModelComponentPicker({ field, onClose, onPick }: { field: ComponentField | null; onClose: () => void; onPick: (path: string) => void }) {
   const { t } = useTranslation("settings");
   const api = useSettingsApi();
   const { shown } = useClosingValue(field);
   const [error, setError] = useState<unknown>(null);
-  const library = useQuery({ queryKey: ["sd", "components"], queryFn: () => api.call("sdComponentLibrary"), enabled: field !== null });
+  const local = shown === "mmproj_path" || shown === "mtp_model_path" || shown === "dflash_model_path";
+  const sd = useQuery({ queryKey: ["sd", "components"], queryFn: () => api.call("sdComponentLibrary"), enabled: field !== null && !local });
+  const gguf = useQuery({ queryKey: queryKeys.localModels.all, queryFn: () => api.call("localModelsList"), enabled: field !== null && local });
+  const library = local ? gguf : sd;
+  const files = local
+    ? gguf.data?.files.filter((file) => shown === "mmproj_path" ? file.is_mmproj : shown === "mtp_model_path" ? file.is_mtp : file.is_dflash)
+    : sd.data?.files.filter((file) => file.role === null || `${file.role}_path` === shown);
   const select = (path: string) => { onPick(path); onClose(); };
+  const [picking, setPicking] = useState(false);
   const browse = async () => {
+    setPicking(true);
+    setError(null);
     try {
       const files = await api.call("filesPickOpen", { kinds: ["any"], multiple: false });
       const source = files.sources[0];
@@ -95,14 +106,16 @@ export function ModelComponentPicker({ field, onClose, onPick }: { field: "text_
         select(source.uri);
       }
     } catch (reason) { setError(reason); }
+    finally { setPicking(false); }
   };
   return <Sheet open={field !== null} onClose={onClose} title={t("modelEditor.chooseFile")}>
     <div className="space-y-3">
       {error !== null && <FailureState error={error} size="sm" />}
       {library.isFetching && <RowsSkeleton icon={false} />}
       {library.isError && <FailureState error={library.error} onRetry={() => void library.refetch()} />}
-      <ListGroup>{library.data?.files.filter((file) => file.role === null || `${file.role}_path` === shown).map((file) => <ListRowButton key={file.path} title={file.filename} description={file.path} onClick={() => select(file.path)} />)}</ListGroup>
-      <Button variant="secondary" onClick={() => void browse()}>{t("modelEditor.browseFile")}</Button>
+      {Boolean(files?.length) && <ListGroup>{files?.map((file) => <ListRowButton key={file.path} title={file.filename} description={file.path} onClick={() => select(file.path)} />)}</ListGroup>}
+      {library.isSuccess && files?.length === 0 && <Text variant="hint">{t("modelEditor.emptyLibrary")}</Text>}
+      <Button variant="secondary" loading={picking} disabled={picking} onClick={() => void browse()}>{t("modelEditor.browseFile")}</Button>
     </div>
   </Sheet>;
 }

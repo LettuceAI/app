@@ -1068,9 +1068,13 @@
       "llamaChatTemplatePreset": {
         "": "From the model",
         "chatml": "ChatML",
+        "llama2": "Llama 2",
+        "vicuna": "Vicuna",
+        "mistral-v1": "Mistral v1",
+        "mistral-v3": "Mistral v3",
+        "mistral-v7": "Mistral v7",
         "llama3": "Llama 3",
         "gemma": "Gemma",
-        "mistral": "Mistral",
         "custom": "Custom"
       },
       "sdSize": {
@@ -1323,6 +1327,15 @@
     "editsImagesUnknown": "Edits images",
     "takesLoras": "Takes LoRAs",
     "globalPin": "Set globally: {{name}}",
+    "lastRun": "Last run",
+    "runStatus": {
+      "succeeded": "Finished",
+      "failed": "Failed",
+      "aborted": "Stopped",
+      "cpuFallbackSucceeded": "Finished on the CPU",
+      "cpuFallbackFailed": "Failed on the CPU too"
+    },
+    "draftPriority": "DFlash takes priority when a drafter is found. Otherwise, MTP is tried.",
     "onDevice": "On this device",
     "allLayers": "All",
     "pinRouting": "Always use one provider",
