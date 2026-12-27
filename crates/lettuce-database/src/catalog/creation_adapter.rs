@@ -3941,10 +3941,10 @@ mod tests {
             );
         }
         {
-            let mut connection = a.connection().unwrap();
-            let tx = connection.transaction().unwrap();
+            let mut connection = a.connection().expect("connection");
+            let tx = connection.transaction().expect("transaction");
             assert!(super::delete_creator_in(&tx, workflow_id).expect("delete session"));
-            tx.commit().unwrap();
+            tx.commit().expect("commit");
         }
         sync_once(&a, &b, 700);
         assert!(matches!(
@@ -3975,7 +3975,9 @@ mod tests {
         let peer = Database::open_in_memory().expect("peer");
         sync_once(&db, &peer, 16);
         assert_eq!(
-            peer.load_workflow(workflow.id).unwrap().target,
+            peer.load_workflow(workflow.id)
+                .expect("load workflow")
+                .target,
             CreationTarget::NewPersona
         );
         let baseline = CreationProposalId::new();
@@ -4007,14 +4009,16 @@ mod tests {
         assert_eq!(synced.resume_proposal_id, Some(baseline));
         assert_eq!(
             synced.workflow.target,
-            db.load_workflow(workflow.id).unwrap().target
+            db.load_workflow(workflow.id).expect("load workflow").target
         );
-        let late = Database::open_in_memory().unwrap();
+        let late = Database::open_in_memory().expect("database");
         sync_once(&db, &late, 22);
-        let synced = late.load_workflow(workflow.id).unwrap();
+        let synced = late.load_workflow(workflow.id).expect("load workflow");
         assert_eq!(
             synced.revision,
-            db.load_workflow(workflow.id).unwrap().revision
+            db.load_workflow(workflow.id)
+                .expect("load workflow")
+                .revision
         );
         use crate::backup::restore_writer::tests::backup_round_trip;
         backup_round_trip(&late, |graph| {
@@ -4025,37 +4029,42 @@ mod tests {
         });
         let restored = Database::open_in_memory().expect("restored");
         {
-            let mut source = db.connection().unwrap();
-            let source = source.transaction().unwrap();
+            let mut source = db.connection().expect("connection");
+            let source = source.transaction().expect("transaction");
             let backup = read_workflows_in(&source).expect("backup");
-            let mut destination = restored.connection().unwrap();
-            let tx = destination.transaction().unwrap();
+            let mut destination = restored.connection().expect("connection");
+            let tx = destination.transaction().expect("transaction");
             insert_restored_workflow_in(&tx, &backup[0]).expect("restore");
             let mut incoming = super::sync_load_workflow(&source, workflow.id)
-                .unwrap()
-                .unwrap();
+                .expect("sync load workflow")
+                .expect("present");
             incoming.workflow.target = CreationTarget::NewPersona;
             assert!(!super::sync_merge_workflow(&tx, &incoming).expect("reject mismatched target"));
-            tx.commit().unwrap();
+            tx.commit().expect("commit");
         }
         use lettuce_transfer::{ProviderBackupRestoreWriter, ProviderBackupSource};
-        let graph = db.read_provider_backup_graph().unwrap();
+        let graph = db
+            .read_provider_backup_graph()
+            .expect("read provider backup graph");
         let versions = &graph.creation.workflows[0].saved_versions;
         assert_eq!(versions.len(), 1);
         assert_eq!(versions[0].target_id, persona.to_string());
-        let sections =
-            lettuce_transfer::provider_backup_sections(graph, vec![], vec![], vec![]).unwrap();
-        let bytes = lettuce_transfer::seal_backup("test", now, "test-password", sections).unwrap();
+        let sections = lettuce_transfer::provider_backup_sections(graph, vec![], vec![], vec![])
+            .expect("provider backup sections");
+        let bytes = lettuce_transfer::seal_backup("test", now, "test-password", sections)
+            .expect("seal backup");
         let plan = lettuce_transfer::decode_provider_backup_restore_plan(
             std::io::Cursor::new(bytes),
             "test-password",
         )
-        .unwrap();
-        let restored = Database::open_in_memory().unwrap();
+        .expect("decode provider backup restore plan");
+        let restored = Database::open_in_memory().expect("database");
         restored
             .restore_provider_backup_graph(&plan.graph, &plan.artifacts)
-            .unwrap();
-        let graph = restored.read_provider_backup_graph().unwrap();
+            .expect("restore provider backup graph");
+        let graph = restored
+            .read_provider_backup_graph()
+            .expect("read provider backup graph");
         assert_eq!(graph.creation, plan.graph.creation);
         assert_eq!(graph.creation.workflows[0].saved_versions.len(), 1);
         let work = restored
@@ -4070,7 +4079,7 @@ mod tests {
     #[test]
     fn creation_helper_sessions_continue_after_saving_a_character_copy() {
         use crate::backup::restore_writer::tests::backup_round_trip;
-        let db = Database::open_in_memory().unwrap();
+        let db = Database::open_in_memory().expect("database");
         let draft = CreationDraft::Character {
             name: Some("Aster".into()),
             definition: Some("A quiet navigator.".into()),
@@ -4088,7 +4097,7 @@ mod tests {
             destination_character_id: original,
             now: TimestampMillis::new(15),
         })
-        .unwrap();
+        .expect("apply new character");
         let edit = |expected_revision, review, at| super::CreatorUserEdit {
             workflow_id: workflow.id,
             expected_revision,
@@ -4106,13 +4115,13 @@ mod tests {
             |scope| {
                 scope
                     .creator_resume(edit(workflow.revision, false, 20), saved, None)
-                    .unwrap();
+                    .expect("creator resume");
                 let review = scope
-                    .creator_edit(edit(workflow.revision.next().unwrap(), true, 21))
-                    .unwrap();
+                    .creator_edit(edit(workflow.revision.next().expect("next"), true, 21))
+                    .expect("creator edit");
                 scope
                     .creator_copy_target(workflow.id, review.revision)
-                    .unwrap();
+                    .expect("creator copy target");
                 scope
                     .creator_apply_new_character(
                         ConfirmedCharacterApply {
@@ -4124,19 +4133,25 @@ mod tests {
                         },
                         true,
                     )
-                    .unwrap();
+                    .expect("creator apply new character");
                 Ok::<_, crate::ApiOperationError>(())
             },
         )
-        .unwrap();
+        .expect("commit api operation");
         let (graph, restored) = backup_round_trip(&db, |_| {});
         let history = &graph.creation.workflows[0];
         assert_eq!(history.saved_versions[0].target_id, original.to_string());
         assert_eq!(
-            history.character_receipt.as_ref().unwrap().character_id,
+            history
+                .character_receipt
+                .as_ref()
+                .expect("receipt")
+                .character_id,
             copy
         );
-        let work = restored.creator_workspace(workflow.id).unwrap();
+        let work = restored
+            .creator_workspace(workflow.id)
+            .expect("creator workspace");
         restored
             .commit_api_operation(
                 "creator_resume",
@@ -4150,17 +4165,17 @@ mod tests {
                             work.proposal.id,
                             None,
                         )
-                        .unwrap();
+                        .expect("creator resume");
                     Ok::<_, crate::ApiOperationError>(())
                 },
             )
-            .unwrap();
+            .expect("commit api operation");
         let (graph, restored) = backup_round_trip(&restored, |_| {});
         let versions = &graph.creation.workflows[0].saved_versions;
         assert_eq!(versions.len(), 2);
         assert_eq!(versions[1].target_id, copy.to_string());
         assert!(
-            matches!(restored.load_workflow(workflow.id).unwrap().target,
+            matches!(restored.load_workflow(workflow.id).expect("load workflow").target,
             CreationTarget::ExistingCharacter { id, .. } if id == copy)
         );
     }
@@ -4252,7 +4267,7 @@ mod tests {
 
     #[test]
     fn creator_delete_releases_only_unreferenced_persistent_images() {
-        let db = Database::open_in_memory().unwrap();
+        let db = Database::open_in_memory().expect("database");
         let avatar = image_with_retention(&db, 42, RetentionClass::Persistent);
         let library = image_asset(&db, 43);
         let create = |asset| {
@@ -4267,29 +4282,29 @@ mod tests {
                 },
                 now: TimestampMillis::new(10),
             })
-            .unwrap()
+            .expect("create workflow")
             .id
         };
         let first = create(avatar);
         let second = create(avatar);
         let third = create(library);
         let delete = |id| {
-            let mut conn = db.connection().unwrap();
-            let tx = conn.transaction().unwrap();
-            assert!(super::delete_creator_in(&tx, id).unwrap());
-            tx.commit().unwrap();
+            let mut conn = db.connection().expect("connection");
+            let tx = conn.transaction().expect("transaction");
+            assert!(super::delete_creator_in(&tx, id).expect("delete creator"));
+            tx.commit().expect("commit");
         };
         delete(first);
         delete(third);
         assert!(
             db.collect_media_garbage(TimestampMillis::new(20))
-                .unwrap()
+                .expect("collect media garbage")
                 .is_empty()
         );
         delete(second);
         assert_eq!(
             db.collect_media_garbage(TimestampMillis::new(30))
-                .unwrap()
+                .expect("collect media garbage")
                 .len(),
             1
         );
@@ -7387,12 +7402,15 @@ mod tests {
         let mut old_sync = backup[0].clone();
         old_sync.attempts.clear();
         old_sync.workflow.revision = Revision::new(2);
-        let old_peer = Database::open_in_memory().unwrap();
+        let old_peer = Database::open_in_memory().expect("database");
         {
-            let mut conn = old_peer.connection().unwrap();
-            let tx = conn.transaction().unwrap();
+            let mut conn = old_peer.connection().expect("connection");
+            let tx = conn.transaction().expect("transaction");
             insert_restored_workflow_in(&tx, &old_sync).expect("batched sync with rewind");
-            assert_eq!(read_workflows_in(&tx).unwrap(), vec![old_sync]);
+            assert_eq!(
+                read_workflows_in(&tx).expect("read workflows"),
+                vec![old_sync]
+            );
         }
         let restored = Database::open_in_memory().expect("restored database");
         let mut connection = restored.connection().expect("connection");
