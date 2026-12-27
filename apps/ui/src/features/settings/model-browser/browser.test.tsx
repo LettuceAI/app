@@ -151,6 +151,7 @@ function nativeRecommendation(request: HfRecommendationRequest): HfRecommendatio
                 working_bytes: 100,
               },
             ],
+            gpu_fit: [],
             gpu_policy: policy,
             placement: { total_gpu_layers: 17, per_device_layers: [17] },
           }
@@ -288,6 +289,25 @@ describe("Hugging Face browser", () => {
       expect(recommend.mock.calls.some(([request]) => !request.plan)).toBe(true);
       expect(recommend.mock.calls.some(([request]) => request.plan)).toBe(true);
     });
+  });
+
+  it("shows one memory bar per GPU when several share the model", async () => {
+    const pool = (name: string, model_bytes: number) => ({ gpu: true, devices: [name], capacity_bytes: 12000, available_bytes: 10000, model_bytes, context_bytes: 100, working_bytes: 50 });
+    await mount("/settings/model-browser?repo=owner%2Fmodel&tab=download", {
+      hfRecommendation: (request) => {
+        const result = nativeRecommendation(request);
+        if (result.preview?.selected) {
+          result.preview.selected.gpu_fit = [pool("First", 3000), pool("Second", 2000)];
+          result.preview.selected.placement = { total_gpu_layers: 17, per_device_layers: [10, 7] };
+        }
+        return ok(result);
+      },
+    });
+    expect(await screen.findByText("First VRAM")).toBeTruthy();
+    expect(screen.getByText("Second VRAM")).toBeTruthy();
+    expect(screen.queryByText("Actual GPU VRAM")).toBeNull();
+    expect(screen.getByText(/^10 layers · /)).toBeTruthy();
+    expect(screen.getByText(/^7 layers · /)).toBeTruthy();
   });
 
   it("uses compact choice rows, segmented placement controls and actual GPU/RAM weight pools", async () => {

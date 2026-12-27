@@ -3419,6 +3419,7 @@ export type HfCanonicalPlan = {
 	prefill_speed: HfSpeed | null,
 	generation_speed: HfSpeed | null,
 	memory_fit: HfCanonicalMemoryFit[],
+	gpu_fit: HfCanonicalMemoryFit[],
 	gpu_policy: HfGpuPolicy,
 	placement: LlamaPlacement | null,
 };

@@ -624,6 +624,7 @@ pub struct HfCanonicalPlan {
     pub prefill_speed: Option<HfSpeed>,
     pub generation_speed: Option<HfSpeed>,
     pub memory_fit: Vec<HfCanonicalMemoryFit>,
+    pub gpu_fit: Vec<HfCanonicalMemoryFit>,
     pub gpu_policy: HfGpuPolicy,
     pub placement: Option<crate::LlamaPlacement>,
 }

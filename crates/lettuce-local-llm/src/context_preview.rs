@@ -61,6 +61,7 @@ pub struct LlamaCppContextInfo {
     pub per_device_vram: Option<Vec<PerDeviceVram>>,
     pub estimated_placement: Option<EstimatedPlacement>,
     pub memory_fit: Vec<MemoryFit>,
+    pub gpu_fit: Vec<MemoryFit>,
     pub placement_fits: bool,
 }
 
@@ -318,6 +319,7 @@ pub fn preview_context(
     };
     let mut placement_fits = selection_valid;
     let mut multi_working_bytes = None;
+    let mut device_shares = None;
     let (per_device_vram, estimated_placement) = if multi_gpu_active
         && supports_gpu_offload
         && (requested_layers != Some(0) || manual.is_some())
@@ -386,6 +388,7 @@ pub fn preview_context(
             .flatten();
         let mut fit_device_free = mtp_reserved_free;
         let mut working = 0u64;
+        let mut reserves = Vec::with_capacity(device_free_aligned.len());
         for (free, original) in fit_device_free.iter_mut().zip(&device_free_aligned) {
             let reserve = match measured_reserve {
                 Some(total) => total.div_ceil(device_free_aligned.len() as u64),
@@ -398,6 +401,7 @@ pub fn preview_context(
                 ),
             };
             working = working.saturating_add(reserve);
+            reserves.push(reserve);
             *free = free.saturating_sub(reserve);
         }
         if let Some(first) = fit_device_free.first_mut() {
@@ -405,6 +409,23 @@ pub fn preview_context(
                 .saturating_sub(sidecar_vram_reserve_bytes.saturating_sub(mtp_vram_reserve_bytes));
         }
         multi_working_bytes = Some(working.saturating_add(sidecar_vram_reserve_bytes));
+        let sidecar_bytes: Vec<u64> = selected_gpu_device_ids
+            .iter()
+            .enumerate()
+            .map(|(position, id)| {
+                let draft = if Some(*id) == mtp_device_id {
+                    mtp_vram_reserve_bytes
+                } else {
+                    0
+                };
+                let projector = if position == 0 {
+                    sidecar_vram_reserve_bytes.saturating_sub(mtp_vram_reserve_bytes)
+                } else {
+                    0
+                };
+                draft.saturating_add(projector)
+            })
+            .collect();
         placement_fits &= crate::offload::multi_gpu_placement_fits(
             &plan.offload_unit_costs,
             distribution.n_gpu_layers,
@@ -424,6 +445,7 @@ pub fn preview_context(
                 })
                 .collect();
         }
+        device_shares = Some((distribution.tensor_split, reserves, sidecar_bytes));
         (
             Some(
                 aligned_per_device_vram
@@ -487,20 +509,14 @@ pub fn preview_context(
     };
 
     let footprint_context = request.context_length.or(recommended_context_length);
-    let (mut ram, mut gpu) = estimate_memory_footprints(
-        OffloadModel {
-            metadata,
-            costs,
-            geometry,
-        },
-        OffloadRequest {
-            // Report host overhead against the original pool, then add the draft once.
-            available_memory_bytes,
-            requested_context: footprint_context,
-            ..offload_request
-        },
-        gpu_layers,
-    );
+    let footprint_request = OffloadRequest {
+        // Report host overhead against the original pool, then add the draft once.
+        available_memory_bytes,
+        requested_context: footprint_context,
+        ..offload_request
+    };
+    let (mut ram, mut gpu) =
+        estimate_memory_footprints(offload_model, footprint_request, gpu_layers);
     if let Some(working) = multi_working_bytes.filter(|_| gpu_layers > 0) {
         gpu.working_bytes = working;
     }
@@ -566,6 +582,45 @@ pub fn preview_context(
         }
     }
 
+    let gpu_fit = device_shares
+        .filter(|(split, _, _)| {
+            selection_valid
+                && gpu_layers > 0
+                && !hardware.unified_memory
+                && !split.is_empty()
+                && aligned_per_device_vram.len() == selected_gpu_device_ids.len()
+        })
+        .map(|(split, reserves, sidecar_bytes)| {
+            crate::offload::split_gpu_footprint(
+                offload_model,
+                footprint_request,
+                gpu_layers,
+                &split,
+                gpu,
+                &reserves,
+                &sidecar_bytes,
+            )
+            .into_iter()
+            .zip(&aligned_per_device_vram)
+            .map(|(share, (index, free, total))| MemoryFit {
+                gpu: true,
+                devices: hardware
+                    .devices
+                    .iter()
+                    .find(|device| device.index == *index)
+                    .map(|device| device.name.clone())
+                    .into_iter()
+                    .collect(),
+                capacity_bytes: *total,
+                available_bytes: *free,
+                model_bytes: share.model_bytes,
+                context_bytes: share.context_bytes,
+                working_bytes: share.working_bytes,
+            })
+            .collect()
+        })
+        .unwrap_or_default();
+
     if hardware.unified_memory && !memory_fit.is_empty() {
         let capacity_bytes = hardware.total_memory_bytes;
         let available_bytes = available_memory_bytes.unwrap_or(0);
@@ -606,6 +661,7 @@ pub fn preview_context(
         } else {
             Vec::new()
         },
+        gpu_fit,
         placement_fits,
     }
 }
@@ -787,6 +843,80 @@ mod tests {
             vec!["small".to_owned(), "big".to_owned()]
         );
         assert!(info.placement_fits);
+    }
+
+    fn assert_devices_add_up(info: &LlamaCppContextInfo) {
+        let pool = gpu_pool(info).expect("gpu pool");
+        let sum = |bytes: fn(&MemoryFit) -> u64| info.gpu_fit.iter().map(bytes).sum::<u64>();
+        assert_eq!(sum(|fit| fit.model_bytes), pool.model_bytes);
+        assert_eq!(sum(|fit| fit.context_bytes), pool.context_bytes);
+        assert_eq!(sum(|fit| fit.working_bytes), pool.working_bytes);
+        assert_eq!(sum(|fit| fit.capacity_bytes), pool.capacity_bytes);
+    }
+
+    #[test]
+    fn each_gpu_pays_for_the_layers_placed_on_it() {
+        let manual = |layers: [u32; 2]| PreviewRequest {
+            llama_gpu_distribution_mode: Some("manual".into()),
+            llama_gpu_manual_layers: Some(
+                layers
+                    .into_iter()
+                    .enumerate()
+                    .map(|(device_id, layers)| GpuLayerAssignment { device_id, layers })
+                    .collect(),
+            ),
+            ..multi(&[0, 1])
+        };
+        let info = run(&manual([6, 3]), &hardware());
+        assert_devices_add_up(&info);
+        assert_eq!(
+            info.gpu_fit
+                .iter()
+                .map(|fit| (
+                    fit.devices[0].as_str(),
+                    fit.model_bytes,
+                    fit.available_bytes
+                ))
+                .collect::<Vec<_>>(),
+            [
+                ("big", 3 * GIB, 6 * GIB),
+                ("small", GIB + 256 * MIB, 3 * GIB)
+            ]
+        );
+        assert!(info.gpu_fit[0].context_bytes > info.gpu_fit[1].context_bytes);
+
+        let partial = run(&manual([2, 2]), &hardware());
+        assert_devices_add_up(&partial);
+        assert_eq!(partial.gpu_fit[0].model_bytes, GIB);
+        assert_eq!(partial.gpu_fit[1].model_bytes, 768 * MIB);
+    }
+
+    #[test]
+    fn sidecars_are_counted_on_the_gpu_that_loads_them() {
+        let sidecars = PreviewSidecars {
+            vram_reserve_bytes: 700 * MIB,
+            mtp_vram_reserve_bytes: 600 * MIB,
+            ..PreviewSidecars::default()
+        };
+        let plain = run(&multi(&[1, 0]), &hardware());
+        let loaded = preview(&multi(&[1, 0]), &hardware(), sidecars, None);
+        assert_devices_add_up(&loaded);
+        let working = |info: &LlamaCppContextInfo, index: usize| info.gpu_fit[index].working_bytes;
+        assert_eq!(working(&loaded, 0) - working(&plain, 0), 100 * MIB);
+        assert_eq!(working(&loaded, 1) - working(&plain, 1), 600 * MIB);
+    }
+
+    #[test]
+    fn only_a_shared_model_is_broken_down_by_gpu() {
+        assert!(run(&request(), &hardware()).gpu_fit.is_empty());
+        let mut unified = hardware();
+        unified.unified_memory = true;
+        assert!(run(&multi(&[0, 1]), &unified).gpu_fit.is_empty());
+        let cpu = PreviewRequest {
+            llama_gpu_layers: Some(0),
+            ..multi(&[0, 1])
+        };
+        assert!(run(&cpu, &hardware()).gpu_fit.is_empty());
     }
 
     #[test]

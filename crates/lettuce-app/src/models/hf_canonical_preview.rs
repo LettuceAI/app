@@ -1,8 +1,8 @@
 use crate::{GgufHeaderSource, HuggingFaceBrowser, RemoteModel};
 use lettuce_contracts as dto;
 use lettuce_local_llm::context_preview::{
-    LlamaCppContextInfo, PreviewDevice, PreviewHardware, PreviewRequest, PreviewSidecars,
-    preview_context,
+    LlamaCppContextInfo, MemoryFit, PreviewDevice, PreviewHardware, PreviewRequest,
+    PreviewSidecars, preview_context,
 };
 use lettuce_local_llm::offload::{
     KvCacheGeometry, KvCacheTypes, LlamaModelMetadata, ModelOffloadCosts, OffloadModel,
@@ -669,19 +669,22 @@ pub(crate) fn canonical_plan(
         total_gpu_layers: gpu_layers,
         per_device_layers: placement.per_device_layers.clone(),
     };
-    let memory_fit: Vec<_> = info
-        .memory_fit
-        .into_iter()
-        .map(|pool| dto::HfCanonicalMemoryFit {
-            gpu: pool.gpu,
-            devices: pool.devices,
-            capacity_bytes: (pool.capacity_bytes > 0).then_some(pool.capacity_bytes),
-            available_bytes: pool.available_bytes,
-            model_bytes: pool.model_bytes,
-            context_bytes: pool.context_bytes,
-            working_bytes: pool.working_bytes,
-        })
-        .collect();
+    let to_dto = |pools: Vec<MemoryFit>| {
+        pools
+            .into_iter()
+            .map(|pool| dto::HfCanonicalMemoryFit {
+                gpu: pool.gpu,
+                devices: pool.devices,
+                capacity_bytes: (pool.capacity_bytes > 0).then_some(pool.capacity_bytes),
+                available_bytes: pool.available_bytes,
+                model_bytes: pool.model_bytes,
+                context_bytes: pool.context_bytes,
+                working_bytes: pool.working_bytes,
+            })
+            .collect::<Vec<_>>()
+    };
+    let memory_fit = to_dto(info.memory_fit);
+    let gpu_fit = to_dto(info.gpu_fit);
     let gpu_mode = classify_gpu_mode(&memory_fit, gpu_layers, total_layers);
     let (prefill_speed, generation_speed) = placement_speeds(gpu_mode, hardware.unified_memory);
     Some(dto::HfCanonicalPlan {
@@ -696,6 +699,7 @@ pub(crate) fn canonical_plan(
         prefill_speed,
         generation_speed,
         memory_fit,
+        gpu_fit,
         gpu_policy: policy.clone(),
         placement: Some(placement),
     })

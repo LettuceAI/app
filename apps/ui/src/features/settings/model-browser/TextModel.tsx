@@ -1403,14 +1403,22 @@ function OptionsSkeleton({ memory = false }: { memory?: boolean }) {
   );
 }
 
+function memoryPools(plan: HfCanonicalPlan) {
+  const gpus = plan.gpu_fit.length > 1 ? plan.gpu_fit : plan.memory_fit.filter((pool) => pool.gpu);
+  return [...gpus, ...plan.memory_fit.filter((pool) => !pool.gpu)];
+}
+
 function MemoryPools({ plan }: { plan: HfCanonicalPlan }) {
   const { t } = useTranslation("settings");
   const size = useByteSize();
   return (
     <div className="space-y-4">
-      {[...plan.memory_fit]
-        .sort((a, b) => Number(b.gpu) - Number(a.gpu))
-        .map((pool, index) => {
+      {memoryPools(plan).map((pool, index) => {
+          const layers = plan.gpu_fit.length > 1 ? plan.placement?.per_device_layers[index] : undefined;
+          const inUse = pool.capacity_bytes !== null && pool.capacity_bytes > pool.available_bytes
+            ? t("hf.alreadyUsed", { size: size(pool.capacity_bytes - pool.available_bytes) })
+            : null;
+          const notes = [pool.gpu && layers !== undefined ? t("modelEditor.layers", { count: layers }) : null, inUse].filter(Boolean);
           const used = pool.model_bytes + pool.context_bytes + pool.working_bytes;
           const free = Math.max(0, pool.available_bytes - used);
           const parts = [
@@ -1497,11 +1505,7 @@ function MemoryPools({ plan }: { plan: HfCanonicalPlan }) {
                   ))}
                 </div>
               )}
-              {pool.capacity_bytes !== null && pool.capacity_bytes > pool.available_bytes && (
-                <Text variant="caption" className="block">
-                  {t("hf.alreadyUsed", { size: size(pool.capacity_bytes - pool.available_bytes) })}
-                </Text>
-              )}
+              {notes.length > 0 && <Text variant="caption" className="block">{notes.join(" · ")}</Text>}
             </div>
           );
         })}
@@ -1584,7 +1588,7 @@ function ReportSheet({
           <div className="space-y-5 pb-2">
             {section(
               t("hf.reportHardware"),
-              plan.memory_fit.flatMap((pool) => [
+              memoryPools(plan).flatMap((pool) => [
                 {
                   label: t("hf.reportFree", {
                     pool: pool.gpu

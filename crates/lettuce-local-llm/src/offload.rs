@@ -984,24 +984,37 @@ fn offloaded_units(unit_costs: &[u64], total: u32) -> Vec<u64> {
     unit_costs[unit_costs.len() - take..].to_vec()
 }
 
-fn distribution_fits(offloaded: &[u64], split: &[f32], device_free: &[u64]) -> bool {
-    if offloaded.is_empty() {
-        return true;
-    }
-    let mut used = vec![0u64; device_free.len()];
+fn device_costs(offloaded: &[u64], split: &[f32], device_count: usize) -> Vec<u64> {
+    let mut used = vec![0u64; device_count];
     for (position, cost) in offloaded.iter().enumerate() {
         let fraction = position as f32 / offloaded.len() as f32;
         let device = split
             .iter()
             .position(|bound| fraction < *bound)
-            .unwrap_or(device_free.len().saturating_sub(1));
+            .unwrap_or(device_count.saturating_sub(1));
         if let Some(slot) = used.get_mut(device) {
             *slot = slot.saturating_add(*cost);
         }
     }
-    used.iter()
+    used
+}
+
+fn distribution_fits(offloaded: &[u64], split: &[f32], device_free: &[u64]) -> bool {
+    device_costs(offloaded, split, device_free.len())
+        .iter()
         .zip(device_free)
         .all(|(used, free)| used <= free)
+}
+
+fn cumulative_split(split: &[f32]) -> Vec<f32> {
+    let mut sum = 0.0;
+    split
+        .iter()
+        .map(|weight| {
+            sum += *weight;
+            sum
+        })
+        .collect()
 }
 
 pub fn multi_gpu_placement_fits(
@@ -1010,19 +1023,89 @@ pub fn multi_gpu_placement_fits(
     split: &[f32],
     device_free: &[u64],
 ) -> bool {
-    let mut sum = 0.0;
-    let cumulative: Vec<_> = split
-        .iter()
-        .map(|weight| {
-            sum += *weight;
-            sum
-        })
-        .collect();
     distribution_fits(
         &offloaded_units(unit_costs, total),
-        &cumulative,
+        &cumulative_split(split),
         device_free,
     )
+}
+
+/// Divides `total` by `weights` so that the parts add up to it exactly.
+fn share_bytes(total: u64, weights: &[u64]) -> Vec<u64> {
+    let sum: u128 = weights.iter().map(|weight| u128::from(*weight)).sum();
+    if sum == 0 {
+        return vec![0; weights.len()];
+    }
+    let mut seen = 0u128;
+    let mut given = 0u64;
+    weights
+        .iter()
+        .map(|weight| {
+            seen += u128::from(*weight);
+            let upto = u64::try_from(u128::from(total) * seen / sum).unwrap_or(total);
+            let part = upto - given;
+            given = upto;
+            part
+        })
+        .collect()
+}
+
+/// Charges each device for the layers `split` puts on it, its compute reserve
+/// and its sidecars. The parts add up to `footprint`.
+pub fn split_gpu_footprint(
+    model: OffloadModel<'_>,
+    request: OffloadRequest<'_>,
+    gpu_layers: u32,
+    split: &[f32],
+    footprint: MemoryFootprint,
+    reserves: &[u64],
+    sidecars: &[u64],
+) -> Vec<MemoryFootprint> {
+    let context = request
+        .requested_context
+        .unwrap_or(model.metadata.max_context_length)
+        .clamp(1, model.metadata.max_context_length.max(1));
+    let units = model.costs.map_or_else(
+        || vec![1; model.metadata.offload_layer_count() as usize],
+        |costs| costs.unit_bytes.clone(),
+    );
+    let blocks = units.len().saturating_sub(1);
+    let mut cache = windowed_geometry(model.geometry, request.swa_full).map_or_else(
+        || vec![1; blocks],
+        |geometry| geometry.bytes_per_layer(context, request.n_batch, request.kv_types),
+    );
+    cache.resize(blocks, 0);
+    cache.push(0);
+    let split = cumulative_split(split);
+    let placed =
+        |costs: &[u64]| device_costs(&offloaded_units(costs, gpu_layers), &split, reserves.len());
+    let model_weights = placed(&units);
+    let mut cache_weights = placed(&cache);
+    if cache_weights.iter().all(|weight| *weight == 0) {
+        cache_weights.clone_from(&model_weights);
+    }
+    let sidecar_total = sidecars
+        .iter()
+        .fold(0u64, |sum, bytes| sum.saturating_add(*bytes));
+    let model_bytes = share_bytes(footprint.model_bytes, &model_weights);
+    let context_bytes = share_bytes(footprint.context_bytes, &cache_weights);
+    let working_bytes = share_bytes(
+        footprint.working_bytes.saturating_sub(sidecar_total),
+        reserves,
+    );
+    model_bytes
+        .into_iter()
+        .zip(context_bytes)
+        .zip(working_bytes)
+        .zip(sidecars)
+        .map(
+            |(((model_bytes, context_bytes), working_bytes), sidecar)| MemoryFootprint {
+                model_bytes,
+                context_bytes,
+                working_bytes: working_bytes.saturating_add(*sidecar),
+            },
+        )
+        .collect()
 }
 
 fn largest_total_that_fits(
