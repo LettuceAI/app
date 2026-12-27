@@ -1379,6 +1379,7 @@
     "componentProfile": "Profiel",
     "detectedFile": "Gedetecteerd uit het bestand",
     "requiredComponent": "Vereist, niet ingesteld",
+    "componentsMissing": "Kies de vereiste componenten om op te slaan.",
     "visionEncoderHint": "Alleen voor afbeeldingsbewerkingen",
     "changeComponent": "Wijzigen",
     "chooseComponent": "Kiezen",

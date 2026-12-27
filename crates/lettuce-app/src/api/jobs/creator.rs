@@ -300,6 +300,7 @@ impl crate::CreationSessionMedia for CreatorSessionMedia<'_> {
                         request_id: request_id.to_string(),
                         model_id: None,
                         kind,
+                        mask_asset_id: None,
                         source_asset_id: request.source.map(|source| source.to_string()),
                         character_id: None,
                     },

@@ -28,6 +28,7 @@ pub struct AvatarGenerateRequest {
     pub model_id: Option<String>,
     pub kind: AvatarPromptKind,
     pub source_asset_id: Option<String>,
+    pub mask_asset_id: Option<String>,
     pub character_id: Option<String>,
 }
 

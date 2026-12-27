@@ -159,7 +159,21 @@ pub fn image_feature_model<C: ModelCatalog + ?Sized>(
         .filter(|model| {
             image_model(model)
                 && (feature != ImageFeature::Avatar
-                    || supported(model.profile.config.capabilities.input_modalities.image))
+                    || !model.is_local_diffusion()
+                    || (model
+                        .profile
+                        .config
+                        .stable_diffusion
+                        .cpp
+                        .requires_reference_image
+                        != Some(true)
+                        && model
+                            .profile
+                            .config
+                            .stable_diffusion
+                            .cpp
+                            .supports_text_to_image
+                            != Some(false)))
         })
         .collect::<Vec<_>>();
     preferred(&candidates, chosen)

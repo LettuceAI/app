@@ -45,6 +45,7 @@ function modelDraft(model: ModelView): PlaygroundDraft {
   const { stable_diffusion: sd } = parseModelConfig(model.config);
   return {
     ...emptyDraft,
+    seed: sd.seed ?? null,
     size: sd.size ?? null,
     steps: sd.steps ?? null,
     cfg_scale: sd.cfg_scale ?? null,
@@ -69,14 +70,16 @@ function initialDraft(model: ModelView): PlaygroundDraft {
   const base = modelDraft(model);
   const raw = read(draftKey(model.id));
   if (raw === null) return base;
-  let stored: Partial<PlaygroundDraft>;
+  let stored: Partial<PlaygroundDraft> & { seedOverride?: boolean };
   try {
     stored = JSON.parse(raw);
   } catch {
     return base;
   }
   if (typeof stored !== "object" || stored === null || Array.isArray(stored)) return base;
-  const merged = { ...base, ...stored };
+  const { seedOverride, ...fields } = stored;
+  const merged = { ...base, ...fields };
+  if (seedOverride === false || (seedOverride === undefined && stored.seed == null)) merged.seed = base.seed;
   if (!Array.isArray(stored.loras) || stored.loras.length === 0) merged.loras = base.loras;
   return merged;
 }
@@ -96,7 +99,8 @@ export function usePlaygroundDraft(choices: readonly ModelChoice[]) {
     if (modelId === null) return;
     const draft = { ...state.draft, ...patch };
     setState({ modelId, draft });
-    write(draftKey(modelId), JSON.stringify(draft));
+    const seedOverride = draft.seed !== base.seed;
+    write(draftKey(modelId), JSON.stringify({ ...draft, seedOverride }));
   };
   const base = selected ? modelDraft(selected.model) : emptyDraft;
   return { selected, draft: state.draft, base, selectModel, update };

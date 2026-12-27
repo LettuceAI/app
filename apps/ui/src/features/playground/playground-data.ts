@@ -1,3 +1,4 @@
+import type { PaintedMask } from "@/entities/image-input/MaskEditor";
 import { infiniteQueryOptions, queryOptions, skipToken } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { isApiFailure, type ApiClient } from "@/api/client";
@@ -89,6 +90,7 @@ export interface StartImage {
   assetId: string;
   url: string;
   strength: number;
+  mask?: PaintedMask | undefined;
 }
 
 type Present<T> = { [K in keyof T]?: NonNullable<T[K]> };
@@ -109,6 +111,7 @@ export function buildGenerateRequest(input: {
   capabilities: ImageCapabilities;
   draft: PlaygroundDraft;
   startImage: StartImage | null;
+  references?: StartImage[];
 }): ImageGenerateRequest_Deserialize {
   const { capabilities, draft, startImage } = input;
   const local = capabilities.local;
@@ -136,7 +139,8 @@ export function buildGenerateRequest(input: {
       negative_prompt: capabilities.negative_prompt ? input.negative.trim() : null,
       denoising_strength: startImage?.strength ?? null,
     }),
-    input_images: startImage ? [startImage.assetId] : [],
+    input_images: startImage ? [startImage.assetId, ...(input.references ?? []).map((image) => image.assetId)] : [],
+    ...(local && startImage?.mask && !input.references?.length ? { mask_image: startImage.mask.assetId } : {}),
     loras: local ? draft.loras : [],
     ...present({
       size,
@@ -226,6 +230,29 @@ function generatedSettings(raw: unknown): ImageSettings_Deserialize {
 function importedSettings(advanced: Record<string, unknown>, negative: string | null): ImageSettings_Deserialize {
   return present({
     size: text(advanced.sdSize),
+    denoising_strength: number(advanced.sdDenoisingStrength),
+    image_cfg_scale: number(advanced.sdImageCfgScale),
+    distilled_guidance: number(advanced.sdDistilledGuidance),
+    eta: number(advanced.sdEta),
+    flow_shift: number(advanced.sdFlowShift),
+    vae_tiling_enabled: flag(advanced.sdVaeTilingEnabled),
+    vae_tile_size_x: number(advanced.sdVaeTileSizeX),
+    vae_tile_size_y: number(advanced.sdVaeTileSizeY),
+    vae_tile_overlap: number(advanced.sdVaeTileOverlap),
+    auto_resize_reference_images: flag(advanced.sdAutoResizeRefImages),
+    increase_reference_index: flag(advanced.sdIncreaseRefIndex),
+    hires_width: number(advanced.sdHiresWidth),
+    hires_height: number(advanced.sdHiresHeight),
+    slg_scale: number(advanced.sdSlgScale),
+    slg_layers: text(advanced.sdSlgLayers),
+    slg_layer_start: number(advanced.sdSlgLayerStart),
+    slg_layer_end: number(advanced.sdSlgLayerEnd),
+    cache_mode: (["disabled", "easycache", "ucache", "dbcache", "taylorseer", "cache_dit", "spectrum"] as const)
+      .find((value) => value === (advanced.sdCacheMode === "cache-dit" ? "cache_dit" : advanced.sdCacheMode)),
+    cache_option: text(advanced.sdCacheOption),
+    offload_mode: (["auto", "gpu", "mixed"] as const).find((value) => value === advanced.sdOffloadMode),
+    extra_prompt: text(advanced.sdExtraPrompt),
+    prompt_writer_instructions: text(advanced.sdPromptWriterInstructions),
     steps: number(advanced.sdSteps),
     cfg_scale: number(advanced.sdCfgScale),
     sampler: text(advanced.sdSampler),
@@ -255,7 +282,7 @@ function lorasOf(value: unknown): ImageLora_Deserialize[] {
   });
 }
 
-/** The entry's own settings and prompt as a new run on `modelId`, without its seed or starting image. */
+/** The entry's own settings and prompt as a new run on `modelId`, retaining available source assets but rolling a fresh seed. */
 export function regenerateRequest(entry: PlaygroundEntry, modelId: string): ImageGenerateRequest_Deserialize {
   const params = parseParams(entry);
   const settings =
@@ -267,7 +294,10 @@ export function regenerateRequest(entry: PlaygroundEntry, modelId: string): Imag
     model_id: modelId,
     prompt: entry.prompt,
     settings,
-    input_images: [],
+    input_images: Array.isArray(params.inputImages)
+      ? params.inputImages.filter((id): id is string => typeof id === "string" && id.length > 0)
+      : typeof params.initImageAssetId === "string" && params.initImageAssetId ? [params.initImageAssetId] : [],
+    ...(typeof params.maskImage === "string" && params.maskImage ? { mask_image: params.maskImage } : {}),
     loras: lorasOf(params.loras),
     ...present({
       size: text(params.size) ?? settings.size ?? null,

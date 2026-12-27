@@ -34,11 +34,13 @@
     "upload": "已上傳圖片 {{number}}",
     "generation": "已生成圖片 {{number}}",
     "edit": "已編輯圖片 {{number}}",
+    "upscale": "已放大圖片 {{number}}",
     "short": {
       "current": "目前",
       "upload": "上傳 {{number}}",
       "generation": "圖片 {{number}}",
-      "edit": "編輯 {{number}}"
+      "edit": "編輯 {{number}}",
+      "upscale": "放大 {{number}}"
     }
   },
   "upload": {
@@ -91,11 +93,7 @@
     },
     "noModel": {
       "title": "尚未選擇大頭貼模型",
-      "body": "請選擇可接收並傳回圖片的模型。仍可上傳。"
-    },
-    "incompatible": {
-      "title": "此模型無法製作大頭貼",
-      "body": "大頭貼需要可接收並傳回圖片的模型。仍可上傳。"
+      "body": "請選擇可產生圖片的模型。仍可上傳。"
     },
     "upload": {
       "title": "無法加入圖片"

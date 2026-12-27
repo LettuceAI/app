@@ -1367,6 +1367,7 @@
     "componentProfile": "プロファイル",
     "detectedFile": "ファイルから検出",
     "requiredComponent": "必須、未設定",
+    "componentsMissing": "保存するには必須コンポーネントを選択してください。",
     "visionEncoderHint": "画像編集のみ",
     "changeComponent": "変更",
     "chooseComponent": "選択",

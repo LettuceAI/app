@@ -331,10 +331,27 @@ pub async fn assets_ingest(
             } else {
                 AssetProvenanceV1::default()
             };
-            let mut reader = context
-                .files()
-                .open(&uri)
-                .map_err(IntoApiError::into_api_error)?;
+            let mut reader: Box<dyn FileReader> = if let Some(encoded) =
+                uri.strip_prefix("data:image/png;base64,")
+            {
+                use base64::Engine as _;
+                if role != dto::AssetIngestRole::ReferenceImage || encoded.len() > 16 * 1024 * 1024
+                {
+                    return Err(invalid_field("source", "invalid inline reference image"));
+                }
+                let png = base64::engine::general_purpose::STANDARD
+                    .decode(encoded)
+                    .map_err(|_| invalid_field("source", "invalid PNG encoding"))?;
+                if !png.starts_with(b"\x89PNG\r\n\x1a\n") {
+                    return Err(invalid_field("source", "expected a PNG mask"));
+                }
+                Box::new(std::io::Cursor::new(png))
+            } else {
+                context
+                    .files()
+                    .open(&uri)
+                    .map_err(IntoApiError::into_api_error)?
+            };
             let kind = match role {
                 dto::AssetIngestRole::Avatar => AssetKind::AvatarOriginal,
                 dto::AssetIngestRole::Background => AssetKind::BackgroundImage,

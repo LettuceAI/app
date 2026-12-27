@@ -1367,6 +1367,7 @@
     "componentProfile": "Hồ sơ",
     "detectedFile": "Phát hiện từ tệp",
     "requiredComponent": "Bắt buộc, chưa đặt",
+    "componentsMissing": "Chọn các thành phần bắt buộc để lưu.",
     "visionEncoderHint": "Chỉ cho chỉnh sửa hình ảnh",
     "changeComponent": "Thay đổi",
     "chooseComponent": "Chọn",

@@ -381,16 +381,20 @@ describe("character creation", () => {
     expect((screen.getByRole("textbox", { name: "Opening message" }) as HTMLTextAreaElement).value).toBe("An opening");
   });
 
-  it("saves the design note and reference images from Extras", async () => {
+  it("saves the design note, scene LoRA and reference images from Extras", async () => {
     const save = vi.fn((request: CharacterSaveRequest_Deserialize) => ({ status: "ok" as const, data: saved(request) }));
     await renderCreate({
       characterSave: save,
+      lorasList: () => ({ status: "ok", data: { loras: [{ filename: "coat.safetensors", path: "coat.safetensors", bytes_on_disk: 10, keywords: ["coat"], keyword_source: "manual", architecture: null, architecture_source: "none", compatibility: "unknown" }] } }),
       filesPickOpen: () => ({ status: "ok", data: { sources: [{ uri: "/tmp/ref.png" }] } }),
       assetsIngest: () => ({ status: "ok", data: { asset_id: "ref", url: "https://example.test/ref.png" } }),
     });
     await fillRequired();
     fireEvent.click(continueButton());
     fireEvent.change(await screen.findByRole("textbox", { name: "Design note" }), { target: { value: " Grey coat " } });
+    fireEvent.click(await screen.findByRole("button", { name: "Add a LoRA" }));
+    fireEvent.click(await screen.findByRole("button", { name: /coat.safetensors/ }));
+    fireEvent.change(await screen.findByRole("slider", { name: "coat.safetensors strength" }), { target: { value: "0.55" } });
     fireEvent.click(screen.getByRole("button", { name: "Add image" }));
     fireEvent.click(await screen.findByRole("button", { name: "Remove image" }));
     expect(screen.queryByRole("button", { name: "Remove image" })).toBeNull();
@@ -400,6 +404,7 @@ describe("character creation", () => {
     await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
     const draft = save.mock.calls[0]![0].draft;
     expect(draft.profile.design_description).toBe(" Grey coat ");
+    expect(draft.image_recommendation).toEqual({ artifact_id: null, unresolved_legacy_name: "coat.safetensors", strength: 0.55 });
     expect(draft.media).toEqual([{ asset_id: "ref", slot: "design_reference", ordinal: 0 }]);
   });
 

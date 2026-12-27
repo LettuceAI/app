@@ -1391,6 +1391,7 @@
     "componentProfile": "Profilo",
     "detectedFile": "Rilevato dal file",
     "requiredComponent": "Obbligatorio, non impostato",
+    "componentsMissing": "Scegli i componenti obbligatori per salvare.",
     "visionEncoderHint": "Solo per la modifica delle immagini",
     "changeComponent": "Cambia",
     "chooseComponent": "Scegli",

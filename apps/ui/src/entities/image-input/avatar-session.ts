@@ -1,5 +1,5 @@
 import { ApiFailure, type ApiClient } from "@/api/client";
-import type { AssetRef, AvatarGenerateRequest, AvatarGenerationAccepted, AvatarGenerationOptions, JobView } from "@/api/generated/bindings";
+import type { AssetRef, AvatarGenerateRequest, AvatarGenerationOptions, JobView } from "@/api/generated/bindings";
 import { watchJob } from "@/entities/job";
 import { pickImage } from "./files";
 
@@ -13,7 +13,7 @@ export interface AvatarContext {
 export interface AvatarVariant {
   id: string;
   asset: AssetRef;
-  origin: "current" | "upload" | "generation" | "edit";
+  origin: "current" | "upload" | "generation" | "edit" | "upscale";
   prompt: string;
   request: string;
   parentId: string | null;
@@ -31,13 +31,15 @@ export interface AvatarSessionState {
   pendingRequest: boolean;
 }
 
-interface Attempt {
-  request: AvatarGenerateRequest;
+type Attempt = {
   parentId: string | null;
-  accepted?: AvatarGenerationAccepted | undefined;
+  accepted?: { job_id: string; prompt: string } | undefined;
   terminal: boolean;
   cancelled?: boolean;
-}
+} & (
+  | { type: "avatar"; request: AvatarGenerateRequest }
+  | { type: "upscale"; assetId: string; operationId: string; prompt: string }
+);
 
 interface Run { cancelled: boolean; jobId?: string; abort: AbortController }
 
@@ -112,11 +114,21 @@ export class AvatarSession {
     await this.start(prompt, false);
   }
 
-  async edit(instruction: string): Promise<void> {
-    await this.start(instruction, true);
+  async edit(instruction: string, maskId?: string): Promise<void> {
+    await this.start(instruction, true, maskId);
   }
 
-  private async start(text: string, editing: boolean): Promise<void> {
+  async upscale(): Promise<void> {
+    const parent = this.state.variants.find((item) => item.id === this.state.selectedId);
+    const model = this.state.options?.model;
+    if (!parent || !model || model.provider_kind !== "sdcpp" || !this.selectedAsset()) return;
+    await this.execute({
+      type: "upscale", parentId: parent.id, terminal: false, assetId: parent.asset.asset_id,
+      operationId: crypto.randomUUID(), prompt: parent.prompt,
+    });
+  }
+
+  private async start(text: string, editing: boolean, maskId?: string): Promise<void> {
     if (this.closed || this.state.phase !== "idle" || this.state.pendingRequest) return;
     this.attempt = null;
     const options = this.state.options;
@@ -125,35 +137,44 @@ export class AvatarSession {
       this.update({ error: new ApiFailure("invalid_input", "an avatar request and edit source are required", null), errorSource: "generation" });
       return;
     }
-    if (!options?.enabled || !options.model || !options.model.supports_editing) {
-      this.update({ error: new ApiFailure(options?.enabled === false ? "unsupported" : "model_required", "an image input and output model is required", null), errorSource: "options" });
+    if (!options?.enabled || !options.model || (editing && !options.model.supports_editing)) {
+      this.update({ error: new ApiFailure(options?.enabled === false ? "unsupported" : "model_required", "the selected model cannot perform this operation", null), errorSource: "options" });
       return;
     }
     const subject = { subject_name: this.context.subjectName, subject_description: this.context.subjectDescription };
     const request: AvatarGenerateRequest = {
       request_id: crypto.randomUUID(), model_id: options.model.id,
       character_id: this.context.characterId ?? null,
+      mask_asset_id: editing ? maskId ?? null : null,
       source_asset_id: editing ? parent!.asset.asset_id : null,
       kind: editing ? { type: "edit", ...subject, current_avatar_prompt: parent!.prompt, edit_request: text.trim() }
         : { type: "generation", ...subject, avatar_request: text.trim() },
     };
-    await this.execute({ request, parentId: editing ? parent!.id : null, terminal: false });
+    await this.execute({ type: "avatar", request, parentId: editing ? parent!.id : null, terminal: false });
   }
 
   async retry(): Promise<void> {
     if (this.closed || this.state.phase !== "idle" || this.state.errorSource !== "generation" || !this.attempt) return;
     const attempt = this.attempt;
-    await this.execute(attempt.terminal ? { ...attempt, accepted: undefined, terminal: false, cancelled: false, request: { ...attempt.request, request_id: crypto.randomUUID() } } : attempt);
+    if (!attempt.terminal) return this.execute(attempt);
+    const next = { ...attempt, accepted: undefined, terminal: false, cancelled: false };
+    await this.execute(next.type === "upscale"
+      ? { ...next, operationId: crypto.randomUUID() }
+      : { ...next, request: { ...next.request, request_id: crypto.randomUUID() } });
   }
 
   private async execute(attempt: Attempt): Promise<void> {
     const run: Run = { cancelled: attempt.cancelled ?? false, abort: new AbortController() };
     this.run = run;
     this.attempt = attempt;
-    const editing = attempt.request.kind.type === "edit";
+    const editing = attempt.type === "upscale" || attempt.request.kind.type === "edit";
     this.update({ phase: run.cancelled ? "cancelling" : editing ? "editing" : "generating", error: null, errorSource: null, job: null, pendingRequest: true });
     try {
-      const accepted = attempt.accepted ?? await this.api.call("avatarGenerate", attempt.request);
+      const accepted = attempt.accepted ?? (attempt.type === "upscale"
+        ? { ...await this.api.call("imageUpscale", {
+            asset_id: attempt.assetId, origin: null, client_operation_id: attempt.operationId,
+          }), prompt: attempt.prompt }
+        : await this.api.call("avatarGenerate", attempt.request));
       attempt.accepted = accepted;
       run.jobId = accepted.job_id;
       if (run.cancelled || this.closed) {
@@ -171,7 +192,12 @@ export class AvatarSession {
         this.update({ error: null, errorSource: null });
         return;
       }
-      if (job.state !== "succeeded" || job.result?.type !== "image_generation" || job.result.images.length === 0) {
+      if (attempt.type === "upscale" && job.state === "succeeded" && job.result?.type === "image_upscaled") {
+        this.add({ id: crypto.randomUUID(), asset: job.result.upscaled.asset, origin: "upscale", prompt: accepted.prompt,
+          request: "", parentId: attempt.parentId });
+        return;
+      }
+      if (attempt.type !== "avatar" || job.state !== "succeeded" || job.result?.type !== "image_generation" || job.result.images.length === 0) {
         throw new ApiFailure("unavailable", "avatar generation did not produce an image", job.failure?.image ? { type: "image", failure: job.failure.image.kind } : null);
       }
       for (const image of job.result.images) {

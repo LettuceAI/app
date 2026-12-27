@@ -53,12 +53,10 @@ fn selected_model(context: &ApiContext, requested: Option<&str>) -> Result<Featu
     resolve_image_profile(&model.profile, &model.account)
         .map_err(|error| invalid_field("model_id", error.to_string()))?;
     let capabilities = &model.profile.config.capabilities;
-    if capabilities.input_modalities.image != CapabilityStatus::Supported
-        || capabilities.output_modalities.image != CapabilityStatus::Supported
-    {
+    if capabilities.output_modalities.image != CapabilityStatus::Supported {
         return Err(invalid_field(
             "model_id",
-            "the avatar model must support image input and output",
+            "the avatar model must support image output",
         ));
     }
     if cfg!(any(target_os = "android", target_os = "ios")) && model.is_local_diffusion() {
@@ -112,23 +110,41 @@ pub async fn avatar_generate(
                     "only an edit requires a source image",
                 ));
             }
+            let binding = &model.profile.config.stable_diffusion.cpp;
+            if !editing
+                && model.is_local_diffusion()
+                && (binding.requires_reference_image == Some(true)
+                    || binding.supports_text_to_image == Some(false))
+            {
+                return Err(invalid_field(
+                    "model_id",
+                    "this model requires a reference image",
+                ));
+            }
+            if request.mask_asset_id.is_some() && (!editing || !model.is_local_diffusion()) {
+                return Err(invalid_field(
+                    "mask_asset_id",
+                    "a mask requires a local image edit",
+                ));
+            }
             if editing && !model_view(&model).supports_editing {
                 return Err(api_error(
                     ApiErrorCode::Unsupported,
                     "the avatar model does not accept image input",
                 ));
             }
-            if let Some(source) = &request.source_asset_id {
-                let id: AssetId = parse_id(source, "source_asset_id")?;
+            for (field, source) in [
+                ("source_asset_id", &request.source_asset_id),
+                ("mask_asset_id", &request.mask_asset_id),
+            ] {
+                let Some(source) = source else { continue };
+                let id: AssetId = parse_id(source, field)?;
                 let media = context.media().ok_or_else(|| {
                     api_error(ApiErrorCode::Unavailable, "media storage is unavailable")
                 })?;
                 let image = media.open_ready(id).map_err(IntoApiError::into_api_error)?;
                 if image.asset.kind.blob_kind() != lettuce_media::MediaKind::Image {
-                    return Err(invalid_field(
-                        "source_asset_id",
-                        "the source asset is not an image",
-                    ));
+                    return Err(invalid_field(field, "the source asset is not an image"));
                 }
             }
             Ok((model, request.kind.clone(), request))
@@ -150,9 +166,17 @@ pub async fn avatar_generate(
             prompt: prepared.prompt.clone(),
             settings: dto::ImageSettings::default(),
             input_images: source.source_asset_id.into_iter().collect(),
-            mask_image: None,
+            mask_image: source.mask_asset_id,
             loras: Vec::new(),
-            size: None,
+            size: Some(
+                model
+                    .profile
+                    .config
+                    .stable_diffusion
+                    .size
+                    .clone()
+                    .unwrap_or_else(|| "1024x1024".into()),
+            ),
             quality: None,
             style: None,
             count: Some(1),

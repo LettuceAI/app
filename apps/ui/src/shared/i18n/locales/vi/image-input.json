@@ -34,11 +34,13 @@
     "upload": "Ảnh đã tải lên {{number}}",
     "generation": "Ảnh được tạo {{number}}",
     "edit": "Ảnh đã chỉnh sửa {{number}}",
+    "upscale": "Ảnh đã phóng to {{number}}",
     "short": {
       "current": "Hiện tại",
       "upload": "Tải lên {{number}}",
       "generation": "Ảnh {{number}}",
-      "edit": "Sửa {{number}}"
+      "edit": "Sửa {{number}}",
+      "upscale": "Phóng to {{number}}"
     }
   },
   "upload": {
@@ -91,11 +93,7 @@
     },
     "noModel": {
       "title": "Chưa chọn mô hình ảnh đại diện",
-      "body": "Chọn mô hình nhận và trả về hình ảnh. Tải lên vẫn hoạt động."
-    },
-    "incompatible": {
-      "title": "Mô hình này không tạo được ảnh đại diện",
-      "body": "Ảnh đại diện cần mô hình nhận và trả về hình ảnh. Tải lên vẫn hoạt động."
+      "body": "Chọn mô hình tạo hình ảnh. Tải lên vẫn hoạt động."
     },
     "upload": {
       "title": "Không thể thêm hình ảnh"

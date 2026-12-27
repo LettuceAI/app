@@ -35,11 +35,13 @@
     "upload": "Geüploade afbeelding {{number}}",
     "generation": "Gegenereerde afbeelding {{number}}",
     "edit": "Bewerkte afbeelding {{number}}",
+    "upscale": "Opgeschaalde afbeelding {{number}}",
     "short": {
       "current": "Huidig",
       "upload": "Upload {{number}}",
       "generation": "Afbeelding {{number}}",
-      "edit": "Bewerking {{number}}"
+      "edit": "Bewerking {{number}}",
+      "upscale": "Opgeschaald {{number}}"
     }
   },
   "upload": {
@@ -93,11 +95,7 @@
     },
     "noModel": {
       "title": "Geen avatarmodel gekozen",
-      "body": "Kies een model dat afbeeldingen accepteert en teruggeeft. Uploaden werkt nog steeds."
-    },
-    "incompatible": {
-      "title": "Dit model kan geen avatars maken",
-      "body": "Avatars hebben een model nodig dat afbeeldingen accepteert en teruggeeft. Uploaden werkt nog steeds."
+      "body": "Kies een model dat afbeeldingen maakt. Uploaden werkt nog steeds."
     },
     "upload": {
       "title": "Kon de afbeelding niet toevoegen"

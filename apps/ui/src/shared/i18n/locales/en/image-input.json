@@ -37,11 +37,13 @@
     "upload": "Uploaded image {{number}}",
     "generation": "Generated image {{number}}",
     "edit": "Edited image {{number}}",
+    "upscale": "Upscaled image {{number}}",
     "short": {
       "current": "Current",
       "upload": "Upload {{number}}",
       "generation": "Image {{number}}",
-      "edit": "Edit {{number}}"
+      "edit": "Edit {{number}}",
+      "upscale": "Upscaled {{number}}"
     }
   },
   "upload": {
@@ -95,11 +97,7 @@
     },
     "noModel": {
       "title": "No avatar model chosen",
-      "body": "Choose a model that accepts and returns images. Uploading still works."
-    },
-    "incompatible": {
-      "title": "This model cannot make avatars",
-      "body": "Avatars need a model that accepts and returns images. Uploading still works."
+      "body": "Choose a model that makes images. Uploading still works."
     },
     "upload": {
       "title": "Could not add the image"

@@ -1403,6 +1403,7 @@
     "componentProfile": "Профиль",
     "detectedFile": "Определено по файлу",
     "requiredComponent": "Обязательно, не задано",
+    "componentsMissing": "Чтобы сохранить, выберите обязательные компоненты.",
     "visionEncoderHint": "Только для правки изображений",
     "changeComponent": "Изменить",
     "chooseComponent": "Выбрать",

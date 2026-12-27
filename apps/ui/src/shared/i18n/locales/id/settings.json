@@ -1367,6 +1367,7 @@
     "componentProfile": "Profil",
     "detectedFile": "Terdeteksi dari file",
     "requiredComponent": "Wajib, belum diatur",
+    "componentsMissing": "Pilih komponen wajib untuk menyimpan.",
     "visionEncoderHint": "Hanya untuk edit gambar",
     "changeComponent": "Ubah",
     "chooseComponent": "Pilih",

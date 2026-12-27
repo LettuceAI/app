@@ -5,7 +5,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { ChevronDown, Copy, Download, Ellipsis, LoaderCircle, RotateCcw, Star, Trash2 } from "lucide-react";
 import { AppBar, Button, confirm, IconButton, Input, ListGroup, ListRowButton, Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger, Switch, Text, icon, inputSurface, motion as m, useCompactLayout } from "@lettuceai/crisp";
-import type { ModelModality, ModelView, ProviderAccountView, ProviderDescriptorContract, RemoteModelContract, SettingsModelSettingsLayer } from "@/api/generated/bindings";
+import type { ImageBundleProfile, ModelModality, ModelView, ProviderAccountView, ProviderDescriptorContract, RemoteModelContract, SettingsModelSettingsLayer } from "@/api/generated/bindings";
 import { queryKeys } from "@/api/query-keys";
 import { defaultModelName, ProviderMark, ProviderSelect, providerGroup } from "@/entities/provider";
 import { minimalModelConfig } from "@/entities/model";
@@ -44,6 +44,20 @@ export function ModelEditorPage() {
 }
 
 interface Draft { accountId: string; externalId: string; name: string; inputs: ModelModality[]; outputs: ModelModality[]; config: ModelConfig; remote: RemoteModelContract | null }
+
+function withImageBinding(config: ModelConfig, cpp: NonNullable<ModelConfig["stable_diffusion"]["cpp"]>): ModelConfig {
+  const capabilities = config.capabilities;
+  return {
+    ...config,
+    stable_diffusion: { ...config.stable_diffusion, cpp },
+    capabilities: {
+      ...capabilities,
+      input_modalities: { ...capabilities.input_modalities, text: "supported", image: cpp.supports_image_edit == null ? "unknown" : cpp.supports_image_edit ? "supported" : "unsupported" },
+      output_modalities: { ...capabilities.output_modalities, image: "supported" },
+    },
+  };
+}
+
 function initialDraft(model: ModelView | null, accounts: ProviderAccountView[]): Draft {
   const image = accounts[0]?.protocol === "stable_diffusion";
   return { accountId: model?.provider_account_id ?? accounts[0]?.id ?? "", externalId: model?.external_model_id ?? "", name: model?.display_name ?? "", inputs: model?.input_scopes ?? (image ? ["text", "image"] : ["text"]), outputs: model?.output_scopes ?? (image ? ["image"] : ["text"]), config: parseModelConfig(model?.config ?? minimalModelConfig), remote: null };
@@ -95,7 +109,14 @@ function ModelEditor({ model, accounts, catalog, defaults, defaultsError, retryD
   const imageOptions = useQuery({ queryKey: ["image", "capabilities", draft.accountId, draft.externalId], queryFn: () => api.call("imageCapabilities", { target: { type: "provider", provider_kind: account!.provider_kind, model: draft.externalId || null } }), enabled: kind === "image" && Boolean(account) });
   const upscalers = useQuery({ queryKey: ["sd", "upscalers"], queryFn: () => api.call("sdUpscalersList"), enabled: kind === "image" && section === "hires" });
   const imageProfiles = useQuery({ queryKey: ["image", "profiles"], queryFn: () => api.call("hfImageBundleProfiles"), enabled: kind === "image" && localFile });
-  const imageProfile = imageProfiles.data?.profiles.find((profile) => profile.id === draft.config.stable_diffusion.cpp?.profile_id);
+  const [detectedProfile, setDetectedProfile] = useState<ImageBundleProfile | null>(null);
+  const binding = draft.config.stable_diffusion.cpp;
+  const imageProfile = imageProfiles.data?.profiles.find((profile) => profile.id === binding?.profile_id)
+    ?? (detectedProfile && detectedProfile.id === binding?.profile_id ? detectedProfile : undefined);
+  const requiredComponents = new Set(["text_encoder", "vae", ...(imageProfile?.required_roles ?? [])]);
+  const missingComponent = kind === "image" && localFile && (["text_encoder", "vae", "vision_encoder"] as const)
+    .some((role) => requiredComponents.has(role) && !binding?.[`${role}_path`]?.trim());
+  const imageAbilities = [binding?.supports_text_to_image ? t("modelEditor.drawsText") : null, binding?.supports_image_edit ? binding.max_reference_images ? t("modelEditor.editsImages", { count: binding.max_reference_images }) : t("modelEditor.editsImagesUnknown") : null, binding?.supports_lora ? t("modelEditor.takesLoras") : null].filter(Boolean).join(" · ");
   const current = sections.find((item) => item.id === section);
   const hasDeviceOverview = kind === "local" && Boolean(draft.externalId);
   const isSecondaryGroup = (group: EditorGroup) => group.area === "gpu" || section === "generation" && (group.label === "sampler" || group.label === "dry");
@@ -113,6 +134,7 @@ function ModelEditor({ model, accounts, catalog, defaults, defaultsError, retryD
     if (!dirty || await confirm({ title: t("modelEditor.leaveTitle"), message: t("modelEditor.leaveBody"), confirmLabel: t("modelEditor.discard"), cancelLabel: t("manage.cancel") })) go();
   };
   const save = () => {
+    if (missingComponent) { setSection("overview"); return; }
     if (loraEditor.incompatible) { setSection("loras"); return; }
     if (loraEditor.missing) {
       setSection("loras");
@@ -140,14 +162,24 @@ function ModelEditor({ model, accounts, catalog, defaults, defaultsError, retryD
       if (kind === "image" && localFile) {
         const detected = await api.call("sdDetectModelFile", { source: { uri: picked.id } });
         if (!detected.exists) throw new Error(t("modelEditor.pickError"));
-        const profile = detected.profile;
         const installed = picked.installed;
-        config.stable_diffusion.cpp = {
-          ...config.stable_diffusion.cpp,
-          ...(profile ? { profile_id: profile.id, supports_text_to_image: profile.supports_text_to_image, supports_image_edit: profile.supports_image_edit, max_reference_images: profile.max_reference_images, requires_reference_image: profile.requires_reference_image, recommended_for_scenes: profile.recommended_for_scenes } : {}),
-          ...(installed ? { profile_id: installed.profile_id, variant_id: installed.variant_id, runtime_release: installed.runtime_release, runtime_asset: installed.runtime_asset, runtime_backend: installed.runtime_backend, ...Object.fromEntries(installed.components.filter((component) => component.role !== "diffusion_model").map((component) => [`${component.role}_path`, component.path])) } : {}),
-        };
-        inputs = profile?.supports_image_edit ? ["text", "image"] : ["text"]; outputs = ["image"];
+        const profile = installed
+          ? imageProfiles.data?.profiles.find((entry) => entry.id === installed.profile_id)
+            ?? (detected.profile?.id === installed.profile_id ? detected.profile : null)
+          : detected.profile;
+        setDetectedProfile(profile);
+        const capabilities = installed ?? profile;
+        config = withImageBinding(config, {
+          profile_id: installed?.profile_id ?? profile?.id ?? null,
+          supports_lora: true,
+          supports_text_to_image: capabilities?.supports_text_to_image ?? null,
+          supports_image_edit: capabilities?.supports_image_edit ?? null,
+          max_reference_images: profile?.max_reference_images ?? null,
+          requires_reference_image: capabilities?.requires_reference_image ?? null,
+          recommended_for_scenes: capabilities?.recommended_for_scenes ?? null,
+          ...(installed ? { variant_id: installed.variant_id, runtime_release: installed.runtime_release, runtime_asset: installed.runtime_asset, runtime_backend: installed.runtime_backend, ...Object.fromEntries(installed.components.filter((component) => component.role !== "diffusion_model").map((component) => [`${component.role}_path`, component.path])) } : {}),
+        });
+        inputs = capabilities?.supports_image_edit ? ["text", "image"] : ["text"]; outputs = ["image"];
       } else if (picked.remote) {
         inputs = (picked.remote.input_modalities ?? (kind === "image" ? ["text", "image"] : ["text"])).filter((v): v is ModelModality => ["text", "image", "audio"].includes(v));
         outputs = (picked.remote.output_modalities ?? (kind === "image" ? ["image"] : ["text"])).filter((v): v is ModelModality => ["text", "image", "audio"].includes(v));
@@ -184,12 +216,12 @@ function ModelEditor({ model, accounts, catalog, defaults, defaultsError, retryD
     if (kind === "image") {
       if (!localFile) {
         const fields = ["sdSize", "sdExtraPrompt", "sdPromptWriterInstructions"];
-        if (["comfyui", "automatic1111", "nanogpt"].includes(account?.provider_kind ?? "")) fields.push("sdSteps", "sdCfgScale", "sdSeed", "sdDenoisingStrength");
-        if (["comfyui", "automatic1111"].includes(account?.provider_kind ?? "")) fields.push("sdSampler", "sdNegativePrompt");
+        if (["comfyui", "automatic1111", "diffusers", "nanogpt"].includes(account?.provider_kind ?? "")) fields.push("sdSteps", "sdCfgScale", "sdSeed", "sdDenoisingStrength");
+        if (["comfyui", "automatic1111", "diffusers"].includes(account?.provider_kind ?? "")) fields.push("sdSampler", "sdNegativePrompt");
         if (!fields.includes(id)) return false;
       }
       if (id === "sdNegativePrompt" && imageOptions.data?.negative_prompt === false) return false;
-      if (["sdImageCfgScale", "sdDenoisingStrength", "sdAutoResizeRefImages", "sdIncreaseRefIndex"].includes(id) && draft.config.stable_diffusion.cpp?.supports_image_edit === false) return false;
+      if (localFile && ["sdImageCfgScale", "sdDenoisingStrength", "sdAutoResizeRefImages", "sdIncreaseRefIndex"].includes(id) && draft.config.stable_diffusion.cpp?.supports_image_edit === false) return false;
     }
     if (kind !== "cloud" || !descriptor) return true;
     const key = editorFields[id].key;
@@ -212,18 +244,35 @@ function ModelEditor({ model, accounts, catalog, defaults, defaultsError, retryD
       </EditorRow>
       <EditorRow label={t("modelEditor.name")} hint={t("modelEditor.nameHint")}><Input aria-label={t("modelEditor.name")} value={draft.name} placeholder={draft.externalId ? defaultModelName(null, draft.externalId) : t("modelEditor.name")} onChange={(event) => update({ name: event.target.value })} /></EditorRow>
     </ListGroup>
-    {kind === "image" && localFile ? <ListGroup label={t("modelEditor.components")}><EditorRow label={t("modelEditor.componentProfile")} hint={t("modelEditor.detectedFile")}><SelectMenuField aria-label={t("modelEditor.componentProfile")} value={draft.config.stable_diffusion.cpp?.profile_id ?? ""} options={[{ value: "", label: t("modelEditor.customProfile") }, ...(imageProfiles.data?.profiles ?? []).map((profile) => ({ value: profile.id, label: profile.display_name })), ...(!imageProfile && draft.config.stable_diffusion.cpp?.profile_id ? [{ value: draft.config.stable_diffusion.cpp.profile_id, label: draft.config.stable_diffusion.cpp.profile_id }] : [])]} onChange={(id) => {
+    {kind === "image" && localFile ? <ListGroup label={t("modelEditor.components")}><EditorRow label={t("modelEditor.componentProfile")} hint={t("modelEditor.detectedFile")}><SelectMenuField aria-label={t("modelEditor.componentProfile")} placeholder={t("modelEditor.customProfile")} value={draft.config.stable_diffusion.cpp?.profile_id ?? ""} options={[{ value: "", label: t("modelEditor.customProfile") }, ...(imageProfiles.data?.profiles ?? []).map((profile) => ({ value: profile.id, label: profile.display_name })), ...(!imageProfiles.data?.profiles.some((profile) => profile.id === binding?.profile_id) && binding?.profile_id ? [{ value: binding.profile_id, label: imageProfile?.display_name ?? binding.profile_id }] : [])]} onChange={(id) => {
       const profile = imageProfiles.data?.profiles.find((entry) => entry.id === id);
-      const cpp = { ...draft.config.stable_diffusion.cpp, profile_id: id || null };
-      if (profile) Object.assign(cpp, { supports_text_to_image: profile.supports_text_to_image, supports_image_edit: profile.supports_image_edit, max_reference_images: profile.max_reference_images, requires_reference_image: profile.requires_reference_image, recommended_for_scenes: profile.recommended_for_scenes });
-      setConfig({ ...draft.config, stable_diffusion: { ...draft.config.stable_diffusion, cpp } });
-    }} /></EditorRow>{(["textEncoder", "vae", "visionEncoder"] as const).map((id) => {
+      if (id === (binding?.profile_id ?? "")) return;
+      const cpp = {
+        text_encoder_path: binding?.text_encoder_path ?? null,
+        vae_path: binding?.vae_path ?? null,
+        vision_encoder_path: binding?.vision_encoder_path ?? null,
+        runtime_release: binding?.runtime_release ?? null,
+        runtime_asset: binding?.runtime_asset ?? null,
+        runtime_backend: binding?.runtime_backend ?? null,
+        profile_id: id || null, supports_lora: true,
+        supports_text_to_image: profile?.supports_text_to_image ?? null,
+        supports_image_edit: profile?.supports_image_edit ?? null,
+        max_reference_images: profile?.max_reference_images ?? null,
+        requires_reference_image: profile?.requires_reference_image ?? null,
+        recommended_for_scenes: profile?.recommended_for_scenes ?? null,
+      };
+      update({ inputs: profile?.supports_image_edit ? ["text", "image"] : ["text"], outputs: ["image"],
+        config: withImageBinding(draft.config, cpp) });
+    }} /></EditorRow>{!binding?.profile_id && draft.externalId && <EditorRow label={t("modelEditor.editsImagesUnknown")} inline><Switch aria-label={t("modelEditor.editsImagesUnknown")} checked={binding?.supports_image_edit === true} onChange={(checked) => update({
+      inputs: checked ? ["text", "image"] : ["text"], outputs: ["image"],
+      config: withImageBinding(draft.config, { ...binding, supports_image_edit: checked ? true : null }),
+    })} /></EditorRow>}{(["textEncoder", "vae", "visionEncoder"] as const).map((id) => {
       const spec = editorFields[id];
-      const path = effectiveField(draft.config, defaults, "chat", spec);
+      const path = binding?.[spec.key]?.trim();
       const role = spec.key.replace("_path", "");
-      const required = !path && imageProfile?.required_roles.some((value) => value === role);
-      return <EditorRow key={id} label={t(`modelEditor.fields.${id}`)} hint={typeof path === "string" ? <span className="font-mono">{path.split(/[\\/]/).at(-1)}</span> : required ? <span className="text-warning">{t("modelEditor.requiredComponent")}</span> : id === "visionEncoder" ? t("modelEditor.visionEncoderHint") : undefined}><Button variant={required ? "primary" : "secondary"} className="w-full" onClick={() => void pickFieldFile(id)}>{t(path ? "modelEditor.changeComponent" : "modelEditor.chooseComponent")}</Button></EditorRow>;
-    })}<div className="px-4 py-3 text-xs text-fg-3">{[draft.config.stable_diffusion.cpp?.supports_text_to_image ? t("modelEditor.drawsText") : null, draft.config.stable_diffusion.cpp?.supports_image_edit ? draft.config.stable_diffusion.cpp.max_reference_images ? t("modelEditor.editsImages", { count: draft.config.stable_diffusion.cpp.max_reference_images }) : t("modelEditor.editsImagesUnknown") : null, draft.config.stable_diffusion.cpp?.supports_lora ? t("modelEditor.takesLoras") : null].filter(Boolean).join(" · ")}</div></ListGroup> : ["inputs", "outputs"].map((direction) => <ListGroup key={direction} label={t(`modelEditor.${direction}` as never)}>
+      const required = !path && requiredComponents.has(role);
+      return <EditorRow key={id} label={t(`modelEditor.fields.${id}`)} hint={path ? <span className="font-mono">{path.split(/[\\/]/).at(-1)}</span> : required ? <span className="text-warning">{t("modelEditor.requiredComponent")}</span> : id === "visionEncoder" ? t("modelEditor.visionEncoderHint") : undefined}><Button variant={required ? "primary" : "secondary"} className="w-full" onClick={() => void pickFieldFile(id)}>{t(path ? "modelEditor.changeComponent" : "modelEditor.chooseComponent")}</Button></EditorRow>;
+    })}{imageAbilities && <div className="px-4 py-3 text-xs text-fg-3">{imageAbilities}</div>}</ListGroup> : ["inputs", "outputs"].map((direction) => <ListGroup key={direction} label={t(`modelEditor.${direction}` as never)}>
       {(["text", "image", "audio"] as const).map((scope) => {
         const key = direction === "inputs" ? "inputs" : "outputs";
         return <EditorRow key={scope} label={t(`modelEditor.${scope}`)} hint={scope === "text" ? undefined : t(`modelEditor.scopeHints.${direction}.${scope}` as never)} inline><Switch aria-label={t("modelEditor.scopeLabel", { direction: t(`modelEditor.${key}`), scope: t(`modelEditor.${scope}`) })} checked={draft[key].includes(scope)} disabled={draft.config.capabilities[key === "inputs" ? "input_modalities" : "output_modalities"][scope] === "unsupported"} onChange={(checked) => update({ [key]: checked ? [...draft[key], scope] : draft[key].filter((value) => value !== scope), remote: null })} /></EditorRow>;
@@ -337,6 +386,7 @@ function ModelEditor({ model, accounts, catalog, defaults, defaultsError, retryD
         <Button variant="primary" className={phone ? "flex-1" : undefined} loading={action.isPending} disabled={!draft.accountId || !draft.externalId.trim() || picking || pickingField !== null || Object.values(invalid).some(Boolean) || (Boolean(savedModel) && !dirty)} onClick={save}>{t(savedModel ? "manage.save" : "modelEditor.add")}</Button>
       </div>
       {Object.values(invalid).some(Boolean) && <p className="text-xs text-danger" role="alert">{t("modelEditor.invalid")}</p>}
+      {missingComponent && Boolean(draft.externalId) && <p className="text-xs text-danger" role="alert">{t("modelEditor.componentsMissing")}</p>}
       {loraEditor.incompatible && <p className="text-xs text-danger" role="alert">{t("modelEditor.loraBlocked")}</p>}
     </motion.div>}</AnimatePresence>
     <ModelComponentPicker field={componentField} onClose={() => setComponentField(null)} onPick={(path) => { if (componentField) setConfig(writeField(draft.config, "chat", "cpp", componentField, path)); }} />

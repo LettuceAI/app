@@ -36,11 +36,13 @@
     "upload": "Image importée {{number}}",
     "generation": "Image générée {{number}}",
     "edit": "Image modifiée {{number}}",
+    "upscale": "Image agrandie {{number}}",
     "short": {
       "current": "Actuel",
       "upload": "Import {{number}}",
       "generation": "Image {{number}}",
-      "edit": "Modif. {{number}}"
+      "edit": "Modif. {{number}}",
+      "upscale": "Agrandie {{number}}"
     }
   },
   "upload": {
@@ -95,11 +97,7 @@
     },
     "noModel": {
       "title": "Aucun modèle d'avatar choisi",
-      "body": "Choisissez un modèle qui accepte et renvoie des images. L'import fonctionne toujours."
-    },
-    "incompatible": {
-      "title": "Ce modèle ne peut pas créer d'avatars",
-      "body": "Les avatars nécessitent un modèle qui accepte et renvoie des images. L'import fonctionne toujours."
+      "body": "Choisissez un modèle qui crée des images. L'import fonctionne toujours."
     },
     "upload": {
       "title": "Impossible d'ajouter l'image"

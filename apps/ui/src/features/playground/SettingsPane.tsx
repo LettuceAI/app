@@ -157,7 +157,7 @@ export function SettingsPane({ choice, loading, failure, capabilities, draft, ba
                 {slider("cfg_scale", t("settings.cfg"), editorFields.sdCfgScale)}
                 {select("sampler", t("settings.sampler"), capabilities.samplers)}
                 {select("scheduler", t("settings.scheduler"), capabilities.schedulers)}
-                <EditorRow label={t("settings.seed")} compact overridden={draft.seed !== null} onReset={() => update({ seed: null })} resetLabel={reset(t("settings.seed"))}>
+                <EditorRow label={t("settings.seed")} compact overridden={draft.seed !== base.seed} onReset={() => update({ seed: base.seed })} resetLabel={reset(t("settings.seed"))}>
                   <div className="flex items-center gap-1.5">
                     <Input
                       aria-label={t("settings.seed")}

@@ -111,7 +111,7 @@ fn references_of(
 
 impl SceneSubject {
     /// The subject with only the images `media` can read; without media (a
-    /// local image model) no image is sent.
+    /// text-only request) no image is sent.
     fn resolve<D: ImageMedia + ?Sized>(subject: &CastSubject, media: Option<&D>) -> Self {
         let (stored, stored_source) =
             references_of(subject.design.clone(), subject.avatars.first().copied());
@@ -144,7 +144,7 @@ impl SceneSubject {
     }
 }
 
-/// The references of a remote scene image: each subject's readable design
+/// The references of a scene image: each subject's readable design
 /// references (else its readable avatar) and the readable chat background.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct SceneReferences {
@@ -384,6 +384,33 @@ fn remote_scene_prompt(
     )
 }
 
+fn local_edit_sources(
+    references: &SceneReferences,
+    maximum: Option<u32>,
+) -> Result<Vec<AssetId>, SceneImageError> {
+    let limit = maximum
+        .map_or(MAX_INPUT_IMAGES, |n| n as usize)
+        .min(MAX_INPUT_IMAGES);
+    let subjects = &references.subjects;
+    let sources = subjects
+        .iter()
+        .filter_map(|subject| subject.references.first().copied())
+        .chain(references.background)
+        .chain(
+            subjects
+                .iter()
+                .flat_map(|subject| subject.references.iter().skip(1).copied()),
+        )
+        .take(limit)
+        .collect::<Vec<_>>();
+    if sources.is_empty() {
+        return Err(SceneImageError::Generation(
+            "This model needs a design reference, avatar or chat background.".to_owned(),
+        ));
+    }
+    Ok(sources)
+}
+
 /// A LoRA without keywords always applies, otherwise one of its keywords
 /// must appear in the prompt.
 fn applies_to_prompt(lora: &StableDiffusionLora, prompt: &str) -> bool {
@@ -451,7 +478,18 @@ where
             })
             .filter(|lora| applies_to_prompt(lora, scene_prompt))
             .collect();
-        (scene_prompt.to_owned(), Vec::new(), loras)
+        let binding = &model.profile.config.stable_diffusion.cpp;
+        let inputs = if binding.requires_reference_image == Some(true)
+            || binding.supports_text_to_image == Some(false)
+        {
+            local_edit_sources(
+                &SceneReferences::resolve(&cast, Some(media)),
+                binding.max_reference_images,
+            )?
+        } else {
+            Vec::new()
+        };
+        (scene_prompt.to_owned(), inputs, loras)
     } else {
         let text =
             RuntimeText::load(repository, BuiltInPromptId::ChatRuntime).map_err(|error| {
@@ -882,6 +920,32 @@ mod tests {
         assert_eq!(
             subject_list(&text, &["Mira", "Tom", "Ada"]),
             "Mira, Tom and Ada"
+        );
+    }
+
+    #[test]
+    fn local_edit_sources_respect_the_model_limit_and_require_a_source() {
+        let mut references = SceneReferences {
+            subjects: Vec::new(),
+            background: None,
+        };
+        assert!(local_edit_sources(&references, None).is_err());
+        let first = AssetId::new();
+        let extra = AssetId::new();
+        let second = AssetId::new();
+        references
+            .subjects
+            .push(subject("A", None, vec![first, extra], None));
+        references
+            .subjects
+            .push(subject("B", None, vec![], Some(second)));
+        assert_eq!(
+            local_edit_sources(&references, Some(2)).expect("limited"),
+            vec![first, second]
+        );
+        assert_eq!(
+            local_edit_sources(&references, None).expect("all"),
+            vec![first, second, extra]
         );
     }
 

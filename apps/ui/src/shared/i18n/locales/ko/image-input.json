@@ -34,11 +34,13 @@
     "upload": "업로드한 이미지 {{number}}",
     "generation": "생성한 이미지 {{number}}",
     "edit": "편집한 이미지 {{number}}",
+    "upscale": "업스케일한 이미지 {{number}}",
     "short": {
       "current": "현재",
       "upload": "업로드 {{number}}",
       "generation": "이미지 {{number}}",
-      "edit": "편집 {{number}}"
+      "edit": "편집 {{number}}",
+      "upscale": "업스케일 {{number}}"
     }
   },
   "upload": {
@@ -91,11 +93,7 @@
     },
     "noModel": {
       "title": "선택한 아바타 모델이 없어요",
-      "body": "이미지를 입력받고 출력하는 모델을 선택하세요. 업로드는 계속 사용할 수 있어요."
-    },
-    "incompatible": {
-      "title": "이 모델은 아바타를 만들 수 없어요",
-      "body": "아바타에는 이미지를 입력받고 출력하는 모델이 필요해요. 업로드는 계속 사용할 수 있어요."
+      "body": "이미지를 만드는 모델을 선택하세요. 업로드는 계속 사용할 수 있어요."
     },
     "upload": {
       "title": "이미지를 추가하지 못했어요"

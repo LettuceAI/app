@@ -34,11 +34,13 @@
     "upload": "アップロード画像 {{number}}",
     "generation": "生成画像 {{number}}",
     "edit": "編集画像 {{number}}",
+    "upscale": "アップスケール画像 {{number}}",
     "short": {
       "current": "現在",
       "upload": "アップロード {{number}}",
       "generation": "画像 {{number}}",
-      "edit": "編集 {{number}}"
+      "edit": "編集 {{number}}",
+      "upscale": "拡大 {{number}}"
     }
   },
   "upload": {
@@ -91,11 +93,7 @@
     },
     "noModel": {
       "title": "アバターモデルが選択されていません",
-      "body": "画像を受け取り、返すモデルを選択してください。アップロードは引き続き利用できます。"
-    },
-    "incompatible": {
-      "title": "このモデルはアバターを作成できません",
-      "body": "アバターには画像を受け取り、返すモデルが必要です。アップロードは引き続き利用できます。"
+      "body": "画像を生成するモデルを選択してください。アップロードは引き続き利用できます。"
     },
     "upload": {
       "title": "画像を追加できませんでした"

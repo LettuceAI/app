@@ -175,7 +175,8 @@ describe("image settings", () => {
     await clickRow("Avatar model");
     const dialog = await screen.findByRole("dialog");
     expect(within(dialog).getByRole("radio", { name: /Cloud image/ })).toBeTruthy();
-    expect(within(dialog).queryByRole("radio", { name: /Local image|Vision writer|Text writer|Draw only/ })).toBeNull();
+    expect(within(dialog).getByRole("radio", { name: /Draw only/ })).toBeTruthy();
+    expect(within(dialog).queryByRole("radio", { name: /Local image|Vision writer|Text writer/ })).toBeNull();
     fireEvent.click(within(dialog).getByRole("radio", { name: /Cloud image/ }));
     await waitFor(() => expect(current().global.image_generation.avatar_model_profile_id).toBe("Cloud image"));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());

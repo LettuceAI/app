@@ -1367,6 +1367,7 @@
     "componentProfile": "設定檔",
     "detectedFile": "從檔案偵測",
     "requiredComponent": "必要，未設定",
+    "componentsMissing": "選擇必要的元件後才能儲存。",
     "visionEncoderHint": "僅用於圖片編輯",
     "changeComponent": "變更",
     "chooseComponent": "選擇",

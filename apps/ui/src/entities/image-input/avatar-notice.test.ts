@@ -16,12 +16,12 @@ const failed = (patch: Partial<JobFailureDto>): AvatarSessionState => ({ ...base
 describe("avatar notice", () => {
   it("is quiet when the model is usable", () => {
     expect(avatarNotice(base)).toBeNull();
+    expect(avatarNotice({ ...base, options: { enabled: true, model: { ...model, supports_editing: false } } })).toBeNull();
   });
 
   it.each([
     [{ enabled: false, model: null }, "disabled"],
     [{ enabled: true, model: null }, "noModel"],
-    [{ enabled: true, model: { ...model, supports_editing: false } }, "incompatible"],
   ] as const)("explains unusable options %j", (options, kind) => {
     expect(avatarNotice({ ...base, options })).toMatchObject({ kind, configure: true, retry: null });
   });

@@ -37,11 +37,13 @@
     "upload": "Wgrany obraz {{number}}",
     "generation": "Wygenerowany obraz {{number}}",
     "edit": "Edytowany obraz {{number}}",
+    "upscale": "Powiększony obraz {{number}}",
     "short": {
       "current": "Bieżący",
       "upload": "Wgrany {{number}}",
       "generation": "Obraz {{number}}",
-      "edit": "Edycja {{number}}"
+      "edit": "Edycja {{number}}",
+      "upscale": "Powiększony {{number}}"
     }
   },
   "upload": {
@@ -97,11 +99,7 @@
     },
     "noModel": {
       "title": "Nie wybrano modelu awatarów",
-      "body": "Wybierz model, który przyjmuje i zwraca obrazy. Wgrywanie nadal działa."
-    },
-    "incompatible": {
-      "title": "Ten model nie potrafi tworzyć awatarów",
-      "body": "Awatary wymagają modelu, który przyjmuje i zwraca obrazy. Wgrywanie nadal działa."
+      "body": "Wybierz model, który tworzy obrazy. Wgrywanie nadal działa."
     },
     "upload": {
       "title": "Nie udało się dodać obrazu"

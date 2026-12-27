@@ -1367,6 +1367,7 @@
     "componentProfile": "โปรไฟล์",
     "detectedFile": "ตรวจพบจากไฟล์",
     "requiredComponent": "จำเป็น ยังไม่ได้ตั้ง",
+    "componentsMissing": "เลือกคอมโพเนนต์ที่จำเป็นเพื่อบันทึก",
     "visionEncoderHint": "เฉพาะการแก้ไขภาพ",
     "changeComponent": "เปลี่ยน",
     "chooseComponent": "เลือก",

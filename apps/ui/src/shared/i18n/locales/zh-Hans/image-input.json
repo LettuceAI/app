@@ -34,11 +34,13 @@
     "upload": "上传的图片 {{number}}",
     "generation": "生成的图片 {{number}}",
     "edit": "编辑过的图片 {{number}}",
+    "upscale": "放大的图片 {{number}}",
     "short": {
       "current": "当前",
       "upload": "上传 {{number}}",
       "generation": "图片 {{number}}",
-      "edit": "编辑 {{number}}"
+      "edit": "编辑 {{number}}",
+      "upscale": "放大 {{number}}"
     }
   },
   "upload": {
@@ -91,11 +93,7 @@
     },
     "noModel": {
       "title": "未选择头像模型",
-      "body": "请选择一个能接收并返回图片的模型。上传功能仍然可用。"
-    },
-    "incompatible": {
-      "title": "此模型无法生成头像",
-      "body": "头像需要能接收并返回图片的模型。上传功能仍然可用。"
+      "body": "请选择一个能生成图片的模型。上传功能仍然可用。"
     },
     "upload": {
       "title": "无法添加图片"

@@ -274,6 +274,52 @@ describe("avatar generation panel", () => {
     expect(prompt()).toHaveProperty("value", "a fox");
   });
 
+  it("shows the painted mask on the preview, sends it with the edit and labels upscaled versions", async () => {
+    const local = { ...model, name: "Local model", provider_kind: "sdcpp" };
+    const generate = vi.fn((request: AvatarGenerateRequest) => ok({ job_id: request.request_id, model: local, prompt: "rendered" }));
+    await renderCreate({
+      avatarGenerate: generate,
+      assetsIngest: () => ok(asset("mask")),
+      imageUpscale: () => ok({ job_id: "up", history_id: null }),
+      sdUpscalersList: () => ok({ models: ["4x.pth"], hires_upscaler_names: [], recommended_filename: "4x.pth", recommended_bytes: 1, recommended_installed: true }),
+    }, { jobWatch: ([{ job_id }]) => ok(job_id === "up" ? { ...job("up"), result: { type: "image_upscaled" as const,
+      upscaled: { asset: asset("larger"), mime_type: "image/png", width: 2048, height: 2048, history_id: null } } } : job(job_id)) }, { enabled: true, model: local });
+    const dialog = await open();
+    await within(dialog).findByText("Local model");
+    fireEvent.change(within(dialog).getByRole("textbox", { name: "Describe the avatar" }), { target: { value: "a fox" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Generate" }));
+    fireEvent.click(await within(dialog).findByRole("radio", { name: "Edit selected" }));
+    fireEvent.click(await within(dialog).findByRole("button", { name: "Paint edit area" }));
+    const editor = await screen.findByRole("dialog", { name: "Paint edit area" });
+    const context = { beginPath: vi.fn(), moveTo: vi.fn(), lineTo: vi.fn(), stroke: vi.fn(), fillRect: vi.fn(), drawImage: vi.fn(), clearRect: vi.fn() };
+    const getContext = vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(context as unknown as CanvasRenderingContext2D);
+    const encode = vi.spyOn(HTMLCanvasElement.prototype, "toDataURL").mockReturnValue("data:image/png;base64,mask");
+    try {
+      const canvas = editor.querySelector("canvas")!;
+      canvas.setPointerCapture = vi.fn();
+      fireEvent.pointerDown(canvas, { pointerId: 1, clientX: 10, clientY: 10 });
+      fireEvent.click(within(editor).getByRole("button", { name: "Save" }));
+      await within(dialog).findByRole("button", { name: "Edit mask" });
+      expect(dialog.querySelector("figure canvas")).not.toBeNull();
+      fireEvent.click(within(dialog).getByRole("radio", { name: "New image" }));
+      expect(dialog.querySelector("figure canvas")).toBeNull();
+      fireEvent.click(within(dialog).getByRole("radio", { name: "Edit selected" }));
+      expect(dialog.querySelector("figure canvas")).not.toBeNull();
+      fireEvent.change(within(dialog).getByRole("textbox", { name: "What to change" }), { target: { value: "blue scarf" } });
+      fireEvent.click(within(dialog).getByRole("button", { name: "Apply edit" }));
+      await within(dialog).findByRole("button", { name: "Edited image 1" });
+    } finally {
+      getContext.mockRestore();
+      encode.mockRestore();
+    }
+    expect(generate).toHaveBeenLastCalledWith(expect.objectContaining({ mask_asset_id: "mask" }));
+    expect(dialog.querySelector("figure canvas")).toBeNull();
+    const upscale = within(dialog).getByRole("button", { name: "Upscale" }) as HTMLButtonElement;
+    await waitFor(() => expect(upscale.disabled).toBe(false));
+    fireEvent.click(upscale);
+    await within(dialog).findByRole("button", { name: "Upscaled image 1" });
+  });
+
   it("reattaches after the watch disconnects without admitting another request", async () => {
     let watches = 0;
     const generate = vi.fn((request: AvatarGenerateRequest) => ok({ job_id: request.request_id, model, prompt: "rendered" }));

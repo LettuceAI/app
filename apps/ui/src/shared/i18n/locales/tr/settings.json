@@ -1380,6 +1380,7 @@
     "componentProfile": "Profil",
     "detectedFile": "Dosyadan algılandı",
     "requiredComponent": "Gerekli, ayarlanmadı",
+    "componentsMissing": "Kaydetmek için gerekli bileşenleri seçin.",
     "visionEncoderHint": "Yalnızca görsel düzenlemeleri için",
     "changeComponent": "Değiştir",
     "chooseComponent": "Seç",

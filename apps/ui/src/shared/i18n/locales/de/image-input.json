@@ -35,11 +35,13 @@
     "upload": "Hochgeladenes Bild {{number}}",
     "generation": "Generiertes Bild {{number}}",
     "edit": "Bearbeitetes Bild {{number}}",
+    "upscale": "Hochskaliertes Bild {{number}}",
     "short": {
       "current": "Aktuell",
       "upload": "Upload {{number}}",
       "generation": "Bild {{number}}",
-      "edit": "Bearbeitung {{number}}"
+      "edit": "Bearbeitung {{number}}",
+      "upscale": "Hochskaliert {{number}}"
     }
   },
   "upload": {
@@ -93,11 +95,7 @@
     },
     "noModel": {
       "title": "Kein Avatar-Modell gewählt",
-      "body": "Wähle ein Modell, das Bilder annimmt und zurückgibt. Hochladen funktioniert weiterhin."
-    },
-    "incompatible": {
-      "title": "Dieses Modell kann keine Avatare erstellen",
-      "body": "Avatare brauchen ein Modell, das Bilder annimmt und zurückgibt. Hochladen funktioniert weiterhin."
+      "body": "Wähle ein Modell, das Bilder erstellt. Hochladen funktioniert weiterhin."
     },
     "upload": {
       "title": "Das Bild konnte nicht hinzugefügt werden"

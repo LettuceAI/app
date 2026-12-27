@@ -1379,6 +1379,7 @@
     "componentProfile": "Profil",
     "detectedFile": "A fájlból észlelve",
     "requiredComponent": "Kötelező, nincs beállítva",
+    "componentsMissing": "A mentéshez válaszd ki a kötelező komponenseket.",
     "visionEncoderHint": "Csak képszerkesztéshez",
     "changeComponent": "Módosítás",
     "chooseComponent": "Kiválasztás",

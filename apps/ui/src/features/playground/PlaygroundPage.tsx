@@ -7,6 +7,7 @@ import { AppBar, icon, IconButton, Resizable, Sheet, toast, useMediaQuery } from
 import type { ImageGenerateRequest_Deserialize } from "@/api/generated/bindings";
 import { queryKeys } from "@/api/query-keys";
 import { useApi } from "@/api/use-api";
+import { parseModelConfig } from "@/entities/model/model-config";
 import { watchJob } from "@/entities/job";
 import { meetsRequirement, ModelChoiceSheet, modelChoices, type ModelRequirement } from "@/entities/model";
 import { modelsQuery } from "@/features/conversations";
@@ -34,6 +35,7 @@ const imageModels: ModelRequirement = { output: ["image"] };
 
 export function PlaygroundPage() {
   const { t } = useTranslation("playground");
+  const { t: settings } = useTranslation("settings");
   const api = useApi();
   const navigate = useNavigate();
   const client = useQueryClient();
@@ -53,7 +55,13 @@ export function PlaygroundPage() {
 
   const [prompt, setPrompt] = useState("");
   const [negative, setNegative] = useState("");
-  const [startImage, setStartImage] = useState<StartImage | null>(null);
+  const modelId = selected?.model.id ?? null;
+  const [sources, setSources] = useState<{ modelId: string | null; images: StartImage[] }>({ modelId, images: [] });
+  if (sources.modelId !== modelId) setSources({ modelId, images: [] });
+  const images = sources.modelId === modelId ? sources.images : [];
+  const setImages = (next: StartImage[]) => setSources((old) => old.modelId === modelId ? { modelId, images: next } : old);
+  const startImage = images[0] ?? null;
+  const binding = selected ? parseModelConfig(selected.model.config).stable_diffusion.cpp : null;
   const [sheet, setSheet] = useState<"prompt" | "settings" | null>(null);
   const [modelPicker, setModelPicker] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -69,7 +77,9 @@ export function PlaygroundPage() {
   const caps = capabilities.data;
   const showNegative = caps?.negative_prompt === true;
   const showStartImage = caps !== undefined && selected !== null && (caps.local || caps.negative_prompt || selected.model.input_scopes.includes("image"));
-  const canGenerate = prompt.trim().length > 0 && caps !== undefined && selected !== null && !generating;
+  const required = caps?.local === true && (binding?.requires_reference_image === true || binding?.supports_text_to_image === false);
+  const maximum = caps?.local && binding?.supports_image_edit ? Math.max(1, Math.min(256, binding.max_reference_images ?? 256)) : 1;
+  const canGenerate = (!required || !!startImage) && images.length <= maximum && prompt.trim().length > 0 && caps !== undefined && selected !== null && !generating;
   const refreshHistory = () => client.invalidateQueries({ queryKey: playgroundKeys.history });
 
   const submit = async (request: ImageGenerateRequest_Deserialize) => {
@@ -87,7 +97,7 @@ export function PlaygroundPage() {
   const generate = () => {
     if (!canGenerate) return;
     setSheet(null);
-    void submit(buildGenerateRequest({ modelId: selected.model.id, prompt, negative, capabilities: caps, draft, startImage: showStartImage ? startImage : null }));
+    void submit(buildGenerateRequest({ modelId: selected.model.id, prompt, negative, capabilities: caps, draft, startImage: showStartImage ? startImage : null, references: images.slice(1) }));
   };
 
   const regenerate = (entry: PlaygroundEntry) => {
@@ -97,7 +107,13 @@ export function PlaygroundPage() {
       toast.error(t("feed.modelMissing"));
       return;
     }
-    void submit(regenerateRequest(entry, choice.model.id));
+    const request = regenerateRequest(entry, choice.model.id);
+    const cpp = parseModelConfig(choice.model.config).stable_diffusion.cpp;
+    if ((cpp?.requires_reference_image || cpp?.supports_text_to_image === false) && !request.input_images?.length) {
+      toast.error(settings("image.local.catalog.reference"));
+      return;
+    }
+    void submit(request);
   };
 
   const reuseSeed = (entry: PlaygroundEntry) => {
@@ -107,7 +123,7 @@ export function PlaygroundPage() {
   };
 
   const useAsStart = (asset: PlaygroundAsset) => {
-    setStartImage({ assetId: asset.asset_id, url: asset.preview_url ?? asset.url, strength: startImage?.strength ?? defaultStrength });
+    setImages([{ assetId: asset.asset_id, url: asset.url, strength: startImage?.strength ?? defaultStrength }]);
     toast.success(t("prompt.initImageSet"));
   };
 
@@ -144,8 +160,11 @@ export function PlaygroundPage() {
       onNegativeChange={setNegative}
       showNegative={showNegative}
       showStartImage={showStartImage}
-      startImage={startImage}
-      onStartImageChange={setStartImage}
+      images={images}
+      maximum={maximum}
+      required={required}
+      local={caps?.local === true}
+      onImagesChange={setImages}
       canGenerate={canGenerate}
       generating={generating}
       onGenerate={generate}

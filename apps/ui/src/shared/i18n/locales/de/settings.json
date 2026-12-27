@@ -1379,6 +1379,7 @@
     "componentProfile": "Profil",
     "detectedFile": "Aus der Datei erkannt",
     "requiredComponent": "Erforderlich, nicht festgelegt",
+    "componentsMissing": "Wähle die erforderlichen Komponenten, um zu speichern.",
     "visionEncoderHint": "Nur für Bildbearbeitungen",
     "changeComponent": "Ändern",
     "chooseComponent": "Wählen",

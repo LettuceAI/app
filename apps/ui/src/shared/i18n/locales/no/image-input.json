@@ -35,11 +35,13 @@
     "upload": "Lastet opp bilde {{number}}",
     "generation": "Generert bilde {{number}}",
     "edit": "Redigert bilde {{number}}",
+    "upscale": "Oppskalert bilde {{number}}",
     "short": {
       "current": "Gjeldende",
       "upload": "Opplasting {{number}}",
       "generation": "Bilde {{number}}",
-      "edit": "Redigering {{number}}"
+      "edit": "Redigering {{number}}",
+      "upscale": "Oppskalert {{number}}"
     }
   },
   "upload": {
@@ -93,11 +95,7 @@
     },
     "noModel": {
       "title": "Ingen avatarmodell valgt",
-      "body": "Velg en modell som godtar og returnerer bilder. Opplasting fungerer fortsatt."
-    },
-    "incompatible": {
-      "title": "Denne modellen kan ikke lage avatarer",
-      "body": "Avatarer trenger en modell som godtar og returnerer bilder. Opplasting fungerer fortsatt."
+      "body": "Velg en modell som lager bilder. Opplasting fungerer fortsatt."
     },
     "upload": {
       "title": "Kunne ikke legge til bildet"

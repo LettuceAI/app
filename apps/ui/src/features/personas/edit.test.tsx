@@ -154,6 +154,16 @@ describe("persona edit page", () => {
     expect(defaultSwitch().getAttribute("aria-checked")).toBe("false");
   });
 
+  it("removes a stored scene LoRA from the persona", async () => {
+    const view = persona();
+    view.draft.image_recommendation = { artifact_id: null, unresolved_legacy_name: "coat.safetensors", strength: 0.75 };
+    const save = vi.fn((request: PersonaSaveRequest_Deserialize) => ok(saved(request)));
+    await renderEdit(view, { personaSave: save });
+    fireEvent.click(await screen.findByRole("button", { name: "Remove coat.safetensors" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Save" }));
+    await waitFor(() => expect(save.mock.calls[0]?.[0].draft.image_recommendation).toBeNull());
+  });
+
   it("offers saving only after a change and discards back to the stored values", async () => {
     await renderEdit(persona());
     expect(saveButton()).toBeNull();

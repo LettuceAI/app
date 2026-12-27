@@ -1403,6 +1403,7 @@
     "componentProfile": "Profil",
     "detectedFile": "Wykryto z pliku",
     "requiredComponent": "Wymagane, nie ustawiono",
+    "componentsMissing": "Wybierz wymagane komponenty, aby zapisać.",
     "visionEncoderHint": "Tylko do edycji obrazów",
     "changeComponent": "Zmień",
     "chooseComponent": "Wybierz",

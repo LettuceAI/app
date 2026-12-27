@@ -51,6 +51,34 @@ describe("shared image input", () => {
 });
 
 describe("avatar session", () => {
+  it("allows generation on a draw-only model but refuses edits", async () => {
+    const { api, generate } = setup({ avatarGenerationOptions: () => ok({ enabled: true, model: { ...options.model!, supports_editing: false } }) });
+    const session = new AvatarSession(api, subject);
+    await session.loadOptions();
+    await session.generate("harbor");
+    await session.edit("add a scarf");
+    expect(generate).toHaveBeenCalledTimes(1);
+    expect(session.getSnapshot().error?.code).toBe("model_required");
+  });
+
+  it("sends the painted mask and keeps the upscale as a new variant", async () => {
+    const upscale = vi.fn(() => ok({ job_id: "up" }));
+    const { api, generate } = setup({
+      avatarGenerationOptions: () => ok({ enabled: true, model: { ...options.model!, provider_kind: "sdcpp" } }),
+      imageUpscale: upscale,
+    }, { jobWatch: ([{ job_id }]) => ok(job_id === "up" ? { ...job("up"), result: { type: "image_upscaled" as const,
+      upscaled: { asset: asset("larger"), mime_type: "image/png", width: 2048, height: 2048, history_id: null } } } : job(job_id)) });
+    const session = new AvatarSession(api, { ...subject, currentAvatar: asset("original") });
+    await session.loadOptions();
+    await session.edit("scarf", "mask");
+    expect(generate.mock.calls[0]![0]).toMatchObject({ source_asset_id: "original", mask_asset_id: "mask" });
+    const edited = session.selectedAsset()!;
+    await session.upscale();
+    expect(upscale).toHaveBeenCalledWith(expect.objectContaining({ asset_id: edited.asset_id, origin: null }));
+    expect(session.selectedAsset()?.asset_id).toBe("larger");
+    expect(session.getSnapshot().variants.map((variant) => variant.origin)).toEqual(["current", "edit", "upscale"]);
+  });
+
   it("generates, branches edits from the selected variant, and starts new images without a source", async () => {
     const { api, generate } = setup();
     const session = new AvatarSession(api, { ...subject, currentAvatar: asset("original") });
@@ -80,7 +108,7 @@ describe("avatar session", () => {
     expect(session.getSnapshot().variants[0]?.origin).toBe("upload");
   });
 
-  it.each([{ enabled: false, model: null }, { enabled: true, model: null }, { enabled: true, model: { ...options.model!, supports_editing: false } }])("blocks generation when model options are unusable: %j", async (unusable) => {
+  it.each([{ enabled: false, model: null }, { enabled: true, model: null }])("blocks generation when model options are unusable: %j", async (unusable) => {
     const { api, generate } = setup({ avatarGenerationOptions: () => ok(unusable) });
     const session = new AvatarSession(api, subject);
     await session.loadOptions();

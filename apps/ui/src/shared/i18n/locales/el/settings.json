@@ -1379,6 +1379,7 @@
     "componentProfile": "Προφίλ",
     "detectedFile": "Ανιχνεύτηκε από το αρχείο",
     "requiredComponent": "Απαιτείται, δεν έχει οριστεί",
+    "componentsMissing": "Επιλέξτε τα απαιτούμενα στοιχεία για αποθήκευση.",
     "visionEncoderHint": "Μόνο για επεξεργασία εικόνων",
     "changeComponent": "Αλλαγή",
     "chooseComponent": "Επιλογή",

@@ -1379,6 +1379,7 @@
     "componentProfile": "Profil",
     "detectedFile": "Oppdaget fra filen",
     "requiredComponent": "Påkrevd, ikke angitt",
+    "componentsMissing": "Velg de påkrevde komponentene for å lagre.",
     "visionEncoderHint": "Bare for bilderedigering",
     "changeComponent": "Endre",
     "chooseComponent": "Velg",

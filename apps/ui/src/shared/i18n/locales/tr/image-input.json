@@ -37,11 +37,13 @@
     "upload": "Yüklenen görsel {{number}}",
     "generation": "Oluşturulan görsel {{number}}",
     "edit": "Düzenlenen görsel {{number}}",
+    "upscale": "Büyütülen görsel {{number}}",
     "short": {
       "current": "Mevcut",
       "upload": "Yükle {{number}}",
       "generation": "Görsel {{number}}",
-      "edit": "Düzenle {{number}}"
+      "edit": "Düzenle {{number}}",
+      "upscale": "Büyütme {{number}}"
     }
   },
   "upload": {
@@ -95,11 +97,7 @@
     },
     "noModel": {
       "title": "Avatar modeli seçilmedi",
-      "body": "Görsel kabul edip döndüren bir model seçin. Yükleme yine de çalışır."
-    },
-    "incompatible": {
-      "title": "Bu model avatar oluşturamıyor",
-      "body": "Avatarlar için görsel kabul edip döndüren bir model gerekir. Yükleme yine de çalışır."
+      "body": "Görsel üreten bir model seçin. Yükleme yine de çalışır."
     },
     "upload": {
       "title": "Görsel eklenemedi"

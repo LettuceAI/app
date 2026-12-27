@@ -1379,6 +1379,7 @@
     "componentProfile": "Profile",
     "detectedFile": "Na-detect mula sa file",
     "requiredComponent": "Kinakailangan, hindi naka-set",
+    "componentsMissing": "Piliin ang mga kinakailangang component para makapag-save.",
     "visionEncoderHint": "Para sa image edit lang",
     "changeComponent": "Palitan",
     "chooseComponent": "Pumili",

@@ -1380,6 +1380,7 @@
     "componentProfile": "Profile",
     "detectedFile": "Detected from the file",
     "requiredComponent": "Required, not set",
+    "componentsMissing": "Choose the required components to save.",
     "visionEncoderHint": "Only for image edits",
     "changeComponent": "Change",
     "chooseComponent": "Choose",

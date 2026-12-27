@@ -265,6 +265,7 @@ fn avatar_request(model: ModelProfileId) -> dto::AvatarGenerateRequest {
             subject_description: "A meticulous engineer".into(),
             avatar_request: "in a workshop".into(),
         },
+        mask_asset_id: None,
         source_asset_id: None,
         character_id: None,
     }
@@ -287,7 +288,7 @@ fn image_modalities(
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn avatar_generation_requires_supported_image_input_and_output_even_without_an_edit() {
+async fn avatar_generation_only_requires_image_input_for_edits() {
     let desktop = desktop(HeldImages::new(), false);
     let context = &desktop.harness.context;
     assert!(
@@ -298,9 +299,12 @@ async fn avatar_generation_requires_supported_image_input_and_output_even_withou
             .is_none()
     );
     let model = remote_model(context);
+    for input in [CapabilityStatus::Unsupported, CapabilityStatus::Unknown] {
+        image_modalities(context, model, input, CapabilityStatus::Supported);
+        let options = avatar_generation_options(context).await.expect("options");
+        assert!(!options.model.expect("generation model").supports_editing);
+    }
     for (input, output) in [
-        (CapabilityStatus::Unsupported, CapabilityStatus::Supported),
-        (CapabilityStatus::Unknown, CapabilityStatus::Supported),
         (CapabilityStatus::Supported, CapabilityStatus::Unsupported),
         (CapabilityStatus::Supported, CapabilityStatus::Unknown),
     ] {
@@ -342,6 +346,7 @@ async fn avatar_generation_requires_supported_image_input_and_output_even_withou
     )
     .expect("record");
     assert_eq!(record.request.prompt, first.prompt);
+    assert_eq!(record.request.size.as_deref(), Some("1024x1024"));
     assert!(record.request.input_images.is_empty());
     let mut changed = request;
     changed.kind = dto::AvatarPromptKind::Generation {
@@ -356,6 +361,74 @@ async fn avatar_generation_requires_supported_image_input_and_output_even_withou
             .code,
         ApiErrorCode::Conflict
     );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn avatar_local_edits_forward_a_painted_reference_mask_and_model_size() {
+    use base64::Engine as _;
+
+    let desktop = desktop(HeldImages::new(), false);
+    let context = &desktop.harness.context;
+    let model = local_model(context);
+    image_modalities(
+        context,
+        model,
+        CapabilityStatus::Supported,
+        CapabilityStatus::Supported,
+    );
+    let database = context.backend().database();
+    let mut profile = ModelProfileRepository::get(database, model)
+        .unwrap()
+        .unwrap();
+    let revision = profile.revision;
+    profile.config.stable_diffusion.size = Some("832x1216".to_owned());
+    ModelProfileRepository::upsert(database, profile, Some(revision)).expect("size");
+
+    let ingest = |role| dto::AssetsIngestRequest {
+        source: dto::FileSource {
+            uri: format!(
+                "data:image/png;base64,{}",
+                base64::engine::general_purpose::STANDARD.encode(png())
+            ),
+        },
+        role,
+    };
+    assert_eq!(
+        assets_ingest(context, ingest(dto::AssetIngestRole::Avatar))
+            .await
+            .unwrap_err()
+            .code,
+        ApiErrorCode::InvalidInput
+    );
+    let mask = assets_ingest(context, ingest(dto::AssetIngestRole::ReferenceImage))
+        .await
+        .expect("painted mask");
+    let mut request = avatar_request(model);
+    request.mask_asset_id = Some(mask.asset_id.clone());
+    assert_eq!(
+        avatar_generate(context, request.clone())
+            .await
+            .unwrap_err()
+            .code,
+        ApiErrorCode::InvalidInput
+    );
+    request.source_asset_id = Some(mask.asset_id.clone());
+    request.kind = dto::AvatarPromptKind::Edit {
+        subject_name: "Ada".into(),
+        subject_description: String::new(),
+        current_avatar_prompt: "portrait".into(),
+        edit_request: "blue scarf".into(),
+    };
+    let accepted = avatar_generate(context, request)
+        .await
+        .expect("masked edit");
+    let record =
+        ImageGenerationRepository::get(database, accepted.job_id.parse().unwrap()).unwrap();
+    assert_eq!(
+        record.request.mask_image,
+        Some(mask.asset_id.parse().unwrap())
+    );
+    assert_eq!(record.request.size.as_deref(), Some("832x1216"));
 }
 
 #[tokio::test(flavor = "multi_thread")]

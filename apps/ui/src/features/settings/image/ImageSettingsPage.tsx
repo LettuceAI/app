@@ -1,3 +1,4 @@
+import { parseModelConfig } from "@/entities/model/model-config";
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useLocation, useNavigate, useRouter, useSearch } from "@tanstack/react-router";
@@ -76,7 +77,11 @@ export function ImageSettingsPage() {
   const notLocalOnPhone = ({ account }: ModelChoice) => !(mobile && account.provider_kind.toLowerCase() === "sdcpp");
   const requirements: Record<ImagePicker, ModelRequirement> = {
     scene: { output: ["image"], allow: notLocalOnPhone },
-    avatar: { input: ["image"], output: ["image"], allow: notLocalOnPhone },
+    avatar: { output: ["image"], allow: (choice) => {
+      if (choice.account.provider_kind.toLowerCase() !== "sdcpp") return true;
+      const cpp = parseModelConfig(choice.model.config).stable_diffusion.cpp;
+      return notLocalOnPhone(choice) && !cpp?.requires_reference_image && cpp?.supports_text_to_image !== false;
+    } },
     writer: { input: ["text", "image"], output: ["text"] },
   };
   const candidates = modelChoices(models.data?.models ?? [], accounts.data ?? []);

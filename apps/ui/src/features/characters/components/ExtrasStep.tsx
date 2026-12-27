@@ -1,4 +1,5 @@
 import { useTranslation } from "react-i18next";
+import { SceneLora } from "@/entities/image-input/SceneLora";
 import { DesignReferences } from "@/shared/ui/DesignReferences";
 import { withReferences } from "../data/form";
 import { draftSetters } from "./draft-setters";
@@ -32,6 +33,7 @@ export function ExtrasStep({ api, form, update }: StepProps) {
         references={form.references}
         onReferencesChange={(change) => update((current) => withReferences(current, change(current.references)))}
       />
+      <SceneLora api={api} value={form.draft.image_recommendation} onChange={(image_recommendation) => update((current) => ({ ...current, draft: { ...current.draft, image_recommendation } }))} />
     </div>
   );
 }

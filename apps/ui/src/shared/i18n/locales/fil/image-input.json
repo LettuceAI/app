@@ -35,11 +35,13 @@
     "upload": "In-upload na larawan {{number}}",
     "generation": "Ginawang larawan {{number}}",
     "edit": "In-edit na larawan {{number}}",
+    "upscale": "In-upscale na larawan {{number}}",
     "short": {
       "current": "Kasalukuyan",
       "upload": "I-upload {{number}}",
       "generation": "Larawan {{number}}",
-      "edit": "I-edit {{number}}"
+      "edit": "I-edit {{number}}",
+      "upscale": "Upscale {{number}}"
     }
   },
   "upload": {
@@ -93,11 +95,7 @@
     },
     "noModel": {
       "title": "Walang napiling avatar model",
-      "body": "Pumili ng model na tumatanggap at nagbabalik ng larawan. Gumagana pa rin ang pag-upload."
-    },
-    "incompatible": {
-      "title": "Hindi makagawa ng avatar ang model na ito",
-      "body": "Kailangan ng avatar ng model na tumatanggap at nagbabalik ng larawan. Gumagana pa rin ang pag-upload."
+      "body": "Pumili ng model na gumagawa ng larawan. Gumagana pa rin ang pag-upload."
     },
     "upload": {
       "title": "Hindi maidagdag ang larawan"

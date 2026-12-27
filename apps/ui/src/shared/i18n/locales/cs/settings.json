@@ -1403,6 +1403,7 @@
     "componentProfile": "Profil",
     "detectedFile": "Zjištěno ze souboru",
     "requiredComponent": "Povinné, nenastaveno",
+    "componentsMissing": "Pro uložení vyberte povinné komponenty.",
     "visionEncoderHint": "Jen pro úpravy obrázků",
     "changeComponent": "Změnit",
     "chooseComponent": "Vybrat",

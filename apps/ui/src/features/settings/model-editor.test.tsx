@@ -49,7 +49,7 @@ describe("model editor page", () => {
     await waitFor(() => expect(saved?.model).toMatchObject({ kind: "image", output_scopes: ["image"] }));
   });
 
-  it.each(["comfyui", "automatic1111", "nanogpt"])("creates a remote %s image model without probing local files", async (providerKind) => {
+  it.each(["comfyui", "automatic1111", "diffusers", "nanogpt"])("creates a remote %s image model without probing local files", async (providerKind) => {
     let saved: ModelSaveRequest | undefined;
     const files = vi.fn<NonNullable<MockCallHandlers["sdDetectModelFile"]>>(() => { throw new Error("remote checkpoints are not local files"); });
     const remote = { id: "server-model.safetensors", display_name: "Server checkpoint", description: null, context_length: null, input_modalities: ["text", "image"], output_modalities: ["image"], supported_endpoints: null, input_price: null, cache_read_price: null, output_price: null };
@@ -600,7 +600,7 @@ describe("model editor page", () => {
     let saved: ModelSaveRequest | undefined;
     await mount(undefined, {
       providerAccountsList: () => ({ status: "ok", data: [{ ...account, provider_kind: "sdcpp" }] }),
-      modelGet: () => ({ status: "ok", data: { ...model, kind: "image", config: { ...full, stable_diffusion: { cpp: { profile_id: "flux" }, base_loras: mode === "existing" ? [{ path, multiplier: 0.8, keywords: ["old"], is_high_noise: true }] : [] } } } }),
+      modelGet: () => ({ status: "ok", data: { ...model, kind: "image", config: { ...full, stable_diffusion: { cpp: { profile_id: "flux", text_encoder_path: "/encoder", vae_path: "/vae" }, base_loras: mode === "existing" ? [{ path, multiplier: 0.8, keywords: ["old"], is_high_noise: true }] : [] } } } }),
       lorasList: () => ({ status: "ok", data: { loras: [file] } }),
       loraKeywordsDiscover: discover, lorasUpdateKeywords: update,
       modelSave: (request) => { saved = request; return { status: "ok", data: { ...model, kind: "image", config: request.model.config } }; },
@@ -662,7 +662,7 @@ describe("model editor page", () => {
     const discover = vi.fn(() => new Promise<never>(() => {}));
     await mount(undefined, {
       providerAccountsList: () => ({ status: "ok", data: [{ ...account, provider_kind: "sdcpp" }] }),
-      modelGet: () => ({ status: "ok", data: { ...model, kind: "image", config: { ...full, stable_diffusion: { cpp: { profile_id: "flux" }, base_loras: [{ path, multiplier: 0.8, keywords: [], is_high_noise: false }] } } } }),
+      modelGet: () => ({ status: "ok", data: { ...model, kind: "image", config: { ...full, stable_diffusion: { cpp: { profile_id: "flux", text_encoder_path: "/encoder", vae_path: "/vae" }, base_loras: [{ path, multiplier: 0.8, keywords: [], is_high_noise: false }] } } } }),
       lorasList: () => ({ status: "ok", data: { loras: [{ path, filename: path, bytes_on_disk: 10, keywords: [], keyword_source: "none", architecture: null, architecture_source: "none", compatibility: "unknown" }] } }),
       loraKeywordsDiscover: discover,
       modelSave: (request) => { saved = request; return { status: "ok", data: { ...model, kind: "image", config: request.model.config } }; },
@@ -678,7 +678,7 @@ describe("model editor page", () => {
     const modelSave = vi.fn<NonNullable<MockCallHandlers["modelSave"]>>(() => ({ status: "ok", data: model }));
     await mount(undefined, {
       providerAccountsList: () => ({ status: "ok", data: [{ ...account, provider_kind: "sdcpp" }] }),
-      modelGet: () => ({ status: "ok", data: { ...model, kind: "image", config: { ...full, stable_diffusion: { cpp: { profile_id: "flux" }, base_loras: [{ path, multiplier: 0.8, keywords: ["film"], is_high_noise: false }] } } } }),
+      modelGet: () => ({ status: "ok", data: { ...model, kind: "image", config: { ...full, stable_diffusion: { cpp: { profile_id: "flux", text_encoder_path: "/encoder", vae_path: "/vae" }, base_loras: [{ path, multiplier: 0.8, keywords: ["film"], is_high_noise: false }] } } } }),
       lorasList: () => ({ status: "ok", data: { loras: [{ path, filename: path, bytes_on_disk: 10, keywords: ["film"], keyword_source: "manual", architecture: "krea-2", architecture_source: "metadata", compatibility: "incompatible" }] } }),
       modelSave,
     });
@@ -693,7 +693,7 @@ describe("model editor page", () => {
     let saved: ModelSaveRequest | undefined;
     await mount(undefined, {
       providerAccountsList: () => ({ status: "ok", data: [{ ...account, provider_kind: "sdcpp" }] }),
-      modelGet: () => ({ status: "ok", data: { ...model, kind: "image", config: { ...full, stable_diffusion: { base_loras: [{ path, multiplier: 0.6, keywords: ["stale"], is_high_noise: false }] } } } }),
+      modelGet: () => ({ status: "ok", data: { ...model, kind: "image", config: { ...full, stable_diffusion: { cpp: { text_encoder_path: "/encoder", vae_path: "/vae" }, base_loras: [{ path, multiplier: 0.6, keywords: ["stale"], is_high_noise: false }] } } } }),
       lorasList: () => ({ status: "ok", data: { loras: [{ path, filename: path, bytes_on_disk: 10, keywords: [], keyword_source: "manual", architecture: "flux", architecture_source: "metadata", compatibility: "compatible" }] } }),
       modelSave: (request) => { saved = request; return { status: "ok", data: { ...model, kind: "image", config: request.model.config } }; },
     });
@@ -707,14 +707,14 @@ describe("model editor page", () => {
     let saved: ModelSaveRequest | undefined;
     await mount(undefined, {
       providerAccountsList: () => ({ status: "ok", data: [{ ...account, provider_kind: "sdcpp" }] }),
-      modelGet: () => ({ status: "ok", data: { ...model, kind: "image", config: { ...full, stable_diffusion: { base_loras: [{ path: "/loras/style.safetensors", multiplier: 0.6, keywords: ["film grain"], is_high_noise: true }] } } } }),
+      modelGet: () => ({ status: "ok", data: { ...model, kind: "image", config: { ...full, stable_diffusion: { cpp: { text_encoder_path: "/encoder", vae_path: "/vae" }, base_loras: [{ path: "/loras/style.safetensors", multiplier: 0.6, keywords: ["film grain"], is_high_noise: true }] } } } }),
       lorasList: () => ({ status: "ok", data: { loras: [] } }),
       modelSave: (request) => { saved = request; return { status: "ok", data: { ...model, kind: "image", config: request.model.config } }; },
     });
     await click(/^LoRAs/);
     fireEvent.change(await screen.findByRole("slider", { name: "style.safetensors strength" }), { target: { value: "0.85" } });
     await click("Save");
-    await waitFor(() => expect(saved?.model.config).toMatchObject({ stable_diffusion: { base_loras: [{ path: "/loras/style.safetensors", multiplier: 0.85, keywords: ["film grain"], is_high_noise: true }] } }));
+    await waitFor(() => expect(saved?.model.config).toMatchObject({ stable_diffusion: { cpp: { text_encoder_path: "/encoder", vae_path: "/vae" }, base_loras: [{ path: "/loras/style.safetensors", multiplier: 0.85, keywords: ["film grain"], is_high_noise: true }] } }));
   });
   it.each([false, true])("reorders, removes and adds sampler stages and saves an explicit empty chain (phone: %s)", async (phone) => {
     let saved: ModelSaveRequest | undefined;
@@ -767,15 +767,51 @@ describe("model editor page", () => {
       sdModelsInstalled: () => ({ status: "ok", data: { models: [] } }),
       filesPickOpen: () => ({ status: "ok", data: { sources: [{ uri: "/models/image.gguf" }] } }),
       sdDetectModelFile: detect,
+      sdComponentLibrary: () => ({ status: "ok", data: { files: [
+        { role: "text_encoder", filename: "encoder.gguf", path: "/encoder.gguf", bytes: 10, source: "image_components" },
+        { role: "vae", filename: "vae.gguf", path: "/vae.gguf", bytes: 10, source: "image_components" },
+      ] } }),
       modelSave: (request) => { saved = request; return { status: "ok", data: { ...model, ...request.model, id: "created", revision: 1 } }; },
     });
     expect(screen.queryByRole("switch", { name: "Inputs Text" })).toBeNull();
     await click("Choose a model"); await click("Choose a file on this computer");
     await waitFor(() => expect(detect).toHaveBeenCalledWith({ source: { uri: "/models/image.gguf" } }));
-    await screen.findByText(/detected-profile/);
+    await screen.findByText(/Detected image model/);
+    for (const file of [/encoder.gguf/, /vae.gguf/]) {
+      expect(await screen.findByText("Choose the required components to save.")).toBeTruthy();
+      await click("Add model");
+      expect(saved).toBeUndefined();
+      fireEvent.click(screen.getAllByRole("button", { name: "Choose" })[0]!);
+      await click(file);
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    }
     await click("Add model");
     await waitFor(() => expect(saved).toBeDefined());
+    expect(saved?.model.config).toMatchObject({
+      capabilities: { input_modalities: { image: "supported" }, output_modalities: { image: "supported" } },
+      stable_diffusion: { cpp: { text_encoder_path: "/encoder.gguf", vae_path: "/vae.gguf" } },
+    });
     expect(saved?.model).toMatchObject({ kind: "image", external_model_id: "/models/image.gguf", input_scopes: ["text", "image"], output_scopes: ["image"], config: { stable_diffusion: { cpp: { profile_id: "detected-profile", supports_image_edit: true } } } });
+  });
+
+  it("keeps component files when the profile changes and lets a custom profile edit images", async () => {
+    let saved: ModelSaveRequest | undefined;
+    await mount(undefined, {
+      providerAccountsList: () => ({ status: "ok", data: [{ ...account, provider_kind: "sdcpp" }] }),
+      modelGet: () => ({ status: "ok", data: { ...model, kind: "image", input_scopes: ["text"], output_scopes: ["image"], config: { ...full, stable_diffusion: { cpp: { profile_id: "flux", supports_image_edit: false, text_encoder_path: "/encoder", vae_path: "/vae" } } } } }),
+      modelSave: (request) => { saved = request; return { status: "ok", data: { ...model, kind: "image", config: request.model.config } }; },
+    });
+    fireEvent.click(await screen.findByRole("combobox", { name: "Profile" }));
+    fireEvent.click(await screen.findByRole("option", { name: "Custom" }));
+    fireEvent.click(await screen.findByRole("switch", { name: "Edits images" }));
+    await click("Save");
+    await waitFor(() => expect(saved?.model).toMatchObject({
+      input_scopes: ["text", "image"],
+      config: {
+        capabilities: { input_modalities: { image: "supported" } },
+        stable_diffusion: { cpp: { supports_image_edit: true, text_encoder_path: "/encoder", vae_path: "/vae" } },
+      },
+    }));
   });
 
   it("matches the feature menu and reasoning groups without native selects or duplicate default hints", async () => {

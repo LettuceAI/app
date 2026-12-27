@@ -1379,6 +1379,7 @@
     "componentProfile": "प्रोफ़ाइल",
     "detectedFile": "फ़ाइल से पहचाना",
     "requiredComponent": "ज़रूरी, सेट नहीं",
+    "componentsMissing": "सेव करने के लिए ज़रूरी कंपोनेंट चुनें।",
     "visionEncoderHint": "सिर्फ़ छवि संपादन के लिए",
     "changeComponent": "बदलें",
     "chooseComponent": "चुनें",

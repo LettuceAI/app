@@ -1403,6 +1403,7 @@
     "componentProfile": "Профіль",
     "detectedFile": "Визначено з файлу",
     "requiredComponent": "Обов'язково, не задано",
+    "componentsMissing": "Щоб зберегти, виберіть обов'язкові компоненти.",
     "visionEncoderHint": "Лише для редагування зображень",
     "changeComponent": "Змінити",
     "chooseComponent": "Вибрати",

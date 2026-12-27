@@ -112,6 +112,69 @@ async function writePrompt(text: string) {
 }
 
 describe("playground generate", () => {
+  it("requires a source for an edit profile and sends multiple references and the configured seed", async () => {
+    const editModel = model("Local image", "sdcpp", ["image"], { stable_diffusion: { seed: 123, cpp: {
+      supports_image_edit: true, requires_reference_image: true, max_reference_images: 2,
+    } } });
+    const { generate } = await mount({ calls: {
+      modelsList: () => ok({ models: [editModel], default_model_id: null, revision: 1 }),
+      filesPickOpen: () => ok({ sources: [{ uri: "first" }, { uri: "second" }] }),
+      assetsIngest: ({ source }) => ok({ asset_id: source.uri, url: "asset://" + source.uri }),
+    } });
+    fireEvent.change(await screen.findByPlaceholderText("Describe the image you want to generate"), { target: { value: "mountain" } });
+    expect(await screen.findByText("Requires a reference image")).toBeTruthy();
+    expect((await generateButton()).disabled).toBe(true);
+    fireEvent.click(await screen.findByRole("button", { name: "From file" }));
+    await waitFor(async () => expect((await generateButton()).disabled).toBe(false));
+    fireEvent.click(await generateButton());
+    await waitFor(() => expect(generate.mock.calls[0]?.[0]).toMatchObject({ input_images: ["first", "second"], settings: { seed: 123 } }));
+  });
+
+  it("keeps a painted mask paired with its source and clears both on model changes", async () => {
+    const ingest = vi.fn<NonNullable<MockCallHandlers["assetsIngest"]>>(({ source }) => ok({
+      asset_id: source.uri === "first" ? "source" : "mask", url: "asset://source",
+    }));
+    const { generate } = await mount({ calls: {
+      filesPickOpen: () => ok({ sources: [{ uri: "first" }] }), assetsIngest: ingest,
+    } });
+    await writePrompt("a blue roof");
+    fireEvent.click(await screen.findByRole("button", { name: "From file" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Paint edit area" }));
+    const dialog = await screen.findByRole("dialog", { name: "Paint edit area" });
+    const canvas = dialog.querySelector("canvas")!;
+    const context = { beginPath: vi.fn(), moveTo: vi.fn(), lineTo: vi.fn(), stroke: vi.fn(), fillRect: vi.fn(), drawImage: vi.fn(), clearRect: vi.fn() };
+    const getContext = vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(context as unknown as CanvasRenderingContext2D);
+    const encode = vi.spyOn(HTMLCanvasElement.prototype, "toDataURL").mockReturnValue("data:image/png;base64,mask");
+    try {
+      canvas.setPointerCapture = vi.fn();
+      fireEvent.pointerDown(canvas, { pointerId: 1, clientX: 10, clientY: 10 });
+      fireEvent.click(within(dialog).getByRole("button", { name: "Undo" }));
+      expect((within(dialog).getByRole("button", { name: "Save" }) as HTMLButtonElement).disabled).toBe(true);
+      fireEvent.pointerDown(canvas, { pointerId: 2, clientX: 10, clientY: 10 });
+      fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+      await screen.findByRole("button", { name: "Remove mask" });
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+      fireEvent.click(screen.getByRole("button", { name: "Edit mask" }));
+      const reopened = await screen.findByRole("dialog", { name: "Paint edit area" });
+      expect((within(reopened).getByRole("button", { name: "Undo" }) as HTMLButtonElement).disabled).toBe(false);
+      fireEvent.click(within(reopened).getByRole("button", { name: "Cancel" }));
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+      expect(context.drawImage).toHaveBeenCalledWith(canvas, 0, 0);
+      expect(ingest).toHaveBeenLastCalledWith({ source: { uri: "data:image/png;base64,mask" }, role: "reference_image" });
+    } finally {
+      getContext.mockRestore();
+      encode.mockRestore();
+    }
+    fireEvent.click(await generateButton());
+    await waitFor(() => expect(generate.mock.calls[0]?.[0]).toMatchObject({ input_images: ["source"], mask_image: "mask" }));
+    fireEvent.click(await screen.findByRole("button", { name: /^Local image/ }));
+    fireEvent.click(await screen.findByRole("radio", { name: /Cloud image/ }));
+    fireEvent.click(await screen.findByRole("button", { name: /^Cloud image/ }));
+    fireEvent.click(await screen.findByRole("radio", { name: /Local image/ }));
+    await screen.findByRole("button", { name: "From file" });
+    expect(screen.queryByRole("button", { name: "Remove mask" })).toBeNull();
+  });
+
   it("sends a local run with its own LoRAs and the model's settings", async () => {
     const { generate } = await mount();
     await writePrompt("  a lighthouse  ");
@@ -189,7 +252,7 @@ describe("playground feed", () => {
     const imported = entry({
       id: "legacy", origin: "imported", created_at: 2, negative_prompt: "ugly", images: [{ asset: null, mime_type: null, width: null, height: null }],
       params_json: JSON.stringify({
-        advancedModelSettings: { sdSize: "768x768", sdSteps: 12, sdCfgScale: 4, sdSampler: "dpm++2m", sdScheduler: "karras", sdSeed: 5, sdHiresEnabled: true, sdHiresUpscaler: "4x", sdHiresScale: 2, sdHiresSteps: 8, sdHiresDenoisingStrength: 0.4 },
+        advancedModelSettings: { sdSize: "768x768", sdSteps: 12, sdCfgScale: 4, sdSampler: "dpm++2m", sdScheduler: "karras", sdSeed: 5, sdCacheMode: "cache-dit", sdSlgScale: 1.5, sdHiresWidth: 1536, sdHiresEnabled: true, sdHiresUpscaler: "4x", sdHiresScale: 2, sdHiresSteps: 8, sdHiresDenoisingStrength: 0.4 },
         loras: [{ path: "/loras/b.safetensors", multiplier: 0.9, isHighNoise: true, keywords: ["k"] }],
         size: "768x768", n: 3, quality: null, style: null,
       }),
@@ -230,6 +293,7 @@ describe("playground feed", () => {
       size: "768x768",
       loras: [{ path: "/loras/b.safetensors", multiplier: 0.9, is_high_noise: true, keywords: ["k"] }],
       settings: {
+        cache_mode: "cache_dit", slg_scale: 1.5, hires_width: 1536,
         size: "768x768", steps: 12, cfg_scale: 4, sampler: "dpm++2m", scheduler: "karras", negative_prompt: "ugly",
         hires_enabled: true, hires_upscaler: "4x", hires_scale: 2, hires_steps: 8, hires_denoising_strength: 0.4,
       },

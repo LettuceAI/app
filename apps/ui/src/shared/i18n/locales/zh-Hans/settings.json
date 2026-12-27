@@ -1367,6 +1367,7 @@
     "componentProfile": "配置",
     "detectedFile": "从文件检测",
     "requiredComponent": "必需，未设置",
+    "componentsMissing": "选择必需的组件后才能保存。",
     "visionEncoderHint": "仅用于图片编辑",
     "changeComponent": "更改",
     "chooseComponent": "选择",

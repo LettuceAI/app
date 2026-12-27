@@ -37,11 +37,13 @@
     "upload": "Nahraný obrázek {{number}}",
     "generation": "Vygenerovaný obrázek {{number}}",
     "edit": "Upravený obrázek {{number}}",
+    "upscale": "Zvětšený obrázek {{number}}",
     "short": {
       "current": "Aktuální",
       "upload": "Nahráno {{number}}",
       "generation": "Obrázek {{number}}",
-      "edit": "Úprava {{number}}"
+      "edit": "Úprava {{number}}",
+      "upscale": "Zvětšení {{number}}"
     }
   },
   "upload": {
@@ -97,11 +99,7 @@
     },
     "noModel": {
       "title": "Není vybraný žádný avatar model",
-      "body": "Vyber model, který přijímá a vrací obrázky. Nahrávání pořád funguje."
-    },
-    "incompatible": {
-      "title": "Tento model neumí vytvářet avatary",
-      "body": "Avatary potřebují model, který přijímá a vrací obrázky. Nahrávání pořád funguje."
+      "body": "Vyber model, který vytváří obrázky. Nahrávání pořád funguje."
     },
     "upload": {
       "title": "Obrázek se nepodařilo přidat"

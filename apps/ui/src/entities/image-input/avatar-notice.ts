@@ -48,7 +48,7 @@ const jobCopy: Partial<Record<JobFailureCode, AvatarFailureCopy>> = {
 const setupCopy: ReadonlySet<AvatarFailureCopy> = new Set(["setup", "authentication", "unavailable"]);
 
 export type AvatarNoticeKind =
-  | "options" | "disabled" | "noModel" | "incompatible" | "upload" | "generation" | "cancellation" | "uncertain" | "cancelled";
+  | "options" | "disabled" | "noModel" | "upload" | "generation" | "cancellation" | "uncertain" | "cancelled";
 
 export interface AvatarNotice {
   kind: AvatarNoticeKind;
@@ -105,7 +105,6 @@ export function avatarNotice(state: AvatarSessionState): AvatarNotice | null {
   if (options) {
     if (!options.enabled) return { kind: "disabled", tone: "info", copy: null, code: null, retry: null, cancel: false, configure: true };
     if (!options.model) return { kind: "noModel", tone: "info", copy: null, code: null, retry: null, cancel: false, configure: true };
-    if (!options.model.supports_editing) return { kind: "incompatible", tone: "info", copy: null, code: null, retry: null, cancel: false, configure: true };
   }
   if (job?.state === "cancelled" && phase === "idle") {
     return { kind: "cancelled", tone: "info", copy: null, code: null, retry: null, cancel: false, configure: false };
@@ -115,7 +114,7 @@ export function avatarNotice(state: AvatarSessionState): AvatarNotice | null {
 
 export function avatarCanGenerate(state: AvatarSessionState): boolean {
   const { options } = state;
-  return Boolean(options?.enabled && options.model?.supports_editing);
+  return Boolean(options?.enabled && options.model);
 }
 
 export function avatarBusy(state: AvatarSessionState): boolean {

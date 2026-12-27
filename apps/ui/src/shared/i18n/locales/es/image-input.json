@@ -36,11 +36,13 @@
     "upload": "Imagen subida {{number}}",
     "generation": "Imagen generada {{number}}",
     "edit": "Imagen editada {{number}}",
+    "upscale": "Imagen ampliada {{number}}",
     "short": {
       "current": "Actual",
       "upload": "Subida {{number}}",
       "generation": "Imagen {{number}}",
-      "edit": "Edición {{number}}"
+      "edit": "Edición {{number}}",
+      "upscale": "Ampliada {{number}}"
     }
   },
   "upload": {
@@ -95,11 +97,7 @@
     },
     "noModel": {
       "title": "No hay modelo de avatar elegido",
-      "body": "Elige un modelo que acepte y devuelva imágenes. Subir una imagen sigue funcionando."
-    },
-    "incompatible": {
-      "title": "Este modelo no puede crear avatares",
-      "body": "Los avatares necesitan un modelo que acepte y devuelva imágenes. Subir una imagen sigue funcionando."
+      "body": "Elige un modelo que cree imágenes. Subir una imagen sigue funcionando."
     },
     "upload": {
       "title": "No se pudo añadir la imagen"

@@ -35,11 +35,13 @@
     "upload": "Feltöltött kép {{number}}",
     "generation": "Generált kép {{number}}",
     "edit": "Szerkesztett kép {{number}}",
+    "upscale": "Felskálázott kép {{number}}",
     "short": {
       "current": "Jelenlegi",
       "upload": "Feltöltés {{number}}",
       "generation": "Kép {{number}}",
-      "edit": "Szerkesztés {{number}}"
+      "edit": "Szerkesztés {{number}}",
+      "upscale": "Felskálázott {{number}}"
     }
   },
   "upload": {
@@ -93,11 +95,7 @@
     },
     "noModel": {
       "title": "Nincs kiválasztva avatar modell",
-      "body": "Válassz olyan modellt, amely képeket fogad és ad vissza. A feltöltés továbbra is működik."
-    },
-    "incompatible": {
-      "title": "Ez a modell nem tud avatart készíteni",
-      "body": "Az avatarokhoz olyan modell kell, amely képeket fogad és ad vissza. A feltöltés továbbra is működik."
+      "body": "Válassz képeket készítő modellt. A feltöltés továbbra is működik."
     },
     "upload": {
       "title": "Nem sikerült hozzáadni a képet"

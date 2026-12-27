@@ -1000,6 +1000,7 @@ export type AvatarGenerateRequest = {
 	model_id: string | null,
 	kind: AvatarPromptKind,
 	source_asset_id: string | null,
+	mask_asset_id: string | null,
 	character_id: string | null,
 };
 

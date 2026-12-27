@@ -34,11 +34,13 @@
     "upload": "Gambar yang diunggah {{number}}",
     "generation": "Gambar yang dihasilkan {{number}}",
     "edit": "Gambar yang diedit {{number}}",
+    "upscale": "Gambar yang diperbesar {{number}}",
     "short": {
       "current": "Saat ini",
       "upload": "Unggah {{number}}",
       "generation": "Gambar {{number}}",
-      "edit": "Edit {{number}}"
+      "edit": "Edit {{number}}",
+      "upscale": "Diperbesar {{number}}"
     }
   },
   "upload": {
@@ -91,11 +93,7 @@
     },
     "noModel": {
       "title": "Belum ada model avatar yang dipilih",
-      "body": "Pilih model yang menerima dan mengembalikan gambar. Mengunggah tetap berfungsi."
-    },
-    "incompatible": {
-      "title": "Model ini tidak dapat membuat avatar",
-      "body": "Avatar memerlukan model yang menerima dan mengembalikan gambar. Mengunggah tetap berfungsi."
+      "body": "Pilih model yang membuat gambar. Mengunggah tetap berfungsi."
     },
     "upload": {
       "title": "Tidak dapat menambahkan gambar"
