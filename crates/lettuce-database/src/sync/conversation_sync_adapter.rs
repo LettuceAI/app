@@ -755,8 +755,7 @@ fn insert_synced_message(
     if continued.is_some() {
         history::set_branch_head(transaction, conversation_id, message.branch_id, continued)?;
     }
-    let mut turns = incoming.turns.iter().collect::<Vec<_>>();
-    turns.sort_by_key(|turn| !matches!(turn.target, GenerationTarget::NewAssistant { .. }));
+    let turns = incoming.turns.iter().collect::<Vec<_>>();
     history::insert_message_with_turns(transaction, &backup, &turns, evidence)?;
     let extends =
         head == message.parent_message_id || (head.is_none() && message.parent_message_id == fork);

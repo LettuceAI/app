@@ -392,14 +392,12 @@ impl lettuce_conversations::TrustedArtifactSink for Collected {
     }
 }
 
-#[tokio::test(flavor = "multi_thread")]
-async fn imported_candidates_and_the_unknown_speaker_survive_a_backup_round_trip() {
+fn exported_artifacts(
+    database: &Database,
+    graph: &lettuce_transfer::ProviderBackupGraph,
+) -> Vec<lettuce_transfer::BackupConversationArtifact> {
     use lettuce_conversations::{ConversationArtifactTransferPort, TrustedArtifactDescriptor};
-    use lettuce_transfer::ProviderBackupRestoreWriter;
-    let (_harness, database) = restored_harness().await;
-    let mut graph = database.read_provider_backup_graph().expect("graph");
-    lettuce_transfer::canonicalize_and_validate(&mut graph).expect("canonical graph");
-    let artifacts = lettuce_transfer::provider_backup_artifact_requirements(&graph)
+    lettuce_transfer::provider_backup_artifact_requirements(graph)
         .expect("requirements")
         .into_iter()
         .map(|descriptor| {
@@ -418,7 +416,59 @@ async fn imported_candidates_and_the_unknown_speaker_survive_a_backup_round_trip
                 bytes: zeroize::Zeroizing::new(sink.0),
             }
         })
-        .collect::<Vec<_>>();
+        .collect()
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_variant_older_than_its_reply_survives_a_backup_round_trip() {
+    use lettuce_conversations::GenerationTarget;
+    use lettuce_transfer::ProviderBackupRestoreWriter;
+    let (harness, database) = restored_harness().await;
+    let (chat, _) = regenerate_imported(&harness, &database, 11).await;
+    let mut graph = database.read_provider_backup_graph().expect("graph");
+    let turns = &mut graph
+        .conversation_runtime
+        .conversations
+        .iter_mut()
+        .find(|runtime| runtime.conversation_id.to_string() == chat)
+        .expect("runtime")
+        .turns;
+    let reply_at = turns
+        .iter()
+        .find(|entry| matches!(entry.turn.target, GenerationTarget::NewAssistant { .. }))
+        .expect("reply turn")
+        .turn
+        .created_at;
+    turns
+        .iter_mut()
+        .find(|entry| {
+            matches!(
+                entry.turn.target,
+                GenerationTarget::ExistingCandidate { .. }
+            )
+        })
+        .expect("variant turn")
+        .turn
+        .created_at = TimestampMillis::new(reply_at.get() - 1);
+    lettuce_transfer::canonicalize_and_validate(&mut graph).expect("canonical graph");
+    let artifacts = exported_artifacts(&database, &graph);
+    let target = Database::open_in_memory().expect("target");
+    target
+        .restore_provider_backup_graph(&graph, &artifacts)
+        .expect("restore graph");
+    let mut round_trip = target.read_provider_backup_graph().expect("read restored");
+    lettuce_transfer::canonicalize_and_validate(&mut round_trip).expect("canonical restored");
+    assert_eq!(round_trip.conversation_runtime, graph.conversation_runtime);
+    assert_eq!(round_trip.conversation_history, graph.conversation_history);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn imported_candidates_and_the_unknown_speaker_survive_a_backup_round_trip() {
+    use lettuce_transfer::ProviderBackupRestoreWriter;
+    let (_harness, database) = restored_harness().await;
+    let mut graph = database.read_provider_backup_graph().expect("graph");
+    lettuce_transfer::canonicalize_and_validate(&mut graph).expect("canonical graph");
+    let artifacts = exported_artifacts(&database, &graph);
     let target = Database::open_in_memory().expect("target");
     target
         .restore_provider_backup_graph(&graph, &artifacts)

@@ -581,6 +581,8 @@ pub(crate) fn insert_message_with_turns(
     {
         return Err(invalid("history.message_candidates"));
     }
+    let mut turns = turns.to_vec();
+    turns.sort_by_key(|turn| !matches!(turn.target, GenerationTarget::NewAssistant { .. }));
     if turns
         .first()
         .is_some_and(|first| !matches!(first.target, GenerationTarget::NewAssistant { .. }))
@@ -595,10 +597,10 @@ pub(crate) fn insert_message_with_turns(
             if turn.candidate_ids.is_empty() {
                 settle_turn(transaction, None, turn, evidence)?;
             } else {
-                creators.push(*turn);
+                creators.push(turn);
             }
         } else {
-            later.push(*turn);
+            later.push(turn);
         }
     }
     insert_message(transaction, backup)?;
