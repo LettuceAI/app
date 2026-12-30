@@ -18,7 +18,9 @@
       "switch": "Abschluss"
     },
     "failed": "Der Umzug wurde nicht abgeschlossen.",
-    "retry": "Erneut versuchen"
+    "retry": "Erneut versuchen",
+    "copyDetails": "Fehlerdetails kopieren",
+    "detailsCopied": "Details kopiert"
   },
   "models": {
     "titlePending": "Deine Funktionen kommen zurück",

@@ -18,7 +18,9 @@
       "switch": "Finalisation"
     },
     "failed": "Le transfert ne s'est pas terminé.",
-    "retry": "Réessayer"
+    "retry": "Réessayer",
+    "copyDetails": "Copier les détails de l'erreur",
+    "detailsCopied": "Détails copiés"
   },
   "models": {
     "titlePending": "Restauration de vos fonctionnalités",

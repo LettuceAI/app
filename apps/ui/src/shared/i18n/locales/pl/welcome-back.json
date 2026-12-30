@@ -18,7 +18,9 @@
       "switch": "Kończenie"
     },
     "failed": "Przenoszenie nie zostało ukończone.",
-    "retry": "Spróbuj ponownie"
+    "retry": "Spróbuj ponownie",
+    "copyDetails": "Kopiuj szczegóły błędu",
+    "detailsCopied": "Skopiowano szczegóły"
   },
   "models": {
     "titlePending": "Przywracanie funkcji",

@@ -18,7 +18,9 @@
       "switch": "Dokončování"
     },
     "failed": "Přesun se nedokončil.",
-    "retry": "Zkusit znovu"
+    "retry": "Zkusit znovu",
+    "copyDetails": "Kopírovat podrobnosti chyby",
+    "detailsCopied": "Podrobnosti zkopírovány"
   },
   "models": {
     "titlePending": "Vracíme tvoje funkce",

@@ -18,7 +18,9 @@
       "switch": "Ultimazione"
     },
     "failed": "Lo spostamento non è terminato.",
-    "retry": "Riprova"
+    "retry": "Riprova",
+    "copyDetails": "Copia dettagli dell'errore",
+    "detailsCopied": "Dettagli copiati"
   },
   "models": {
     "titlePending": "Riportiamo le tue funzioni",

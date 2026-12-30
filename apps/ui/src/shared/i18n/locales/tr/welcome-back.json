@@ -18,7 +18,9 @@
       "switch": "Tamamlanıyor"
     },
     "failed": "Taşıma tamamlanmadı.",
-    "retry": "Tekrar deneyin"
+    "retry": "Tekrar deneyin",
+    "copyDetails": "Hata ayrıntılarını kopyala",
+    "detailsCopied": "Ayrıntılar kopyalandı"
   },
   "models": {
     "titlePending": "Özellikleriniz geri getiriliyor",

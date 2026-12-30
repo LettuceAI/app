@@ -18,7 +18,9 @@
       "switch": "Menyelesaikan"
     },
     "failed": "Pemindahan tidak selesai.",
-    "retry": "Coba lagi"
+    "retry": "Coba lagi",
+    "copyDetails": "Salin detail kesalahan",
+    "detailsCopied": "Detail disalin"
   },
   "models": {
     "titlePending": "Mengembalikan fitur Anda",

@@ -28,9 +28,30 @@ export interface MigrationState {
   phase: "idle" | "running" | "done" | "failed";
   job: JobView | null;
   error: unknown;
+  /** What stopped the move, as the app logged it. */
+  details: string | null;
 }
 
-const idle: MigrationState = { phase: "idle", job: null, error: null };
+const idle: MigrationState = { phase: "idle", job: null, error: null, details: null };
+
+/** The failure the log holds for a move; the job itself only carries a code. */
+async function failureDetails(api: ApiClient, jobId: string): Promise<string | null> {
+  try {
+    const { files } = await api.call("logsList");
+    const name = files[0];
+    if (!name) return null;
+    const { lines } = await api.call("logQuery", {
+      name,
+      filter: { levels: ["warn", "error"], hidden_components: [], from: null, to: null, query: jobId, case_sensitive: false, whole_word: false, regex: false, only_matches: true, isolation: null },
+      offset: 0,
+      limit: 20,
+    });
+    const reasons = lines.flatMap((line) => /\berror=(.+)$/.exec(line.raw)?.[1] ?? []);
+    return reasons.at(-1) ?? null;
+  } catch {
+    return null;
+  }
+}
 
 export function useLegacyMigration(api: ApiClient, onDone: () => Promise<void>) {
   const [state, setState] = useState<MigrationState>(idle);
@@ -48,7 +69,7 @@ export function useLegacyMigration(api: ApiClient, onDone: () => Promise<void>) 
     abort.current?.abort();
     const controller = new AbortController();
     abort.current = controller;
-    setState({ phase: "running", job: null, error: null });
+    setState({ phase: "running", job: null, error: null, details: null });
     try {
       const accepted = await api.call("legacyDatabaseImport", { client_operation_id: crypto.randomUUID() });
       const finished = await watchJob(
@@ -60,7 +81,7 @@ export function useLegacyMigration(api: ApiClient, onDone: () => Promise<void>) 
               const incomingStage = finishedStages(job);
               const currentStage = finishedStages(current.job);
               const delayed = incomingStage < currentStage || (incomingStage === currentStage && stageCompletion(job, incomingStage) < stageCompletion(current.job, currentStage));
-              return delayed ? current : { phase: "running", job, error: null };
+              return delayed ? current : { phase: "running", job, error: null, details: null };
             });
           }
         },
@@ -68,13 +89,15 @@ export function useLegacyMigration(api: ApiClient, onDone: () => Promise<void>) 
       );
       if (controller.signal.aborted) return;
       if (finished.state !== "succeeded") {
-        setState({ phase: "failed", job: finished, error: finished.failure });
+        setState({ phase: "failed", job: finished, error: finished.failure, details: null });
+        const details = await failureDetails(api, finished.id);
+        if (!controller.signal.aborted) setState((current) => ({ ...current, details }));
         return;
       }
-      setState({ phase: "done", job: finished, error: null });
+      setState({ phase: "done", job: finished, error: null, details: null });
       await done.current();
     } catch (error) {
-      if (!controller.signal.aborted) setState((current) => ({ phase: "failed", job: current.job, error }));
+      if (!controller.signal.aborted) setState((current) => ({ phase: "failed", job: current.job, error, details: null }));
     } finally {
       running.current = false;
     }

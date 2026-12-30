@@ -18,7 +18,9 @@
       "switch": "Đang hoàn tất"
     },
     "failed": "Quá trình chuyển chưa hoàn tất.",
-    "retry": "Thử lại"
+    "retry": "Thử lại",
+    "copyDetails": "Sao chép chi tiết lỗi",
+    "detailsCopied": "Đã sao chép chi tiết"
   },
   "models": {
     "titlePending": "Đang khôi phục các tính năng",

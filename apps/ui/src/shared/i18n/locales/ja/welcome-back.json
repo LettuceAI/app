@@ -18,7 +18,9 @@
       "switch": "仕上げ中"
     },
     "failed": "移行が完了しませんでした。",
-    "retry": "再試行"
+    "retry": "再試行",
+    "copyDetails": "エラーの詳細をコピー",
+    "detailsCopied": "詳細をコピーしました"
   },
   "models": {
     "titlePending": "機能を復元しています",

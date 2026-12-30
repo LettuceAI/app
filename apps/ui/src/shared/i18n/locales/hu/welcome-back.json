@@ -18,7 +18,9 @@
       "switch": "Befejezés"
     },
     "failed": "Az átköltöztetés nem fejeződött be.",
-    "retry": "Újra"
+    "retry": "Újra",
+    "copyDetails": "Hiba részleteinek másolása",
+    "detailsCopied": "Részletek másolva"
   },
   "models": {
     "titlePending": "Funkcióid visszahozása",

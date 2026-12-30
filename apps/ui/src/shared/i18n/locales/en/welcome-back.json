@@ -18,7 +18,9 @@
       "switch": "Finishing up"
     },
     "failed": "The move did not finish.",
-    "retry": "Try again"
+    "retry": "Try again",
+    "copyDetails": "Copy error details",
+    "detailsCopied": "Details copied"
   },
   "models": {
     "titlePending": "Bringing back your features",

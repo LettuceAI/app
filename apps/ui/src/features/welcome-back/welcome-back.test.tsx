@@ -131,3 +131,34 @@ describe("welcome after Welcome back", () => {
     expect(updates[1]!.patch).toMatchObject({ onboarding: { completed: true } });
   }, 20_000);
 });
+
+describe("a move that fails", () => {
+  it("shows the logged reason and copies it", async () => {
+    const reason = "Plan(Compatibility(InvalidSeal))";
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal("navigator", Object.assign(Object.create(navigator), { clipboard: { writeText } }));
+    const transport = createMockTransport({
+      calls: {
+        appStatus: () => ok({ ...mockAppStatus, legacy_state: { type: "ready" } as never }),
+        legacyDatabaseImport: () => ok({ job_id: importJob.id }),
+        logsList: () => ok({ files: ["today.log"] }),
+        logQuery: () => ok({ lines: [{ index: 0, position: 0, raw: `[t] WARN jobs | the legacy restore failed job_id=import error=${reason}` }, { index: 1, position: 1, raw: "[t] WARN jobs | backup job settled as failed job_id=import" }] } as never),
+      },
+      streams: { jobWatch: () => ok({ ...importJob, state: "failed" }) },
+    });
+    const runtime = await createAppRuntime({
+      transport,
+      history: createMemoryHistory({ initialEntries: ["/welcome-back"] }),
+      i18n: await createTestI18n("en"),
+    });
+    await act(async () => {
+      render(<App runtime={runtime} />);
+    });
+    fireEvent.click(await screen.findByRole("button", { name: "Migrate data" }, { timeout: 8_000 }));
+    expect(await screen.findByText(reason, undefined, { timeout: 8_000 })).toBeTruthy();
+    fireEvent.click(await screen.findByRole("button", { name: "Copy error details" }, { timeout: 8_000 }));
+    await screen.findByRole("button", { name: "Details copied" }, { timeout: 8_000 });
+    expect(writeText).toHaveBeenCalledWith(reason);
+    vi.unstubAllGlobals();
+  }, 30_000);
+});

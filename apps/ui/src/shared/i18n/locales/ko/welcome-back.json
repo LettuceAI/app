@@ -18,7 +18,9 @@
       "switch": "마무리 중"
     },
     "failed": "이전이 끝나지 않았어요.",
-    "retry": "다시 시도"
+    "retry": "다시 시도",
+    "copyDetails": "오류 정보 복사",
+    "detailsCopied": "오류 정보를 복사했어요"
   },
   "models": {
     "titlePending": "기능을 되살리는 중",

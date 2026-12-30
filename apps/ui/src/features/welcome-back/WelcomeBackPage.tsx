@@ -46,6 +46,7 @@ export function WelcomeBackPage() {
   }), []);
   const [needed, setNeeded] = useState<readonly RequiredModel[]>(noModels);
   const [copied, setCopied] = useState(false);
+  const [copiedDetails, setCopiedDetails] = useState<string | null>(null);
   const [leaving, setLeaving] = useState(false);
   const [introPage, setIntroPage] = useState<IntroPage | null>(null);
 
@@ -92,6 +93,11 @@ export function WelcomeBackPage() {
   const copyLink = async () => {
     await navigator.clipboard.writeText(releasesUrl);
     setCopied(true);
+  };
+
+  const copyDetails = async (details: string) => {
+    await navigator.clipboard.writeText(details);
+    setCopiedDetails(details);
   };
 
   const begin = () => {
@@ -185,6 +191,9 @@ export function WelcomeBackPage() {
             {t("migrate.failed")}
           </p>
         )}
+        {failed && migration.state.details && (
+          <p className="mt-2 max-h-24 w-full max-w-md select-text overflow-y-auto break-words font-mono text-xs text-fg-3">{migration.state.details}</p>
+        )}
       </>,
     ),
     models: center(
@@ -272,7 +281,12 @@ export function WelcomeBackPage() {
         )
       : step === "migrate"
         ? failed
-          ? primary(t("migrate.retry"), () => void migration.start())
+          ? (
+            <>
+              {primary(t("migrate.retry"), () => void migration.start())}
+              {migration.state.details && secondary(copiedDetails === migration.state.details ? t("migrate.detailsCopied") : t("migrate.copyDetails"), () => void copyDetails(migration.state.details ?? ""))}
+            </>
+          )
           : <p className="text-sm text-fg-3">{t("migrate.note")}</p>
         : step === "models"
           ? allInstalled
@@ -301,7 +315,7 @@ export function WelcomeBackPage() {
               )
               : null;
 
-  const actionKey = `${step}-${hello}-${failed}-${installs.running}-${allInstalled}-${anyFailed}-${copied}`;
+  const actionKey = `${step}-${hello}-${failed}-${installs.running}-${allInstalled}-${anyFailed}-${copied}-${migration.state.details}-${copiedDetails}`;
 
   return (
     <div className="h-full" style={isLight(theme.colors.surface) ? darkColors : undefined}>

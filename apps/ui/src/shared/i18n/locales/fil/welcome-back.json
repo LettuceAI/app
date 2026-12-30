@@ -18,7 +18,9 @@
       "switch": "Tinatapos"
     },
     "failed": "Hindi natapos ang paglipat.",
-    "retry": "Subukan muli"
+    "retry": "Subukan muli",
+    "copyDetails": "Kopyahin ang detalye ng error",
+    "detailsCopied": "Nakopya ang detalye"
   },
   "models": {
     "titlePending": "Ibinabalik ang mga feature mo",

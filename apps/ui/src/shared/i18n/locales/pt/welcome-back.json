@@ -18,7 +18,9 @@
       "switch": "Finalizando"
     },
     "failed": "A migração não terminou.",
-    "retry": "Tentar novamente"
+    "retry": "Tentar novamente",
+    "copyDetails": "Copiar detalhes do erro",
+    "detailsCopied": "Detalhes copiados"
   },
   "models": {
     "titlePending": "Trazendo seus recursos de volta",

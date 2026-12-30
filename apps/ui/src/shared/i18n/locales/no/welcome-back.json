@@ -18,7 +18,9 @@
       "switch": "Fullfører"
     },
     "failed": "Flyttingen ble ikke fullført.",
-    "retry": "Prøv igjen"
+    "retry": "Prøv igjen",
+    "copyDetails": "Kopier feildetaljer",
+    "detailsCopied": "Detaljene er kopiert"
   },
   "models": {
     "titlePending": "Henter tilbake funksjonene dine",

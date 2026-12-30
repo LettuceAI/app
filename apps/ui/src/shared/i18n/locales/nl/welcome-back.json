@@ -18,7 +18,9 @@
       "switch": "Afronden"
     },
     "failed": "De verhuizing is niet afgerond.",
-    "retry": "Opnieuw proberen"
+    "retry": "Opnieuw proberen",
+    "copyDetails": "Foutdetails kopiëren",
+    "detailsCopied": "Details gekopieerd"
   },
   "models": {
     "titlePending": "Je functies terugzetten",

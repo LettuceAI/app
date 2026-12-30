@@ -18,7 +18,9 @@
       "switch": "正在收尾"
     },
     "failed": "移轉未完成。",
-    "retry": "再試一次"
+    "retry": "再試一次",
+    "copyDetails": "複製錯誤詳情",
+    "detailsCopied": "已複製詳情"
   },
   "models": {
     "titlePending": "正在恢復你的功能",
