@@ -70,7 +70,7 @@ jobs:
           } >> "$GITHUB_ENV"
       - uses: ./.release-ci/.github/actions/setup-build
         with:
-          targets: aarch64-linux-android,armv7-linux-androideabi,i686-linux-android,x86_64-linux-android
+          targets: aarch64-linux-android
           cache-key: android
           target-directory: ${{ env.CARGO_TARGET_DIR }}
           cache: ${{ inputs.dev }}
@@ -103,9 +103,9 @@ jobs:
           ].join('\n') + '\n', {mode: 0o600});
           JS
           keytool -list -keystore "$RUNNER_TEMP/lettuce-release.jks" -alias "$ANDROID_KEY_ALIAS" -storepass:env ANDROID_KEY_PASSWORD > /dev/null
-      - name: Build universal APK
-        run: bun run tauri android build --ci --config "$GITHUB_WORKSPACE/.release-config.json" --apk --target aarch64 armv7 i686 x86_64 -- --locked
-      - name: Verify signing, application ID, and version
+      - name: Build arm64 APK
+        run: bun run tauri android build --ci --config "$GITHUB_WORKSPACE/.release-config.json" --apk --target aarch64 -- --locked
+      - name: Verify signing, application ID, version, and architecture
         run: |
           set -euo pipefail
           mapfile -t apks < <(find apps/tauri/gen/android/app/build/outputs/apk -type f -name '*.apk')
@@ -115,8 +115,9 @@ jobs:
           badging="$("$tools/aapt" dump badging "${apks[0]}")"
           grep -F "name='$LETTUCE_ANDROID_APPLICATION_ID'" <<< "$badging"
           grep -F "versionName='$APP_VERSION'" <<< "$badging"
+          grep -Fx "native-code: 'arm64-v8a'" <<< "$badging"
           mkdir dist-artifacts
-          cp "${apks[0]}" "dist-artifacts/LettuceAI_${APP_VERSION}_android-universal.apk"
+          cp "${apks[0]}" "dist-artifacts/LettuceAI_${APP_VERSION}_android-arm64.apk"
           printf '%s\n%s\n%s\n' "$SOURCE_SHA" "$APP_VERSION" android > dist-artifacts/BUILD_INFO
           (cd dist-artifacts && sha256sum -- * > SHA256SUMS.txt)
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
