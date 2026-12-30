@@ -565,6 +565,13 @@ const MIGRATION_79: Migration = Migration {
     step: MigrationStep::Sql(include_str!("../migrations/0079_creator_sessions.sql")),
 };
 
+const MIGRATION_80: Migration = Migration {
+    id: 80,
+    step: MigrationStep::Sql(include_str!(
+        "../migrations/0080_receipts_of_deleted_characters.sql"
+    )),
+};
+
 const MIGRATIONS: &[Migration] = &[
     MIGRATION_1,
     MIGRATION_2,
@@ -645,6 +652,7 @@ const MIGRATIONS: &[Migration] = &[
     MIGRATION_77,
     MIGRATION_78,
     MIGRATION_79,
+    MIGRATION_80,
 ];
 
 const PROVIDER_CONFIG_FORMAT_VERSION: u32 = 1;

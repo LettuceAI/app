@@ -4180,6 +4180,44 @@ mod tests {
         );
     }
 
+    #[test]
+    fn backup_restores_the_session_of_a_deleted_character() {
+        use crate::backup::restore_writer::tests::backup_round_trip;
+        let db = Database::open_in_memory().expect("database");
+        let (workflow, saved) = confirmed_workflow(
+            &db,
+            CreationTarget::NewCharacter,
+            CreationDraft::Character {
+                name: Some("Aster".into()),
+                definition: Some("A quiet navigator.".into()),
+                scenes: vec![],
+                avatar: None,
+            },
+            10,
+        );
+        let character = CharacterId::new();
+        db.apply_new_character(ConfirmedCharacterApply {
+            workflow_id: workflow.id,
+            expected_workflow_revision: workflow.revision,
+            proposal_id: saved,
+            destination_character_id: character,
+            now: TimestampMillis::new(15),
+        })
+        .expect("apply new character");
+        db.purge_character(character, TimestampMillis::new(20))
+            .expect("delete character");
+        let (graph, _) = backup_round_trip(&db, |_| {});
+        assert!(graph.authored.characters.is_empty());
+        assert_eq!(
+            graph.creation.workflows[0]
+                .character_receipt
+                .as_ref()
+                .expect("receipt")
+                .character_id,
+            character
+        );
+    }
+
     fn confirmed_workflow(
         database: &Database,
         target: CreationTarget,

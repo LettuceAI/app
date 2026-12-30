@@ -1,0 +1,1 @@
+DROP TRIGGER creation_character_apply_receipts_require_character;
