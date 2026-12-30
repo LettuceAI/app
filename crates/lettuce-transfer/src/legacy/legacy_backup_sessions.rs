@@ -560,7 +560,24 @@ fn map_messages(
             variants,
         });
     }
-    validate_message_cycles(&messages, session_path)?;
+    let looping = looping_message_parents(messages.iter().map(|message| {
+        (
+            message.source_id.as_str(),
+            message.parent_message_source_id.as_deref(),
+        )
+    }));
+    for index in looping {
+        messages[index].parent_message_source_id = None;
+        skipped.push(crate::legacy_value_skip(
+            "messages.parent_message_id",
+            &messages[index].source_id,
+            crate::LegacyImportSkipReason::MalformedLegacyValue,
+        ));
+        notices.push(notice(
+            LegacyBackupConversionNoticeKind::Lossy,
+            &format!("{session_path}.messages[{index}].parent_message_id"),
+        ));
+    }
     Ok(messages)
 }
 
@@ -885,30 +902,34 @@ fn validate_session_settings(row: &SessionRow, path: &str) -> Result<(), LegacyB
     Ok(())
 }
 
-fn validate_message_cycles(
-    messages: &[LegacyBackupDirectMessage],
-    path: &str,
-) -> Result<(), LegacyBackupSessionError> {
-    let parents = messages
+/// Finds the messages whose parent link has to be cleared so that no parent
+/// chain loops. Each entry pairs a message id with its parent id.
+pub(crate) fn looping_message_parents<'a>(
+    links: impl Iterator<Item = (&'a str, Option<&'a str>)>,
+) -> Vec<usize> {
+    let links = links.collect::<Vec<_>>();
+    let index = links
         .iter()
-        .map(|message| {
-            (
-                message.source_id.as_str(),
-                message.parent_message_source_id.as_deref(),
-            )
-        })
+        .enumerate()
+        .map(|(position, (id, _))| (*id, position))
         .collect::<BTreeMap<_, _>>();
-    for message in messages {
-        let mut cursor = message.parent_message_source_id.as_deref();
-        let mut visited = BTreeSet::new();
-        while let Some(id) = cursor {
-            if id == message.source_id || !visited.insert(id) {
-                return Err(malformed(format!("{path}.messages[].parent_message_id")));
+    let mut settled = vec![false; links.len()];
+    let mut looping = Vec::new();
+    for start in 0..links.len() {
+        let mut chain = BTreeSet::new();
+        let mut cursor = Some(start);
+        while let Some(position) = cursor.filter(|position| !settled[*position]) {
+            if !chain.insert(position) {
+                looping.push(position);
+                break;
             }
-            cursor = parents.get(id).copied().flatten();
+            cursor = links[position].1.and_then(|id| index.get(id).copied());
+        }
+        for position in chain {
+            settled[position] = true;
         }
     }
-    Ok(())
+    looping
 }
 
 #[derive(Clone, Copy)]
@@ -1608,7 +1629,7 @@ mod tests {
     }
 
     #[test]
-    fn direct_sessions_reject_negative_metrics_and_message_cycles() {
+    fn direct_sessions_reject_negative_metrics_and_clear_looping_parents() {
         let character = id(20);
         let root = id(21);
         let first = id(22);
@@ -1667,10 +1688,19 @@ mod tests {
                 message(&second, Some(&first), None),
             ],
         );
-        assert!(matches!(
-            plan_legacy_backup_direct_sessions(source(json!([cycle]), &character)),
-            Err(LegacyBackupSessionError::Malformed { ref field })
-                if field == "[0].messages[].parent_message_id"
-        ));
+        let plan = plan_legacy_backup_direct_sessions(source(json!([cycle]), &character))
+            .expect("a looping parent is stale metadata");
+        let messages = &plan.sessions[0].messages;
+        assert_eq!(messages.len(), 2);
+        assert!(messages[0].parent_message_source_id.is_none());
+        assert_eq!(
+            messages[1].parent_message_source_id.as_deref(),
+            Some(first.as_str())
+        );
+        assert!(plan.skipped.contains(&crate::legacy_value_skip(
+            "messages.parent_message_id",
+            &first,
+            crate::LegacyImportSkipReason::MalformedLegacyValue,
+        )));
     }
 }

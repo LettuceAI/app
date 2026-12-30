@@ -1017,7 +1017,26 @@ fn map_messages(
             variants,
         });
     }
-    validate_message_cycles(&messages, session_path)?;
+    let looping = crate::legacy::legacy_backup_sessions::looping_message_parents(
+        messages.iter().map(|message| {
+            (
+                message.source_id.as_str(),
+                message.parent_message_source_id.as_deref(),
+            )
+        }),
+    );
+    for index in looping {
+        messages[index].parent_message_source_id = None;
+        skipped.push(crate::legacy_value_skip(
+            "group_messages.parent_message_id",
+            &messages[index].source_id,
+            crate::LegacyImportSkipReason::MalformedLegacyValue,
+        ));
+        notices.push(notice(
+            LegacyBackupConversionNoticeKind::Lossy,
+            &format!("{session_path}.messages[{index}].parent_message_id"),
+        ));
+    }
     Ok((messages, skipped))
 }
 
@@ -1171,32 +1190,6 @@ fn repair_session_graph(
         session.root_session_source_id = links.root_session_source_id;
         session.branched_from_message_source_id = links.branched_from_message_source_id;
     }
-}
-
-fn validate_message_cycles(
-    messages: &[LegacyBackupGroupMessage],
-    path: &str,
-) -> Result<(), LegacyBackupGroupSessionError> {
-    let parents = messages
-        .iter()
-        .map(|message| {
-            (
-                message.source_id.as_str(),
-                message.parent_message_source_id.as_deref(),
-            )
-        })
-        .collect::<BTreeMap<_, _>>();
-    for message in messages {
-        let mut cursor = message.parent_message_source_id.as_deref();
-        let mut visited = BTreeSet::new();
-        while let Some(id) = cursor {
-            if id == message.source_id || !visited.insert(id) {
-                return Err(malformed(format!("{path}.messages[].parent_message_id")));
-            }
-            cursor = parents.get(id).copied().flatten();
-        }
-    }
-    Ok(())
 }
 
 fn clear_starting_scene_variant(
