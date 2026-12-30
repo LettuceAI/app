@@ -313,6 +313,11 @@ impl ApiOperationTransaction<'_, '_> {
             if in_use_by_character {
                 return Err(ModelRepositoryError::InUse(Vec::new()));
             }
+            crate::catalog::character_adapter::clear_provider_voice_references_in(
+                self.transaction,
+                audio_id,
+            )
+            .map_err(crate::model_error)?;
             self.transaction
                 .execute(
                     "DELETE FROM audio_providers WHERE id=?1",

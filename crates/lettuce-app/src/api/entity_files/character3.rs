@@ -764,10 +764,13 @@ fn export_voice(
             }))
         }
         Some(VoicePreference::VoiceProfile(id)) => {
-            let voice = database
-                .get_user_voice(*id)
-                .map_err(internal)?
-                .ok_or_else(|| api_error(ApiErrorCode::NotFound, "voice profile is missing"))?;
+            let Some(voice) = database.get_user_voice(*id).map_err(internal)? else {
+                warnings.push(warning(
+                    dto::FileWarningCode::FieldSkipped,
+                    "behavior.voice.missingProfile",
+                ));
+                return Ok(None);
+            };
             let provider = database
                 .get_audio_provider(voice.provider_id)
                 .map_err(internal)?

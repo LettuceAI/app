@@ -207,6 +207,12 @@ pub(crate) fn insert_historical_conversation(
             .remove(&backup.message.id)
             .unwrap_or_default()
         {
+            let branch = branches
+                .get(&turn.branch_id)
+                .ok_or_else(|| invalid("history.turn_branch"))?;
+            if inserted_branches.insert(branch.id) {
+                insert_branch(transaction, branch)?;
+            }
             insert_turn(transaction, turn)?;
             settle_turn(transaction, None, turn, &evidence)?;
         }

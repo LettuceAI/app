@@ -1413,8 +1413,16 @@ impl ProviderBackupSource for Database {
             .iter()
             .copied()
             .map(|id| {
-                crate::catalog::character_adapter::load_details(&transaction, id)?
-                    .ok_or(rusqlite::Error::InvalidQuery)
+                let mut details =
+                    crate::catalog::character_adapter::load_details(&transaction, id)?
+                        .ok_or(rusqlite::Error::InvalidQuery)?;
+                let voice = &mut details.character.defaults.voice;
+                if let Some(lettuce_characters::VoicePreference::VoiceProfile(profile)) = voice
+                    && !user_voices.iter().any(|known| known.id == *profile)
+                {
+                    *voice = None;
+                }
+                Ok(details)
             })
             .collect::<rusqlite::Result<Vec<_>>>()
             .map_err(backup_error)?;

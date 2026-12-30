@@ -19512,6 +19512,63 @@ pub(crate) mod tests {
         }
     }
 
+    #[test]
+    fn backup_round_trips_a_reply_that_never_arrived_on_a_fresh_fork() {
+        for cancelled in [false, true] {
+            for answered_later in [false, true] {
+                let mut fixture = direct_fixture();
+                let messages = conversation_with_two_exchanges(&mut fixture, "fresh-fork");
+                let branch_id = fixture
+                    .database
+                    .fork_branch(
+                        &ForkBranch {
+                            conversation_id: fixture.conversation_id,
+                            source_branch_id: fixture.branch_id,
+                            at_message_id: Some(messages[1]),
+                            expected_revision: fixture.revision,
+                            operation: token("fresh-fork-create", "cd"),
+                        },
+                        TimestampMillis::new(300),
+                    )
+                    .expect("fork")
+                    .value
+                    .branch
+                    .id;
+                let begin = |key: &str, now: i64| {
+                    fixture
+                        .database
+                        .begin_continue(
+                            &ContinueConversation {
+                                conversation_id: fixture.conversation_id,
+                                branch_id,
+                                expected_revision: conversation_revision(&fixture),
+                                forced_speaker: None,
+                                swap_roles: false,
+                                operation: token(key, "cd"),
+                            },
+                            TimestampMillis::new(now),
+                        )
+                        .expect("continue")
+                        .value
+                        .turn
+                };
+                let unanswered = begin("fresh-fork-unanswered", 301);
+                if cancelled {
+                    settle_cancelled(&fixture, &unanswered, 302);
+                } else {
+                    settle_failed(&fixture, &unanswered, 302);
+                }
+                if answered_later {
+                    settle_succeeded(&fixture, &begin("fresh-fork-answered", 400), 401);
+                }
+                store_fixture_model_snapshots(&fixture.database);
+                crate::backup::restore_writer::tests::assert_backup_round_trip(
+                    fixture.database.as_ref(),
+                );
+            }
+        }
+    }
+
     fn remember_in(
         database: &Database,
         space: &lettuce_memory::MemorySpaceSnapshot,

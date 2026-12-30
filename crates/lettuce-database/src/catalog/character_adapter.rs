@@ -3965,6 +3965,23 @@ pub(crate) fn clear_voice_profile_references_in(
     Ok(changed)
 }
 
+/// Clears every saved voice of the provider from the characters that speak
+/// with it, since deleting the provider deletes those voices.
+pub(crate) fn clear_provider_voice_references_in(
+    tx: &Transaction<'_>,
+    provider_id: lettuce_types::AudioProviderId,
+) -> Result<(), rusqlite::Error> {
+    let voices = tx
+        .prepare("SELECT id FROM user_voices WHERE provider_id=?1 ORDER BY id")?
+        .query_map([provider_id.to_string()], |row| row.get::<_, String>(0))?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    let now = crate::now()?;
+    for voice in voices {
+        clear_voice_profile_references_in(tx, parse_id(voice)?, now)?;
+    }
+    Ok(())
+}
+
 /// Removes `lorebook_id` from every starter's explicit lorebook selection and
 /// moves each changed character's revision. Returns the characters that
 /// changed.
@@ -5076,6 +5093,86 @@ mod smoke_tests {
                 .voice,
             loaded.character.defaults.voice
         );
+    }
+
+    #[test]
+    fn deleting_a_voice_provider_leaves_no_character_with_a_missing_voice() {
+        use lettuce_speech::{
+            AudioProvider, AudioProviderConfig, TtsConfigurationRepository, UserVoice,
+        };
+        use lettuce_transfer::{ProviderBackupRestoreWriter, ProviderBackupSource};
+        let database = Database::open_in_memory().expect("database");
+        let provider = AudioProvider {
+            id: lettuce_types::AudioProviderId::new(),
+            secret_owner_id: lettuce_settings::SecretOwnerId::new(),
+            label: "Local narrator".into(),
+            api_key_ref: None,
+            config: AudioProviderConfig::Kokoro { variant: None },
+            revision: Revision::INITIAL,
+            created_at: TimestampMillis::new(1),
+            updated_at: TimestampMillis::new(1),
+        };
+        database
+            .upsert_audio_provider(provider.clone(), None)
+            .expect("provider");
+        let voice = UserVoice {
+            id: lettuce_types::VoiceProfileId::new(),
+            provider_id: provider.id,
+            name: "Heart".into(),
+            model_id: "kokoro".into(),
+            voice_id: "af_heart".into(),
+            prompt: None,
+            revision: Revision::INITIAL,
+            created_at: TimestampMillis::new(1),
+            updated_at: TimestampMillis::new(1),
+        };
+        database
+            .upsert_user_voice(voice.clone(), None)
+            .expect("voice");
+        let preference = lettuce_characters::VoicePreference::VoiceProfile(voice.id);
+        let mut plan = companion_plan(CharacterId::new());
+        plan.character.defaults.voice = Some(preference.clone());
+        let id = plan.character.id;
+        CharacterRepository::create(&database, plan).expect("create");
+        let backed_up_voice = |database: &Database| {
+            let graph = database.read_provider_backup_graph().expect("backup graph");
+            let restored = Database::open_in_memory().expect("restore database");
+            restored
+                .restore_provider_backup_graph(&graph, &[])
+                .expect("restore");
+            CharacterRepository::get(&restored, id)
+                .expect("restored character")
+                .expect("character")
+                .character
+                .defaults
+                .voice
+        };
+        assert_eq!(backed_up_voice(&database), Some(preference));
+        let stale = database.read_provider_backup_graph().expect("backup graph");
+        database
+            .delete_audio_provider(provider.id, provider.revision)
+            .expect("provider delete");
+        assert_eq!(
+            CharacterRepository::get(&database, id)
+                .expect("character")
+                .expect("present")
+                .character
+                .defaults
+                .voice,
+            None
+        );
+        assert_eq!(backed_up_voice(&database), None);
+
+        let older = Database::open_in_memory().expect("older database");
+        older
+            .restore_provider_backup_graph(&stale, &[])
+            .expect("older state");
+        older
+            .connection()
+            .expect("connection")
+            .execute("DELETE FROM audio_providers", [])
+            .expect("provider removed without its references");
+        assert_eq!(backed_up_voice(&older), None);
     }
 
     #[test]

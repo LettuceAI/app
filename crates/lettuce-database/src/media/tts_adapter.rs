@@ -363,6 +363,8 @@ impl TtsConfigurationRepository for Database {
             return Err(TtsConfigurationRepositoryError::InUse { characters });
         }
 
+        crate::catalog::character_adapter::clear_provider_voice_references_in(&transaction, id)
+            .map_err(storage)?;
         transaction
             .execute(
                 "DELETE FROM audio_providers WHERE id=?1 AND revision=?2",
