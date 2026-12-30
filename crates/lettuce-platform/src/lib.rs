@@ -24,6 +24,7 @@ mod memory;
 mod memory_pressure;
 mod model;
 mod recovery;
+mod system;
 mod trash;
 
 pub use atomic::StagedWrite;
@@ -58,5 +59,7 @@ mod file_lock_tests;
 mod database_files_tests;
 
 pub use memory::{MemorySnapshot, system_memory};
+
+pub use system::{SystemIdentity, system_identity};
 
 pub use memory_pressure::MemoryPressureMonitor;

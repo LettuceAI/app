@@ -234,6 +234,7 @@ jobs:
     secrets:
       MACOS_SIGNING_CERTIFICATE: ${{ secrets.MACOS_SIGNING_CERTIFICATE }}
       MACOS_SIGNING_PASSWORD: ${{ secrets.MACOS_SIGNING_PASSWORD }}
+      APTABASE_KEY: ${{ secrets.APTABASE_KEY }}
 
   android:
     name: Build signed Android packages

@@ -2366,7 +2366,10 @@
     "privacy": {
       "group": "Privacy",
       "avatars": "I-download ang avatar mula sa mga ini-import na card",
-      "avatarsBody": "Kinukuha ang mga avatar image mula sa HTTPS link kapag nag-import ka ng character card. I-off para manatiling offline ang mga import."
+      "avatarsBody": "Kinukuha ang mga avatar image mula sa HTTPS link kapag nag-import ka ng character card. I-off para manatiling offline ang mga import.",
+      "analytics": "Anonymous na analytics",
+      "analyticsBody": "Nagpapadala ng event sa Aptabase kapag binuksan at isinara ang app, kasama ang bersyon ng app, system, webview at wika mo. Hindi kailanman ang mga chat mo o anumang makapagpapakilala sa iyo.",
+      "analyticsUnavailable": "Walang analytics key ang build na ito, kaya walang ipinapadala."
     },
     "certificates": {
       "group": "Trusted certificates",

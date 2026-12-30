@@ -2349,7 +2349,10 @@
     "privacy": {
       "group": "Privasi",
       "avatars": "Unduh avatar dari kartu yang diimpor",
-      "avatarsBody": "Mengambil gambar avatar dari tautan HTTPS saat Anda mengimpor kartu karakter. Matikan agar impor tetap offline."
+      "avatarsBody": "Mengambil gambar avatar dari tautan HTTPS saat Anda mengimpor kartu karakter. Matikan agar impor tetap offline.",
+      "analytics": "Analitik anonim",
+      "analyticsBody": "Mengirim peristiwa ke Aptabase saat aplikasi dibuka dan ditutup, berisi versi aplikasi, sistem, webview, dan bahasa Anda. Tidak pernah obrolan Anda atau apa pun yang mengidentifikasi Anda.",
+      "analyticsUnavailable": "Build ini tidak memiliki kunci analitik, jadi tidak ada yang dikirim."
     },
     "certificates": {
       "group": "Sertifikat tepercaya",

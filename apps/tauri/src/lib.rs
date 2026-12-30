@@ -18,7 +18,7 @@ mod startup;
 
 use std::sync::{Arc, Mutex};
 
-use lettuce_app::api::{ApiContext, ApiContextSlot, ApiWorkers};
+use lettuce_app::api::{Analytics, ApiContext, ApiContextSlot, ApiWorkers};
 use tauri::{App, AppHandle, Manager, RunEvent, Runtime, WindowEvent};
 
 pub use bindings::{BINDINGS_PATH, export_bindings, specta_builder};
@@ -122,7 +122,17 @@ pub fn run() {
                     .filter_map(|url| url.to_file_path().ok())
                     .collect(),
             ),
-            RunEvent::Exit => stop(handle),
+            RunEvent::Exit => {
+                let farewell = handle
+                    .try_state::<Arc<Analytics>>()
+                    .map(|analytics| tauri::async_runtime::spawn(analytics.finish()));
+                stop(handle);
+                if let Some(farewell) = farewell
+                    && let Err(error) = tauri::async_runtime::block_on(farewell)
+                {
+                    tracing::warn!(%error, "the exit event task failed");
+                }
+            }
             _ => {}
         }),
         Err(error) => {
@@ -155,7 +165,31 @@ fn start<R: Runtime>(app: &mut App<R>) -> Result<(), Box<dyn std::error::Error>>
         .map_err(|error| error.message)?;
     app.manage(ApiContextSlot::new(Arc::new(context)));
     app.manage(Workers(Mutex::new(Some(workers))));
+    start_analytics(app.handle());
     Ok(())
+}
+
+fn start_analytics<R: Runtime>(handle: &AppHandle<R>) {
+    let engine = if cfg!(target_os = "windows") {
+        "WebView2"
+    } else if cfg!(target_os = "macos") {
+        "WebKit"
+    } else if cfg!(target_os = "ios") {
+        "WKWebView"
+    } else if cfg!(target_os = "android") {
+        "Android WebView"
+    } else {
+        "WebKitGTK"
+    };
+    let version = handle.webview_version().unwrap_or_default();
+    let source = handle.clone();
+    let analytics = Analytics::new(engine, &version, move || {
+        source.try_state::<ApiContextSlot>()?.snapshot().ok()
+    });
+    if let Some(analytics) = analytics {
+        handle.manage(Arc::clone(&analytics));
+        tauri::async_runtime::spawn(analytics.run());
+    }
 }
 
 fn reload_failure() -> lettuce_contracts::ApiError {

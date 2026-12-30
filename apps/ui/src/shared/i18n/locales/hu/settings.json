@@ -2366,7 +2366,10 @@
     "privacy": {
       "group": "Adatvédelem",
       "avatars": "Avatarok letöltése importált kártyákból",
-      "avatarsBody": "Avatar képeket tölt le HTTPS-linkekről, amikor karakterkártyát importálsz. Kapcsold ki az import offline tartásához."
+      "avatarsBody": "Avatar képeket tölt le HTTPS-linkekről, amikor karakterkártyát importálsz. Kapcsold ki az import offline tartásához.",
+      "analytics": "Névtelen analitika",
+      "analyticsBody": "Eseményt küld az Aptabase-nek az app megnyitásakor és bezárásakor, az app verziójával, a rendszereddel, a webview-val és a nyelveddel. Soha nem küldi el a csevegéseidet vagy bármit, ami azonosít téged.",
+      "analyticsUnavailable": "Ebben a buildben nincs analitikai kulcs, így semmi sem kerül elküldésre."
     },
     "certificates": {
       "group": "Megbízható tanúsítványok",

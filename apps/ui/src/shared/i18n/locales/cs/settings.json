@@ -2400,7 +2400,10 @@
     "privacy": {
       "group": "Soukromí",
       "avatars": "Stahovat avatary z importovaných karet",
-      "avatarsBody": "Při importu karty postavy načte obrázky avatarů z odkazů HTTPS. Vypni, ať importy zůstanou offline."
+      "avatarsBody": "Při importu karty postavy načte obrázky avatarů z odkazů HTTPS. Vypni, ať importy zůstanou offline.",
+      "analytics": "Anonymní analytika",
+      "analyticsBody": "Při otevření a zavření aplikace odešle do Aptabase událost s verzí aplikace, systémem, webview a jazykem. Nikdy tvoje chaty ani nic, co by tě identifikovalo.",
+      "analyticsUnavailable": "Toto sestavení nemá analytický klíč, takže se nic neodesílá."
     },
     "certificates": {
       "group": "Důvěryhodné certifikáty",

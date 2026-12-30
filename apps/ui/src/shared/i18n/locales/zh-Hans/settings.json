@@ -2349,7 +2349,10 @@
     "privacy": {
       "group": "隐私",
       "avatars": "从导入的角色卡下载头像",
-      "avatarsBody": "导入角色卡时从 HTTPS 链接获取头像图片。关闭后导入将保持离线。"
+      "avatarsBody": "导入角色卡时从 HTTPS 链接获取头像图片。关闭后导入将保持离线。",
+      "analytics": "匿名分析",
+      "analyticsBody": "应用打开和关闭时向 Aptabase 发送一个事件，包含应用版本、系统、WebView 和语言。绝不发送你的聊天或任何能识别你身份的内容。",
+      "analyticsUnavailable": "此版本没有分析密钥，因此不会发送任何内容。"
     },
     "certificates": {
       "group": "受信任的证书",

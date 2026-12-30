@@ -15,6 +15,7 @@ workspace = true
 
 [dependencies]
 sysinfo.workspace = true
+sys-locale = "0.3.2"
 cap-primitives.workspace = true
 cap-std.workspace = true
 same-file = "1.0.6"

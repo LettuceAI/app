@@ -2363,7 +2363,10 @@
     "privacy": {
       "group": "Gizlilik",
       "avatars": "İçe aktarılan kartlardan avatarları indir",
-      "avatarsBody": "Bir karakter kartı içe aktardığınızda avatar görsellerini HTTPS bağlantılarından getirir. İçe aktarmaları çevrimdışı tutmak için kapatın."
+      "avatarsBody": "Bir karakter kartı içe aktardığınızda avatar görsellerini HTTPS bağlantılarından getirir. İçe aktarmaları çevrimdışı tutmak için kapatın.",
+      "analytics": "Anonim analiz",
+      "analyticsBody": "Uygulama açılıp kapandığında Aptabase'e uygulama sürümü, sistem, webview ve dil bilgisiyle bir olay gönderir. Sohbetlerini veya seni tanımlayan bir şeyi asla göndermez.",
+      "analyticsUnavailable": "Bu derlemede analiz anahtarı yok, bu yüzden hiçbir şey gönderilmez."
     },
     "certificates": {
       "group": "Güvenilen sertifikalar",

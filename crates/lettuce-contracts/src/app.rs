@@ -43,6 +43,7 @@ pub struct AppStatus {
     pub unresolved_sync_conflicts: u64,
     #[cfg_attr(feature = "specta", specta(type = specta_typescript::Number))]
     pub purge_notices: u64,
+    pub analytics_available: bool,
 }
 
 /// Which releases this build follows: dev builds only see dev builds and

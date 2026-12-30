@@ -49,6 +49,7 @@ export const mockAppStatus: AppStatus = {
   legacy_state: { type: "absent" },
   unresolved_sync_conflicts: 0,
   purge_notices: 0,
+  analytics_available: true,
 };
 
 const defaultCalls: MockCallHandlers = {

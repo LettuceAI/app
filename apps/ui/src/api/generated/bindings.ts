@@ -632,6 +632,7 @@ export type AppStatus_Deserialize = {
 	legacy_state: LegacyState_Deserialize,
 	unresolved_sync_conflicts: number,
 	purge_notices: number,
+	analytics_available: boolean,
 };
 
 export type AppStatus_Serialize = {
@@ -644,6 +645,7 @@ export type AppStatus_Serialize = {
 	legacy_state: LegacyState_Serialize,
 	unresolved_sync_conflicts: number,
 	purge_notices: number,
+	analytics_available: boolean,
 };
 
 /**  Keys to set; a `null` value removes the key. */

@@ -2383,7 +2383,10 @@
     "privacy": {
       "group": "Privacy",
       "avatars": "Scarica gli avatar dalle schede importate",
-      "avatarsBody": "Recupera le immagini avatar da link HTTPS quando importi una scheda personaggio. Disattiva per mantenere le importazioni offline."
+      "avatarsBody": "Recupera le immagini avatar da link HTTPS quando importi una scheda personaggio. Disattiva per mantenere le importazioni offline.",
+      "analytics": "Statistiche anonime",
+      "analyticsBody": "Invia un evento ad Aptabase all'apertura e alla chiusura dell'app, con versione, sistema, webview e lingua. Mai le tue chat né nulla che ti identifichi.",
+      "analyticsUnavailable": "Questa build non ha una chiave di analisi, quindi non viene inviato nulla."
     },
     "certificates": {
       "group": "Certificati attendibili",

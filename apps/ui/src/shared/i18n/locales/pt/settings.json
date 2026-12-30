@@ -2383,7 +2383,10 @@
     "privacy": {
       "group": "Privacidade",
       "avatars": "Baixar avatares de cards importados",
-      "avatarsBody": "Busca imagens de avatar em links HTTPS quando você importa um card de personagem. Desative para manter as importações offline."
+      "avatarsBody": "Busca imagens de avatar em links HTTPS quando você importa um card de personagem. Desative para manter as importações offline.",
+      "analytics": "Análises anônimas",
+      "analyticsBody": "Envia um evento ao Aptabase quando o app abre e fecha, com a versão, o sistema, o webview e o idioma. Nunca suas conversas nem nada que identifique você.",
+      "analyticsUnavailable": "Esta compilação não tem chave de análise, então nada é enviado."
     },
     "certificates": {
       "group": "Certificados confiáveis",

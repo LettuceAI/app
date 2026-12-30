@@ -2349,7 +2349,10 @@
     "privacy": {
       "group": "Quyền riêng tư",
       "avatars": "Tải ảnh đại diện từ thẻ đã nhập",
-      "avatarsBody": "Tải ảnh đại diện từ liên kết HTTPS khi bạn nhập thẻ nhân vật. Tắt để giữ nhập liệu ngoại tuyến."
+      "avatarsBody": "Tải ảnh đại diện từ liên kết HTTPS khi bạn nhập thẻ nhân vật. Tắt để giữ nhập liệu ngoại tuyến.",
+      "analytics": "Phân tích ẩn danh",
+      "analyticsBody": "Gửi một sự kiện đến Aptabase khi ứng dụng mở và đóng, kèm phiên bản ứng dụng, hệ thống, webview và ngôn ngữ. Không bao giờ gửi cuộc trò chuyện hay bất cứ điều gì nhận dạng bạn.",
+      "analyticsUnavailable": "Bản dựng này không có khóa phân tích nên không có gì được gửi."
     },
     "certificates": {
       "group": "Chứng chỉ tin cậy",

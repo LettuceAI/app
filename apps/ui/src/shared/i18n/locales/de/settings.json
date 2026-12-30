@@ -2366,7 +2366,10 @@
     "privacy": {
       "group": "Datenschutz",
       "avatars": "Avatare aus importierten Karten herunterladen",
-      "avatarsBody": "Ruft Avatar-Bilder über HTTPS-Links ab, wenn du eine Charakterkarte importierst. Ausschalten, um Importe offline zu halten."
+      "avatarsBody": "Ruft Avatar-Bilder über HTTPS-Links ab, wenn du eine Charakterkarte importierst. Ausschalten, um Importe offline zu halten.",
+      "analytics": "Anonyme Analyse",
+      "analyticsBody": "Sendet beim Öffnen und Schließen der App ein Ereignis an Aptabase, mit App-Version, System, WebView und Sprache. Niemals deine Chats oder etwas, das dich identifiziert.",
+      "analyticsUnavailable": "Dieser Build hat keinen Analyse-Schlüssel, daher wird nichts gesendet."
     },
     "certificates": {
       "group": "Vertrauenswürdige Zertifikate",

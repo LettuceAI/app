@@ -2383,7 +2383,10 @@
     "privacy": {
       "group": "Confidentialité",
       "avatars": "Télécharger les avatars des cartes importées",
-      "avatarsBody": "Récupère les images d'avatar depuis les liens HTTPS lorsque vous importez une carte de personnage. Désactivez pour garder les imports hors ligne."
+      "avatarsBody": "Récupère les images d'avatar depuis les liens HTTPS lorsque vous importez une carte de personnage. Désactivez pour garder les imports hors ligne.",
+      "analytics": "Statistiques anonymes",
+      "analyticsBody": "Envoie un événement à Aptabase à l'ouverture et à la fermeture de l'application, avec sa version, votre système, la webview et votre langue. Jamais vos discussions ni rien qui vous identifie.",
+      "analyticsUnavailable": "Cette version n'a pas de clé d'analyse, donc rien n'est envoyé."
     },
     "certificates": {
       "group": "Certificats de confiance",

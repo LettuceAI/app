@@ -2366,7 +2366,10 @@
     "privacy": {
       "group": "Personvern",
       "avatars": "Last ned avatarer fra importerte kort",
-      "avatarsBody": "Henter avatarbilder fra HTTPS-lenker når du importerer et karakterkort. Slå av for å holde importer frakoblet."
+      "avatarsBody": "Henter avatarbilder fra HTTPS-lenker når du importerer et karakterkort. Slå av for å holde importer frakoblet.",
+      "analytics": "Anonym statistikk",
+      "analyticsBody": "Sender en hendelse til Aptabase når appen åpnes og lukkes, med appversjon, system, webview og språk. Aldri chattene dine eller noe som identifiserer deg.",
+      "analyticsUnavailable": "Denne versjonen har ingen analysenøkkel, så ingenting sendes."
     },
     "certificates": {
       "group": "Betrodde sertifikater",

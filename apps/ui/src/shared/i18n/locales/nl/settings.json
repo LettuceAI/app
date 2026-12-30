@@ -2366,7 +2366,10 @@
     "privacy": {
       "group": "Privacy",
       "avatars": "Avatars downloaden uit geïmporteerde kaarten",
-      "avatarsBody": "Haalt avatarafbeeldingen op via HTTPS-links wanneer je een karakterkaart importeert. Zet uit om imports offline te houden."
+      "avatarsBody": "Haalt avatarafbeeldingen op via HTTPS-links wanneer je een karakterkaart importeert. Zet uit om imports offline te houden.",
+      "analytics": "Anonieme statistieken",
+      "analyticsBody": "Stuurt een gebeurtenis naar Aptabase wanneer de app opent en sluit, met je appversie, systeem, webview en taal. Nooit je chats of iets dat jou identificeert.",
+      "analyticsUnavailable": "Deze build heeft geen analysesleutel, dus er wordt niets verstuurd."
     },
     "certificates": {
       "group": "Vertrouwde certificaten",

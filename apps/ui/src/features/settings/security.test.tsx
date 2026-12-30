@@ -36,7 +36,7 @@ function viewOf(
 ): SettingsView {
   return {
     device: { revision: deviceRevision, trusted_certificates: certificates } as SettingsView["device"],
-    global: { pure_mode: pure, auto_download_character_card_avatars: avatars } as SettingsView["global"],
+    global: { pure_mode: pure, auto_download_character_card_avatars: avatars, analytics_enabled: true } as SettingsView["global"],
     sampler_defaults: {} as SettingsView["sampler_defaults"],
     default_model_profile_id: null,
     default_prompt_document_id: null,
@@ -70,6 +70,7 @@ function backend(initial: SettingsView, fail: () => ReturnType<typeof failed> | 
     if (patch.section === "general") {
       const global = { ...view.global };
       if (patch.pure_mode !== null) global.pure_mode = patch.pure_mode;
+      if (patch.analytics_enabled !== null) global.analytics_enabled = patch.analytics_enabled;
       if (patch.auto_download_character_card_avatars !== null)
         global.auto_download_character_card_avatars = patch.auto_download_character_card_avatars;
       view = { ...view, global, revision: view.revision + 1 };
@@ -202,6 +203,26 @@ describe("security settings page", () => {
       message_context_window: null,
       lorebook_scan_depth: null,
     });
+  });
+
+  it("turns analytics off", async () => {
+    const store = backend(viewOf());
+    await mount({ settingsGet: store.get, settingsUpdate: store.update });
+    fireEvent.click(await screen.findByRole("switch", { name: "Anonymous analytics" }));
+    await waitFor(() => expect(store.requests).toHaveLength(1));
+    expect(store.requests[0]?.patch).toMatchObject({ section: "general", analytics_enabled: false, pure_mode: null });
+    await waitFor(() =>
+      expect(screen.getByRole("switch", { name: "Anonymous analytics" }).getAttribute("aria-checked")).toBe("false"),
+    );
+  });
+
+  it("disables the analytics switch in a build without a key", async () => {
+    await mount({
+      appStatus: () => ok({ ...mockAppStatus, analytics_available: false, ui_state: { onboarding: { completed: true } } }),
+    });
+    const toggle = await screen.findByRole("switch", { name: "Anonymous analytics" });
+    expect(toggle).toHaveProperty("disabled", true);
+    expect(screen.getByText("This build has no analytics key, so nothing is sent.")).toBeTruthy();
   });
 
   it("puts the avatar switch back when the save fails", async () => {

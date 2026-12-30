@@ -12,12 +12,14 @@ on:
       ANDROID_KEY_BASE64: {required: true}
       ANDROID_KEY_ALIAS: {required: true}
       ANDROID_KEY_PASSWORD: {required: true}
+      APTABASE_KEY: {required: false}
 
 permissions:
   contents: read
 
 env:
   LETTUCE_UPDATE_REPOSITORY: ${{ github.repository }}
+  APTABASE_KEY: ${{ secrets.APTABASE_KEY }}
 
 jobs:
   build:

@@ -2400,7 +2400,10 @@
     "privacy": {
       "group": "Prywatność",
       "avatars": "Pobieraj awatary z importowanych kart",
-      "avatarsBody": "Pobiera obrazy awatarów z linków HTTPS podczas importowania karty postaci. Wyłącz, aby import działał offline."
+      "avatarsBody": "Pobiera obrazy awatarów z linków HTTPS podczas importowania karty postaci. Wyłącz, aby import działał offline.",
+      "analytics": "Anonimowa analityka",
+      "analyticsBody": "Wysyła zdarzenie do Aptabase przy otwarciu i zamknięciu aplikacji, z jej wersją, systemem, webview i językiem. Nigdy twoich czatów ani niczego, co cię identyfikuje.",
+      "analyticsUnavailable": "Ta kompilacja nie ma klucza analityki, więc nic nie jest wysyłane."
     },
     "certificates": {
       "group": "Zaufane certyfikaty",

@@ -2363,7 +2363,10 @@
     "privacy": {
       "group": "Privacy",
       "avatars": "Download avatars from imported cards",
-      "avatarsBody": "Fetches avatar images from HTTPS links when you import a character card. Turn off to keep imports offline."
+      "avatarsBody": "Fetches avatar images from HTTPS links when you import a character card. Turn off to keep imports offline.",
+      "analytics": "Anonymous analytics",
+      "analyticsBody": "Sends an event to Aptabase when the app opens and closes, with your app version, system, webview and language. Never your chats or anything that identifies you.",
+      "analyticsUnavailable": "This build has no analytics key, so nothing is sent."
     },
     "certificates": {
       "group": "Trusted certificates",

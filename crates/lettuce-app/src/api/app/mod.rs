@@ -1,3 +1,4 @@
+pub(super) mod analytics;
 pub(super) mod content_filter;
 pub(super) mod diagnostics;
 pub(super) mod inspect;
@@ -104,6 +105,7 @@ pub async fn app_status(context: &ApiContext) -> Result<dto::AppStatus, ApiError
                     .map_err(purge_error)?,
                 purge_notices: u64::try_from(database.purge_notices().map_err(purge_error)?.len())
                     .unwrap_or(u64::MAX),
+                analytics_available: self::analytics::available(),
             })
         })
         .await

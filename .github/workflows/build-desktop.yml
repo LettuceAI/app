@@ -17,12 +17,15 @@ on:
         required: false
       MACOS_SIGNING_PASSWORD:
         required: false
+      APTABASE_KEY:
+        required: false
 
 permissions:
   contents: read
 
 env:
   LETTUCE_UPDATE_REPOSITORY: ${{ github.repository }}
+  APTABASE_KEY: ${{ secrets.APTABASE_KEY }}
 
 jobs:
   build:

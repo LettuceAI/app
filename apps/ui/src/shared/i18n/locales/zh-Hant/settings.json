@@ -2349,7 +2349,10 @@
     "privacy": {
       "group": "隱私",
       "avatars": "從匯入的角色卡下載大頭貼",
-      "avatarsBody": "匯入角色卡時，從 HTTPS 連結取得大頭貼圖片。關閉以保持匯入離線。"
+      "avatarsBody": "匯入角色卡時，從 HTTPS 連結取得大頭貼圖片。關閉以保持匯入離線。",
+      "analytics": "匿名分析",
+      "analyticsBody": "應用程式開啟和關閉時向 Aptabase 傳送一個事件，包含應用程式版本、系統、WebView 和語言。絕不傳送你的聊天或任何能識別你身分的內容。",
+      "analyticsUnavailable": "此版本沒有分析金鑰，因此不會傳送任何內容。"
     },
     "certificates": {
       "group": "受信任的憑證",

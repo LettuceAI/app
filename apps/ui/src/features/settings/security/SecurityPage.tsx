@@ -19,6 +19,7 @@ import {
   useLongPress,
   Sheet,
 } from "@lettuceai/crisp";
+import { appStatusQuery } from "@/api/app-status-query";
 import { isApiFailure } from "@/api/client";
 import type {
   CertificatesView,
@@ -37,7 +38,7 @@ import { useSettingsWrite } from "../use-settings-write";
 const levels = ["off", "low", "standard", "strict"] as const satisfies readonly SettingsPureMode[];
 
 const general = (
-  change: Partial<Pick<Extract<SettingsPatch_Serialize, { section: "general" }>, "pure_mode" | "auto_download_character_card_avatars">>,
+  change: Partial<Pick<Extract<SettingsPatch_Serialize, { section: "general" }>, "pure_mode" | "analytics_enabled" | "auto_download_character_card_avatars">>,
 ): SettingsPatch_Serialize => ({
   section: "general",
   pure_mode: null,
@@ -97,11 +98,15 @@ function FilteringGroups({ view }: { view: SettingsView }) {
   const write = useSettingsWrite(api);
   const [pendingLevel, setPendingLevel] = useState<SettingsPureMode | null>(null);
   const [pendingAvatars, setPendingAvatars] = useState<boolean | null>(null);
+  const [pendingAnalytics, setPendingAnalytics] = useState<boolean | null>(null);
   const levelChange = useRef(0);
   const avatarChange = useRef(0);
+  const analyticsChange = useRef(0);
+  const analyticsAvailable = useQuery(appStatusQuery(api)).data?.analytics_available ?? false;
 
   const level = pendingLevel ?? view.global.pure_mode;
   const avatars = pendingAvatars ?? view.global.auto_download_character_card_avatars;
+  const analytics = pendingAnalytics ?? view.global.analytics_enabled;
 
   const setLevel = async (next: SettingsPureMode) => {
     const change = ++levelChange.current;
@@ -120,6 +125,14 @@ function FilteringGroups({ view }: { view: SettingsView }) {
         : general({ auto_download_character_card_avatars: next }),
     );
     if (avatarChange.current === change) setPendingAvatars(null);
+  };
+  const setAnalytics = async (next: boolean) => {
+    const change = ++analyticsChange.current;
+    setPendingAnalytics(next);
+    await write((latest) =>
+      latest.global.analytics_enabled === next ? null : general({ analytics_enabled: next }),
+    );
+    if (analyticsChange.current === change) setPendingAnalytics(null);
   };
 
   return (
@@ -153,6 +166,20 @@ function FilteringGroups({ view }: { view: SettingsView }) {
               checked={avatars}
               onChange={(next) => void setAvatars(next)}
               aria-label={t("security.privacy.avatars")}
+            />
+          }
+        />
+        <ListRow
+          title={t("security.privacy.analytics")}
+          description={t(
+            analyticsAvailable ? "security.privacy.analyticsBody" : "security.privacy.analyticsUnavailable",
+          )}
+          trailing={
+            <Switch
+              checked={analyticsAvailable && analytics}
+              disabled={!analyticsAvailable}
+              onChange={(next) => void setAnalytics(next)}
+              aria-label={t("security.privacy.analytics")}
             />
           }
         />
