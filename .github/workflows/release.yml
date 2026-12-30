@@ -29,6 +29,10 @@ on:
         description: Create a GitHub release after all builds succeed. Leave off to keep only Actions artifacts.
         type: boolean
         default: false
+      draft:
+        description: With publish, stop at a complete draft release to publish by hand from the Releases page. Run the AUR workflow afterwards.
+        type: boolean
+        default: false
       aur:
         description: Update stable or dev AUR packages after publishing the GitHub release.
         type: boolean
@@ -76,6 +80,7 @@ jobs:
           INCLUDE_CUDA: ${{ github.event_name == 'push' || inputs.cuda }}
           CUDA_ONLY: ${{ inputs.cuda_only }}
           PUBLISH: ${{ github.event_name == 'push' || inputs.publish }}
+          DRAFT: ${{ inputs.draft }}
           PUBLISH_AUR: ${{ github.event_name == 'push' || inputs.aur }}
           PREVIOUS_TAG: ${{ inputs.previous_tag }}
           LEGACY_ANNOUNCEMENT: ${{ inputs.legacy_announcement }}
@@ -202,7 +207,8 @@ jobs:
             fs.writeFileSync('.release/CHANGES.md', changes);
             fs.writeFileSync('.release/NOTES.md', notes);
             for (const [key, value] of Object.entries({sha, version, dev, matrix: JSON.stringify({include: matrix}), android_code: androidCode, publish})) core.setOutput(key, value);
-            const distribution = publish ? 'A GitHub release will be published after all builds succeed.'
+            const distribution = publish && process.env.DRAFT === 'true' ? 'A draft GitHub release will be left to publish by hand after all builds succeed.'
+              : publish ? 'A GitHub release will be published after all builds succeed.'
               : 'Builds will remain in Actions artifacts for 30 days. GitHub release and AUR publication are disabled.';
             await core.summary.addHeading(meta.title).addRaw(`Commit: ${sha}\n\n${commits.length} commits · ${meta.targets.length} build targets\n\n${distribution}`).write();
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -321,6 +327,7 @@ jobs:
         uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8
         env:
           RELEASE_ID: ${{ steps.draft.outputs.id }}
+          DRAFT: ${{ inputs.draft }}
         with:
           script: |
             const fs = require('node:fs');
@@ -332,13 +339,17 @@ jobs:
             for (const asset of assets) {
               if (asset.size !== fs.statSync(`upload/${asset.name}`).size || asset.state !== 'uploaded') throw new Error(`Incomplete upload: ${asset.name}`);
             }
+            if (process.env.DRAFT === 'true') {
+              await core.summary.addLink('Draft release, ready to publish', release.html_url).write();
+              return;
+            }
             await github.rest.repos.updateRelease({...context.repo, release_id: release.id, draft: false, prerelease: meta.prerelease, make_latest: meta.prerelease ? 'false' : 'legacy'});
             await core.summary.addLink('Published release', release.html_url).write();
 
   aur:
     name: Publish stable or dev AUR packages
     needs: [prepare, publish]
-    if: needs.prepare.outputs.publish == 'true' && (github.event_name == 'push' || inputs.aur) && (needs.prepare.outputs.dev == 'true' || !contains(needs.prepare.outputs.version, '-'))
+    if: needs.prepare.outputs.publish == 'true' && inputs.draft != true && (github.event_name == 'push' || inputs.aur) && (needs.prepare.outputs.dev == 'true' || !contains(needs.prepare.outputs.version, '-'))
     uses: ./.github/workflows/publish-aur.yml
     with:
       release_tag: ${{ needs.publish.outputs.tag }}
