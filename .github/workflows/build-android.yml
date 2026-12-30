@@ -104,7 +104,18 @@ jobs:
           JS
           keytool -list -keystore "$RUNNER_TEMP/lettuce-release.jks" -alias "$ANDROID_KEY_ALIAS" -storepass:env ANDROID_KEY_PASSWORD > /dev/null
       - name: Build arm64 APK
-        run: bun run tauri android build --ci --config "$GITHUB_WORKSPACE/.release-config.json" --apk --target aarch64 -- --locked
+        run: |
+          # Maven Central rate-limits shared runners, so retry once the native library exists.
+          library="$CARGO_TARGET_DIR/aarch64-linux-android/release/liblettuce_tauri.so"
+          for delay in 60 120 240 0; do
+            if bun run tauri android build --ci --config "$GITHUB_WORKSPACE/.release-config.json" --apk --target aarch64 -- --locked; then
+              exit 0
+            fi
+            if [[ ! -f "$library" || "$delay" == 0 ]]; then exit 1; fi
+            echo "::warning::Packaging failed, retrying in ${delay}s"
+            rm -rf apps/tauri/gen/android/.gradle/configuration-cache
+            sleep "$delay"
+          done
       - name: Verify signing, application ID, version, and architecture
         run: |
           set -euo pipefail
