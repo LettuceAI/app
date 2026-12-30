@@ -42,6 +42,8 @@
     },
     "failed": "Pemulihan berhenti",
     "failedAt": "Pemulihan berhenti pada langkah {{step}} dari {{total}}: {{stage}}",
+    "copyDetails": "Salin detail kesalahan",
+    "detailsCopied": "Detail disalin",
     "confirmTitle": "Ganti semua yang ada di perangkat ini?",
     "confirmBody": "Semua obrolan, karakter, dan pengaturan diganti dengan cadangan ini. Data Anda saat ini disimpan sebagai file terpisah.",
     "confirm": "Pulihkan",

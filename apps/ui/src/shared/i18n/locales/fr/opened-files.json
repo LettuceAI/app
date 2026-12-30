@@ -46,6 +46,8 @@
     },
     "failed": "La restauration s'est arrêtée",
     "failedAt": "La restauration s'est arrêtée à l'étape {{step}} sur {{total}} : {{stage}}",
+    "copyDetails": "Copier les détails de l'erreur",
+    "detailsCopied": "Détails copiés",
     "confirmTitle": "Tout remplacer sur cet appareil ?",
     "confirmBody": "Toutes les discussions, tous les personnages et tous les paramètres sont remplacés par cette sauvegarde. Vos données actuelles sont conservées dans un fichier séparé.",
     "confirm": "Restaurer",

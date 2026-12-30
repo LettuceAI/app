@@ -475,7 +475,7 @@ fn restore_failure_label(failure: crate::BackupRestoreError) -> &'static str {
         | Failure::Database(_)
         | Failure::Restore(_)
         | Failure::Media(_)
-        | Failure::ReadBack(_) => "backup-file-unavailable",
+        | Failure::ReadBack(_) => "backup-restore-failed",
         Failure::VerificationFailed => "backup-verification-failed",
         Failure::Cancelled => "backup-cancelled",
         Failure::Api(failure) if failure.code == ApiErrorCode::Cancelled => "backup-cancelled",
@@ -510,13 +510,12 @@ fn legacy_restore_failure_label(failure: crate::LegacyRestoreError) -> &'static 
         Failure::Stage {
             stage: "verify", ..
         } => "backup-verification-failed",
-        Failure::TargetDirectory
-        | Failure::Location(_)
-        | Failure::Workspace(_)
+        Failure::TargetDirectory | Failure::Location(_) => "backup-file-unavailable",
+        Failure::Workspace(_)
         | Failure::Database(_)
         | Failure::Open(_)
         | Failure::MediaStore(_)
-        | Failure::Stage { .. } => "backup-file-unavailable",
+        | Failure::Stage { .. } => "backup-restore-failed",
         Failure::Cancelled => "backup-cancelled",
         Failure::Api(failure) if failure.code == ApiErrorCode::Cancelled => "backup-cancelled",
         Failure::Api(failure) => file_failure_label(&failure),
@@ -1121,6 +1120,25 @@ mod fix_tests {
                 )
             )),
             "backup-invalid-envelope"
+        );
+    }
+
+    #[test]
+    fn a_rejected_write_does_not_blame_the_backup_file() {
+        assert_eq!(
+            restore_failure_label(crate::BackupRestoreError::Restore(
+                lettuce_transfer::ProviderBackupRestoreWriteError::InvalidData {
+                    reason: "simulated failure"
+                }
+            )),
+            "backup-restore-failed"
+        );
+        assert_eq!(
+            legacy_restore_failure_label(crate::LegacyRestoreError::Stage {
+                stage: "write",
+                detail: "simulated failure".to_owned(),
+            }),
+            "backup-restore-failed"
         );
     }
 

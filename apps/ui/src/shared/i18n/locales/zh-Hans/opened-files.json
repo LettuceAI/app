@@ -42,6 +42,8 @@
     },
     "failed": "恢复已停止",
     "failedAt": "恢复在第 {{step}} 步（共 {{total}} 步）停止：{{stage}}",
+    "copyDetails": "复制错误详情",
+    "detailsCopied": "详情已复制",
     "confirmTitle": "替换本设备上的所有内容？",
     "confirmBody": "所有聊天、角色和设置都会被此备份替换。你当前的数据会另存为一个单独的文件。",
     "confirm": "恢复",

@@ -42,6 +42,8 @@
     },
     "failed": "還原已停止",
     "failedAt": "還原在第 {{step}} 步（共 {{total}} 步）停止：{{stage}}",
+    "copyDetails": "複製錯誤詳情",
+    "detailsCopied": "已複製詳情",
     "confirmTitle": "要取代此裝置上的所有內容嗎？",
     "confirmBody": "所有對話、角色和設定都會被此備份取代。你目前的資料會另存為獨立檔案。",
     "confirm": "還原",

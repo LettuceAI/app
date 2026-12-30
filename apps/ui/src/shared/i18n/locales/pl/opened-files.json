@@ -48,6 +48,8 @@
     },
     "failed": "Przywracanie zostało zatrzymane",
     "failedAt": "Przywracanie zatrzymało się na kroku {{step}} z {{total}}: {{stage}}",
+    "copyDetails": "Kopiuj szczegóły błędu",
+    "detailsCopied": "Skopiowano szczegóły",
     "confirmTitle": "Zastąpić wszystko na tym urządzeniu?",
     "confirmBody": "Wszystkie czaty, postacie i ustawienia zostaną zastąpione tą kopią zapasową. Twoje obecne dane zostaną zachowane jako osobny plik.",
     "confirm": "Przywróć",

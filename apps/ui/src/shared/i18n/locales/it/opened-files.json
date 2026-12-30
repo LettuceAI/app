@@ -46,6 +46,8 @@
     },
     "failed": "Il ripristino si è fermato",
     "failedAt": "Il ripristino si è fermato al passo {{step}} di {{total}}: {{stage}}",
+    "copyDetails": "Copia dettagli dell'errore",
+    "detailsCopied": "Dettagli copiati",
     "confirmTitle": "Sostituire tutto su questo dispositivo?",
     "confirmBody": "Tutte le chat, i personaggi e le impostazioni vengono sostituiti con questo backup. I tuoi dati attuali vengono conservati come file separato.",
     "confirm": "Ripristina",

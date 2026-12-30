@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ApiClient } from "@/api/client";
 import type { JobView } from "@/api/generated/bindings";
-import { terminalJobStates, watchJob } from "@/entities/job";
+import { jobFailureDetails, terminalJobStates, watchJob } from "@/entities/job";
 
 export const migrationStages = ["read", "write", "verify", "switch"] as const;
 export type MigrationStage = (typeof migrationStages)[number];
@@ -33,25 +33,6 @@ export interface MigrationState {
 }
 
 const idle: MigrationState = { phase: "idle", job: null, error: null, details: null };
-
-/** The failure the log holds for a move; the job itself only carries a code. */
-async function failureDetails(api: ApiClient, jobId: string): Promise<string | null> {
-  try {
-    const { files } = await api.call("logsList");
-    const name = files[0];
-    if (!name) return null;
-    const { lines } = await api.call("logQuery", {
-      name,
-      filter: { levels: ["warn", "error"], hidden_components: [], from: null, to: null, query: jobId, case_sensitive: false, whole_word: false, regex: false, only_matches: true, isolation: null },
-      offset: 0,
-      limit: 20,
-    });
-    const reasons = lines.flatMap((line) => /\berror=(.+)$/.exec(line.raw)?.[1] ?? []);
-    return reasons.at(-1) ?? null;
-  } catch {
-    return null;
-  }
-}
 
 export function useLegacyMigration(api: ApiClient, onDone: () => Promise<void>) {
   const [state, setState] = useState<MigrationState>(idle);
@@ -90,7 +71,7 @@ export function useLegacyMigration(api: ApiClient, onDone: () => Promise<void>) 
       if (controller.signal.aborted) return;
       if (finished.state !== "succeeded") {
         setState({ phase: "failed", job: finished, error: finished.failure, details: null });
-        const details = await failureDetails(api, finished.id);
+        const details = await jobFailureDetails(api, finished.id);
         if (!controller.signal.aborted) setState((current) => ({ ...current, details }));
         return;
       }

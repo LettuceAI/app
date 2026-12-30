@@ -231,6 +231,35 @@ describe("opened files", () => {
     expect(sheet().getByText("The backup file could not be read.")).toBeTruthy();
   });
 
+  it("shows the logged cause of a rejected write and copies it", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal("navigator", Object.assign(Object.create(navigator), { clipboard: { writeText } }));
+    await open([file("all.lettuce")], {
+      importPreview: () => failure("malformed"),
+      backupInspect: () => ok({ version: 2, created_at: 1, app_version: "3.0.0" }),
+      backupRestore: () => ok({ job_id: "j1" }),
+      logsList: () => ok({ files: ["today.log"] }),
+      logQuery: () => ok({
+        lines: [
+          { index: 6, position: 0, raw: "[t] WARN jobs | unrelated" },
+          { index: 7, position: 1, raw: "[t] WARN db | a value is invalid error=FirstTurn" },
+          { index: 8, position: 2, raw: "[t] WARN jobs | the backup restore failed job_id=j1 error=Restore" },
+          { index: 9, position: 3, raw: "[t] WARN jobs | backup job settled as failed job_id=j1" },
+        ],
+        matches: [{ index: 8, position: 2 }, { index: 9, position: 3 }],
+      } as never),
+    }, { jobWatch: () => ok(job({ state: "failed", progress: { current: 0, total: null, unit: null, label_code: "write", bytes_per_second: null }, failure: { code: "storage_failure", reason: null, retryable: false } as never })) });
+    await screen.findByText("Restore backup");
+    fireEvent.change(sheet().getByLabelText(/Password/), { target: { value: "secret" } });
+    fireEvent.click(sheet().getByRole("button", { name: "Restore" }));
+    fireEvent.click(within((await screen.findAllByRole("dialog")).at(-1)!).getByRole("button", { name: "Restore" }));
+    expect(await sheet().findByText("The backup could not be restored.")).toBeTruthy();
+    fireEvent.click(await sheet().findByRole("button", { name: "Copy error details" }));
+    await sheet().findByRole("button", { name: "Details copied" });
+    expect(writeText).toHaveBeenCalledWith("FirstTurn\nRestore");
+    vi.unstubAllGlobals();
+  });
+
   it("toasts an unrecognized file and opens the next queued item", async () => {
     const previewCall = vi.fn((request: { source: { uri: string } }) => (request.source.uri.endsWith("junk.txt") ? failure("unsupported") : ok(preview("Aria"))));
     await open([file("junk.txt"), file("aria.uec")], {

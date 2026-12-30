@@ -42,6 +42,8 @@
     },
     "failed": "복원이 중단됐어요",
     "failedAt": "{{total}}단계 중 {{step}}단계({{stage}})에서 복원이 중단됐어요",
+    "copyDetails": "오류 정보 복사",
+    "detailsCopied": "오류 정보를 복사했어요",
     "confirmTitle": "이 기기의 모든 데이터를 바꿀까요?",
     "confirmBody": "모든 채팅, 캐릭터, 설정이 이 백업으로 바뀌어요. 현재 데이터는 별도 파일로 보관돼요.",
     "confirm": "복원",

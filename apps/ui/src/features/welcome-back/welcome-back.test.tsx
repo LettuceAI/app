@@ -142,7 +142,7 @@ describe("a move that fails", () => {
         appStatus: () => ok({ ...mockAppStatus, legacy_state: { type: "ready" } as never }),
         legacyDatabaseImport: () => ok({ job_id: importJob.id }),
         logsList: () => ok({ files: ["today.log"] }),
-        logQuery: () => ok({ lines: [{ index: 0, position: 0, raw: `[t] WARN jobs | the legacy restore failed job_id=import error=${reason}` }, { index: 1, position: 1, raw: "[t] WARN jobs | backup job settled as failed job_id=import" }] } as never),
+        logQuery: () => ok({ lines: [{ index: 0, position: 0, raw: `[t] WARN jobs | the legacy restore failed job_id=import error=${reason}` }, { index: 1, position: 1, raw: "[t] WARN jobs | backup job settled as failed job_id=import" }], matches: [{ index: 0, position: 0 }, { index: 1, position: 1 }] } as never),
       },
       streams: { jobWatch: () => ok({ ...importJob, state: "failed" }) },
     });

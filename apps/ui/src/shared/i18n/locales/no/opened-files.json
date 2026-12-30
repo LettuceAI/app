@@ -44,6 +44,8 @@
     },
     "failed": "Gjenopprettingen stoppet",
     "failedAt": "Gjenopprettingen stoppet ved trinn {{step}} av {{total}}: {{stage}}",
+    "copyDetails": "Kopier feildetaljer",
+    "detailsCopied": "Detaljene er kopiert",
     "confirmTitle": "Erstatte alt på denne enheten?",
     "confirmBody": "Alle samtaler, karakterer og innstillinger erstattes med denne sikkerhetskopien. De nåværende dataene dine beholdes som en egen fil.",
     "confirm": "Gjenopprett",

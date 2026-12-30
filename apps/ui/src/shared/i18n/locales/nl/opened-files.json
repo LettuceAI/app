@@ -44,6 +44,8 @@
     },
     "failed": "Het herstel is gestopt",
     "failedAt": "Het herstel stopte bij stap {{step}} van {{total}}: {{stage}}",
+    "copyDetails": "Foutdetails kopiëren",
+    "detailsCopied": "Details gekopieerd",
     "confirmTitle": "Alles op dit apparaat vervangen?",
     "confirmBody": "Alle chats, karakters en instellingen worden vervangen door deze back-up. Je huidige gegevens worden als apart bestand bewaard.",
     "confirm": "Herstellen",

@@ -6,7 +6,7 @@ import { Alert, Button, confirm, Field, KeyValue, Progress, SecretInput, Sheet, 
 import { isApiFailure, type ApiClient } from "@/api/client";
 import type { BackupHeaderView, FileSource, JobView } from "@/api/generated/bindings";
 import { queryKeys } from "@/api/query-keys";
-import { watchJob } from "@/entities/job";
+import { jobFailureDetails, watchJob } from "@/entities/job";
 import { checkRestoredModels } from "./restored-models";
 
 const STAGES = { current: ["decode", "stage", "write", "verify", "switch"], legacy: ["decode", "stage", "write", "switch"] } as const;
@@ -25,7 +25,8 @@ export function RestoreSheet({ api, source, header, onClose }: { api: ApiClient;
   const [password, setPassword] = useState("");
   const [running, setRunning] = useState(false);
   const [job, setJob] = useState<JobView | null>(null);
-  const [failure, setFailure] = useState<{ reason: string; stage: Stage | null } | null>(null);
+  const [failure, setFailure] = useState<{ reason: string; stage: Stage | null; details: string | null } | null>(null);
+  const [copied, setCopied] = useState(false);
   const [startedAt, setStartedAt] = useState<number | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const controller = useRef<AbortController | null>(null);
@@ -47,6 +48,18 @@ export function RestoreSheet({ api, source, header, onClose }: { api: ApiClient;
     return reason && i18n.exists(`restore.failure.${reason}`, { ns: "opened-files" }) ? t(`restore.failure.${reason}` as never) : t("restore.failure.unknown");
   };
 
+  const showFailure = async (view: JobView, signal: AbortSignal) => {
+    const shown = { reason: reasonText(view), stage: stageOf(view) };
+    const named = view.failure?.reason && view.failure.reason !== "backup_file_unavailable";
+    const details = named ? null : await jobFailureDetails(api, view.id);
+    if (!signal.aborted) setFailure({ ...shown, details });
+  };
+
+  const copyDetails = async (details: string) => {
+    await navigator.clipboard.writeText(details);
+    setCopied(true);
+  };
+
   const afterRestore = async (view: JobView) => {
     onClose();
     queryClient.removeQueries({ queryKey: queryKeys.app.status() });
@@ -66,6 +79,7 @@ export function RestoreSheet({ api, source, header, onClose }: { api: ApiClient;
     controller.current = abort;
     setRunning(true);
     setFailure(null);
+    setCopied(false);
     setJob(null);
     setStartedAt(Date.now());
     setNow(Date.now());
@@ -75,13 +89,13 @@ export function RestoreSheet({ api, source, header, onClose }: { api: ApiClient;
       jobId = accepted.job_id;
       const settled = await watchJob(api, accepted.job_id, setJob, abort.signal);
       if (settled.state === "succeeded") await afterRestore(settled);
-      else if (settled.state === "failed") setFailure({ reason: reasonText(settled), stage: stageOf(settled) });
+      else if (settled.state === "failed") await showFailure(settled, abort.signal);
     } catch (error) {
       if (abort.signal.aborted) return;
       const settled = jobId ? await api.call("jobGet", { job_id: jobId }).catch(() => null) : null;
       if (settled?.state === "succeeded") await afterRestore(settled);
-      else if (settled?.state === "failed") setFailure({ reason: reasonText(settled), stage: stageOf(settled) });
-      else setFailure({ reason: common(`errors.code.${isApiFailure(error) ? error.code : "internal"}`), stage: null });
+      else if (settled?.state === "failed") await showFailure(settled, abort.signal);
+      else setFailure({ reason: common(`errors.code.${isApiFailure(error) ? error.code : "internal"}`), stage: null, details: null });
     } finally {
       if (controller.current === abort) controller.current = null;
       setRunning(false);
@@ -137,6 +151,10 @@ export function RestoreSheet({ api, source, header, onClose }: { api: ApiClient;
             tone="danger"
             title={failure.stage ? t("restore.failedAt", { step: stages.indexOf(failure.stage) + 1, total: stages.length, stage: t(`restore.stages.${failure.stage}`) }) : t("restore.failed")}
             description={failure.reason}
+            {...(failure.details ? {
+              details: failure.details,
+              action: <Button variant="secondary" size="sm" onClick={() => void copyDetails(failure.details ?? "")}>{copied ? t("restore.detailsCopied") : t("restore.copyDetails")}</Button>,
+            } : {})}
           />
         )}
       </div>

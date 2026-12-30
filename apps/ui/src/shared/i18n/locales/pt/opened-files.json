@@ -46,6 +46,8 @@
     },
     "failed": "A restauração parou",
     "failedAt": "A restauração parou na etapa {{step}} de {{total}}: {{stage}}",
+    "copyDetails": "Copiar detalhes do erro",
+    "detailsCopied": "Detalhes copiados",
     "confirmTitle": "Substituir tudo neste dispositivo?",
     "confirmBody": "Todas as conversas, personagens e configurações são substituídos por este backup. Seus dados atuais são mantidos como um arquivo separado.",
     "confirm": "Restaurar",

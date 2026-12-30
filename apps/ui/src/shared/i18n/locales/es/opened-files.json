@@ -46,6 +46,8 @@
     },
     "failed": "La restauración se detuvo",
     "failedAt": "La restauración se detuvo en el paso {{step}} de {{total}}: {{stage}}",
+    "copyDetails": "Copiar detalles del error",
+    "detailsCopied": "Detalles copiados",
     "confirmTitle": "¿Reemplazar todo en este dispositivo?",
     "confirmBody": "Todos los chats, personajes y ajustes se reemplazan con esta copia de seguridad. Tus datos actuales se guardan en un archivo aparte.",
     "confirm": "Restaurar",

@@ -44,6 +44,8 @@
     },
     "failed": "Huminto ang restore",
     "failedAt": "Huminto ang restore sa hakbang {{step}} sa {{total}}: {{stage}}",
+    "copyDetails": "Kopyahin ang detalye ng error",
+    "detailsCopied": "Nakopya ang detalye",
     "confirmTitle": "Palitan ang lahat sa device na ito?",
     "confirmBody": "Pinapalitan ng backup na ito ang lahat ng chat, karakter at setting. Naitatabi ang kasalukuyang data mo bilang hiwalay na file.",
     "confirm": "I-restore",

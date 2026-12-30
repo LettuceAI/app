@@ -42,6 +42,8 @@
     },
     "failed": "Quá trình khôi phục đã dừng",
     "failedAt": "Quá trình khôi phục dừng ở bước {{step}} trên {{total}}: {{stage}}",
+    "copyDetails": "Sao chép chi tiết lỗi",
+    "detailsCopied": "Đã sao chép chi tiết",
     "confirmTitle": "Thay thế mọi thứ trên thiết bị này?",
     "confirmBody": "Toàn bộ trò chuyện, nhân vật và cài đặt sẽ được thay bằng bản sao lưu này. Dữ liệu hiện tại được giữ thành một tệp riêng.",
     "confirm": "Khôi phục",

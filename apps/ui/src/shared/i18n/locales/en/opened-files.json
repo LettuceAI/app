@@ -44,6 +44,8 @@
     },
     "failed": "The restore stopped",
     "failedAt": "The restore stopped at step {{step}} of {{total}}: {{stage}}",
+    "copyDetails": "Copy error details",
+    "detailsCopied": "Details copied",
     "confirmTitle": "Replace everything on this device?",
     "confirmBody": "All chats, characters and settings are replaced with this backup. Your current data is kept as a separate file.",
     "confirm": "Restore",

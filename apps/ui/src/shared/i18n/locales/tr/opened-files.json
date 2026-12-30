@@ -44,6 +44,8 @@
     },
     "failed": "Geri yükleme durdu",
     "failedAt": "Geri yükleme adım {{step}} / {{total}} konumunda durdu: {{stage}}",
+    "copyDetails": "Hata ayrıntılarını kopyala",
+    "detailsCopied": "Ayrıntılar kopyalandı",
     "confirmTitle": "Bu cihazdaki her şey değiştirilsin mi?",
     "confirmBody": "Tüm sohbetler, karakterler ve ayarlar bu yedekle değiştirilir. Mevcut verileriniz ayrı bir dosya olarak tutulur.",
     "confirm": "Geri yükle",

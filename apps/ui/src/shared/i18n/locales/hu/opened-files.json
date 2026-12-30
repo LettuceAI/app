@@ -44,6 +44,8 @@
     },
     "failed": "A visszaállítás leállt",
     "failedAt": "A visszaállítás a {{step}}. lépésnél állt le ({{total}}): {{stage}}",
+    "copyDetails": "Hiba részleteinek másolása",
+    "detailsCopied": "Részletek másolva",
     "confirmTitle": "Lecseréled mindent ezen az eszközön?",
     "confirmBody": "Minden beszélgetés, karakter és beállítás lecserélődik erre a biztonsági mentésre. A jelenlegi adataid külön fájlként megmaradnak.",
     "confirm": "Visszaállítás",

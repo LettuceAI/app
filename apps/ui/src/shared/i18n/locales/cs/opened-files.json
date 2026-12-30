@@ -48,6 +48,8 @@
     },
     "failed": "Obnovení se zastavilo",
     "failedAt": "Obnovení se zastavilo u kroku {{step}} z {{total}}: {{stage}}",
+    "copyDetails": "Kopírovat podrobnosti chyby",
+    "detailsCopied": "Podrobnosti zkopírovány",
     "confirmTitle": "Nahradit všechno v tomto zařízení?",
     "confirmBody": "Všechny chaty, postavy a nastavení se nahradí obsahem této zálohy. Tvoje současná data zůstanou jako samostatný soubor.",
     "confirm": "Obnovit",

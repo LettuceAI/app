@@ -44,6 +44,8 @@
     },
     "failed": "Die Wiederherstellung wurde angehalten",
     "failedAt": "Die Wiederherstellung wurde bei Schritt {{step}} von {{total}} angehalten: {{stage}}",
+    "copyDetails": "Fehlerdetails kopieren",
+    "detailsCopied": "Details kopiert",
     "confirmTitle": "Alles auf diesem Gerät ersetzen?",
     "confirmBody": "Alle Chats, Charaktere und Einstellungen werden durch diese Sicherung ersetzt. Deine aktuellen Daten werden als separate Datei aufbewahrt.",
     "confirm": "Wiederherstellen",
