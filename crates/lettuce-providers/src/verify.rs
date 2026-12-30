@@ -89,6 +89,17 @@ pub(crate) async fn verify_api_key<S: SecretStore + ?Sized>(
             AuthPlan::Bearer,
             &ACCEPT_ONLY,
         ),
+        (_, "nanogpt") => (
+            Probe::PostNull {
+                path: Cow::Borrowed(versioned(
+                    endpoint,
+                    "/v1/chat/completions",
+                    "/chat/completions",
+                )),
+            },
+            AuthPlan::Bearer,
+            &ACCEPT_ONLY,
+        ),
         (_, "mistral") => (
             Probe::Get {
                 path: Cow::Borrowed(versioned(endpoint, "/v1/models", "/models")),
