@@ -1,4 +1,4 @@
-use std::path::Path;
+use std::{collections::HashMap, path::Path};
 
 use lettuce_transfer::{
     LegacyBackupDocument, LegacyBackupDocumentKind, LegacyDatabasePreflightError,
@@ -1029,6 +1029,46 @@ struct LegacyMemoryEntityAnchor {
     confidence: f32,
 }
 
+/// Every direct message variant by message id. The legacy table has no index
+/// on `message_id`, so a lookup per message would scan it each time.
+fn message_variants(
+    connection: &Connection,
+) -> Result<HashMap<String, Vec<Value>>, LegacyDatabasePreflightError> {
+    let sql = format!(
+        "SELECT {}, message_id FROM message_variants ORDER BY created_at ASC, rowid ASC",
+        projection(connection, "message_variants", MESSAGE_VARIANT_COLUMNS)?
+    );
+    let mut variants = HashMap::<String, Vec<Value>>::new();
+    let mut statement = connection
+        .prepare(&sql)
+        .map_err(|_| LegacyDatabasePreflightError::InvalidSchema)?;
+    let found = statement
+        .query_map([], |r| {
+            Ok((
+                r.get::<_, String>(MESSAGE_VARIANT_COLUMNS.len())?,
+                json!({
+                    "id": r.get::<_, String>(0)?,
+                    "content": r.get::<_, String>(1)?,
+                    "created_at": r.get::<_, i64>(2)?,
+                    "prompt_tokens": r.get::<_, Option<i64>>(3)?,
+                    "completion_tokens": r.get::<_, Option<i64>>(4)?,
+                    "total_tokens": r.get::<_, Option<i64>>(5)?,
+                    "first_token_ms": r.get::<_, Option<i64>>(6)?,
+                    "tokens_per_second": r.get::<_, Option<f64>>(7)?,
+                    "mtp_stats": r.get::<_, Option<String>>(8)?,
+                    "reasoning": r.get::<_, Option<String>>(9)?,
+                }),
+            ))
+        })
+        .map_err(|_| LegacyDatabasePreflightError::InvalidSchema)?;
+    for variant in found {
+        let (message_id, variant) =
+            variant.map_err(|_| LegacyDatabasePreflightError::InvalidSchema)?;
+        variants.entry(message_id).or_default().push(variant);
+    }
+    Ok(variants)
+}
+
 fn sessions(connection: &Connection) -> Result<Vec<Value>, LegacyDatabasePreflightError> {
     let mut sessions = rows(
         connection,
@@ -1078,10 +1118,7 @@ fn sessions(connection: &Connection) -> Result<Vec<Value>, LegacyDatabasePreflig
         "SELECT {} FROM messages WHERE session_id = ?1 ORDER BY created_at ASC",
         projection(connection, "messages", MESSAGE_COLUMNS)?
     );
-    let variant_sql = format!(
-        "SELECT {} FROM message_variants WHERE message_id = ?1 ORDER BY created_at ASC, rowid ASC",
-        projection(connection, "message_variants", MESSAGE_VARIANT_COLUMNS)?
-    );
+    let mut variants = message_variants(connection)?;
     for session in &mut sessions {
         let id = string_field(session, "id")?;
         let legacy = session["memory_embeddings"]
@@ -1117,21 +1154,7 @@ fn sessions(connection: &Connection) -> Result<Vec<Value>, LegacyDatabasePreflig
         })?;
         for message in &mut messages {
             let message_id = string_field(message, "id")?;
-            let variants = rows(connection, &variant_sql, params![message_id], |r| {
-                Ok(json!({
-                    "id": r.get::<_, String>(0)?,
-                    "content": r.get::<_, String>(1)?,
-                    "created_at": r.get::<_, i64>(2)?,
-                    "prompt_tokens": r.get::<_, Option<i64>>(3)?,
-                    "completion_tokens": r.get::<_, Option<i64>>(4)?,
-                    "total_tokens": r.get::<_, Option<i64>>(5)?,
-                    "first_token_ms": r.get::<_, Option<i64>>(6)?,
-                    "tokens_per_second": r.get::<_, Option<f64>>(7)?,
-                    "mtp_stats": r.get::<_, Option<String>>(8)?,
-                    "reasoning": r.get::<_, Option<String>>(9)?,
-                }))
-            })?;
-            message["variants"] = Value::Array(variants);
+            message["variants"] = Value::Array(variants.remove(&message_id).unwrap_or_default());
         }
         session["messages"] = Value::Array(messages);
     }
