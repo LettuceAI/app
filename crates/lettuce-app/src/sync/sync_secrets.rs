@@ -102,6 +102,7 @@ where
     R: SyncSecretRepository + ?Sized,
     S: SecretStore + ?Sized,
 {
+    #[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
     pub async fn run<T>(
         &self,
         transport: &mut T,
@@ -116,6 +117,7 @@ where
             .await
     }
 
+    #[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
     pub async fn run_with_progress<T, F>(
         &self,
         transport: &mut T,

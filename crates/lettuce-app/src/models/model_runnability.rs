@@ -88,6 +88,7 @@ impl GgufHeaderSource for ArtifactDownloadClient {
 
 /// The `/specs` report of an Ollama account's Sprout probe; `None` when the
 /// account has no active probe.
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub(crate) async fn sprout_specs_bytes<S: SecretStore + ?Sized>(
     client: &lettuce_network::JsonClient,
     secrets: &S,

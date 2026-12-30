@@ -102,6 +102,7 @@ impl<
     }
 
     #[allow(clippy::too_many_arguments)]
+    #[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
     pub async fn run_first_round(
         &self,
         run_id: DynamicMemoryRunId,
@@ -317,6 +318,7 @@ impl MemoryFallbackKind {
     }
 }
 
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub(crate) async fn run_memory_request_with_fallback<R, I>(
     repository: &R,
     inference: &I,

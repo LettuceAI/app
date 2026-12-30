@@ -57,13 +57,13 @@ pub(crate) const AUTOMATIC1111: ProviderDescriptor = descriptor(
 );
 
 pub(crate) fn api_base(account: &ProviderAccount) -> Result<&str, AdapterError> {
-    let descriptor =
-        crate::provider_descriptor(&account.provider_kind).ok_or(AdapterError::Rejected)?;
+    let descriptor = crate::provider_descriptor(&account.provider_kind)
+        .ok_or_else(|| AdapterError::rejected())?;
     let base = account
         .endpoint
         .as_deref()
         .or(descriptor.default_endpoint)
-        .ok_or(AdapterError::Rejected)?
+        .ok_or_else(|| AdapterError::rejected())?
         .trim_end_matches('/');
     Ok(
         if account.provider_kind.eq_ignore_ascii_case("automatic1111") {
@@ -88,8 +88,8 @@ pub(crate) fn auth(kind: &str, key: Option<SecretValue>) -> Result<JsonAuth, Ada
             )
         });
         Ok(JsonAuth::Header {
-            name: HeaderName::new("authorization").map_err(|_| AdapterError::Rejected)?,
-            value: SecretValue::new(value).map_err(|_| AdapterError::Rejected)?,
+            name: HeaderName::new("authorization").map_err(|_| AdapterError::rejected())?,
+            value: SecretValue::new(value).map_err(|_| AdapterError::rejected())?,
         })
     } else {
         Ok(JsonAuth::Bearer(key))

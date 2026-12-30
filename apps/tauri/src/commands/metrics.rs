@@ -4,6 +4,7 @@ use tauri::State;
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn llm_metrics_list(
     context: State<'_, ApiContextSlot>,
     request: dto::LlmMetricsListRequest,
@@ -14,6 +15,7 @@ pub async fn llm_metrics_list(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn llm_metrics_get(
     context: State<'_, ApiContextSlot>,
     request: dto::LlmMetricGetRequest,
@@ -24,6 +26,7 @@ pub async fn llm_metrics_get(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn llm_metrics_for_message(
     context: State<'_, ApiContextSlot>,
     request: dto::LlmMetricForMessageRequest,
@@ -34,6 +37,7 @@ pub async fn llm_metrics_for_message(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn message_usage(
     context: State<'_, ApiContextSlot>,
     request: dto::LlmMetricForMessageRequest,
@@ -44,6 +48,7 @@ pub async fn message_usage(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn llm_metrics_clear(
     context: State<'_, ApiContextSlot>,
     request: dto::LlmMetricsClearRequest,

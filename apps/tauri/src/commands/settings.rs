@@ -4,6 +4,7 @@ use tauri::State;
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn settings_theme_read(
     context: State<'_, ApiContextSlot>,
     source: dto::FileSource,
@@ -14,6 +15,7 @@ pub async fn settings_theme_read(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn settings_theme_export(
     context: State<'_, ApiContextSlot>,
     request: dto::SettingsThemeExportRequest,
@@ -24,6 +26,7 @@ pub async fn settings_theme_export(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn settings_get(
     context: State<'_, ApiContextSlot>,
 ) -> Result<dto::SettingsView, ApiError> {
@@ -33,6 +36,7 @@ pub async fn settings_get(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn settings_update(
     context: State<'_, ApiContextSlot>,
     request: dto::SettingsCommandInput<dto::SettingsUpdateRequest>,
@@ -43,6 +47,7 @@ pub async fn settings_update(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn settings_sampler_defaults_update(
     context: State<'_, ApiContextSlot>,
     request: dto::SettingsCommandInput<dto::SettingsSamplerDefaultsUpdateRequest>,
@@ -53,6 +58,7 @@ pub async fn settings_sampler_defaults_update(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn content_filter_log(
     context: State<'_, ApiContextSlot>,
 ) -> Result<dto::ContentFilterLogView, ApiError> {
@@ -62,6 +68,7 @@ pub async fn content_filter_log(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn content_filter_clear(context: State<'_, ApiContextSlot>) -> Result<(), ApiError> {
     let context = context.snapshot()?;
     api::content_filter_clear(&context).await

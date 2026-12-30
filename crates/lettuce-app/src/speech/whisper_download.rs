@@ -295,6 +295,7 @@ impl<R: WhisperModelRepository + ?Sized, J: JobStore + ?Sized>
         }))
     }
 
+    #[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
     pub async fn run<S: WhisperDownloadSource + ?Sized>(
         &self,
         work: WhisperDownloadClaimedWork,

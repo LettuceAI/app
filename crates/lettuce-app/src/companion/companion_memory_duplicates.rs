@@ -140,6 +140,7 @@ fn store<E: MemoryEmbeddingEngine + ?Sized, R: DynamicMemoryRunRepository + ?Siz
 }
 
 #[allow(clippy::too_many_arguments)]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub(crate) async fn consolidate_duplicates<E, R, C, I>(
     engine: &E,
     repository: &R,

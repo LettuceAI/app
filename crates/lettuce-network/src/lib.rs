@@ -6,7 +6,7 @@ use std::{
     collections::HashSet,
     fmt,
     sync::{Arc, RwLock, Weak},
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 use lettuce_settings::{HeaderName, SecretValue};
@@ -412,7 +412,7 @@ impl ArtifactDownloadClient {
         .map_err(|_| ArtifactDownloadError::TimedOut)?
         .map_err(|error| {
             let error = error.without_url();
-            tracing::warn!(%error, "artifact request could not be sent");
+            tracing::warn!(?error, "artifact request could not be sent");
             ArtifactDownloadError::Transport {
                 reason: "artifact request could not be sent",
             }
@@ -440,7 +440,7 @@ impl ArtifactDownloadClient {
         .map_err(|_| ArtifactDownloadError::TimedOut)?
         .map_err(|error| {
             let error = error.without_url();
-            tracing::warn!(%error, "artifact body stream read failed");
+            tracing::warn!(?error, "artifact body stream read failed");
             ArtifactDownloadError::Transport {
                 reason: "artifact body stream read failed",
             }
@@ -508,7 +508,7 @@ impl ArtifactDownloadClient {
             .map_err(|_| ArtifactDownloadError::TimedOut)?
             .map_err(|error| {
                 let error = error.without_url();
-                tracing::warn!(%error, "artifact probe request could not be sent");
+                tracing::warn!(?error, "artifact probe request could not be sent");
                 ArtifactDownloadError::Transport {
                     reason: "artifact probe request could not be sent",
                 }
@@ -637,7 +637,7 @@ impl ArtifactDownloadClient {
             .map_err(|_| ArtifactDownloadError::TimedOut)?
             .map_err(|error| {
                 let error = error.without_url();
-                tracing::warn!(%error, "range request could not be sent");
+                tracing::warn!(?error, "range request could not be sent");
                 ArtifactDownloadError::Transport {
                     reason: "range request could not be sent",
                 }
@@ -705,7 +705,7 @@ impl ArtifactDownloadClient {
                 .map_err(|_| ArtifactDownloadError::TimedOut)?
                 .map_err(|error| {
                     let error = error.without_url();
-                    tracing::warn!(%error, "range body read failed");
+                    tracing::warn!(?error, "range body read failed");
                     ArtifactDownloadError::Transport {
                         reason: "range body read failed",
                     }
@@ -764,16 +764,18 @@ impl ArtifactDownloadClient {
         if offset > 0 {
             request = request.header(header::RANGE, format!("bytes={offset}-"));
         }
+        let started = Instant::now();
         let response = tokio::time::timeout(ARTIFACT_IDLE_TIMEOUT, request.send())
             .await
             .map_err(|_| ArtifactDownloadError::TimedOut)?
             .map_err(|error| {
                 let error = error.without_url();
-                tracing::warn!(%error, "artifact request could not be sent");
+                tracing::warn!(?error, "artifact request could not be sent");
                 ArtifactDownloadError::Transport {
                     reason: "artifact request could not be sent",
                 }
             })?;
+        log_response(&response, started);
         let status = response.status().as_u16();
         let start = if status == 206 {
             parse_content_range(response.headers(), expected_size)?
@@ -820,7 +822,7 @@ impl ArtifactDownloadStream {
             .map_err(|_| ArtifactDownloadError::TimedOut)?
             .map_err(|error| {
                 let error = error.without_url();
-                tracing::warn!(%error, "artifact body chunk read failed");
+                tracing::warn!(?error, "artifact body chunk read failed");
                 ArtifactDownloadError::Transport {
                     reason: "artifact body chunk read failed",
                 }
@@ -1366,8 +1368,10 @@ impl JsonClient {
             let current = request.try_clone().ok_or(JsonClientError::InvalidRequest {
                 reason: "request body cannot be cloned for a retry",
             })?;
+            let started = Instant::now();
             match current.send().await {
                 Ok(response) => {
+                    log_response(&response, started);
                     let delay = (attempt < max_retries)
                         .then(|| retry_delay_for_status(&response, attempt + 1))
                         .flatten();
@@ -1384,9 +1388,10 @@ impl JsonClient {
                 Err(error) => {
                     if attempt < max_retries && (error.is_timeout() || error.is_request()) {
                         attempt += 1;
+                        tracing::warn!(attempt, error = ?error.without_url(), "request failed and will be retried");
                         sleep(backoff_delay(attempt)).await;
                     } else {
-                        tracing::warn!(error = %error.without_url(), "request failed after the retry budget");
+                        tracing::warn!(error = ?error.without_url(), "request failed after the retry budget");
                         return Err(JsonClientError::Transport {
                             reason: "request failed after the retry budget",
                         });
@@ -1407,8 +1412,10 @@ impl JsonClient {
             let current = request.try_clone().ok_or(JsonClientError::InvalidRequest {
                 reason: "request body cannot be cloned for a retry",
             })?;
+            let started = Instant::now();
             match current.send().await {
                 Ok(response) => {
+                    log_response(&response, started);
                     let delay = (attempt < max_retries)
                         .then(|| retry_delay_for_status(&response, attempt + 1))
                         .flatten();
@@ -1426,9 +1433,10 @@ impl JsonClient {
                 Err(error) => {
                     if attempt < max_retries && (error.is_timeout() || error.is_request()) {
                         attempt += 1;
+                        tracing::warn!(attempt, error = ?error.without_url(), "request failed and will be retried");
                         sleep(backoff_delay(attempt)).await;
                     } else {
-                        tracing::warn!(error = %error.without_url(), "request failed after the retry budget");
+                        tracing::warn!(error = ?error.without_url(), "request failed after the retry budget");
                         return Err(JsonClientError::Transport {
                             reason: "request failed after the retry budget",
                         });
@@ -1629,13 +1637,15 @@ impl BulkHttpClient {
         let request = apply_static_headers(request, &static_headers)?;
         let request = apply_auth(request, auth)?;
         let request = apply_secret_headers(request, secret_headers)?;
+        let started = Instant::now();
         let response = request.send().await.map_err(|error| {
             let error = error.without_url();
-            tracing::warn!(%error, "get request could not be sent");
+            tracing::warn!(?error, "get request could not be sent");
             JsonClientError::Transport {
                 reason: "get request could not be sent",
             }
         })?;
+        log_response(&response, started);
         read_response_limited(response, MAX_BULK_RESPONSE_BYTES).await
     }
 
@@ -1674,13 +1684,15 @@ impl BulkHttpClient {
         let request = apply_static_headers(request, &static_headers)?;
         let request = apply_auth(request, auth)?;
         let request = apply_secret_headers(request, secret_headers)?;
+        let started = Instant::now();
         let response = request.send().await.map_err(|error| {
             let error = error.without_url();
-            tracing::warn!(%error, "post request could not be sent");
+            tracing::warn!(?error, "post request could not be sent");
             JsonClientError::Transport {
                 reason: "post request could not be sent",
             }
         })?;
+        log_response(&response, started);
         read_response_limited(response, MAX_BULK_RESPONSE_BYTES).await
     }
 }
@@ -1744,13 +1756,15 @@ impl BulkHttpClient {
         let request = apply_static_headers(request, &static_headers)?;
         let request = apply_auth(request, auth)?;
         let request = apply_secret_headers(request, secret_headers)?;
+        let started = Instant::now();
         let response = request.send().await.map_err(|error| {
             let error = error.without_url();
-            tracing::warn!(%error, "multipart request could not be sent");
+            tracing::warn!(?error, "multipart request could not be sent");
             JsonClientError::Transport {
                 reason: "multipart request could not be sent",
             }
         })?;
+        log_response(&response, started);
         read_response_limited(response, MAX_BULK_RESPONSE_BYTES).await
     }
 
@@ -1768,6 +1782,7 @@ impl BulkHttpClient {
                 reason: "request url is not http or https",
             });
         }
+        let started = Instant::now();
         let response = self
             .fetch_client()?
             .get(parsed)
@@ -1775,12 +1790,26 @@ impl BulkHttpClient {
             .await
             .map_err(|error| {
                 let error = error.without_url();
-                tracing::warn!(%error, "fetch request could not be sent");
+                tracing::warn!(?error, "fetch request could not be sent");
                 JsonClientError::Transport {
                     reason: "fetch request could not be sent",
                 }
             })?;
+        log_response(&response, started);
         read_response_limited(response, MAX_BULK_RESPONSE_BYTES).await
+    }
+}
+
+/// Logs what a server answered, without the query, which can hold a key.
+fn log_response(response: &reqwest::Response, started: Instant) {
+    let host = response.url().host_str().unwrap_or_default();
+    let path = response.url().path();
+    let status = response.status().as_u16();
+    let elapsed_ms = started.elapsed().as_millis();
+    if status >= 400 {
+        tracing::warn!(host, path, status, elapsed_ms, "HTTP response");
+    } else {
+        tracing::debug!(host, path, status, elapsed_ms, "HTTP response");
     }
 }
 
@@ -2006,7 +2035,7 @@ async fn read_response_limited(
     let mut response = response;
     while let Some(chunk) = response.chunk().await.map_err(|error| {
         let error = error.without_url();
-        tracing::warn!(%error, "response body chunk read failed");
+        tracing::warn!(?error, "response body chunk read failed");
         JsonClientError::Transport {
             reason: "response body chunk read failed",
         }

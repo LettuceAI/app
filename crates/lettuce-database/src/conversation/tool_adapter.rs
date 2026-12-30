@@ -236,6 +236,14 @@ pub(super) fn transition_in(
     if changed != 1 {
         return Err(ConversationRepositoryError::Conflict);
     }
+    let tool = updated.definition_name.as_str();
+    let turn_id = updated.turn_id;
+    let status = status_name(updated.status);
+    if let Some(code) = failure_code {
+        tracing::warn!(%turn_id, tool, status, code, "tool call failed");
+    } else {
+        tracing::debug!(%turn_id, tool, status, "tool call changed");
+    }
     get_in(transaction, transition.id)
 }
 

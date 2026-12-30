@@ -103,6 +103,7 @@ where
         Ok(request)
     }
 
+    #[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
     pub async fn preview<E, A>(
         &self,
         request: &VoiceDesignRequest,
@@ -169,6 +170,7 @@ where
         Ok(previews)
     }
 
+    #[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
     pub async fn create_voice<E: VoiceDesignRuntime + ?Sized>(
         &self,
         request: &VoiceCreationRequest,

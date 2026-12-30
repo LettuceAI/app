@@ -101,6 +101,7 @@ impl crate::AppBackend {
     }
 
     /// The model editor's fit estimate.
+    #[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
     pub async fn llama_context_info(
         &self,
         request: lettuce_local_llm::context_info::ContextInfoRequest,
@@ -112,6 +113,7 @@ impl crate::AppBackend {
     }
 
     /// The chat template embedded in a model file.
+    #[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
     pub async fn llama_embedded_chat_template(
         &self,
         model_path: String,
@@ -126,6 +128,7 @@ impl crate::AppBackend {
 
     /// Frees the loaded model and its cached contexts; nothing to do before
     /// the runtime first ran.
+    #[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
     pub async fn unload_local_llama(&self) -> Result<(), LocalLlamaCommandError> {
         let Some(local_llama) = self.started_local_llama() else {
             return Ok(());

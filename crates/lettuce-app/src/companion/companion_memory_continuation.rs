@@ -78,6 +78,7 @@ impl<
     }
 
     #[allow(clippy::too_many_arguments)]
+    #[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
     pub async fn continue_after_round(
         &self,
         run_id: DynamicMemoryRunId,

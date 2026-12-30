@@ -88,6 +88,7 @@ where
         }
     }
 
+    #[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
     pub async fn export(
         &self,
         app_version: impl Into<String>,
@@ -104,6 +105,7 @@ where
     /// incomplete backup and must be discarded. An account secret the store
     /// reports missing is left out and named in the result instead of failing
     /// the backup; the Hugging Face and CivitAI tokens are included when set.
+    #[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
     pub async fn export_to<W: std::io::Write>(
         &self,
         out: W,
@@ -115,6 +117,7 @@ where
             .await
     }
 
+    #[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
     pub async fn export_to_controlled<W: std::io::Write>(
         &self,
         out: W,

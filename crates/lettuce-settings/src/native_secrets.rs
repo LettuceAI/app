@@ -149,6 +149,7 @@ impl NativeSecretStore {
 
 #[async_trait]
 impl SecretStore for NativeSecretStore {
+    #[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
     async fn put(
         &self,
         record: SecretRecord,
@@ -215,6 +216,7 @@ impl SecretStore for NativeSecretStore {
         ))
     }
 
+    #[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
     async fn load(
         &self,
         reference: &SecretRef,
@@ -234,6 +236,7 @@ impl SecretStore for NativeSecretStore {
         })
     }
 
+    #[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
     async fn status(
         &self,
         reference: &SecretRef,
@@ -254,6 +257,7 @@ impl SecretStore for NativeSecretStore {
         ))
     }
 
+    #[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
     async fn delete(
         &self,
         reference: &SecretRef,

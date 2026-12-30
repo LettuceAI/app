@@ -159,12 +159,25 @@ fn start<R: Runtime>(app: &mut App<R>) -> Result<(), Box<dyn std::error::Error>>
     .ok_or("file logging is unavailable")?;
     lettuce_observability::install_panic_reports(log_directory.clone());
     app.manage(output);
+    let started = std::time::Instant::now();
+    tracing::info!(
+        version = %lettuce_app::app_version(env!("CARGO_PKG_VERSION")),
+        os = std::env::consts::OS,
+        arch = std::env::consts::ARCH,
+        webview = %app.handle().webview_version().unwrap_or_default(),
+        "app starting"
+    );
+    lettuce_app::log_sqlite_errors();
     let secrets = Arc::new(lettuce_settings::NativeSecretStore::try_new()?);
     let context = open_context(app.handle(), secrets).map_err(|error| error.message)?;
     let workers = tauri::async_runtime::block_on(lettuce_app::api::startup(&context))
         .map_err(|error| error.message)?;
     app.manage(ApiContextSlot::new(Arc::new(context)));
     app.manage(Workers(Mutex::new(Some(workers))));
+    tracing::info!(
+        elapsed_ms = started.elapsed().as_millis(),
+        "backend started"
+    );
     start_analytics(app.handle());
     Ok(())
 }

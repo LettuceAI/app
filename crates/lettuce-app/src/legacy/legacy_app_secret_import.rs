@@ -9,6 +9,7 @@ use lettuce_transfer::ProviderBackupSecret;
 
 /// Stores the missing tokens and records each one it wrote in `written`, so a
 /// failed restore can remove them again.
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub(crate) async fn store_legacy_app_secrets<S: SecretStore + ?Sized>(
     store: &S,
     secrets: &[ProviderBackupSecret],

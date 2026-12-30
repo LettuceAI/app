@@ -270,6 +270,12 @@ pub struct ApiError {
     pub details: Option<ApiErrorDetails>,
 }
 
+impl std::fmt::Display for ApiError {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(formatter, "{:?}: {}", self.code, self.message)
+    }
+}
+
 /// Application-wide events the host broadcasts to every window.
 /// `ConversationChanged` follows a committed write to the conversation (lists
 /// and open views re-read it), `ConversationRemoved` its purge, and

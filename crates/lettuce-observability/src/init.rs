@@ -178,14 +178,22 @@ pub struct LocalOutput {
     pub sink: LogSink,
 }
 
+type OutputLayers = Vec<Box<dyn tracing_subscriber::Layer<Registry> + Send + Sync>>;
+
+/// Applies the filter to every output. It must wrap the list: a filter that
+/// is one of a `Vec` of layers does not stop events its neighbours accept.
+fn filtered(directives: &str, layers: OutputLayers) -> impl tracing::Subscriber + Send + Sync {
+    Registry::default()
+        .with(layers)
+        .with(build_filter(directives))
+}
+
 /// Installs the single process-wide subscriber. `None` is returned when
 /// local output is not configured.
 pub fn install(config: ObservabilityConfig) -> Result<Option<LocalOutput>, InitError> {
     config.validate()?;
 
-    let filter = build_filter(&config.filter);
-    let mut layers: Vec<Box<dyn tracing_subscriber::Layer<Registry> + Send + Sync>> = Vec::new();
-    layers.push(Box::new(filter));
+    let mut layers: OutputLayers = Vec::new();
 
     match config.stderr_format {
         StderrFormat::Compact => layers.push(Box::new(
@@ -209,7 +217,7 @@ pub fn install(config: ObservabilityConfig) -> Result<Option<LocalOutput>, InitE
         output = Some(local);
     }
 
-    let subscriber = Registry::default().with(layers);
+    let subscriber = filtered(&config.filter, layers);
     tracing::subscriber::set_global_default(subscriber).map_err(|_| InitError::AlreadyInstalled)?;
 
     Ok(output)
@@ -219,6 +227,55 @@ pub fn install(config: ObservabilityConfig) -> Result<Option<LocalOutput>, InitE
 mod slice12_tests {
     use super::*;
     use std::sync::{Arc, Mutex};
+
+    struct SeenLevels(Arc<Mutex<Vec<tracing::Level>>>);
+
+    impl tracing_subscriber::Layer<Registry> for SeenLevels {
+        fn on_event(
+            &self,
+            event: &tracing::Event<'_>,
+            _: tracing_subscriber::layer::Context<'_, Registry>,
+        ) {
+            self.0
+                .lock()
+                .expect("levels")
+                .push(*event.metadata().level());
+        }
+    }
+
+    #[test]
+    fn the_configured_filter_applies_to_every_output() {
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let subscriber = filtered("info", vec![Box::new(SeenLevels(Arc::clone(&seen)))]);
+        tracing::subscriber::with_default(subscriber, || {
+            tracing::debug!("left out");
+            tracing::info!("kept");
+            tracing::warn!("kept");
+        });
+        assert_eq!(
+            *seen.lock().expect("levels"),
+            [tracing::Level::INFO, tracing::Level::WARN]
+        );
+    }
+
+    #[test]
+    fn the_default_filter_is_verbose_for_the_app_and_quiet_for_libraries() {
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let subscriber = filtered(
+            &ObservabilityConfig::default().filter,
+            vec![Box::new(SeenLevels(Arc::clone(&seen)))],
+        );
+        tracing::subscriber::with_default(subscriber, || {
+            tracing::debug!(target: "lettuce_app::api", "kept");
+            tracing::trace!(target: "lettuce_app::api", "left out");
+            tracing::info!(target: "hyper_util::client", "left out");
+            tracing::warn!(target: "hyper_util::client", "kept");
+        });
+        assert_eq!(
+            *seen.lock().expect("levels"),
+            [tracing::Level::DEBUG, tracing::Level::WARN]
+        );
+    }
 
     #[test]
     fn append_is_written_before_return_and_mirror_follows_the_write() {

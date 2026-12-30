@@ -1,4 +1,5 @@
 import { Component, type ErrorInfo, type ReactNode } from "react";
+import { logUiError } from "@/api/error-log";
 import { FatalErrorScreen } from "./FatalErrorScreen";
 
 interface FatalErrorBoundaryProps {
@@ -20,6 +21,7 @@ export class FatalErrorBoundary extends Component<FatalErrorBoundaryProps, Fatal
 
   override componentDidCatch(error: unknown, info: ErrorInfo) {
     console.error("fatal UI error", error, info.componentStack);
+    logUiError("fatal", error, info.componentStack ?? "");
   }
 
   override render() {

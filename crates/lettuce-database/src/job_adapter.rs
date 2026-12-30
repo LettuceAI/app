@@ -887,8 +887,40 @@ fn apply_to_job_set<R>(
 ) -> Result<R, StoreError> {
     let store = InMemoryJobStore::restore_working_set(before.values().cloned().collect())?;
     let result = operation(&store)?;
-    persist_changes(transaction, &before, &records_by_id(store.stored_records()))?;
+    let after = records_by_id(store.stored_records());
+    persist_changes(transaction, &before, &after)?;
+    log_job_changes(&before, &after);
     Ok(result)
+}
+
+/// Logs jobs that are new or reached another state or stage; progress is
+/// left out.
+fn log_job_changes(before: &JobRecords, after: &JobRecords) {
+    use lettuce_jobs::JobState;
+
+    for (id, record) in after {
+        let job = &record.snapshot;
+        let previous = before.get(id).map(|stored| &stored.snapshot);
+        if previous.is_some_and(|old| old.state == job.state && old.stage == job.stage) {
+            continue;
+        }
+        let (kind, state) = (job.kind, job.state);
+        match state {
+            JobState::Failed | JobState::Interrupted => {
+                tracing::warn!(job_id = %id, ?kind, ?state, error = ?job.error, "job ended");
+            }
+            JobState::Succeeded | JobState::Cancelled => {
+                tracing::info!(job_id = %id, ?kind, ?state, "job ended");
+            }
+            JobState::Queued
+            | JobState::Claimed
+            | JobState::Running
+            | JobState::CancellationRequested
+            | JobState::CleaningUp => {
+                tracing::debug!(job_id = %id, ?kind, ?state, stage = ?job.stage.name, "job changed");
+            }
+        }
+    }
 }
 
 pub(crate) fn records_by_id(records: Vec<StoredJobRecord>) -> BTreeMap<JobId, StoredJobRecord> {

@@ -93,6 +93,7 @@ pub struct DatabaseFileLifecycle {
 }
 
 impl AppDatabaseLocation {
+    #[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
     pub async fn file_lifecycle(&self) -> Result<DatabaseFileLifecycle, AppDatabaseLocationError> {
         let location = self.clone();
         tokio::task::spawn_blocking(move || location.acquire_file_lifecycle(true))

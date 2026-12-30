@@ -7,6 +7,7 @@ use tauri::State;
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn ollama_models_list(
     context: State<'_, ApiContextSlot>,
     request: OllamaModelsRequest,
@@ -17,6 +18,7 @@ pub async fn ollama_models_list(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn ollama_model_delete(
     context: State<'_, ApiContextSlot>,
     request: OllamaModelDeleteRequest,
@@ -27,6 +29,7 @@ pub async fn ollama_model_delete(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn ollama_pull(
     context: State<'_, ApiContextSlot>,
     request: OllamaPullRequest,

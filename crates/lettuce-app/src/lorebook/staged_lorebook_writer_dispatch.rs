@@ -128,6 +128,7 @@ impl<
     }
 
     #[allow(clippy::too_many_arguments)]
+    #[tracing::instrument(level = "debug", skip_all)]
     pub async fn run_batch<I: lettuce_conversations::InferencePort + ?Sized>(
         &self,
         batch: &crate::StagedLorebookWriterBatchAdmission,

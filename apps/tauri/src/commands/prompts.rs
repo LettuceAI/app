@@ -4,6 +4,7 @@ use tauri::State;
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn prompts_list(
     context: State<'_, ApiContextSlot>,
     request: dto::PromptsListRequest,
@@ -14,6 +15,7 @@ pub async fn prompts_list(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn prompt_get(
     context: State<'_, ApiContextSlot>,
     request: dto::PromptGetRequest,
@@ -24,6 +26,7 @@ pub async fn prompt_get(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn prompt_create(
     context: State<'_, ApiContextSlot>,
     request: dto::PromptCreateRequest,
@@ -34,6 +37,7 @@ pub async fn prompt_create(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn prompt_update(
     context: State<'_, ApiContextSlot>,
     request: dto::PromptUpdateRequest,
@@ -44,6 +48,7 @@ pub async fn prompt_update(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn prompt_delete(
     context: State<'_, ApiContextSlot>,
     request: dto::PromptDeleteRequest,
@@ -54,6 +59,7 @@ pub async fn prompt_delete(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn prompt_builtin_reset(
     context: State<'_, ApiContextSlot>,
     request: dto::PromptBuiltinResetRequest,
@@ -64,6 +70,7 @@ pub async fn prompt_builtin_reset(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn prompt_builtin_update_get(
     context: State<'_, ApiContextSlot>,
     request: dto::PromptBuiltinUpdateGetRequest,
@@ -74,6 +81,7 @@ pub async fn prompt_builtin_update_get(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn prompt_builtin_update_apply(
     context: State<'_, ApiContextSlot>,
     request: dto::PromptBuiltinUpdateApplyRequest,
@@ -84,6 +92,7 @@ pub async fn prompt_builtin_update_apply(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn prompts_builtin_updates_pending(
     context: State<'_, ApiContextSlot>,
 ) -> Result<dto::PromptBuiltinUpdatesPending, ApiError> {
@@ -93,6 +102,7 @@ pub async fn prompts_builtin_updates_pending(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn prompt_app_default_set(
     context: State<'_, ApiContextSlot>,
     request: dto::PromptAppDefaultSetRequest,
@@ -103,6 +113,7 @@ pub async fn prompt_app_default_set(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn prompt_preview(
     context: State<'_, ApiContextSlot>,
     request: dto::PromptPreviewRequest,
@@ -113,6 +124,7 @@ pub async fn prompt_preview(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn prompt_placeholders(
     context: State<'_, ApiContextSlot>,
     request: dto::PromptPlaceholdersRequest,
@@ -123,6 +135,7 @@ pub async fn prompt_placeholders(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn prompt_validate(
     context: State<'_, ApiContextSlot>,
     request: dto::PromptValidateRequest,

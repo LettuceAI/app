@@ -280,6 +280,7 @@ where
         + lettuce_context::GroupLorebookBindingRepository,
     I: InferencePort + ?Sized,
 {
+    #[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
     pub async fn execute_next<C>(
         &self,
         request: ConversationGenerationWorkerRequest,
@@ -442,6 +443,7 @@ where
         }
     }
 
+    #[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
     pub async fn execute<C>(
         &self,
         request: ConversationGenerationExecutionRequest,
@@ -457,6 +459,7 @@ where
     /// Runs like `execute`, calling `on_claimed` once the job is claimed and
     /// before inference starts; a stream sink it returns replaces the
     /// request's.
+    #[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
     pub async fn execute_with<C, F>(
         &self,
         request: ConversationGenerationExecutionRequest,
@@ -562,6 +565,7 @@ where
         Ok(ConversationGenerationExecutionOutcome::Settled(settled))
     }
 
+    #[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
     pub async fn run(
         &self,
         work: &ConversationGenerationClaimedWork,
@@ -876,6 +880,7 @@ where
     /// them. A group renders for `speaker`, else its first enabled member.
     /// Memory is the conversation's stored summary and current memories.
     /// Returns the context and whether scene entries are left out.
+    #[tracing::instrument(level = "debug", skip_all, err(Debug, level = "debug"))]
     pub(crate) async fn prompt_preview_context(
         &self,
         conversation_id: lettuce_types::ConversationId,
@@ -1742,6 +1747,7 @@ where
         Ok(snapshot)
     }
 
+    #[tracing::instrument(level = "debug", skip_all, err(Debug, level = "debug"))]
     pub(crate) async fn build_input(
         &self,
         work: &ConversationGenerationClaimedWork,

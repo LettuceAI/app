@@ -43,12 +43,13 @@ pub(crate) async fn verify_api_key<S: SecretStore + ?Sized>(
         });
     }
     let credentials = Credentials::from(account);
-    let descriptor = crate::catalog::provider_descriptor(&kind).ok_or(AdapterError::Rejected)?;
+    let descriptor =
+        crate::catalog::provider_descriptor(&kind).ok_or_else(|| AdapterError::rejected())?;
     let endpoint = account
         .endpoint
         .as_deref()
         .or(descriptor.default_endpoint)
-        .ok_or(AdapterError::Rejected)?;
+        .ok_or_else(|| AdapterError::rejected())?;
     let (probe, auth_plan, headers): (
         Probe,
         AuthPlan,
@@ -78,7 +79,7 @@ pub(crate) async fn verify_api_key<S: SecretStore + ?Sized>(
                 path: Cow::Borrowed("/models"),
             },
             AuthPlan::Header(
-                HeaderName::new("x-goog-api-key").map_err(|_| AdapterError::Rejected)?,
+                HeaderName::new("x-goog-api-key").map_err(|_| AdapterError::rejected())?,
             ),
             &ACCEPT_ONLY,
         ),
@@ -104,14 +105,14 @@ pub(crate) async fn verify_api_key<S: SecretStore + ?Sized>(
             Probe::Get {
                 path: Cow::Borrowed(versioned(endpoint, "/v1/models", "/models")),
             },
-            AuthPlan::Header(HeaderName::new("x-api-key").map_err(|_| AdapterError::Rejected)?),
+            AuthPlan::Header(HeaderName::new("x-api-key").map_err(|_| AdapterError::rejected())?),
             &ACCEPT_ONLY,
         ),
         (ProviderProtocol::Anthropic, "anthropic") => (
             Probe::Get {
                 path: Cow::Borrowed(versioned(endpoint, "/v1/models", "/models")),
             },
-            AuthPlan::Header(HeaderName::new("x-api-key").map_err(|_| AdapterError::Rejected)?),
+            AuthPlan::Header(HeaderName::new("x-api-key").map_err(|_| AdapterError::rejected())?),
             &ANTHROPIC_HEADERS,
         ),
         (_, "custom" | "custom-anthropic") => {
@@ -142,7 +143,7 @@ pub(crate) async fn verify_api_key<S: SecretStore + ?Sized>(
             AuthPlan::OptionalBearer,
             &ACCEPT_ONLY,
         ),
-        _ => return Err(AdapterError::Rejected),
+        _ => return Err(AdapterError::rejected()),
     };
     if matches!(probe, Probe::AlwaysValid) {
         return Ok(KeyVerification {
@@ -162,7 +163,7 @@ pub(crate) async fn verify_api_key<S: SecretStore + ?Sized>(
         account.config,
         ProviderConfig::Standard | ProviderConfig::Custom(_) | ProviderConfig::Ollama(_)
     ) {
-        return Err(AdapterError::Rejected);
+        return Err(AdapterError::rejected());
     }
     let auth = load_auth(auth_plan, secret_store, &credentials).await?;
     let secret_headers = load_secret_headers(secret_store, &credentials).await?;
@@ -180,7 +181,7 @@ pub(crate) async fn verify_api_key<S: SecretStore + ?Sized>(
         sensitive.push(
             value
                 .with(|secret| lettuce_settings::SecretValue::new(secret))
-                .map_err(|_| AdapterError::Rejected)?,
+                .map_err(|_| AdapterError::rejected())?,
         );
     }
     let policy = probe_policy(&credentials);

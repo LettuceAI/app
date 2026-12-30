@@ -4,6 +4,7 @@ use std::fmt::Write as _;
 use std::io::Write as _;
 
 use tracing::field::{Field, Visit};
+use tracing::span::{Attributes, Id};
 use tracing::{Event, Subscriber};
 use tracing_subscriber::fmt::MakeWriter;
 use tracing_subscriber::layer::{Context, Layer};
@@ -38,7 +39,8 @@ impl Visit for EventFields {
     }
 }
 
-/// Writes every event it sees as one sanitized log line.
+/// Writes every event it sees as one sanitized log line, and a line when a
+/// span opens and when it closes, with its duration.
 pub struct LineLayer<W> {
     writer: W,
 }
@@ -55,6 +57,42 @@ impl<W> LineLayer<W> {
     }
 }
 
+/// When a span opened and the fields it opened with, kept for its last line.
+struct OpenedSpan {
+    at: std::time::Instant,
+    fields: String,
+}
+
+fn source_of(metadata: &tracing::Metadata<'_>) -> Option<String> {
+    metadata
+        .file()
+        .filter(|file| {
+            std::path::Path::new(file).is_relative() && !file.contains(char::is_whitespace)
+        })
+        .zip(metadata.line())
+        .map(|(file, line)| format!("{file}:{line}:1"))
+}
+
+fn write_fields(message: &mut String, component: &str, fields: &[(&'static str, String)]) {
+    for (name, value) in fields {
+        if SECRET_PARAMETERS.contains(&name.to_ascii_lowercase().as_str()) {
+            let _ = write!(message, " {name}=***");
+        } else {
+            let _ = write!(message, " {name}={}", sanitize_message(component, value));
+        }
+    }
+}
+
+fn span_entry(metadata: &tracing::Metadata<'_>, message: String) -> LogEntry {
+    LogEntry {
+        timestamp: chrono::Local::now().to_rfc3339(),
+        level: metadata.level().as_str().to_owned(),
+        component: metadata.target().to_owned(),
+        function: source_of(metadata),
+        message,
+    }
+}
+
 pub(crate) fn event_entry<S>(event: &Event<'_>, context: &Context<'_, S>) -> LogEntry
 where
     S: Subscriber + for<'a> LookupSpan<'a>,
@@ -65,13 +103,7 @@ where
     let component = fields
         .component
         .unwrap_or_else(|| metadata.target().to_owned());
-    let function = metadata
-        .file()
-        .filter(|file| {
-            std::path::Path::new(file).is_relative() && !file.contains(char::is_whitespace)
-        })
-        .zip(metadata.line())
-        .map(|(file, line)| format!("{file}:{line}:1"));
+    let function = source_of(metadata);
     let span_path = context.event_scope(event).map(|scope| {
         scope
             .from_root()
@@ -83,13 +115,7 @@ where
         &component,
         fields.message.as_deref().unwrap_or("(no message)"),
     );
-    for (name, value) in &fields.rest {
-        if SECRET_PARAMETERS.contains(&name.to_ascii_lowercase().as_str()) {
-            let _ = write!(message, " {name}=***");
-        } else {
-            let _ = write!(message, " {name}={}", sanitize_message(&component, value));
-        }
-    }
+    write_fields(&mut message, &component, &fields.rest);
     if let Some(path) = span_path {
         let _ = write!(message, " [span={path}]");
     }
@@ -102,6 +128,17 @@ where
     }
 }
 
+impl<W> LineLayer<W>
+where
+    W: for<'w> MakeWriter<'w>,
+{
+    fn write(&self, entry: &LogEntry) {
+        if let Err(error) = self.writer.make_writer().write_all(entry.line().as_bytes()) {
+            eprintln!("log output failed: {error}");
+        }
+    }
+}
+
 impl<S, W> Layer<S> for LineLayer<W>
 where
     S: Subscriber + for<'a> LookupSpan<'a>,
@@ -111,9 +148,47 @@ where
         if *event.metadata().level() == tracing::Level::TRACE {
             return;
         }
-        let line = event_entry(event, &context).line();
-        if let Err(error) = self.writer.make_writer().write_all(line.as_bytes()) {
-            eprintln!("log output failed: {error}");
-        }
+        self.write(&event_entry(event, &context));
+    }
+
+    fn on_new_span(&self, attributes: &Attributes<'_>, id: &Id, context: Context<'_, S>) {
+        let metadata = attributes.metadata();
+        let Some(span) = context
+            .span(id)
+            .filter(|_| *metadata.level() != tracing::Level::TRACE)
+        else {
+            return;
+        };
+        let mut recorded = EventFields::default();
+        attributes.record(&mut recorded);
+        let mut fields = String::new();
+        write_fields(&mut fields, metadata.target(), &recorded.rest);
+        self.write(&span_entry(
+            metadata,
+            format!("{} started{fields}", metadata.name()),
+        ));
+        span.extensions_mut().insert(OpenedSpan {
+            at: std::time::Instant::now(),
+            fields,
+        });
+    }
+
+    fn on_close(&self, id: Id, context: Context<'_, S>) {
+        let Some(span) = context.span(&id) else {
+            return;
+        };
+        let Some(opened) = span.extensions_mut().remove::<OpenedSpan>() else {
+            return;
+        };
+        let metadata = span.metadata();
+        self.write(&span_entry(
+            metadata,
+            format!(
+                "{} ended elapsed_ms={}{}",
+                metadata.name(),
+                opened.at.elapsed().as_millis(),
+                opened.fields
+            ),
+        ));
     }
 }

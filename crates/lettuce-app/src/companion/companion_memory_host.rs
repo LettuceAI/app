@@ -823,6 +823,7 @@ where
     }
 
     /// Runs one claimed cycle with live inputs and settles its job.
+    #[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
     pub async fn run_claimed(
         &self,
         work: CompanionMemoryClaimedWork,
@@ -860,6 +861,7 @@ where
         result
     }
 
+    #[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
     pub async fn run_claimed_with_stream(
         &self,
         work: CompanionMemoryClaimedWork,
@@ -942,6 +944,7 @@ where
     /// Runs passes until no successful cycle or new turn can leave another
     /// window due. Failed and idle passes wait for the next turn.
     #[allow(clippy::too_many_arguments)]
+    #[tracing::instrument(level = "debug", skip_all)]
     pub async fn drive(
         &self,
         scheduler: &crate::PostTurnMemoryScheduler,
@@ -989,6 +992,7 @@ where
     /// Must run before any pass: runs each queued memory job whose window is
     /// still due, fails one the app stopped during too often and cancels the
     /// rest.
+    #[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
     pub async fn resume_after_restart(
         &self,
         worker_id: WorkerId,

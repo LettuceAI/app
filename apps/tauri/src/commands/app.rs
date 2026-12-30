@@ -21,6 +21,7 @@ pub(crate) async fn app_status<R: Runtime>(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn app_ui_state_update(
     context: State<'_, ApiContextSlot>,
     request: AppUiStateUpdateRequest,
@@ -31,6 +32,7 @@ pub async fn app_ui_state_update(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn purge_notices_list(
     context: State<'_, ApiContextSlot>,
 ) -> Result<PurgeNoticeList, ApiError> {
@@ -40,6 +42,7 @@ pub async fn purge_notices_list(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn purge_notice_dismiss(
     context: State<'_, ApiContextSlot>,
     request: PurgeNoticeDismissRequest,
@@ -50,6 +53,7 @@ pub async fn purge_notice_dismiss(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn app_usage_days(
     context: State<'_, ApiContextSlot>,
 ) -> Result<lettuce_contracts::AppUsageDaysView, ApiError> {
@@ -59,6 +63,7 @@ pub async fn app_usage_days(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn legacy_state(
     context: State<'_, ApiContextSlot>,
 ) -> Result<lettuce_contracts::LegacyState, ApiError> {
@@ -68,6 +73,7 @@ pub async fn legacy_state(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn app_update_check(
     context: State<'_, ApiContextSlot>,
 ) -> Result<AppUpdateCheck, ApiError> {
@@ -77,6 +83,7 @@ pub async fn app_update_check(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn app_update_download(
     context: State<'_, ApiContextSlot>,
     request: AppUpdateRequest,
@@ -89,6 +96,7 @@ pub async fn app_update_download(
 /// the macOS disk image mounts.
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn app_update_open(
     context: State<'_, ApiContextSlot>,
     request: AppUpdateRequest,

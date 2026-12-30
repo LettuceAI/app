@@ -5,8 +5,10 @@
 pub use models::provider_control_adapter::{CertificateImportError, linked_audio_provider_id};
 
 mod change_signal;
+mod error_log;
 mod settings_api;
 pub use change_signal::LibraryKind;
+pub use error_log::log_sqlite_errors;
 mod job_adapter;
 pub(crate) mod job_details_adapter;
 pub use job_adapter::ManualSceneImageAdmission;
@@ -893,18 +895,25 @@ impl Database {
         Ok(())
     }
 
+    #[track_caller]
     fn connection(&self) -> Result<write_fence::DatabaseConnection<'_>, DatabaseError> {
+        let source = std::panic::Location::caller();
         if self
             .foreign_keys_lost
             .load(std::sync::atomic::Ordering::SeqCst)
         {
             return Err(DatabaseError::ForeignKeysLost);
         }
+        let started = std::time::Instant::now();
         let connection = self.connection.lock().map_err(|_| DatabaseError::Lock)?;
+        let waited_ms = started.elapsed().as_millis();
+        if waited_ms >= 100 {
+            tracing::debug!(waited_ms, %source, "waited for the database");
+        }
         if self.closed.load(std::sync::atomic::Ordering::Acquire) {
             return Err(DatabaseError::Closed);
         }
-        write_fence::DatabaseConnection::new(connection, self.write_access.as_ref())
+        write_fence::DatabaseConnection::new(connection, self.write_access.as_ref(), source)
     }
 }
 
@@ -1060,6 +1069,7 @@ fn apply_migration_transaction(
          id INTEGER PRIMARY KEY, checksum TEXT NOT NULL, applied_at INTEGER NOT NULL\
          ) STRICT;",
     )?;
+    let mut applied = Vec::new();
     for migration in migrations {
         let checksum = migration_checksum(migration.checksum_source());
         let existing = transaction
@@ -1075,7 +1085,10 @@ fn apply_migration_transaction(
             }
             continue;
         }
-        migration.apply(&transaction)?;
+        migration.apply(&transaction).inspect_err(
+            |error| tracing::error!(id = migration.id, %error, "database migration failed"),
+        )?;
+        applied.push(migration.id);
         transaction.execute(
             "INSERT INTO schema_migrations (id, checksum, applied_at) VALUES (?1, ?2, ?3)",
             params![migration.id, checksum, now()?.get()],
@@ -1084,10 +1097,14 @@ fn apply_migration_transaction(
     if rebuilt {
         let mut check = transaction.prepare("PRAGMA foreign_key_check")?;
         if check.query([])?.next()?.is_some() {
+            tracing::error!("a database migration left broken references");
             return Err(rusqlite::Error::InvalidQuery.into());
         }
     }
     transaction.commit()?;
+    if !applied.is_empty() {
+        tracing::info!(?applied, "database migrations applied");
+    }
     Ok(())
 }
 

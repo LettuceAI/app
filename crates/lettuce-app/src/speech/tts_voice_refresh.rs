@@ -41,6 +41,7 @@ where
 
     /// Voices of an ElevenLabs account's library matching `search`, not
     /// cached; an OpenAI-compatible provider has none to search.
+    #[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
     pub async fn search<D: VoiceSearch + ?Sized>(
         &self,
         provider_id: AudioProviderId,
@@ -87,6 +88,7 @@ where
             .map_err(TtsVoiceRefreshError::Discovery)
     }
 
+    #[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
     pub async fn refresh<D: VoiceDiscovery + ?Sized>(
         &self,
         provider_id: AudioProviderId,

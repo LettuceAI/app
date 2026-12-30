@@ -210,6 +210,7 @@ impl<R: SynthesisRepository + ?Sized, J: JobStore + ?Sized> TtsSynthesisCoordina
         }
     }
 
+    #[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
     pub async fn run<S, E, A>(
         &self,
         work: TtsSynthesisClaimedWork,
@@ -228,6 +229,7 @@ impl<R: SynthesisRepository + ?Sized, J: JobStore + ?Sized> TtsSynthesisCoordina
             .await
     }
 
+    #[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
     pub async fn run_with_clock<S, E, A>(
         &self,
         work: TtsSynthesisClaimedWork,

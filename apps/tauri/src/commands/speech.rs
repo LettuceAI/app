@@ -4,6 +4,7 @@ use tauri::State;
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn whisper_catalog(
     context: State<'_, ApiContextSlot>,
 ) -> Result<dto::WhisperCatalog, ApiError> {
@@ -13,6 +14,7 @@ pub async fn whisper_catalog(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn whisper_models_list(
     context: State<'_, ApiContextSlot>,
 ) -> Result<dto::WhisperInstalledModels, ApiError> {
@@ -22,6 +24,7 @@ pub async fn whisper_models_list(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn whisper_download(
     context: State<'_, ApiContextSlot>,
     request: dto::WhisperModelRequest,
@@ -32,6 +35,7 @@ pub async fn whisper_download(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn whisper_delete(
     context: State<'_, ApiContextSlot>,
     request: dto::WhisperModelRequest,
@@ -42,6 +46,7 @@ pub async fn whisper_delete(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn whisper_preload(
     context: State<'_, ApiContextSlot>,
     request: dto::WhisperPreloadRequest,
@@ -52,6 +57,7 @@ pub async fn whisper_preload(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn whisper_clear_cache(
     context: State<'_, ApiContextSlot>,
 ) -> Result<dto::WhisperCacheCleared, ApiError> {
@@ -61,6 +67,7 @@ pub async fn whisper_clear_cache(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn whisper_dictation_model_set(
     context: State<'_, ApiContextSlot>,
     request: dto::DictationModelSetRequest,
@@ -71,6 +78,7 @@ pub async fn whisper_dictation_model_set(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn speech_cloud_models(
     context: State<'_, ApiContextSlot>,
     request: dto::SpeechCloudModelsRequest,
@@ -81,6 +89,7 @@ pub async fn speech_cloud_models(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn transcribe_file(
     context: State<'_, ApiContextSlot>,
     request: dto::TranscribeFileRequest,
@@ -91,6 +100,7 @@ pub async fn transcribe_file(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn dictation_start(
     context: State<'_, ApiContextSlot>,
     request: dto::DictationStartRequest,
@@ -101,6 +111,7 @@ pub async fn dictation_start(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn dictation_stop(
     context: State<'_, ApiContextSlot>,
     request: dto::DictationStopRequest,
@@ -111,6 +122,7 @@ pub async fn dictation_stop(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn dictation_cancel(
     context: State<'_, ApiContextSlot>,
     request: dto::DictationCancelRequest,
@@ -121,6 +133,7 @@ pub async fn dictation_cancel(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn audio_provider_verify(
     context: State<'_, ApiContextSlot>,
     request: dto::AudioProviderVerifyRequest,
@@ -131,6 +144,7 @@ pub async fn audio_provider_verify(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn audio_provider_voices(
     context: State<'_, ApiContextSlot>,
     request: dto::AudioProviderRequest,
@@ -141,6 +155,7 @@ pub async fn audio_provider_voices(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn audio_provider_voices_refresh(
     context: State<'_, ApiContextSlot>,
     request: dto::AudioProviderRequest,
@@ -151,6 +166,7 @@ pub async fn audio_provider_voices_refresh(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn tts_models(
     context: State<'_, ApiContextSlot>,
     request: dto::TtsModelsRequest,
@@ -161,6 +177,7 @@ pub async fn tts_models(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn tts_voice_design_models(
     context: State<'_, ApiContextSlot>,
     request: dto::TtsModelsRequest,
@@ -171,6 +188,7 @@ pub async fn tts_voice_design_models(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn tts_cache_stats(
     context: State<'_, ApiContextSlot>,
 ) -> Result<dto::TtsCacheStats, ApiError> {
@@ -180,6 +198,7 @@ pub async fn tts_cache_stats(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn tts_cache_clear(context: State<'_, ApiContextSlot>) -> Result<(), ApiError> {
     let context = context.snapshot()?;
     lettuce_app::api::tts_cache_clear(&context).await
@@ -187,6 +206,7 @@ pub async fn tts_cache_clear(context: State<'_, ApiContextSlot>) -> Result<(), A
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn tts_synthesize(
     context: State<'_, ApiContextSlot>,
     request: dto::TtsSynthesizeRequest,
@@ -197,6 +217,7 @@ pub async fn tts_synthesize(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn kokoro_inventory(
     context: State<'_, ApiContextSlot>,
     request: dto::KokoroInventoryRequest,
@@ -207,6 +228,7 @@ pub async fn kokoro_inventory(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn kokoro_variants(
     context: State<'_, ApiContextSlot>,
 ) -> Result<Vec<dto::KokoroVariantView>, ApiError> {
@@ -216,6 +238,7 @@ pub async fn kokoro_variants(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn kokoro_voices_installed(
     context: State<'_, ApiContextSlot>,
 ) -> Result<Vec<dto::KokoroInstalledVoiceView>, ApiError> {
@@ -225,6 +248,7 @@ pub async fn kokoro_voices_installed(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn kokoro_voices_available(
     context: State<'_, ApiContextSlot>,
 ) -> Result<Vec<dto::KokoroAvailableVoiceView>, ApiError> {
@@ -234,6 +258,7 @@ pub async fn kokoro_voices_available(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn kokoro_install_model(
     context: State<'_, ApiContextSlot>,
     request: dto::KokoroVariantRequest,
@@ -244,6 +269,7 @@ pub async fn kokoro_install_model(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn kokoro_install_voices(
     context: State<'_, ApiContextSlot>,
     request: dto::KokoroVoicesInstallRequest,
@@ -254,6 +280,7 @@ pub async fn kokoro_install_voices(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn kokoro_uninstall_model(
     context: State<'_, ApiContextSlot>,
     request: dto::KokoroVariantRequest,
@@ -264,6 +291,7 @@ pub async fn kokoro_uninstall_model(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn kokoro_uninstall_voice(
     context: State<'_, ApiContextSlot>,
     request: dto::KokoroVoiceRequest,
@@ -274,6 +302,7 @@ pub async fn kokoro_uninstall_voice(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn kokoro_blend(
     context: State<'_, ApiContextSlot>,
     request: dto::KokoroBlendRequest,
@@ -284,6 +313,7 @@ pub async fn kokoro_blend(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn kokoro_phonemize(
     context: State<'_, ApiContextSlot>,
     request: dto::KokoroPhonemizeRequest,
@@ -294,6 +324,7 @@ pub async fn kokoro_phonemize(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn audio_providers_list(
     context: State<'_, ApiContextSlot>,
 ) -> Result<Vec<dto::AudioProviderView>, ApiError> {
@@ -303,6 +334,7 @@ pub async fn audio_providers_list(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn audio_provider_update(
     context: State<'_, ApiContextSlot>,
     request: dto::AudioProviderUpdateRequest,
@@ -313,6 +345,7 @@ pub async fn audio_provider_update(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn audio_provider_delete(
     context: State<'_, ApiContextSlot>,
     request: dto::AudioProviderDeleteRequest,
@@ -323,6 +356,7 @@ pub async fn audio_provider_delete(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn user_voices_list(
     context: State<'_, ApiContextSlot>,
 ) -> Result<Vec<dto::UserVoiceView>, ApiError> {
@@ -332,6 +366,7 @@ pub async fn user_voices_list(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn user_voice_update(
     context: State<'_, ApiContextSlot>,
     request: dto::UserVoiceUpdateRequest,
@@ -342,6 +377,7 @@ pub async fn user_voice_update(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn user_voice_delete(
     context: State<'_, ApiContextSlot>,
     request: dto::UserVoiceRequest,
@@ -352,6 +388,7 @@ pub async fn user_voice_delete(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn asr_vocabulary_list(
     context: State<'_, ApiContextSlot>,
     request: dto::AsrLearningFilter,
@@ -362,6 +399,7 @@ pub async fn asr_vocabulary_list(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn asr_corrections_list(
     context: State<'_, ApiContextSlot>,
     request: dto::AsrLearningFilter,
@@ -372,6 +410,7 @@ pub async fn asr_corrections_list(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn asr_ignored_suggestions_list(
     context: State<'_, ApiContextSlot>,
     request: dto::AsrLearningFilter,
@@ -382,6 +421,7 @@ pub async fn asr_ignored_suggestions_list(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn asr_voice_examples_list(
     context: State<'_, ApiContextSlot>,
     request: dto::AsrLearningFilter,
@@ -392,6 +432,7 @@ pub async fn asr_voice_examples_list(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn asr_vocabulary_delete(
     context: State<'_, ApiContextSlot>,
     request: dto::AsrLearningItemRequest,
@@ -402,6 +443,7 @@ pub async fn asr_vocabulary_delete(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn asr_correction_delete(
     context: State<'_, ApiContextSlot>,
     request: dto::AsrLearningItemRequest,
@@ -412,6 +454,7 @@ pub async fn asr_correction_delete(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn asr_voice_example_delete(
     context: State<'_, ApiContextSlot>,
     request: dto::AsrLearningItemRequest,
@@ -422,6 +465,7 @@ pub async fn asr_voice_example_delete(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn asr_suggestions(
     context: State<'_, ApiContextSlot>,
     request: dto::AsrSuggestionsRequest,
@@ -432,6 +476,7 @@ pub async fn asr_suggestions(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn asr_learning_export(
     context: State<'_, ApiContextSlot>,
     request: dto::AsrLearningExportRequest,
@@ -442,6 +487,7 @@ pub async fn asr_learning_export(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn audio_provider_voices_search(
     context: State<'_, ApiContextSlot>,
     request: dto::AudioProviderVoiceSearchRequest,
@@ -452,6 +498,7 @@ pub async fn audio_provider_voices_search(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn voice_design_preview(
     context: State<'_, ApiContextSlot>,
     request: dto::VoiceDesignPreviewRequest,
@@ -462,6 +509,7 @@ pub async fn voice_design_preview(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn message_speak(
     context: State<'_, ApiContextSlot>,
     request: dto::MessageSpeakRequest,
@@ -472,6 +520,7 @@ pub async fn message_speak(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn asr_voice_example_suggest(
     context: State<'_, ApiContextSlot>,
     request: dto::AsrLearningItemRequest,
@@ -482,6 +531,7 @@ pub async fn asr_voice_example_suggest(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn kokoro_tokenize_preview(
     context: State<'_, ApiContextSlot>,
     request: dto::KokoroTokenizePreviewRequest,
@@ -492,6 +542,7 @@ pub async fn kokoro_tokenize_preview(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn audio_provider_credential_status(
     context: State<'_, ApiContextSlot>,
     request: dto::AudioProviderRequest,
@@ -502,6 +553,7 @@ pub async fn audio_provider_credential_status(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn audio_provider_api_key_rotate(
     context: State<'_, ApiContextSlot>,
     request: dto::AudioProviderApiKeyRotateRequest,
@@ -512,6 +564,7 @@ pub async fn audio_provider_api_key_rotate(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn user_voice_create(
     context: State<'_, ApiContextSlot>,
     request: dto::UserVoiceCreateRequest,
@@ -522,6 +575,7 @@ pub async fn user_voice_create(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn asr_vocabulary_save(
     context: State<'_, ApiContextSlot>,
     request: dto::AsrVocabularySaveRequest,
@@ -532,6 +586,7 @@ pub async fn asr_vocabulary_save(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn asr_correction_save(
     context: State<'_, ApiContextSlot>,
     request: dto::AsrCorrectionSaveRequest,
@@ -542,6 +597,7 @@ pub async fn asr_correction_save(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn asr_suggestion_approve(
     context: State<'_, ApiContextSlot>,
     request: dto::AsrSuggestionWriteRequest,
@@ -552,6 +608,7 @@ pub async fn asr_suggestion_approve(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn asr_suggestion_ignore(
     context: State<'_, ApiContextSlot>,
     request: dto::AsrSuggestionWriteRequest,
@@ -562,6 +619,7 @@ pub async fn asr_suggestion_ignore(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn asr_voice_example_save(
     context: State<'_, ApiContextSlot>,
     request: dto::AsrVoiceExampleSaveRequest,
@@ -572,6 +630,7 @@ pub async fn asr_voice_example_save(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn asr_learning_import(
     context: State<'_, ApiContextSlot>,
     request: dto::AsrLearningImportRequest,
@@ -582,6 +641,7 @@ pub async fn asr_learning_import(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn audio_provider_create(
     context: State<'_, ApiContextSlot>,
     request: dto::AudioProviderCreateRequest,
@@ -592,6 +652,7 @@ pub async fn audio_provider_create(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn voice_design_create(
     context: State<'_, ApiContextSlot>,
     request: dto::VoiceDesignCreateRequest,
@@ -602,6 +663,7 @@ pub async fn voice_design_create(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn audio_capture_start(
     context: State<'_, ApiContextSlot>,
     request: dto::AudioCaptureStartRequest,
@@ -612,6 +674,7 @@ pub async fn audio_capture_start(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn audio_capture_stop(
     context: State<'_, ApiContextSlot>,
     request: dto::DictationCancelRequest,
@@ -622,6 +685,7 @@ pub async fn audio_capture_stop(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn asr_prompt_preview(
     context: State<'_, ApiContextSlot>,
     request: dto::AsrLearningFilter,
@@ -632,6 +696,7 @@ pub async fn asr_prompt_preview(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn microphone_devices(
     context: State<'_, ApiContextSlot>,
 ) -> Result<dto::MicrophoneDevices, ApiError> {

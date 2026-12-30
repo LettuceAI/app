@@ -4,6 +4,7 @@ use tauri::State;
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn character_notes_list(
     context: State<'_, ApiContextSlot>,
     request: dto::CharacterNotesRequest,
@@ -14,6 +15,7 @@ pub async fn character_notes_list(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn character_notes_upsert(
     context: State<'_, ApiContextSlot>,
     request: dto::CharacterNoteUpsertRequest,
@@ -24,6 +26,7 @@ pub async fn character_notes_upsert(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn character_notes_delete(
     context: State<'_, ApiContextSlot>,
     request: dto::CharacterNoteDeleteRequest,
@@ -34,6 +37,7 @@ pub async fn character_notes_delete(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn character_notes_active_preview(
     context: State<'_, ApiContextSlot>,
     request: dto::CharacterNotesActivePreviewRequest,

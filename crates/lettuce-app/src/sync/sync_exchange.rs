@@ -84,6 +84,7 @@ impl<R> SyncExchangeCoordinator<'_, R>
 where
     R: LocalChangeJournal + IncomingChangeRepository + ?Sized,
 {
+    #[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
     pub async fn run<T>(
         &self,
         local_hello: SyncHello,
@@ -98,6 +99,7 @@ where
             .await
     }
 
+    #[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
     pub async fn run_with_progress<T, F>(
         &self,
         local_hello: SyncHello,
@@ -426,6 +428,7 @@ pub(crate) mod tests {
             .expect("hello")
     }
 
+    #[tracing::instrument(level = "debug", skip_all)]
     pub(crate) async fn exchange(
         local: &Database,
         remote: &Database,

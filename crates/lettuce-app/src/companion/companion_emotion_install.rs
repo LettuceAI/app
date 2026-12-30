@@ -49,6 +49,7 @@ impl HuggingFaceBrowser {
     /// The current Thymos files, pinned through the shared model pin to the
     /// commit Hugging Face reports. The repository is public, so no token
     /// is sent.
+    #[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
     pub async fn companion_emotion_model(
         &self,
     ) -> Result<RemoteCompanionEmotionModel, CompanionEmotionDownloadError> {

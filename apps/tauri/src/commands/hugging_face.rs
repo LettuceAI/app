@@ -9,6 +9,7 @@ use tauri::State;
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn hf_browser_links(
     context: State<'_, ApiContextSlot>,
 ) -> Result<HfBrowserLinks, ApiError> {
@@ -18,6 +19,7 @@ pub async fn hf_browser_links(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn hf_search(
     context: State<'_, ApiContextSlot>,
     request: HfSearchRequest,
@@ -28,6 +30,7 @@ pub async fn hf_search(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn hf_model_files(
     context: State<'_, ApiContextSlot>,
     request: HfModelRequest,
@@ -38,6 +41,7 @@ pub async fn hf_model_files(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn hf_readme(
     context: State<'_, ApiContextSlot>,
     request: HfReadmeRequest,
@@ -48,6 +52,7 @@ pub async fn hf_readme(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn hf_author(
     context: State<'_, ApiContextSlot>,
     request: HfAuthorRequest,
@@ -58,6 +63,7 @@ pub async fn hf_author(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn hf_avatars(
     context: State<'_, ApiContextSlot>,
     request: HfAvatarsRequest,
@@ -68,6 +74,7 @@ pub async fn hf_avatars(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn hf_recommendation(
     context: State<'_, ApiContextSlot>,
     request: HfRecommendationRequest,
@@ -78,6 +85,7 @@ pub async fn hf_recommendation(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn hf_download(
     context: State<'_, ApiContextSlot>,
     request: HfDownloadRequest,
@@ -88,6 +96,7 @@ pub async fn hf_download(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn hf_auth_status(context: State<'_, ApiContextSlot>) -> Result<HfTokenStatus, ApiError> {
     let context = context.snapshot()?;
     api::hf_auth_status(&context).await
@@ -95,6 +104,7 @@ pub async fn hf_auth_status(context: State<'_, ApiContextSlot>) -> Result<HfToke
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn hf_auth_save(
     context: State<'_, ApiContextSlot>,
     request: HfAuthSaveRequest,
@@ -105,6 +115,7 @@ pub async fn hf_auth_save(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn hf_auth_clear(context: State<'_, ApiContextSlot>) -> Result<(), ApiError> {
     let context = context.snapshot()?;
     api::hf_auth_clear(&context).await

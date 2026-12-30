@@ -61,6 +61,7 @@ impl<
 > CompanionMemoryLoopCoordinator<'_, E, R, I>
 {
     #[allow(clippy::too_many_arguments)]
+    #[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
     pub async fn run_until_done<F>(
         &self,
         run_id: DynamicMemoryRunId,

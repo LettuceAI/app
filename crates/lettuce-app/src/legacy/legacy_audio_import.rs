@@ -40,6 +40,7 @@ where
     /// Stores every legacy audio provider API key under its run-scoped
     /// reference, then writes the planned audio providers and user voices.
     /// A retry loads and compares an existing key instead of rewriting it.
+    #[tracing::instrument(level = "debug", skip_all, err(Debug, level = "debug"))]
     pub async fn execute(
         &self,
         admission: &LegacyImportAdmission,
@@ -148,6 +149,7 @@ where
             .map_err(LegacyAudioImportError::Repository)
     }
 
+    #[tracing::instrument(level = "debug", skip_all, err(Debug, level = "debug"))]
     pub async fn execute_database_import(
         &self,
         admission: &LegacyImportAdmission,

@@ -92,6 +92,7 @@ where
 {
     /// Must run before any pass: runs each queued growth and consolidation
     /// job, failing one the app stopped during too often.
+    #[tracing::instrument(level = "debug", skip_all)]
     pub async fn resume_after_restart(
         &self,
         worker_id: WorkerId,

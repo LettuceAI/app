@@ -7,6 +7,7 @@ use tauri::State;
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn provider_catalog(
     context: State<'_, ApiContextSlot>,
 ) -> Result<ProviderCatalogContract, ApiError> {
@@ -16,6 +17,7 @@ pub async fn provider_catalog(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn provider_accounts_list(
     context: State<'_, ApiContextSlot>,
 ) -> Result<Vec<ProviderAccountView>, ApiError> {
@@ -25,6 +27,7 @@ pub async fn provider_accounts_list(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn provider_verify(
     context: State<'_, ApiContextSlot>,
     request: ProviderVerifyRequest,
@@ -35,6 +38,7 @@ pub async fn provider_verify(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn provider_openrouter_endpoints(
     context: State<'_, ApiContextSlot>,
     request: ProviderOpenRouterEndpointsRequest,
@@ -45,6 +49,7 @@ pub async fn provider_openrouter_endpoints(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn certificates_list(
     context: State<'_, ApiContextSlot>,
 ) -> Result<lettuce_contracts::CertificatesView, ApiError> {
@@ -54,6 +59,7 @@ pub async fn certificates_list(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn provider_account_save(
     context: State<'_, ApiContextSlot>,
     request: lettuce_contracts::ProviderAccountSaveRequest,
@@ -64,6 +70,7 @@ pub async fn provider_account_save(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn provider_account_delete(
     context: State<'_, ApiContextSlot>,
     request: lettuce_contracts::ProviderAccountDeleteRequest,
@@ -74,6 +81,7 @@ pub async fn provider_account_delete(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn provider_models(
     context: State<'_, ApiContextSlot>,
     request: lettuce_contracts::ProviderModelsRequest,
@@ -84,6 +92,7 @@ pub async fn provider_models(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn provider_model_verify(
     context: State<'_, ApiContextSlot>,
     request: lettuce_contracts::ProviderModelVerifyRequest,
@@ -94,6 +103,7 @@ pub async fn provider_model_verify(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn certificates_import(
     context: State<'_, ApiContextSlot>,
     request: lettuce_contracts::CertificatesImportRequest,
@@ -104,6 +114,7 @@ pub async fn certificates_import(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn certificates_remove(
     context: State<'_, ApiContextSlot>,
     request: lettuce_contracts::CertificatesRemoveRequest,

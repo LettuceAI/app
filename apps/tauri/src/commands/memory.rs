@@ -4,6 +4,7 @@ use tauri::State;
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn memory_get(
     context: State<'_, ApiContextSlot>,
     request: dto::ConversationRequest,
@@ -14,6 +15,7 @@ pub async fn memory_get(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn group_companion_memory_get(
     context: State<'_, ApiContextSlot>,
     request: dto::GroupCompanionMemoryGetRequest,
@@ -24,6 +26,7 @@ pub async fn group_companion_memory_get(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn memory_add(
     context: State<'_, ApiContextSlot>,
     request: dto::MemoryAddRequest,
@@ -34,6 +37,7 @@ pub async fn memory_add(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn memory_update(
     context: State<'_, ApiContextSlot>,
     request: dto::MemoryUpdateRequest,
@@ -44,6 +48,7 @@ pub async fn memory_update(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn memory_delete(
     context: State<'_, ApiContextSlot>,
     request: dto::MemoryDeleteRequest,
@@ -54,6 +59,7 @@ pub async fn memory_delete(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn memory_pin(
     context: State<'_, ApiContextSlot>,
     request: dto::MemoryPinRequest,
@@ -64,6 +70,7 @@ pub async fn memory_pin(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn memory_set_temperature(
     context: State<'_, ApiContextSlot>,
     request: dto::MemoryTemperatureRequest,
@@ -74,6 +81,7 @@ pub async fn memory_set_temperature(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn memory_summary_update(
     context: State<'_, ApiContextSlot>,
     request: dto::MemorySummaryUpdateRequest,
@@ -84,6 +92,7 @@ pub async fn memory_summary_update(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn memory_trigger(
     context: State<'_, ApiContextSlot>,
     request: dto::MemoryTriggerRequest,
@@ -94,6 +103,7 @@ pub async fn memory_trigger(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn memory_retry(
     context: State<'_, ApiContextSlot>,
     request: dto::MemoryRetryRequest,
@@ -104,6 +114,7 @@ pub async fn memory_retry(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn memory_skip(
     context: State<'_, ApiContextSlot>,
     request: dto::MemorySkipRequest,
@@ -114,6 +125,7 @@ pub async fn memory_skip(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn memory_summary_part_sources(
     context: State<'_, ApiContextSlot>,
     request: dto::MemorySummaryPartSourcesRequest,
@@ -124,6 +136,7 @@ pub async fn memory_summary_part_sources(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn memory_cycles(
     context: State<'_, ApiContextSlot>,
     request: dto::MemoryCyclesRequest,
@@ -134,6 +147,7 @@ pub async fn memory_cycles(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn memory_cycle_revert(
     context: State<'_, ApiContextSlot>,
     request: dto::MemoryCycleRevertRequest,
@@ -144,6 +158,7 @@ pub async fn memory_cycle_revert(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn memory_error_dismiss(
     context: State<'_, ApiContextSlot>,
     request: dto::MemoryErrorDismissRequest,

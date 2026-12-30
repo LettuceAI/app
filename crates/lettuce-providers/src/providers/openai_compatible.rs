@@ -190,17 +190,17 @@ pub(crate) async fn run<S: SecretStore + ?Sized>(
     let profile = &request.profile.chat_profile;
     let config = &profile.provider_config;
     if !provider.accepts(config) {
-        return Err(AdapterError::Rejected);
+        return Err(AdapterError::rejected());
     }
     provider.validate_parameters(&profile.parameters)?;
     if request.tools.is_some() && profile.capabilities.tools == CapabilityStatus::Unsupported {
-        return Err(AdapterError::Rejected);
+        return Err(AdapterError::rejected());
     }
     let endpoint = profile
         .endpoint
         .as_deref()
         .or_else(|| provider.default_endpoint())
-        .ok_or(AdapterError::Rejected)?;
+        .ok_or_else(|| AdapterError::rejected())?;
     let endpoint = provider.normalize_endpoint(endpoint);
     let path = provider.chat_path(&endpoint, config)?;
     let (endpoint, path) = crate::common::request_target(endpoint, path);
@@ -320,7 +320,7 @@ pub(crate) async fn list_models<S: SecretStore + ?Sized>(
     account: &ProviderAccount,
 ) -> Result<Vec<RemoteModel>, AdapterError> {
     if !provider.accepts(&account.config) {
-        return Err(AdapterError::Rejected);
+        return Err(AdapterError::rejected());
     }
     if !provider.descriptor().lists_models {
         return Ok(Vec::new());
@@ -329,11 +329,11 @@ pub(crate) async fn list_models<S: SecretStore + ?Sized>(
         .endpoint
         .as_deref()
         .or_else(|| provider.default_endpoint())
-        .ok_or(AdapterError::Rejected)?;
+        .ok_or_else(|| AdapterError::rejected())?;
     let endpoint = provider.normalize_endpoint(endpoint);
     let path = provider
         .models_path(&endpoint, &account.config)
-        .ok_or(AdapterError::Rejected)?;
+        .ok_or_else(|| AdapterError::rejected())?;
     let (endpoint, path) = crate::common::request_target(endpoint, path);
     let credentials = Credentials::from(account);
     let auth = load_auth(provider.auth(&account.config)?, secret_store, &credentials).await?;
@@ -374,18 +374,18 @@ fn wire_messages(
             .collect::<Vec<_>>();
         if !results.is_empty() {
             if results.len() != message.parts.len() || message.role != MessageRole::User {
-                return Err(AdapterError::Rejected);
+                return Err(AdapterError::rejected());
             }
             for result in results {
                 let provider_call_id = result
                     .provider_call_id
                     .as_deref()
-                    .ok_or(AdapterError::Rejected)?;
+                    .ok_or_else(|| AdapterError::rejected())?;
                 messages.push(WireMessage {
                     role: Cow::Borrowed("tool"),
                     content: Some(
                         serde_json::to_string(&result.output.value)
-                            .map_err(|_| AdapterError::Rejected)?,
+                            .map_err(|_| AdapterError::rejected())?,
                     ),
                     tool_calls: Vec::new(),
                     tool_call_id: Some(provider_call_id.to_owned()),
@@ -397,7 +397,7 @@ fn wire_messages(
         }
         let role = provider
             .role(message.role, config)
-            .ok_or(AdapterError::Rejected)?;
+            .ok_or_else(|| AdapterError::rejected())?;
         let mut content = String::new();
         let mut tool_calls = Vec::new();
         for part in &message.parts {
@@ -405,25 +405,25 @@ fn wire_messages(
                 ProviderContextPart::Text { text } => content.push_str(text),
                 ProviderContextPart::ToolCall(call) => {
                     if message.role != MessageRole::Assistant {
-                        return Err(AdapterError::Rejected);
+                        return Err(AdapterError::rejected());
                     }
                     tool_calls.push(WireToolCall {
                         id: call
                             .provider_call_id
                             .clone()
-                            .ok_or(AdapterError::Rejected)?,
+                            .ok_or_else(|| AdapterError::rejected())?,
                         kind: "function",
                         function: WireFunctionCall {
                             name: call.name.clone(),
                             arguments: call.raw_arguments.clone().unwrap_or(
                                 serde_json::to_string(&call.arguments)
-                                    .map_err(|_| AdapterError::Rejected)?,
+                                    .map_err(|_| AdapterError::rejected())?,
                             ),
                         },
                     });
                 }
                 ProviderContextPart::MediaAsset { .. } => {}
-                ProviderContextPart::ToolResult(_) => return Err(AdapterError::Rejected),
+                ProviderContextPart::ToolResult(_) => return Err(AdapterError::rejected()),
             }
         }
         let media = crate::media::message_attachments(message, attachments, allowed_inputs);
@@ -526,8 +526,10 @@ fn encode_request(
             .transpose()?
             .flatten(),
     };
-    let mut value = serde_json::to_value(&request).map_err(|_| AdapterError::Rejected)?;
-    let object = value.as_object_mut().ok_or(AdapterError::Rejected)?;
+    let mut value = serde_json::to_value(&request).map_err(|_| AdapterError::rejected())?;
+    let object = value
+        .as_object_mut()
+        .ok_or_else(|| AdapterError::rejected())?;
     if tools.is_some()
         && provider.descriptor().prompt_caching
             == crate::descriptor::PromptCachingSupport::CacheControl
@@ -537,9 +539,9 @@ fn encode_request(
     apply_reasoning(provider.reasoning_policy(), &profile.parameters, object)?;
     provider.extend_body(&profile.parameters, object);
     provider.extend_config_body(config, &profile.parameters, object);
-    let body = serde_json::to_vec(&value).map_err(|_| AdapterError::Rejected)?;
+    let body = serde_json::to_vec(&value).map_err(|_| AdapterError::rejected())?;
     if body.len() > MAX_REQUEST_BYTES {
-        return Err(AdapterError::Rejected);
+        return Err(AdapterError::rejected());
     }
     Ok(body)
 }
@@ -579,7 +581,7 @@ fn apply_reasoning(
         || {
             max_output_tokens(parameters)
                 .checked_add(parameters.reasoning_budget_tokens.unwrap_or(0))
-                .ok_or(AdapterError::Rejected)
+                .ok_or_else(|| AdapterError::rejected())
         },
         Ok,
     )?;

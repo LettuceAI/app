@@ -47,6 +47,7 @@ impl From<ModelRepositoryError> for LocalDiffusionInstallError {
 }
 
 /// The engine builds on GitHub that run on this platform.
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn fetch_runtime_releases(
     client: &JsonClient,
 ) -> Result<Vec<RuntimeRelease>, LocalDiffusionInstallError> {
@@ -155,6 +156,7 @@ pub fn runtime_install_plan(
 }
 
 /// Extracts every downloaded archive of an engine build.
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn finish_runtime_install(
     paths: &DiffusionPaths,
     release: &str,

@@ -136,6 +136,7 @@ impl GgufDownload {
 impl HuggingFaceBrowser {
     /// A download client signed in with the saved token, for gated
     /// repositories.
+    #[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
     pub async fn download_client<S: SecretStore + ?Sized>(
         secrets: &S,
     ) -> Result<lettuce_network::ArtifactDownloadClient, HfBrowseError> {
@@ -154,6 +155,7 @@ impl HuggingFaceBrowser {
 
     /// The download pinned to `revision` (the repository's current one when
     /// absent), with sizes and digests, below `root`.
+    #[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
     pub async fn gguf_install_plan<S: SecretStore + ?Sized>(
         &self,
         secrets: &S,

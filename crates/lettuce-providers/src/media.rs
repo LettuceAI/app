@@ -92,7 +92,7 @@ pub(crate) async fn load_attachments(
         for part in &message.parts {
             if let lettuce_conversations::ProviderContextPart::MediaAsset { asset_id, .. } = part {
                 if !request.media_grants.contains(asset_id) {
-                    return Err(crate::common::AdapterError::Rejected);
+                    return Err(crate::common::AdapterError::rejected());
                 }
                 if !wanted.contains(asset_id) {
                     wanted.push(*asset_id);

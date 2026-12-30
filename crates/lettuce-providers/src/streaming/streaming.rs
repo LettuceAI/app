@@ -215,6 +215,10 @@ pub(crate) async fn emit(
         return Ok(());
     };
     ensure_not_cancelled(runtime, request)?;
+    if sequence == 1 {
+        let reasoning = matches!(delta, StreamDelta::Reasoning(_));
+        tracing::debug!(turn_id = %request.turn_id, reasoning, "first reply text arrived");
+    }
     let event = match delta {
         StreamDelta::Text(text) => GenerationStreamEvent::TextDelta { text },
         StreamDelta::Reasoning(text) => GenerationStreamEvent::ReasoningDelta { text },

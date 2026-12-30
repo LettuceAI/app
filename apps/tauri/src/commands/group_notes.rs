@@ -4,6 +4,7 @@ use tauri::State;
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn group_notes_list(
     context: State<'_, ApiContextSlot>,
     request: dto::GroupNotesRequest,
@@ -14,6 +15,7 @@ pub async fn group_notes_list(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn group_notes_upsert(
     context: State<'_, ApiContextSlot>,
     request: dto::GroupNoteUpsertRequest,
@@ -24,6 +26,7 @@ pub async fn group_notes_upsert(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn group_notes_delete(
     context: State<'_, ApiContextSlot>,
     request: dto::GroupNoteDeleteRequest,

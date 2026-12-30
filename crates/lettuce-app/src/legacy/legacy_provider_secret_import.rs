@@ -40,6 +40,7 @@ where
         }
     }
 
+    #[tracing::instrument(level = "debug", skip_all, err(Debug, level = "debug"))]
     pub async fn execute(
         &self,
         admission: &LegacyImportAdmission,

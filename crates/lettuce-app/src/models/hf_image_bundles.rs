@@ -192,6 +192,7 @@ impl HuggingFaceBrowser {
     /// Repositories for one role of an architecture: a pasted repository
     /// directly, else the top matches for the query (or the role's default
     /// query) in the chosen file format.
+    #[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
     pub async fn bundle_role_search<S: SecretStore + ?Sized>(
         &self,
         secrets: &S,
@@ -273,6 +274,7 @@ impl HuggingFaceBrowser {
     /// The files of a repository that can fill `role`, pinned to its current
     /// revision, smallest first. GGUF text encoders are checked against the
     /// architecture's encoder by their header.
+    #[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
     pub async fn bundle_files<S, H>(
         &self,
         secrets: &S,
@@ -424,6 +426,7 @@ impl HuggingFaceBrowser {
 
     /// Checks a selected bundle against the engine and Hugging Face again,
     /// writes its manifest and returns the install that downloads it.
+    #[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
     pub async fn bundle_install<S: SecretStore + ?Sized>(
         &self,
         secrets: &S,
@@ -575,6 +578,7 @@ impl HuggingFaceBrowser {
 
     /// The install for a bundle's missing or unverified files, checked
     /// against Hugging Face again; `None` when every file is already in.
+    #[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
     pub async fn bundle_retry_downloads<S: SecretStore + ?Sized>(
         &self,
         secrets: &S,
@@ -693,6 +697,7 @@ fn register_into(
 /// Marks the bundle's downloaded files verified (the install checked their
 /// After `completed` installed and verified its files: marks the bundle's
 /// files among them verified and registers the model once every file is in.
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn finish_hf_bundle<R>(
     repository: &R,
     paths: &DiffusionPaths,
@@ -733,6 +738,7 @@ where
 }
 
 /// Registers a fully downloaded bundle's model again after a failure.
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn retry_hf_bundle_registration<R>(
     repository: &R,
     paths: &DiffusionPaths,

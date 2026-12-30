@@ -1164,17 +1164,27 @@ impl ApiContext {
         self.inner.wake.notified().await;
     }
 
-    /// Runs synchronous repository work on the blocking pool.
-    pub(crate) async fn blocking<T, F>(&self, work: F) -> Result<T, ApiError>
+    /// Runs synchronous repository work on the blocking pool and logs its
+    /// failure with the place that asked for it.
+    #[track_caller]
+    pub(crate) fn blocking<T, F>(&self, work: F) -> impl Future<Output = Result<T, ApiError>> + Send
     where
         T: Send + 'static,
         F: FnOnce(&Self) -> Result<T, ApiError> + Send + 'static,
     {
+        let caller = std::panic::Location::caller();
         let context = self.clone();
-        tokio::task::spawn_blocking(move || work(&context))
-            .await
-            .map_err(IntoApiError::into_api_error)?
-            .map_err(|error| self.typed_write_fence(error))
+        let span = tracing::Span::current();
+        async move {
+            tokio::task::spawn_blocking(move || span.in_scope(|| work(&context)))
+                .await
+                .map_err(IntoApiError::into_api_error)?
+                .map_err(|error| {
+                    let error = self.typed_write_fence(error);
+                    log_failure(&error, caller);
+                    error
+                })
+        }
     }
 
     /// A storage failure on a database a cutover fenced is the fence.
@@ -1199,6 +1209,30 @@ impl ApiContext {
             write_fenced_error()
         } else {
             error
+        }
+    }
+}
+
+/// Outcomes a person can cause in normal use are `debug`; the rest are
+/// problems.
+fn log_failure(error: &ApiError, source: &std::panic::Location<'_>) {
+    let ApiError { code, message, .. } = error;
+    match code {
+        ApiErrorCode::Internal => {
+            tracing::error!(?code, error = %message, %source, "API work failed");
+        }
+        ApiErrorCode::Unavailable | ApiErrorCode::Malformed | ApiErrorCode::ModelUnavailable => {
+            tracing::warn!(?code, error = %message, %source, "API work failed");
+        }
+        ApiErrorCode::NotFound
+        | ApiErrorCode::InUse
+        | ApiErrorCode::Conflict
+        | ApiErrorCode::InvalidInput
+        | ApiErrorCode::Unsupported
+        | ApiErrorCode::Cancelled
+        | ApiErrorCode::Busy
+        | ApiErrorCode::ModelRequired => {
+            tracing::debug!(?code, error = %message, %source, "API work refused");
         }
     }
 }

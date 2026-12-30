@@ -262,6 +262,7 @@ where
     R: DesignReferenceSources + ?Sized,
     I: InferencePort + ?Sized,
 {
+    #[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
     pub async fn generate(
         &self,
         request: &DesignReferenceRequest,

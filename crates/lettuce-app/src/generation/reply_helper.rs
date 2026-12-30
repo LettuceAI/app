@@ -291,6 +291,7 @@ where
         .map_err(ReplyHelperError::Jobs)
     }
 
+    #[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
     pub async fn generate(
         &self,
         request: &ReplyHelperRequest,

@@ -1,6 +1,7 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import type { i18n } from "i18next";
+import { logUiError } from "@/api/error-log";
 import { createI18n } from "@/shared/i18n";
 import { FatalErrorScreen } from "../error-boundaries/FatalErrorScreen";
 import { ShellProviders } from "../providers/AppProviders";
@@ -12,6 +13,7 @@ const lastResortMessage = "LettuceAI could not start. Restart the app; if this k
 /** Used only when localization itself failed, so the text cannot come from a locale file. */
 export function renderLastResort(container: HTMLElement, error: unknown): void {
   console.error("app bootstrap failed before localization", error);
+  logUiError("bootstrap", error);
   container.replaceChildren();
   container.textContent = lastResortMessage;
 }
@@ -35,6 +37,7 @@ export async function bootstrap(container: HTMLElement): Promise<void> {
     );
   } catch (error) {
     console.error("app bootstrap failed", error);
+    logUiError("bootstrap", error);
     root.render(
       <StrictMode>
         <ShellProviders i18n={localization}>

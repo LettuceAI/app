@@ -105,6 +105,7 @@ pub struct SyncTcpListener {
 }
 
 impl SyncTcpListener {
+    #[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
     pub async fn bind(
         address: SocketAddr,
         local_device: SyncDeviceId,
@@ -112,6 +113,7 @@ impl SyncTcpListener {
         Self::bind_with_pin(address, local_device, PairingPin::generate()).await
     }
 
+    #[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
     pub async fn bind_with_pin(
         address: SocketAddr,
         local_device: SyncDeviceId,
@@ -139,6 +141,7 @@ impl SyncTcpListener {
         self.pin.clone()
     }
 
+    #[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
     pub async fn accept<'a>(
         &self,
         media: Option<&'a dyn SyncBlobSource>,
@@ -197,6 +200,7 @@ where
     }
 }
 
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn connect_authenticated_sync<'a>(
     address: SocketAddr,
     local_device: SyncDeviceId,
@@ -313,6 +317,7 @@ impl AuthenticatedTcpSyncTransport<'_> {
         }
     }
 
+    #[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
     pub async fn close(&mut self) -> Result<(), SyncPeerTransportError> {
         self.stream
             .shutdown()

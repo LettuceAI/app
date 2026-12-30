@@ -128,6 +128,7 @@ impl<S: SecretStore + ?Sized> ProviderRuntime<S> {
         provider_catalog_contract()
     }
 
+    #[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
     pub async fn list_models(
         &self,
         request: ProviderAccountRequest,
@@ -158,6 +159,7 @@ impl<S: SecretStore + ?Sized> ProviderRuntime<S> {
         })
     }
 
+    #[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
     pub async fn verify_api_key(
         &self,
         request: ProviderAccountRequest,
@@ -189,6 +191,17 @@ impl<S: SecretStore + ?Sized> ProviderRuntime<S> {
 #[async_trait]
 impl<S: SecretStore + ?Sized> InferencePort for ProviderRuntime<S> {
     async fn run(&self, request: InferenceRequest) -> Result<InferenceOutcome, PortError> {
+        let started = std::time::Instant::now();
+        let turn_id = request.turn_id;
+        log_model_call(&request);
+        let result = self.run_filtered(request).await;
+        log_model_result(turn_id, started.elapsed(), &result);
+        result
+    }
+}
+
+impl<S: SecretStore + ?Sized> ProviderRuntime<S> {
+    async fn run_filtered(&self, request: InferenceRequest) -> Result<InferenceOutcome, PortError> {
         let state = self.database.settings_filter_state();
         let level = pure_mode_settings(state.clone().map(|(_, _, mode)| mode))?;
         let (generation, enabled, _) = state.map_err(|_| PortError::Unavailable)?;
@@ -199,6 +212,93 @@ impl<S: SecretStore + ?Sized> InferencePort for ProviderRuntime<S> {
         let sink = request.stream_sink;
         let result = self.remote.run(request).await;
         self.pure_mode.settle(sink, result)
+    }
+}
+
+/// What is asked of which model, without any message text.
+fn log_model_call(request: &InferenceRequest) {
+    let profile = &request.profile.chat_profile;
+    tracing::info!(
+        turn_id = %request.turn_id,
+        operation = ?request.operation,
+        provider = profile.provider_kind,
+        model = if profile.llama_cpp.is_some() {
+            &profile.model_display_name
+        } else {
+            &profile.external_model_id
+        },
+        messages = request.context.messages.len(),
+        tools = request.tools.as_ref().map_or(0, |tools| tools.definitions.len()),
+        streaming = request.stream_sink.is_some(),
+        has_key = profile.api_key_ref.is_some(),
+        custom_url = profile.endpoint.is_some(),
+        "model call started"
+    );
+    let budget = &request.context.budget;
+    let sources = &request.context.attributions;
+    let used = sources.used_sources.as_ref();
+    tracing::debug!(
+        turn_id = %request.turn_id,
+        selected_messages = budget.selected_messages,
+        omitted_messages = budget.omitted_messages,
+        estimated_tokens = budget.estimated_input_tokens,
+        truncated = budget.truncated,
+        prompt_entries = sources
+            .prompt
+            .as_ref()
+            .map_or(0, |prompt| prompt.selected_entry_ids.len()),
+        lorebooks = sources.lorebooks.len(),
+        lorebook_entries = used.map_or(0, |used| used.lorebook_entries.len()),
+        memories = used.map_or(0, |used| used.memories.len()),
+        memory_summary = used.is_some_and(|used| used.memory_summary.is_some()),
+        sections = ?sources.sections.as_ref().map(|sections| {
+            sections
+                .iter()
+                .map(|section| (section.kind, section.estimated_tokens))
+                .collect::<Vec<_>>()
+        }),
+        "model call context"
+    );
+    tracing::debug!(
+        turn_id = %request.turn_id,
+        parameters = ?profile.parameters,
+        "model call parameters"
+    );
+}
+
+fn log_model_result(
+    turn_id: lettuce_types::GenerationTurnId,
+    elapsed: std::time::Duration,
+    result: &Result<InferenceOutcome, PortError>,
+) {
+    let elapsed_ms = elapsed.as_millis();
+    match result {
+        Ok(outcome) => {
+            let usage = outcome.usage.as_ref();
+            tracing::info!(
+                %turn_id,
+                elapsed_ms,
+                finish_reason = ?outcome.finish_reason,
+                input_tokens = usage.map(|usage| usage.input_tokens),
+                cached_tokens = usage.and_then(|usage| usage.cached_input_tokens),
+                output_tokens = usage.map(|usage| usage.output_tokens),
+                reasoning_tokens = usage.and_then(|usage| usage.reasoning_tokens),
+                provider_reason = outcome.provider_finish_reason,
+                request_id = outcome.provider_request_id,
+                tool_calls = ?outcome
+                    .candidates
+                    .iter()
+                    .flat_map(|candidate| &candidate.tool_calls)
+                    .map(|call| call.name.as_str())
+                    .collect::<Vec<_>>(),
+                warnings = ?outcome.warning_codes,
+                "model call finished"
+            );
+        }
+        Err(PortError::Cancelled) => {
+            tracing::info!(%turn_id, elapsed_ms, "model call cancelled");
+        }
+        Err(error) => tracing::warn!(%turn_id, elapsed_ms, %error, "model call failed"),
     }
 }
 

@@ -75,13 +75,13 @@ impl<S: SecretStore + ?Sized> RemoteProviders<S> {
             || account.protocol != ProviderProtocol::OpenAiCompatible
             || !matches!(account.config, ProviderConfig::Standard)
         {
-            return Err(AdapterError::Rejected);
+            return Err(AdapterError::rejected());
         }
         let endpoint = account
             .endpoint
             .as_deref()
             .or(crate::providers::openrouter::DESCRIPTOR.default_endpoint)
-            .ok_or(AdapterError::Rejected)?;
+            .ok_or_else(|| AdapterError::rejected())?;
         let path = if endpoint.trim_end_matches('/').ends_with("/v1") {
             format!("/{path}")
         } else {

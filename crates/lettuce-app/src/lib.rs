@@ -40,6 +40,7 @@ pub use image::*;
 pub use jobs::*;
 pub use launch::*;
 pub use legacy::*;
+pub use lettuce_database::log_sqlite_errors;
 pub use lorebook::*;
 pub use memory::*;
 pub use models::*;

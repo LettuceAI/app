@@ -145,12 +145,15 @@ pub(crate) async fn run(
     runtime: &dyn InferenceRuntimePort,
     request: InferenceRequest,
 ) -> Result<InferenceOutcome, AdapterError> {
-    request.validate().map_err(|_| AdapterError::Rejected)?;
+    request.validate().map_err(|_| AdapterError::rejected())?;
     if request.profile.output_policy != lettuce_conversations::OutputPolicy::Plain {
-        return Err(AdapterError::Rejected);
+        return Err(AdapterError::rejected());
     }
     let profile = &request.profile.chat_profile;
-    let llama = profile.llama_cpp.as_deref().ok_or(AdapterError::Rejected)?;
+    let llama = profile
+        .llama_cpp
+        .as_deref()
+        .ok_or_else(|| AdapterError::rejected())?;
     if profile.external_model_id == lettuce_models::UNPICKED_LOCAL_MODEL_FILE {
         return Err(AdapterError::Provider(ProviderFailure {
             kind: ProviderFailureKind::RequestRejected,
@@ -571,17 +574,17 @@ fn wire_messages(
             .collect::<Vec<_>>();
         if !results.is_empty() {
             if results.len() != message.parts.len() || message.role != MessageRole::User {
-                return Err(AdapterError::Rejected);
+                return Err(AdapterError::rejected());
             }
             for result in results {
                 let call_id = result
                     .provider_call_id
                     .as_deref()
-                    .ok_or(AdapterError::Rejected)?;
+                    .ok_or_else(|| AdapterError::rejected())?;
                 messages.push(json!({
                     "role": "tool",
                     "content": serde_json::to_string(&result.output.value)
-                        .map_err(|_| AdapterError::Rejected)?,
+                        .map_err(|_| AdapterError::rejected())?,
                     "tool_call_id": call_id,
                 }));
             }
@@ -595,15 +598,15 @@ fn wire_messages(
                 ProviderContextPart::Text { text } => content.push_str(text),
                 ProviderContextPart::ToolCall(call) => {
                     if message.role != MessageRole::Assistant {
-                        return Err(AdapterError::Rejected);
+                        return Err(AdapterError::rejected());
                     }
                     let arguments = match &call.raw_arguments {
                         Some(raw) => raw.clone(),
                         None => serde_json::to_string(&call.arguments)
-                            .map_err(|_| AdapterError::Rejected)?,
+                            .map_err(|_| AdapterError::rejected())?,
                     };
                     tool_calls.push(json!({
-                        "id": call.provider_call_id.as_deref().ok_or(AdapterError::Rejected)?,
+                        "id": call.provider_call_id.as_deref().ok_or_else(|| AdapterError::rejected())?,
                         "type": "function",
                         "function": { "name": call.name, "arguments": arguments },
                     }));
@@ -616,7 +619,7 @@ fn wire_messages(
                         }));
                     }
                 }
-                ProviderContextPart::ToolResult(_) => return Err(AdapterError::Rejected),
+                ProviderContextPart::ToolResult(_) => return Err(AdapterError::rejected()),
             }
         }
         let mut wire = Map::new();
@@ -1352,7 +1355,7 @@ mod tests {
         inference.media_grants.retain(|id| *id != image_id);
         assert!(matches!(
             load_attachments(&inference, Some(source)).await,
-            Err(AdapterError::Rejected)
+            Err(AdapterError::rejected())
         ));
     }
 

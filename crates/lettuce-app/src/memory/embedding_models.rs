@@ -94,6 +94,7 @@ impl EmbeddingModelCatalog {
     }
 
     /// The family's current files, pinned to the commit the API reports.
+    #[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
     pub async fn pin(
         &self,
         family: EmbeddingModelFamily,

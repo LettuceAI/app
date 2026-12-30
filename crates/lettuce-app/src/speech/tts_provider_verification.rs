@@ -26,6 +26,7 @@ where
     R: TtsConfigurationRepository + ?Sized,
     S: SecretStore + ?Sized,
 {
+    #[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
     pub async fn verify_draft<V: AudioProviderVerifier + ?Sized>(
         config: AudioProviderConfig,
         credential: Option<&lettuce_settings::SecretValue>,
@@ -61,6 +62,7 @@ where
             .map_err(TtsProviderVerificationError::Verification)
     }
 
+    #[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
     pub async fn verify<V: AudioProviderVerifier + ?Sized>(
         &self,
         provider_id: AudioProviderId,

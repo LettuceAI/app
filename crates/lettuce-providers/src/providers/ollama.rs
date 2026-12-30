@@ -68,7 +68,7 @@ pub(crate) async fn run<S: SecretStore + ?Sized>(
         profile.provider_config,
         ProviderConfig::Standard | ProviderConfig::Ollama(_)
     ) {
-        return Err(AdapterError::Rejected);
+        return Err(AdapterError::rejected());
     }
     validate_supported_reasoning(&profile.parameters)?;
     validate_tool_features(profile, request.tools.as_ref())?;
@@ -145,7 +145,7 @@ fn validate_tool_features(
         || !matches!(tools.choice, ToolChoice::Auto)
         || profile.parameters.reasoning_mode == Some(ReasoningMode::Enabled)
     {
-        return Err(AdapterError::Rejected);
+        return Err(AdapterError::rejected());
     }
     Ok(())
 }
@@ -199,7 +199,7 @@ pub(crate) async fn list_models<S: SecretStore + ?Sized>(
         account.config,
         ProviderConfig::Standard | ProviderConfig::Ollama(_)
     ) {
-        return Err(AdapterError::Rejected);
+        return Err(AdapterError::rejected());
     }
     let base = api_base(account.endpoint.as_deref().unwrap_or(DEFAULT_ENDPOINT));
     let credentials = Credentials::from(account);
@@ -307,26 +307,26 @@ fn wire_messages(
         }
         if let Some(expected) = expected_results.take() {
             if message.role != MessageRole::User || results.len() != expected.len() {
-                return Err(AdapterError::Rejected);
+                return Err(AdapterError::rejected());
             }
             for (result, call) in results.iter().zip(expected) {
                 if result.execution_id != call.execution_id
                     || result.name != call.name
                     || result.provider_call_id != call.provider_call_id
                 {
-                    return Err(AdapterError::Rejected);
+                    return Err(AdapterError::rejected());
                 }
                 out.push(WireMessage {
                     role: "tool",
                     content: serde_json::to_string(&result.output.value)
-                        .map_err(|_| AdapterError::Rejected)?,
+                        .map_err(|_| AdapterError::rejected())?,
                     tool_calls: Vec::new(),
                     tool_name: Some(result.name.clone()),
                     images: Vec::new(),
                 });
             }
             if !calls.is_empty() {
-                return Err(AdapterError::Rejected);
+                return Err(AdapterError::rejected());
             }
             if !content.is_empty() {
                 out.push(text_wire_message("user", content));
@@ -334,13 +334,13 @@ fn wire_messages(
             continue;
         }
         if !results.is_empty() {
-            return Err(AdapterError::Rejected);
+            return Err(AdapterError::rejected());
         }
         if !calls.is_empty() {
             if message.role != MessageRole::Assistant
                 || calls.iter().any(|call| call.provider_replay.is_some())
             {
-                return Err(AdapterError::Rejected);
+                return Err(AdapterError::rejected());
             }
             expected_results = Some(calls.clone());
             out.push(WireMessage {
@@ -380,7 +380,7 @@ fn wire_messages(
         out.push(wire);
     }
     if expected_results.is_some() {
-        return Err(AdapterError::Rejected);
+        return Err(AdapterError::rejected());
     }
     Ok(out)
 }
@@ -489,9 +489,9 @@ fn encode_request(
                 .collect()
         }),
     };
-    let body = serde_json::to_vec(&request).map_err(|_| AdapterError::Rejected)?;
+    let body = serde_json::to_vec(&request).map_err(|_| AdapterError::rejected())?;
     if body.len() > MAX_REQUEST_BYTES {
-        return Err(AdapterError::Rejected);
+        return Err(AdapterError::rejected());
     }
     Ok(body)
 }

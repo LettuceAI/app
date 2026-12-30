@@ -2712,6 +2712,21 @@ impl std::fmt::Debug for ProviderFailure {
     }
 }
 
+/// Status, code and request id. The provider's message can quote the prompt,
+/// so it is left out of what gets logged.
+impl std::fmt::Display for ProviderFailure {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(formatter, "HTTP {}", self.status)?;
+        if let Some(code) = &self.code {
+            write!(formatter, ", {code}")?;
+        }
+        if let Some(request_id) = &self.request_id {
+            write!(formatter, ", request {request_id}")?;
+        }
+        Ok(())
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error, Serialize, Deserialize)]
 pub enum PortError {
     #[error("conversation dependency is unavailable")]
@@ -2724,7 +2739,7 @@ pub enum PortError {
     InvalidResponse,
     #[error("conversation operation was cancelled")]
     Cancelled,
-    #[error("provider request failed")]
+    #[error("provider request failed ({0})")]
     Provider(ProviderFailure),
 }
 
@@ -2861,6 +2876,24 @@ pub trait ConversationApplication: Send + Sync {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_provider_failure_names_its_status_and_code_but_not_its_message() {
+        let mut failure = super::ProviderFailure {
+            kind: super::ProviderFailureKind::RequestRejected,
+            status: 402,
+            code: Some("insufficient_quota".into()),
+            message: Some("private provider text".into()),
+            request_id: Some("req-1".into()),
+        };
+        assert_eq!(
+            super::PortError::Provider(failure.clone()).to_string(),
+            "provider request failed (HTTP 402, insufficient_quota, request req-1)"
+        );
+        failure.code = None;
+        failure.request_id = None;
+        assert_eq!(failure.to_string(), "HTTP 402");
+    }
 
     #[test]
     fn context_request_requires_a_source_message_in_the_timeline() {

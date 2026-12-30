@@ -133,6 +133,7 @@ impl<
 > CompanionMemorySummaryCoordinator<'_, E, R, C, I>
 {
     #[allow(clippy::too_many_arguments)]
+    #[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
     pub async fn run(
         &self,
         run_id: DynamicMemoryRunId,

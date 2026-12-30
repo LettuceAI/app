@@ -17,7 +17,7 @@ impl AnthropicWireProvider for Anthropic {
     fn auth(&self, _config: &ProviderConfig) -> Result<AuthPlan, AdapterError> {
         HeaderName::new("x-api-key")
             .map(AuthPlan::Header)
-            .map_err(|_| AdapterError::Rejected)
+            .map_err(|_| AdapterError::rejected())
     }
 }
 

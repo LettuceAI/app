@@ -8,6 +8,7 @@ use tauri::State;
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn files_inspect(
     context: State<'_, ApiContextSlot>,
     request: FilesInspectRequest,
@@ -18,6 +19,7 @@ pub async fn files_inspect(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn assets_ingest(
     context: State<'_, ApiContextSlot>,
     request: AssetsIngestRequest,
@@ -28,6 +30,7 @@ pub async fn assets_ingest(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn assets_crop_avatar(
     context: State<'_, ApiContextSlot>,
     request: dto::AssetsCropAvatarRequest,
@@ -38,6 +41,7 @@ pub async fn assets_crop_avatar(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn files_pick_open(
     context: State<'_, ApiContextSlot>,
     request: FilesPickOpenRequest,
@@ -48,6 +52,7 @@ pub async fn files_pick_open(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn files_pick_directory(
     context: State<'_, ApiContextSlot>,
 ) -> Result<dto::DirectoryPicked, ApiError> {
@@ -57,6 +62,7 @@ pub async fn files_pick_directory(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn files_pick_save(
     context: State<'_, ApiContextSlot>,
     request: FilesPickSaveRequest,
@@ -67,6 +73,7 @@ pub async fn files_pick_save(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn backup_inspect(
     context: State<'_, ApiContextSlot>,
     request: lettuce_contracts::BackupInspectRequest,
@@ -77,6 +84,7 @@ pub async fn backup_inspect(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn backups_list(
     context: State<'_, ApiContextSlot>,
 ) -> Result<Vec<dto::BackupIndexView>, ApiError> {
@@ -86,6 +94,7 @@ pub async fn backups_list(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn backup_forget(
     context: State<'_, ApiContextSlot>,
     request: dto::BackupMutationRequest,
@@ -96,6 +105,7 @@ pub async fn backup_forget(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn backup_delete(
     context: State<'_, ApiContextSlot>,
     request: dto::BackupMutationRequest,
@@ -106,6 +116,7 @@ pub async fn backup_delete(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn backup_restore(
     context: State<'_, ApiContextSlot>,
     request: dto::BackupRestoreRequest,
@@ -116,6 +127,7 @@ pub async fn backup_restore(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn legacy_backup_restore(
     context: State<'_, ApiContextSlot>,
     request: dto::BackupRestoreRequest,
@@ -126,6 +138,7 @@ pub async fn legacy_backup_restore(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn legacy_database_import(
     context: State<'_, ApiContextSlot>,
     request: dto::LegacyDatabaseImportRequest,
@@ -136,6 +149,7 @@ pub async fn legacy_database_import(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn backup_export(
     context: State<'_, ApiContextSlot>,
     request: dto::BackupExportRequest,
@@ -146,6 +160,7 @@ pub async fn backup_export(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn import_preview(
     context: State<'_, ApiContextSlot>,
     request: dto::ImportPreviewRequest,
@@ -156,6 +171,7 @@ pub async fn import_preview(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn import_commit(
     context: State<'_, ApiContextSlot>,
     request: dto::ImportCommitRequest,
@@ -166,6 +182,7 @@ pub async fn import_commit(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn character_export(
     context: State<'_, ApiContextSlot>,
     request: dto::CharacterExportRequest,
@@ -176,6 +193,7 @@ pub async fn character_export(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn persona_export(
     context: State<'_, ApiContextSlot>,
     request: dto::EntityExportRequest,
@@ -186,6 +204,7 @@ pub async fn persona_export(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn lorebook_export(
     context: State<'_, ApiContextSlot>,
     request: dto::LorebookExportRequest,
@@ -196,6 +215,7 @@ pub async fn lorebook_export(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn prompt_export(
     context: State<'_, ApiContextSlot>,
     request: dto::EntityExportRequest,
@@ -206,6 +226,7 @@ pub async fn prompt_export(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn chat_template_export(
     context: State<'_, ApiContextSlot>,
     request: dto::ChatTemplateExportRequest,
@@ -216,6 +237,7 @@ pub async fn chat_template_export(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn model_export(
     context: State<'_, ApiContextSlot>,
     request: dto::ModelExportRequest,
@@ -226,6 +248,7 @@ pub async fn model_export(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn chat_export(
     context: State<'_, ApiContextSlot>,
     request: dto::ChatExportRequest,

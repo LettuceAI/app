@@ -81,6 +81,7 @@ where
         self
     }
 
+    #[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
     pub async fn run(
         &self,
         project_request_id: RequestId,

@@ -23,7 +23,7 @@ impl OpenAiWireProvider for Mistral {
     fn auth(&self, _config: &ProviderConfig) -> Result<AuthPlan, AdapterError> {
         HeaderName::new("X-API-KEY")
             .map(AuthPlan::Header)
-            .map_err(|_| AdapterError::Rejected)
+            .map_err(|_| AdapterError::rejected())
     }
 
     fn wire_parameters(&self, parameters: &ResolvedChatParameters) -> WireParameters {

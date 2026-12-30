@@ -144,7 +144,7 @@ pub(crate) trait AnthropicWireProvider: Sync {
                 .checked_add(parameters.reasoning_budget_tokens.unwrap_or_default())
                 .is_none()
         {
-            return Err(AdapterError::Rejected);
+            return Err(AdapterError::rejected());
         }
         validate_prompt_caching(self.descriptor().prompt_caching, parameters)
     }
@@ -171,7 +171,7 @@ pub(crate) async fn run<S: SecretStore + ?Sized>(
     let profile = &request.profile.chat_profile;
     let config = &profile.provider_config;
     if !provider.accepts(config) {
-        return Err(AdapterError::Rejected);
+        return Err(AdapterError::rejected());
     }
     provider.validate_parameters(&profile.parameters)?;
     validate_tool_features(profile, request.tools.as_ref(), replay_artifacts.is_some())?;
@@ -179,7 +179,7 @@ pub(crate) async fn run<S: SecretStore + ?Sized>(
         .endpoint
         .as_deref()
         .or_else(|| provider.default_endpoint())
-        .ok_or(AdapterError::Rejected)?;
+        .ok_or_else(|| AdapterError::rejected())?;
     let path = provider.chat_path(endpoint, config)?;
     let (target, path) = crate::common::request_target(Cow::Borrowed(endpoint), path);
     let endpoint: &str = &target;
@@ -238,7 +238,7 @@ pub(crate) async fn run<S: SecretStore + ?Sized>(
             .map_err(|_| AdapterError::MalformedResponse)?;
             attach_anthropic_replay(
                 outcome,
-                replay_artifacts.ok_or(AdapterError::Rejected)?,
+                replay_artifacts.ok_or_else(|| AdapterError::rejected())?,
                 request.attempt_id,
                 &raw,
             )
@@ -314,11 +314,11 @@ fn validate_tool_features(
         return Ok(());
     }
     if profile.capabilities.tools == CapabilityStatus::Unsupported {
-        return Err(AdapterError::Rejected);
+        return Err(AdapterError::rejected());
     }
     if profile.parameters.reasoning_mode == Some(ReasoningMode::Enabled) && !signed_replay_available
     {
-        return Err(AdapterError::Rejected);
+        return Err(AdapterError::rejected());
     }
     Ok(())
 }
@@ -367,16 +367,16 @@ pub(crate) async fn list_models<S: SecretStore + ?Sized>(
     account: &ProviderAccount,
 ) -> Result<Vec<RemoteModel>, AdapterError> {
     if !provider.accepts(&account.config) {
-        return Err(AdapterError::Rejected);
+        return Err(AdapterError::rejected());
     }
     let endpoint = account
         .endpoint
         .as_deref()
         .or_else(|| provider.default_endpoint())
-        .ok_or(AdapterError::Rejected)?;
+        .ok_or_else(|| AdapterError::rejected())?;
     let path = provider
         .models_path(endpoint, &account.config)
-        .ok_or(AdapterError::Rejected)?;
+        .ok_or_else(|| AdapterError::rejected())?;
     let (target, path) = crate::common::request_target(Cow::Borrowed(endpoint), path);
     let endpoint: &str = &target;
     let credentials = Credentials::from(account);
@@ -442,7 +442,7 @@ fn encode_request(
                 || replay_refs.len() != message.parts.len()
                 || replay_refs.iter().any(|other| *other != *reference)
             {
-                return Err(AdapterError::Rejected);
+                return Err(AdapterError::rejected());
             }
             let calls = message
                 .parts
@@ -453,7 +453,7 @@ fn encode_request(
                 })
                 .collect::<Vec<_>>();
             let (replay, replay_call_ids) = materialize_anthropic_replay(
-                replay_artifacts.ok_or(AdapterError::Rejected)?,
+                replay_artifacts.ok_or_else(|| AdapterError::rejected())?,
                 reference,
                 &calls,
             )?;
@@ -475,7 +475,7 @@ fn encode_request(
                     let id = call
                         .provider_call_id
                         .clone()
-                        .ok_or(AdapterError::Rejected)?;
+                        .ok_or_else(|| AdapterError::rejected())?;
                     content.push(WireContentBlock::ToolUse {
                         id,
                         name: call.name.clone(),
@@ -486,11 +486,11 @@ fn encode_request(
                     let tool_use_id = result
                         .provider_call_id
                         .clone()
-                        .ok_or(AdapterError::Rejected)?;
+                        .ok_or_else(|| AdapterError::rejected())?;
                     results.push(WireContentBlock::ToolResult {
                         tool_use_id,
                         content: serde_json::to_string(&result.output.value)
-                            .map_err(|_| AdapterError::Rejected)?,
+                            .map_err(|_| AdapterError::rejected())?,
                         is_error: result.output.is_error,
                     });
                 }
@@ -521,7 +521,7 @@ fn encode_request(
                         .iter()
                         .any(|part| !matches!(part, WireContentBlock::Text { .. }))
                 {
-                    return Err(AdapterError::Rejected);
+                    return Err(AdapterError::rejected());
                 }
                 let text = content
                     .into_iter()
@@ -537,7 +537,7 @@ fn encode_request(
             MessageRole::User | MessageRole::Assistant => {
                 let assistant = message.role == MessageRole::Assistant;
                 if assistant && !results.is_empty() {
-                    return Err(AdapterError::Rejected);
+                    return Err(AdapterError::rejected());
                 }
                 if !assistant {
                     results.append(&mut content);
@@ -580,7 +580,7 @@ fn encode_request(
         })
         .collect::<Vec<_>>();
     if messages.is_empty() {
-        return Err(AdapterError::Rejected);
+        return Err(AdapterError::rejected());
     }
     let parameters = &profile.parameters;
     let cache_control = match parameters.prompt_caching {
@@ -648,9 +648,9 @@ fn encode_request(
     ) {
         last_tool.cache_control = Some(control);
     }
-    let body = serde_json::to_vec(&request).map_err(|_| AdapterError::Rejected)?;
+    let body = serde_json::to_vec(&request).map_err(|_| AdapterError::rejected())?;
     if body.len() > MAX_REQUEST_BYTES {
-        return Err(AdapterError::Rejected);
+        return Err(AdapterError::rejected());
     }
     Ok(body)
 }
@@ -683,13 +683,13 @@ fn merge_text_only(
     source: Vec<WireContentBlock>,
 ) -> Result<(), AdapterError> {
     let Some((target, _)) = target.last_mut().and_then(WireContentBlock::text_mut) else {
-        return Err(AdapterError::Rejected);
+        return Err(AdapterError::rejected());
     };
     let Some(source) = source.into_iter().next().and_then(|part| match part {
         WireContentBlock::Text { text, .. } => Some(text),
         _ => None,
     }) else {
-        return Err(AdapterError::Rejected);
+        return Err(AdapterError::rejected());
     };
     if !target.is_empty() {
         target.push_str("\n\n");
@@ -711,16 +711,16 @@ fn validate_tool_sequence(turns: &[Turn]) -> Result<(), AdapterError> {
             .collect::<Vec<_>>();
         if let Some(mut expected_ids) = expected.take() {
             if turn.assistant || result_ids.len() != expected_ids.len() {
-                return Err(AdapterError::Rejected);
+                return Err(AdapterError::rejected());
             }
             expected_ids.sort_unstable();
             let mut actual = result_ids;
             actual.sort_unstable();
             if actual != expected_ids {
-                return Err(AdapterError::Rejected);
+                return Err(AdapterError::rejected());
             }
         } else if !result_ids.is_empty() {
-            return Err(AdapterError::Rejected);
+            return Err(AdapterError::rejected());
         }
 
         let call_ids = if turn.replay.is_some() {
@@ -736,13 +736,13 @@ fn validate_tool_sequence(turns: &[Turn]) -> Result<(), AdapterError> {
         };
         if !call_ids.is_empty() {
             if !turn.assistant {
-                return Err(AdapterError::Rejected);
+                return Err(AdapterError::rejected());
             }
             expected = Some(call_ids);
         }
     }
     if expected.is_some() {
-        return Err(AdapterError::Rejected);
+        return Err(AdapterError::rejected());
     }
     Ok(())
 }
@@ -785,13 +785,13 @@ fn materialize_anthropic_replay(
 ) -> Result<(Box<RawValue>, Vec<String>), AdapterError> {
     let bytes = replay_artifacts
         .materialize_provider_replay(reference)
-        .map_err(|_| AdapterError::Rejected)?;
+        .map_err(|_| AdapterError::rejected())?;
     let raw = RawValue::from_string(
-        String::from_utf8(bytes.into_store_bytes()).map_err(|_| AdapterError::Rejected)?,
+        String::from_utf8(bytes.into_store_bytes()).map_err(|_| AdapterError::rejected())?,
     )
-    .map_err(|_| AdapterError::Rejected)?;
+    .map_err(|_| AdapterError::rejected())?;
     let blocks: Vec<ContentBlock> =
-        serde_json::from_str(raw.get()).map_err(|_| AdapterError::Rejected)?;
+        serde_json::from_str(raw.get()).map_err(|_| AdapterError::rejected())?;
     let replay_calls = calls
         .iter()
         .map(|call| {
@@ -802,10 +802,14 @@ fn materialize_anthropic_replay(
             )
         })
         .collect::<Vec<_>>();
-    validate_signed_replay_blocks(&blocks, &replay_calls).map_err(|_| AdapterError::Rejected)?;
+    validate_signed_replay_blocks(&blocks, &replay_calls).map_err(|_| AdapterError::rejected())?;
     let call_ids = calls
         .iter()
-        .map(|call| call.provider_call_id.clone().ok_or(AdapterError::Rejected))
+        .map(|call| {
+            call.provider_call_id
+                .clone()
+                .ok_or_else(|| AdapterError::rejected())
+        })
         .collect::<Result<Vec<_>, _>>()?;
     Ok((raw, call_ids))
 }
@@ -995,7 +999,7 @@ fn parse_response_with_replay(
             .collect::<Vec<_>>();
         validate_signed_replay_blocks(&content, &calls)?;
         Some(stage_anthropic_replay(
-            replay_artifacts.ok_or(AdapterError::Rejected)?,
+            replay_artifacts.ok_or_else(|| AdapterError::rejected())?,
             attempt_id,
             &parsed.content,
         )?)

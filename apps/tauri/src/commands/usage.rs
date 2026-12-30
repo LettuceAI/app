@@ -4,6 +4,7 @@ use tauri::State;
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn usage_get(
     context: State<'_, ApiContextSlot>,
     request: dto::UsageGetRequest,
@@ -14,6 +15,7 @@ pub async fn usage_get(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn usage_query(
     context: State<'_, ApiContextSlot>,
     request: dto::UsageQueryRequest,
@@ -24,6 +26,7 @@ pub async fn usage_query(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn usage_stats(
     context: State<'_, ApiContextSlot>,
     request: dto::UsageStatsRequest,
@@ -34,6 +37,7 @@ pub async fn usage_stats(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn usage_export_csv(
     context: State<'_, ApiContextSlot>,
     request: dto::UsageExportCsvRequest,
@@ -44,6 +48,7 @@ pub async fn usage_export_csv(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn usage_recalculate_costs(
     context: State<'_, ApiContextSlot>,
     request: dto::UsageRecalculateCostsRequest,
@@ -54,6 +59,7 @@ pub async fn usage_recalculate_costs(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn usage_clear_before(
     context: State<'_, ApiContextSlot>,
     request: dto::UsageClearBeforeRequest,

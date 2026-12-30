@@ -305,6 +305,7 @@ impl<J: JobStore + ?Sized> KokoroDownloadCoordinator<'_, J> {
         }))
     }
 
+    #[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
     pub async fn run<S: KokoroDownloadSource + ?Sized>(
         &self,
         work: KokoroDownloadClaimedWork,

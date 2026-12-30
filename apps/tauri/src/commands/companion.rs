@@ -4,6 +4,7 @@ use tauri::State;
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn companion_state_get(
     context: State<'_, ApiContextSlot>,
     request: dto::CompanionStateGetRequest,
@@ -14,6 +15,7 @@ pub async fn companion_state_get(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn group_companion_state_get(
     context: State<'_, ApiContextSlot>,
     request: dto::GroupCompanionStateGetRequest,
@@ -24,6 +26,7 @@ pub async fn group_companion_state_get(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn group_companion_message_effects(
     context: State<'_, ApiContextSlot>,
     request: dto::GroupCompanionMessageEffectsRequest,
@@ -34,6 +37,7 @@ pub async fn group_companion_message_effects(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn group_message_audience_get(
     context: State<'_, ApiContextSlot>,
     request: dto::GroupMessageAudienceGetRequest,
@@ -44,6 +48,7 @@ pub async fn group_message_audience_get(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn group_message_audience_set(
     context: State<'_, ApiContextSlot>,
     request: dto::GroupMessageAudienceSetRequest,
@@ -54,6 +59,7 @@ pub async fn group_message_audience_set(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn companion_soul_get(
     context: State<'_, ApiContextSlot>,
     request: dto::CompanionSoulGetRequest,
@@ -64,6 +70,7 @@ pub async fn companion_soul_get(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn companion_soul_growth_clear(
     context: State<'_, ApiContextSlot>,
     request: dto::CompanionSoulGrowthClearRequest,
@@ -74,6 +81,7 @@ pub async fn companion_soul_growth_clear(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn companion_soul_growth_remove(
     context: State<'_, ApiContextSlot>,
     request: dto::CompanionSoulGrowthRemoveRequest,
@@ -84,6 +92,7 @@ pub async fn companion_soul_growth_remove(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn companion_soul_growth_lock(
     context: State<'_, ApiContextSlot>,
     request: dto::CompanionSoulGrowthLockRequest,
@@ -94,6 +103,7 @@ pub async fn companion_soul_growth_lock(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn companion_soul_writer_run(
     context: State<'_, ApiContextSlot>,
     request: dto::CompanionSoulWriterRunRequest,

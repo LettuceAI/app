@@ -203,7 +203,11 @@ pub async fn log_append(
 ) -> Result<(), ApiError> {
     context
         .blocking(move |context| {
-            if !super::content_filter::refresh_logging(context)? && !cfg!(debug_assertions) {
+            let problem = matches!(request.level, dto::LogLevel::Warn | dto::LogLevel::Error);
+            if !super::content_filter::refresh_logging(context)?
+                && !problem
+                && !cfg!(debug_assertions)
+            {
                 return Err(ApiError {
                     code: ApiErrorCode::Unsupported,
                     message: "developer mode is required".into(),

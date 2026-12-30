@@ -295,6 +295,7 @@ fn resolve_ready(
 
 impl<J: JobStore + ?Sized> OnnxRuntimeInstaller<'_, J> {
     /// The runtime on this device, downloading it first when there is none.
+    #[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
     pub async fn ensure<S: OnnxRuntimeDownloadSource + ?Sized>(
         &self,
         source: &S,
@@ -305,6 +306,7 @@ impl<J: JobStore + ?Sized> OnnxRuntimeInstaller<'_, J> {
             .await
     }
 
+    #[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
     pub async fn ensure_with_override<S: OnnxRuntimeDownloadSource + ?Sized>(
         &self,
         override_path: Option<OsString>,

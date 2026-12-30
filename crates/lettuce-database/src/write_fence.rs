@@ -25,6 +25,20 @@ pub(crate) struct FileWriteUse(File);
 pub(crate) struct DatabaseConnection<'a> {
     connection: MutexGuard<'a, Connection>,
     _write_use: Option<FileWriteUse>,
+    since: std::time::Instant,
+    source: &'static std::panic::Location<'static>,
+}
+
+impl Drop for DatabaseConnection<'_> {
+    fn drop(&mut self) {
+        let held_ms = self.since.elapsed().as_millis();
+        let source = self.source;
+        if held_ms >= 2_000 {
+            tracing::warn!(held_ms, %source, "database held for a long time");
+        } else if held_ms >= 100 {
+            tracing::debug!(held_ms, %source, "slow database work");
+        }
+    }
 }
 
 #[derive(Debug)]
@@ -67,6 +81,7 @@ impl<'a> DatabaseConnection<'a> {
     pub(crate) fn new(
         connection: MutexGuard<'a, Connection>,
         access: Option<&FileWriteAccess>,
+        source: &'static std::panic::Location<'static>,
     ) -> Result<Self, DatabaseError> {
         let write_use = access.map(FileWriteAccess::acquire).transpose()?;
         if let Some(access) = access {
@@ -75,6 +90,8 @@ impl<'a> DatabaseConnection<'a> {
         Ok(Self {
             connection,
             _write_use: write_use,
+            since: std::time::Instant::now(),
+            source,
         })
     }
 }

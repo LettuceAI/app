@@ -90,6 +90,7 @@ impl<
     I: InferencePort + ?Sized,
 > CompanionSoulWriterExecutionCoordinator<'_, R, I>
 {
+    #[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
     pub async fn run(
         &self,
         request_id: RequestId,

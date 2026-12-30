@@ -125,6 +125,7 @@ impl CivitaiBrowser {
     }
 
     /// The saved token, trimmed; `None` when there is none.
+    #[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
     pub async fn saved_token<S: SecretStore + ?Sized>(
         secrets: &S,
     ) -> Result<Option<SecretValue>, String> {
@@ -187,6 +188,7 @@ impl CivitaiBrowser {
 
     /// A page of LoRAs for supported base models, fetching further pages
     /// until the page is full or CivitAI has no more.
+    #[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
     pub async fn search<S: SecretStore + ?Sized>(
         &self,
         secrets: &S,
@@ -223,6 +225,7 @@ impl CivitaiBrowser {
     }
 
     /// A model with the versions that target a supported base model.
+    #[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
     pub async fn model<S: SecretStore + ?Sized>(
         &self,
         secrets: &S,
@@ -281,6 +284,7 @@ impl CivitaiBrowser {
         })
     }
 
+    #[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
     pub async fn auth_status<S: SecretStore + ?Sized>(
         &self,
         secrets: &S,
@@ -303,6 +307,7 @@ impl CivitaiBrowser {
     }
 
     /// Saves the token unless CivitAI refuses it.
+    #[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
     pub async fn save_token<S: SecretStore + ?Sized>(
         &self,
         secrets: &S,
@@ -324,6 +329,7 @@ impl CivitaiBrowser {
         Ok(CivitaiAuthStatus::saved(check))
     }
 
+    #[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
     pub async fn clear_token<S: SecretStore + ?Sized>(secrets: &S) -> Result<(), String> {
         let Some(generation) = present_generation(secrets).await? else {
             return Ok(());
@@ -336,6 +342,7 @@ impl CivitaiBrowser {
     }
 
     /// A download client signed in with the saved token.
+    #[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
     pub async fn download_client<S: SecretStore + ?Sized>(
         secrets: &S,
     ) -> Result<ArtifactDownloadClient, String> {
@@ -350,6 +357,7 @@ impl CivitaiBrowser {
 
 /// The install that puts a CivitAI LoRA into the library, sized by asking
 /// CivitAI for it and checked against its SHA-256 when CivitAI lists one.
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn civitai_lora_install_plan(
     client: &ArtifactDownloadClient,
     lora_root: &Path,

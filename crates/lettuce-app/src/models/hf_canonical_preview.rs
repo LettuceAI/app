@@ -159,6 +159,7 @@ pub(crate) fn canonical_model(header: &GgufPreviewMetadata) -> Option<CanonicalM
 }
 
 impl HuggingFaceBrowser {
+    #[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
     pub(crate) async fn canonical_file<S: SecretStore + ?Sized, H: GgufHeaderSource + ?Sized>(
         &self,
         secrets: &S,
@@ -273,6 +274,7 @@ impl HuggingFaceBrowser {
         Ok(Some(metadata))
     }
 
+    #[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
     pub(crate) async fn complete_preview_header<
         S: SecretStore + ?Sized,
         H: GgufHeaderSource + ?Sized,
@@ -952,6 +954,7 @@ pub(crate) struct PreviewDefaults {
     pub kv: Option<lettuce_settings::LlamaDefaultKvCacheType>,
 }
 
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub(crate) async fn canonical_recommendation<
     S: SecretStore + ?Sized,
     H: GgufHeaderSource + ?Sized,

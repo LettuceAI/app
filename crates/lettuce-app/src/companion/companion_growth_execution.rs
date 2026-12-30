@@ -78,6 +78,7 @@ impl<
     I: InferencePort + ?Sized,
 > CompanionGrowthExecutionCoordinator<'_, R, I>
 {
+    #[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
     pub async fn run(
         &self,
         job_id: JobId,

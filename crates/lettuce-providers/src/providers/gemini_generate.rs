@@ -99,7 +99,7 @@ pub(crate) trait GeminiWireProvider: Sync {
     fn auth(&self, _config: &ProviderConfig) -> Result<AuthPlan, AdapterError> {
         HeaderName::new("x-goog-api-key")
             .map(AuthPlan::Header)
-            .map_err(|_| AdapterError::Rejected)
+            .map_err(|_| AdapterError::rejected())
     }
 
     fn static_headers(&self) -> &'static [JsonStaticHeader] {
@@ -111,7 +111,7 @@ pub(crate) trait GeminiWireProvider: Sync {
         if parameters.reasoning_mode == Some(ReasoningMode::Enabled)
             && parameters.reasoning_budget_tokens > Some(i32::MAX as u32)
         {
-            return Err(AdapterError::Rejected);
+            return Err(AdapterError::rejected());
         }
         validate_prompt_caching(self.descriptor().prompt_caching, parameters)
     }
@@ -124,7 +124,7 @@ pub(crate) fn validate_model_id(model: &str) -> Result<&str, AdapterError> {
             .bytes()
             .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.'))
     {
-        return Err(AdapterError::Rejected);
+        return Err(AdapterError::rejected());
     }
     Ok(model)
 }
@@ -150,7 +150,7 @@ pub(crate) async fn run<S: SecretStore + ?Sized>(
     );
     let profile = &request.profile.chat_profile;
     if !matches!(profile.provider_config, ProviderConfig::Standard) {
-        return Err(AdapterError::Rejected);
+        return Err(AdapterError::rejected());
     }
     provider.validate_parameters(&profile.parameters)?;
     validate_tool_features(profile, request.tools.as_ref(), replay_artifacts.is_some())?;
@@ -158,7 +158,7 @@ pub(crate) async fn run<S: SecretStore + ?Sized>(
         .endpoint
         .as_deref()
         .or(provider.descriptor().default_endpoint)
-        .ok_or(AdapterError::Rejected)?;
+        .ok_or_else(|| AdapterError::rejected())?;
     let base = provider.api_base(endpoint);
     let path = provider.generate_path(&profile.external_model_id)?;
     let streaming = request.stream_sink.is_some()
@@ -189,7 +189,7 @@ pub(crate) async fn run<S: SecretStore + ?Sized>(
         let stream_path = path
             .strip_suffix(":generateContent")
             .map(|prefix| format!("{prefix}:streamGenerateContent"))
-            .ok_or(AdapterError::Rejected)?;
+            .ok_or_else(|| AdapterError::rejected())?;
         let mut response = crate::streaming::streaming::await_cancelable(
             runtime,
             request.cancellation,
@@ -249,7 +249,7 @@ pub(crate) async fn run<S: SecretStore + ?Sized>(
             .map_err(|_| AdapterError::MalformedResponse)?;
             attach_gemini_replay(
                 outcome,
-                replay_artifacts.ok_or(AdapterError::Rejected)?,
+                replay_artifacts.ok_or_else(|| AdapterError::rejected())?,
                 request.attempt_id,
                 &raw,
             )?
@@ -316,10 +316,10 @@ fn validate_tool_features(
         return Ok(());
     }
     if profile.capabilities.tools == CapabilityStatus::Unsupported {
-        return Err(AdapterError::Rejected);
+        return Err(AdapterError::rejected());
     }
     if requires_signed_replay(profile) && !signed_replay_available {
-        return Err(AdapterError::Rejected);
+        return Err(AdapterError::rejected());
     }
     Ok(())
 }
@@ -480,7 +480,7 @@ pub(crate) async fn list_models<S: SecretStore + ?Sized>(
     account: &ProviderAccount,
 ) -> Result<Vec<RemoteModel>, AdapterError> {
     if !matches!(account.config, ProviderConfig::Standard) {
-        return Err(AdapterError::Rejected);
+        return Err(AdapterError::rejected());
     }
     let Some(path) = provider.models_path() else {
         return Ok(Vec::new());
@@ -489,7 +489,7 @@ pub(crate) async fn list_models<S: SecretStore + ?Sized>(
         .endpoint
         .as_deref()
         .or(provider.descriptor().default_endpoint)
-        .ok_or(AdapterError::Rejected)?;
+        .ok_or_else(|| AdapterError::rejected())?;
     let base = provider.api_base(endpoint);
     let credentials = Credentials::from(account);
     let auth = load_auth(provider.auth(&account.config)?, secret_store, &credentials).await?;
@@ -548,7 +548,7 @@ fn build_request_with_media(
                 || replay_refs.len() != message.parts.len()
                 || replay_refs.iter().any(|other| *other != *reference)
             {
-                return Err(AdapterError::Rejected);
+                return Err(AdapterError::rejected());
             }
             let calls = message
                 .parts
@@ -559,7 +559,7 @@ fn build_request_with_media(
                 })
                 .collect::<Vec<_>>();
             let replay = materialize_gemini_replay(
-                replay_artifacts.ok_or(AdapterError::Rejected)?,
+                replay_artifacts.ok_or_else(|| AdapterError::rejected())?,
                 reference,
                 &calls,
             )?;
@@ -582,7 +582,7 @@ fn build_request_with_media(
                 ProviderContextPart::Text { .. } => {}
                 ProviderContextPart::ToolCall(call) => {
                     if message.role != MessageRole::Assistant {
-                        return Err(AdapterError::Rejected);
+                        return Err(AdapterError::rejected());
                     }
                     call_ids.push(call.execution_id);
                     call_provider_ids.push(call.provider_call_id.as_deref());
@@ -596,7 +596,7 @@ fn build_request_with_media(
                 }
                 ProviderContextPart::ToolResult(result) => {
                     if message.role != MessageRole::User {
-                        return Err(AdapterError::Rejected);
+                        return Err(AdapterError::rejected());
                     }
                     result_ids.push(result.execution_id);
                     parts.push(ContentPart::FunctionResponse {
@@ -633,7 +633,7 @@ fn build_request_with_media(
         match message.role {
             MessageRole::System | MessageRole::Scene => {
                 if !call_ids.is_empty() || !result_ids.is_empty() {
-                    return Err(AdapterError::Rejected);
+                    return Err(AdapterError::rejected());
                 }
                 let text = parts
                     .into_iter()
@@ -650,29 +650,29 @@ fn build_request_with_media(
             }
             MessageRole::User => {
                 if !call_ids.is_empty() {
-                    return Err(AdapterError::Rejected);
+                    return Err(AdapterError::rejected());
                 }
             }
             MessageRole::Assistant => {
                 if !result_ids.is_empty() {
-                    return Err(AdapterError::Rejected);
+                    return Err(AdapterError::rejected());
                 }
             }
         }
         if let Some(mut expected) = expected_results.take() {
             if message.role != MessageRole::User || result_ids.len() != expected.len() {
-                return Err(AdapterError::Rejected);
+                return Err(AdapterError::rejected());
             }
             expected.sort_unstable();
             result_ids.sort_unstable();
             if result_ids != expected {
-                return Err(AdapterError::Rejected);
+                return Err(AdapterError::rejected());
             }
         } else if !result_ids.is_empty() {
-            return Err(AdapterError::Rejected);
+            return Err(AdapterError::rejected());
         }
         if call_ids.len() > 1 && call_provider_ids.iter().any(|id| id.is_none()) {
-            return Err(AdapterError::Rejected);
+            return Err(AdapterError::rejected());
         }
         if !call_ids.is_empty() {
             expected_results = Some(call_ids);
@@ -687,10 +687,10 @@ fn build_request_with_media(
         });
     }
     if expected_results.is_some() {
-        return Err(AdapterError::Rejected);
+        return Err(AdapterError::rejected());
     }
     if contents.is_empty() {
-        return Err(AdapterError::Rejected);
+        return Err(AdapterError::rejected());
     }
     let parameters = &profile.parameters;
     let request = GenerateRequest {
@@ -766,9 +766,9 @@ fn gemini_tool_response(result: &lettuce_conversations::TranscriptToolResult) ->
 }
 
 fn encode_request(request: &GenerateRequest) -> Result<Vec<u8>, AdapterError> {
-    let body = serde_json::to_vec(&request).map_err(|_| AdapterError::Rejected)?;
+    let body = serde_json::to_vec(&request).map_err(|_| AdapterError::rejected())?;
     if body.len() > MAX_REQUEST_BYTES {
-        return Err(AdapterError::Rejected);
+        return Err(AdapterError::rejected());
     }
     Ok(body)
 }
@@ -828,13 +828,13 @@ fn materialize_gemini_replay(
 ) -> Result<Box<RawValue>, AdapterError> {
     let bytes = replay_artifacts
         .materialize_provider_replay(reference)
-        .map_err(|_| AdapterError::Rejected)?;
+        .map_err(|_| AdapterError::rejected())?;
     let raw = RawValue::from_string(
-        String::from_utf8(bytes.into_store_bytes()).map_err(|_| AdapterError::Rejected)?,
+        String::from_utf8(bytes.into_store_bytes()).map_err(|_| AdapterError::rejected())?,
     )
-    .map_err(|_| AdapterError::Rejected)?;
+    .map_err(|_| AdapterError::rejected())?;
     let parts: Vec<CandidatePart> =
-        serde_json::from_str(raw.get()).map_err(|_| AdapterError::Rejected)?;
+        serde_json::from_str(raw.get()).map_err(|_| AdapterError::rejected())?;
     let calls = calls
         .iter()
         .map(|call| {
@@ -845,7 +845,7 @@ fn materialize_gemini_replay(
             )
         })
         .collect::<Vec<_>>();
-    validate_gemini_replay_parts(&parts, &calls).map_err(|_| AdapterError::Rejected)?;
+    validate_gemini_replay_parts(&parts, &calls).map_err(|_| AdapterError::rejected())?;
     Ok(raw)
 }
 
@@ -1158,7 +1158,9 @@ impl GenerateRequest {
     }
 
     fn with_cache(&self, name: String) -> Result<Self, AdapterError> {
-        let (_, live) = self.cache_partition().ok_or(AdapterError::Rejected)?;
+        let (_, live) = self
+            .cache_partition()
+            .ok_or_else(|| AdapterError::rejected())?;
         Ok(Self {
             contents: vec![live.clone()],
             system_instruction: None,

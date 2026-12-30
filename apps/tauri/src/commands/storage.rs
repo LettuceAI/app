@@ -4,6 +4,7 @@ use tauri::State;
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn app_data_reset(
     context: State<'_, ApiContextSlot>,
     request: dto::AppDataResetRequest,
@@ -14,6 +15,7 @@ pub async fn app_data_reset(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn storage_optimize(
     context: State<'_, ApiContextSlot>,
     request: dto::StorageOptimizeRequest,
@@ -24,6 +26,7 @@ pub async fn storage_optimize(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn media_library_list(
     context: State<'_, ApiContextSlot>,
     request: dto::MediaLibraryListRequest,
@@ -34,6 +37,7 @@ pub async fn media_library_list(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn media_references(
     context: State<'_, ApiContextSlot>,
     request: dto::MediaReferencesRequest,
@@ -44,6 +48,7 @@ pub async fn media_references(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn media_library_remove(
     context: State<'_, ApiContextSlot>,
     request: dto::MediaLibraryRemoveRequest,
@@ -54,6 +59,7 @@ pub async fn media_library_remove(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn media_save_to(
     context: State<'_, ApiContextSlot>,
     request: dto::MediaSaveToRequest,
@@ -64,6 +70,7 @@ pub async fn media_save_to(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn storage_database_files_list(
     context: State<'_, ApiContextSlot>,
 ) -> Result<Vec<dto::DatabaseFileView>, ApiError> {
@@ -73,6 +80,7 @@ pub async fn storage_database_files_list(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn storage_database_file_delete(
     context: State<'_, ApiContextSlot>,
     request: dto::DatabaseFileDeleteRequest,
@@ -83,6 +91,7 @@ pub async fn storage_database_file_delete(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn storage_summary(
     context: State<'_, ApiContextSlot>,
 ) -> Result<dto::StorageSummary, ApiError> {

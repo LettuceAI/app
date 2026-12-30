@@ -57,6 +57,7 @@ impl KokoroRemoteVoiceCatalog {
         Self { client }
     }
 
+    #[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
     pub async fn list(
         &self,
         inventory: &KokoroAssetInventoryCoordinator,

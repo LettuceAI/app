@@ -4,6 +4,7 @@ use tauri::State;
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn creator_start(
     context: State<'_, ApiContextSlot>,
     request: dto::CreatorStartRequest,
@@ -14,6 +15,7 @@ pub async fn creator_start(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn creator_get(
     context: State<'_, ApiContextSlot>,
     request: dto::CreatorGetRequest,
@@ -24,6 +26,7 @@ pub async fn creator_get(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn creators_list(
     context: State<'_, ApiContextSlot>,
     request: dto::CreatorsListRequest,
@@ -34,6 +37,7 @@ pub async fn creators_list(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn creator_edit(
     context: State<'_, ApiContextSlot>,
     request: dto::CreatorEditRequest,
@@ -44,6 +48,7 @@ pub async fn creator_edit(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn creator_review(
     context: State<'_, ApiContextSlot>,
     request: dto::CreatorRevisionRequest,
@@ -54,6 +59,7 @@ pub async fn creator_review(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn creator_apply(
     context: State<'_, ApiContextSlot>,
     request: dto::CreatorRevisionRequest,
@@ -64,6 +70,7 @@ pub async fn creator_apply(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn creator_send(
     context: State<'_, ApiContextSlot>,
     request: dto::CreatorSendRequest,
@@ -74,6 +81,7 @@ pub async fn creator_send(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn creator_regenerate(
     context: State<'_, ApiContextSlot>,
     request: dto::CreatorRegenerateRequest,
@@ -84,6 +92,7 @@ pub async fn creator_regenerate(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn creator_resume(
     context: State<'_, ApiContextSlot>,
     request: dto::CreatorRevisionRequest,
@@ -94,6 +103,7 @@ pub async fn creator_resume(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn creator_save_copy(
     context: State<'_, ApiContextSlot>,
     request: dto::CreatorRevisionRequest,
@@ -104,6 +114,7 @@ pub async fn creator_save_copy(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn creator_delete(
     context: State<'_, ApiContextSlot>,
     request: dto::CreatorDeleteRequest,

@@ -26,6 +26,7 @@ use tauri::{State, ipc::Channel};
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn conversations_list(
     context: State<'_, ApiContextSlot>,
     request: ConversationsListRequest,
@@ -36,6 +37,7 @@ pub async fn conversations_list(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn conversations_latest_by_character(
     context: State<'_, ApiContextSlot>,
     request: LatestConversationsRequest,
@@ -46,6 +48,7 @@ pub async fn conversations_latest_by_character(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn conversations_latest_by_group(
     context: State<'_, ApiContextSlot>,
     request: LatestConversationsRequest,
@@ -56,6 +59,7 @@ pub async fn conversations_latest_by_group(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn conversation_open(
     context: State<'_, ApiContextSlot>,
     request: ConversationOpenRequest,
@@ -66,6 +70,7 @@ pub async fn conversation_open(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn conversation_messages(
     context: State<'_, ApiContextSlot>,
     request: ConversationMessagesRequest,
@@ -76,6 +81,7 @@ pub async fn conversation_messages(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn message_edit(
     context: State<'_, ApiContextSlot>,
     request: MessageEditRequest,
@@ -86,6 +92,7 @@ pub async fn message_edit(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn message_delete(
     context: State<'_, ApiContextSlot>,
     request: MessageDeleteRequest,
@@ -96,6 +103,7 @@ pub async fn message_delete(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn messages_delete_after(
     context: State<'_, ApiContextSlot>,
     request: MessageDeleteRequest,
@@ -106,6 +114,7 @@ pub async fn messages_delete_after(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn memory_rewind_retry(
     context: State<'_, ApiContextSlot>,
     request: MemoryRewindRetryRequest,
@@ -116,6 +125,7 @@ pub async fn memory_rewind_retry(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn message_pin(
     context: State<'_, ApiContextSlot>,
     request: MessagePinRequest,
@@ -126,6 +136,7 @@ pub async fn message_pin(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn message_candidate_select(
     context: State<'_, ApiContextSlot>,
     request: MessageCandidateSelectRequest,
@@ -136,6 +147,7 @@ pub async fn message_candidate_select(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn message_scene_select(
     context: State<'_, ApiContextSlot>,
     request: MessageSceneSelectRequest,
@@ -146,6 +158,7 @@ pub async fn message_scene_select(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn message_revisions(
     context: State<'_, ApiContextSlot>,
     request: MessageHistoryRequest,
@@ -156,6 +169,7 @@ pub async fn message_revisions(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn message_candidates(
     context: State<'_, ApiContextSlot>,
     request: MessageHistoryRequest,
@@ -166,6 +180,7 @@ pub async fn message_candidates(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn conversation_search(
     context: State<'_, ApiContextSlot>,
     request: ConversationSearchRequest,
@@ -176,6 +191,7 @@ pub async fn conversation_search(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn conversation_pinned_messages(
     context: State<'_, ApiContextSlot>,
     request: ConversationPinnedMessagesRequest,
@@ -186,6 +202,7 @@ pub async fn conversation_pinned_messages(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn conversation_message_count(
     context: State<'_, ApiContextSlot>,
     request: ConversationRequest,
@@ -196,6 +213,7 @@ pub async fn conversation_message_count(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn conversation_messages_around(
     context: State<'_, ApiContextSlot>,
     request: ConversationMessagesAroundRequest,
@@ -206,6 +224,7 @@ pub async fn conversation_messages_around(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn conversation_send(
     context: State<'_, ApiContextSlot>,
     request: ConversationSendRequest,
@@ -217,6 +236,7 @@ pub async fn conversation_send(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn conversation_regenerate(
     context: State<'_, ApiContextSlot>,
     request: ConversationRegenerateRequest,
@@ -228,6 +248,7 @@ pub async fn conversation_regenerate(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn conversation_continue(
     context: State<'_, ApiContextSlot>,
     request: ConversationContinueRequest,
@@ -239,6 +260,7 @@ pub async fn conversation_continue(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn conversation_retry(
     context: State<'_, ApiContextSlot>,
     request: ConversationRetryRequest,
@@ -250,6 +272,7 @@ pub async fn conversation_retry(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn conversation_add_user_message(
     context: State<'_, ApiContextSlot>,
     request: ConversationAddUserMessageRequest,
@@ -260,6 +283,7 @@ pub async fn conversation_add_user_message(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn conversation_add_system_message(
     context: State<'_, ApiContextSlot>,
     request: ConversationAddSystemMessageRequest,
@@ -270,6 +294,7 @@ pub async fn conversation_add_system_message(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn conversation_help_me_reply(
     context: State<'_, ApiContextSlot>,
     request: ConversationHelpMeReplyRequest,
@@ -280,6 +305,7 @@ pub async fn conversation_help_me_reply(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn message_scene_image_approve(
     context: State<'_, ApiContextSlot>,
     request: MessageSceneImageApproveRequest,
@@ -290,6 +316,7 @@ pub async fn message_scene_image_approve(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn message_scene_image_dismiss(
     context: State<'_, ApiContextSlot>,
     request: MessageSceneRequest,
@@ -300,6 +327,7 @@ pub async fn message_scene_image_dismiss(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn message_scene_image_generate(
     context: State<'_, ApiContextSlot>,
     request: MessageSceneImageGenerateRequest,
@@ -310,6 +338,7 @@ pub async fn message_scene_image_generate(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn message_scene_prompt_generate(
     context: State<'_, ApiContextSlot>,
     request: MessageScenePromptGenerateRequest,
@@ -320,6 +349,7 @@ pub async fn message_scene_prompt_generate(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn message_scene_cast(
     context: State<'_, ApiContextSlot>,
     request: MessageSceneRequest,
@@ -330,6 +360,7 @@ pub async fn message_scene_cast(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn message_prompt_snapshot(
     context: State<'_, ApiContextSlot>,
     request: MessagePromptSnapshotRequest,
@@ -340,6 +371,7 @@ pub async fn message_prompt_snapshot(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn conversation_speaker_selection_preview(
     context: State<'_, ApiContextSlot>,
     request: SpeakerSelectionPreviewRequest,
@@ -350,6 +382,7 @@ pub async fn conversation_speaker_selection_preview(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn conversation_participation_stats(
     context: State<'_, ApiContextSlot>,
     request: ConversationRequest,
@@ -360,6 +393,7 @@ pub async fn conversation_participation_stats(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn message_companion_effect(
     context: State<'_, ApiContextSlot>,
     request: MessageCompanionEffectRequest,
@@ -370,6 +404,7 @@ pub async fn message_companion_effect(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn generation_cancel(
     context: State<'_, ApiContextSlot>,
     request: GenerationCancelRequest,
@@ -380,6 +415,7 @@ pub async fn generation_cancel(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn conversation_launch_direct(
     context: State<'_, ApiContextSlot>,
     request: LaunchDirectRequest,
@@ -390,6 +426,7 @@ pub async fn conversation_launch_direct(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn conversation_launch_group(
     context: State<'_, ApiContextSlot>,
     request: LaunchGroupRequest,
@@ -400,6 +437,7 @@ pub async fn conversation_launch_group(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn conversation_settings_get(
     context: State<'_, ApiContextSlot>,
     request: ConversationSettingsGetRequest,
@@ -410,6 +448,7 @@ pub async fn conversation_settings_get(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn conversation_settings_update(
     context: State<'_, ApiContextSlot>,
     request: ConversationSettingsUpdateRequest,
@@ -420,6 +459,7 @@ pub async fn conversation_settings_update(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn conversation_rename(
     context: State<'_, ApiContextSlot>,
     request: ConversationRenameRequest,
@@ -430,6 +470,7 @@ pub async fn conversation_rename(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn conversation_archive(
     context: State<'_, ApiContextSlot>,
     request: ConversationRequest,
@@ -440,6 +481,7 @@ pub async fn conversation_archive(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn conversation_restore(
     context: State<'_, ApiContextSlot>,
     request: ConversationRequest,
@@ -450,6 +492,7 @@ pub async fn conversation_restore(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn conversation_delete(
     context: State<'_, ApiContextSlot>,
     request: ConversationRequest,
@@ -460,6 +503,7 @@ pub async fn conversation_delete(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn conversation_participant_add(
     context: State<'_, ApiContextSlot>,
     request: ConversationParticipantAddRequest,
@@ -470,6 +514,7 @@ pub async fn conversation_participant_add(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn conversation_participant_update(
     context: State<'_, ApiContextSlot>,
     request: ConversationParticipantUpdateRequest,
@@ -491,6 +536,7 @@ impl GenerationEventSink for ChannelSink {
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn conversation_branches(
     context: State<'_, ApiContextSlot>,
     request: lettuce_contracts::ConversationRequest,
@@ -501,6 +547,7 @@ pub async fn conversation_branches(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn conversation_branch_fork(
     context: State<'_, ApiContextSlot>,
     request: lettuce_contracts::ConversationBranchForkRequest,
@@ -511,6 +558,7 @@ pub async fn conversation_branch_fork(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn conversation_branch_rename(
     context: State<'_, ApiContextSlot>,
     request: lettuce_contracts::ConversationBranchRenameRequest,
@@ -521,6 +569,7 @@ pub async fn conversation_branch_rename(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn conversation_branch_select(
     context: State<'_, ApiContextSlot>,
     request: lettuce_contracts::ConversationBranchMutationRequest,
@@ -531,6 +580,7 @@ pub async fn conversation_branch_select(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn conversation_duplicate(
     context: State<'_, ApiContextSlot>,
     request: lettuce_contracts::ConversationDuplicateRequest,
@@ -541,6 +591,7 @@ pub async fn conversation_duplicate(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn conversation_branch_delete(
     context: State<'_, ApiContextSlot>,
     request: lettuce_contracts::ConversationBranchMutationRequest,
@@ -551,6 +602,7 @@ pub async fn conversation_branch_delete(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn conversation_branch_to_character_from_message(
     context: State<'_, ApiContextSlot>,
     request: lettuce_contracts::ConversationCharacterCopyRequest,
@@ -561,6 +613,7 @@ pub async fn conversation_branch_to_character_from_message(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn conversation_branch_to_character(
     context: State<'_, ApiContextSlot>,
     request: lettuce_contracts::ConversationGroupCharacterCopyRequest,
@@ -571,6 +624,7 @@ pub async fn conversation_branch_to_character(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn conversation_branch_direct_to_character(
     context: State<'_, ApiContextSlot>,
     request: lettuce_contracts::ConversationCharacterCopyRequest,
@@ -581,6 +635,7 @@ pub async fn conversation_branch_direct_to_character(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn conversation_branch_direct_to_group(
     context: State<'_, ApiContextSlot>,
     request: lettuce_contracts::ConversationGroupCopyRequest,

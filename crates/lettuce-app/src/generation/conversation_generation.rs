@@ -478,6 +478,21 @@ pub enum ConversationGenerationRunError {
 }
 
 impl ConversationGenerationRunError {
+    /// What the usage record of a failed reply says: the provider's own
+    /// message when it sent one.
+    fn usage_message(&self) -> String {
+        match self {
+            Self::Provider {
+                error: PortError::Provider(failure),
+                ..
+            } => match &failure.message {
+                Some(message) => format!("{message} ({failure})"),
+                None => self.to_string(),
+            },
+            _ => self.to_string(),
+        }
+    }
+
     #[must_use]
     pub fn evidence(&self) -> GenerationUsageEvidence {
         match self {
@@ -1737,7 +1752,7 @@ impl<
                         &work.target(),
                         code,
                         error.evidence(),
-                        error.to_string(),
+                        error.usage_message(),
                         at,
                     ))?
                     .is_none()
@@ -2704,6 +2719,32 @@ mod tests {
     };
 
     use super::aggregate_usage;
+
+    #[test]
+    fn a_failed_reply_records_the_providers_own_message() {
+        let failed = |message: Option<&str>| super::ConversationGenerationRunError::Provider {
+            error: lettuce_conversations::PortError::Provider(
+                lettuce_conversations::ProviderFailure {
+                    kind: lettuce_conversations::ProviderFailureKind::RequestRejected,
+                    status: 402,
+                    code: Some("no_credits".into()),
+                    message: message.map(Into::into),
+                    request_id: None,
+                },
+            ),
+            evidence: super::GenerationUsageEvidence::None,
+        };
+        assert_eq!(
+            failed(Some("Add credits to continue.")).usage_message(),
+            "Add credits to continue. (HTTP 402, no_credits)"
+        );
+        assert!(
+            !failed(Some("private provider text"))
+                .to_string()
+                .contains("private provider text")
+        );
+        assert!(failed(None).usage_message().contains("HTTP 402"));
+    }
 
     #[test]
     fn usage_aggregation_never_invents_missing_provider_counters() {

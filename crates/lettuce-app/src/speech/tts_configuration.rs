@@ -83,6 +83,7 @@ where
             .map_err(TtsConfigurationCoordinatorError::Repository)
     }
 
+    #[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
     pub async fn create_audio_provider(
         &self,
         label: String,
@@ -169,6 +170,7 @@ where
             .map_err(TtsConfigurationCoordinatorError::Repository)
     }
 
+    #[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
     pub async fn rotate_audio_api_key(
         &self,
         id: AudioProviderId,
@@ -199,6 +201,7 @@ where
             .map_err(TtsConfigurationCoordinatorError::SecretStore)
     }
 
+    #[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
     pub async fn delete_audio_provider(
         &self,
         id: AudioProviderId,
@@ -258,6 +261,7 @@ where
         Ok(removed)
     }
 
+    #[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
     pub async fn retry_secret_cleanup(
         &self,
         cleanup: TtsSecretCleanup,

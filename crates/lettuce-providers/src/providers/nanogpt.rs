@@ -75,7 +75,7 @@ pub(crate) async fn list_models<S: lettuce_settings::SecretStore + ?Sized>(
         .endpoint
         .as_deref()
         .or(DESCRIPTOR.default_endpoint)
-        .ok_or(crate::common::AdapterError::Rejected)?
+        .ok_or_else(|| crate::common::AdapterError::rejected())?
         .trim_end_matches('/');
     let path = if base.ends_with("/v1") {
         "/image-models?detailed=true"

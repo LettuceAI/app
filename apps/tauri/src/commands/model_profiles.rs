@@ -4,6 +4,7 @@ use tauri::State;
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn models_list(context: State<'_, ApiContextSlot>) -> Result<dto::ModelsView, ApiError> {
     let context = context.snapshot()?;
     api::models_list(&context).await
@@ -11,6 +12,7 @@ pub async fn models_list(context: State<'_, ApiContextSlot>) -> Result<dto::Mode
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn model_get(
     context: State<'_, ApiContextSlot>,
     request: dto::ModelGetRequest,
@@ -21,6 +23,7 @@ pub async fn model_get(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn model_save(
     context: State<'_, ApiContextSlot>,
     request: dto::ModelSaveRequest,
@@ -31,6 +34,7 @@ pub async fn model_save(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn model_delete(
     context: State<'_, ApiContextSlot>,
     request: dto::ModelDeleteRequest,
@@ -41,6 +45,7 @@ pub async fn model_delete(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn model_usage(
     context: State<'_, ApiContextSlot>,
     request: dto::ModelUsageRequest,
@@ -51,6 +56,7 @@ pub async fn model_usage(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn model_duplicate(
     context: State<'_, ApiContextSlot>,
     request: dto::ModelDuplicateRequest,
@@ -61,6 +67,7 @@ pub async fn model_duplicate(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn model_default_set(
     context: State<'_, ApiContextSlot>,
     request: dto::ModelDefaultSetRequest,
@@ -71,6 +78,7 @@ pub async fn model_default_set(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn provider_nanogpt_usage(
     context: State<'_, ApiContextSlot>,
     request: dto::ProviderNanoGptUsageRequest,

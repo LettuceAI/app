@@ -470,6 +470,7 @@ impl<J: JobStore + ?Sized> ArtifactInstallCoordinator<'_, J> {
         }))
     }
 
+    #[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
     pub async fn run<S: ArtifactSourceClient + ?Sized>(
         &self,
         work: ArtifactInstallClaimedWork,
@@ -496,6 +497,7 @@ impl<J: JobStore + ?Sized> ArtifactInstallCoordinator<'_, J> {
     /// the job succeeds. It receives the downloaded files and the job's
     /// cancellation token; its error fails the job, and
     /// [`ArtifactInstallError::Cancelled`] cancels it.
+    #[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
     pub async fn run_then<S, F, Fut>(
         &self,
         work: ArtifactInstallClaimedWork,

@@ -102,6 +102,7 @@ impl HuggingFaceBrowser {
         }
     }
 
+    #[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
     pub(crate) async fn saved_token<S: SecretStore + ?Sized>(
         secrets: &S,
     ) -> Result<Option<SecretValue>, HfBrowseError> {
@@ -122,6 +123,7 @@ impl HuggingFaceBrowser {
         }
     }
 
+    #[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
     pub(crate) async fn get(
         &self,
         request: &HfRequest,
@@ -160,6 +162,7 @@ impl HuggingFaceBrowser {
     /// Whether a token is saved and still accepted. Only a refusal makes a
     /// saved token invalid; an unreachable Hugging Face or another error
     /// leaves it unknown.
+    #[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
     pub async fn auth_status<S: SecretStore + ?Sized>(
         &self,
         secrets: &S,
@@ -192,6 +195,7 @@ impl HuggingFaceBrowser {
     }
 
     /// Saves the token once Hugging Face accepts it.
+    #[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
     pub async fn save_token<S: SecretStore + ?Sized>(
         &self,
         secrets: &S,
@@ -216,6 +220,7 @@ impl HuggingFaceBrowser {
         Ok(HfAuthStatus::valid(username))
     }
 
+    #[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
     pub async fn clear_token<S: SecretStore + ?Sized>(
         &self,
         secrets: &S,
@@ -261,6 +266,7 @@ impl HuggingFaceBrowser {
         lettuce_model_hub::parse_model_list(&response.body)
     }
 
+    #[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
     pub async fn search<S: SecretStore + ?Sized>(
         &self,
         secrets: &S,
@@ -275,6 +281,7 @@ impl HuggingFaceBrowser {
         Ok(lettuce_model_hub::merge_search_results(&plan, lists))
     }
 
+    #[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
     pub async fn author_models<S: SecretStore + ?Sized>(
         &self,
         secrets: &S,
@@ -291,6 +298,7 @@ impl HuggingFaceBrowser {
     }
 
     /// The author as a user, else as an organization.
+    #[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
     pub async fn author_overview<S: SecretStore + ?Sized>(
         &self,
         secrets: &S,
@@ -353,6 +361,7 @@ impl HuggingFaceBrowser {
     }
 
     /// Each author's avatar URL, empty when neither lookup found one.
+    #[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
     pub async fn avatars<S: SecretStore + ?Sized>(
         &self,
         secrets: &S,
@@ -397,6 +406,7 @@ impl HuggingFaceBrowser {
     }
 
     /// The repository's downloadable files with sizes and the GGUF summary.
+    #[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
     pub async fn model_files<S: SecretStore + ?Sized>(
         &self,
         secrets: &S,
@@ -468,6 +478,7 @@ impl HuggingFaceBrowser {
     }
 
     /// The model card without its front matter.
+    #[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
     pub async fn readme<S: SecretStore + ?Sized>(
         &self,
         secrets: &S,

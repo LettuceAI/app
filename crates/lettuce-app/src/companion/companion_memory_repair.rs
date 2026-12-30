@@ -56,6 +56,7 @@ impl<
     /// The post-cycle repair pass: every create the manager skipped for a
     /// missing or invalid category is re-tagged in one request and admitted
     /// as a final round of create calls.
+    #[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
     pub async fn repair_round(
         &self,
         run: &DynamicMemoryRun,

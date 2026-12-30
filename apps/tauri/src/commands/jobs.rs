@@ -9,6 +9,7 @@ use tauri::{State, ipc::Channel};
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn jobs_list(
     context: State<'_, ApiContextSlot>,
     request: JobsListRequest,
@@ -19,6 +20,7 @@ pub async fn jobs_list(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn job_get(
     context: State<'_, ApiContextSlot>,
     request: JobGetRequest,
@@ -29,6 +31,7 @@ pub async fn job_get(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn job_cancel(
     context: State<'_, ApiContextSlot>,
     request: JobCancelRequest,
@@ -39,6 +42,7 @@ pub async fn job_cancel(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn job_watch(
     context: State<'_, ApiContextSlot>,
     request: JobWatchRequest,

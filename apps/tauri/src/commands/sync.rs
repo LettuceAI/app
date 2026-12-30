@@ -4,6 +4,7 @@ use tauri::{AppHandle, Runtime, State};
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn sync_share_start<R: Runtime>(
     context: State<'_, ApiContextSlot>,
     app: AppHandle<R>,
@@ -15,6 +16,7 @@ pub async fn sync_share_start<R: Runtime>(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn sync_share_approve(
     context: State<'_, ApiContextSlot>,
     request: dto::SyncShareApproveRequest,
@@ -25,6 +27,7 @@ pub async fn sync_share_approve(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn sync_share_begin(
     context: State<'_, ApiContextSlot>,
 ) -> Result<dto::SyncStatus, ApiError> {
@@ -34,6 +37,7 @@ pub async fn sync_share_begin(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn sync_connect<R: Runtime>(
     context: State<'_, ApiContextSlot>,
     app: AppHandle<R>,
@@ -46,6 +50,7 @@ pub async fn sync_connect<R: Runtime>(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn sync_stop(context: State<'_, ApiContextSlot>) -> Result<dto::SyncStatus, ApiError> {
     let context = context.snapshot()?;
     api::sync_stop(&context).await
@@ -53,6 +58,7 @@ pub async fn sync_stop(context: State<'_, ApiContextSlot>) -> Result<dto::SyncSt
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn sync_status(context: State<'_, ApiContextSlot>) -> Result<dto::SyncStatus, ApiError> {
     let context = context.snapshot()?;
     api::sync_status(&context).await
@@ -60,6 +66,7 @@ pub async fn sync_status(context: State<'_, ApiContextSlot>) -> Result<dto::Sync
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn sync_conflicts_list(
     context: State<'_, ApiContextSlot>,
 ) -> Result<dto::SyncConflictsList, ApiError> {
@@ -69,6 +76,7 @@ pub async fn sync_conflicts_list(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn sync_conflict_resolve(
     context: State<'_, ApiContextSlot>,
     request: dto::SyncConflictResolveRequest,
@@ -79,6 +87,7 @@ pub async fn sync_conflict_resolve(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn sync_fork_resolve(
     context: State<'_, ApiContextSlot>,
     request: dto::SyncForkResolveRequest,
@@ -89,6 +98,7 @@ pub async fn sync_fork_resolve(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn legacy_conflict_dismiss(
     context: State<'_, ApiContextSlot>,
     request: dto::LegacyConflictDismissRequest,

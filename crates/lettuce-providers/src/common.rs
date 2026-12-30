@@ -176,6 +176,14 @@ pub(crate) enum AdapterError {
 }
 
 impl AdapterError {
+    /// A request this app will not send, logged with the check that refused it.
+    #[track_caller]
+    pub(crate) fn rejected() -> Self {
+        let source = std::panic::Location::caller();
+        tracing::warn!(%source, "provider request refused before it was sent");
+        Self::Rejected
+    }
+
     pub(crate) fn from_secret(error: SecretStoreError) -> Self {
         match error {
             SecretStoreError::Missing | SecretStoreError::PurposeMismatch => {
@@ -326,6 +334,9 @@ impl From<JsonClientError> for AdapterError {
 
 impl From<AdapterError> for PortError {
     fn from(error: AdapterError) -> Self {
+        if error != AdapterError::Cancelled {
+            tracing::warn!(?error, "provider request failed");
+        }
         match error {
             AdapterError::MalformedResponse => PortError::InvalidResponse,
             AdapterError::EmptyResponse => PortError::Empty,
@@ -389,10 +400,10 @@ pub(crate) enum AuthPlan {
 pub(crate) fn validate_common_request_with_tools(
     request: &InferenceRequest,
 ) -> Result<(), AdapterError> {
-    request.validate().map_err(|_| AdapterError::Rejected)?;
+    request.validate().map_err(|_| AdapterError::rejected())?;
     let profile = &request.profile;
     if profile.output_policy != lettuce_conversations::OutputPolicy::Plain {
-        return Err(AdapterError::Rejected);
+        return Err(AdapterError::rejected());
     }
     Ok(())
 }
@@ -411,7 +422,7 @@ pub(crate) fn validate_supported_reasoning(
         (None, _) => None,
     };
     if parameters.total_completion_allowance != expected {
-        return Err(AdapterError::Rejected);
+        return Err(AdapterError::rejected());
     }
     Ok(())
 }
@@ -469,7 +480,7 @@ pub(crate) fn validate_prompt_caching(
     if support.retentions().contains(&retention) {
         Ok(())
     } else {
-        Err(AdapterError::Rejected)
+        Err(AdapterError::rejected())
     }
 }
 
@@ -609,7 +620,7 @@ pub(crate) fn custom_config(
         lettuce_models::ProviderConfig::Custom(config) => Ok(config),
         lettuce_models::ProviderConfig::Standard
         | lettuce_models::ProviderConfig::ComfyUi(_)
-        | lettuce_models::ProviderConfig::Ollama(_) => Err(AdapterError::Rejected),
+        | lettuce_models::ProviderConfig::Ollama(_) => Err(AdapterError::rejected()),
     }
 }
 

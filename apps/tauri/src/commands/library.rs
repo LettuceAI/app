@@ -4,6 +4,7 @@ use tauri::State;
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn group_delete(
     context: State<'_, ApiContextSlot>,
     request: GroupDeleteRequest,
@@ -14,6 +15,7 @@ pub async fn group_delete(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn persona_delete(
     context: State<'_, ApiContextSlot>,
     request: lettuce_contracts::PersonaDeleteRequest,
@@ -24,6 +26,7 @@ pub async fn persona_delete(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn character_lorebooks_list(
     context: State<'_, ApiContextSlot>,
     request: lettuce_contracts::CharacterLorebooksListRequest,
@@ -34,6 +37,7 @@ pub async fn character_lorebooks_list(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn character_lorebooks_bind(
     context: State<'_, ApiContextSlot>,
     request: lettuce_contracts::CharacterLorebookBindRequest,
@@ -44,6 +48,7 @@ pub async fn character_lorebooks_bind(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn character_lorebooks_unbind(
     context: State<'_, ApiContextSlot>,
     request: lettuce_contracts::CharacterLorebookUnbindRequest,
@@ -54,6 +59,7 @@ pub async fn character_lorebooks_unbind(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn character_lorebooks_enable(
     context: State<'_, ApiContextSlot>,
     request: lettuce_contracts::CharacterLorebookEnableRequest,
@@ -64,6 +70,7 @@ pub async fn character_lorebooks_enable(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn character_lorebooks_reorder(
     context: State<'_, ApiContextSlot>,
     request: lettuce_contracts::CharacterLorebookReorderRequest,
@@ -74,6 +81,7 @@ pub async fn character_lorebooks_reorder(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn persona_lorebooks_list(
     context: State<'_, ApiContextSlot>,
     request: lettuce_contracts::PersonaLorebooksListRequest,
@@ -84,6 +92,7 @@ pub async fn persona_lorebooks_list(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn persona_lorebooks_bind(
     context: State<'_, ApiContextSlot>,
     request: lettuce_contracts::PersonaLorebookBindRequest,
@@ -94,6 +103,7 @@ pub async fn persona_lorebooks_bind(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn persona_lorebooks_unbind(
     context: State<'_, ApiContextSlot>,
     request: lettuce_contracts::PersonaLorebookUnbindRequest,
@@ -104,6 +114,7 @@ pub async fn persona_lorebooks_unbind(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn persona_lorebooks_enable(
     context: State<'_, ApiContextSlot>,
     request: lettuce_contracts::PersonaLorebookEnableRequest,
@@ -114,6 +125,7 @@ pub async fn persona_lorebooks_enable(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn persona_lorebooks_reorder(
     context: State<'_, ApiContextSlot>,
     request: lettuce_contracts::PersonaLorebookReorderRequest,
@@ -124,6 +136,7 @@ pub async fn persona_lorebooks_reorder(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn group_lorebooks_list(
     context: State<'_, ApiContextSlot>,
     request: lettuce_contracts::GroupLorebooksListRequest,
@@ -134,6 +147,7 @@ pub async fn group_lorebooks_list(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn group_lorebooks_bind(
     context: State<'_, ApiContextSlot>,
     request: lettuce_contracts::GroupLorebookBindRequest,
@@ -144,6 +158,7 @@ pub async fn group_lorebooks_bind(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn group_lorebooks_unbind(
     context: State<'_, ApiContextSlot>,
     request: lettuce_contracts::GroupLorebookUnbindRequest,
@@ -154,6 +169,7 @@ pub async fn group_lorebooks_unbind(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn group_lorebooks_enable(
     context: State<'_, ApiContextSlot>,
     request: lettuce_contracts::GroupLorebookEnableRequest,
@@ -164,6 +180,7 @@ pub async fn group_lorebooks_enable(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn group_lorebooks_reorder(
     context: State<'_, ApiContextSlot>,
     request: lettuce_contracts::GroupLorebookReorderRequest,
@@ -174,6 +191,7 @@ pub async fn group_lorebooks_reorder(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn character_duplicate(
     context: State<'_, ApiContextSlot>,
     request: lettuce_contracts::CharacterDuplicateRequest,
@@ -184,6 +202,7 @@ pub async fn character_duplicate(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn persona_get(
     context: State<'_, ApiContextSlot>,
     request: lettuce_contracts::PersonaGetRequest,
@@ -194,6 +213,7 @@ pub async fn persona_get(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn persona_save(
     context: State<'_, ApiContextSlot>,
     request: lettuce_contracts::PersonaSaveRequest,
@@ -204,6 +224,7 @@ pub async fn persona_save(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn persona_duplicate(
     context: State<'_, ApiContextSlot>,
     request: lettuce_contracts::PersonaDuplicateRequest,
@@ -214,6 +235,7 @@ pub async fn persona_duplicate(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn persona_default_set(
     context: State<'_, ApiContextSlot>,
     request: lettuce_contracts::PersonaDefaultSetRequest,
@@ -224,6 +246,7 @@ pub async fn persona_default_set(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn persona_default_clear(
     context: State<'_, ApiContextSlot>,
     request: lettuce_contracts::PersonaDefaultClearRequest,
@@ -234,6 +257,7 @@ pub async fn persona_default_clear(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn personas_list(
     context: State<'_, ApiContextSlot>,
     request: lettuce_contracts::PersonasListRequest,
@@ -244,6 +268,7 @@ pub async fn personas_list(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn character_get(
     context: State<'_, ApiContextSlot>,
     request: lettuce_contracts::CharacterGetRequest,
@@ -254,6 +279,7 @@ pub async fn character_get(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn character_draft_default(
     mode: Option<lettuce_contracts::LibraryInteractionMode>,
 ) -> Result<lettuce_contracts::CharacterDraft, ApiError> {
@@ -262,6 +288,7 @@ pub async fn character_draft_default(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn character_save(
     context: State<'_, ApiContextSlot>,
     request: lettuce_contracts::CharacterSaveRequest,
@@ -272,6 +299,7 @@ pub async fn character_save(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn group_get(
     context: State<'_, ApiContextSlot>,
     request: lettuce_contracts::GroupGetRequest,
@@ -282,6 +310,7 @@ pub async fn group_get(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn group_save(
     context: State<'_, ApiContextSlot>,
     request: lettuce_contracts::GroupSaveRequest,
@@ -292,6 +321,7 @@ pub async fn group_save(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn character_archive(
     context: State<'_, ApiContextSlot>,
     request: lettuce_contracts::CharacterLifecycleRequest,
@@ -302,6 +332,7 @@ pub async fn character_archive(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn character_restore(
     context: State<'_, ApiContextSlot>,
     request: lettuce_contracts::CharacterLifecycleRequest,
@@ -312,6 +343,7 @@ pub async fn character_restore(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn character_delete(
     context: State<'_, ApiContextSlot>,
     request: lettuce_contracts::CharacterDeleteRequest,
@@ -322,6 +354,7 @@ pub async fn character_delete(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn groups_list(
     context: State<'_, ApiContextSlot>,
     request: lettuce_contracts::GroupsListRequest,
@@ -332,6 +365,7 @@ pub async fn groups_list(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn character_media_set(
     context: State<'_, ApiContextSlot>,
     request: lettuce_contracts::CharacterMediaSetRequest,
@@ -342,6 +376,7 @@ pub async fn character_media_set(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn persona_media_set(
     context: State<'_, ApiContextSlot>,
     request: lettuce_contracts::PersonaMediaSetRequest,
@@ -352,6 +387,7 @@ pub async fn persona_media_set(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn library_counts(
     context: State<'_, ApiContextSlot>,
 ) -> Result<lettuce_contracts::LibraryCounts, ApiError> {

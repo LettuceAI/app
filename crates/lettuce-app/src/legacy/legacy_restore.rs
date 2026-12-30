@@ -136,6 +136,7 @@ impl<'a, S: SecretStore + ?Sized> LegacyRestoreCoordinator<'a, S> {
     }
 
     /// Replaces the app data with a version-1 legacy backup archive.
+    #[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
     pub async fn restore_backup(
         &self,
         restore_id: OperationId,
@@ -147,6 +148,7 @@ impl<'a, S: SecretStore + ?Sized> LegacyRestoreCoordinator<'a, S> {
             .await
     }
 
+    #[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
     pub async fn restore_backup_controlled(
         &self,
         restore_id: OperationId,
@@ -189,6 +191,7 @@ impl<'a, S: SecretStore + ?Sized> LegacyRestoreCoordinator<'a, S> {
     }
 
     /// Replaces the app data with a live legacy app data directory.
+    #[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
     pub async fn restore_database(
         &self,
         app_data_dir: &Path,
@@ -198,6 +201,7 @@ impl<'a, S: SecretStore + ?Sized> LegacyRestoreCoordinator<'a, S> {
             .await
     }
 
+    #[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
     pub async fn restore_database_controlled(
         &self,
         app_data_dir: &Path,
@@ -219,6 +223,7 @@ impl<'a, S: SecretStore + ?Sized> LegacyRestoreCoordinator<'a, S> {
     }
 
     #[cfg(test)]
+    #[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
     pub(crate) async fn replace(
         &self,
         import: &LegacyDatabaseImportPlan,

@@ -13,6 +13,7 @@ use lettuce_providers::{LocalLlama, LocalRuntimeExclusion};
 
 pub(crate) type SharedLocalLlama = Arc<OnceLock<Option<LocalLlama>>>;
 
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub(crate) async fn unload_started_llama(local_llama: &SharedLocalLlama) -> Result<(), String> {
     let Some(local_llama) = local_llama.get().cloned().flatten() else {
         return Ok(());
@@ -335,6 +336,7 @@ impl crate::AppBackend {
     /// its model, and optionally an engine build no remaining model names
     /// (checked against each model's stored build). The model is removed
     /// even when a file cannot be; those files are returned.
+    #[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
     pub async fn uninstall_local_image_model(
         &self,
         profile_id: &str,
@@ -494,6 +496,7 @@ impl crate::AppBackend {
     }
 
     /// Upscales a stored image into a new asset; cancelling stops the tool.
+    #[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
     pub async fn upscale_image<D: lettuce_image_generation::ImageMedia + ?Sized>(
         &self,
         media: &D,

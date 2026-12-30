@@ -22,6 +22,7 @@ use tauri::State;
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn image_asset_prompt(
     context: State<'_, ApiContextSlot>,
     request: lettuce_contracts::ImageAssetPromptRequest,
@@ -32,6 +33,7 @@ pub async fn image_asset_prompt(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn avatar_generation_options(
     context: State<'_, ApiContextSlot>,
 ) -> Result<lettuce_contracts::AvatarGenerationOptions, ApiError> {
@@ -41,6 +43,7 @@ pub async fn avatar_generation_options(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn avatar_generate(
     context: State<'_, ApiContextSlot>,
     request: lettuce_contracts::AvatarGenerateRequest,
@@ -51,6 +54,7 @@ pub async fn avatar_generate(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn image_generate(
     context: State<'_, ApiContextSlot>,
     request: ImageGenerateRequest,
@@ -61,6 +65,7 @@ pub async fn image_generate(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn image_upscale(
     context: State<'_, ApiContextSlot>,
     request: ImageUpscaleRequest,
@@ -71,6 +76,7 @@ pub async fn image_upscale(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn image_capabilities(
     context: State<'_, ApiContextSlot>,
     request: ImageCapabilitiesRequest,
@@ -81,6 +87,7 @@ pub async fn image_capabilities(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn playground_history_list(
     context: State<'_, ApiContextSlot>,
     request: PlaygroundHistoryListRequest,
@@ -91,6 +98,7 @@ pub async fn playground_history_list(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn playground_history_delete(
     context: State<'_, ApiContextSlot>,
     request: PlaygroundHistoryDeleteRequest,
@@ -101,6 +109,7 @@ pub async fn playground_history_delete(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn sd_catalog(context: State<'_, ApiContextSlot>) -> Result<SdCatalog, ApiError> {
     let context = context.snapshot()?;
     api::sd_catalog(&context).await
@@ -108,6 +117,7 @@ pub async fn sd_catalog(context: State<'_, ApiContextSlot>) -> Result<SdCatalog,
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn sd_runtime_releases(
     context: State<'_, ApiContextSlot>,
 ) -> Result<SdRuntimeReleases, ApiError> {
@@ -117,6 +127,7 @@ pub async fn sd_runtime_releases(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn sd_runtime_install(
     context: State<'_, ApiContextSlot>,
     request: SdRuntimeInstallRequest,
@@ -127,6 +138,7 @@ pub async fn sd_runtime_install(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn sd_runtime_inventory(
     context: State<'_, ApiContextSlot>,
 ) -> Result<SdRuntimeInventory, ApiError> {
@@ -136,6 +148,7 @@ pub async fn sd_runtime_inventory(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn sd_runtime_switch(
     context: State<'_, ApiContextSlot>,
     request: SdRuntimeRef,
@@ -146,6 +159,7 @@ pub async fn sd_runtime_switch(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn sd_runtime_delete(
     context: State<'_, ApiContextSlot>,
     request: SdRuntimeRef,
@@ -156,6 +170,7 @@ pub async fn sd_runtime_delete(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn sd_model_install(
     context: State<'_, ApiContextSlot>,
     request: SdModelInstallRequest,
@@ -166,6 +181,7 @@ pub async fn sd_model_install(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn sd_models_installed(
     context: State<'_, ApiContextSlot>,
 ) -> Result<SdInstalledModels, ApiError> {
@@ -175,6 +191,7 @@ pub async fn sd_models_installed(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn sd_model_uninstall(
     context: State<'_, ApiContextSlot>,
     request: SdModelUninstallRequest,
@@ -185,6 +202,7 @@ pub async fn sd_model_uninstall(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn sd_model_repair(
     context: State<'_, ApiContextSlot>,
     request: SdModelRepairRequest,
@@ -195,6 +213,7 @@ pub async fn sd_model_repair(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn sd_runnability(
     context: State<'_, ApiContextSlot>,
     request: SdRunnabilityRequest,
@@ -205,6 +224,7 @@ pub async fn sd_runnability(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn sd_bundle_runnability(
     context: State<'_, ApiContextSlot>,
     request: SdBundleRunnabilityRequest,
@@ -215,6 +235,7 @@ pub async fn sd_bundle_runnability(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn sd_compute_policy_get(
     context: State<'_, ApiContextSlot>,
     request: SdRuntimeRef,
@@ -225,6 +246,7 @@ pub async fn sd_compute_policy_get(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn sd_compute_policy_save(
     context: State<'_, ApiContextSlot>,
     request: SdComputePolicySaveRequest,
@@ -235,6 +257,7 @@ pub async fn sd_compute_policy_save(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn sd_detect_model_file(
     context: State<'_, ApiContextSlot>,
     request: SdDetectModelFileRequest,
@@ -245,6 +268,7 @@ pub async fn sd_detect_model_file(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn sd_disk_usage(context: State<'_, ApiContextSlot>) -> Result<SdDiskUsage, ApiError> {
     let context = context.snapshot()?;
     api::sd_disk_usage(&context).await
@@ -252,6 +276,7 @@ pub async fn sd_disk_usage(context: State<'_, ApiContextSlot>) -> Result<SdDiskU
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn sd_component_library(
     context: State<'_, ApiContextSlot>,
 ) -> Result<SdComponentLibrary, ApiError> {
@@ -261,6 +286,7 @@ pub async fn sd_component_library(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn sd_upscalers_list(
     context: State<'_, ApiContextSlot>,
 ) -> Result<SdUpscalerInventory, ApiError> {
@@ -270,6 +296,7 @@ pub async fn sd_upscalers_list(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn sd_upscalers_install(
     context: State<'_, ApiContextSlot>,
 ) -> Result<JobAccepted, ApiError> {
@@ -279,6 +306,7 @@ pub async fn sd_upscalers_install(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn sd_upscalers_remove(
     context: State<'_, ApiContextSlot>,
     request: SdUpscalerRemoveRequest,
@@ -289,6 +317,7 @@ pub async fn sd_upscalers_remove(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn loras_list(
     context: State<'_, ApiContextSlot>,
     request: LorasListRequest,
@@ -299,6 +328,7 @@ pub async fn loras_list(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn loras_import(
     context: State<'_, ApiContextSlot>,
     request: LorasImportRequest,
@@ -309,6 +339,7 @@ pub async fn loras_import(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn loras_delete(
     context: State<'_, ApiContextSlot>,
     request: LorasDeleteRequest,
@@ -319,6 +350,7 @@ pub async fn loras_delete(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn loras_update_keywords(
     context: State<'_, ApiContextSlot>,
     request: LorasUpdateKeywordsRequest,
@@ -329,6 +361,7 @@ pub async fn loras_update_keywords(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn lora_keywords_discover(
     context: State<'_, ApiContextSlot>,
     request: LoraKeywordsDiscoverRequest,
@@ -339,6 +372,7 @@ pub async fn lora_keywords_discover(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn hf_image_bundle_profiles(
     context: State<'_, ApiContextSlot>,
 ) -> Result<ImageBundleProfiles, ApiError> {
@@ -348,6 +382,7 @@ pub async fn hf_image_bundle_profiles(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn hf_image_bundle_search(
     context: State<'_, ApiContextSlot>,
     request: HfImageBundleSearchRequest,
@@ -358,6 +393,7 @@ pub async fn hf_image_bundle_search(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn hf_image_bundle_files(
     context: State<'_, ApiContextSlot>,
     request: HfImageBundleFilesRequest,
@@ -368,6 +404,7 @@ pub async fn hf_image_bundle_files(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn hf_image_bundle_install(
     context: State<'_, ApiContextSlot>,
     request: HfImageBundleInstallRequest,
@@ -378,6 +415,7 @@ pub async fn hf_image_bundle_install(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn hf_image_bundle_retry(
     context: State<'_, ApiContextSlot>,
     request: HfImageBundleRetryRequest,
@@ -388,6 +426,7 @@ pub async fn hf_image_bundle_retry(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn hf_image_bundle_retry_registration(
     context: State<'_, ApiContextSlot>,
     request: HfImageBundleRetryRequest,
@@ -398,6 +437,7 @@ pub async fn hf_image_bundle_retry_registration(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn image_models_downloaded(
     context: State<'_, ApiContextSlot>,
 ) -> Result<DownloadedImageModels, ApiError> {
@@ -407,6 +447,7 @@ pub async fn image_models_downloaded(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn civitai_search(
     context: State<'_, ApiContextSlot>,
     request: CivitaiSearchRequest,
@@ -417,6 +458,7 @@ pub async fn civitai_search(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn civitai_model(
     context: State<'_, ApiContextSlot>,
     request: CivitaiModelRequest,
@@ -427,6 +469,7 @@ pub async fn civitai_model(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn civitai_auth_status(
     context: State<'_, ApiContextSlot>,
 ) -> Result<CivitaiAuthStatus, ApiError> {
@@ -436,6 +479,7 @@ pub async fn civitai_auth_status(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn civitai_auth_save(
     context: State<'_, ApiContextSlot>,
     request: CivitaiAuthSaveRequest,
@@ -446,6 +490,7 @@ pub async fn civitai_auth_save(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn civitai_auth_clear(context: State<'_, ApiContextSlot>) -> Result<(), ApiError> {
     let context = context.snapshot()?;
     api::civitai_auth_clear(&context).await
@@ -453,6 +498,7 @@ pub async fn civitai_auth_clear(context: State<'_, ApiContextSlot>) -> Result<()
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn civitai_lora_download(
     context: State<'_, ApiContextSlot>,
     request: CivitaiLoraDownloadRequest,
@@ -463,6 +509,7 @@ pub async fn civitai_lora_download(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn avatar_prompt(
     context: State<'_, ApiContextSlot>,
     request: AvatarPromptRequest,
@@ -473,6 +520,7 @@ pub async fn avatar_prompt(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn avatar_gradient(
     context: State<'_, ApiContextSlot>,
     request: AvatarGradientRequest,
@@ -483,6 +531,7 @@ pub async fn avatar_gradient(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn image_design_reference(
     context: State<'_, ApiContextSlot>,
     request: ImageDesignReferenceRequest,

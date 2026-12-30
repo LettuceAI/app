@@ -4,6 +4,7 @@ use tauri::State;
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn embedding_status(
     context: State<'_, ApiContextSlot>,
 ) -> Result<Vec<dto::EmbeddingModelView>, ApiError> {
@@ -13,6 +14,7 @@ pub async fn embedding_status(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn embedding_choose(
     context: State<'_, ApiContextSlot>,
     request: dto::EmbeddingModelRequest,
@@ -23,6 +25,7 @@ pub async fn embedding_choose(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn embedding_remove(
     context: State<'_, ApiContextSlot>,
     request: dto::EmbeddingModelRequest,
@@ -33,6 +36,7 @@ pub async fn embedding_remove(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn embedding_compare(
     context: State<'_, ApiContextSlot>,
     request: dto::EmbeddingCompareRequest,
@@ -43,6 +47,7 @@ pub async fn embedding_compare(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn embedding_unload(context: State<'_, ApiContextSlot>) -> Result<(), ApiError> {
     let context = context.snapshot()?;
     lettuce_app::api::embedding_unload(&context).await
@@ -50,6 +55,7 @@ pub async fn embedding_unload(context: State<'_, ApiContextSlot>) -> Result<(), 
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn companion_emotion_status(
     context: State<'_, ApiContextSlot>,
 ) -> Result<dto::ThymosStatus, ApiError> {
@@ -59,6 +65,7 @@ pub async fn companion_emotion_status(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn companion_emotion_remove(
     context: State<'_, ApiContextSlot>,
 ) -> Result<bool, ApiError> {
@@ -68,6 +75,7 @@ pub async fn companion_emotion_remove(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn embedding_install(
     context: State<'_, ApiContextSlot>,
     request: dto::EmbeddingInstallRequest,
@@ -77,6 +85,7 @@ pub async fn embedding_install(
 }
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn companion_emotion_install(
     context: State<'_, ApiContextSlot>,
 ) -> Result<dto::JobAccepted, ApiError> {

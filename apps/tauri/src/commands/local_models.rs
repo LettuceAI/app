@@ -9,6 +9,7 @@ use tauri::State;
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn llama_devices(
     context: State<'_, ApiContextSlot>,
 ) -> Result<LlamaDeviceList, ApiError> {
@@ -18,6 +19,7 @@ pub async fn llama_devices(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn llama_context_info(
     context: State<'_, ApiContextSlot>,
     request: LlamaContextInfoRequest,
@@ -28,6 +30,7 @@ pub async fn llama_context_info(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn llama_chat_template(
     context: State<'_, ApiContextSlot>,
     request: LlamaChatTemplateRequest,
@@ -38,6 +41,7 @@ pub async fn llama_chat_template(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn llama_unload(context: State<'_, ApiContextSlot>) -> Result<(), ApiError> {
     let context = context.snapshot()?;
     api::llama_unload(&context).await
@@ -45,6 +49,7 @@ pub async fn llama_unload(context: State<'_, ApiContextSlot>) -> Result<(), ApiE
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn local_models_list(
     context: State<'_, ApiContextSlot>,
 ) -> Result<LocalModelList, ApiError> {
@@ -54,6 +59,7 @@ pub async fn local_models_list(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn local_model_delete(
     context: State<'_, ApiContextSlot>,
     request: LocalModelDeleteRequest,
@@ -64,6 +70,7 @@ pub async fn local_model_delete(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn local_model_adopt(
     context: State<'_, ApiContextSlot>,
     request: LocalModelAdoptRequest,
@@ -74,6 +81,7 @@ pub async fn local_model_adopt(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn local_models_dir_get(
     context: State<'_, ApiContextSlot>,
 ) -> Result<LocalModelsDir, ApiError> {
@@ -83,6 +91,7 @@ pub async fn local_models_dir_get(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn local_models_dir_set(
     context: State<'_, ApiContextSlot>,
     request: LocalModelsDirSetRequest,

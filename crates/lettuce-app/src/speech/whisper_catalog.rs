@@ -29,6 +29,7 @@ impl WhisperRemoteCatalog {
         Self { client }
     }
 
+    #[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
     pub async fn list(&self) -> Result<Vec<RemoteWhisperModel>, WhisperCatalogError> {
         let request = lettuce_model_hub::model_pin_request(WHISPER_CATALOG_REPOSITORY);
         let detail = lettuce_model_hub::send_hugging_face_request(

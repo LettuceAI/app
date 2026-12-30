@@ -4,6 +4,7 @@ use tauri::State;
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn lorebooks_list(
     context: State<'_, ApiContextSlot>,
     request: dto::LorebooksListRequest,
@@ -14,6 +15,7 @@ pub async fn lorebooks_list(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn lorebook_get(
     context: State<'_, ApiContextSlot>,
     request: dto::LorebookGetRequest,
@@ -24,6 +26,7 @@ pub async fn lorebook_get(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn lorebook_create(
     context: State<'_, ApiContextSlot>,
     request: dto::LorebookCreateRequest,
@@ -34,6 +37,7 @@ pub async fn lorebook_create(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn lorebook_duplicate(
     context: State<'_, ApiContextSlot>,
     request: dto::LorebookDuplicateRequest,
@@ -44,6 +48,7 @@ pub async fn lorebook_duplicate(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn lorebook_update_metadata(
     context: State<'_, ApiContextSlot>,
     request: dto::LorebookUpdateMetadataRequest,
@@ -54,6 +59,7 @@ pub async fn lorebook_update_metadata(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn lorebook_entries_mutate(
     context: State<'_, ApiContextSlot>,
     request: dto::LorebookEntriesMutateRequest,
@@ -64,6 +70,7 @@ pub async fn lorebook_entries_mutate(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn lorebook_archive(
     context: State<'_, ApiContextSlot>,
     request: dto::LorebookRevisionRequest,
@@ -74,6 +81,7 @@ pub async fn lorebook_archive(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn lorebook_restore(
     context: State<'_, ApiContextSlot>,
     request: dto::LorebookRevisionRequest,
@@ -84,6 +92,7 @@ pub async fn lorebook_restore(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn lorebook_delete(
     context: State<'_, ApiContextSlot>,
     request: dto::LorebookRevisionRequest,
@@ -94,6 +103,7 @@ pub async fn lorebook_delete(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn tokens_count(
     context: State<'_, ApiContextSlot>,
     request: dto::TokensCountRequest,
@@ -104,6 +114,7 @@ pub async fn tokens_count(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn lorebook_trigger_preview(
     context: State<'_, ApiContextSlot>,
     request: dto::LorebookTriggerPreviewRequest,
@@ -114,6 +125,7 @@ pub async fn lorebook_trigger_preview(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn lorebook_entry_draft(
     context: State<'_, ApiContextSlot>,
     request: dto::LorebookEntryDraftRequest,
@@ -124,6 +136,7 @@ pub async fn lorebook_entry_draft(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn lorebook_keywords_draft(
     context: State<'_, ApiContextSlot>,
     request: dto::LorebookKeywordsDraftRequest,
@@ -134,6 +147,7 @@ pub async fn lorebook_keywords_draft(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn lorebook_project_create(
     context: State<'_, ApiContextSlot>,
     request: dto::LorebookProjectCreateRequest,
@@ -144,6 +158,7 @@ pub async fn lorebook_project_create(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn lorebook_project_get(
     context: State<'_, ApiContextSlot>,
     request: dto::LorebookProjectGetRequest,
@@ -154,6 +169,7 @@ pub async fn lorebook_project_get(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn lorebook_projects_list(
     context: State<'_, ApiContextSlot>,
     request: dto::LorebookProjectsListRequest,
@@ -164,6 +180,7 @@ pub async fn lorebook_projects_list(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn lorebook_project_plan(
     context: State<'_, ApiContextSlot>,
     request: dto::LorebookProjectJobRequest,
@@ -174,6 +191,7 @@ pub async fn lorebook_project_plan(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn lorebook_project_outline_update(
     context: State<'_, ApiContextSlot>,
     request: dto::LorebookProjectOutlineUpdateRequest,
@@ -184,6 +202,7 @@ pub async fn lorebook_project_outline_update(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn lorebook_project_outline_approve(
     context: State<'_, ApiContextSlot>,
     request: dto::LorebookProjectRevisionRequest,
@@ -194,6 +213,7 @@ pub async fn lorebook_project_outline_approve(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn lorebook_project_draft_update(
     context: State<'_, ApiContextSlot>,
     request: dto::LorebookProjectDraftUpdateRequest,
@@ -204,6 +224,7 @@ pub async fn lorebook_project_draft_update(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn lorebook_project_draft_set_approved(
     context: State<'_, ApiContextSlot>,
     request: dto::LorebookProjectDraftApprovalRequest,
@@ -214,6 +235,7 @@ pub async fn lorebook_project_draft_set_approved(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn lorebook_project_coherence_apply(
     context: State<'_, ApiContextSlot>,
     request: dto::LorebookProjectCoherenceApplyRequest,
@@ -224,6 +246,7 @@ pub async fn lorebook_project_coherence_apply(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn lorebook_project_cancel(
     context: State<'_, ApiContextSlot>,
     request: dto::LorebookProjectRevisionRequest,
@@ -234,6 +257,7 @@ pub async fn lorebook_project_cancel(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn lorebook_generator_defaults(
     context: State<'_, ApiContextSlot>,
 ) -> Result<dto::LorebookGeneratorDefaults, ApiError> {
@@ -243,6 +267,7 @@ pub async fn lorebook_generator_defaults(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn lorebook_project_draft_next(
     context: State<'_, ApiContextSlot>,
     request: dto::LorebookProjectJobRequest,
@@ -253,6 +278,7 @@ pub async fn lorebook_project_draft_next(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn lorebook_project_write_all(
     context: State<'_, ApiContextSlot>,
     request: dto::LorebookProjectJobRequest,
@@ -263,6 +289,7 @@ pub async fn lorebook_project_write_all(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn lorebook_project_stop(
     context: State<'_, ApiContextSlot>,
     request: dto::LorebookProjectRevisionRequest,
@@ -273,6 +300,7 @@ pub async fn lorebook_project_stop(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn lorebook_project_refine(
     context: State<'_, ApiContextSlot>,
     request: dto::LorebookProjectRefineRequest,
@@ -283,6 +311,7 @@ pub async fn lorebook_project_refine(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn lorebook_project_coherence(
     context: State<'_, ApiContextSlot>,
     request: dto::LorebookProjectJobRequest,
@@ -293,6 +322,7 @@ pub async fn lorebook_project_coherence(
 
 #[tauri::command]
 #[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
 pub async fn lorebook_project_commit(
     context: State<'_, ApiContextSlot>,
     request: dto::LorebookProjectCommitRequest,

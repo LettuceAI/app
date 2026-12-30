@@ -248,7 +248,11 @@ mod tests {
             .read(&files[0])
             .expect("flushed log file should be readable");
         let lines: Vec<&str> = output.lines().collect();
-        assert_eq!(lines.len(), 5);
+        assert_eq!(lines.len(), 7);
+        assert!(lines[0].contains("] INFO lettuce_observability::tests at="));
+        assert!(lines[0].ends_with(" | sync_run started"));
+        assert!(lines[5].contains(" | sync_run ended elapsed_ms="));
+        let lines = [&lines[1..5], &lines[6..]].concat();
         assert!(lines[0].starts_with('['));
         assert!(lines[0].contains(
             "] ERROR lettuce_observability::tests at=crates/lettuce-observability/src/lib.rs:"

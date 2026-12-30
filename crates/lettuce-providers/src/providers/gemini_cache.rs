@@ -75,7 +75,7 @@ impl GeminiCache {
             tool_config: request.tool_config.as_ref(),
             ttl,
         };
-        let body = serde_json::to_vec(&create).map_err(|_| AdapterError::Rejected)?;
+        let body = serde_json::to_vec(&create).map_err(|_| AdapterError::rejected())?;
         if body.len() > MAX_REQUEST_BYTES {
             tracing::warn!(
                 provider = "gemini",
@@ -240,7 +240,7 @@ fn retention_policy(
         PromptCacheRetention::FiveMinutes => Ok(("300s", Duration::from_secs(300))),
         PromptCacheRetention::OneHour => Ok(("3600s", Duration::from_secs(3_600))),
         PromptCacheRetention::InMemory | PromptCacheRetention::TwentyFourHours => {
-            Err(AdapterError::Rejected)
+            Err(AdapterError::rejected())
         }
     }
 }
@@ -279,7 +279,7 @@ fn cache_key(
         ttl,
         credential_statuses,
     })
-    .map_err(|_| AdapterError::Rejected)?;
+    .map_err(|_| AdapterError::rejected())?;
     Ok(*blake3::hash(&payload).as_bytes())
 }
 

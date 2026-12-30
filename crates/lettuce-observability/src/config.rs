@@ -50,6 +50,10 @@ impl LocalOutputConfig {
     }
 }
 
+/// Everything the app's own crates report, and only the problems of the
+/// libraries they use.
+const DEFAULT_FILTER: &str = "warn,lettuce=debug";
+
 /// Subscriber and output policy owned by the composition root.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ObservabilityConfig {
@@ -65,7 +69,7 @@ pub struct ObservabilityConfig {
 impl Default for ObservabilityConfig {
     fn default() -> Self {
         Self {
-            filter: "info".to_owned(),
+            filter: DEFAULT_FILTER.to_owned(),
             stderr_format: StderrFormat::Compact,
             local_output: None,
         }
