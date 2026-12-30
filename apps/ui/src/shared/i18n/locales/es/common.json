@@ -58,6 +58,7 @@
     "loadTitle": "No se pudo cargar esto",
     "notFoundTitle": "Aquí no hay nada",
     "notFoundDescription": "Esta página no existe en la app.",
+    "credentialStore": "El almacén de contraseñas del sistema no se abrió. Busca su ventana de contraseña e inténtalo de nuevo.",
     "code": {
       "not_found": "Ya no existe.",
       "in_use": "Todavía está en uso. Elimina sus referencias e inténtalo de nuevo.",

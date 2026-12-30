@@ -57,6 +57,7 @@
     "loadTitle": "Nem sikerült betölteni",
     "notFoundTitle": "Nincs itt semmi",
     "notFoundDescription": "Ez az oldal nem létezik az alkalmazásban.",
+    "credentialStore": "A rendszer jelszótárolója nem nyílt meg. Keresd meg a jelszóablakát, majd próbáld újra.",
     "code": {
       "not_found": "Már nem létezik.",
       "in_use": "Még használatban van. Távolítsd el a hivatkozásokat, és próbáld újra.",

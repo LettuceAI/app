@@ -56,6 +56,7 @@
     "loadTitle": "불러오지 못했어요",
     "notFoundTitle": "여기에는 아무것도 없어요",
     "notFoundDescription": "앱에 이 페이지가 없어요.",
+    "credentialStore": "시스템의 비밀번호 저장소가 열리지 않았어요. 비밀번호 입력 창을 찾아본 뒤 다시 시도해 주세요.",
     "code": {
       "not_found": "더 이상 존재하지 않아요.",
       "in_use": "아직 사용 중이에요. 참조를 제거하고 다시 시도해 주세요.",

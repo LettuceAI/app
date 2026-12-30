@@ -3213,6 +3213,7 @@ dependencies = [
  "argon2",
  "async-trait",
  "chacha20poly1305",
+ "dbus-secret-service",
  "keyring",
  "keyring-core",
  "lettuce-types",

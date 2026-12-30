@@ -1,6 +1,6 @@
 import { ErrorState } from "@lettuceai/crisp";
 import { useTranslation } from "react-i18next";
-import { isApiFailure } from "@/api/client";
+import { errorMessage } from "./error-message";
 
 export interface FailureStateProps {
   error: unknown;
@@ -10,12 +10,11 @@ export interface FailureStateProps {
 
 /** A failed load, described by its typed error code. */
 export function FailureState({ error, onRetry, size = "md" }: FailureStateProps) {
-  const { t } = useTranslation();
-  const code = isApiFailure(error) ? error.code : "internal";
+  const { t } = useTranslation("common");
   return (
     <ErrorState
       title={t("errors.loadTitle")}
-      description={t(`errors.code.${code}`)}
+      description={errorMessage(t, error)}
       retryLabel={t("actions.retry")}
       size={size}
       {...(onRetry ? { onRetry } : {})}

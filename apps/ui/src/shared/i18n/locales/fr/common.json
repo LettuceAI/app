@@ -58,6 +58,7 @@
     "loadTitle": "Impossible de charger ce contenu",
     "notFoundTitle": "Rien ici",
     "notFoundDescription": "Cette page n'existe pas dans l'application.",
+    "credentialStore": "Le gestionnaire de mots de passe du système ne s'est pas ouvert. Cherche sa fenêtre de mot de passe, puis réessaie.",
     "code": {
       "not_found": "Il n'existe plus.",
       "in_use": "Il est encore utilisé. Supprimez ses références et réessayez.",

@@ -56,6 +56,7 @@
     "loadTitle": "Không thể tải nội dung này",
     "notFoundTitle": "Không có gì ở đây",
     "notFoundDescription": "Trang này không tồn tại trong ứng dụng.",
+    "credentialStore": "Kho mật khẩu của hệ thống không mở được. Hãy tìm cửa sổ nhập mật khẩu rồi thử lại.",
     "code": {
       "not_found": "Mục này không còn tồn tại.",
       "in_use": "Mục này vẫn đang được dùng. Xóa các tham chiếu đến nó rồi thử lại.",

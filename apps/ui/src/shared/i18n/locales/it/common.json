@@ -58,6 +58,7 @@
     "loadTitle": "Impossibile caricare",
     "notFoundTitle": "Niente qui",
     "notFoundDescription": "Questa pagina non esiste nell'app.",
+    "credentialStore": "L'archivio password del sistema non si è aperto. Cerca la sua finestra della password e riprova.",
     "code": {
       "not_found": "Non esiste più.",
       "in_use": "È ancora in uso. Rimuovi i riferimenti e riprova.",

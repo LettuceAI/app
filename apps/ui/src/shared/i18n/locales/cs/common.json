@@ -59,6 +59,7 @@
     "loadTitle": "Tohle se nepodařilo načíst",
     "notFoundTitle": "Tady nic není",
     "notFoundDescription": "Tahle stránka v aplikaci neexistuje.",
+    "credentialStore": "Systémové úložiště hesel se neotevřelo. Najdi jeho okno s heslem a zkus to znovu.",
     "code": {
       "not_found": "Už neexistuje.",
       "in_use": "Pořád se používá. Odstraň odkazy na něj a zkus to znovu.",

@@ -56,6 +56,7 @@
     "loadTitle": "Tidak dapat memuat ini",
     "notFoundTitle": "Tidak ada apa pun di sini",
     "notFoundDescription": "Halaman ini tidak ada di aplikasi.",
+    "credentialStore": "Penyimpanan kata sandi sistemmu tidak terbuka. Cari jendela kata sandinya, lalu coba lagi.",
     "code": {
       "not_found": "Ini sudah tidak ada lagi.",
       "in_use": "Masih digunakan. Hapus referensinya lalu coba lagi.",

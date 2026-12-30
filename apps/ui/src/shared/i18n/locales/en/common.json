@@ -57,6 +57,7 @@
     "loadTitle": "Couldn't load this",
     "notFoundTitle": "Nothing here",
     "notFoundDescription": "This page doesn't exist in the app.",
+    "credentialStore": "Your system's password store didn't open. Look for its password window, then try again.",
     "code": {
       "not_found": "It no longer exists.",
       "in_use": "It is still in use. Remove its references and try again.",

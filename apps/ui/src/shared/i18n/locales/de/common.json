@@ -57,6 +57,7 @@
     "loadTitle": "Laden fehlgeschlagen",
     "notFoundTitle": "Nichts hier",
     "notFoundDescription": "Diese Seite gibt es in der App nicht.",
+    "credentialStore": "Der Passwortspeicher deines Systems wurde nicht geöffnet. Suche nach seinem Passwortfenster und versuche es erneut.",
     "code": {
       "not_found": "Es existiert nicht mehr.",
       "in_use": "Es wird noch verwendet. Entferne die Verweise und versuch es erneut.",

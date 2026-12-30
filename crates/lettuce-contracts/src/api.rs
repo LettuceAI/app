@@ -151,6 +151,7 @@ pub enum ApiErrorDetails {
         provider_message: Option<String>,
         reason: Option<ProviderVerificationReason>,
     },
+    CredentialStoreUnavailable,
     InvalidField {
         field: String,
     },

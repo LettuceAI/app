@@ -57,6 +57,7 @@
     "loadTitle": "Bu yüklenemedi",
     "notFoundTitle": "Burada bir şey yok",
     "notFoundDescription": "Bu sayfa uygulamada mevcut değil.",
+    "credentialStore": "Sisteminin parola deposu açılmadı. Parola penceresini bulup tekrar dene.",
     "code": {
       "not_found": "Artık mevcut değil.",
       "in_use": "Hâlâ kullanımda. Referanslarını kaldırıp tekrar deneyin.",

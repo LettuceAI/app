@@ -57,6 +57,7 @@
     "loadTitle": "Dit kon niet worden geladen",
     "notFoundTitle": "Hier is niets",
     "notFoundDescription": "Deze pagina bestaat niet in de app.",
+    "credentialStore": "De wachtwoordopslag van je systeem ging niet open. Zoek het wachtwoordvenster en probeer het opnieuw.",
     "code": {
       "not_found": "Het bestaat niet meer.",
       "in_use": "Het is nog in gebruik. Verwijder de verwijzingen en probeer het opnieuw.",

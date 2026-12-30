@@ -57,6 +57,7 @@
     "loadTitle": "Hindi ma-load ito",
     "notFoundTitle": "Walang makita dito",
     "notFoundDescription": "Wala ang page na ito sa app.",
+    "credentialStore": "Hindi nabuksan ang imbakan ng password ng system mo. Hanapin ang window nito para sa password, saka subukan ulit.",
     "code": {
       "not_found": "Wala na ito.",
       "in_use": "Ginagamit pa ito. Alisin ang mga reference dito at subukan muli.",

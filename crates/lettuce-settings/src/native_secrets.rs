@@ -362,6 +362,11 @@ struct KeyringBackend;
 #[cfg(not(target_os = "android"))]
 impl CredentialBackend for KeyringBackend {
     fn load(&self, key: &str) -> Result<Option<Zeroizing<Vec<u8>>>, CredentialBackendError> {
+        #[cfg(all(
+            unix,
+            not(any(target_os = "macos", target_os = "ios", target_os = "android"))
+        ))]
+        unlock_secret_service(key, false)?;
         let entry = keyring::Entry::new(SERVICE_NAME, key).map_err(keyring_error)?;
         match entry.get_secret() {
             Ok(value) => Ok(Some(Zeroizing::new(value))),
@@ -371,6 +376,11 @@ impl CredentialBackend for KeyringBackend {
     }
 
     fn store(&self, key: &str, value: &[u8]) -> Result<(), CredentialBackendError> {
+        #[cfg(all(
+            unix,
+            not(any(target_os = "macos", target_os = "ios", target_os = "android"))
+        ))]
+        unlock_secret_service(key, true)?;
         keyring::Entry::new(SERVICE_NAME, key)
             .map_err(keyring_error)?
             .set_secret(value)
@@ -378,11 +388,74 @@ impl CredentialBackend for KeyringBackend {
     }
 
     fn delete(&self, key: &str) -> Result<(), CredentialBackendError> {
+        #[cfg(all(
+            unix,
+            not(any(target_os = "macos", target_os = "ios", target_os = "android"))
+        ))]
+        unlock_secret_service(key, false)?;
         let entry = keyring::Entry::new(SERVICE_NAME, key).map_err(keyring_error)?;
         match entry.delete_credential() {
             Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
             Err(error) => Err(keyring_error(error)),
         }
+    }
+}
+
+#[cfg(all(
+    unix,
+    not(any(target_os = "macos", target_os = "ios", target_os = "android"))
+))]
+const UNLOCK_PROMPT_SECONDS: u64 = 60;
+
+/// Unlocks what the next `keyring` call for `key` needs. `keyring` waits for
+/// the desktop's password prompt without a limit; this gives up after
+/// [`UNLOCK_PROMPT_SECONDS`], before anything is read or written.
+#[cfg(all(
+    unix,
+    not(any(target_os = "macos", target_os = "ios", target_os = "android"))
+))]
+fn unlock_secret_service(key: &str, storing: bool) -> Result<(), CredentialBackendError> {
+    use dbus_secret_service::{EncryptionType, SecretService};
+
+    let service = SecretService::connect_with_max_prompt_timeout(
+        EncryptionType::Plain,
+        UNLOCK_PROMPT_SECONDS,
+    )
+    .map_err(secret_service_error)?;
+    let items = service
+        .search_items(std::collections::HashMap::from([
+            ("target", "default"),
+            ("service", SERVICE_NAME),
+            ("username", key),
+        ]))
+        .map_err(secret_service_error)?;
+    if !items.locked.is_empty() {
+        return service
+            .unlock_all(&items.locked.iter().collect::<Vec<_>>())
+            .map_err(secret_service_error);
+    }
+    if storing && items.unlocked.is_empty() {
+        let collection = service
+            .get_default_collection()
+            .map_err(secret_service_error)?;
+        if collection.is_locked().map_err(secret_service_error)? {
+            collection.unlock().map_err(secret_service_error)?;
+        }
+    }
+    Ok(())
+}
+
+#[cfg(all(
+    unix,
+    not(any(target_os = "macos", target_os = "ios", target_os = "android"))
+))]
+fn secret_service_error(error: dbus_secret_service::Error) -> CredentialBackendError {
+    tracing::warn!(%error, "the system password store could not be opened");
+    match error {
+        dbus_secret_service::Error::Prompt | dbus_secret_service::Error::Locked => {
+            CredentialBackendError::AccessDenied
+        }
+        _ => CredentialBackendError::Unavailable,
     }
 }
 

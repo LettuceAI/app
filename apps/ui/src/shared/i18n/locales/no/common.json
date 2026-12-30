@@ -57,6 +57,7 @@
     "loadTitle": "Kunne ikke laste dette",
     "notFoundTitle": "Ingenting her",
     "notFoundDescription": "Denne siden finnes ikke i appen.",
+    "credentialStore": "Passordlageret i systemet ble ikke åpnet. Se etter passordvinduet, og prøv igjen.",
     "code": {
       "not_found": "Den finnes ikke lenger.",
       "in_use": "Den er fortsatt i bruk. Fjern referansene og prøv igjen.",

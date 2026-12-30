@@ -171,12 +171,7 @@ async fn stage_credential(
         .put(record, value, None)
         .await
         .map(|_| ())
-        .map_err(|_| {
-            api_error(
-                ApiErrorCode::Unavailable,
-                "provider credential cannot be stored",
-            )
-        })
+        .map_err(|error| credential_store_error("provider credential cannot be stored", &error))
 }
 
 async fn check_replayed_credential(
@@ -194,10 +189,19 @@ async fn check_replayed_credential(
             "operation id was already used with another credential",
         )),
         Ok(_) | Err(lettuce_settings::SecretStoreError::Missing) => Ok(()),
-        Err(_) => Err(api_error(
-            ApiErrorCode::Unavailable,
+        Err(error) => Err(credential_store_error(
             "replay credential cannot be read",
+            &error,
         )),
+    }
+}
+
+fn credential_store_error(message: &str, error: &lettuce_settings::SecretStoreError) -> ApiError {
+    tracing::warn!(%error, "{message}");
+    ApiError {
+        code: ApiErrorCode::Unavailable,
+        message: message.to_owned(),
+        details: Some(dto::ApiErrorDetails::CredentialStoreUnavailable),
     }
 }
 

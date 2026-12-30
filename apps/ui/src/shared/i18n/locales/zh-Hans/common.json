@@ -56,6 +56,7 @@
     "loadTitle": "无法加载",
     "notFoundTitle": "这里什么也没有",
     "notFoundDescription": "应用中没有这个页面。",
+    "credentialStore": "系统的密码存储没有打开。请找到它的密码窗口，然后重试。",
     "code": {
       "not_found": "它已不存在。",
       "in_use": "它仍在使用中。请移除相关引用后再试。",

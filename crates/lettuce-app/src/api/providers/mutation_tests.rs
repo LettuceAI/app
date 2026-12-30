@@ -1015,6 +1015,10 @@ async fn unavailable_secret_write_is_typed_and_never_commits_an_account() {
     .await
     .expect_err("unavailable");
     assert_eq!(error.code, ApiErrorCode::Unavailable);
+    assert_eq!(
+        error.details,
+        Some(dto::ApiErrorDetails::CredentialStoreUnavailable)
+    );
     assert!(
         !serde_json::to_string(&error)
             .expect("error")

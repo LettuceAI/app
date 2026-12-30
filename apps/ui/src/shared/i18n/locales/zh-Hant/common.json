@@ -56,6 +56,7 @@
     "loadTitle": "無法載入此內容",
     "notFoundTitle": "這裡什麼都沒有",
     "notFoundDescription": "應用程式中沒有這個頁面。",
+    "credentialStore": "系統的密碼儲存區沒有開啟。請找到它的密碼視窗，然後再試一次。",
     "code": {
       "not_found": "它已不存在。",
       "in_use": "它仍在使用中。請移除相關參照後再試一次。",

@@ -8,6 +8,7 @@ import type { AudioProviderConfiguration, AudioProviderView, ProviderAccountView
 import { queryKeys } from "@/api/query-keys";
 import { ProviderMark, ProviderSelect, providerGroup, providerGroups, providerLogo, type ProviderGroup } from "@/entities/provider";
 import { useClosingValue } from "@/shared/hooks/useClosingValue";
+import { errorMessage } from "@/shared/ui/error-message";
 import { FailureState } from "@/shared/ui/FailureState";
 import { CustomProviderFields } from "./CustomProviderFields";
 import { comfyWorkflowError, imageProviderDraft } from "./image-provider";
@@ -379,7 +380,7 @@ function ProviderEditor({ open, editor, catalog, onClose }: { open: boolean; edi
       }
     >
       <div className="space-y-4">
-        {action.isError && <FailureState error={action.error} size="sm" />}
+        {action.isError && <p role="alert" className="text-base text-danger">{errorMessage(common, action.error)}</p>}
         <Field label={t("providers.type")}>
           <ProviderSelect
             providers={providerOptions}

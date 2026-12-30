@@ -59,6 +59,7 @@
     "loadTitle": "Nie udało się tego załadować",
     "notFoundTitle": "Nic tu nie ma",
     "notFoundDescription": "Ta strona nie istnieje w aplikacji.",
+    "credentialStore": "Systemowy magazyn haseł się nie otworzył. Znajdź jego okno z hasłem i spróbuj ponownie.",
     "code": {
       "not_found": "Już nie istnieje.",
       "in_use": "Jest nadal w użyciu. Usuń odwołania i spróbuj ponownie.",
