@@ -55,6 +55,8 @@ pub struct LegacyBackupCompatibilityPlan {
     pub creation_helpers: LegacyBackupCreationHelperPlan,
     pub images: crate::LegacyBackupImagePlan,
     pub llm_metrics: crate::LegacyBackupLlmMetricsPlan,
+    /// What had to be cleared or left out before the source could be planned.
+    pub left_out: Vec<crate::LegacyImportSkip>,
 }
 
 impl LegacyBackupCompatibilityPlan {
@@ -112,6 +114,7 @@ impl LegacyBackupCompatibilityPlan {
             .chain(&self.memory_embeddings().skipped)
             .chain(&self.images.skipped)
             .chain(&self.llm_metrics.skipped)
+            .chain(&self.left_out)
             .filter(|skip| !sealed.contains(&(skip.kind, skip.source_key.clone())))
             .cloned()
             .collect::<Vec<_>>();
@@ -345,6 +348,170 @@ pub fn plan_legacy_backup_compatibility(
         creation_helpers,
         images,
         llm_metrics,
+        left_out: Vec::new(),
+    })
+}
+
+const MAX_RECOVERED_VALUES: usize = 500;
+
+/// Plans a legacy source, and when a damaged record stops the plan, clears the
+/// damaged value or else leaves out its record and plans again. A source that
+/// plans at once is read once and not copied.
+pub fn plan_legacy_backup_recovering<E: From<LegacyBackupCompatibilityError>>(
+    mut read: impl FnMut() -> Result<LegacyBackupInventory, E>,
+) -> Result<LegacyBackupCompatibilityPlan, E> {
+    let mut error = match plan_legacy_backup_compatibility(read()?) {
+        Ok(plan) => return Ok(plan),
+        Err(error) if damage(&error).is_none() => return Err(error.into()),
+        Err(error) => error,
+    };
+    let mut inventory = read()?;
+    let mut left_out = Vec::new();
+    while let Some(found) = damage(&error) {
+        if left_out.len() >= MAX_RECOVERED_VALUES {
+            break;
+        }
+        tracing::warn!(error = ?error, "a damaged legacy record was found");
+        let mut cleared = inventory.clone();
+        if let Some(skip) = clear_value(&mut cleared, &found) {
+            match plan_legacy_backup_compatibility(cleared.clone()) {
+                Ok(mut plan) => {
+                    left_out.push(skip);
+                    plan.left_out = left_out;
+                    return Ok(plan);
+                }
+                Err(next) if damage(&next).is_some_and(|next| next != found) => {
+                    left_out.push(skip);
+                    inventory = cleared;
+                    error = next;
+                    continue;
+                }
+                Err(_) => {}
+            }
+        }
+        drop(cleared);
+        let Some(skip) = leave_out_record(&mut inventory, &found) else {
+            break;
+        };
+        left_out.push(skip);
+        match plan_legacy_backup_compatibility(inventory.clone()) {
+            Ok(mut plan) => {
+                plan.left_out = left_out;
+                return Ok(plan);
+            }
+            Err(next) => error = next,
+        }
+    }
+    Err(error.into())
+}
+
+#[derive(Debug, PartialEq, Eq)]
+struct Damage {
+    document: LegacyBackupDocumentKind,
+    index: usize,
+    /// The path of the damaged value inside its record.
+    path: String,
+}
+
+/// The record a planning error names, when the error names a single one.
+fn damage(error: &LegacyBackupCompatibilityError) -> Option<Damage> {
+    use LegacyBackupCompatibilityError as Error;
+    let (document, field) = match error {
+        Error::Configuration(
+            LegacyBackupConfigurationError::Malformed { document, field }
+            | LegacyBackupConfigurationError::Orphan { document, field },
+        ) => (*document, field),
+        Error::Usage(LegacyBackupUsageError::Malformed { field }) => {
+            (LegacyBackupDocumentKind::UsageRecords, field)
+        }
+        Error::Pricing(LegacyBackupPricingError::Malformed { field }) => {
+            (LegacyBackupDocumentKind::ModelPricingCache, field)
+        }
+        Error::DirectSessions(
+            LegacyBackupSessionError::Malformed { field }
+            | LegacyBackupSessionError::Orphan { field },
+        ) => (LegacyBackupDocumentKind::Sessions, field),
+        Error::GroupSessions(
+            LegacyBackupGroupSessionError::Malformed { field }
+            | LegacyBackupGroupSessionError::Orphan { field },
+        ) => (LegacyBackupDocumentKind::GroupSessions, field),
+        _ => return None,
+    };
+    let (index, path) = field.strip_prefix('[')?.split_once(']')?;
+    Some(Damage {
+        document,
+        index: index.parse().ok()?,
+        path: path.trim_start_matches('.').to_owned(),
+    })
+}
+
+/// Clears the damaged value; a path that leads into a JSON text clears the
+/// whole text. Returns nothing when there is no value to clear.
+fn clear_value(
+    inventory: &mut LegacyBackupInventory,
+    damage: &Damage,
+) -> Option<crate::LegacyImportSkip> {
+    if damage.path.is_empty() {
+        return None;
+    }
+    edit_records(inventory, damage, |records| {
+        let record = records.get_mut(damage.index)?;
+        let key = record_key(record, damage);
+        let mut value = record;
+        for step in damage.path.replace('[', ".[").split('.') {
+            if step.is_empty() {
+                continue;
+            }
+            if !(value.is_object() || value.is_array()) {
+                break;
+            }
+            value = match step.strip_prefix('[') {
+                Some(index) => value.get_mut(index.strip_suffix(']')?.parse::<usize>().ok()?)?,
+                None => value.get_mut(step)?,
+            };
+        }
+        if value.is_null() || value.is_object() || value.is_array() {
+            return None;
+        }
+        *value = Value::Null;
+        Some(format!("{key}:{}", damage.path))
+    })
+}
+
+fn leave_out_record(
+    inventory: &mut LegacyBackupInventory,
+    damage: &Damage,
+) -> Option<crate::LegacyImportSkip> {
+    edit_records(inventory, damage, |records| {
+        let record = (damage.index < records.len()).then(|| records.remove(damage.index))?;
+        Some(record_key(&record, damage))
+    })
+}
+
+fn record_key(record: &Value, damage: &Damage) -> String {
+    let id = record
+        .get("id")
+        .and_then(Value::as_str)
+        .map_or_else(|| damage.index.to_string(), str::to_owned);
+    format!("{}:{id}", document_name(damage.document))
+}
+
+fn edit_records(
+    inventory: &mut LegacyBackupInventory,
+    damage: &Damage,
+    edit: impl FnOnce(&mut Vec<Value>) -> Option<String>,
+) -> Option<crate::LegacyImportSkip> {
+    let document = inventory
+        .documents
+        .iter_mut()
+        .find(|document| document.kind == damage.document)?;
+    let mut records = serde_json::from_slice::<Vec<Value>>(&document.bytes).ok()?;
+    let source_key = edit(&mut records)?;
+    document.bytes = zeroize::Zeroizing::new(serde_json::to_vec(&records).ok()?);
+    Some(crate::LegacyImportSkip {
+        kind: crate::LegacyImportSkipKind::LegacyValue,
+        source_key,
+        reason: crate::LegacyImportSkipReason::MalformedLegacyValue,
     })
 }
 
@@ -692,6 +859,54 @@ mod tests {
             plan_legacy_backup_compatibility(source),
             Err(LegacyBackupCompatibilityError::Configuration(_))
         ));
+    }
+
+    #[test]
+    fn a_damaged_record_is_cleared_or_left_out_and_the_rest_is_planned() {
+        let model = |id: &str, name: &str| {
+            serde_json::json!({
+                "id": id, "session_id": "s", "character_id": "c", "character_name": name,
+                "model_id": "m", "model_name": "m", "provider_id": "openai",
+                "provider_label": "OpenAI", "operation_type": "chat", "timestamp": 5,
+                "success": true, "metadata": []
+            })
+        };
+        let mut unreadable = model("bad", "Mira");
+        unreadable["prompt_tokens"] = serde_json::json!(-1);
+        let mut duplicate = model("good", "Mira");
+        duplicate["prompt_tokens"] = serde_json::json!(4);
+        let mut source = inventory();
+        source.documents.push(LegacyBackupDocument {
+            kind: LegacyBackupDocumentKind::UsageRecords,
+            bytes: Zeroizing::new(
+                serde_json::to_vec(&serde_json::json!([
+                    unreadable,
+                    model("good", "Mira"),
+                    duplicate
+                ]))
+                .expect("usage records"),
+            ),
+        });
+        assert!(plan_legacy_backup_compatibility(source.clone()).is_err());
+
+        let mut reads = 0;
+        let plan = plan_legacy_backup_recovering(|| {
+            reads += 1;
+            Ok::<_, LegacyBackupCompatibilityError>(source.clone())
+        })
+        .expect("recovered plan");
+
+        assert_eq!(reads, 2);
+        plan.verify_seal().expect("recovered plan stays sealed");
+        assert_eq!(plan.usage_records().records.len(), 2);
+        assert_eq!(
+            plan.left_out
+                .iter()
+                .map(|skip| skip.source_key.as_str())
+                .collect::<Vec<_>>(),
+            ["usage_records:bad:prompt_tokens", "usage_records:good"]
+        );
+        assert_eq!(plan.legacy_import_plan().later_skips, plan.left_out);
     }
 
     #[test]

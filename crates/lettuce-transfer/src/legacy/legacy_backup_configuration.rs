@@ -2584,7 +2584,16 @@ fn map_chat_templates(
             LegacyBackupDocumentKind::ChatTemplates,
             "character_id",
         )?;
-        require_nonblank(&row.name, LegacyBackupDocumentKind::ChatTemplates, "name")?;
+        let name = if row.name.trim().is_empty() {
+            skipped.push(crate::legacy_value_skip(
+                "chat_templates.name",
+                &row.id,
+                crate::LegacyImportSkipReason::MalformedLegacyValue,
+            ));
+            "Untitled".to_owned()
+        } else {
+            row.name
+        };
         if !characters.is_empty() && !characters.contains(&row.character_id) {
             return Err(orphan(
                 LegacyBackupDocumentKind::ChatTemplates,
@@ -2738,7 +2747,7 @@ fn map_chat_templates(
         result.push(LegacyBackupChatTemplateCandidate {
             source_id: row.id,
             character_source_id: row.character_id,
-            name: row.name,
+            name,
             scene_source_id,
             prompt_source_id,
             has_lorebook_override,

@@ -4,7 +4,7 @@ use lettuce_transfer::{
     LEGACY_MEDIA_TOTAL_BYTES_LIMIT, LegacyBackupCompatibilityError, LegacyBackupCompatibilityPlan,
     LegacyBackupDocument, LegacyBackupDocumentKind, LegacyBackupInventory, LegacyBackupMedia,
     LegacyBackupMediaRoot, LegacyDatabasePreflightError, LegacyImportPlan, LegacyLorebookPlan,
-    LegacyMediaPlan, LegacyPersonaPlan, MAX_BACKUP_ENTRIES, plan_legacy_backup_compatibility,
+    LegacyMediaPlan, LegacyPersonaPlan, MAX_BACKUP_ENTRIES, plan_legacy_backup_recovering,
 };
 use lettuce_types::ContentHash;
 
@@ -236,8 +236,9 @@ pub fn plan_legacy_database_import(
     let app_data_dir =
         fs::canonicalize(app_data_dir).map_err(|_| LegacyDatabasePreflightError::Unavailable)?;
     let storage_root = app_data_dir.join("lettuce");
-    let compatibility =
-        plan_legacy_backup_compatibility(read_legacy_database_inventory(&app_data_dir)?)?;
+    let compatibility = plan_legacy_backup_recovering(|| {
+        read_legacy_database_inventory(&app_data_dir).map_err(LegacyDatabaseImportPlanError::from)
+    })?;
     let mut plan = compatibility.legacy_import_plan();
     plan.asr = lettuce_database::plan_legacy_asr(storage_root.join("app.db"))?;
     let voice_audio = crate::plan_legacy_media(

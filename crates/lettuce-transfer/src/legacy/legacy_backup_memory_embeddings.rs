@@ -89,8 +89,6 @@ pub enum LegacyBackupMemoryEmbeddingError {
     Malformed { field: String },
     #[error("legacy backup memory-embedding document exceeds its record limit: {reason}")]
     LimitExceeded { reason: &'static str },
-    #[error("legacy backup memory-embedding graph contains an orphaned link")]
-    Orphan { field: String },
     #[error("legacy backup memory-embedding copies disagree")]
     Conflict { field: String },
 }
@@ -223,8 +221,11 @@ pub fn plan_legacy_backup_memory_embeddings(
     })
 }
 
+/// Maps every owner's memories. Legacy moved a conversation's memories out of
+/// the conversation row only when it next saved that conversation, so an owner
+/// without a row of its own is read from its embedded copy.
 fn map_owners(
-    rows: Vec<OwnerRow>,
+    mut rows: Vec<OwnerRow>,
     source: &LegacyBackupCompanionSharedMemoryPlan,
     skipped: &mut Vec<crate::LegacyImportSkip>,
     notices: &mut Vec<LegacyBackupConversionNotice>,
@@ -232,6 +233,22 @@ fn map_owners(
     let group = &source.source.source;
     let direct = &group.source;
     let embedded = embedded_copies(source);
+    let listed = rows
+        .iter()
+        .map(|row| (row.session_kind.clone(), row.session_id.clone()))
+        .collect::<BTreeSet<_>>();
+    rows.extend(
+        embedded
+            .iter()
+            .filter(|(_, raw)| **raw != "[]")
+            .map(|((kind, source_id), raw)| OwnerRow {
+                session_id: source_id.clone(),
+                session_kind: owner_kind_name(*kind).to_owned(),
+                memory_embeddings: (*raw).to_owned(),
+                extra: BTreeMap::new(),
+            })
+            .filter(|row| !listed.contains(&(row.session_kind.clone(), row.session_id.clone()))),
+    );
     let mut identities = BTreeSet::new();
     let mut owners = Vec::with_capacity(rows.len());
     for (index, row) in rows.into_iter().enumerate() {
@@ -290,15 +307,6 @@ fn map_owners(
             memory_embeddings_json: row.memory_embeddings,
             memories,
         });
-    }
-    for ((kind, source_id), raw) in embedded {
-        if raw != "[]" && !identities.contains(&(kind, source_id.clone())) {
-            return Err(orphan(format!(
-                "embedded.{}.{}",
-                owner_kind_name(kind),
-                source_id
-            )));
-        }
     }
     Ok(owners)
 }
@@ -756,12 +764,6 @@ fn malformed(field: impl Into<String>) -> LegacyBackupMemoryEmbeddingError {
     }
 }
 
-fn orphan(field: impl Into<String>) -> LegacyBackupMemoryEmbeddingError {
-    LegacyBackupMemoryEmbeddingError::Orphan {
-        field: field.into(),
-    }
-}
-
 fn conflict(field: impl Into<String>) -> LegacyBackupMemoryEmbeddingError {
     LegacyBackupMemoryEmbeddingError::Conflict {
         field: field.into(),
@@ -1104,6 +1106,32 @@ mod tests {
             notice.document == LegacyBackupDocumentKind::MemoryEmbeddings
                 && notice.kind == LegacyBackupConversionNoticeKind::Absent
         }));
+    }
+
+    #[test]
+    fn memories_still_embedded_in_their_conversation_are_imported() {
+        let character_id = id(51);
+        let session_id = id(52);
+        let raw = serde_json::to_string(&json!([
+            { "id": "123456", "text": "The garden gate is blue.", "embedding": vec![0.25_f32; 64] }
+        ]))
+        .expect("memory JSON");
+        let plan = plan_legacy_backup_memory_embeddings(source(
+            Some(json!([])),
+            &raw,
+            &character_id,
+            &session_id,
+        ))
+        .expect("embedded memories");
+        assert_eq!(plan.owners.len(), 1);
+        assert_eq!(plan.owners[0].source_id, session_id);
+        assert_eq!(
+            plan.owners[0].kind,
+            LegacyBackupMemoryOwnerKind::DirectConversation
+        );
+        assert_eq!(plan.owners[0].memories[0].id, "123456");
+        assert_eq!(plan.owners[0].memories[0].text, "The garden gate is blue.");
+        assert!(plan.skipped.is_empty());
     }
 
     #[test]

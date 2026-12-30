@@ -286,7 +286,7 @@ fn map_sessions(
     let mut message_ids = BTreeSet::new();
     let mut variant_ids = BTreeSet::new();
     let mut sessions = Vec::with_capacity(rows.len());
-    for (session_index, row) in rows.into_iter().enumerate() {
+    for (session_index, mut row) in rows.into_iter().enumerate() {
         let path = format!("[{session_index}]");
         report_extra(&path, &row.extra, notices);
         validate_identifier(&row.id, &format!("{path}.id"))?;
@@ -333,6 +333,17 @@ fn map_sessions(
                 }
                 present
             });
+        }
+        for field in repair_session_settings(&mut row) {
+            skipped.push(crate::legacy_value_skip(
+                &format!("sessions.{field}"),
+                &row.id,
+                crate::LegacyImportSkipReason::MalformedLegacyValue,
+            ));
+            notices.push(notice(
+                LegacyBackupConversionNoticeKind::Lossy,
+                &format!("{path}.{field}"),
+            ));
         }
         validate_session_settings(&row, &path)?;
         let model_settings = session_model_settings(&row, &path, notices);
@@ -869,35 +880,42 @@ fn session_model_settings(
     }
 }
 
+/// Clears generation settings outside their range, which leaves them to the
+/// model, and names them.
+fn repair_session_settings(row: &mut SessionRow) -> Vec<&'static str> {
+    let mut repaired = Vec::new();
+    for (field, value, range) in [
+        ("temperature", &mut row.temperature, 0.0..=2.0),
+        ("top_p", &mut row.top_p, 0.0..=1.0),
+        ("frequency_penalty", &mut row.frequency_penalty, -2.0..=2.0),
+        ("presence_penalty", &mut row.presence_penalty, -2.0..=2.0),
+    ] {
+        if value.take_if(|value| !range.contains(&*value)).is_some() {
+            repaired.push(field);
+        }
+    }
+    if row.max_output_tokens.take_if(|value| *value <= 0).is_some() {
+        repaired.push("max_output_tokens");
+    }
+    if row
+        .top_k
+        .take_if(|value| !(1..=500).contains(&*value))
+        .is_some()
+    {
+        repaired.push("top_k");
+    }
+    repaired
+}
+
 fn validate_session_settings(row: &SessionRow, path: &str) -> Result<(), LegacyBackupSessionError> {
     validate_identifier(&row.character_id, &format!("{path}.character_id"))?;
     validate_text(&row.title, &format!("{path}.title"))?;
     if row.mode.trim().is_empty() || row.mode.chars().any(char::is_control) {
         return Err(malformed(format!("{path}.mode")));
     }
-    for (field, value, range) in [
-        ("temperature", row.temperature, Some((0.0, 2.0))),
-        ("top_p", row.top_p, Some((0.0, 1.0))),
-        (
-            "frequency_penalty",
-            row.frequency_penalty,
-            Some((-2.0, 2.0)),
-        ),
-        ("presence_penalty", row.presence_penalty, Some((-2.0, 2.0))),
-    ] {
-        if value.is_some_and(|value| {
-            !value.is_finite()
-                || range.is_some_and(|(minimum, maximum)| !(minimum..=maximum).contains(&value))
-        }) {
-            return Err(malformed(format!("{path}.{field}")));
-        }
-    }
-    if row.max_output_tokens.is_some_and(|value| value <= 0)
-        || row.top_k.is_some_and(|value| !(1..=500).contains(&value))
-        || row.memory_summary_token_count < 0
-        || row.memory_progress_step.is_some_and(|value| value < 0)
+    if row.memory_summary_token_count < 0 || row.memory_progress_step.is_some_and(|value| value < 0)
     {
-        return Err(malformed(format!("{path}.generation_or_memory_settings")));
+        return Err(malformed(format!("{path}.memory_settings")));
     }
     Ok(())
 }
@@ -1626,6 +1644,29 @@ mod tests {
             );
             assert_eq!(message.created_at, 10);
         }
+    }
+
+    #[test]
+    fn settings_outside_their_range_are_left_to_the_model() {
+        let character = id(30);
+        let root = id(31);
+        let mut damaged = session(&root, &character, None, &root, None, Vec::new());
+        damaged["max_output_tokens"] = json!(0);
+        damaged["temperature"] = json!(3.0);
+        damaged["top_p"] = json!(0.5);
+        let plan = plan_legacy_backup_direct_sessions(source(json!([damaged]), &character))
+            .expect("session plan");
+        assert_eq!(plan.sessions.len(), 1);
+        assert_eq!(
+            plan.skipped
+                .iter()
+                .map(|skip| skip.source_key.clone())
+                .collect::<Vec<_>>(),
+            [
+                format!("sessions.max_output_tokens:{root}"),
+                format!("sessions.temperature:{root}"),
+            ]
+        );
     }
 
     #[test]

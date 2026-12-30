@@ -189,7 +189,10 @@ where
         .query_map(params, map)
         .map_err(|_| LegacyDatabasePreflightError::InvalidSchema)?
         .collect::<Result<Vec<_>, _>>()
-        .map_err(|_| LegacyDatabasePreflightError::InvalidSchema)
+        .map_err(|error| {
+            tracing::warn!(%error, "a legacy row could not be read");
+            LegacyDatabasePreflightError::InvalidSchema
+        })
 }
 
 /// Builds a select list for a table whose optional columns an accepted source
