@@ -2910,7 +2910,12 @@ impl ConversationGenerationInputError {
             Self::Profile(error) => {
                 tracing::warn!(?error, "conversation model profile resolution failed");
                 ConversationGenerationRunError::PreparationFailed {
-                    code: lettuce_conversations::GenerationFailureCode::MissingModel,
+                    code: match error {
+                        ChatProfileResolutionError::MissingCredential { .. } => {
+                            lettuce_conversations::GenerationFailureCode::ProviderRejected
+                        }
+                        _ => lettuce_conversations::GenerationFailureCode::MissingModel,
+                    },
                 }
             }
             Self::MissingModel | Self::ModelRepository(_) => {

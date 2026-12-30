@@ -51,6 +51,24 @@ mod tests {
     use std::collections::HashSet;
 
     #[test]
+    fn chats_ask_for_a_key_exactly_when_the_catalog_requires_one() {
+        use crate::descriptor::ApiKeyRequirement;
+        for descriptor in provider_descriptors() {
+            if ["custom", "custom-anthropic"].contains(&descriptor.kind)
+                || descriptor.protocol == lettuce_models::ProviderProtocol::StableDiffusion
+            {
+                continue;
+            }
+            assert_eq!(
+                lettuce_models::chat_requires_api_key(descriptor.kind, descriptor.protocol),
+                descriptor.api_key == ApiKeyRequirement::Required,
+                "{}",
+                descriptor.kind
+            );
+        }
+    }
+
+    #[test]
     fn catalog_kinds_and_aliases_are_unique_and_resolvable() {
         let mut seen = HashSet::new();
         for descriptor in provider_descriptors() {

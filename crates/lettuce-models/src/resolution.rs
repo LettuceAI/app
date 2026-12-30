@@ -344,16 +344,20 @@ fn validate_identity(
         })
 }
 
+/// Whether a built-in chat provider refuses to answer without an API key.
+/// Custom providers follow their own auth setting instead.
+pub fn chat_requires_api_key(kind: &str, protocol: ProviderProtocol) -> bool {
+    matches!(
+        protocol,
+        ProviderProtocol::OpenAiCompatible | ProviderProtocol::Anthropic | ProviderProtocol::Gemini
+    ) && !crate::is_local_text_provider(kind)
+}
+
 fn validate_credentials(account: &ProviderAccount) -> Result<(), ChatProfileResolutionError> {
     let required = match &account.config {
         ProviderConfig::Standard | ProviderConfig::ComfyUi(_) | ProviderConfig::Ollama(_) => {
-            matches!(
-                account.protocol,
-                ProviderProtocol::OpenAiCompatible
-                    | ProviderProtocol::Anthropic
-                    | ProviderProtocol::Gemini
-            )
-            .then_some(CredentialRequirement::ApiKey)
+            chat_requires_api_key(&account.provider_kind, account.protocol)
+                .then_some(CredentialRequirement::ApiKey)
         }
         ProviderConfig::Custom(CustomProviderConfig { auth, .. }) => match auth {
             crate::CustomAuth::None => None,
@@ -1061,6 +1065,36 @@ mod tests {
                 requirement: CredentialRequirement::ApiKey
             })
         ));
+    }
+
+    #[test]
+    fn local_servers_resolve_without_an_api_key() {
+        for kind in ["lmstudio", "intenserp"] {
+            let (expected, profile, mut account) = fixture();
+            account.provider_kind = kind.into();
+            account.endpoint = Some("http://localhost:1234/v1".into());
+            account.api_key_ref = None;
+            let resolved = resolve_chat_profile(
+                &expected,
+                &profile,
+                &account,
+                &ChatParameterResolutionInput::default(),
+                &ChatRequirements::default(),
+            )
+            .unwrap_or_else(|error| panic!("{kind} without a key: {error:?}"));
+            assert_eq!(resolved.api_key_ref, None);
+
+            account.api_key_ref = Some(SecretRef::new());
+            let resolved = resolve_chat_profile(
+                &expected,
+                &profile,
+                &account,
+                &ChatParameterResolutionInput::default(),
+                &ChatRequirements::default(),
+            )
+            .unwrap_or_else(|error| panic!("{kind} with a key: {error:?}"));
+            assert_eq!(resolved.api_key_ref, account.api_key_ref);
+        }
     }
 
     #[test]
