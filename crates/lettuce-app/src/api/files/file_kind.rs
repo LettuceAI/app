@@ -268,7 +268,7 @@ fn json_kind(value: &Value) -> dto::FileKind {
         dto::FileKind::CharacterCard
     } else if lettuce_transfer::parse_persona_import(value, 0).is_ok() {
         dto::FileKind::PersonaFile
-    } else if lettuce_transfer::parse_world_info(&text).is_ok() {
+    } else if lettuce_transfer::parse_world_info(&text, None).is_ok() {
         dto::FileKind::Lorebook
     } else if lettuce_transfer::parse_prompt_import(&text, None, "Imported", "Imported").is_ok() {
         dto::FileKind::PromptPreset
@@ -404,6 +404,10 @@ mod tests {
             ),
             (
                 serde_json::json!({"schema": {"name": "USC", "version": "1.0"}, "kind": "lorebook", "payload": {"id": "book", "name": "Harbour", "entries": [], "createdAt": 1, "updatedAt": 2}}),
+                "lorebook",
+            ),
+            (
+                serde_json::json!({"entries": {"0": {"uid": 0, "key": ["Vale"], "comment": "", "content": "A quiet valley."}}, "originalData": {"entries": []}}),
                 "lorebook",
             ),
         ] {

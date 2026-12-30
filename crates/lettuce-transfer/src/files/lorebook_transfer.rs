@@ -122,7 +122,8 @@ struct WorldInfoExportEntry {
 
 #[derive(Deserialize)]
 struct WorldInfoImport {
-    name: String,
+    #[serde(default)]
+    name: Option<String>,
     #[serde(default)]
     extensions: Value,
     #[serde(default)]
@@ -295,7 +296,12 @@ fn string_list(value: Option<&Value>) -> Vec<String> {
 /// `keysecondary`, else `secondary_keys`, count unless `selective` is false,
 /// with `selectiveLogic` (else `extensions.selectiveLogic`) as the logic;
 /// entries without content are skipped; every keyword matches literally.
-pub fn parse_world_info(json: &str) -> Result<ImportedWorldInfo, LorebookTransferError> {
+/// SillyTavern's own files carry no name, so a file with keyed entries takes
+/// `file_stem` instead.
+pub fn parse_world_info(
+    json: &str,
+    file_stem: Option<&str>,
+) -> Result<ImportedWorldInfo, LorebookTransferError> {
     let parsed: WorldInfoImport = serde_json::from_str(json)
         .map_err(|error| LorebookTransferError::InvalidImport(error.to_string()))?;
     let raw: Vec<(Option<i64>, &Value)> = if let Some(map) = parsed.entries.as_object() {
@@ -310,6 +316,9 @@ pub fn parse_world_info(json: &str) -> Result<ImportedWorldInfo, LorebookTransfe
     } else {
         Vec::new()
     };
+    let keyed = raw
+        .iter()
+        .any(|(_, entry)| entry.get("key").is_some() || entry.get("keys").is_some());
     let mut entries = raw
         .into_iter()
         .enumerate()
@@ -351,6 +360,13 @@ pub fn parse_world_info(json: &str) -> Result<ImportedWorldInfo, LorebookTransfe
                 .and_then(Value::as_str)
                 .map(|name| name.trim().to_owned())
                 .filter(|name| !name.is_empty())
+                .or_else(|| {
+                    entry
+                        .get("comment")
+                        .and_then(Value::as_str)
+                        .map(|comment| comment.trim().to_owned())
+                        .filter(|comment| !comment.is_empty())
+                })
                 .or_else(|| keywords.first().cloned())
                 .unwrap_or_else(|| format!("Entry {}", index + 1));
             let enabled = entry
@@ -372,6 +388,7 @@ pub fn parse_world_info(json: &str) -> Result<ImportedWorldInfo, LorebookTransfe
                 .unwrap_or(index as i32);
             let mut case_sensitive = entry
                 .get("case_sensitive")
+                .or_else(|| entry.get("caseSensitive"))
                 .and_then(Value::as_bool)
                 .unwrap_or(false);
             let mut keyword_match_mode = PackagedKeywordMatchMode::Literal;
@@ -420,10 +437,15 @@ pub fn parse_world_info(json: &str) -> Result<ImportedWorldInfo, LorebookTransfe
     for (index, entry) in entries.iter_mut().enumerate() {
         entry.display_order = index as i32;
     }
-    let name = parsed.name.trim().to_owned();
-    if name.is_empty() {
-        return Err(LorebookTransferError::MissingName);
-    }
+    let name = match parsed.name.as_deref().map(str::trim) {
+        Some(name) if !name.is_empty() => name.to_owned(),
+        _ if keyed && !entries.is_empty() => file_stem
+            .map(str::trim)
+            .filter(|stem| !stem.is_empty())
+            .unwrap_or("Imported lorebook")
+            .to_owned(),
+        _ => return Err(LorebookTransferError::MissingName),
+    };
     let keyword_detection_mode = match parsed
         .extensions
         .get("lettuceai")
@@ -440,11 +462,14 @@ pub fn parse_world_info(json: &str) -> Result<ImportedWorldInfo, LorebookTransfe
     })
 }
 
-pub fn parse_lorebook_import(json: &str) -> Result<ImportedWorldInfo, LorebookTransferError> {
+pub fn parse_lorebook_import(
+    json: &str,
+    file_stem: Option<&str>,
+) -> Result<ImportedWorldInfo, LorebookTransferError> {
     let value: Value = serde_json::from_str(json)
         .map_err(|error| LorebookTransferError::InvalidImport(error.to_string()))?;
     if value.pointer("/schema/name").and_then(Value::as_str) != Some("USC") {
-        return parse_world_info(json);
+        return parse_world_info(json, file_stem);
     }
     if value.get("kind").and_then(Value::as_str) != Some("lorebook")
         || value.pointer("/schema/version").and_then(Value::as_str) != Some("1.0")
@@ -574,7 +599,7 @@ mod tests {
             key.as_str()
                 .is_some_and(|key| key.starts_with('/') && key.ends_with("/iu"))
         }));
-        let imported = parse_world_info(&exported).expect("import");
+        let imported = parse_world_info(&exported, None).expect("import");
         assert_eq!(
             imported.entries[0].keyword_match_mode,
             PackagedKeywordMatchMode::Regex
@@ -605,6 +630,7 @@ mod tests {
     fn world_info_keys_are_regex_only_when_every_key_is_a_slash_pattern() {
         let imported = parse_world_info(
             &json!({"name": "Mixed", "entries": {"1": {"key": ["/a+/i", "plain"], "content": "x"}}}).to_string(),
+            None,
         )
         .expect("import");
         assert_eq!(
@@ -637,7 +663,7 @@ mod tests {
         assert!(exported.contains(
             "\"uid\": 1,\n      \"key\": [\n        \"k0\"\n      ],\n      \"keysecondary\": [],"
         ));
-        let read = parse_world_info(&exported).expect("read back");
+        let read = parse_world_info(&exported, None).expect("read back");
         assert_eq!(read.name, "Harbour");
         assert_eq!(
             read.keyword_detection_mode,
@@ -680,7 +706,7 @@ mod tests {
             assert_eq!(entry["secondary_keys"], json!(["b", "c"]));
             assert_eq!(entry["selective"], true);
             assert_eq!(entry["selectiveLogic"], value);
-            let read = parse_world_info(&exported).expect("read back");
+            let read = parse_world_info(&exported, None).expect("read back");
             assert_eq!(read.entries[0].keywords, vec!["a".to_owned()]);
             assert_eq!(
                 read.entries[0].secondary_keywords,
@@ -715,6 +741,7 @@ mod tests {
                 }
             })
             .to_string(),
+            None,
         )
         .expect("world info");
         let view = |index: usize| {
@@ -740,6 +767,28 @@ mod tests {
     }
 
     #[test]
+    fn world_info_without_a_name_takes_the_file_name() {
+        let json = json!({
+            "entries": {
+                "0": {"uid": 0, "key": ["Vale"], "keysecondary": [], "comment": "The valley", "content": "A quiet valley.", "caseSensitive": true, "order": 100, "disable": false, "displayIndex": 0},
+                "1": {"uid": 1, "key": ["Mill"], "comment": "", "content": "An old mill.", "caseSensitive": null, "displayIndex": 1}
+            },
+            "originalData": {"entries": []}
+        })
+        .to_string();
+        let read = parse_lorebook_import(&json, Some("Quiet Vale")).expect("world info");
+        assert_eq!(read.name, "Quiet Vale");
+        assert_eq!(read.entries[0].title, "The valley");
+        assert!(read.entries[0].case_sensitive && !read.entries[1].case_sensitive);
+        assert_eq!(read.entries[1].title, "Mill");
+        assert!(parse_world_info(&json, None).is_ok());
+        assert_eq!(
+            parse_world_info(&json!({"entries": [{"content": "x"}]}).to_string(), None),
+            Err(LorebookTransferError::MissingName)
+        );
+    }
+
+    #[test]
     fn world_info_import_follows_the_old_rules() {
         let read = parse_world_info(
             &json!({
@@ -751,6 +800,7 @@ mod tests {
                 ]
             })
             .to_string(),
+            None,
         )
         .expect("world info");
         assert_eq!(read.name, "Notes");
@@ -766,7 +816,7 @@ mod tests {
         assert_eq!(read.entries[1].priority, 4);
         assert_eq!(read.entries[1].display_order, 1);
         assert_eq!(
-            parse_world_info(&json!({"name": "  "}).to_string()),
+            parse_world_info(&json!({"name": "  "}).to_string(), None),
             Err(LorebookTransferError::MissingName)
         );
     }

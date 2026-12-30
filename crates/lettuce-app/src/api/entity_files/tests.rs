@@ -1366,7 +1366,7 @@ async fn late_failures_roll_back_media_templates_documents_and_model_defaults() 
                     scope.import_starter(harness.character_id,revision,starter.clone(),harness.context.now()).expect("append");
                 },
                 2 => {
-                    let (metadata,entries) = crate::files::lorebook_files::prepare_import("{\"name\":\"Harbour\",\"entries\":[{\"keys\":[\"ship\"],\"content\":\"A ship\"}]}").expect("book");
+                    let (metadata,entries) = crate::files::lorebook_files::prepare_import("{\"name\":\"Harbour\",\"entries\":[{\"keys\":[\"ship\"],\"content\":\"A ship\"}]}", None).expect("book");
                     scope.create_lorebook(metadata,entries,harness.context.now()).expect("book write");
                     scope.create_prompt(lettuce_context::PromptMetadataDraft{name:"Rules".into(),purpose:lettuce_context::PromptPurpose::DirectChat,condense:false,behavior_version:lettuce_context::PromptBehaviorVersion::LegacyV1},vec![],harness.context.now()).expect("prompt");
                 },

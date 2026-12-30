@@ -38,7 +38,7 @@ impl<R: LorebookRepository + ?Sized> LorebookFileCoordinator<'_, R> {
         json: &str,
         now: TimestampMillis,
     ) -> Result<LorebookDetails, LorebookFileError> {
-        let (metadata, entries) = prepare_import(json)?;
+        let (metadata, entries) = prepare_import(json, None)?;
         Ok(self.repository.create(metadata, entries, now)?)
     }
 
@@ -57,8 +57,9 @@ impl<R: LorebookRepository + ?Sized> LorebookFileCoordinator<'_, R> {
 
 pub(crate) fn prepare_import(
     json: &str,
+    file_stem: Option<&str>,
 ) -> Result<(LorebookMetadataDraft, Vec<LorebookEntryDraft>), LorebookFileError> {
-    let imported = lettuce_transfer::parse_lorebook_import(json)?;
+    let imported = lettuce_transfer::parse_lorebook_import(json, file_stem)?;
     Ok((
         LorebookMetadataDraft {
             name: imported.name,

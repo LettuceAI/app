@@ -810,8 +810,8 @@ fn preview(context: &ApiContext, file: ImportFile) -> Result<dto::ImportPreview,
             }
         }
         dto::FileKind::Lorebook => {
-            let book =
-                lettuce_transfer::parse_lorebook_import(text(&file)?).map_err(format_error)?;
+            let book = lettuce_transfer::parse_lorebook_import(text(&file)?, stem(&file.name))
+                .map_err(format_error)?;
             let entries = book
                 .entries
                 .into_iter()
@@ -1423,9 +1423,11 @@ pub async fn import_commit(
                     WritePlan::Lorebook(metadata, entries)
                 }
                 (dto::FileKind::Lorebook, _) => {
-                    let (mut metadata, entries) =
-                        crate::files::lorebook_files::prepare_import(text(&file)?)
-                            .map_err(format_error)?;
+                    let (mut metadata, entries) = crate::files::lorebook_files::prepare_import(
+                        text(&file)?,
+                        stem(&file.name),
+                    )
+                    .map_err(format_error)?;
                     metadata.icon_asset_id = lorebook_cover;
                     WritePlan::Lorebook(metadata, entries)
                 }
