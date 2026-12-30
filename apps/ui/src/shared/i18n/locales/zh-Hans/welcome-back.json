@@ -74,7 +74,7 @@
     },
     "companionGroups": {
       "title": "陪伴者群聊。",
-      "body": "把你的陪伴者聚到一个聊天里。每个人都保留自己的记忆、情感，以及与你和彼此的羁绊。"
+      "body": "把你的陪伴者聚到一个聊天里。每个人都保留自己的记忆、情感，以及与你的羁绊。"
     },
     "creator": {
       "title": "通过对话创建角色。",
@@ -93,11 +93,13 @@
       "title": "能理解句子的设定集。",
       "body": "要求第二个关键词，匹配像 (went|go) to the * bar 这样的短语，并在输入时测试正则。"
     },
+    "ready": {
+      "title": "可以开始了。"
+    },
     "next": "下一步",
     "back": "返回",
     "start": "查看新功能",
     "open": "打开 LettuceAI",
-    "everyChange": "所有改动",
     "readEveryChange": "阅读所有改动",
     "pages": "页面",
     "page": "第 {{number}} 页"

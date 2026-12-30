@@ -74,7 +74,7 @@
     },
     "companionGroups": {
       "title": "Skupinové chaty s companiony.",
-      "body": "Dejte své companiony do jednoho chatu. Každý si drží vlastní vzpomínky, pocity a pouto k vám i k ostatním."
+      "body": "Dejte své companiony do jednoho chatu. Každý si drží vlastní vzpomínky, pocity a pouto k vám."
     },
     "creator": {
       "title": "Vytvořte postavu povídáním.",
@@ -93,11 +93,13 @@
       "title": "Lorebooky, které rozumí větám.",
       "body": "Vyžadujte druhé klíčové slovo, hledejte fráze jako (went|go) to the * bar a testujte regex při psaní."
     },
+    "ready": {
+      "title": "Můžete začít."
+    },
     "next": "Další",
     "back": "Zpět",
     "start": "Zobrazit novinky",
     "open": "Otevřít LettuceAI",
-    "everyChange": "Všechny změny",
     "readEveryChange": "Přečíst všechny změny",
     "pages": "Stránky",
     "page": "Stránka {{number}}"

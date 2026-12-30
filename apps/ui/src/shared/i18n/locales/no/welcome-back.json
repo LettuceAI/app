@@ -74,7 +74,7 @@
     },
     "companionGroups": {
       "title": "Companion-gruppechatter.",
-      "body": "Samle companions i én chat. Hver beholder egne minner, følelser og båndet til deg og til hverandre."
+      "body": "Samle companions i én chat. Hver beholder egne minner, følelser og båndet til deg."
     },
     "creator": {
       "title": "Lag en karakter ved å prate.",
@@ -93,11 +93,13 @@
       "title": "Lorebooks som forstår setninger.",
       "body": "Be om et ekstra nøkkelord, finn fraser som (went|go) to the * bar og test regex mens du skriver."
     },
+    "ready": {
+      "title": "Du er klar."
+    },
     "next": "Neste",
     "back": "Tilbake",
     "start": "Se hva som er nytt",
     "open": "Åpne LettuceAI",
-    "everyChange": "Alle endringer",
     "readEveryChange": "Les alle endringer",
     "pages": "Sider",
     "page": "Side {{number}}"

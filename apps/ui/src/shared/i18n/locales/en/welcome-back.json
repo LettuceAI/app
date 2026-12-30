@@ -67,7 +67,7 @@
     },
     "companionGroups": {
       "title": "Companion group chats.",
-      "body": "Put your companions in one chat. Each keeps their own memories, feelings and bond with you, and with each other."
+      "body": "Put your companions in one chat. Each keeps their own memories, feelings and bond with you."
     },
     "creator": {
       "title": "Make a character by talking.",
@@ -86,11 +86,13 @@
       "title": "Lorebooks that understand sentences.",
       "body": "Ask for a second keyword, match phrases like (went|go) to the * bar, and test regex as you type."
     },
+    "ready": {
+      "title": "You're ready."
+    },
     "next": "Next",
     "back": "Back",
     "start": "See what's new",
     "open": "Open LettuceAI",
-    "everyChange": "Every change",
     "readEveryChange": "Read every change",
     "pages": "Pages",
     "page": "Page {{number}}"

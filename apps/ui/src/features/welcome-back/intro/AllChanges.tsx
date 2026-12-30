@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Badge, cn, EmptyState, Page, Segmented, Text } from "@lettuceai/crisp";
+import { Badge, cn, EmptyState, Page, Segmented, Text, useDismissLayer } from "@lettuceai/crisp";
 import { CHANGELOG } from "./changelog";
 
 type Filter = "all" | "new" | "fixed";
@@ -14,6 +14,7 @@ const TOTAL = CHANGELOG.reduce((sum, area) => sum + area.items.length, 0);
 export function AllChanges({ phone, onBack }: { phone: boolean; onBack: () => void }) {
   const { t } = useTranslation("welcome-back");
   const main = useRef<HTMLElement>(null);
+  useDismissLayer(true, onBack);
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
   const areas = useMemo(() => {
@@ -38,6 +39,7 @@ export function AllChanges({ phone, onBack }: { phone: boolean; onBack: () => vo
         filters={
           <Segmented
             size="sm"
+            block={phone}
             aria-label={t("changes.filter")}
             value={filter}
             onChange={setFilter}

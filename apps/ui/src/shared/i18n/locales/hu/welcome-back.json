@@ -74,7 +74,7 @@
     },
     "companionGroups": {
       "title": "Companion csoportos csevegések.",
-      "body": "Hozd össze a companionjaidat egy csevegésben. Mindegyik megtartja saját emlékeit, érzéseit, és a kötődését hozzád és egymáshoz."
+      "body": "Hozd össze a companionjaidat egy csevegésben. Mindegyik megtartja saját emlékeit, érzéseit és a kötődését hozzád."
     },
     "creator": {
       "title": "Készíts karaktert beszélgetve.",
@@ -93,11 +93,13 @@
       "title": "Mondatokat értő lorebookok.",
       "body": "Kérj második kulcsszót, keress olyan kifejezéseket, mint a (went|go) to the * bar, és teszteld a regexet gépelés közben."
     },
+    "ready": {
+      "title": "Kezdheted is."
+    },
     "next": "Tovább",
     "back": "Vissza",
     "start": "Újdonságok megtekintése",
     "open": "LettuceAI megnyitása",
-    "everyChange": "Minden változás",
     "readEveryChange": "Minden változás elolvasása",
     "pages": "Oldalak",
     "page": "{{number}}. oldal"

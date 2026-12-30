@@ -74,7 +74,7 @@
     },
     "companionGroups": {
       "title": "Grupowe czaty z companionami.",
-      "body": "Zbierz swoich companionów w jednym czacie. Każdy zachowuje własne wspomnienia, uczucia i więź z tobą oraz z innymi."
+      "body": "Zbierz swoich companionów w jednym czacie. Każdy zachowuje własne wspomnienia, uczucia i więź z tobą."
     },
     "creator": {
       "title": "Stwórz postać, rozmawiając.",
@@ -93,11 +93,13 @@
       "title": "Lorebooki, które rozumieją zdania.",
       "body": "Wymagaj drugiego słowa kluczowego, dopasuj frazy jak (went|go) to the * bar i testuj regex podczas pisania."
     },
+    "ready": {
+      "title": "Możesz zaczynać."
+    },
     "next": "Dalej",
     "back": "Wstecz",
     "start": "Zobacz nowości",
     "open": "Otwórz LettuceAI",
-    "everyChange": "Wszystkie zmiany",
     "readEveryChange": "Przeczytaj wszystkie zmiany",
     "pages": "Strony",
     "page": "Strona {{number}}"

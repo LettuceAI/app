@@ -74,7 +74,7 @@
     },
     "companionGroups": {
       "title": "Companion-Gruppenchats.",
-      "body": "Bring deine Companions in einen Chat. Jeder behält eigene Erinnerungen, Gefühle und die Bindung zu dir und zueinander."
+      "body": "Bring deine Companions in einen Chat. Jeder behält eigene Erinnerungen, Gefühle und die Bindung zu dir."
     },
     "creator": {
       "title": "Erstelle einen Charakter im Gespräch.",
@@ -93,11 +93,13 @@
       "title": "Lorebooks, die Sätze verstehen.",
       "body": "Verlange ein zweites Schlüsselwort, finde Formulierungen wie (went|go) to the * bar und teste Regex beim Tippen."
     },
+    "ready": {
+      "title": "Du bist startklar."
+    },
     "next": "Weiter",
     "back": "Zurück",
     "start": "Neuigkeiten ansehen",
     "open": "LettuceAI öffnen",
-    "everyChange": "Alle Änderungen",
     "readEveryChange": "Alle Änderungen lesen",
     "pages": "Seiten",
     "page": "Seite {{number}}"

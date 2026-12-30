@@ -74,7 +74,7 @@
     },
     "companionGroups": {
       "title": "Mga group chat ng companion.",
-      "body": "Pagsamahin ang mga companion mo sa isang chat. Bawat isa ay may sariling alaala, damdamin at ugnayan sa iyo at sa isa't isa."
+      "body": "Pagsamahin ang mga companion mo sa isang chat. Bawat isa ay may sariling alaala, damdamin at ugnayan sa iyo."
     },
     "creator": {
       "title": "Gumawa ng karakter sa pakikipag-usap.",
@@ -93,11 +93,13 @@
       "title": "Mga lorebook na nakakaintindi ng pangungusap.",
       "body": "Humingi ng pangalawang keyword, tumugma sa mga parirala gaya ng (went|go) to the * bar, at subukan ang regex habang nagta-type."
     },
+    "ready": {
+      "title": "Handa ka na."
+    },
     "next": "Susunod",
     "back": "Bumalik",
     "start": "Tingnan ang bago",
     "open": "Buksan ang LettuceAI",
-    "everyChange": "Lahat ng pagbabago",
     "readEveryChange": "Basahin ang lahat ng pagbabago",
     "pages": "Mga pahina",
     "page": "Pahina {{number}}"

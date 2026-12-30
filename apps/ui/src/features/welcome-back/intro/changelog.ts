@@ -177,6 +177,58 @@ export const CHANGELOG: readonly ChangeArea[] = [
     "text": "The chat column is full width by default"
    },
    {
+    "kind": "new",
+    "text": "Action buttons and version arrows beside messages, shown on hover"
+   },
+   {
+    "kind": "new",
+    "text": "A small right-click menu at the pointer, with the full menu as an option"
+   },
+   {
+    "kind": "new",
+    "text": "Choose the message buttons, menu items and info for the app, a character or a group"
+   },
+   {
+    "kind": "new",
+    "text": "Delete a message at once, with a few seconds to undo it"
+   },
+   {
+    "kind": "new",
+    "text": "A finished reply is marked when it is done"
+   },
+   {
+    "kind": "new",
+    "text": "Prompt details open in their own sheet"
+   },
+   {
+    "kind": "new",
+    "text": "The message menu shows the real time and the in-game time"
+   },
+   {
+    "kind": "new",
+    "text": "Set the time widget's date and time in an inline picker"
+   },
+   {
+    "kind": "new",
+    "text": "The chat lorebook picker shows the persona's lorebooks and has a search field"
+   },
+   {
+    "kind": "new",
+    "text": "Remove attached media while editing a message"
+   },
+   {
+    "kind": "new",
+    "text": "Scene messages show the scene's images where the scene places them"
+   },
+   {
+    "kind": "new",
+    "text": "Chats without a name are titled by their last message"
+   },
+   {
+    "kind": "new",
+    "text": "Adjust GPU layers and streaming per chat"
+   },
+   {
     "kind": "fixed",
     "text": "Chats keep their scroll position while the composer grows"
    },
@@ -223,6 +275,34 @@ export const CHANGELOG: readonly ChangeArea[] = [
    {
     "kind": "fixed",
     "text": "Deleting messages on one branch never changes other branches"
+   },
+   {
+    "kind": "fixed",
+    "text": "Code in messages is drawn as a plain block with a copy button"
+   },
+   {
+    "kind": "fixed",
+    "text": "The composer stays in place while a chat loads"
+   },
+   {
+    "kind": "fixed",
+    "text": "The scene image sheet closes after generating"
+   },
+   {
+    "kind": "fixed",
+    "text": "Character, user and persona placeholders work in scene text"
+   },
+   {
+    "kind": "fixed",
+    "text": "Resetting model overrides in a chat keeps the settings it needs"
+   },
+   {
+    "kind": "fixed",
+    "text": "A dropped widget no longer snaps back when only one panel shows"
+   },
+   {
+    "kind": "fixed",
+    "text": "Help me reply and scene prompt failures are reported once"
    }
   ]
  },
@@ -279,11 +359,23 @@ export const CHANGELOG: readonly ChangeArea[] = [
    },
    {
     "kind": "new",
-    "text": "Group companion page has a member picker, stances and Memories and Activity tabs"
+    "text": "Group companion page has a member picker and Memories, Soul and Activity tabs"
    },
    {
     "kind": "new",
     "text": "Group companion state is synced, backed up and copied with the group"
+   },
+   {
+    "kind": "new",
+    "text": "A group member's reply that names your persona counts toward the relationship with you"
+   },
+   {
+    "kind": "new",
+    "text": "Group companion chats keep their own relationship, emotions, Soul growth and memories"
+   },
+   {
+    "kind": "new",
+    "text": "Observed times on memories show in group chats too"
    },
    {
     "kind": "fixed",
@@ -308,11 +400,7 @@ export const CHANGELOG: readonly ChangeArea[] = [
    },
    {
     "kind": "new",
-    "text": "Companions can share one memory pool across chats, with a share memory toggle"
-   },
-   {
-    "kind": "new",
-    "text": "Companion chats grow their own Soul when soul growth sharing is off"
+    "text": "Each companion chat keeps its own relationship, emotions, Soul growth and memories"
    },
    {
     "kind": "new",
@@ -351,6 +439,34 @@ export const CHANGELOG: readonly ChangeArea[] = [
     "text": "Memory effects that fail three times show as failed and can be retried"
    },
    {
+    "kind": "new",
+    "text": "A new emotion engine with six feelings that fade message by message"
+   },
+   {
+    "kind": "new",
+    "text": "Pause relationship and emotion changes per chat"
+   },
+   {
+    "kind": "new",
+    "text": "See what each reply changed: the labels it fired, and where every bond and feeling stands"
+   },
+   {
+    "kind": "new",
+    "text": "A companion's own replies change its emotions, not only your messages"
+   },
+   {
+    "kind": "new",
+    "text": "Swiping, editing, regenerating or deleting the last message recalculates its effect"
+   },
+   {
+    "kind": "new",
+    "text": "Every branch keeps its own companion state"
+   },
+   {
+    "kind": "new",
+    "text": "In companion chats, only the last message can be edited or deleted"
+   },
+   {
     "kind": "fixed",
     "text": "Continuing a companion chat creates missing companion state, as sending does"
    },
@@ -368,15 +484,23 @@ export const CHANGELOG: readonly ChangeArea[] = [
    },
    {
     "kind": "fixed",
-    "text": "Rewinds keep a shared memory pool intact"
-   },
-   {
-    "kind": "fixed",
     "text": "One bad growth or consolidation item no longer discards the rest"
    },
    {
     "kind": "fixed",
     "text": "Growth and consolidation use the model's companion memory settings"
+   },
+   {
+    "kind": "fixed",
+    "text": "Deleting a message no longer leaves its companion effect stuck as processing"
+   },
+   {
+    "kind": "fixed",
+    "text": "Leftover sadness, anger or fear no longer drags the relationship down on every reply"
+   },
+   {
+    "kind": "fixed",
+    "text": "The effect sheet refreshes after a swipe or an edit"
    }
   ]
  },
@@ -417,7 +541,7 @@ export const CHANGELOG: readonly ChangeArea[] = [
    },
    {
     "kind": "new",
-    "text": "Lettuce Eidos v5 embeds memories with calibrated similarity and re-embeds when needed"
+    "text": "Lettuce Eidos embeds memories with calibrated similarity and re-embeds when needed"
    },
    {
     "kind": "new",
@@ -442,6 +566,46 @@ export const CHANGELOG: readonly ChangeArea[] = [
    {
     "kind": "new",
     "text": "Dynamic memory starts on the Balanced profile"
+   },
+   {
+    "kind": "new",
+    "text": "Lettuce Eidos 2 and Eidos 2 Pro memory models, with Pro on desktop"
+   },
+   {
+    "kind": "new",
+    "text": "Choose, download and remove memory models on the Memory page"
+   },
+   {
+    "kind": "new",
+    "text": "Experimental chapter summaries fold older summaries into chapters within a token budget"
+   },
+   {
+    "kind": "new",
+    "text": "Archive recall brings back older chapter summaries, with an Eidos 2 model"
+   },
+   {
+    "kind": "new",
+    "text": "Bring skipped, deleted or cooled memories back from the activity log"
+   },
+   {
+    "kind": "new",
+    "text": "A setting to stop the model from pinning memories"
+   },
+   {
+    "kind": "new",
+    "text": "Memory updates know the character, the persona and who is in the room"
+   },
+   {
+    "kind": "new",
+    "text": "The activity view names the model each update ran on"
+   },
+   {
+    "kind": "new",
+    "text": "Rejected duplicate proposals are consolidated"
+   },
+   {
+    "kind": "new",
+    "text": "Updated memory prompts"
    },
    {
     "kind": "fixed",
@@ -490,6 +654,34 @@ export const CHANGELOG: readonly ChangeArea[] = [
    {
     "kind": "fixed",
     "text": "Memories are embedded at the configured dimension"
+   },
+   {
+    "kind": "fixed",
+    "text": "Memories and summaries use your persona's name instead of \"the user\""
+   },
+   {
+    "kind": "fixed",
+    "text": "Memory texts are no longer limited to 280 characters"
+   },
+   {
+    "kind": "fixed",
+    "text": "Chat summaries are no longer limited to 6,000 bytes"
+   },
+   {
+    "kind": "fixed",
+    "text": "Long backlogs of unsummarized messages are covered"
+   },
+   {
+    "kind": "fixed",
+    "text": "Every memory mode uses the same message context window"
+   },
+   {
+    "kind": "fixed",
+    "text": "Memory updates work with models that have strict chat templates"
+   },
+   {
+    "kind": "fixed",
+    "text": "Memory pressure on Linux no longer unloads models you keep loaded"
    }
   ]
  },
@@ -581,6 +773,42 @@ export const CHANGELOG: readonly ChangeArea[] = [
     "text": "Discover shows that it is on its way"
    },
    {
+    "kind": "new",
+    "text": "Resume, copy and delete saved Smart creator sessions"
+   },
+   {
+    "kind": "new",
+    "text": "Duplicate characters, personas and lorebooks from the home and library menus"
+   },
+   {
+    "kind": "new",
+    "text": "Add images to character scenes"
+   },
+   {
+    "kind": "new",
+    "text": "Pick an avatar from your image library"
+   },
+   {
+    "kind": "new",
+    "text": "Upscale avatars"
+   },
+   {
+    "kind": "new",
+    "text": "Choose a scene LoRA for a character or persona"
+   },
+   {
+    "kind": "new",
+    "text": "Personas can have an intro that is only shown, never sent"
+   },
+   {
+    "kind": "new",
+    "text": "Banner cards without a picture recommend adding an avatar"
+   },
+   {
+    "kind": "new",
+    "text": "Gradient colors are suggested from the character's name"
+   },
+   {
     "kind": "fixed",
     "text": "Characters, groups, scenes and prompts have no count limits"
    },
@@ -607,6 +835,26 @@ export const CHANGELOG: readonly ChangeArea[] = [
    {
     "kind": "fixed",
     "text": "Smart creator sends the whole dialogue instead of trimming it to 512 messages"
+   },
+   {
+    "kind": "fixed",
+    "text": "Smart creator follows the model's reasoning settings, except on Ollama"
+   },
+   {
+    "kind": "fixed",
+    "text": "Smart creator works with local models that repeat or omit tool call ids"
+   },
+   {
+    "kind": "fixed",
+    "text": "Edit with AI opens Smart creator from the library menu"
+   },
+   {
+    "kind": "fixed",
+    "text": "The same image can appear several times in a scene"
+   },
+   {
+    "kind": "fixed",
+    "text": "Avatar gradients no longer fall back to indigo"
    }
   ]
  },
@@ -678,6 +926,26 @@ export const CHANGELOG: readonly ChangeArea[] = [
     "text": "Prompt text tokens are counted with the o200k encoding"
    },
    {
+    "kind": "new",
+    "text": "The trigger preview starts from free text, with an optional character and chat"
+   },
+   {
+    "kind": "new",
+    "text": "Lorebook covers, also for AI projects and imported files"
+   },
+   {
+    "kind": "new",
+    "text": "A new lorebook opens in its editor"
+   },
+   {
+    "kind": "new",
+    "text": "Built-in prompts are sent as one system message by default"
+   },
+   {
+    "kind": "new",
+    "text": "Prompt entries open in a full-screen editor on phones"
+   },
+   {
     "kind": "fixed",
     "text": "Case-insensitive keywords match the Turkish I, İ and ı as i"
    },
@@ -740,6 +1008,14 @@ export const CHANGELOG: readonly ChangeArea[] = [
    {
     "kind": "fixed",
     "text": "Prompt groups and entry cards stay inside the screen on phones"
+   },
+   {
+    "kind": "fixed",
+    "text": "Opening a lorebook entry no longer focuses its title"
+   },
+   {
+    "kind": "fixed",
+    "text": "AI lorebook and Soul writer jobs can be cancelled"
    }
   ]
  },
@@ -879,6 +1155,50 @@ export const CHANGELOG: readonly ChangeArea[] = [
     "text": "Moving the models folder can be cancelled and recovers if interrupted, and queued downloads resume"
    },
    {
+    "kind": "new",
+    "text": "Import model files from the models page, several at once"
+   },
+   {
+    "kind": "new",
+    "text": "Runtime defaults and LoRAs have their own pages"
+   },
+   {
+    "kind": "new",
+    "text": "Override the message context window per local model"
+   },
+   {
+    "kind": "new",
+    "text": "Choose Off, DFlash or MTP when downloading a model"
+   },
+   {
+    "kind": "new",
+    "text": "See the memory use on each GPU before a download"
+   },
+   {
+    "kind": "new",
+    "text": "The last run's status, backend and load settings are shown for local models"
+   },
+   {
+    "kind": "new",
+    "text": "Pick projector and draft files from your downloaded models"
+   },
+   {
+    "kind": "new",
+    "text": "Long GGUF file lists can be shortened"
+   },
+   {
+    "kind": "new",
+    "text": "The provider model picker filters by lab and audio, and sorts by price or context"
+   },
+   {
+    "kind": "new",
+    "text": "Reasoning effort reaches local chat templates"
+   },
+   {
+    "kind": "new",
+    "text": "Muse replies are split into reasoning and text"
+   },
+   {
     "kind": "fixed",
     "text": "Custom endpoints, keyless accounts and header overrides work"
    },
@@ -957,6 +1277,38 @@ export const CHANGELOG: readonly ChangeArea[] = [
    {
     "kind": "fixed",
     "text": "Refused Hugging Face installs name the repository"
+   },
+   {
+    "kind": "fixed",
+    "text": "Local model files import without setting up a provider first"
+   },
+   {
+    "kind": "fixed",
+    "text": "Model paths stay valid after files move into the library"
+   },
+   {
+    "kind": "fixed",
+    "text": "Frequency and presence penalty are available for local models"
+   },
+   {
+    "kind": "fixed",
+    "text": "Top K can be set to 0 to turn it off"
+   },
+   {
+    "kind": "fixed",
+    "text": "Number fields keep focus while you type on Android"
+   },
+   {
+    "kind": "fixed",
+    "text": "Ollama server addresses are accepted in more forms"
+   },
+   {
+    "kind": "fixed",
+    "text": "NanoGPT prices are shown per token correctly"
+   },
+   {
+    "kind": "fixed",
+    "text": "Local servers work while the device is offline"
    }
   ]
  },
@@ -1036,6 +1388,34 @@ export const CHANGELOG: readonly ChangeArea[] = [
     "text": "Local image models run on discrete GPUs and an AMD APU's integrated GPU"
    },
    {
+    "kind": "new",
+    "text": "The image playground is back on desktop, with drafts per model and a generation feed"
+   },
+   {
+    "kind": "new",
+    "text": "Paint, erase and reopen edit masks"
+   },
+   {
+    "kind": "new",
+    "text": "Use several reference images with models that support them"
+   },
+   {
+    "kind": "new",
+    "text": "Find and edit LoRA trigger words, with a warning for incompatible LoRAs"
+   },
+   {
+    "kind": "new",
+    "text": "One LoRA picker for models, scenes and the playground"
+   },
+   {
+    "kind": "new",
+    "text": "Delete library images that are still in use, after seeing where they disappear from"
+   },
+   {
+    "kind": "new",
+    "text": "An Ubuntu 24.04 Vulkan engine build is always offered for older Linux systems"
+   },
+   {
     "kind": "fixed",
     "text": "The models folder cannot move while local image work is active"
    },
@@ -1046,6 +1426,18 @@ export const CHANGELOG: readonly ChangeArea[] = [
    {
     "kind": "fixed",
     "text": "An idle image server no longer blocks a models folder move"
+   },
+   {
+    "kind": "fixed",
+    "text": "An engine build that needs newer system libraries says so"
+   },
+   {
+    "kind": "fixed",
+    "text": "Image generation works with current stable-diffusion.cpp builds"
+   },
+   {
+    "kind": "fixed",
+    "text": "The image viewer shows the scene prompt you wrote instead of the full request"
    }
   ]
  },
@@ -1121,6 +1513,10 @@ export const CHANGELOG: readonly ChangeArea[] = [
     "text": "Deleting a voice provider names the characters that still use it"
    },
    {
+    "kind": "new",
+    "text": "Cloud speech and transcription through your OpenRouter, NanoGPT and Gemini accounts"
+   },
+   {
     "kind": "fixed",
     "text": "Whisper and Kokoro downloads that failed, were cancelled or interrupted can be started again"
    },
@@ -1167,6 +1563,14 @@ export const CHANGELOG: readonly ChangeArea[] = [
    {
     "kind": "fixed",
     "text": "GPU controls are hidden in CPU-only builds"
+   },
+   {
+    "kind": "fixed",
+    "text": "Deleting a voice clears it from the characters that use it"
+   },
+   {
+    "kind": "fixed",
+    "text": "Kokoro no longer shows account actions it does not need"
    }
   ]
  },
@@ -1291,7 +1695,7 @@ export const CHANGELOG: readonly ChangeArea[] = [
    },
    {
     "kind": "new",
-    "text": "Import old companion chats into the shared pool with state, episodes, Soul facts and notes"
+    "text": "Import old companion chats with their state, episodes, Soul facts and notes"
    },
    {
     "kind": "new",
@@ -1323,7 +1727,7 @@ export const CHANGELOG: readonly ChangeArea[] = [
    },
    {
     "kind": "new",
-    "text": "Old databases from releases 2.2.0 to 2.2.5 are accepted"
+    "text": "Old databases from release 2.2.0 and later are accepted"
    },
    {
     "kind": "new",
@@ -1344,10 +1748,6 @@ export const CHANGELOG: readonly ChangeArea[] = [
    {
     "kind": "new",
     "text": "Export a character as UEC or a character card"
-   },
-   {
-    "kind": "new",
-    "text": "Character files can carry a companion's shared memory"
    },
    {
     "kind": "new",
@@ -1376,6 +1776,14 @@ export const CHANGELOG: readonly ChangeArea[] = [
    {
     "kind": "new",
     "text": "A card's embedded character book becomes a lorebook bound to the character"
+   },
+   {
+    "kind": "new",
+    "text": "The author's note is kept in chat file export and import"
+   },
+   {
+    "kind": "new",
+    "text": "An imported character, persona or lorebook opens in its editor"
    },
    {
     "kind": "fixed",
@@ -1443,7 +1851,7 @@ export const CHANGELOG: readonly ChangeArea[] = [
    },
    {
     "kind": "fixed",
-    "text": "Android exports are saved through Downloads"
+    "text": "Android lets you choose where to save backups and exports"
    },
    {
     "kind": "fixed",
@@ -1456,6 +1864,46 @@ export const CHANGELOG: readonly ChangeArea[] = [
    {
     "kind": "fixed",
     "text": "A persona file's avatar is deleted when its import fails"
+   },
+   {
+    "kind": "fixed",
+    "text": "Backups made by older builds restore again"
+   },
+   {
+    "kind": "fixed",
+    "text": "Backups can be saved to Google Drive and similar Android locations"
+   },
+   {
+    "kind": "fixed",
+    "text": "Backups no longer fail after deleting a voice, a source chat or changing the persona"
+   },
+   {
+    "kind": "fixed",
+    "text": "Backups work with every memory model size"
+   },
+   {
+    "kind": "fixed",
+    "text": "Restoring a backup works with Windows database paths"
+   },
+   {
+    "kind": "fixed",
+    "text": "Local providers stay available after a restore on desktop"
+   },
+   {
+    "kind": "fixed",
+    "text": "Android asks for local network access before syncing, and pairing times out"
+   },
+   {
+    "kind": "fixed",
+    "text": "Synced chats wait for the media of their first message"
+   },
+   {
+    "kind": "fixed",
+    "text": "Old shared memory of characters that are no longer companions imports"
+   },
+   {
+    "kind": "fixed",
+    "text": "The QR scanner no longer crashes on Android"
    }
   ]
  },
@@ -1552,7 +2000,7 @@ export const CHANGELOG: readonly ChangeArea[] = [
    },
    {
     "kind": "new",
-    "text": "Set a manual context window"
+    "text": "Set how many recent messages every chat sends"
    },
    {
     "kind": "new",
@@ -1663,6 +2111,50 @@ export const CHANGELOG: readonly ChangeArea[] = [
     "text": "Deleting a lorebook or prompt removes its references"
    },
    {
+    "kind": "new",
+    "text": "The app checks for a newer version, and Windows and macOS download the installer"
+   },
+   {
+    "kind": "new",
+    "text": "About page with one app card and the update status"
+   },
+   {
+    "kind": "new",
+    "text": "A new lettuce mascot and app icon"
+   },
+   {
+    "kind": "new",
+    "text": "Right-click menus open at the pointer for characters, chats, groups and library entries"
+   },
+   {
+    "kind": "new",
+    "text": "Guided tours on the first visit"
+   },
+   {
+    "kind": "new",
+    "text": "Page transitions on phones, with a setting to turn them off"
+   },
+   {
+    "kind": "new",
+    "text": "Loading screens match the page they stand in for"
+   },
+   {
+    "kind": "new",
+    "text": "Empty lists explain the next step"
+   },
+   {
+    "kind": "new",
+    "text": "Chat cards show the last message and its time"
+   },
+   {
+    "kind": "new",
+    "text": "Chat text colors are previewed beside each color picker"
+   },
+   {
+    "kind": "new",
+    "text": "Anonymous app start and exit events, with a switch in Security"
+   },
+   {
     "kind": "fixed",
     "text": "Floating create buttons stay above the system navigation bar"
    },
@@ -1720,10 +2212,6 @@ export const CHANGELOG: readonly ChangeArea[] = [
    },
    {
     "kind": "fixed",
-    "text": "Exports and backups save to Downloads on Android"
-   },
-   {
-    "kind": "fixed",
     "text": "The adaptive icon stays inside its safe zone"
    },
    {
@@ -1749,6 +2237,38 @@ export const CHANGELOG: readonly ChangeArea[] = [
    {
     "kind": "fixed",
     "text": "The executable is named lettuceai"
+   },
+   {
+    "kind": "fixed",
+    "text": "Light themes have readable cards, labels and buttons"
+   },
+   {
+    "kind": "fixed",
+    "text": "The theme follows the system until you choose one"
+   },
+   {
+    "kind": "fixed",
+    "text": "The library keeps its filter after editing an entry"
+   },
+   {
+    "kind": "fixed",
+    "text": "Settings columns and page margins line up"
+   },
+   {
+    "kind": "fixed",
+    "text": "The same icon means the same thing on every screen"
+   },
+   {
+    "kind": "fixed",
+    "text": "The date and time picker always uses 24-hour time"
+   },
+   {
+    "kind": "fixed",
+    "text": "App data can be reset when a saved key is missing"
+   },
+   {
+    "kind": "fixed",
+    "text": "The app quits cleanly on macOS"
    }
   ]
  }

@@ -74,7 +74,7 @@
     },
     "companionGroups": {
       "title": "Obrolan grup companion.",
-      "body": "Kumpulkan companion-mu dalam satu obrolan. Masing-masing menyimpan kenangan, perasaan, dan ikatannya denganmu dan satu sama lain."
+      "body": "Kumpulkan companion-mu dalam satu obrolan. Masing-masing menyimpan kenangan, perasaan, dan ikatannya denganmu."
     },
     "creator": {
       "title": "Buat karakter dengan mengobrol.",
@@ -93,11 +93,13 @@
       "title": "Lorebook yang memahami kalimat.",
       "body": "Minta kata kunci kedua, cocokkan frasa seperti (went|go) to the * bar, dan uji regex sambil mengetik."
     },
+    "ready": {
+      "title": "Kamu siap mulai."
+    },
     "next": "Berikutnya",
     "back": "Kembali",
     "start": "Lihat yang baru",
     "open": "Buka LettuceAI",
-    "everyChange": "Semua perubahan",
     "readEveryChange": "Baca semua perubahan",
     "pages": "Halaman",
     "page": "Halaman {{number}}"

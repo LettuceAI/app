@@ -4,7 +4,7 @@ import { useNavigate, useRouteContext } from "@tanstack/react-router";
 import { AnimatePresence, motion } from "framer-motion";
 import { ArrowRight, Check, Download } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { Button, cn, icon, motion as m, Surface, useCompactLayout } from "@lettuceai/crisp";
+import { Button, cn, DEFAULT_THEME, icon, isLight, ListGroup, ListRow, motion as m, Surface, themeToVars, useCompactLayout, useTheme } from "@lettuceai/crisp";
 import { appStatusQuery } from "@/api/app-status-query";
 import { queryKeys } from "@/api/query-keys";
 import type { RequiredModel } from "@/api/generated/bindings";
@@ -26,7 +26,7 @@ const ring = 2 * Math.PI * 54;
 const pill = "min-w-56 rounded-full bg-white text-black hover:bg-white/90";
 
 const noModels: readonly RequiredModel[] = [];
-
+const darkColors = themeToVars(DEFAULT_THEME);
 
 export function WelcomeBackPage() {
   const { t, i18n } = useTranslation("welcome-back");
@@ -34,6 +34,7 @@ export function WelcomeBackPage() {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const phone = useCompactLayout();
+  const { theme } = useTheme();
   const status = useQuery(appStatusQuery(api));
   const legacy = status.data?.legacy_state;
   const [chosen, setStep] = useState<ReachableStep>(() => takeRequestedStep() ?? "welcome");
@@ -123,7 +124,7 @@ export function WelcomeBackPage() {
     status: index < finished ? "done" : index === finished && !failed ? "active" : "waiting",
   }));
 
-  const modelCards = <div className="w-full max-w-md space-y-3">{installs.installs.map((entry) => <DownloadCard key={entry.model} job={entry.job} name={t(`models.names.${entry.model}`)} {...(!started ? { detail: t(`models.why.${entry.model}`) } : {})} {...(entry.job === null ? { status: entry.phase === "failed" ? "failed" as const : "queued" as const } : {})} />)}</div>;
+  const modelCards = <div className="w-full max-w-md space-y-3 text-start">{!started ? <ListGroup>{installs.installs.map((entry) => <ListRow key={entry.model} icon={<Download size={icon.lg} />} title={t(`models.names.${entry.model}`)} description={t(`models.why.${entry.model}`)} />)}</ListGroup> : installs.installs.map((entry) => <DownloadCard key={entry.model} className="items-start [&>:last-child:empty]:hidden" job={entry.job} name={t(`models.names.${entry.model}`)} {...(entry.job === null ? { status: entry.phase === "failed" ? "failed" as const : "queued" as const } : {})} />)}</div>;
 
   const screens: Record<Step, ReactNode> = {
     welcome: center(
@@ -303,37 +304,39 @@ export function WelcomeBackPage() {
   const actionKey = `${step}-${hello}-${failed}-${installs.running}-${allInstalled}-${anyFailed}-${copied}`;
 
   return (
-    <Surface fg="#ffffff" tone="dark" className="flex h-full flex-col bg-black">
-      <Backdrop finished={step === "done"} dim={step === "migrate" || step === "models"} intro={step === "intro"} warm={step === "intro" && introPage === "models"} />
-      <AnimatePresence mode="wait" initial={false}>
-        <motion.div
-          key={step}
-          initial={{ opacity: 0, scale: 0.98 }}
-          animate={{ opacity: 1, scale: 1 }}
-          exit={{ opacity: 0, scale: 1.02 }}
-          transition={m.settle}
-          className="relative z-10 flex min-h-0 flex-1 flex-col overflow-y-auto pt-[var(--safe-top)] [scrollbar-width:none]"
-        >
-          {screens[step]}
-        </motion.div>
-      </AnimatePresence>
-      {step !== "intro" && (
-        <div className={cn("relative z-10 flex shrink-0 items-center justify-center", phone ? "min-h-36 flex-col gap-2 px-6 pb-[calc(var(--safe-bottom,0px)+1.5rem)]" : "h-36 gap-3 pb-10")}>
-          <AnimatePresence mode="wait" initial={false}>
-            {actions && (
-              <motion.div
-                key={actionKey}
-                initial={{ opacity: 0, y: 10 }}
-                animate={{ opacity: 1, y: 0, transition: { ...m.settle, delay: step === "welcome" ? 0.6 : 0.2 } }}
-                exit={{ opacity: 0 }}
-                className={cn("flex flex-col items-center gap-2", phone && "w-full")}
-              >
-                {actions}
-              </motion.div>
-            )}
-          </AnimatePresence>
-        </div>
-      )}
-    </Surface>
+    <div className="h-full" style={isLight(theme.colors.surface) ? darkColors : undefined}>
+      <Surface fg="#ffffff" tone="dark" className="flex h-full flex-col bg-black">
+        <Backdrop finished={step === "done"} dim={step === "migrate" || step === "models"} intro={step === "intro"} warm={step === "intro" && introPage === "models"} />
+        <AnimatePresence mode="wait" initial={false}>
+          <motion.div
+            key={step}
+            initial={{ opacity: 0, scale: 0.98 }}
+            animate={{ opacity: 1, scale: 1 }}
+            exit={{ opacity: 0, scale: 1.02 }}
+            transition={m.settle}
+            className="relative z-10 flex min-h-0 flex-1 flex-col overflow-y-auto pt-[var(--safe-top)] [scrollbar-width:none]"
+          >
+            {screens[step]}
+          </motion.div>
+        </AnimatePresence>
+        {step !== "intro" && (
+          <div className={cn("relative z-10 flex shrink-0 items-center justify-center", phone ? "min-h-36 flex-col gap-2 px-6 pb-[calc(var(--safe-bottom,0px)+1.5rem)]" : "h-36 gap-3 pb-10")}>
+            <AnimatePresence mode="wait" initial={false}>
+              {actions && (
+                <motion.div
+                  key={actionKey}
+                  initial={{ opacity: 0, y: 10 }}
+                  animate={{ opacity: 1, y: 0, transition: { ...m.settle, delay: step === "welcome" ? 0.6 : 0.2 } }}
+                  exit={{ opacity: 0 }}
+                  className={cn("flex flex-col items-center gap-2", phone && "w-full")}
+                >
+                  {actions}
+                </motion.div>
+              )}
+            </AnimatePresence>
+          </div>
+        )}
+      </Surface>
+    </div>
   );
 }

@@ -74,7 +74,7 @@
     },
     "companionGroups": {
       "title": "Chat di gruppo con companion.",
-      "body": "Riunisci i tuoi companion in una chat. Ognuno conserva ricordi, emozioni e il legame con te e con gli altri."
+      "body": "Riunisci i tuoi companion in una chat. Ognuno conserva ricordi, emozioni e il legame con te."
     },
     "creator": {
       "title": "Crea un personaggio parlando.",
@@ -93,11 +93,13 @@
       "title": "Lorebook che capiscono le frasi.",
       "body": "Chiedi una seconda parola chiave, trova frasi come (went|go) to the * bar e prova le regex mentre scrivi."
     },
+    "ready": {
+      "title": "Puoi iniziare."
+    },
     "next": "Avanti",
     "back": "Indietro",
     "start": "Scopri le novità",
     "open": "Apri LettuceAI",
-    "everyChange": "Tutte le modifiche",
     "readEveryChange": "Leggi tutte le modifiche",
     "pages": "Pagine",
     "page": "Pagina {{number}}"

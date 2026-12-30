@@ -74,7 +74,7 @@
     },
     "companionGroups": {
       "title": "Trò chuyện nhóm với companion.",
-      "body": "Đưa các companion vào cùng một cuộc trò chuyện. Mỗi người giữ ký ức, cảm xúc và sự gắn bó riêng với bạn và với nhau."
+      "body": "Đưa các companion vào cùng một cuộc trò chuyện. Mỗi người giữ ký ức, cảm xúc và sự gắn bó riêng với bạn."
     },
     "creator": {
       "title": "Tạo nhân vật bằng cách trò chuyện.",
@@ -93,11 +93,13 @@
       "title": "Lorebook hiểu được câu.",
       "body": "Yêu cầu thêm từ khóa thứ hai, khớp cụm từ như (went|go) to the * bar và thử regex ngay khi gõ."
     },
+    "ready": {
+      "title": "Bạn đã sẵn sàng."
+    },
     "next": "Tiếp",
     "back": "Quay lại",
     "start": "Xem có gì mới",
     "open": "Mở LettuceAI",
-    "everyChange": "Mọi thay đổi",
     "readEveryChange": "Đọc mọi thay đổi",
     "pages": "Trang",
     "page": "Trang {{number}}"

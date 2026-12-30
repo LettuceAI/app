@@ -2,21 +2,22 @@ import { useEffect, useState } from "react";
 import { AnimatePresence } from "framer-motion";
 import { ArrowRight } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { Button, cn, icon } from "@lettuceai/crisp";
+import { Button, cn, icon, useDismissLayer } from "@lettuceai/crisp";
 import type { ApiClient } from "@/api/client";
 import { AllChanges } from "./AllChanges";
 import { FeatureStage, type FeatureId } from "./FeatureStage";
 import type { Platform } from "./platform";
+import { ReadyStage } from "./ReadyStage";
 import { RedesignStage } from "./RedesignStage";
 import { createShowcase } from "./showcase";
 
-const pages = ["redesign", "groups", "companionGroups", "creator", "models", "lorebooks"] as const;
+const pages = ["redesign", "groups", "companionGroups", "creator", "models", "lorebooks", "ready"] as const;
 
 export type IntroPage = (typeof pages)[number];
 
 /**
  * What 3.0 brings, right after Welcome back: the redesign first, with the app's own
- * pieces filling the screen, then one page per feature with its real screen.
+ * pieces filling the screen, then one page per feature with its real screen, and a last page that opens every change.
  */
 export function IntroFlow({ platform, api, onFinish, onPage }: { platform: Platform; api: ApiClient; onFinish: () => void; onPage?: (page: IntroPage) => void }) {
   const { t } = useTranslation("welcome-back");
@@ -26,22 +27,17 @@ export function IntroFlow({ platform, api, onFinish, onPage }: { platform: Platf
   const [everything, setEverything] = useState(false);
   const page = pages[at] ?? pages[0];
   const last = at === pages.length - 1;
+  useDismissLayer(at > 0, () => setAt(at - 1));
   useEffect(() => onPage?.(page), [page, onPage]);
   return (
     <div className="relative min-h-0 flex-1">
       {everything && <AllChanges phone={phone} onBack={() => setEverything(false)} />}
-      <Button
-        variant="ghost"
-        size="sm"
-        className={cn("absolute z-20 rounded-full text-fg-2", phone ? "right-4 top-1" : "right-6 top-4")}
-        onClick={() => setEverything(true)}
-      >
-        {t("intro.everyChange")}
-      </Button>
       <div className="absolute inset-0">
         <AnimatePresence mode="wait" initial={true}>
           {page === "redesign" ? (
             <RedesignStage key="redesign" platform={platform} api={api} showcase={showcase} />
+          ) : page === "ready" ? (
+            <ReadyStage key="ready" platform={platform} onEverything={() => setEverything(true)} />
           ) : (
             <FeatureStage key={page} id={page satisfies FeatureId} platform={platform} api={api} showcase={showcase} />
           )}
@@ -62,11 +58,6 @@ export function IntroFlow({ platform, api, onFinish, onPage }: { platform: Platf
           ))}
         </div>
         <div className={cn("flex gap-2", phone ? "w-full" : "ml-6")}>
-          {last && !phone && (
-            <Button variant="ghost" size="lg" className="rounded-full text-fg-2" onClick={() => setEverything(true)}>
-              {t("intro.readEveryChange")}
-            </Button>
-          )}
           {at > 0 && (
             <Button variant="ghost" size="lg" className={cn("rounded-full text-fg-2", phone && "flex-1")} onClick={() => setAt(at - 1)}>
               {t("intro.back")}

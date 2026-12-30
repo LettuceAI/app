@@ -74,7 +74,7 @@
     },
     "companionGroups": {
       "title": "Companion-groepschats.",
-      "body": "Zet je companions samen in één chat. Elk houdt eigen herinneringen, gevoelens en een band met jou en met elkaar."
+      "body": "Zet je companions samen in één chat. Elk houdt eigen herinneringen, gevoelens en een band met jou."
     },
     "creator": {
       "title": "Maak een personage door te praten.",
@@ -93,11 +93,13 @@
       "title": "Lorebooks die zinnen begrijpen.",
       "body": "Vraag om een tweede trefwoord, vind zinnen als (went|go) to the * bar en test regex terwijl je typt."
     },
+    "ready": {
+      "title": "Je kunt beginnen."
+    },
     "next": "Volgende",
     "back": "Terug",
     "start": "Bekijk wat er nieuw is",
     "open": "LettuceAI openen",
-    "everyChange": "Alle wijzigingen",
     "readEveryChange": "Alle wijzigingen lezen",
     "pages": "Pagina's",
     "page": "Pagina {{number}}"

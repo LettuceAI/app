@@ -74,7 +74,7 @@
     },
     "companionGroups": {
       "title": "Chats em grupo com companions.",
-      "body": "Junte seus companions em um chat. Cada um mantém suas memórias, sentimentos e o vínculo com você e entre si."
+      "body": "Junte seus companions em um chat. Cada um mantém suas memórias, sentimentos e o vínculo com você."
     },
     "creator": {
       "title": "Crie um personagem conversando.",
@@ -93,11 +93,13 @@
       "title": "Lorebooks que entendem frases.",
       "body": "Peça uma segunda palavra-chave, encontre frases como (went|go) to the * bar e teste regex enquanto digita."
     },
+    "ready": {
+      "title": "Você já pode começar."
+    },
     "next": "Próximo",
     "back": "Voltar",
     "start": "Ver novidades",
     "open": "Abrir o LettuceAI",
-    "everyChange": "Todas as mudanças",
     "readEveryChange": "Ler todas as mudanças",
     "pages": "Páginas",
     "page": "Página {{number}}"

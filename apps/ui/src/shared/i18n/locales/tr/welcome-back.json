@@ -74,7 +74,7 @@
     },
     "companionGroups": {
       "title": "Companion grup sohbetleri.",
-      "body": "Companion'larını tek bir sohbette buluştur. Her biri kendi anılarını, duygularını, seninle ve birbirleriyle olan bağını korur."
+      "body": "Companion'larını tek bir sohbette buluştur. Her biri kendi anılarını, duygularını ve seninle olan bağını korur."
     },
     "creator": {
       "title": "Konuşarak karakter oluştur.",
@@ -93,11 +93,13 @@
       "title": "Cümleleri anlayan lorebook'lar.",
       "body": "İkinci bir anahtar kelime iste, (went|go) to the * bar gibi kalıpları eşleştir ve regex'i yazarken test et."
     },
+    "ready": {
+      "title": "Hazırsın."
+    },
     "next": "İleri",
     "back": "Geri",
     "start": "Yenilikleri gör",
     "open": "LettuceAI'yi aç",
-    "everyChange": "Tüm değişiklikler",
     "readEveryChange": "Tüm değişiklikleri oku",
     "pages": "Sayfalar",
     "page": "Sayfa {{number}}"

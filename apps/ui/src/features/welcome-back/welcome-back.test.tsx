@@ -1,4 +1,5 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { dismissTopLayer } from "@lettuceai/crisp";
 import { createMemoryHistory } from "@tanstack/react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AppUiStateUpdateRequest, JobView_Serialize } from "@/api/generated/bindings";
@@ -94,10 +95,28 @@ describe("welcome after Welcome back", () => {
     await heading("Lorebooks that understand sentences.");
     expect(await screen.findByText("House Welan")).toBeTruthy();
 
-    press("Every change");
+    press("Next");
+    await heading("You're ready.");
+    const everyChange = () => fireEvent.click(screen.getByRole("button", { name: /Read every change/ }));
+
+    everyChange();
     await heading("Everything in 3.0");
     fireEvent.click(screen.getByRole("button", { name: "What's new" }));
     await waitFor(() => expect(screen.queryByRole("heading", { name: "Everything in 3.0" })).toBeNull());
+
+    everyChange();
+    await heading("Everything in 3.0");
+    act(() => {
+      expect(dismissTopLayer()).toBe(true);
+    });
+    await waitFor(() => expect(screen.queryByRole("heading", { name: "Everything in 3.0" })).toBeNull());
+
+    act(() => {
+      expect(dismissTopLayer()).toBe(true);
+    });
+    await heading("Lorebooks that understand sentences.");
+    press("Next");
+    await heading("You're ready.");
 
     expect(updates).toHaveLength(1);
     press("Open LettuceAI");

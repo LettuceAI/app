@@ -74,7 +74,7 @@
     },
     "companionGroups": {
       "title": "Discussions de groupe avec companions.",
-      "body": "Réunissez vos companions dans une discussion. Chacun garde ses souvenirs, ses émotions et son lien avec vous et avec les autres."
+      "body": "Réunissez vos companions dans une discussion. Chacun garde ses souvenirs, ses émotions et son lien avec vous."
     },
     "creator": {
       "title": "Créez un personnage en discutant.",
@@ -93,11 +93,13 @@
       "title": "Des lorebooks qui comprennent les phrases.",
       "body": "Demandez un second mot-clé, repérez des phrases comme (went|go) to the * bar et testez une regex en tapant."
     },
+    "ready": {
+      "title": "À vous de jouer."
+    },
     "next": "Suivant",
     "back": "Retour",
     "start": "Voir les nouveautés",
     "open": "Ouvrir LettuceAI",
-    "everyChange": "Tous les changements",
     "readEveryChange": "Lire tous les changements",
     "pages": "Pages",
     "page": "Page {{number}}"
