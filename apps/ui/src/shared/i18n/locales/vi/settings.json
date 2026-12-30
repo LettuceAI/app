@@ -548,6 +548,11 @@
     "developerModeTurnOff": "Tắt"
   },
   "developer": {
+    "replayMove": {
+      "title": "Chạy lại quá trình chuyển từ 2.x",
+      "description": "Đặt lại dữ liệu 3.0 hiện tại và bắt đầu từ màn hình chào mừng trở lại, như lần mở đầu tiên",
+      "missing": "Không có dữ liệu 2.x trên thiết bị này"
+    },
     "group": "Trò chuyện thử nghiệm",
     "templates": {
       "roleplay": {

@@ -548,6 +548,11 @@
     "developerModeTurnOff": "ปิด"
   },
   "developer": {
+    "replayMove": {
+      "title": "เริ่มการย้ายจาก 2.x ใหม่",
+      "description": "รีเซ็ตข้อมูล 3.0 ปัจจุบันและเริ่มจากหน้าต้อนรับกลับ เหมือนตอนเปิดครั้งแรก",
+      "missing": "ไม่มีข้อมูล 2.x ในอุปกรณ์นี้"
+    },
     "group": "แชตทดสอบ",
     "templates": {
       "roleplay": {

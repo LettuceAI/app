@@ -552,6 +552,11 @@
     "developerModeTurnOff": "I-off"
   },
   "developer": {
+    "replayMove": {
+      "title": "Ulitin ang paglipat mula 2.x",
+      "description": "Nire-reset ang kasalukuyang data ng 3.0 at nagsisimula sa Welcome back, gaya ng unang pagbukas",
+      "missing": "Walang data ng 2.x sa device na ito"
+    },
     "group": "Mga test chat",
     "templates": {
       "roleplay": {

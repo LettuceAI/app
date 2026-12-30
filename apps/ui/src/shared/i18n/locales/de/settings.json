@@ -552,6 +552,11 @@
     "developerModeTurnOff": "Deaktivieren"
   },
   "developer": {
+    "replayMove": {
+      "title": "Umzug von 2.x neu starten",
+      "description": "Setzt die aktuellen 3.0-Daten zurück und beginnt beim Willkommen-zurück-Bildschirm wie beim ersten Start",
+      "missing": "Auf diesem Gerät gibt es keine 2.x-Daten"
+    },
     "group": "Test-Chats",
     "templates": {
       "roleplay": {

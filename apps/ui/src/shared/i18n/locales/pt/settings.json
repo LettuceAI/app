@@ -556,6 +556,11 @@
     "developerModeTurnOff": "Desativar"
   },
   "developer": {
+    "replayMove": {
+      "title": "Repetir a migração do 2.x",
+      "description": "Redefine os dados atuais do 3.0 e começa na tela de boas-vindas, como na primeira abertura",
+      "missing": "Não há dados do 2.x neste dispositivo"
+    },
     "group": "Chats de teste",
     "templates": {
       "roleplay": {

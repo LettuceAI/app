@@ -548,6 +548,11 @@
     "developerModeTurnOff": "關閉"
   },
   "developer": {
+    "replayMove": {
+      "title": "重新體驗從 2.x 移轉",
+      "description": "重設目前的 3.0 資料，並像首次啟動一樣從歡迎回來畫面開始",
+      "missing": "此裝置上沒有 2.x 資料"
+    },
     "group": "測試聊天",
     "templates": {
       "roleplay": {

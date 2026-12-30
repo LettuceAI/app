@@ -560,6 +560,11 @@
     "developerModeTurnOff": "Wyłącz"
   },
   "developer": {
+    "replayMove": {
+      "title": "Powtórz przenoszenie z 2.x",
+      "description": "Resetuje bieżące dane 3.0 i zaczyna od ekranu powitalnego, jak przy pierwszym uruchomieniu",
+      "missing": "Na tym urządzeniu nie ma danych z 2.x"
+    },
     "group": "Czaty testowe",
     "templates": {
       "roleplay": {

@@ -552,6 +552,11 @@
     "developerModeTurnOff": "Uitzetten"
   },
   "developer": {
+    "replayMove": {
+      "title": "Verhuizing vanaf 2.x opnieuw doorlopen",
+      "description": "Reset de huidige 3.0-gegevens en begint bij het welkomstscherm, zoals bij de eerste start",
+      "missing": "Er staan geen 2.x-gegevens op dit apparaat"
+    },
     "group": "Testchats",
     "templates": {
       "roleplay": {

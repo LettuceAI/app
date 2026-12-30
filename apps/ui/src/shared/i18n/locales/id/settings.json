@@ -548,6 +548,11 @@
     "developerModeTurnOff": "Matikan"
   },
   "developer": {
+    "replayMove": {
+      "title": "Ulangi pemindahan dari 2.x",
+      "description": "Mengatur ulang data 3.0 saat ini dan mulai dari layar selamat datang kembali, seperti saat pertama dibuka",
+      "missing": "Tidak ada data 2.x di perangkat ini"
+    },
     "group": "Obrolan uji",
     "templates": {
       "roleplay": {

@@ -560,6 +560,11 @@
     "developerModeTurnOff": "Vypnout"
   },
   "developer": {
+    "replayMove": {
+      "title": "Přehrát přesun z 2.x znovu",
+      "description": "Smaže současná data 3.0 a začne na obrazovce Vítejte zpět jako při prvním spuštění",
+      "missing": "V tomto zařízení nejsou žádná data z 2.x"
+    },
     "group": "Testovací chaty",
     "templates": {
       "roleplay": {

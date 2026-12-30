@@ -548,6 +548,11 @@
     "developerModeTurnOff": "关闭"
   },
   "developer": {
+    "replayMove": {
+      "title": "重新体验从 2.x 迁移",
+      "description": "重置当前的 3.0 数据，并像首次启动一样从欢迎回来页面开始",
+      "missing": "此设备上没有 2.x 数据"
+    },
     "group": "测试聊天",
     "templates": {
       "roleplay": {

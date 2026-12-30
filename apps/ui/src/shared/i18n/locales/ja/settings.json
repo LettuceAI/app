@@ -548,6 +548,11 @@
     "developerModeTurnOff": "オフにする"
   },
   "developer": {
+    "replayMove": {
+      "title": "2.xからの移行をやり直す",
+      "description": "現在の3.0のデータをリセットし、初回起動時と同じ「おかえりなさい」画面から始めます",
+      "missing": "このデバイスに2.xのデータはありません"
+    },
     "group": "テストチャット",
     "templates": {
       "roleplay": {

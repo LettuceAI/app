@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { createMemoryHistory } from "@tanstack/react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type {
@@ -63,6 +63,27 @@ describe("developer mode", () => {
     });
     fireEvent.click(await row("Reset guided tours"));
     await waitFor(() => expect(update).toHaveBeenCalledExactlyOnceWith({ patch: { tooltips: { anotherHint: true } } }));
+  });
+
+  it("resets the current data to replay the move from 2.x once confirmed", async () => {
+    const reset = vi.fn(() => ok({ job_id: "reset" }));
+    await mount("/settings/developer", true, {
+      appStatus: () => ok({ ...mockAppStatus, legacy_state: { type: "ready", schema_version: 96 }, ui_state: { onboarding: { completed: true } } }),
+      appDataReset: reset,
+    });
+    await waitFor(async () => expect((await row("Replay the move from 2.x")).disabled).toBe(false));
+    fireEvent.click(await row("Replay the move from 2.x"));
+    const dialog = await screen.findByRole("dialog", { name: "Reset all data?" });
+    const confirmButton = within(dialog).getByRole("button", { name: "Reset" });
+    expect(reset).not.toHaveBeenCalled();
+    fireEvent.click(confirmButton);
+    await waitFor(() => expect(reset).toHaveBeenCalledOnce());
+  });
+
+  it("does not offer the replay without 2.x data", async () => {
+    await mount("/settings/developer", true);
+    expect(await screen.findByText("There is no 2.x data on this device")).toBeTruthy();
+    expect((await row("Replay the move from 2.x")).disabled).toBe(true);
   });
 
   it("hides the Developer section while developer mode is off", async () => {

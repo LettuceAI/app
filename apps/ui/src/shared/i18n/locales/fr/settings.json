@@ -556,6 +556,11 @@
     "developerModeTurnOff": "Désactiver"
   },
   "developer": {
+    "replayMove": {
+      "title": "Rejouer le transfert depuis 2.x",
+      "description": "Réinitialise les données 3.0 actuelles et reprend à l'écran de bienvenue, comme au premier lancement",
+      "missing": "Aucune donnée 2.x sur cet appareil"
+    },
     "group": "Chats de test",
     "templates": {
       "roleplay": {

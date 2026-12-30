@@ -552,6 +552,11 @@
     "developerModeTurnOff": "Kikapcsolás"
   },
   "developer": {
+    "replayMove": {
+      "title": "A 2.x-ről való átköltözés újrajátszása",
+      "description": "Visszaállítja a jelenlegi 3.0-s adatokat, és az üdvözlőképernyőről indul, mint az első indításkor",
+      "missing": "Ezen az eszközön nincs 2.x-es adat"
+    },
     "group": "Tesztcsetek",
     "templates": {
       "roleplay": {

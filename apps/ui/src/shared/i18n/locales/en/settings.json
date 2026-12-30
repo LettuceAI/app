@@ -552,6 +552,11 @@
     "developerModeTurnOff": "Turn off"
   },
   "developer": {
+    "replayMove": {
+      "title": "Replay the move from 2.x",
+      "description": "Resets the current 3.0 data and starts at Welcome back, as on the first launch",
+      "missing": "There is no 2.x data on this device"
+    },
     "group": "Test chats",
     "templates": {
       "roleplay": {

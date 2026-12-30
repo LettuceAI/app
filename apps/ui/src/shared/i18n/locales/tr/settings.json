@@ -552,6 +552,11 @@
     "developerModeTurnOff": "Kapat"
   },
   "developer": {
+    "replayMove": {
+      "title": "2.x'ten taşımayı baştan oynat",
+      "description": "Mevcut 3.0 verilerini sıfırlar ve ilk açılıştaki gibi Tekrar hoş geldiniz ekranından başlar",
+      "missing": "Bu cihazda 2.x verisi yok"
+    },
     "group": "Test sohbetleri",
     "templates": {
       "roleplay": {

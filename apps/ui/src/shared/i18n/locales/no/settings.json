@@ -552,6 +552,11 @@
     "developerModeTurnOff": "Slå av"
   },
   "developer": {
+    "replayMove": {
+      "title": "Kjør flyttingen fra 2.x på nytt",
+      "description": "Tilbakestiller gjeldende 3.0-data og starter på velkomstskjermen, som ved første oppstart",
+      "missing": "Det finnes ingen 2.x-data på denne enheten"
+    },
     "group": "Testchatter",
     "templates": {
       "roleplay": {

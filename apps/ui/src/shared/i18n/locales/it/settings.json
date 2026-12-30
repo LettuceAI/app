@@ -556,6 +556,11 @@
     "developerModeTurnOff": "Disattiva"
   },
   "developer": {
+    "replayMove": {
+      "title": "Ripeti lo spostamento da 2.x",
+      "description": "Reimposta i dati 3.0 attuali e riparte dalla schermata di bentornato, come al primo avvio",
+      "missing": "Nessun dato 2.x su questo dispositivo"
+    },
     "group": "Chat di prova",
     "templates": {
       "roleplay": {

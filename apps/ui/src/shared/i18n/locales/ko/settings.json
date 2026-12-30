@@ -548,6 +548,11 @@
     "developerModeTurnOff": "끄기"
   },
   "developer": {
+    "replayMove": {
+      "title": "2.x에서 이전 다시 실행",
+      "description": "현재 3.0 데이터를 초기화하고 처음 실행할 때처럼 환영 화면부터 시작해요",
+      "missing": "이 기기에 2.x 데이터가 없어요"
+    },
     "group": "테스트 채팅",
     "templates": {
       "roleplay": {
