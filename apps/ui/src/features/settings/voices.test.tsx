@@ -148,6 +148,7 @@ describe("voices settings", () => {
       streams: { jobWatch: () => ok(job({ type: "voice_created", voice_id: "eleven-voice" })) },
     });
     await screen.findByRole("dialog");
+    fireEvent.click(await drawer().findByRole("radio", { name: "Design new" }));
     expect(drawer().getByText("Voice description")).toBeTruthy();
     expect(drawer().queryByText("ElevenLabs voice")).toBeNull();
     fireEvent.change(drawer().getByRole("textbox", { name: "Name" }), { target: { value: "Aria" } });
@@ -162,6 +163,34 @@ describe("voices settings", () => {
     await waitFor(() => expect(create).toHaveBeenCalledTimes(1));
     expect(designCreate.mock.calls[0]?.[0]).toMatchObject({ provider_id: "eleven", generated_voice_id: "generated1", name: "Aria", description: "A warm narrator" });
     expect(create.mock.calls[0]?.[0]).toMatchObject({ provider_id: "eleven", name: "Aria", voice_id: "eleven-voice", model_id: "design1" });
+  });
+
+  it("fetches the ElevenLabs account voices for a new voice and saves the picked one", async () => {
+    let fetched = false;
+    const refresh = vi.fn<NonNullable<MockCallHandlers["audioProviderVoicesRefresh"]>>(() => { fetched = true; return ok([]); });
+    const create = vi.fn<NonNullable<MockCallHandlers["userVoiceCreate"]>>((request) => ok(voice({ id: "new", provider_id: "eleven", name: request.name, voice_id: request.voice_id })));
+    await mount({
+      path: "/settings/voices?voiceEditor=new",
+      calls: {
+        audioProvidersList: () => ok([eleven]),
+        ttsModels: () => ok([{ id: "eleven_v3", name: "Eleven v3" }]),
+        audioProviderVoices: () => ok(fetched ? [{ voice_id: "rachel", name: "Rachel", preview_url: null, labels: { category: "premade" } }] : []),
+        audioProviderVoicesRefresh: refresh,
+        userVoiceCreate: create,
+      },
+    });
+    await screen.findByRole("dialog");
+    await waitFor(() => expect(refresh).toHaveBeenCalledTimes(1));
+    await click("Save");
+    expect(await drawer().findByText("Give the voice a name.")).toBeTruthy();
+    fireEvent.change(drawer().getByRole("textbox", { name: "Name" }), { target: { value: "Aria" } });
+    await click("Save");
+    expect(await drawer().findByText("Pick a voice from your ElevenLabs account.")).toBeTruthy();
+    fireEvent.click(drawer().getByRole("combobox", { name: /ElevenLabs voice/ }));
+    fireEvent.click(await screen.findByRole("option", { name: "Rachel (premade)" }));
+    await click("Save");
+    await waitFor(() => expect(create).toHaveBeenCalledTimes(1));
+    expect(create.mock.calls[0]?.[0]).toMatchObject({ provider_id: "eleven", name: "Aria", voice_id: "rachel", model_id: "eleven_v3" });
   });
 
   it("clears the saved speech and refreshes the count", async () => {

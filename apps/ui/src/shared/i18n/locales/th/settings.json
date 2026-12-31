@@ -2460,7 +2460,11 @@
       "fishVoiceIdRequired": "Fish Audio ต้องมี ID เสียง",
       "openaiModelIdRequired": "ใส่ ID โมเดลที่เอนด์พอยต์ของคุณต้องการ",
       "openaiVoiceIdRequired": "ใส่ ID เสียงที่เอนด์พอยต์ของคุณรองรับ",
-      "cloudVoice": "เสียง"
+      "cloudVoice": "เสียง",
+      "source": "แหล่งที่มาของเสียง",
+      "sourceExisting": "เสียงที่มีอยู่",
+      "sourceDesign": "ออกแบบใหม่",
+      "elevenlabsVoiceRequired": "เลือกเสียงจากบัญชี ElevenLabs ของคุณ"
     },
     "kokoro": {
       "studio": "สตูดิโอ Kokoro",

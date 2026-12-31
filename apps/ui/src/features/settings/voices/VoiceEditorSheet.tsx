@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { Play, RotateCcw } from "lucide-react";
-import { Button, confirm, Field, icon, IconButton, Input, SelectMenu, Sheet, Textarea } from "@lettuceai/crisp";
+import { Button, confirm, Field, icon, IconButton, Input, Segmented, SelectMenu, Sheet, Textarea } from "@lettuceai/crisp";
 import type { ApiClient } from "@/api/client";
 import type { AudioProviderView, AudioVoiceView, UserVoiceView } from "@/api/generated/bindings";
 import { queryKeys } from "@/api/query-keys";
@@ -28,10 +28,12 @@ export function VoiceEditorSheet({ api, open, providers, voice, prefill, onClose
   const [sample, setSample] = useState(() => t("voices.editor.defaultSample"));
   const [problem, setProblem] = useState<{ field: FieldKey; message: string } | null>(null);
   const [design, setDesign] = useState<{ id: string; url: string } | null>(null);
+  const [source, setSource] = useState<"existing" | "design">("existing");
   const provider = providers.find((entry) => entry.id === draft.providerId) ?? providers[0]!;
   const type = provider.configuration.type;
   const isCloudLinked = type === "open_router" || type === "nano_gpt" || type === "gemini_audio";
-  const designing = type === "elevenlabs" && voice === null && prefill === null;
+  const canDesign = type === "elevenlabs" && voice === null && prefill === null;
+  const designing = canDesign && source === "design";
   const listsVoices = type === "elevenlabs" || type === "fish_tts" || type === "gemini" || isCloudLinked;
   const picksModel = type !== "open_ai_compatible";
   const models = useQuery({ ...ttsModelsQuery(api, type, designing, isCloudLinked ? provider.id : undefined), enabled: picksModel });
@@ -70,13 +72,14 @@ export function VoiceEditorSheet({ api, open, providers, voice, prefill, onClose
       : draft.voiceId;
   const edit = (patch: Partial<typeof draft>) => { setProblem(null); setDraft((previous) => ({ ...previous, ...patch })); };
   const changeProvider = (id: string | null) => { if (id && id !== draft.providerId) { setDesign(null); edit({ providerId: id, modelId: "", voiceId: "" }); } };
+  const changeSource = (next: "existing" | "design") => { setSource(next); setDesign(null); edit({ modelId: "" }); };
   const pickVoice = (id: string | null) => {
     const picked = voiceList.find((entry) => entry.voice_id === id);
     edit({ voiceId: id ?? "", ...(picked && !draft.name.trim() ? { name: picked.name } : {}) });
   };
   const sampleLength = sample.trim().length;
   const needsVoiceId = type === "open_ai_compatible" || type === "fish_tts" || type === "fish_speech";
-  const previewBlocked = !sample.trim() || (designing ? sampleLength < designMinimum : !model || (needsVoiceId && !draft.voiceId.trim()));
+  const previewBlocked = !sample.trim() || (designing ? sampleLength < designMinimum : !model || ((needsVoiceId || type === "elevenlabs") && !draft.voiceId.trim()));
   const designPreview = useMutation({
     mutationFn: async () => {
       const previews = await api.call("voiceDesignPreview", { provider_id: provider.id, text_sample: sample.trim(), voice_description: draft.prompt, model_id: model || null, num_previews: 1 });
@@ -110,6 +113,7 @@ export function VoiceEditorSheet({ api, open, providers, voice, prefill, onClose
     const fail = (field: FieldKey, message: string) => { setProblem({ field, message }); };
     if (!draft.name.trim()) return fail("name", t("voices.editor.nameRequired"));
     if (designing && !design) return fail("preview", t("voices.editor.previewFirst"));
+    if (type === "elevenlabs" && !designing && !voiceId.trim()) return fail("voice", t("voices.editor.elevenlabsVoiceRequired"));
     if (type === "fish_tts" && !voiceId.trim()) return fail("voice", t("voices.editor.fishVoiceIdRequired"));
     if (type === "open_ai_compatible" && !model.trim()) return fail("model", t("voices.editor.openaiModelIdRequired"));
     if (type === "open_ai_compatible" && !voiceId.trim()) return fail("voice", t("voices.editor.openaiVoiceIdRequired"));
@@ -154,6 +158,10 @@ export function VoiceEditorSheet({ api, open, providers, voice, prefill, onClose
         <Field label={t("voices.editor.provider")}>
           <SelectMenu options={providers.map((entry) => ({ value: entry.id, label: entry.label }))} value={provider.id} onChange={changeProvider} />
         </Field>
+        {canDesign && (
+          <Segmented<"existing" | "design"> block aria-label={t("voices.editor.source")} value={source} onChange={changeSource}
+            options={[{ value: "existing", label: t("voices.editor.sourceExisting") }, { value: "design", label: t("voices.editor.sourceDesign") }]} />
+        )}
         {picksModel ? (
           <Field label={t("voices.editor.model")}>
             <SelectMenu options={modelList.map((entry) => ({ value: entry.id, label: entry.name }))} value={model || null} onChange={(value) => edit({ modelId: value ?? "" })} disabled={models.isPending} />
@@ -165,7 +173,7 @@ export function VoiceEditorSheet({ api, open, providers, voice, prefill, onClose
         )}
         {models.isError && <FailureState error={models.error} size="sm" onRetry={() => void models.refetch()} />}
         {(type === "elevenlabs" && !designing || type === "fish_tts") && (
-          <Field label={<span className="flex items-center justify-between gap-2">{t(type === "elevenlabs" ? "voices.editor.elevenlabsVoice" : "voices.editor.fishVoice")}{refreshButton}</span>} hint={t(type === "elevenlabs" ? "voices.editor.elevenlabsVoiceHint" : "voices.editor.fishVoiceHint")}>
+          <Field label={<span className="flex items-center justify-between gap-2">{t(type === "elevenlabs" ? "voices.editor.elevenlabsVoice" : "voices.editor.fishVoice")}{refreshButton}</span>} hint={t(type === "elevenlabs" ? "voices.editor.elevenlabsVoiceHint" : "voices.editor.fishVoiceHint")} {...(type === "elevenlabs" && error("voice") ? { error: error("voice") } : {})}>
             <SelectMenu options={voiceOptions} value={voiceOptions.some((entry) => entry.value === draft.voiceId) ? draft.voiceId : null} onChange={pickVoice} disabled={voices.isPending} />
           </Field>
         )}

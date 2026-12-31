@@ -2460,7 +2460,11 @@
       "fishVoiceIdRequired": "Fish Audio butuh ID suara.",
       "openaiModelIdRequired": "Masukkan ID model yang diharapkan endpoint-mu.",
       "openaiVoiceIdRequired": "Masukkan ID suara yang didukung endpoint-mu.",
-      "cloudVoice": "Suara"
+      "cloudVoice": "Suara",
+      "source": "Sumber suara",
+      "sourceExisting": "Suara yang ada",
+      "sourceDesign": "Rancang baru",
+      "elevenlabsVoiceRequired": "Pilih suara dari akun ElevenLabs Anda."
     },
     "kokoro": {
       "studio": "Studio Kokoro",

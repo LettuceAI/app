@@ -2460,7 +2460,11 @@
       "fishVoiceIdRequired": "Fish Audio 需要语音 ID。",
       "openaiModelIdRequired": "请输入你的端点所需的模型 ID。",
       "openaiVoiceIdRequired": "请输入你的端点支持的语音 ID。",
-      "cloudVoice": "音色"
+      "cloudVoice": "音色",
+      "source": "语音来源",
+      "sourceExisting": "现有语音",
+      "sourceDesign": "设计新语音",
+      "elevenlabsVoiceRequired": "请从你的 ElevenLabs 账户中选择一个语音。"
     },
     "kokoro": {
       "studio": "Kokoro 工作室",

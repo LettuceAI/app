@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { ListGroup, ListRow, ListRowButton, Switch } from "@lettuceai/crisp";
 import { draftSetters } from "../components/draft-setters";
@@ -6,6 +7,7 @@ import { LorebooksRow, MemoryGroup, PromptsGroup } from "../components/ChatSetti
 import { ModelChoiceSheet } from "@/entities/model";
 import { VoiceChoiceSheet } from "../components/Pickers";
 import { useModelName } from "../components/use-model-name";
+import { userVoicesQuery } from "../data/queries";
 import { voiceLabel } from "../data/voice";
 import type { StepProps } from "../components/step-props";
 import { NotesGroup } from "./NotesGroup";
@@ -16,6 +18,7 @@ export function ChatTab({ api, form, update, characterId }: StepProps & { charac
   const { setDefaults } = draftSetters(update);
   const { defaults } = form.draft;
   const modelName = useModelName(api, defaults.model_profile_id);
+  const userVoices = useQuery({ ...userVoicesQuery(api), enabled: defaults.voice?.kind === "voice_profile" });
   return <div className="grid grid-cols-1 gap-6 @4xl:grid-cols-2 @4xl:gap-x-10">
     <div className="min-w-0 space-y-6">
       <ListGroup label={t("details.model")}>
@@ -26,7 +29,7 @@ export function ChatTab({ api, form, update, characterId }: StepProps & { charac
     <div className="min-w-0 space-y-6">
       <MemoryGroup api={api} form={form} update={update} />
       <ListGroup label={t("voice.group")}>
-        <ListRowButton title={t("voice.title")} description={voiceLabel(defaults.voice, t("voice.saved")) ?? t("voice.none")} onClick={() => setSheet("voice")} />
+        <ListRowButton title={t("voice.title")} description={voiceLabel(defaults.voice, t("voice.saved"), userVoices.data) ?? t("voice.none")} onClick={() => setSheet("voice")} />
         <ListRow title={t("voice.autoplay")} description={t("voice.autoplayBody")} trailing={<Switch checked={defaults.voice_autoplay} onChange={(voice_autoplay) => setDefaults({ voice_autoplay })} aria-label={t("voice.autoplay")} />} />
       </ListGroup>
       <ListGroup label={t("time.group")}>

@@ -2479,7 +2479,11 @@
       "fishVoiceIdRequired": "A Fish Audiónak hangazonosító kell.",
       "openaiModelIdRequired": "Add meg a végpontod által várt modellazonosítót.",
       "openaiVoiceIdRequired": "Adj meg a végpontod által támogatott hangazonosítót.",
-      "cloudVoice": "Hang"
+      "cloudVoice": "Hang",
+      "source": "Hang forrása",
+      "sourceExisting": "Meglévő hang",
+      "sourceDesign": "Új tervezése",
+      "elevenlabsVoiceRequired": "Válassz egy hangot az ElevenLabs-fiókodból."
     },
     "kokoro": {
       "studio": "Kokoro stúdió",

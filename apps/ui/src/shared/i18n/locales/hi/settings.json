@@ -2479,7 +2479,11 @@
       "fishVoiceIdRequired": "Fish Audio को एक वॉइस ID चाहिए।",
       "openaiModelIdRequired": "वह मॉडल ID डालें जो आपके एंडपॉइंट को चाहिए।",
       "openaiVoiceIdRequired": "ऐसी वॉइस ID डालें जिसे आपका एंडपॉइंट समर्थित करता हो।",
-      "cloudVoice": "आवाज़"
+      "cloudVoice": "आवाज़",
+      "source": "आवाज़ का स्रोत",
+      "sourceExisting": "मौजूदा आवाज़",
+      "sourceDesign": "नई डिज़ाइन करें",
+      "elevenlabsVoiceRequired": "अपने ElevenLabs खाते से कोई आवाज़ चुनें।"
     },
     "kokoro": {
       "studio": "Kokoro स्टूडियो",

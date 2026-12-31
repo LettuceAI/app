@@ -2479,7 +2479,11 @@
       "fishVoiceIdRequired": "Kailangan ng Fish Audio ng voice ID.",
       "openaiModelIdRequired": "Ilagay ang model ID na inaasahan ng iyong endpoint.",
       "openaiVoiceIdRequired": "Maglagay ng voice ID na sinusuportahan ng iyong endpoint.",
-      "cloudVoice": "Boses"
+      "cloudVoice": "Boses",
+      "source": "Pinagmulan ng boses",
+      "sourceExisting": "Umiiral na boses",
+      "sourceDesign": "Magdisenyo ng bago",
+      "elevenlabsVoiceRequired": "Pumili ng boses mula sa iyong ElevenLabs account."
     },
     "kokoro": {
       "studio": "Kokoro studio",

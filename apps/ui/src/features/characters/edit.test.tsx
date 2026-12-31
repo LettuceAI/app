@@ -523,6 +523,64 @@ describe("character edit page", () => {
     expect(save.mock.calls[1]![0].draft.defaults.voice).toBeNull();
   });
 
+  it("writes one of the user's own voices and names it on the row", async () => {
+    const save = vi.fn((request: CharacterSaveRequest_Deserialize) => ok(saved(request)));
+    await renderEdit(roleplay(), {
+      characterSave: save,
+      audioProvidersList: () => ok([{ id: "p1", label: "My ElevenLabs", configuration: { type: "elevenlabs" }, has_api_key: true, revision: 1 }]),
+      audioProviderVoices: () => ok([{ voice_id: "v1", name: "Rachel", preview_url: null, labels: {} }]),
+      userVoicesList: () => ok([
+        { id: "uv1", provider_id: "p1", name: "Narrator", model_id: "eleven_v3", voice_id: "v1", prompt: "Calm", revision: 1 },
+        { id: "uv2", provider_id: "gone", name: "Orphan", model_id: "m", voice_id: "v", prompt: null, revision: 1 },
+      ]),
+    });
+    fireEvent.click(tab("Chat"));
+    fireEvent.click(await screen.findByRole("button", { name: /^Voice/ }));
+    expect(await screen.findByRole("radio", { name: /Rachel/ })).toBeTruthy();
+    expect(screen.queryByRole("radio", { name: /Orphan/ })).toBeNull();
+    fireEvent.click(await screen.findByRole("radio", { name: /Narrator/ }));
+    expect((await screen.findByRole("button", { name: /^Voice/ })).textContent).toContain("Narrator");
+    fireEvent.click(await screen.findByRole("button", { name: "Save" }));
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
+    expect(save.mock.calls[0]![0].draft.defaults.voice).toEqual({ kind: "voice_profile", value: "uv1" });
+  });
+
+  it("fetches a provider's voices when none are stored yet", async () => {
+    let fetched = false;
+    const refresh = vi.fn(() => { fetched = true; return ok([]); });
+    await renderEdit(roleplay(), {
+      audioProvidersList: () => ok([{ id: "p1", label: "My ElevenLabs", configuration: { type: "elevenlabs" }, has_api_key: true, revision: 1 }]),
+      audioProviderVoices: () => ok(fetched ? [{ voice_id: "v1", name: "Rachel", preview_url: null, labels: {} }] : []),
+      audioProviderVoicesRefresh: refresh,
+    });
+    fireEvent.click(tab("Chat"));
+    fireEvent.click(await screen.findByRole("button", { name: /^Voice/ }));
+    expect(await screen.findByRole("radio", { name: /Rachel/ })).toBeTruthy();
+    expect(refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it("asks a provider for its voices once, and not at all without a key", async () => {
+    const refresh = vi.fn((request: { provider_id: string }) => request.provider_id === "p3" ? { status: "error" as const, error: { code: "unavailable" as const, message: "down", details: null } } : ok([]));
+    const eleven = (id: string, label: string, has_api_key: boolean) => ({ id, label, configuration: { type: "elevenlabs" as const }, has_api_key, revision: 1 });
+    await renderEdit(roleplay(), {
+      audioProvidersList: () => ok([eleven("p1", "Empty account", true), eleven("p2", "No key", false), eleven("p3", "Broken", true)]),
+      audioProviderVoices: () => ok([]),
+      audioProviderVoicesRefresh: refresh,
+    });
+    fireEvent.click(tab("Chat"));
+    fireEvent.click(await screen.findByRole("button", { name: /^Voice/ }));
+    expect(await screen.findByRole("button", { name: /Try again/ })).toBeTruthy();
+    await waitFor(() => expect(screen.getAllByRole("button", { name: /No voices/ })).toHaveLength(2));
+    expect(refresh.mock.calls.map(([request]) => request.provider_id).sort()).toEqual(["p1", "p3"]);
+    fireEvent.click(screen.getByRole("radio", { name: /^None/ }));
+    fireEvent.click(await screen.findByRole("button", { name: /^Voice/ }));
+    await waitFor(() => expect(screen.getAllByRole("button", { name: /No voices/ }).length).toBeGreaterThan(0));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(refresh).toHaveBeenCalledTimes(2);
+    fireEvent.click(screen.getAllByRole("button", { name: /No voices/ })[0]!);
+    await waitFor(() => expect(refresh).toHaveBeenCalledTimes(3));
+  });
+
   it("archives with an undo that restores", async () => {
     const archive = vi.fn(() => ok({ ...roleplay(), archived: true, revision: 6 }));
     const restore = vi.fn(() => ok({ ...roleplay(), revision: 7 }));

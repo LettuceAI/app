@@ -2517,7 +2517,11 @@
       "fishVoiceIdRequired": "Fish Audio potřebuje ID hlasu.",
       "openaiModelIdRequired": "Zadejte ID modelu, které váš koncový bod očekává.",
       "openaiVoiceIdRequired": "Zadejte ID hlasu, které váš koncový bod podporuje.",
-      "cloudVoice": "Hlas"
+      "cloudVoice": "Hlas",
+      "source": "Zdroj hlasu",
+      "sourceExisting": "Existující hlas",
+      "sourceDesign": "Navrhnout nový",
+      "elevenlabsVoiceRequired": "Vyber hlas ze svého účtu ElevenLabs."
     },
     "kokoro": {
       "studio": "Studio Kokoro",

@@ -2517,7 +2517,11 @@
       "fishVoiceIdRequired": "Для Fish Audio потрібен ID голосу.",
       "openaiModelIdRequired": "Введіть ID моделі, який очікує ваша кінцева точка.",
       "openaiVoiceIdRequired": "Введіть ID голосу, який підтримує ваша кінцева точка.",
-      "cloudVoice": "Голос"
+      "cloudVoice": "Голос",
+      "source": "Джерело голосу",
+      "sourceExisting": "Наявний голос",
+      "sourceDesign": "Створити новий",
+      "elevenlabsVoiceRequired": "Виберіть голос зі свого облікового запису ElevenLabs."
     },
     "kokoro": {
       "studio": "Студія Kokoro",

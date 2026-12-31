@@ -28,9 +28,16 @@ export function audioProvidersQuery(api: ApiClient) {
   });
 }
 
+export function userVoicesQuery(api: ApiClient) {
+  return queryOptions({
+    queryKey: queryKeys.voices.user(),
+    queryFn: () => api.call("userVoicesList"),
+  });
+}
+
 export function audioVoicesQuery(api: ApiClient, providerId: string) {
   return queryOptions({
-    queryKey: [...queryKeys.audioProviders.all, "voices", providerId] as const,
+    queryKey: queryKeys.voices.providerVoices(providerId),
     queryFn: () => api.call("audioProviderVoices", { provider_id: providerId }),
   });
 }

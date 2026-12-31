@@ -2479,7 +2479,11 @@
       "fishVoiceIdRequired": "Fish Audio heeft een stem-ID nodig.",
       "openaiModelIdRequired": "Voer de model-ID in die je endpoint verwacht.",
       "openaiVoiceIdRequired": "Voer een stem-ID in die je endpoint ondersteunt.",
-      "cloudVoice": "Stem"
+      "cloudVoice": "Stem",
+      "source": "Bron van de stem",
+      "sourceExisting": "Bestaande stem",
+      "sourceDesign": "Nieuwe ontwerpen",
+      "elevenlabsVoiceRequired": "Kies een stem uit je ElevenLabs-account."
     },
     "kokoro": {
       "studio": "Kokoro-studio",

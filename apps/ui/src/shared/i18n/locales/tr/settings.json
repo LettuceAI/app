@@ -2476,7 +2476,11 @@
       "fishVoiceIdRequired": "Fish Audio için bir ses kimliği gerekir.",
       "openaiModelIdRequired": "Uç noktanın beklediği model kimliğini gir.",
       "openaiVoiceIdRequired": "Uç noktanın desteklediği bir ses kimliği gir.",
-      "cloudVoice": "Ses"
+      "cloudVoice": "Ses",
+      "source": "Ses kaynağı",
+      "sourceExisting": "Mevcut ses",
+      "sourceDesign": "Yeni tasarla",
+      "elevenlabsVoiceRequired": "ElevenLabs hesabınızdan bir ses seçin."
     },
     "kokoro": {
       "studio": "Kokoro stüdyosu",

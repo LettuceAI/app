@@ -2498,7 +2498,11 @@
       "fishVoiceIdRequired": "Fish Audio necesita un ID de voz.",
       "openaiModelIdRequired": "Introduce el ID del modelo que espera tu endpoint.",
       "openaiVoiceIdRequired": "Introduce un ID de voz que admita tu endpoint.",
-      "cloudVoice": "Voz"
+      "cloudVoice": "Voz",
+      "source": "Origen de la voz",
+      "sourceExisting": "Voz existente",
+      "sourceDesign": "Diseñar nueva",
+      "elevenlabsVoiceRequired": "Elige una voz de tu cuenta de ElevenLabs."
     },
     "kokoro": {
       "studio": "Estudio Kokoro",

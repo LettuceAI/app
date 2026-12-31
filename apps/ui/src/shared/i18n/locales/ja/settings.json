@@ -2460,7 +2460,11 @@
       "fishVoiceIdRequired": "Fish Audioには音声IDが必要です。",
       "openaiModelIdRequired": "エンドポイントが求めるモデルIDを入力してください。",
       "openaiVoiceIdRequired": "エンドポイントが対応している音声IDを入力してください。",
-      "cloudVoice": "音声"
+      "cloudVoice": "音声",
+      "source": "音声の取得元",
+      "sourceExisting": "既存の音声",
+      "sourceDesign": "新しくデザイン",
+      "elevenlabsVoiceRequired": "ElevenLabsアカウントの音声を選択してください。"
     },
     "kokoro": {
       "studio": "Kokoroスタジオ",

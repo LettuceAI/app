@@ -2479,7 +2479,11 @@
       "fishVoiceIdRequired": "Το Fish Audio χρειάζεται αναγνωριστικό φωνής.",
       "openaiModelIdRequired": "Εισαγάγετε το αναγνωριστικό μοντέλου που αναμένει το σημείο πρόσβασής σας.",
       "openaiVoiceIdRequired": "Εισαγάγετε ένα αναγνωριστικό φωνής που υποστηρίζει το σημείο πρόσβασής σας.",
-      "cloudVoice": "Φωνή"
+      "cloudVoice": "Φωνή",
+      "source": "Πηγή φωνής",
+      "sourceExisting": "Υπάρχουσα φωνή",
+      "sourceDesign": "Σχεδίαση νέας",
+      "elevenlabsVoiceRequired": "Διάλεξε μια φωνή από τον λογαριασμό σου στο ElevenLabs."
     },
     "kokoro": {
       "studio": "Στούντιο Kokoro",
