@@ -1355,7 +1355,7 @@ mod tests {
         inference.media_grants.retain(|id| *id != image_id);
         assert!(matches!(
             load_attachments(&inference, Some(source)).await,
-            Err(AdapterError::rejected())
+            Err(AdapterError::Rejected)
         ));
     }
 
