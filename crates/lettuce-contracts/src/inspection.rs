@@ -10,6 +10,33 @@ pub struct MessagePromptSnapshotRequest {
     pub message_id: String,
 }
 
+/// One HTTP request sent for a reply and the untouched answer, retries
+/// included. A body is cut short when it is very long.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[serde(deny_unknown_fields)]
+pub struct ProviderExchange {
+    pub url: String,
+    pub status: Option<u16>,
+    pub content_type: Option<String>,
+    pub request_id: Option<String>,
+    pub elapsed_ms: u32,
+    pub request_body: String,
+    pub request_truncated: bool,
+    pub response_body: String,
+    pub response_truncated: bool,
+    pub error: Option<String>,
+}
+
+/// The provider calls behind the shown reply. Empty unless developer mode
+/// was on when it was generated and the app has not been closed since.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[serde(deny_unknown_fields)]
+pub struct ProviderExchanges {
+    pub exchanges: Vec<ProviderExchange>,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "snake_case")]

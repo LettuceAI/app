@@ -1,0 +1,88 @@
+{
+  "title": "Ladění zprávy",
+  "hint": "Požadavek a surový JSON za touto odpovědí",
+  "copyEverything": "Kopírovat vše",
+  "tabs": {
+    "messages": "Zprávy",
+    "details": "Podrobnosti",
+    "raw": "Surový JSON"
+  },
+  "searchMessages": "Hledat ve zprávách",
+  "searchJson": "Hledat v JSON",
+  "format": {
+    "label": "Formát zpráv",
+    "text": "Text",
+    "json": "JSON"
+  },
+  "roles": "Role",
+  "content": {
+    "label": "Obsah",
+    "text": "Text",
+    "media": "Média",
+    "tool": "Nástroje"
+  },
+  "newestFirst": "Nejnovější první",
+  "expandAll": "Rozbalit vše",
+  "collapseAll": "Sbalit vše",
+  "copyShown": "Kopírovat zobrazené",
+  "clearFilters": "Vymazat filtry",
+  "emptyMessage": "Žádný text",
+  "characters": "Znaky: {{value}}",
+  "noRequest": {
+    "title": "Žádný zaznamenaný požadavek",
+    "description": "Importované odpovědi nemají uložený požadavek. Co je o této zprávě uloženo, najdete v části Surový JSON."
+  },
+  "noJson": "Není co zobrazit",
+  "requestNote": "Požadavek tak, jak ho aplikace zaznamenala při odeslání, před převodem do formátu poskytovatele.",
+  "source": {
+    "label": "Zobrazená data",
+    "everything": "Vše",
+    "request": "Požadavek",
+    "message": "Uložená zpráva",
+    "versions": "Verze odpovědi",
+    "chat": "Chat",
+    "usage": "Využití tokenů",
+    "metrics": "Výkon",
+    "apiRequest": "Požadavek API",
+    "apiResponse": "Odpověď API"
+  },
+  "details": {
+    "reply": "Odpověď",
+    "context": "Kontext",
+    "parameters": "Parametry",
+    "ids": "ID",
+    "model": "Model",
+    "provider": "Poskytovatel",
+    "modelId": "ID modelu",
+    "operation": "Operace",
+    "streaming": "Streamování",
+    "prompt": "Prompt",
+    "lorebooks": "Lorebook",
+    "created": "Vytvořeno",
+    "inputTokens": "Vstupní tokeny",
+    "outputTokens": "Výstupní tokeny",
+    "totalTokens": "Tokeny celkem",
+    "estimatedTokens": "Odhad vstupních tokenů",
+    "messagesSent": "Odeslané zprávy",
+    "messagesLeftOut": "Vynechané zprávy",
+    "truncated": "Zkráceno",
+    "inputBytes": "Velikost vstupu (bajty)",
+    "yes": "Ano",
+    "no": "Ne",
+    "notSet": "Nenastaveno"
+  },
+  "copy": "Kopírovat",
+  "copied": "Zkopírováno",
+  "clearSearch": "Vymazat hledání",
+  "onlyMatches": "Pouze shody",
+  "previousMatch": "Předchozí shoda",
+  "nextMatch": "Další shoda",
+  "noMatch": "Žádná shoda",
+  "showing": "{{shown}} z {{total}}",
+  "noMatches": "Nic neodpovídá hledání.",
+  "cutShort": "zkráceno, protože je velmi dlouhé",
+  "noResponse": {
+    "title": "Žádná zaznamenaná odpověď API",
+    "description": "Uchovávají se jen poslední volání API provedená se zapnutým vývojářským režimem, a to do zavření aplikace. Modely běžící v aplikaci žádná neprovádějí."
+  }
+}

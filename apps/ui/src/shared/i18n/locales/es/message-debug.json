@@ -1,0 +1,88 @@
+{
+  "title": "Depuración del mensaje",
+  "hint": "La solicitud y el JSON sin procesar de esta respuesta",
+  "copyEverything": "Copiar todo",
+  "tabs": {
+    "messages": "Mensajes",
+    "details": "Detalles",
+    "raw": "JSON sin procesar"
+  },
+  "searchMessages": "Buscar mensajes",
+  "searchJson": "Buscar en el JSON",
+  "format": {
+    "label": "Formato de los mensajes",
+    "text": "Texto",
+    "json": "JSON"
+  },
+  "roles": "Roles",
+  "content": {
+    "label": "Contenido",
+    "text": "Texto",
+    "media": "Multimedia",
+    "tool": "Herramientas"
+  },
+  "newestFirst": "Más recientes primero",
+  "expandAll": "Expandir todo",
+  "collapseAll": "Contraer todo",
+  "copyShown": "Copiar lo mostrado",
+  "clearFilters": "Quitar filtros",
+  "emptyMessage": "Sin texto",
+  "characters": "{{value}} caracteres",
+  "noRequest": {
+    "title": "No hay solicitud registrada",
+    "description": "Las respuestas importadas no tienen una solicitud guardada. Lo que hay guardado de este mensaje está en JSON sin procesar."
+  },
+  "noJson": "Nada que mostrar",
+  "requestNote": "La solicitud tal como la registró la app al enviarla, antes de convertirla al formato del proveedor.",
+  "source": {
+    "label": "Datos que mostrar",
+    "everything": "Todo",
+    "request": "Solicitud",
+    "message": "Mensaje guardado",
+    "versions": "Versiones de la respuesta",
+    "chat": "Chat",
+    "usage": "Uso de tokens",
+    "metrics": "Rendimiento",
+    "apiRequest": "Solicitud a la API",
+    "apiResponse": "Respuesta de la API"
+  },
+  "details": {
+    "reply": "Respuesta",
+    "context": "Contexto",
+    "parameters": "Parámetros",
+    "ids": "ID",
+    "model": "Modelo",
+    "provider": "Proveedor",
+    "modelId": "ID del modelo",
+    "operation": "Operación",
+    "streaming": "Streaming",
+    "prompt": "Prompt",
+    "lorebooks": "Libro de lore",
+    "created": "Creado",
+    "inputTokens": "Tokens de entrada",
+    "outputTokens": "Tokens de salida",
+    "totalTokens": "Tokens totales",
+    "estimatedTokens": "Tokens de entrada estimados",
+    "messagesSent": "Mensajes enviados",
+    "messagesLeftOut": "Mensajes omitidos",
+    "truncated": "Recortado",
+    "inputBytes": "Tamaño de entrada (bytes)",
+    "yes": "Sí",
+    "no": "No",
+    "notSet": "Sin definir"
+  },
+  "copy": "Copiar",
+  "copied": "Copiado",
+  "clearSearch": "Limpiar búsqueda",
+  "onlyMatches": "Solo coincidencias",
+  "previousMatch": "Coincidencia anterior",
+  "nextMatch": "Coincidencia siguiente",
+  "noMatch": "Sin coincidencias",
+  "showing": "{{shown}} de {{total}}",
+  "noMatches": "Nada coincide con tu búsqueda.",
+  "cutShort": "recortado porque es muy largo",
+  "noResponse": {
+    "title": "No hay respuesta de la API registrada",
+    "description": "Solo se conservan las últimas llamadas a la API hechas con el modo de desarrollador activado, hasta que se cierra la app. Los modelos que se ejecutan dentro de la app no hacen ninguna."
+  }
+}

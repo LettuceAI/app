@@ -73,6 +73,14 @@ export function promptSnapshotQuery(api: ApiClient, conversationId: string, mess
   });
 }
 
+export function providerExchangesQuery(api: ApiClient, conversationId: string, messageId: string) {
+  return queryOptions({
+    queryKey: [...queryKeys.conversations.detail(conversationId), "provider-exchanges", messageId] as const,
+    queryFn: () => api.call("messageProviderExchanges", { message_id: messageId }),
+    retry: false,
+  });
+}
+
 export function branchesQuery(api: ApiClient, conversationId: string) {
   return queryOptions({
     queryKey: [...queryKeys.conversations.detail(conversationId), "branches"] as const,

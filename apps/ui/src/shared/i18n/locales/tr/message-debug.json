@@ -1,0 +1,88 @@
+{
+  "title": "Mesaj hata ayıklama",
+  "hint": "Bu yanıtın arkasındaki istek ve ham JSON",
+  "copyEverything": "Tümünü kopyala",
+  "tabs": {
+    "messages": "Mesajlar",
+    "details": "Ayrıntılar",
+    "raw": "Ham JSON"
+  },
+  "searchMessages": "Mesajlarda ara",
+  "searchJson": "JSON içinde ara",
+  "format": {
+    "label": "Mesaj biçimi",
+    "text": "Metin",
+    "json": "JSON"
+  },
+  "roles": "Roller",
+  "content": {
+    "label": "İçerik",
+    "text": "Metin",
+    "media": "Medya",
+    "tool": "Araçlar"
+  },
+  "newestFirst": "Önce en yeni",
+  "expandAll": "Tümünü aç",
+  "collapseAll": "Tümünü kapat",
+  "copyShown": "Gösterilenleri kopyala",
+  "clearFilters": "Filtreleri temizle",
+  "emptyMessage": "Metin yok",
+  "characters": "{{value}} karakter",
+  "noRequest": {
+    "title": "Kayıtlı istek yok",
+    "description": "İçe aktarılan yanıtların kayıtlı isteği olmaz. Bu mesaj hakkında saklananlar Ham JSON sekmesinde."
+  },
+  "noJson": "Gösterilecek bir şey yok",
+  "requestNote": "Uygulamanın gönderim anında kaydettiği istek, sağlayıcının kendi biçimine dönüştürülmeden önceki hâliyle.",
+  "source": {
+    "label": "Gösterilecek veri",
+    "everything": "Her şey",
+    "request": "İstek",
+    "message": "Saklanan mesaj",
+    "versions": "Yanıt sürümleri",
+    "chat": "Sohbet",
+    "usage": "Token kullanımı",
+    "metrics": "Performans",
+    "apiRequest": "API isteği",
+    "apiResponse": "API yanıtı"
+  },
+  "details": {
+    "reply": "Yanıt",
+    "context": "Bağlam",
+    "parameters": "Parametreler",
+    "ids": "Kimlikler",
+    "model": "Model",
+    "provider": "Sağlayıcı",
+    "modelId": "Model kimliği",
+    "operation": "İşlem",
+    "streaming": "Akış",
+    "prompt": "Prompt",
+    "lorebooks": "Lore kitabı",
+    "created": "Oluşturulma",
+    "inputTokens": "Girdi token'ları",
+    "outputTokens": "Çıktı token'ları",
+    "totalTokens": "Toplam token",
+    "estimatedTokens": "Tahmini girdi token'ları",
+    "messagesSent": "Gönderilen mesajlar",
+    "messagesLeftOut": "Dışarıda bırakılan mesajlar",
+    "truncated": "Kırpıldı",
+    "inputBytes": "Girdi boyutu (bayt)",
+    "yes": "Evet",
+    "no": "Hayır",
+    "notSet": "Ayarlanmamış"
+  },
+  "copy": "Kopyala",
+  "copied": "Kopyalandı",
+  "clearSearch": "Aramayı temizle",
+  "onlyMatches": "Yalnızca eşleşmeler",
+  "previousMatch": "Önceki eşleşme",
+  "nextMatch": "Sonraki eşleşme",
+  "noMatch": "Eşleşme yok",
+  "showing": "{{shown}} / {{total}}",
+  "noMatches": "Aramanızla eşleşen bir şey yok.",
+  "cutShort": "çok uzun olduğu için kısaltıldı",
+  "noResponse": {
+    "title": "Kayıtlı API yanıtı yok",
+    "description": "Yalnızca geliştirici modu açıkken yapılan son API çağrıları, uygulama kapanana kadar tutulur. Uygulamanın içinde çalışan modeller API çağrısı yapmaz."
+  }
+}

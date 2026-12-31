@@ -19,8 +19,8 @@ use lettuce_contracts::{
     MessagePromptSnapshotRequest, MessageRevisionPage, MessageSceneImageApproveRequest,
     MessageSceneImageGenerateRequest, MessageScenePromptGenerateRequest, MessageSceneRequest,
     MessageSceneSelectRequest, MessageWindow, MessagesDeleteResult, ParticipationStats,
-    PromptSnapshot, SceneCastView, SearchHitPage, SendAccepted, SpeakerSelectionPreview,
-    SpeakerSelectionPreviewRequest,
+    PromptSnapshot, ProviderExchanges, SceneCastView, SearchHitPage, SendAccepted,
+    SpeakerSelectionPreview, SpeakerSelectionPreviewRequest,
 };
 use tauri::{State, ipc::Channel};
 
@@ -367,6 +367,17 @@ pub async fn message_prompt_snapshot(
 ) -> Result<PromptSnapshot, ApiError> {
     let context = context.snapshot()?;
     api::message_prompt_snapshot(&context, request).await
+}
+
+#[tauri::command]
+#[specta::specta]
+#[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
+pub async fn message_provider_exchanges(
+    context: State<'_, ApiContextSlot>,
+    request: MessagePromptSnapshotRequest,
+) -> Result<ProviderExchanges, ApiError> {
+    let context = context.snapshot()?;
+    api::message_provider_exchanges(&context, request).await
 }
 
 #[tauri::command]

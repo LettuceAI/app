@@ -476,6 +476,20 @@ describe("conversation screen", () => {
 
   });
 
+  it.each([true, false])("offers message debug on replies only in developer mode: %s", async (developer) => {
+    const runtime = await open({ calls: {
+      settingsGet: () => ({ status: "ok", data: { global: { developer_mode_enabled: developer, help_me_reply: { enabled: false } } } as never }),
+    } });
+    fireEvent.contextMenu(await screen.findByText("Sit down."));
+    expect(await screen.findByText("Prompt details")).toBeTruthy();
+    if (!developer) {
+      expect(screen.queryByText("Message debug")).toBeNull();
+      return;
+    }
+    fireEvent.click(await screen.findByText("Message debug"));
+    await waitFor(() => expect(runtime.router.state.location.pathname).toBe("/chat/c1/debug/a1"));
+  });
+
   it("lets the LLM choose the next group speaker without asking the user", async () => {
     const continueReply = vi.fn<NonNullable<MockStreamHandlers["conversationContinue"]>>(() => ({
       status: "ok" as const,

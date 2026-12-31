@@ -42,7 +42,7 @@ pub(crate) mod tests;
 
 pub use app::inspect::{
     conversation_participation_stats, conversation_speaker_selection_preview,
-    message_companion_effect, message_prompt_snapshot,
+    message_companion_effect, message_prompt_snapshot, message_provider_exchanges,
 };
 pub use app::startup::{ApiWorkers, StartupStep, startup};
 pub use app::{

@@ -1,0 +1,88 @@
+{
+  "title": "Berichtdebug",
+  "hint": "Het verzoek en de ruwe JSON achter dit antwoord",
+  "copyEverything": "Alles kopiëren",
+  "tabs": {
+    "messages": "Berichten",
+    "details": "Details",
+    "raw": "Ruwe JSON"
+  },
+  "searchMessages": "Berichten zoeken",
+  "searchJson": "JSON doorzoeken",
+  "format": {
+    "label": "Berichtweergave",
+    "text": "Tekst",
+    "json": "JSON"
+  },
+  "roles": "Rollen",
+  "content": {
+    "label": "Inhoud",
+    "text": "Tekst",
+    "media": "Media",
+    "tool": "Tools"
+  },
+  "newestFirst": "Nieuwste eerst",
+  "expandAll": "Alles uitklappen",
+  "collapseAll": "Alles inklappen",
+  "copyShown": "Getoonde kopiëren",
+  "clearFilters": "Filters wissen",
+  "emptyMessage": "Geen tekst",
+  "characters": "{{value}} tekens",
+  "noRequest": {
+    "title": "Geen vastgelegd verzoek",
+    "description": "Geïmporteerde antwoorden hebben geen opgeslagen verzoek. Wat over dit bericht is opgeslagen, staat onder Ruwe JSON."
+  },
+  "noJson": "Niets om te tonen",
+  "requestNote": "Het verzoek zoals de app het bij het verzenden vastlegde, vóór omzetting naar het formaat van de provider.",
+  "source": {
+    "label": "Te tonen gegevens",
+    "everything": "Alles",
+    "request": "Verzoek",
+    "message": "Opgeslagen bericht",
+    "versions": "Antwoordversies",
+    "chat": "Chat",
+    "usage": "Tokengebruik",
+    "metrics": "Prestaties",
+    "apiRequest": "API-verzoek",
+    "apiResponse": "API-antwoord"
+  },
+  "details": {
+    "reply": "Antwoord",
+    "context": "Context",
+    "parameters": "Parameters",
+    "ids": "ID's",
+    "model": "Model",
+    "provider": "Provider",
+    "modelId": "Model-ID",
+    "operation": "Bewerking",
+    "streaming": "Streaming",
+    "prompt": "Prompt",
+    "lorebooks": "Lorebook",
+    "created": "Gemaakt",
+    "inputTokens": "Invoertokens",
+    "outputTokens": "Uitvoertokens",
+    "totalTokens": "Totaal tokens",
+    "estimatedTokens": "Geschatte invoertokens",
+    "messagesSent": "Verzonden berichten",
+    "messagesLeftOut": "Weggelaten berichten",
+    "truncated": "Ingekort",
+    "inputBytes": "Invoergrootte (bytes)",
+    "yes": "Ja",
+    "no": "Nee",
+    "notSet": "Niet ingesteld"
+  },
+  "copy": "Kopiëren",
+  "copied": "Gekopieerd",
+  "clearSearch": "Zoekopdracht wissen",
+  "onlyMatches": "Alleen overeenkomsten",
+  "previousMatch": "Vorige overeenkomst",
+  "nextMatch": "Volgende overeenkomst",
+  "noMatch": "Geen overeenkomst",
+  "showing": "{{shown}} van {{total}}",
+  "noMatches": "Niets komt overeen met je zoekopdracht.",
+  "cutShort": "ingekort omdat het erg lang is",
+  "noResponse": {
+    "title": "Geen API-antwoord vastgelegd",
+    "description": "Alleen de laatste API-aanroepen met de ontwikkelaarsmodus aan worden bewaard, tot de app wordt gesloten. Modellen die in de app draaien, doen er geen."
+  }
+}

@@ -232,7 +232,8 @@
     },
     {
       "files": [
-        "**/src/features/settings/logs/LogsPage.tsx"
+        "**/src/features/settings/logs/LogsPage.tsx",
+        "**/src/features/conversations/debug/DebugRaw.tsx"
       ],
       "rules": {
         "react/incompatible-library": "off"

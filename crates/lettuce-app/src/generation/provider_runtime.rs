@@ -32,6 +32,7 @@ pub struct ProviderRuntime<S: ?Sized> {
     database: Arc<Database>,
     inference_runtime: Arc<InferenceRuntime>,
     pure_mode: Arc<PureModeGuard>,
+    exchanges: Arc<super::exchange_log::ExchangeLog>,
     remote: RemoteProviders<S>,
     pub(crate) network: Arc<JsonClient>,
 }
@@ -94,6 +95,7 @@ impl<S: SecretStore + ?Sized> ProviderRuntime<S> {
             database: database.clone(),
             inference_runtime,
             pure_mode,
+            exchanges: Arc::default(),
             remote,
             network,
         })
@@ -106,6 +108,15 @@ impl<S: SecretStore + ?Sized> ProviderRuntime<S> {
         media: Arc<dyn lettuce_providers::ProviderMediaSource>,
     ) -> Self {
         self.remote = self.remote.with_media_source(media);
+        self
+    }
+
+    #[must_use]
+    pub(crate) fn with_exchange_log(
+        mut self,
+        exchanges: Arc<super::exchange_log::ExchangeLog>,
+    ) -> Self {
+        self.exchanges = exchanges;
         self
     }
 
@@ -204,13 +215,19 @@ impl<S: SecretStore + ?Sized> ProviderRuntime<S> {
     async fn run_filtered(&self, request: InferenceRequest) -> Result<InferenceOutcome, PortError> {
         let state = self.database.settings_filter_state();
         let level = pure_mode_settings(state.clone().map(|(_, _, mode)| mode))?;
-        let (generation, enabled, _) = state.map_err(|_| PortError::Unavailable)?;
+        let (generation, developer_mode, _) = state.map_err(|_| PortError::Unavailable)?;
         self.pure_mode
             .filter()
-            .apply_settings(generation, enabled, level)
+            .apply_settings(generation, developer_mode, level)
             .map_err(|_| PortError::Unavailable)?;
         let sink = request.stream_sink;
-        let result = self.remote.run(request).await;
+        let result = if developer_mode {
+            let recorder = self.exchanges.start(request.attempt_id);
+            lettuce_network::record_exchanges(recorder, self.remote.run(request)).await
+        } else {
+            self.exchanges.clear();
+            self.remote.run(request).await
+        };
         self.pure_mode.settle(sink, result)
     }
 }

@@ -1,0 +1,88 @@
+{
+  "title": "メッセージのデバッグ",
+  "hint": "この返信の元になったリクエストと生のJSON",
+  "copyEverything": "すべてコピー",
+  "tabs": {
+    "messages": "メッセージ",
+    "details": "詳細",
+    "raw": "生のJSON"
+  },
+  "searchMessages": "メッセージを検索",
+  "searchJson": "JSONを検索",
+  "format": {
+    "label": "メッセージの表示形式",
+    "text": "テキスト",
+    "json": "JSON"
+  },
+  "roles": "ロール",
+  "content": {
+    "label": "内容",
+    "text": "テキスト",
+    "media": "メディア",
+    "tool": "ツール"
+  },
+  "newestFirst": "新しい順",
+  "expandAll": "すべて展開",
+  "collapseAll": "すべて折りたたむ",
+  "copyShown": "表示中をコピー",
+  "clearFilters": "フィルターを解除",
+  "emptyMessage": "テキストなし",
+  "characters": "{{value}}文字",
+  "noRequest": {
+    "title": "記録されたリクエストがありません",
+    "description": "インポートした返信にはリクエストが保存されていません。このメッセージの保存内容は「生のJSON」にあります。"
+  },
+  "noJson": "表示するものがありません",
+  "requestNote": "送信時にアプリが記録したリクエストです。プロバイダーの形式に変換する前の内容です。",
+  "source": {
+    "label": "表示するデータ",
+    "everything": "すべて",
+    "request": "リクエスト",
+    "message": "保存されたメッセージ",
+    "versions": "返信のバージョン",
+    "chat": "チャット",
+    "usage": "トークン使用量",
+    "metrics": "パフォーマンス",
+    "apiRequest": "APIリクエスト",
+    "apiResponse": "APIレスポンス"
+  },
+  "details": {
+    "reply": "返信",
+    "context": "コンテキスト",
+    "parameters": "パラメーター",
+    "ids": "ID",
+    "model": "モデル",
+    "provider": "プロバイダー",
+    "modelId": "モデルID",
+    "operation": "操作",
+    "streaming": "ストリーミング",
+    "prompt": "プロンプト",
+    "lorebooks": "ロアブック",
+    "created": "作成日時",
+    "inputTokens": "入力トークン",
+    "outputTokens": "出力トークン",
+    "totalTokens": "合計トークン",
+    "estimatedTokens": "推定入力トークン",
+    "messagesSent": "送信したメッセージ",
+    "messagesLeftOut": "省いたメッセージ",
+    "truncated": "切り詰め",
+    "inputBytes": "入力サイズ（バイト）",
+    "yes": "はい",
+    "no": "いいえ",
+    "notSet": "未設定"
+  },
+  "copy": "コピー",
+  "copied": "コピーしました",
+  "clearSearch": "検索をクリア",
+  "onlyMatches": "一致のみ",
+  "previousMatch": "前の一致",
+  "nextMatch": "次の一致",
+  "noMatch": "一致なし",
+  "showing": "{{total}}件中{{shown}}件",
+  "noMatches": "検索に一致するものはありません。",
+  "cutShort": "非常に長いため途中まで",
+  "noResponse": {
+    "title": "記録されたAPIレスポンスがありません",
+    "description": "開発者モードがオンのときに行われた最近のAPI呼び出しだけが、アプリを閉じるまで保持されます。アプリ内で動くモデルはAPIを呼び出しません。"
+  }
+}

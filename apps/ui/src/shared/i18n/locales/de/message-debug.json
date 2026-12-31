@@ -1,0 +1,88 @@
+{
+  "title": "Nachrichten-Debug",
+  "hint": "Die Anfrage und das rohe JSON hinter dieser Antwort",
+  "copyEverything": "Alles kopieren",
+  "tabs": {
+    "messages": "Nachrichten",
+    "details": "Details",
+    "raw": "Rohes JSON"
+  },
+  "searchMessages": "Nachrichten durchsuchen",
+  "searchJson": "JSON durchsuchen",
+  "format": {
+    "label": "Nachrichtenformat",
+    "text": "Text",
+    "json": "JSON"
+  },
+  "roles": "Rollen",
+  "content": {
+    "label": "Inhalt",
+    "text": "Text",
+    "media": "Medien",
+    "tool": "Werkzeuge"
+  },
+  "newestFirst": "Neueste zuerst",
+  "expandAll": "Alle ausklappen",
+  "collapseAll": "Alle einklappen",
+  "copyShown": "Angezeigte kopieren",
+  "clearFilters": "Filter zurücksetzen",
+  "emptyMessage": "Kein Text",
+  "characters": "{{value}} Zeichen",
+  "noRequest": {
+    "title": "Keine aufgezeichnete Anfrage",
+    "description": "Zu importierten Antworten ist keine Anfrage gespeichert. Was zu dieser Nachricht gespeichert ist, steht unter Rohes JSON."
+  },
+  "noJson": "Nichts anzuzeigen",
+  "requestNote": "Die Anfrage, wie die App sie beim Senden aufgezeichnet hat, vor der Umwandlung in das Format des Anbieters.",
+  "source": {
+    "label": "Anzuzeigende Daten",
+    "everything": "Alles",
+    "request": "Anfrage",
+    "message": "Gespeicherte Nachricht",
+    "versions": "Antwortversionen",
+    "chat": "Chat",
+    "usage": "Token-Verbrauch",
+    "metrics": "Leistung",
+    "apiRequest": "API-Anfrage",
+    "apiResponse": "API-Antwort"
+  },
+  "details": {
+    "reply": "Antwort",
+    "context": "Kontext",
+    "parameters": "Parameter",
+    "ids": "IDs",
+    "model": "Modell",
+    "provider": "Anbieter",
+    "modelId": "Modell-ID",
+    "operation": "Vorgang",
+    "streaming": "Streaming",
+    "prompt": "Prompt",
+    "lorebooks": "Lorebook",
+    "created": "Erstellt",
+    "inputTokens": "Eingabe-Tokens",
+    "outputTokens": "Ausgabe-Tokens",
+    "totalTokens": "Tokens gesamt",
+    "estimatedTokens": "Geschätzte Eingabe-Tokens",
+    "messagesSent": "Gesendete Nachrichten",
+    "messagesLeftOut": "Ausgelassene Nachrichten",
+    "truncated": "Gekürzt",
+    "inputBytes": "Eingabegröße (Bytes)",
+    "yes": "Ja",
+    "no": "Nein",
+    "notSet": "Nicht gesetzt"
+  },
+  "copy": "Kopieren",
+  "copied": "Kopiert",
+  "clearSearch": "Suche löschen",
+  "onlyMatches": "Nur Treffer",
+  "previousMatch": "Vorheriger Treffer",
+  "nextMatch": "Nächster Treffer",
+  "noMatch": "Kein Treffer",
+  "showing": "{{shown}} von {{total}}",
+  "noMatches": "Nichts passt zu deiner Suche.",
+  "cutShort": "gekürzt, weil der Inhalt sehr lang ist",
+  "noResponse": {
+    "title": "Keine API-Antwort aufgezeichnet",
+    "description": "Nur die letzten API-Aufrufe bei aktiviertem Entwicklermodus werden behalten, bis die App geschlossen wird. Modelle, die in der App laufen, machen keine."
+  }
+}

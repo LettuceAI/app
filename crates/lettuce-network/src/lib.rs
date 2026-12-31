@@ -2,6 +2,8 @@
 
 #![deny(unsafe_op_in_unsafe_fn)]
 
+mod exchange;
+
 use std::{
     collections::HashSet,
     fmt,
@@ -9,6 +11,8 @@ use std::{
     time::{Duration, Instant},
 };
 
+use exchange::ActiveExchange;
+pub use exchange::{ExchangeRecorder, HttpExchange, RecordedBody, record_exchanges};
 use lettuce_settings::{HeaderName, SecretValue};
 use reqwest::{Url, header, redirect};
 use tokio::time::sleep;
@@ -111,6 +115,7 @@ pub struct JsonResponseStream {
     error_body_limit: usize,
     idle_timeout: Duration,
     terminal: Option<Result<(), JsonClientError>>,
+    exchange: Option<ActiveExchange>,
 }
 
 impl fmt::Debug for JsonResponseStream {
@@ -150,6 +155,9 @@ impl JsonResponseStream {
                     reason = "chunk_read_failed",
                     "HTTP response stream read failed",
                 );
+                if let Some(exchange) = &self.exchange {
+                    exchange.failed("response stream read failed");
+                }
                 self.terminal = Some(Err(JsonClientError::Transport {
                     reason: "response stream read failed",
                 }));
@@ -165,6 +173,9 @@ impl JsonResponseStream {
                     reason = "idle_timeout",
                     "HTTP response stream read failed",
                 );
+                if let Some(exchange) = &self.exchange {
+                    exchange.failed("response stream read failed");
+                }
                 self.terminal = Some(Err(JsonClientError::Transport {
                     reason: "response stream read failed",
                 }));
@@ -182,6 +193,9 @@ impl JsonResponseStream {
             return Err(JsonClientError::ResponseTooLarge);
         };
         self.received_bytes = received_bytes;
+        if let Some(exchange) = &self.exchange {
+            exchange.received(&chunk);
+        }
         Ok(Some(chunk.to_vec()))
     }
 
@@ -1368,10 +1382,14 @@ impl JsonClient {
             let current = request.try_clone().ok_or(JsonClientError::InvalidRequest {
                 reason: "request body cannot be cloned for a retry",
             })?;
+            let exchange = ActiveExchange::begin(&current);
             let started = Instant::now();
             match current.send().await {
                 Ok(response) => {
                     log_response(&response, started);
+                    if let Some(exchange) = &exchange {
+                        exchange.answered(&response);
+                    }
                     let delay = (attempt < max_retries)
                         .then(|| retry_delay_for_status(&response, attempt + 1))
                         .flatten();
@@ -1381,11 +1399,22 @@ impl JsonClient {
                             sleep(delay).await;
                         }
                         None => {
-                            return read_response_limited(response, self.max_response_bytes).await;
+                            let read =
+                                read_response_limited(response, self.max_response_bytes).await;
+                            if let Some(exchange) = &exchange {
+                                match &read {
+                                    Ok(response) => exchange.received(&response.body),
+                                    Err(_) => exchange.failed("response body read failed"),
+                                }
+                            }
+                            return read;
                         }
                     }
                 }
                 Err(error) => {
+                    if let Some(exchange) = &exchange {
+                        exchange.failed("no response");
+                    }
                     if attempt < max_retries && (error.is_timeout() || error.is_request()) {
                         attempt += 1;
                         tracing::warn!(attempt, error = ?error.without_url(), "request failed and will be retried");
@@ -1412,10 +1441,14 @@ impl JsonClient {
             let current = request.try_clone().ok_or(JsonClientError::InvalidRequest {
                 reason: "request body cannot be cloned for a retry",
             })?;
+            let exchange = ActiveExchange::begin(&current);
             let started = Instant::now();
             match current.send().await {
                 Ok(response) => {
                     log_response(&response, started);
+                    if let Some(exchange) = &exchange {
+                        exchange.answered(&response);
+                    }
                     let delay = (attempt < max_retries)
                         .then(|| retry_delay_for_status(&response, attempt + 1))
                         .flatten();
@@ -1428,9 +1461,13 @@ impl JsonClient {
                         response,
                         idle_timeout,
                         self.max_response_bytes,
+                        exchange,
                     ));
                 }
                 Err(error) => {
+                    if let Some(exchange) = &exchange {
+                        exchange.failed("no response");
+                    }
                     if attempt < max_retries && (error.is_timeout() || error.is_request()) {
                         attempt += 1;
                         tracing::warn!(attempt, error = ?error.without_url(), "request failed and will be retried");
@@ -1817,6 +1854,7 @@ fn response_stream(
     response: reqwest::Response,
     idle_timeout: Duration,
     error_body_limit: usize,
+    exchange: Option<ActiveExchange>,
 ) -> JsonResponseStream {
     JsonResponseStream {
         status: response.status().as_u16(),
@@ -1829,6 +1867,7 @@ fn response_stream(
         error_body_limit,
         idle_timeout,
         terminal: None,
+        exchange,
     }
 }
 
@@ -2599,7 +2638,7 @@ mod tests {
             .send()
             .await
             .expect("headers");
-        let mut stream = response_stream(response, Duration::ZERO, 1024);
+        let mut stream = response_stream(response, Duration::ZERO, 1024, None);
         assert!(matches!(
             stream.next_chunk().await,
             Err(JsonClientError::Transport { .. })
@@ -2629,6 +2668,65 @@ mod tests {
         let diagnostic = format!("{details:?}");
         assert!(!diagnostic.contains("secret-canary"));
         assert!(!diagnostic.contains("body-canary"));
+    }
+
+    #[tokio::test]
+    async fn recorded_posts_keep_both_bodies_and_never_the_key() {
+        let recorder = Arc::new(ExchangeRecorder::default());
+        let (endpoint, _request) =
+            test_server("HTTP/1.1 400 Bad Request\r\nContent-Length: 4\r\n\r\nnope").await;
+        let secret = || JsonAuth::Query {
+            name: "key".into(),
+            value: SecretValue::new("query-canary").expect("secret"),
+        };
+        record_exchanges(
+            Arc::clone(&recorder),
+            client().post_json(
+                &endpoint,
+                "/buffered",
+                b"{\"a\":1}".to_vec(),
+                &[],
+                secret(),
+                Vec::new(),
+                RequestPolicy::GENERATION,
+            ),
+        )
+        .await
+        .expect("buffered response");
+        let (endpoint, _request) =
+            test_server("HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nContent-Length: 9\r\n\r\ndata: 1\n\n").await;
+        let mut stream = record_exchanges(
+            Arc::clone(&recorder),
+            client().post_json_stream(
+                &endpoint,
+                "/streamed",
+                b"{\"b\":2}".to_vec(),
+                &[],
+                secret(),
+                Vec::new(),
+                RequestPolicy::GENERATION,
+            ),
+        )
+        .await
+        .expect("stream");
+        while stream.next_chunk().await.expect("chunk").is_some() {}
+
+        let exchanges = recorder.exchanges();
+        assert_eq!(exchanges.len(), 2);
+        assert_eq!(exchanges[0].status, Some(400));
+        assert_eq!(exchanges[0].request.text(), "{\"a\":1}");
+        assert_eq!(exchanges[0].response.text(), "nope");
+        assert!(exchanges[0].url.ends_with("/buffered"));
+        assert_eq!(exchanges[1].response.text(), "data: 1\n\n");
+        assert_eq!(
+            exchanges[1].content_type.as_deref(),
+            Some("text/event-stream")
+        );
+        assert!(
+            exchanges
+                .iter()
+                .all(|exchange| !exchange.url.contains("canary"))
+        );
     }
 
     #[tokio::test]

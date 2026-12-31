@@ -1,0 +1,88 @@
+{
+  "title": "Meldingsfeilsøking",
+  "hint": "Forespørselen og rå JSON bak dette svaret",
+  "copyEverything": "Kopier alt",
+  "tabs": {
+    "messages": "Meldinger",
+    "details": "Detaljer",
+    "raw": "Rå JSON"
+  },
+  "searchMessages": "Søk i meldinger",
+  "searchJson": "Søk i JSON",
+  "format": {
+    "label": "Meldingsformat",
+    "text": "Tekst",
+    "json": "JSON"
+  },
+  "roles": "Roller",
+  "content": {
+    "label": "Innhold",
+    "text": "Tekst",
+    "media": "Medier",
+    "tool": "Verktøy"
+  },
+  "newestFirst": "Nyeste først",
+  "expandAll": "Utvid alle",
+  "collapseAll": "Skjul alle",
+  "copyShown": "Kopier viste",
+  "clearFilters": "Fjern filtre",
+  "emptyMessage": "Ingen tekst",
+  "characters": "{{value}} tegn",
+  "noRequest": {
+    "title": "Ingen registrert forespørsel",
+    "description": "Importerte svar har ingen lagret forespørsel. Det som er lagret om denne meldingen, ligger under Rå JSON."
+  },
+  "noJson": "Ingenting å vise",
+  "requestNote": "Forespørselen slik appen registrerte den ved sending, før den ble gjort om til leverandørens eget format.",
+  "source": {
+    "label": "Data som vises",
+    "everything": "Alt",
+    "request": "Forespørsel",
+    "message": "Lagret melding",
+    "versions": "Svarversjoner",
+    "chat": "Chat",
+    "usage": "Tokenbruk",
+    "metrics": "Ytelse",
+    "apiRequest": "API-forespørsel",
+    "apiResponse": "API-svar"
+  },
+  "details": {
+    "reply": "Svar",
+    "context": "Kontekst",
+    "parameters": "Parametere",
+    "ids": "ID-er",
+    "model": "Modell",
+    "provider": "Leverandør",
+    "modelId": "Modell-ID",
+    "operation": "Operasjon",
+    "streaming": "Strømming",
+    "prompt": "Prompt",
+    "lorebooks": "Lorebok",
+    "created": "Opprettet",
+    "inputTokens": "Inndatatokener",
+    "outputTokens": "Utdatatokener",
+    "totalTokens": "Tokener totalt",
+    "estimatedTokens": "Anslåtte inndatatokener",
+    "messagesSent": "Sendte meldinger",
+    "messagesLeftOut": "Utelatte meldinger",
+    "truncated": "Avkortet",
+    "inputBytes": "Inndatastørrelse (byte)",
+    "yes": "Ja",
+    "no": "Nei",
+    "notSet": "Ikke angitt"
+  },
+  "copy": "Kopier",
+  "copied": "Kopiert",
+  "clearSearch": "Tøm søket",
+  "onlyMatches": "Bare treff",
+  "previousMatch": "Forrige treff",
+  "nextMatch": "Neste treff",
+  "noMatch": "Ingen treff",
+  "showing": "{{shown}} av {{total}}",
+  "noMatches": "Ingenting samsvarer med søket.",
+  "cutShort": "kortet ned fordi det er svært langt",
+  "noResponse": {
+    "title": "Ingen API-svar er lagret",
+    "description": "Bare de siste API-kallene som er gjort med utviklermodus på, beholdes til appen lukkes. Modeller som kjører i appen, gjør ingen."
+  }
+}

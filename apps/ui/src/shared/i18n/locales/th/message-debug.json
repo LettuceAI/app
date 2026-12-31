@@ -1,0 +1,88 @@
+{
+  "title": "ดีบักข้อความ",
+  "hint": "คำขอและ JSON ดิบเบื้องหลังคำตอบนี้",
+  "copyEverything": "คัดลอกทั้งหมด",
+  "tabs": {
+    "messages": "ข้อความ",
+    "details": "รายละเอียด",
+    "raw": "JSON ดิบ"
+  },
+  "searchMessages": "ค้นหาข้อความ",
+  "searchJson": "ค้นหาใน JSON",
+  "format": {
+    "label": "รูปแบบข้อความ",
+    "text": "ข้อความ",
+    "json": "JSON"
+  },
+  "roles": "บทบาท",
+  "content": {
+    "label": "เนื้อหา",
+    "text": "ข้อความ",
+    "media": "สื่อ",
+    "tool": "เครื่องมือ"
+  },
+  "newestFirst": "ใหม่สุดก่อน",
+  "expandAll": "ขยายทั้งหมด",
+  "collapseAll": "ยุบทั้งหมด",
+  "copyShown": "คัดลอกที่แสดง",
+  "clearFilters": "ล้างตัวกรอง",
+  "emptyMessage": "ไม่มีข้อความ",
+  "characters": "{{value}} อักขระ",
+  "noRequest": {
+    "title": "ไม่มีคำขอที่บันทึกไว้",
+    "description": "คำตอบที่นำเข้าไม่มีคำขอที่บันทึกไว้ ข้อมูลที่เก็บเกี่ยวกับข้อความนี้อยู่ใน JSON ดิบ"
+  },
+  "noJson": "ไม่มีอะไรให้แสดง",
+  "requestNote": "คำขอตามที่แอปบันทึกไว้ตอนส่ง ก่อนแปลงเป็นรูปแบบของผู้ให้บริการ",
+  "source": {
+    "label": "ข้อมูลที่จะแสดง",
+    "everything": "ทั้งหมด",
+    "request": "คำขอ",
+    "message": "ข้อความที่จัดเก็บ",
+    "versions": "เวอร์ชันคำตอบ",
+    "chat": "แชต",
+    "usage": "การใช้โทเค็น",
+    "metrics": "ประสิทธิภาพ",
+    "apiRequest": "คำขอ API",
+    "apiResponse": "การตอบกลับของ API"
+  },
+  "details": {
+    "reply": "คำตอบ",
+    "context": "บริบท",
+    "parameters": "พารามิเตอร์",
+    "ids": "ID",
+    "model": "โมเดล",
+    "provider": "ผู้ให้บริการ",
+    "modelId": "ID โมเดล",
+    "operation": "การดำเนินการ",
+    "streaming": "สตรีม",
+    "prompt": "พรอมต์",
+    "lorebooks": "Lorebook",
+    "created": "สร้างเมื่อ",
+    "inputTokens": "โทเค็นขาเข้า",
+    "outputTokens": "โทเค็นขาออก",
+    "totalTokens": "โทเค็นรวม",
+    "estimatedTokens": "โทเค็นขาเข้าโดยประมาณ",
+    "messagesSent": "ข้อความที่ส่ง",
+    "messagesLeftOut": "ข้อความที่ตัดออก",
+    "truncated": "ถูกตัดทอน",
+    "inputBytes": "ขนาดข้อมูลเข้า (ไบต์)",
+    "yes": "ใช่",
+    "no": "ไม่",
+    "notSet": "ไม่ได้ตั้งค่า"
+  },
+  "copy": "คัดลอก",
+  "copied": "คัดลอกแล้ว",
+  "clearSearch": "ล้างการค้นหา",
+  "onlyMatches": "เฉพาะที่ตรง",
+  "previousMatch": "รายการก่อนหน้า",
+  "nextMatch": "รายการถัดไป",
+  "noMatch": "ไม่พบที่ตรงกัน",
+  "showing": "{{shown}} จาก {{total}}",
+  "noMatches": "ไม่พบสิ่งที่ตรงกับการค้นหา",
+  "cutShort": "ถูกตัดเพราะยาวมาก",
+  "noResponse": {
+    "title": "ไม่มีการตอบกลับของ API ที่บันทึกไว้",
+    "description": "ระบบเก็บเฉพาะการเรียก API ล่าสุดที่ทำขณะเปิดโหมดนักพัฒนา จนกว่าจะปิดแอป โมเดลที่ทำงานภายในแอปจะไม่เรียก API"
+  }
+}

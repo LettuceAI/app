@@ -22,6 +22,7 @@ export interface MessageMenuProps {
   onCompanionEffect?: () => void;
   onAudience?: () => void;
   onPromptDetails?: () => void;
+  onDebug?: () => void;
   api: ApiClient;
   conversationId: string;
   message: TimelineMessage;
@@ -101,7 +102,7 @@ export function MessageStats({ api, conversationId, message }: { api: ApiClient;
   );
 }
 
-export function MessageMenu({ api, conversationId, message, after, busy, canEdit, canRegenerate, onCopy, onEdit, onRegenerate, onRegenerateOptions, onPin, onRewind, onBranch, onBranchCharacter, onBranchGroup, groupBranch = false, onDelete, companion = false, companionTailOnly = false, groupCompanion = false, onCompanionEffect, onAudience, onPromptDetails, onSceneImage }: MessageMenuProps) {
+export function MessageMenu({ api, conversationId, message, after, busy, canEdit, canRegenerate, onCopy, onEdit, onRegenerate, onRegenerateOptions, onPin, onRewind, onBranch, onBranchCharacter, onBranchGroup, groupBranch = false, onDelete, companion = false, companionTailOnly = false, groupCompanion = false, onCompanionEffect, onAudience, onPromptDetails, onDebug, onSceneImage }: MessageMenuProps) {
   const { t } = useTranslation("conversations");
   const scene = message.role === "scene";
   return (
@@ -155,7 +156,7 @@ export function MessageMenu({ api, conversationId, message, after, busy, canEdit
           />
         )}
       </ListGroup>
-      {message.role === "assistant" && onPromptDetails && <PromptDetailsRow onOpen={onPromptDetails} />}
+      {message.role === "assistant" && onPromptDetails && <PromptDetailsRow onOpen={onPromptDetails} {...(onDebug ? { onDebug } : {})} />}
       {(after > 0 || !scene) && (
         <ListGroup>
           {after > 0 && (

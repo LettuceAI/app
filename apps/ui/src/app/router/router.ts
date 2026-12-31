@@ -17,6 +17,7 @@ import { CreatorListPage, CreatorPage } from "@/features/creator";
 import { PlaygroundPage } from "@/features/playground";
 import {
   ChatBranchesPage,
+  ChatMessageDebugPage,
   ChatHistoryPage,
   ChatMemoryPage,
   ChatCompanionPage,
@@ -515,6 +516,20 @@ const chatBranchesRoute = createRoute({
   path: "/chat/$conversationId/branches",
   component: ChatBranchesPage,
 });
+const chatMessageDebugRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/chat/$conversationId/debug/$messageId",
+  beforeLoad: ({ context }) =>
+    context.queryClient
+      .ensureQueryData({
+        queryKey: queryKeys.settings.detail(),
+        queryFn: () => context.api.call("settingsGet"),
+      })
+      .then((settings) => {
+        if (!settings.global.developer_mode_enabled) throw notFound();
+      }),
+  component: ChatMessageDebugPage,
+});
 
 const modelBrowserRoute = createRoute({
   getParentRoute: () => rootRoute,
@@ -590,6 +605,7 @@ const routeTree = rootRoute.addChildren([
   chatMemoryRoute,
   chatCompanionRoute,
   chatBranchesRoute,
+  chatMessageDebugRoute,
 ]);
 
 export interface AppRouterOptions {

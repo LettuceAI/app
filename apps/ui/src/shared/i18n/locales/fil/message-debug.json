@@ -1,0 +1,88 @@
+{
+  "title": "Pag-debug ng mensahe",
+  "hint": "Ang request at raw JSON sa likod ng sagot na ito",
+  "copyEverything": "Kopyahin lahat",
+  "tabs": {
+    "messages": "Mga mensahe",
+    "details": "Mga detalye",
+    "raw": "Raw JSON"
+  },
+  "searchMessages": "Maghanap sa mga mensahe",
+  "searchJson": "Maghanap sa JSON",
+  "format": {
+    "label": "Format ng mensahe",
+    "text": "Teksto",
+    "json": "JSON"
+  },
+  "roles": "Mga role",
+  "content": {
+    "label": "Nilalaman",
+    "text": "Teksto",
+    "media": "Media",
+    "tool": "Mga tool"
+  },
+  "newestFirst": "Pinakabago muna",
+  "expandAll": "Buksan lahat",
+  "collapseAll": "Isara lahat",
+  "copyShown": "Kopyahin ang ipinapakita",
+  "clearFilters": "I-clear ang mga filter",
+  "emptyMessage": "Walang teksto",
+  "characters": "{{value}} karakter",
+  "noRequest": {
+    "title": "Walang naitalang request",
+    "description": "Walang naka-save na request ang mga na-import na sagot. Nasa Raw JSON ang nakaimbak tungkol sa mensaheng ito."
+  },
+  "noJson": "Walang maipapakita",
+  "requestNote": "Ang request ayon sa naitala ng app noong ipinadala ito, bago i-convert sa format ng provider.",
+  "source": {
+    "label": "Data na ipapakita",
+    "everything": "Lahat",
+    "request": "Request",
+    "message": "Nakaimbak na mensahe",
+    "versions": "Mga bersyon ng sagot",
+    "chat": "Chat",
+    "usage": "Paggamit ng token",
+    "metrics": "Performance",
+    "apiRequest": "API request",
+    "apiResponse": "API response"
+  },
+  "details": {
+    "reply": "Sagot",
+    "context": "Konteksto",
+    "parameters": "Mga parameter",
+    "ids": "Mga ID",
+    "model": "Model",
+    "provider": "Provider",
+    "modelId": "ID ng model",
+    "operation": "Operasyon",
+    "streaming": "Streaming",
+    "prompt": "Prompt",
+    "lorebooks": "Lorebook",
+    "created": "Ginawa",
+    "inputTokens": "Mga input token",
+    "outputTokens": "Mga output token",
+    "totalTokens": "Kabuuang token",
+    "estimatedTokens": "Tinatayang input token",
+    "messagesSent": "Mga ipinadalang mensahe",
+    "messagesLeftOut": "Mga hindi isinamang mensahe",
+    "truncated": "Pinutol",
+    "inputBytes": "Laki ng input (bytes)",
+    "yes": "Oo",
+    "no": "Hindi",
+    "notSet": "Hindi nakatakda"
+  },
+  "copy": "Kopyahin",
+  "copied": "Nakopya",
+  "clearSearch": "Burahin ang paghahanap",
+  "onlyMatches": "Mga tugma lang",
+  "previousMatch": "Nakaraang tugma",
+  "nextMatch": "Susunod na tugma",
+  "noMatch": "Walang tugma",
+  "showing": "{{shown}} sa {{total}}",
+  "noMatches": "Walang tumutugma sa hinahanap mo.",
+  "cutShort": "pinutol dahil napakahaba",
+  "noResponse": {
+    "title": "Walang naitalang API response",
+    "description": "Ang mga pinakahuling API call lang na ginawa habang naka-on ang developer mode ang itinatago, hanggang isara ang app. Walang ginagawang call ang mga modelong tumatakbo sa loob ng app."
+  }
+}

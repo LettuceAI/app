@@ -1,0 +1,88 @@
+{
+  "title": "Gỡ lỗi tin nhắn",
+  "hint": "Yêu cầu và JSON thô đằng sau câu trả lời này",
+  "copyEverything": "Sao chép tất cả",
+  "tabs": {
+    "messages": "Tin nhắn",
+    "details": "Chi tiết",
+    "raw": "JSON thô"
+  },
+  "searchMessages": "Tìm trong tin nhắn",
+  "searchJson": "Tìm trong JSON",
+  "format": {
+    "label": "Định dạng tin nhắn",
+    "text": "Văn bản",
+    "json": "JSON"
+  },
+  "roles": "Vai trò",
+  "content": {
+    "label": "Nội dung",
+    "text": "Văn bản",
+    "media": "Phương tiện",
+    "tool": "Công cụ"
+  },
+  "newestFirst": "Mới nhất trước",
+  "expandAll": "Mở rộng tất cả",
+  "collapseAll": "Thu gọn tất cả",
+  "copyShown": "Sao chép mục đang hiện",
+  "clearFilters": "Xóa bộ lọc",
+  "emptyMessage": "Không có văn bản",
+  "characters": "{{value}} ký tự",
+  "noRequest": {
+    "title": "Không có yêu cầu được ghi lại",
+    "description": "Câu trả lời đã nhập không có yêu cầu được lưu. Những gì được lưu về tin nhắn này nằm ở JSON thô."
+  },
+  "noJson": "Không có gì để hiển thị",
+  "requestNote": "Yêu cầu đúng như ứng dụng ghi lại khi gửi, trước khi chuyển sang định dạng của nhà cung cấp.",
+  "source": {
+    "label": "Dữ liệu hiển thị",
+    "everything": "Tất cả",
+    "request": "Yêu cầu",
+    "message": "Tin nhắn đã lưu",
+    "versions": "Các phiên bản trả lời",
+    "chat": "Trò chuyện",
+    "usage": "Mức dùng token",
+    "metrics": "Hiệu năng",
+    "apiRequest": "Yêu cầu API",
+    "apiResponse": "Phản hồi API"
+  },
+  "details": {
+    "reply": "Câu trả lời",
+    "context": "Ngữ cảnh",
+    "parameters": "Tham số",
+    "ids": "ID",
+    "model": "Mô hình",
+    "provider": "Nhà cung cấp",
+    "modelId": "ID mô hình",
+    "operation": "Thao tác",
+    "streaming": "Truyền trực tiếp",
+    "prompt": "Lời nhắc",
+    "lorebooks": "Sách lore",
+    "created": "Đã tạo",
+    "inputTokens": "Token đầu vào",
+    "outputTokens": "Token đầu ra",
+    "totalTokens": "Tổng token",
+    "estimatedTokens": "Token đầu vào ước tính",
+    "messagesSent": "Tin nhắn đã gửi",
+    "messagesLeftOut": "Tin nhắn bị bỏ qua",
+    "truncated": "Bị cắt bớt",
+    "inputBytes": "Kích thước đầu vào (byte)",
+    "yes": "Có",
+    "no": "Không",
+    "notSet": "Chưa đặt"
+  },
+  "copy": "Sao chép",
+  "copied": "Đã sao chép",
+  "clearSearch": "Xóa tìm kiếm",
+  "onlyMatches": "Chỉ kết quả khớp",
+  "previousMatch": "Kết quả trước",
+  "nextMatch": "Kết quả tiếp theo",
+  "noMatch": "Không có kết quả",
+  "showing": "{{shown}} trên {{total}}",
+  "noMatches": "Không có kết quả phù hợp tìm kiếm.",
+  "cutShort": "bị cắt bớt vì quá dài",
+  "noResponse": {
+    "title": "Không có phản hồi API nào được ghi lại",
+    "description": "Chỉ các lệnh gọi API gần nhất khi bật chế độ nhà phát triển được giữ lại, cho đến khi đóng ứng dụng. Mô hình chạy bên trong ứng dụng không gọi API."
+  }
+}

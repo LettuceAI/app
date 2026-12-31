@@ -19,6 +19,7 @@ import home from "./locales/en/home.json";
 import imageInput from "./locales/en/image-input.json";
 import library from "./locales/en/library.json";
 import openedFiles from "./locales/en/opened-files.json";
+import messageDebug from "./locales/en/message-debug.json";
 import onboarding from "./locales/en/onboarding.json";
 import prompts from "./locales/en/prompts.json";
 import personas from "./locales/en/personas.json";
@@ -51,6 +52,7 @@ const english = {
     "image-input": imageInput,
     groups,
     library,
+    "message-debug": messageDebug,
     onboarding,
     "opened-files": openedFiles,
     personas,

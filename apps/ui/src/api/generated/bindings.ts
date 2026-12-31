@@ -103,6 +103,7 @@ export const commands = {
 	messageScenePromptGenerate: (request: MessageScenePromptGenerateRequest_Deserialize) => typedError<JobAccepted, ApiError_Serialize>(__TAURI_INVOKE("message_scene_prompt_generate", { request })),
 	messageSceneCast: (request: MessageSceneRequest) => typedError<SceneCastView_Serialize, ApiError_Serialize>(__TAURI_INVOKE("message_scene_cast", { request })),
 	messagePromptSnapshot: (request: MessagePromptSnapshotRequest) => typedError<PromptSnapshot_Serialize, ApiError_Serialize>(__TAURI_INVOKE("message_prompt_snapshot", { request })),
+	messageProviderExchanges: (request: MessagePromptSnapshotRequest) => typedError<ProviderExchanges, ApiError_Serialize>(__TAURI_INVOKE("message_provider_exchanges", { request })),
 	conversationSpeakerSelectionPreview: (request: SpeakerSelectionPreviewRequest) => typedError<SpeakerSelectionPreview, ApiError_Serialize>(__TAURI_INVOKE("conversation_speaker_selection_preview", { request })),
 	conversationParticipationStats: (request: ConversationRequest) => typedError<ParticipationStats, ApiError_Serialize>(__TAURI_INVOKE("conversation_participation_stats", { request })),
 	messageCompanionEffect: (request: MessageCompanionEffectRequest) => typedError<MessageCompanionEffect | null, ApiError_Serialize>(__TAURI_INVOKE("message_companion_effect", { request })),
@@ -8589,6 +8590,31 @@ export type ProviderDescriptorContract = {
 	prompt_cache_retentions: PromptCacheRetentionContract[],
 	parameters: ProviderParameterSupportContract,
 	extra_body_keys: string[],
+};
+
+/**
+ *  One HTTP request sent for a reply and the untouched answer, retries
+ *  included. A body is cut short when it is very long.
+ */
+export type ProviderExchange = {
+	url: string,
+	status: number | null,
+	content_type: string | null,
+	request_id: string | null,
+	elapsed_ms: number,
+	request_body: string,
+	request_truncated: boolean,
+	response_body: string,
+	response_truncated: boolean,
+	error: string | null,
+};
+
+/**
+ *  The provider calls behind the shown reply. Empty unless developer mode
+ *  was on when it was generated and the app has not been closed since.
+ */
+export type ProviderExchanges = {
+	exchanges: ProviderExchange[],
 };
 
 export type ProviderModelVerified = {

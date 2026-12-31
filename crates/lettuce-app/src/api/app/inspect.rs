@@ -175,6 +175,65 @@ pub(super) fn snapshot_view(
     }
 }
 
+fn shown_candidate(
+    context: &ApiContext,
+    message_id: MessageId,
+) -> Result<(ConversationId, lettuce_conversations::MessageCandidate), ApiError> {
+    let conversation_id = conversation_of(context, message_id)?;
+    let branch_id = active_branch(context, conversation_id)?;
+    let item = on_timeline(context, conversation_id, branch_id, message_id)?.item;
+    if item.message.role != MessageRole::Assistant {
+        return Err(invalid_field("message_id", "the message is not a reply"));
+    }
+    let candidate_id = match (&item.message.active_render_source, &item.active_revision) {
+        (MessageRenderSource::Candidate(id), _) => Some(*id),
+        (MessageRenderSource::Revision(_), Some(revision)) => revision.supersedes_candidate_id,
+        (MessageRenderSource::Revision(_), None) => None,
+    }
+    .ok_or_else(|| {
+        api_error(
+            ApiErrorCode::NotFound,
+            "the reply has no generated variant with a recorded request",
+        )
+    })?;
+    let candidate = ConversationReader::get_candidate(context.backend().database(), candidate_id)
+        .map_err(IntoApiError::into_api_error)?;
+    Ok((conversation_id, candidate))
+}
+
+/// The HTTP requests and raw answers behind the shown reply, in the order
+/// they were sent.
+pub async fn message_provider_exchanges(
+    context: &ApiContext,
+    request: dto::MessagePromptSnapshotRequest,
+) -> Result<dto::ProviderExchanges, ApiError> {
+    let message_id: MessageId = parse_id(&request.message_id, "message_id")?;
+    context
+        .blocking(move |context| {
+            let (_, candidate) = shown_candidate(context, message_id)?;
+            let exchanges = context
+                .backend()
+                .exchanges()
+                .of_attempt(candidate.attempt_id)
+                .into_iter()
+                .map(|exchange| dto::ProviderExchange {
+                    request_body: exchange.request.text(),
+                    request_truncated: exchange.request.truncated,
+                    response_body: exchange.response.text(),
+                    response_truncated: exchange.response.truncated,
+                    elapsed_ms: u32::try_from(exchange.elapsed_ms).unwrap_or(u32::MAX),
+                    error: exchange.error.map(str::to_owned),
+                    url: exchange.url,
+                    status: exchange.status,
+                    content_type: exchange.content_type,
+                    request_id: exchange.request_id,
+                })
+                .collect();
+            Ok(dto::ProviderExchanges { exchanges })
+        })
+        .await
+}
+
 /// The request a reply was generated from, as recorded when it was sent:
 /// the messages, the resolved sampling parameters and, for a request
 /// recorded with them, what each source contributed. A reply whose request
@@ -188,27 +247,7 @@ pub async fn message_prompt_snapshot(
     context
         .blocking(move |context| {
             let database = context.backend().database();
-            let conversation_id = conversation_of(context, message_id)?;
-            let branch_id = active_branch(context, conversation_id)?;
-            let item = on_timeline(context, conversation_id, branch_id, message_id)?.item;
-            if item.message.role != MessageRole::Assistant {
-                return Err(invalid_field("message_id", "the message is not a reply"));
-            }
-            let candidate_id = match (&item.message.active_render_source, &item.active_revision) {
-                (MessageRenderSource::Candidate(id), _) => Some(*id),
-                (MessageRenderSource::Revision(_), Some(revision)) => {
-                    revision.supersedes_candidate_id
-                }
-                (MessageRenderSource::Revision(_), None) => None,
-            }
-            .ok_or_else(|| {
-                api_error(
-                    ApiErrorCode::NotFound,
-                    "the reply has no generated variant with a recorded request",
-                )
-            })?;
-            let candidate = ConversationReader::get_candidate(database, candidate_id)
-                .map_err(IntoApiError::into_api_error)?;
+            let (conversation_id, candidate) = shown_candidate(context, message_id)?;
             let turn = ConversationReader::get_turn(database, candidate.turn_id)
                 .map_err(IntoApiError::into_api_error)?;
             let job_id = turn

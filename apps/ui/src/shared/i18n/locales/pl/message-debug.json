@@ -1,0 +1,88 @@
+{
+  "title": "Debugowanie wiadomości",
+  "hint": "Żądanie i surowy JSON stojące za tą odpowiedzią",
+  "copyEverything": "Kopiuj wszystko",
+  "tabs": {
+    "messages": "Wiadomości",
+    "details": "Szczegóły",
+    "raw": "Surowy JSON"
+  },
+  "searchMessages": "Szukaj w wiadomościach",
+  "searchJson": "Szukaj w JSON",
+  "format": {
+    "label": "Format wiadomości",
+    "text": "Tekst",
+    "json": "JSON"
+  },
+  "roles": "Role",
+  "content": {
+    "label": "Zawartość",
+    "text": "Tekst",
+    "media": "Multimedia",
+    "tool": "Narzędzia"
+  },
+  "newestFirst": "Najpierw najnowsze",
+  "expandAll": "Rozwiń wszystko",
+  "collapseAll": "Zwiń wszystko",
+  "copyShown": "Kopiuj widoczne",
+  "clearFilters": "Wyczyść filtry",
+  "emptyMessage": "Brak tekstu",
+  "characters": "Znaki: {{value}}",
+  "noRequest": {
+    "title": "Brak zapisanego żądania",
+    "description": "Zaimportowane odpowiedzi nie mają zapisanego żądania. To, co zapisano o tej wiadomości, jest w karcie Surowy JSON."
+  },
+  "noJson": "Nie ma czego pokazać",
+  "requestNote": "Żądanie zapisane przez aplikację w chwili wysłania, przed zamianą na format dostawcy.",
+  "source": {
+    "label": "Dane do pokazania",
+    "everything": "Wszystko",
+    "request": "Żądanie",
+    "message": "Zapisana wiadomość",
+    "versions": "Wersje odpowiedzi",
+    "chat": "Czat",
+    "usage": "Użycie tokenów",
+    "metrics": "Wydajność",
+    "apiRequest": "Żądanie API",
+    "apiResponse": "Odpowiedź API"
+  },
+  "details": {
+    "reply": "Odpowiedź",
+    "context": "Kontekst",
+    "parameters": "Parametry",
+    "ids": "Identyfikatory",
+    "model": "Model",
+    "provider": "Dostawca",
+    "modelId": "ID modelu",
+    "operation": "Operacja",
+    "streaming": "Strumieniowanie",
+    "prompt": "Prompt",
+    "lorebooks": "Lorebook",
+    "created": "Utworzono",
+    "inputTokens": "Tokeny wejściowe",
+    "outputTokens": "Tokeny wyjściowe",
+    "totalTokens": "Tokeny łącznie",
+    "estimatedTokens": "Szacowane tokeny wejściowe",
+    "messagesSent": "Wysłane wiadomości",
+    "messagesLeftOut": "Pominięte wiadomości",
+    "truncated": "Obcięto",
+    "inputBytes": "Rozmiar wejścia (bajty)",
+    "yes": "Tak",
+    "no": "Nie",
+    "notSet": "Nie ustawiono"
+  },
+  "copy": "Kopiuj",
+  "copied": "Skopiowano",
+  "clearSearch": "Wyczyść wyszukiwanie",
+  "onlyMatches": "Tylko dopasowania",
+  "previousMatch": "Poprzednie dopasowanie",
+  "nextMatch": "Następne dopasowanie",
+  "noMatch": "Brak dopasowania",
+  "showing": "{{shown}} z {{total}}",
+  "noMatches": "Nic nie pasuje do wyszukiwania.",
+  "cutShort": "skrócono, bo jest bardzo długie",
+  "noResponse": {
+    "title": "Brak zapisanej odpowiedzi API",
+    "description": "Przechowywane są tylko ostatnie wywołania API wykonane przy włączonym trybie dewelopera, do zamknięcia aplikacji. Modele działające w aplikacji ich nie wykonują."
+  }
+}

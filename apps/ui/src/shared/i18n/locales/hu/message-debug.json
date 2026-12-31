@@ -1,0 +1,88 @@
+{
+  "title": "Üzenet hibakeresése",
+  "hint": "A válasz mögötti kérés és nyers JSON",
+  "copyEverything": "Összes másolása",
+  "tabs": {
+    "messages": "Üzenetek",
+    "details": "Részletek",
+    "raw": "Nyers JSON"
+  },
+  "searchMessages": "Keresés az üzenetekben",
+  "searchJson": "Keresés a JSON-ban",
+  "format": {
+    "label": "Üzenetformátum",
+    "text": "Szöveg",
+    "json": "JSON"
+  },
+  "roles": "Szerepek",
+  "content": {
+    "label": "Tartalom",
+    "text": "Szöveg",
+    "media": "Média",
+    "tool": "Eszközök"
+  },
+  "newestFirst": "Legújabb elöl",
+  "expandAll": "Összes kibontása",
+  "collapseAll": "Összes összecsukása",
+  "copyShown": "Megjelenítettek másolása",
+  "clearFilters": "Szűrők törlése",
+  "emptyMessage": "Nincs szöveg",
+  "characters": "{{value}} karakter",
+  "noRequest": {
+    "title": "Nincs rögzített kérés",
+    "description": "Az importált válaszokhoz nincs mentett kérés. Ami erről az üzenetről tárolva van, a Nyers JSON lapon található."
+  },
+  "noJson": "Nincs mit megjeleníteni",
+  "requestNote": "A kérés úgy, ahogy az alkalmazás küldéskor rögzítette, a szolgáltató formátumára alakítás előtt.",
+  "source": {
+    "label": "Megjelenített adatok",
+    "everything": "Minden",
+    "request": "Kérés",
+    "message": "Tárolt üzenet",
+    "versions": "Válaszváltozatok",
+    "chat": "Csevegés",
+    "usage": "Tokenhasználat",
+    "metrics": "Teljesítmény",
+    "apiRequest": "API-kérés",
+    "apiResponse": "API-válasz"
+  },
+  "details": {
+    "reply": "Válasz",
+    "context": "Kontextus",
+    "parameters": "Paraméterek",
+    "ids": "Azonosítók",
+    "model": "Modell",
+    "provider": "Szolgáltató",
+    "modelId": "Modellazonosító",
+    "operation": "Művelet",
+    "streaming": "Folyamatos küldés",
+    "prompt": "Prompt",
+    "lorebooks": "Lorebook",
+    "created": "Létrehozva",
+    "inputTokens": "Bemeneti tokenek",
+    "outputTokens": "Kimeneti tokenek",
+    "totalTokens": "Összes token",
+    "estimatedTokens": "Becsült bemeneti tokenek",
+    "messagesSent": "Elküldött üzenetek",
+    "messagesLeftOut": "Kihagyott üzenetek",
+    "truncated": "Csonkolva",
+    "inputBytes": "Bemenet mérete (bájt)",
+    "yes": "Igen",
+    "no": "Nem",
+    "notSet": "Nincs megadva"
+  },
+  "copy": "Másolás",
+  "copied": "Másolva",
+  "clearSearch": "Keresés törlése",
+  "onlyMatches": "Csak egyezések",
+  "previousMatch": "Előző találat",
+  "nextMatch": "Következő találat",
+  "noMatch": "Nincs egyezés",
+  "showing": "{{shown}} / {{total}}",
+  "noMatches": "Semmi sem egyezik a kereséseddel.",
+  "cutShort": "levágva, mert nagyon hosszú",
+  "noResponse": {
+    "title": "Nincs rögzített API-válasz",
+    "description": "Csak a bekapcsolt fejlesztői móddal indított legutóbbi API-hívások maradnak meg, az alkalmazás bezárásáig. Az alkalmazáson belül futó modellek nem indítanak ilyet."
+  }
+}

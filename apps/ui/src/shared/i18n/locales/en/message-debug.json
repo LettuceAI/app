@@ -1,0 +1,88 @@
+{
+  "title": "Message debug",
+  "hint": "The request and raw JSON behind this reply",
+  "copyEverything": "Copy everything",
+  "tabs": {
+    "messages": "Messages",
+    "details": "Details",
+    "raw": "Raw JSON"
+  },
+  "searchMessages": "Search messages",
+  "searchJson": "Search JSON",
+  "format": {
+    "label": "Message format",
+    "text": "Text",
+    "json": "JSON"
+  },
+  "roles": "Roles",
+  "content": {
+    "label": "Content",
+    "text": "Text",
+    "media": "Media",
+    "tool": "Tools"
+  },
+  "newestFirst": "Newest first",
+  "expandAll": "Expand all",
+  "collapseAll": "Collapse all",
+  "copyShown": "Copy shown",
+  "clearFilters": "Clear filters",
+  "emptyMessage": "No text",
+  "characters": "{{value}} chars",
+  "noRequest": {
+    "title": "No recorded request",
+    "description": "Imported replies have no saved request. What is stored about this message is under Raw JSON."
+  },
+  "noJson": "Nothing to show",
+  "requestNote": "The request as the app recorded it when it was sent, before conversion to the provider's own format.",
+  "source": {
+    "label": "Data to show",
+    "everything": "Everything",
+    "request": "Request",
+    "message": "Stored message",
+    "versions": "Reply versions",
+    "chat": "Chat",
+    "usage": "Token usage",
+    "metrics": "Performance",
+    "apiRequest": "API request",
+    "apiResponse": "API response"
+  },
+  "details": {
+    "reply": "Reply",
+    "context": "Context",
+    "parameters": "Parameters",
+    "ids": "IDs",
+    "model": "Model",
+    "provider": "Provider",
+    "modelId": "Model ID",
+    "operation": "Operation",
+    "streaming": "Streaming",
+    "prompt": "Prompt",
+    "lorebooks": "Lorebook",
+    "created": "Created",
+    "inputTokens": "Input tokens",
+    "outputTokens": "Output tokens",
+    "totalTokens": "Total tokens",
+    "estimatedTokens": "Estimated input tokens",
+    "messagesSent": "Messages sent",
+    "messagesLeftOut": "Messages left out",
+    "truncated": "Truncated",
+    "inputBytes": "Input size (bytes)",
+    "yes": "Yes",
+    "no": "No",
+    "notSet": "Not set"
+  },
+  "copy": "Copy",
+  "copied": "Copied",
+  "clearSearch": "Clear search",
+  "onlyMatches": "Only matches",
+  "previousMatch": "Previous match",
+  "nextMatch": "Next match",
+  "noMatch": "No match",
+  "showing": "{{shown}} of {{total}}",
+  "noMatches": "Nothing matches your search.",
+  "cutShort": "cut short because it is very long",
+  "noResponse": {
+    "title": "No API response recorded",
+    "description": "Only the latest API calls made with developer mode on are kept, until the app is closed. Models that run inside the app make none."
+  }
+}

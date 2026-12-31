@@ -1,0 +1,88 @@
+{
+  "title": "संदेश डीबग",
+  "hint": "इस जवाब के पीछे का अनुरोध और रॉ JSON",
+  "copyEverything": "सब कॉपी करें",
+  "tabs": {
+    "messages": "संदेश",
+    "details": "विवरण",
+    "raw": "रॉ JSON"
+  },
+  "searchMessages": "संदेशों में खोजें",
+  "searchJson": "JSON में खोजें",
+  "format": {
+    "label": "संदेश का प्रारूप",
+    "text": "टेक्स्ट",
+    "json": "JSON"
+  },
+  "roles": "भूमिकाएँ",
+  "content": {
+    "label": "सामग्री",
+    "text": "टेक्स्ट",
+    "media": "मीडिया",
+    "tool": "टूल"
+  },
+  "newestFirst": "नए पहले",
+  "expandAll": "सब खोलें",
+  "collapseAll": "सब बंद करें",
+  "copyShown": "दिख रहे कॉपी करें",
+  "clearFilters": "फ़िल्टर हटाएँ",
+  "emptyMessage": "कोई टेक्स्ट नहीं",
+  "characters": "{{value}} वर्ण",
+  "noRequest": {
+    "title": "कोई रिकॉर्ड किया गया अनुरोध नहीं",
+    "description": "इंपोर्ट किए गए जवाबों का कोई सहेजा गया अनुरोध नहीं होता। इस संदेश के बारे में जो सहेजा है, वह रॉ JSON में है।"
+  },
+  "noJson": "दिखाने के लिए कुछ नहीं",
+  "requestNote": "भेजते समय ऐप ने जैसा अनुरोध रिकॉर्ड किया, प्रदाता के प्रारूप में बदलने से पहले।",
+  "source": {
+    "label": "दिखाया जाने वाला डेटा",
+    "everything": "सब कुछ",
+    "request": "अनुरोध",
+    "message": "सहेजा गया संदेश",
+    "versions": "जवाब के संस्करण",
+    "chat": "चैट",
+    "usage": "टोकन उपयोग",
+    "metrics": "प्रदर्शन",
+    "apiRequest": "API अनुरोध",
+    "apiResponse": "API जवाब"
+  },
+  "details": {
+    "reply": "जवाब",
+    "context": "संदर्भ",
+    "parameters": "पैरामीटर",
+    "ids": "ID",
+    "model": "मॉडल",
+    "provider": "प्रदाता",
+    "modelId": "मॉडल ID",
+    "operation": "कार्रवाई",
+    "streaming": "स्ट्रीमिंग",
+    "prompt": "प्रॉम्प्ट",
+    "lorebooks": "लोरबुक",
+    "created": "बनाया गया",
+    "inputTokens": "इनपुट टोकन",
+    "outputTokens": "आउटपुट टोकन",
+    "totalTokens": "कुल टोकन",
+    "estimatedTokens": "अनुमानित इनपुट टोकन",
+    "messagesSent": "भेजे गए संदेश",
+    "messagesLeftOut": "छोड़े गए संदेश",
+    "truncated": "काटा गया",
+    "inputBytes": "इनपुट आकार (बाइट)",
+    "yes": "हाँ",
+    "no": "नहीं",
+    "notSet": "सेट नहीं"
+  },
+  "copy": "कॉपी करें",
+  "copied": "कॉपी हो गया",
+  "clearSearch": "खोज साफ़ करें",
+  "onlyMatches": "सिर्फ़ मेल",
+  "previousMatch": "पिछला मेल",
+  "nextMatch": "अगला मेल",
+  "noMatch": "कोई मेल नहीं",
+  "showing": "{{total}} में से {{shown}}",
+  "noMatches": "आपकी खोज से कुछ मेल नहीं खाता।",
+  "cutShort": "बहुत लंबा होने के कारण काटा गया",
+  "noResponse": {
+    "title": "कोई API जवाब रिकॉर्ड नहीं है",
+    "description": "डेवलपर मोड चालू रहते हुए की गई सिर्फ़ सबसे नई API कॉल, ऐप बंद होने तक रखी जाती हैं। ऐप के अंदर चलने वाले मॉडल कोई API कॉल नहीं करते।"
+  }
+}

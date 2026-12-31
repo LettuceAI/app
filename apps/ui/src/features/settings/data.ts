@@ -22,10 +22,7 @@ export function useMobilePlatform() {
   const { data } = useQuery(appStatusQuery(useSettingsApi()));
   return data?.platform === "android" || data?.platform === "ios";
 }
-export function useDeveloperMode() {
-  const api = useSettingsApi();
-  return useQuery({ queryKey: queryKeys.settings.detail(), queryFn: () => api.call("settingsGet"), select: (settings) => settings.global.developer_mode_enabled }).data === true;
-}
+export { useDeveloperMode } from "@/shared/hooks/useDeveloperMode";
 export function useProviderData() {
   const api = useSettingsApi();
   const accounts = useQuery({ queryKey: queryKeys.providers.accounts(), queryFn: () => api.call("providerAccountsList") });

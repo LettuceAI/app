@@ -2,7 +2,7 @@ import { Fragment, useContext, useState, type ReactNode } from "react";
 import { ContextMenu, icon, IconButton, MenuItem, MenuSeparator } from "@lettuceai/crisp";
 import type { TimelineMessage } from "@/api/generated/bindings";
 import { useChatLook } from "@/entities/preferences";
-import { MessageActionsContext, useMouse, useSections } from "./message-actions";
+import { MessageActionsContext, useMouse, useSections, type ActionId } from "./message-actions";
 import { RecordedMenuInfo } from "./ReplyDetails";
 
 export function QuickActions({ message }: { message: TimelineMessage }) {
@@ -24,8 +24,10 @@ export function QuickActions({ message }: { message: TimelineMessage }) {
 export function PointerMenu({ message, info, children }: { message: TimelineMessage; info?: ReactNode; children: (menu: { held: boolean; open: boolean }) => ReactNode }) {
   const look = useChatLook();
   const run = useContext(MessageActionsContext)?.run;
-  const sections = useSections(message)
-    .map((section) => section.filter((action) => look.messageMenuActions.includes(action.id)))
+  const chosen = (id: ActionId) => id !== "debug" && look.messageMenuActions.includes(id);
+  const available = useSections(message);
+  const sections = (available.flat().some((action) => chosen(action.id)) ? available : [])
+    .map((section) => section.filter((action) => action.id === "debug" || chosen(action.id)))
     .filter((section) => section.length > 0);
   const [held, setHeld] = useState(false);
   const fine = useMouse();

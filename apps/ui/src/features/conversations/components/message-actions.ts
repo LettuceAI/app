@@ -1,18 +1,22 @@
 import { createContext, useContext, useSyncExternalStore } from "react";
-import { Copy, GitBranch, History, Image, Info, Pencil, Pin, PinOff, RefreshCw, ScrollText, SlidersHorizontal, Trash2, type LucideIcon } from "lucide-react";
+import { Bug, Copy, GitBranch, History, Image, Info, Pencil, Pin, PinOff, RefreshCw, ScrollText, SlidersHorizontal, Trash2, type LucideIcon } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { TimelineMessage } from "@/api/generated/bindings";
 import { useChatLook, type MessageAction } from "@/entities/preferences";
 import { mediaOf } from "../data/messages";
 
+/** `debug` depends on developer mode alone, so it is not among the actions Customization can hide. */
+export type ActionId = MessageAction | "debug";
+
 export interface MessageActions {
-  run: Record<MessageAction, (message: TimelineMessage) => void>;
+  run: Record<ActionId, (message: TimelineMessage) => void>;
   /** Null while the timeline shows an older window without the end of the chat. */
   lastId: string | null;
   lastUserId: string | null;
   busy: boolean;
   tailOnly: boolean;
   direct: boolean;
+  developer: boolean;
 }
 
 export const MessageActionsContext = createContext<MessageActions | null>(null);
@@ -29,7 +33,7 @@ export function useMouse(): boolean {
 }
 
 export interface Action {
-  id: MessageAction;
+  id: ActionId;
   icon: LucideIcon;
   label: string;
   disabled?: boolean;
@@ -52,6 +56,7 @@ export function useActionLabels(): Record<MessageAction, string> {
 
 export function useSections(message: TimelineMessage): Action[][] {
   const { t } = useTranslation("conversations");
+  const { t: debug } = useTranslation("message-debug");
   const labels = useActionLabels();
   const at = useContext(MessageActionsContext);
   if (!at) return [];
@@ -78,7 +83,11 @@ export function useSections(message: TimelineMessage): Action[][] {
       ...some(at.direct, "branchGroup", busy),
       ...some(at.lastId !== null && !last, "rewind"),
     ],
-    [...some(reply, "promptDetails"), ...some(true, "info")],
+    [
+      ...some(reply, "promptDetails"),
+      ...(reply && at.developer ? [{ id: "debug" as const, icon: Bug, label: debug("title") }] : []),
+      ...some(true, "info"),
+    ],
     some(true, "delete", { disabled: message.pinned || locked, ...(message.pinned && !locked ? { hint: t("menu.deleteHint") } : {}) }),
   ];
 }

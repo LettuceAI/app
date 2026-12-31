@@ -1,0 +1,88 @@
+{
+  "title": "Débogage du message",
+  "hint": "La requête et le JSON brut derrière cette réponse",
+  "copyEverything": "Tout copier",
+  "tabs": {
+    "messages": "Messages",
+    "details": "Détails",
+    "raw": "JSON brut"
+  },
+  "searchMessages": "Rechercher dans les messages",
+  "searchJson": "Rechercher dans le JSON",
+  "format": {
+    "label": "Format des messages",
+    "text": "Texte",
+    "json": "JSON"
+  },
+  "roles": "Rôles",
+  "content": {
+    "label": "Contenu",
+    "text": "Texte",
+    "media": "Médias",
+    "tool": "Outils"
+  },
+  "newestFirst": "Plus récents d'abord",
+  "expandAll": "Tout déplier",
+  "collapseAll": "Tout replier",
+  "copyShown": "Copier les éléments affichés",
+  "clearFilters": "Effacer les filtres",
+  "emptyMessage": "Aucun texte",
+  "characters": "{{value}} caractères",
+  "noRequest": {
+    "title": "Aucune requête enregistrée",
+    "description": "Les réponses importées n'ont pas de requête enregistrée. Ce qui est stocké sur ce message se trouve sous JSON brut."
+  },
+  "noJson": "Rien à afficher",
+  "requestNote": "La requête telle que l'application l'a enregistrée à l'envoi, avant sa conversion au format du fournisseur.",
+  "source": {
+    "label": "Données à afficher",
+    "everything": "Tout",
+    "request": "Requête",
+    "message": "Message stocké",
+    "versions": "Versions de la réponse",
+    "chat": "Discussion",
+    "usage": "Utilisation des tokens",
+    "metrics": "Performances",
+    "apiRequest": "Requête API",
+    "apiResponse": "Réponse de l'API"
+  },
+  "details": {
+    "reply": "Réponse",
+    "context": "Contexte",
+    "parameters": "Paramètres",
+    "ids": "Identifiants",
+    "model": "Modèle",
+    "provider": "Fournisseur",
+    "modelId": "ID du modèle",
+    "operation": "Opération",
+    "streaming": "Streaming",
+    "prompt": "Prompt",
+    "lorebooks": "Encyclopédie",
+    "created": "Créé",
+    "inputTokens": "Tokens d'entrée",
+    "outputTokens": "Tokens de sortie",
+    "totalTokens": "Total des tokens",
+    "estimatedTokens": "Tokens d'entrée estimés",
+    "messagesSent": "Messages envoyés",
+    "messagesLeftOut": "Messages omis",
+    "truncated": "Tronqué",
+    "inputBytes": "Taille d'entrée (octets)",
+    "yes": "Oui",
+    "no": "Non",
+    "notSet": "Non défini"
+  },
+  "copy": "Copier",
+  "copied": "Copié",
+  "clearSearch": "Effacer la recherche",
+  "onlyMatches": "Uniquement les correspondances",
+  "previousMatch": "Correspondance précédente",
+  "nextMatch": "Correspondance suivante",
+  "noMatch": "Aucune correspondance",
+  "showing": "{{shown}} sur {{total}}",
+  "noMatches": "Rien ne correspond à votre recherche.",
+  "cutShort": "coupé car très long",
+  "noResponse": {
+    "title": "Aucune réponse d'API enregistrée",
+    "description": "Seuls les derniers appels API effectués avec le mode développeur activé sont conservés, jusqu'à la fermeture de l'application. Les modèles exécutés dans l'application n'en font aucun."
+  }
+}

@@ -24,6 +24,7 @@ import { pickImage } from "@/entities/image-input";
 import { queryKeys } from "@/api/query-keys";
 import type { ConversationSettingsPatch_Deserialize, MemoryItemView, RuntimeNoticeCode, TimelineMessage } from "@/api/generated/bindings";
 import { useClosingValue } from "@/shared/hooks/useClosingValue";
+import { useDeveloperMode } from "@/shared/hooks/useDeveloperMode";
 import { FailureState } from "@/shared/ui/FailureState";
 import {
   ChatAppearanceProvider,
@@ -768,6 +769,7 @@ function ConversationScreen({ conversationId }: { conversationId: string }) {
     },
     setTime: (time: Parameters<WidgetActions["setTime"]>[0]) => saveSettings({ time }),
   });
+  const openDebug = (message: TimelineMessage) => void navigate({ to: "/chat/$conversationId/debug/$messageId", params: { conversationId, messageId: message.id } });
   const messageHandlers = useStableActions({
     copy: (message: TimelineMessage) => void copy(message),
     edit: (message: TimelineMessage) => setEditing(message),
@@ -786,15 +788,17 @@ function ConversationScreen({ conversationId }: { conversationId: string }) {
     branchGroup: (message: TimelineMessage) => void chooseBranch(message.id, "group"),
     rewind: (message: TimelineMessage) => void rewind(message, messages.length - 1 - messages.findIndex((entry) => entry.id === message.id)),
     promptDetails: (message: TimelineMessage) => setDetailsMessage(message),
+    debug: openDebug,
     info: onMenu,
     delete: (message: TimelineMessage) => void remove(message),
   });
   const lastMessageId = lastMessage?.id ?? null;
   const lastUserId = timeline.windowed ? null : (messages.findLast((message) => message.role === "user")?.id ?? null);
   const direct = directCharacterId !== null;
+  const developer = useDeveloperMode();
   const messageActions = useMemo<MessageActions>(
-    () => ({ run: messageHandlers, lastId: lastMessageId, lastUserId, busy: sending, tailOnly: companionPage, direct }),
-    [messageHandlers, lastMessageId, lastUserId, sending, companionPage, direct],
+    () => ({ run: messageHandlers, lastId: lastMessageId, lastUserId, busy: sending, tailOnly: companionPage, direct, developer }),
+    [messageHandlers, lastMessageId, lastUserId, sending, companionPage, direct, developer],
   );
   const memories = memoryOn ? (memory.data?.items ?? noMemories) : noMemories;
   const widgets = useMemo<WidgetActions>(
@@ -1017,6 +1021,7 @@ function ConversationScreen({ conversationId }: { conversationId: string }) {
               onCompanionEffect={() => { setMenuId(null); setEffectMessage(shownMenu); }}
               onAudience={() => { setMenuId(null); setAudienceMessage(shownMenu); }}
               onPromptDetails={() => { setMenuId(null); setDetailsMessage(shownMenu); }}
+              {...(developer ? { onDebug: () => { setMenuId(null); openDebug(shownMenu); } } : {})}
               after={menuAfter}
               busy={meta.active || pendingTurn}
               canEdit={

@@ -1,0 +1,88 @@
+{
+  "title": "消息调试",
+  "hint": "此回复背后的请求和原始 JSON",
+  "copyEverything": "全部复制",
+  "tabs": {
+    "messages": "消息",
+    "details": "详情",
+    "raw": "原始 JSON"
+  },
+  "searchMessages": "搜索消息",
+  "searchJson": "搜索 JSON",
+  "format": {
+    "label": "消息格式",
+    "text": "文本",
+    "json": "JSON"
+  },
+  "roles": "角色类型",
+  "content": {
+    "label": "内容",
+    "text": "文本",
+    "media": "媒体",
+    "tool": "工具"
+  },
+  "newestFirst": "最新优先",
+  "expandAll": "全部展开",
+  "collapseAll": "全部收起",
+  "copyShown": "复制显示的内容",
+  "clearFilters": "清除筛选",
+  "emptyMessage": "无文本",
+  "characters": "{{value}} 个字符",
+  "noRequest": {
+    "title": "没有已记录的请求",
+    "description": "导入的回复没有保存请求。此消息的已存储内容在“原始 JSON”中。"
+  },
+  "noJson": "没有可显示的内容",
+  "requestNote": "应用在发送时记录的请求，尚未转换为服务商的格式。",
+  "source": {
+    "label": "要显示的数据",
+    "everything": "全部",
+    "request": "请求",
+    "message": "已存储的消息",
+    "versions": "回复版本",
+    "chat": "聊天",
+    "usage": "token 用量",
+    "metrics": "性能",
+    "apiRequest": "API 请求",
+    "apiResponse": "API 响应"
+  },
+  "details": {
+    "reply": "回复",
+    "context": "上下文",
+    "parameters": "参数",
+    "ids": "ID",
+    "model": "模型",
+    "provider": "服务商",
+    "modelId": "模型 ID",
+    "operation": "操作",
+    "streaming": "流式传输",
+    "prompt": "提示词",
+    "lorebooks": "知识库",
+    "created": "创建时间",
+    "inputTokens": "输入 token",
+    "outputTokens": "输出 token",
+    "totalTokens": "token 总数",
+    "estimatedTokens": "预估输入 token",
+    "messagesSent": "已发送的消息",
+    "messagesLeftOut": "未包含的消息",
+    "truncated": "已截断",
+    "inputBytes": "输入大小（字节）",
+    "yes": "是",
+    "no": "否",
+    "notSet": "未设置"
+  },
+  "copy": "复制",
+  "copied": "已复制",
+  "clearSearch": "清除搜索",
+  "onlyMatches": "仅显示匹配项",
+  "previousMatch": "上一个匹配",
+  "nextMatch": "下一个匹配",
+  "noMatch": "无匹配",
+  "showing": "{{shown}} / {{total}}",
+  "noMatches": "没有匹配搜索的内容。",
+  "cutShort": "内容过长，已截断",
+  "noResponse": {
+    "title": "没有已记录的 API 响应",
+    "description": "仅保留开发者模式开启时最近的 API 调用，直到应用关闭。在应用内运行的模型不会调用 API。"
+  }
+}

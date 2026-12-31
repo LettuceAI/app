@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
-import { Info, ScrollText } from "lucide-react";
+import { Bug, Info, ScrollText } from "lucide-react";
 import { icon, ListGroup, ListRow, ListRowButton, PartitionBar, Sheet, Skeleton, Tooltip, type Partition } from "@lettuceai/crisp";
 import type { ApiClient } from "@/api/client";
 import type { PromptSectionKind } from "@/api/generated/bindings";
@@ -266,11 +266,13 @@ export function SpeakerSelectionReason({ api, conversationId, messageId }: { api
   );
 }
 
-export function PromptDetailsRow({ onOpen }: { onOpen: () => void }) {
+export function PromptDetailsRow({ onOpen, onDebug }: { onOpen: () => void; onDebug?: () => void }) {
   const { t } = useTranslation("conversations");
+  const { t: debug } = useTranslation("message-debug");
   return (
     <ListGroup>
       <ListRowButton icon={<ScrollText size={icon.lg} />} title={t("menu.details.title")} description={t("menu.details.hint")} onClick={onOpen} />
+      {onDebug && <ListRowButton icon={<Bug size={icon.lg} />} title={debug("title")} description={debug("hint")} onClick={onDebug} />}
     </ListGroup>
   );
 }

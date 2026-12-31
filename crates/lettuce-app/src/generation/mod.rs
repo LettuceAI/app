@@ -3,6 +3,7 @@ pub(crate) mod context_assembler;
 pub(crate) mod conversation_generation;
 pub(crate) mod conversation_generation_input;
 pub(crate) mod conversation_inference;
+pub(crate) mod exchange_log;
 pub(crate) mod feature_parameters;
 pub(crate) mod feature_prompt_entries;
 pub(crate) mod live_sources;

@@ -68,9 +68,9 @@ const idle = () => {};
 const previewActions: MessageActions = {
   run: {
     copy: idle, edit: idle, pin: idle, regenerate: idle, regenerateOptions: idle, sceneImage: idle, branch: idle,
-    branchCharacter: idle, branchGroup: idle, rewind: idle, promptDetails: idle, info: idle, delete: idle,
+    branchCharacter: idle, branchGroup: idle, rewind: idle, promptDetails: idle, debug: idle, info: idle, delete: idle,
   },
-  lastId: "preview", lastUserId: null, busy: false, tailOnly: false, direct: true,
+  lastId: "preview", lastUserId: null, busy: false, tailOnly: false, direct: true, developer: false,
 };
 const previewMessage: TimelineMessage = {
   id: "preview", role: "assistant", author_participant_id: null, parts: [], reasoning: null, created_at: 0, effective_time: 0,

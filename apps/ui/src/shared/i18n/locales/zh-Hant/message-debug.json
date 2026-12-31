@@ -1,0 +1,88 @@
+{
+  "title": "訊息偵錯",
+  "hint": "此回覆背後的請求與原始 JSON",
+  "copyEverything": "全部複製",
+  "tabs": {
+    "messages": "訊息",
+    "details": "詳細資料",
+    "raw": "原始 JSON"
+  },
+  "searchMessages": "搜尋訊息",
+  "searchJson": "搜尋 JSON",
+  "format": {
+    "label": "訊息格式",
+    "text": "文字",
+    "json": "JSON"
+  },
+  "roles": "角色類型",
+  "content": {
+    "label": "內容",
+    "text": "文字",
+    "media": "媒體",
+    "tool": "工具"
+  },
+  "newestFirst": "最新優先",
+  "expandAll": "全部展開",
+  "collapseAll": "全部收合",
+  "copyShown": "複製顯示的內容",
+  "clearFilters": "清除篩選",
+  "emptyMessage": "沒有文字",
+  "characters": "{{value}} 個字元",
+  "noRequest": {
+    "title": "沒有已記錄的請求",
+    "description": "匯入的回覆沒有儲存請求。此訊息已儲存的內容在「原始 JSON」中。"
+  },
+  "noJson": "沒有可顯示的內容",
+  "requestNote": "應用程式在傳送時記錄的請求，尚未轉換為供應商的格式。",
+  "source": {
+    "label": "要顯示的資料",
+    "everything": "全部",
+    "request": "請求",
+    "message": "已儲存的訊息",
+    "versions": "回覆版本",
+    "chat": "聊天",
+    "usage": "token 用量",
+    "metrics": "效能",
+    "apiRequest": "API 請求",
+    "apiResponse": "API 回應"
+  },
+  "details": {
+    "reply": "回覆",
+    "context": "上下文",
+    "parameters": "參數",
+    "ids": "ID",
+    "model": "模型",
+    "provider": "供應商",
+    "modelId": "模型 ID",
+    "operation": "操作",
+    "streaming": "串流",
+    "prompt": "提示",
+    "lorebooks": "設定集",
+    "created": "建立時間",
+    "inputTokens": "輸入 token",
+    "outputTokens": "輸出 token",
+    "totalTokens": "token 總數",
+    "estimatedTokens": "預估輸入 token",
+    "messagesSent": "已傳送的訊息",
+    "messagesLeftOut": "未包含的訊息",
+    "truncated": "已截斷",
+    "inputBytes": "輸入大小（位元組）",
+    "yes": "是",
+    "no": "否",
+    "notSet": "未設定"
+  },
+  "copy": "複製",
+  "copied": "已複製",
+  "clearSearch": "清除搜尋",
+  "onlyMatches": "僅符合項目",
+  "previousMatch": "上一個符合",
+  "nextMatch": "下一個符合",
+  "noMatch": "沒有符合",
+  "showing": "{{shown}} / {{total}}",
+  "noMatches": "沒有符合搜尋的項目。",
+  "cutShort": "內容過長，已截斷",
+  "noResponse": {
+    "title": "沒有已記錄的 API 回應",
+    "description": "僅保留開發者模式開啟時最近的 API 呼叫，直到應用程式關閉。在應用程式內執行的模型不會呼叫 API。"
+  }
+}

@@ -1,0 +1,88 @@
+{
+  "title": "Debug pesan",
+  "hint": "Permintaan dan JSON mentah di balik balasan ini",
+  "copyEverything": "Salin semuanya",
+  "tabs": {
+    "messages": "Pesan",
+    "details": "Detail",
+    "raw": "JSON mentah"
+  },
+  "searchMessages": "Cari pesan",
+  "searchJson": "Cari di JSON",
+  "format": {
+    "label": "Format pesan",
+    "text": "Teks",
+    "json": "JSON"
+  },
+  "roles": "Peran",
+  "content": {
+    "label": "Konten",
+    "text": "Teks",
+    "media": "Media",
+    "tool": "Alat"
+  },
+  "newestFirst": "Terbaru dulu",
+  "expandAll": "Buka semua",
+  "collapseAll": "Tutup semua",
+  "copyShown": "Salin yang ditampilkan",
+  "clearFilters": "Hapus filter",
+  "emptyMessage": "Tidak ada teks",
+  "characters": "{{value}} karakter",
+  "noRequest": {
+    "title": "Tidak ada permintaan tercatat",
+    "description": "Balasan yang diimpor tidak memiliki permintaan tersimpan. Yang tersimpan tentang pesan ini ada di JSON mentah."
+  },
+  "noJson": "Tidak ada yang ditampilkan",
+  "requestNote": "Permintaan seperti yang dicatat aplikasi saat dikirim, sebelum diubah ke format penyedia.",
+  "source": {
+    "label": "Data yang ditampilkan",
+    "everything": "Semuanya",
+    "request": "Permintaan",
+    "message": "Pesan tersimpan",
+    "versions": "Versi balasan",
+    "chat": "Chat",
+    "usage": "Penggunaan token",
+    "metrics": "Performa",
+    "apiRequest": "Permintaan API",
+    "apiResponse": "Respons API"
+  },
+  "details": {
+    "reply": "Balasan",
+    "context": "Konteks",
+    "parameters": "Parameter",
+    "ids": "ID",
+    "model": "Model",
+    "provider": "Penyedia",
+    "modelId": "ID model",
+    "operation": "Operasi",
+    "streaming": "Streaming",
+    "prompt": "Prompt",
+    "lorebooks": "Lorebook",
+    "created": "Dibuat",
+    "inputTokens": "Token masukan",
+    "outputTokens": "Token keluaran",
+    "totalTokens": "Total token",
+    "estimatedTokens": "Perkiraan token masukan",
+    "messagesSent": "Pesan terkirim",
+    "messagesLeftOut": "Pesan yang dilewati",
+    "truncated": "Dipotong",
+    "inputBytes": "Ukuran masukan (byte)",
+    "yes": "Ya",
+    "no": "Tidak",
+    "notSet": "Tidak diatur"
+  },
+  "copy": "Salin",
+  "copied": "Tersalin",
+  "clearSearch": "Hapus pencarian",
+  "onlyMatches": "Hanya kecocokan",
+  "previousMatch": "Kecocokan sebelumnya",
+  "nextMatch": "Kecocokan berikutnya",
+  "noMatch": "Tidak ada kecocokan",
+  "showing": "{{shown}} dari {{total}}",
+  "noMatches": "Tidak ada yang cocok dengan pencarian Anda.",
+  "cutShort": "dipotong karena sangat panjang",
+  "noResponse": {
+    "title": "Tidak ada respons API tercatat",
+    "description": "Hanya panggilan API terbaru yang dibuat saat mode pengembang aktif yang disimpan, sampai aplikasi ditutup. Model yang berjalan di dalam aplikasi tidak membuat panggilan."
+  }
+}

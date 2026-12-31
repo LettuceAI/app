@@ -21,6 +21,7 @@ pub struct AppBackend {
     speech_json_client: std::sync::Mutex<Option<Arc<lettuce_network::JsonClient>>>,
     built_in_prompt_ids: BuiltInPromptIds,
     inference_runtime: Arc<InferenceRuntime>,
+    exchanges: Arc<crate::generation::exchange_log::ExchangeLog>,
     whisper_runtime: Arc<WhisperCppRuntime<Database>>,
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
     local_llama: crate::image::local_diffusion::SharedLocalLlama,
@@ -77,6 +78,7 @@ impl AppBackend {
             speech_json_client: Default::default(),
             built_in_prompt_ids,
             inference_runtime: Arc::new(InferenceRuntime::default()),
+            exchanges: Arc::default(),
             #[cfg(not(any(target_os = "android", target_os = "ios")))]
             local_llama: Arc::new(std::sync::OnceLock::new()),
             llama_files: Arc::default(),
@@ -211,6 +213,10 @@ impl AppBackend {
 
     pub(crate) const fn inference_runtime(&self) -> &Arc<InferenceRuntime> {
         &self.inference_runtime
+    }
+
+    pub(crate) fn exchanges(&self) -> &crate::generation::exchange_log::ExchangeLog {
+        &self.exchanges
     }
 
     #[must_use]
@@ -1055,7 +1061,8 @@ impl AppBackend {
             Arc::clone(&self.inference_runtime),
             #[cfg(not(any(target_os = "android", target_os = "ios")))]
             self.local_llama(),
-        )?;
+        )?
+        .with_exchange_log(Arc::clone(&self.exchanges));
         self.register_provider_json_client(runtime.network.as_ref())
             .map_err(crate::ProviderRuntimeInitializationError::Network)?;
         Ok(runtime)

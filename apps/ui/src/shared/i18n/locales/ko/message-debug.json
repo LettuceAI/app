@@ -1,0 +1,88 @@
+{
+  "title": "메시지 디버그",
+  "hint": "이 답장에 쓰인 요청과 원본 JSON",
+  "copyEverything": "모두 복사",
+  "tabs": {
+    "messages": "메시지",
+    "details": "상세",
+    "raw": "원본 JSON"
+  },
+  "searchMessages": "메시지 검색",
+  "searchJson": "JSON 검색",
+  "format": {
+    "label": "메시지 형식",
+    "text": "텍스트",
+    "json": "JSON"
+  },
+  "roles": "역할",
+  "content": {
+    "label": "내용",
+    "text": "텍스트",
+    "media": "미디어",
+    "tool": "도구"
+  },
+  "newestFirst": "최신순",
+  "expandAll": "모두 펼치기",
+  "collapseAll": "모두 접기",
+  "copyShown": "표시된 항목 복사",
+  "clearFilters": "필터 지우기",
+  "emptyMessage": "텍스트 없음",
+  "characters": "{{value}}자",
+  "noRequest": {
+    "title": "기록된 요청이 없어요",
+    "description": "가져온 답장에는 저장된 요청이 없어요. 이 메시지에 대해 저장된 내용은 원본 JSON에 있어요."
+  },
+  "noJson": "표시할 내용이 없어요",
+  "requestNote": "전송할 때 앱이 기록한 요청이에요. 제공업체 형식으로 바꾸기 전의 내용이에요.",
+  "source": {
+    "label": "표시할 데이터",
+    "everything": "전체",
+    "request": "요청",
+    "message": "저장된 메시지",
+    "versions": "답장 버전",
+    "chat": "채팅",
+    "usage": "토큰 사용량",
+    "metrics": "성능",
+    "apiRequest": "API 요청",
+    "apiResponse": "API 응답"
+  },
+  "details": {
+    "reply": "답장",
+    "context": "컨텍스트",
+    "parameters": "매개변수",
+    "ids": "ID",
+    "model": "모델",
+    "provider": "제공업체",
+    "modelId": "모델 ID",
+    "operation": "작업",
+    "streaming": "스트리밍",
+    "prompt": "프롬프트",
+    "lorebooks": "로어북",
+    "created": "생성됨",
+    "inputTokens": "입력 토큰",
+    "outputTokens": "출력 토큰",
+    "totalTokens": "총 토큰",
+    "estimatedTokens": "예상 입력 토큰",
+    "messagesSent": "보낸 메시지",
+    "messagesLeftOut": "제외된 메시지",
+    "truncated": "잘림",
+    "inputBytes": "입력 크기(바이트)",
+    "yes": "예",
+    "no": "아니요",
+    "notSet": "설정 안 됨"
+  },
+  "copy": "복사",
+  "copied": "복사됨",
+  "clearSearch": "검색 지우기",
+  "onlyMatches": "일치 항목만",
+  "previousMatch": "이전 일치",
+  "nextMatch": "다음 일치",
+  "noMatch": "일치 없음",
+  "showing": "{{total}}개 중 {{shown}}개",
+  "noMatches": "검색과 일치하는 항목이 없어요.",
+  "cutShort": "너무 길어서 잘림",
+  "noResponse": {
+    "title": "기록된 API 응답이 없어요",
+    "description": "개발자 모드를 켠 상태에서 보낸 최근 API 호출만 앱을 닫을 때까지 보관돼요. 앱 안에서 실행되는 모델은 API를 호출하지 않아요."
+  }
+}
