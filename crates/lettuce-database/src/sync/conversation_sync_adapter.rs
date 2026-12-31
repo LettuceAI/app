@@ -777,6 +777,42 @@ fn insert_synced_message(
     Ok(())
 }
 
+/// Takes the incoming content of a revision or candidate both devices hold
+/// with other contents, as after separate 2.x edits of a migrated message.
+fn replace_parts(
+    transaction: &Transaction<'_>,
+    conversation_id: ConversationId,
+    (table, media_table, media_owner): (&str, &str, &str),
+    id: &str,
+    parts: &[MessagePart],
+    created_at: TimestampMillis,
+) -> Result<(), ConversationRepositoryError> {
+    let conversation_id = conversation_id.to_string();
+    transaction
+        .execute(
+            &format!("UPDATE {table} SET parts_json = ?3 WHERE conversation_id = ?1 AND id = ?2"),
+            params![conversation_id, id, slice::encode(&parts)?],
+        )
+        .map_err(storage)?;
+    transaction
+        .execute(
+            &format!("DELETE FROM {media_table} WHERE conversation_id = ?1 AND {media_owner} = ?2"),
+            params![conversation_id, id],
+        )
+        .map_err(storage)?;
+    for (ordinal, asset_id, role) in history::media_parts(parts)? {
+        transaction
+            .execute(
+                &format!("INSERT INTO {media_table} (conversation_id, {media_owner}, part_ordinal, asset_id, media_role, state, created_at) VALUES (?1, ?2, ?3, ?4, ?5, 'active', ?6)"),
+                params![conversation_id, id, ordinal, asset_id, role, created_at.get()],
+            )
+            .map_err(storage)?;
+    }
+    Ok(())
+}
+
+/// Merges a message both devices hold. The local parent stays when they
+/// disagree on it, as after one of them deleted the message in between.
 fn merge_message(
     transaction: &Transaction<'_>,
     incoming: &SyncConversationMessage,
@@ -787,13 +823,19 @@ fn merge_message(
     let current = &local.message.message;
     if incoming.message.copied_scene_source != local.message.copied_scene_source
         || message.branch_id != current.branch_id
-        || message.parent_message_id != current.parent_message_id
         || message.role != current.role
         || message.created_at != current.created_at
     {
         return Err(invalid_message());
     }
     let conversation_id = message.conversation_id;
+    for turn in &incoming.turns {
+        if matches!(turn.target, GenerationTarget::NewAssistant { .. })
+            && !local.turns.iter().any(|known| known.id == turn.id)
+        {
+            return Ok(());
+        }
+    }
     let (last_sequence, last_ordinal): (i64, i64) = transaction
         .query_row(
             "SELECT (SELECT COALESCE(max(sequence), 0) FROM conversation_message_revisions WHERE conversation_id = ?1 AND message_id = ?2), (SELECT COALESCE(max(ordinal), -1) FROM conversation_message_candidates WHERE conversation_id = ?1 AND message_id = ?2)",
@@ -831,14 +873,49 @@ fn merge_message(
         history::insert_turn(transaction, turn)?;
         history::settle_turn(transaction, Some(&numbered), turn, evidence)?;
     }
-    let known = local
-        .message
-        .revisions
-        .iter()
-        .map(|revision| revision.id)
-        .collect::<Vec<_>>();
+    for candidate in &incoming.message.candidates {
+        let known = local
+            .message
+            .candidates
+            .iter()
+            .find(|known| known.id == candidate.id);
+        if known.is_some_and(|known| known.parts != candidate.parts) {
+            replace_parts(
+                transaction,
+                conversation_id,
+                (
+                    "conversation_message_candidates",
+                    "candidate_media_refs",
+                    "candidate_id",
+                ),
+                &candidate.id.to_string(),
+                &candidate.parts,
+                candidate.created_at,
+            )?;
+        }
+    }
     for revision in &incoming.message.revisions {
-        if !known.contains(&revision.id) {
+        let known = local
+            .message
+            .revisions
+            .iter()
+            .find(|known| known.id == revision.id);
+        if let Some(known) = known {
+            if known.parts != revision.parts {
+                replace_parts(
+                    transaction,
+                    conversation_id,
+                    (
+                        "conversation_message_revisions",
+                        "revision_media_refs",
+                        "message_revision_id",
+                    ),
+                    &revision.id.to_string(),
+                    &revision.parts,
+                    revision.authored_at,
+                )?;
+            }
+        } else {
             sequence += 1;
             history::insert_revision(
                 transaction,

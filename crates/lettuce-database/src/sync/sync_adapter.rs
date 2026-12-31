@@ -1616,11 +1616,7 @@ fn record_not_synced(
         )
         .map_err(|_| ApplyOneError::Storage)?;
     if !recorded {
-        tracing::warn!(
-            kind,
-            reason = "the encoded entity exceeds the sync size limit",
-            "a synced entity is too large to sync"
-        );
+        tracing::warn!(kind, "an entity could not be synced");
         crate::purge::record_notice(
             connection,
             crate::PurgeNoticeEntity::SyncEntity,
@@ -1641,6 +1637,32 @@ fn repository_apply_error(error: RepositoryError) -> ApplyOneError {
         RepositoryError::Storage { .. } => ApplyOneError::Storage,
         _ => ApplyOneError::Corrupt,
     }
+}
+
+/// Whether two snapshots only disagree on when they were written, as records
+/// do that two devices migrated from the same 2.x data.
+fn same_content(current: &[u8], incoming: &[u8]) -> bool {
+    fn strip(value: &mut serde_json::Value) {
+        match value {
+            serde_json::Value::Array(items) => items.iter_mut().for_each(strip),
+            serde_json::Value::Object(fields) => {
+                for name in ["created_at", "updated_at", "import_run_id"] {
+                    fields.remove(name);
+                }
+                fields.values_mut().for_each(strip);
+            }
+            _ => {}
+        }
+    }
+    let read = |bytes| {
+        serde_json::from_slice::<serde_json::Value>(bytes)
+            .ok()
+            .map(|mut value| {
+                strip(&mut value);
+                value
+            })
+    };
+    read(current).is_some_and(|current| Some(current) == read(incoming))
 }
 
 fn insert_conflict(
@@ -1677,6 +1699,25 @@ fn insert_conflict(
         ],
     )
     .map_err(|_| ApplyOneError::Storage)?;
+    if change.operation() == ChangeOperation::Insert
+        && current_payload.is_some_and(|current| same_content(current, incoming_payload))
+    {
+        let settled_by = match current {
+            Some(current) if !winner_is_incoming => current,
+            _ => change,
+        };
+        tx.execute(
+            "UPDATE sync_conflicts SET status = 'resolved',
+               resolution_choice = 'superseded', resolved_by_change_id = ?2,
+               resolved_at = ?3 WHERE conflict_id = ?1 AND status = 'unresolved'",
+            params![
+                conflict_id.to_string(),
+                settled_by.id().as_uuid().to_string(),
+                now.get()
+            ],
+        )
+        .map_err(|_| ApplyOneError::Storage)?;
+    }
     Ok(())
 }
 
@@ -2298,6 +2339,12 @@ binding_codec!(
 fn conversation_apply_error(
     error: lettuce_conversations::ConversationRepositoryError,
 ) -> ApplyOneError {
+    if !matches!(
+        error,
+        lettuce_conversations::ConversationRepositoryError::NotFound
+    ) {
+        tracing::warn!(?error, "a synced conversation record was refused");
+    }
     match error {
         lettuce_conversations::ConversationRepositoryError::NotFound
         | lettuce_conversations::ConversationRepositoryError::Busy => ApplyOneError::Pending,
@@ -2351,6 +2398,9 @@ const CONVERSATION_CODEC: SnapshotCodec = SnapshotCodec {
     materialize: |tx, _, bytes| {
         let root: crate::sync::conversation_sync_adapter::SyncConversationRoot =
             serde_json::from_slice(bytes).map_err(|_| ApplyOneError::Corrupt)?;
+        let root =
+            crate::conversation::conversation_artifact_adapter::sync_localize_snapshots(tx, root)
+                .map_err(|_| ApplyOneError::Storage)?;
         crate::sync::conversation_sync_adapter::sync_replace_conversation_root(tx, &root)
             .map_err(conversation_apply_error)?;
         Ok(true)
@@ -3128,6 +3178,10 @@ const CONVERSATION_MESSAGE_CODEC: SnapshotCodec = SnapshotCodec {
     },
     materialize: |tx, id, bytes| {
         let message = decode_message(id, bytes)?;
+        let message = crate::conversation::conversation_artifact_adapter::sync_localize_snapshots(
+            tx, message,
+        )
+        .map_err(|_| ApplyOneError::Storage)?;
         crate::sync::conversation_sync_adapter::sync_merge_conversation_message(tx, &message)
             .map_err(conversation_apply_error)?;
         Ok(true)
@@ -4381,10 +4435,21 @@ fn settle_snapshot_change(
     if winner_is_incoming && !same {
         unmaterialized = !(codec.materialize)(tx, change.entity().id(), payload.bytes())?;
     }
+    let kept_local = matches!(
+        codec.kind,
+        lettuce_sync::CONVERSATION_MESSAGE_SYNC_KIND | lettuce_sync::CONVERSATION_SYNC_KIND
+    ) && winner_is_incoming
+        && !same
+        && !unmaterialized
+        && match &current_payload {
+            Some(before) => (codec.current)(tx, change.entity().id())?
+                .is_some_and(|after| after.content_hash() == before.content_hash()),
+            None => false,
+        };
     if unmaterialized && current_payload.is_none() {
         return Ok(false);
     }
-    if conflict || unmaterialized {
+    if conflict || unmaterialized || kept_local {
         let current_bytes = current_payload
             .as_ref()
             .map(CanonicalPayload::bytes)
@@ -4395,7 +4460,7 @@ fn settle_snapshot_change(
             current_change.as_ref(),
             Some(current_bytes),
             payload.bytes(),
-            winner_is_incoming && !unmaterialized,
+            winner_is_incoming && !unmaterialized && !kept_local,
             now,
         )?;
     }
@@ -4439,21 +4504,8 @@ fn settle_media_asset_change(
     {
         return Ok(false);
     }
-    let expected = incoming.asset;
-    if current.kind != expected.kind
-        || current.origin != expected.origin
-        || current.created_at != expected.created_at
-        || blob.content_hash != incoming.blob.content_hash
-        || blob.kind != incoming.blob.kind
-        || blob.mime_type != incoming.blob.mime_type
-        || blob.byte_size != incoming.blob.byte_size
-        || blob.width != incoming.blob.width
-        || blob.height != incoming.blob.height
-        || blob.duration_ms != incoming.blob.duration_ms
-        || blob.validation_version != incoming.blob.validation_version
-        || blob.state != lettuce_media::BlobState::Ready
-    {
-        return Err(ApplyOneError::Corrupt);
+    if blob.content_hash != incoming.blob.content_hash {
+        tracing::warn!(asset_id = %id, "a synced image differs from the local one and was not replaced");
     }
     Ok(false)
 }
@@ -4542,9 +4594,9 @@ fn defer_change(
     Ok(())
 }
 
-/// Settles a journaled change inside a savepoint. A change waiting for an
-/// entity that is not here yet (its owner, derivation source or media), or
-/// behind an earlier deferred change of the same entity, is rolled back and
+/// Settles a journaled change inside a savepoint. A change that contradicts
+/// local data, waits for an entity that is not here yet (its owner, derivation
+/// source or media), or is behind an earlier deferred change of the same entity, is rolled back and
 /// queued per entity instead of holding the batch, so the origin's later
 /// changes still apply; deferred changes are settled again after every batch
 /// and media phase.
@@ -4570,17 +4622,31 @@ fn settle_or_defer(
             .map_err(|_| ApplyOneError::Storage)?;
             Ok(Some(conflict))
         }
-        Err(error @ (ApplyOneError::Pending | ApplyOneError::Unencodable)) => {
+        Err(
+            error @ (ApplyOneError::Pending | ApplyOneError::Unencodable | ApplyOneError::Corrupt),
+        ) => {
             tx.execute_batch("ROLLBACK TO sync_settle; RELEASE sync_settle")
                 .map_err(|_| ApplyOneError::Storage)?;
             defer_change(tx, change, now)?;
-            if matches!(error, ApplyOneError::Unencodable) {
+            if !matches!(error, ApplyOneError::Pending) {
+                tracing::warn!(
+                    entity = change.entity().kind(),
+                    entity_id = change.entity().id(),
+                    operation = ?change.operation(),
+                    ?error,
+                    "a received change could not be applied and was set aside"
+                );
                 record_not_synced(tx, change.entity().kind(), change.entity().id(), now)?;
             }
             Ok(None)
         }
         Err(error) => {
             let _ = tx.execute_batch("ROLLBACK TO sync_settle; RELEASE sync_settle");
+            tracing::warn!(
+                entity = change.entity().kind(),
+                ?error,
+                "a received change failed"
+            );
             Err(error)
         }
     }
@@ -6041,6 +6107,85 @@ mod tests {
             .collect::<rusqlite::Result<Vec<_>>>()
             .expect("kept");
         assert_eq!(kept, [("deferred".to_owned(), 30)]);
+    }
+
+    #[test]
+    fn a_change_that_cannot_be_applied_does_not_stop_the_others() {
+        let source = Database::open_in_memory().expect("source");
+        let target = Database::open_in_memory().expect("target");
+        let artifact = "00000000-0000-4000-8000-000000000001";
+        let snapshot = serde_json::json!({
+            "reference": {
+                "source": {"kind": "prompt", "id": "00000000-0000-4000-8000-000000000002"},
+                "source_revision": 1,
+                "artifact_id": artifact,
+                "digest": "ab".repeat(32),
+                "schema_version": 1,
+                "byte_size": 2,
+            },
+            "codec": "json",
+            "bytes": "e30=",
+        });
+        source
+            .record_local_change(
+                OperationId::new(),
+                NewCanonicalChange::new(
+                    SyncEntity::new(lettuce_sync::CONVERSATION_SNAPSHOT_SYNC_KIND, artifact)
+                        .expect("entity"),
+                    ChangeOperation::Insert,
+                    None,
+                    Some(
+                        CanonicalPayload::new(
+                            lettuce_sync::CONVERSATION_SNAPSHOT_SYNC_SCHEMA,
+                            lettuce_sync::CONVERSATION_SNAPSHOT_SYNC_VERSION,
+                            serde_json::to_vec(&snapshot).expect("snapshot"),
+                        )
+                        .expect("payload"),
+                    ),
+                )
+                .expect("change"),
+                TimestampMillis::new(10),
+            )
+            .expect("record");
+        let persona = Persona::new(
+            lettuce_types::PersonaId::new(),
+            "Kept".into(),
+            "Description".into(),
+            TimestampMillis::new(10),
+        )
+        .expect("persona");
+        PersonaRepository::create(&source, persona.clone()).expect("create");
+        source
+            .journal_current_state(TimestampMillis::new(20))
+            .expect("journal");
+        let changes = source
+            .outbound_changes(&CausalFrontier::new(), 100, 1 << 20)
+            .expect("outbound")
+            .changes;
+        let batch = OperationId::new();
+        target
+            .stage_incoming_batch(
+                source
+                    .local_device_id(TimestampMillis::new(20))
+                    .expect("device"),
+                batch,
+                &canonical_batch_hash(&changes),
+                &changes,
+                TimestampMillis::new(30),
+            )
+            .expect("stage");
+        let result = target
+            .apply_incoming_batch(batch, TimestampMillis::new(30))
+            .expect("apply");
+        assert_eq!(result.state, IncomingBatchState::Committed);
+        assert!(
+            PersonaRepository::get(&target, persona.id)
+                .expect("read")
+                .is_some()
+        );
+        let notices = target.purge_notices().expect("notices");
+        assert_eq!(notices.len(), 1);
+        assert_eq!(notices[0].reason, crate::PurgeNoticeReason::NotSynced);
     }
 
     #[test]

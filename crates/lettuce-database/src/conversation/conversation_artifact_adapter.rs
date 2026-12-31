@@ -246,7 +246,9 @@ pub(crate) fn snapshot_draft_in(
 }
 
 /// Stages a synced snapshot artifact through the same verified path as a
-/// local launch; an existing different artifact under the id is a conflict.
+/// local launch. Devices that upgraded from 2.x separately derive the same id
+/// for different contents; the incoming one is then stored under
+/// `alternate_snapshot_id`.
 pub(crate) fn sync_stage_snapshot(
     transaction: &Transaction<'_>,
     artifact: &SyncSnapshotArtifact,
@@ -259,22 +261,110 @@ pub(crate) fn sync_stage_snapshot(
             reason: error.to_string(),
         })?;
     let reference = &artifact.reference;
-    stage_snapshot_in_transaction(
-        transaction,
-        SnapshotArtifactDraft {
-            source: reference.source,
-            source_revision: reference.source_revision,
-            artifact_id: reference.artifact_id,
-            digest: reference.digest.clone(),
-            schema_version: reference.schema_version,
-            byte_size: reference.byte_size,
-            codec: artifact.codec,
-            retention: ArtifactRetention::Conversation,
-            bytes: ProtectedArtifactBytes::new(bytes)?,
-        },
-        created_at,
-    )?;
+    let stage = |artifact_id| {
+        stage_snapshot_in_transaction(
+            transaction,
+            SnapshotArtifactDraft {
+                source: reference.source,
+                source_revision: reference.source_revision,
+                artifact_id,
+                digest: reference.digest.clone(),
+                schema_version: reference.schema_version,
+                byte_size: reference.byte_size,
+                codec: artifact.codec,
+                retention: ArtifactRetention::Conversation,
+                bytes: ProtectedArtifactBytes::new(bytes.clone())?,
+            },
+            created_at,
+        )
+    };
+    match stage(reference.artifact_id) {
+        Err(ArtifactError::ImmutableConflict) => {
+            stage(alternate_snapshot_id(reference))?;
+        }
+        staged => {
+            staged?;
+        }
+    }
     Ok(())
+}
+
+fn alternate_snapshot_id(reference: &ProtectedSnapshotRef) -> SnapshotArtifactId {
+    let identity = serde_json::to_vec(reference).expect("snapshot reference serializes");
+    SnapshotArtifactId::from_uuid(uuid::Uuid::new_v5(
+        &reference.artifact_id.as_uuid(),
+        &identity,
+    ))
+}
+
+/// Points the snapshot references of a synced value at the alternate id
+/// wherever this device holds other contents under the original one.
+pub(crate) fn sync_localize_snapshots<T>(
+    transaction: &Transaction<'_>,
+    value: T,
+) -> Result<T, ArtifactError>
+where
+    T: serde::Serialize + serde::de::DeserializeOwned,
+{
+    fn localize(
+        transaction: &Transaction<'_>,
+        value: &mut serde_json::Value,
+    ) -> Result<bool, ArtifactError> {
+        if value.get("artifact_id").is_some()
+            && let Ok(mut reference) =
+                <ProtectedSnapshotRef as serde::Deserialize>::deserialize(&*value)
+        {
+            let (source_kind, source_id) = source_parts(reference.source);
+            let differs: bool = transaction
+                .query_row(
+                    "SELECT EXISTS(SELECT 1 FROM conversation_snapshot_artifacts
+                     WHERE artifact_id = ?1 AND NOT (source_kind = ?2 AND source_id = ?3
+                       AND source_revision = ?4 AND digest = ?5 AND schema_version = ?6
+                       AND byte_size = ?7))",
+                    params![
+                        reference.artifact_id.to_string(),
+                        source_kind,
+                        source_id,
+                        sql_u64(reference.source_revision.get())?,
+                        reference.digest.as_str(),
+                        i64::from(reference.schema_version),
+                        sql_u64(reference.byte_size)?,
+                    ],
+                    |row| row.get(0),
+                )
+                .map_err(db_error)?;
+            if differs {
+                reference.artifact_id = alternate_snapshot_id(&reference);
+                *value = serde_json::to_value(&reference).map_err(json_error)?;
+            }
+            return Ok(differs);
+        }
+        let mut changed = false;
+        match value {
+            serde_json::Value::Array(items) => {
+                for item in items {
+                    changed |= localize(transaction, item)?;
+                }
+            }
+            serde_json::Value::Object(fields) => {
+                for field in fields.values_mut() {
+                    changed |= localize(transaction, field)?;
+                }
+            }
+            _ => {}
+        }
+        Ok(changed)
+    }
+    fn json_error(error: serde_json::Error) -> ArtifactError {
+        ArtifactError::Storage {
+            reason: error.to_string(),
+        }
+    }
+    let mut document = serde_json::to_value(&value).map_err(json_error)?;
+    if localize(transaction, &mut document)? {
+        return serde_json::from_value(document).map_err(json_error);
+    }
+    Ok(value)
 }
 
 /// Writes a backed-up protected artifact row with its verified bytes.
