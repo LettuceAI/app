@@ -3,6 +3,8 @@ pub(crate) mod legacy_asr_learning_transfer;
 pub(crate) mod legacy_audio_import;
 pub(crate) mod legacy_character_import;
 pub(crate) mod legacy_creation_import;
+#[cfg(test)]
+mod legacy_damage_tests;
 pub(crate) mod legacy_database_inventory;
 pub(crate) mod legacy_direct_conversation_import;
 pub(crate) mod legacy_group_conversation_import;
