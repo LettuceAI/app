@@ -160,8 +160,10 @@ impl<'a, S: SecretStore + ?Sized> LegacyRestoreCoordinator<'a, S> {
         check("decode", None)?;
         let inventory = lettuce_transfer::decode_legacy_backup_inventory(backup, password)
             .map_err(LegacyRestoreError::Inventory)?;
-        let compatibility = lettuce_transfer::plan_legacy_backup_compatibility(inventory)
-            .map_err(LegacyRestoreError::Compatibility)?;
+        let compatibility =
+            lettuce_transfer::plan_legacy_backup_recovering(|| Ok(inventory.clone()))
+                .map_err(LegacyRestoreError::Compatibility)?;
+        drop(inventory);
         check("stage", None)?;
         let staging =
             BackupRestoreWorkspace::open(self.workspace_root.join(restore_id.to_string()))

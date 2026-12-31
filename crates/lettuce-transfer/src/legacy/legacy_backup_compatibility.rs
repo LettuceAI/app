@@ -435,6 +435,10 @@ fn damage(error: &LegacyBackupCompatibilityError) -> Option<Damage> {
             LegacyBackupGroupSessionError::Malformed { field }
             | LegacyBackupGroupSessionError::Orphan { field },
         ) => (LegacyBackupDocumentKind::GroupSessions, field),
+        Error::MemoryEmbeddings(
+            LegacyBackupMemoryEmbeddingError::Malformed { field }
+            | LegacyBackupMemoryEmbeddingError::Conflict { field },
+        ) => (LegacyBackupDocumentKind::MemoryEmbeddings, field),
         _ => return None,
     };
     let (index, path) = field.strip_prefix('[')?.split_once(']')?;
@@ -907,6 +911,38 @@ mod tests {
             ["usage_records:bad:prompt_tokens", "usage_records:good"]
         );
         assert_eq!(plan.legacy_import_plan().later_skips, plan.left_out);
+    }
+
+    #[test]
+    fn a_damaged_memory_owner_is_left_out_and_the_rest_is_planned() {
+        let mut source = inventory();
+        source.documents.push(LegacyBackupDocument {
+            kind: LegacyBackupDocumentKind::MemoryEmbeddings,
+            bytes: Zeroizing::new(
+                serde_json::to_vec(&serde_json::json!([{
+                    "session_id": "00000000-0000-4000-8000-000000000001",
+                    "session_kind": "retired",
+                    "memory_embeddings": "[]"
+                }]))
+                .expect("memory owners"),
+            ),
+        });
+        assert!(plan_legacy_backup_compatibility(source.clone()).is_err());
+
+        let plan = plan_legacy_backup_recovering(|| {
+            Ok::<_, LegacyBackupCompatibilityError>(source.clone())
+        })
+        .expect("recovered plan");
+
+        plan.verify_seal().expect("recovered plan stays sealed");
+        assert!(plan.memory_embeddings().owners.is_empty());
+        assert_eq!(
+            plan.left_out
+                .iter()
+                .map(|skip| skip.source_key.as_str())
+                .collect::<Vec<_>>(),
+            ["memory_embeddings:0"]
+        );
     }
 
     #[test]
