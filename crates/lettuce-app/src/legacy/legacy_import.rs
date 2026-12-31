@@ -282,13 +282,20 @@ fn validate_plan(
 
 fn legacy_value_skip(skip: &lettuce_transfer::LegacyImportSkip, prefixes: &[&str]) -> bool {
     use lettuce_transfer::LegacyImportSkipReason::{MalformedLegacyValue, UnknownLegacyValue};
-    const FALLBACKS: [(&str, lettuce_transfer::LegacyImportSkipReason); 15] = [
+    const FALLBACKS: [(&str, lettuce_transfer::LegacyImportSkipReason); 22] = [
         ("provider_credentials.config", MalformedLegacyValue),
         (
             "provider_credentials.config.sproutUrl",
             MalformedLegacyValue,
         ),
         ("provider_credentials.headers", MalformedLegacyValue),
+        ("provider_credentials.base_url", MalformedLegacyValue),
+        ("provider_credentials.label", MalformedLegacyValue),
+        ("models.display_name", MalformedLegacyValue),
+        ("prompt_templates.name", MalformedLegacyValue),
+        ("personas.title", MalformedLegacyValue),
+        ("personas.nickname", MalformedLegacyValue),
+        ("lorebooks.name", MalformedLegacyValue),
         ("provider_credentials.provider_id", UnknownLegacyValue),
         ("models.provider_id", UnknownLegacyValue),
         ("models.input_scopes", MalformedLegacyValue),
@@ -537,34 +544,37 @@ fn valid_media_skips(
         .all(|pair| (pair[0].kind, &pair[0].source_key) < (pair[1].kind, &pair[1].source_key))
         && media.skipped.iter().all(|skip| {
             recorded_conversation_or_playground_media(skip)
-                || skip.reason == lettuce_transfer::LegacyImportSkipReason::MissingMediaFile
-                    && match skip.kind {
-                        PersonaAvatar => persona(&skip.source_key).is_some_and(|persona| {
-                            persona.avatar.is_none() && persona.avatar_crop.is_none()
-                        }),
-                        PersonaDesignReference => {
-                            skip.source_key
-                                .split_once(':')
-                                .is_some_and(|(id, locator)| {
-                                    persona(id).is_some_and(|persona| {
-                                        persona
-                                            .design_references
-                                            .iter()
-                                            .all(|reference| reference.locator != locator)
-                                    })
+                || matches!(
+                    skip.reason,
+                    lettuce_transfer::LegacyImportSkipReason::MissingMediaFile
+                        | lettuce_transfer::LegacyImportSkipReason::MalformedLegacyValue
+                ) && match skip.kind {
+                    PersonaAvatar => persona(&skip.source_key).is_some_and(|persona| {
+                        persona.avatar.is_none() && persona.avatar_crop.is_none()
+                    }),
+                    PersonaDesignReference => {
+                        skip.source_key
+                            .split_once(':')
+                            .is_some_and(|(id, locator)| {
+                                persona(id).is_some_and(|persona| {
+                                    persona
+                                        .design_references
+                                        .iter()
+                                        .all(|reference| reference.locator != locator)
                                 })
-                        }
-                        LorebookAvatar => lorebooks.lorebooks.iter().any(|lorebook| {
-                            lorebook.id.to_string() == skip.source_key && lorebook.avatar.is_none()
-                        }),
-                        lettuce_transfer::LegacyImportSkipKind::CharacterMedia
-                        | lettuce_transfer::LegacyImportSkipKind::GroupMedia => {
-                            skip.source_key.split_once(':').is_some_and(|(id, slot)| {
-                                uuid::Uuid::parse_str(id).is_ok() && !slot.is_empty()
                             })
-                        }
-                        _ => false,
                     }
+                    LorebookAvatar => lorebooks.lorebooks.iter().any(|lorebook| {
+                        lorebook.id.to_string() == skip.source_key && lorebook.avatar.is_none()
+                    }),
+                    lettuce_transfer::LegacyImportSkipKind::CharacterMedia
+                    | lettuce_transfer::LegacyImportSkipKind::GroupMedia => {
+                        skip.source_key.split_once(':').is_some_and(|(id, slot)| {
+                            uuid::Uuid::parse_str(id).is_ok() && !slot.is_empty()
+                        })
+                    }
+                    _ => false,
+                }
         })
 }
 

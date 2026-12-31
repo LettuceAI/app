@@ -172,7 +172,15 @@ where
                         },
                     ),
                 )
-                .map_err(LegacyMediaImportError::Media)?;
+                .map_err(|error| {
+                    tracing::warn!(
+                        path = %candidate.relative_path,
+                        byte_len = candidate.byte_len,
+                        %error,
+                        "a legacy media file could not be imported"
+                    );
+                    LegacyMediaImportError::Media(error)
+                })?;
             if ingested.asset.id != destination_asset_id
                 || ingested.blob.content_hash != candidate.content_hash
                 || ingested.blob.byte_size != candidate.byte_len

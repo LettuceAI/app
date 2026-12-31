@@ -14,6 +14,7 @@ pub(crate) mod legacy_backup_media;
 pub(crate) mod legacy_backup_memory_embeddings;
 pub(crate) mod legacy_backup_model_settings;
 pub(crate) mod legacy_backup_pricing;
+mod legacy_backup_recovery;
 pub(crate) mod legacy_backup_scheduled_notes;
 pub(crate) mod legacy_backup_sessions;
 pub(crate) mod legacy_backup_usage;

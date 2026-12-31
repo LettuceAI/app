@@ -574,11 +574,25 @@ fn map_personas(
     let mut personas = Vec::with_capacity(rows.len());
     let mut ids = BTreeSet::new();
     let mut default_persona_id = None;
-    for row in rows {
+    for mut row in rows {
         report_extra(LegacyBackupDocumentKind::Personas, &row.extra, notices);
         let id: PersonaId = parse_id(&row.id, LegacyBackupDocumentKind::Personas, "id")?;
         require_unique(&mut ids, id, LegacyBackupDocumentKind::Personas, "id")?;
         require_nonblank(&row.title, LegacyBackupDocumentKind::Personas, "title")?;
+        if crate::shorten_label(&mut row.title) {
+            skipped.push(crate::legacy_value_skip(
+                "personas.title",
+                &row.id,
+                crate::LegacyImportSkipReason::MalformedLegacyValue,
+            ));
+        }
+        if row.nickname.as_mut().is_some_and(crate::shorten_label) {
+            skipped.push(crate::legacy_value_skip(
+                "personas.nickname",
+                &row.id,
+                crate::LegacyImportSkipReason::MalformedLegacyValue,
+            ));
+        }
         validate_timestamps(
             row.created_at,
             row.updated_at,
@@ -675,11 +689,18 @@ pub(crate) fn map_lorebooks(
     let mut skipped = Vec::new();
     let mut books = Vec::with_capacity(rows.len());
     let mut book_ids = BTreeSet::new();
-    for row in rows {
+    for mut row in rows {
         report_extra(LegacyBackupDocumentKind::Lorebooks, &row.extra, notices);
         let id: LorebookId = parse_id(&row.id, LegacyBackupDocumentKind::Lorebooks, "id")?;
         require_unique(&mut book_ids, id, LegacyBackupDocumentKind::Lorebooks, "id")?;
         require_nonblank(&row.name, LegacyBackupDocumentKind::Lorebooks, "name")?;
+        if crate::shorten_label(&mut row.name) {
+            skipped.push(crate::legacy_value_skip(
+                "lorebooks.name",
+                &row.id,
+                crate::LegacyImportSkipReason::MalformedLegacyValue,
+            ));
+        }
         validate_timestamps(
             row.created_at,
             row.updated_at,
@@ -845,7 +866,7 @@ pub(crate) struct CharacterRowReferences<'a> {
 }
 
 pub(crate) fn map_character_row(
-    row: CharacterRow,
+    mut row: CharacterRow,
     references: &CharacterRowReferences<'_>,
     ids: &mut BTreeSet<CharacterId>,
     skipped: &mut Vec<crate::LegacyImportSkip>,
@@ -863,6 +884,20 @@ pub(crate) fn map_character_row(
     let id: CharacterId = parse_id(&row.id, LegacyBackupDocumentKind::Characters, "id")?;
     require_unique(ids, id, LegacyBackupDocumentKind::Characters, "id")?;
     require_nonblank(&row.name, LegacyBackupDocumentKind::Characters, "name")?;
+    if crate::shorten_label(&mut row.name) {
+        skipped.push(crate::legacy_value_skip(
+            "characters.name",
+            &row.id,
+            crate::LegacyImportSkipReason::MalformedLegacyValue,
+        ));
+    }
+    if row.nickname.as_mut().is_some_and(crate::shorten_label) {
+        skipped.push(crate::legacy_value_skip(
+            "characters.nickname",
+            &row.id,
+            crate::LegacyImportSkipReason::MalformedLegacyValue,
+        ));
+    }
     validate_timestamps(
         row.created_at,
         row.updated_at,
@@ -1391,7 +1426,7 @@ fn map_groups(
     let prompt_purposes = prompt_purposes(prompts);
     let mut group_ids = BTreeSet::new();
     let mut result = Vec::with_capacity(rows.len());
-    for row in rows {
+    for mut row in rows {
         report_extra(
             LegacyBackupDocumentKind::GroupCharacters,
             &row.extra,
@@ -1405,6 +1440,13 @@ fn map_groups(
             "id",
         )?;
         require_nonblank(&row.name, LegacyBackupDocumentKind::GroupCharacters, "name")?;
+        if crate::shorten_label(&mut row.name) {
+            skipped.push(crate::legacy_value_skip(
+                "group_characters.name",
+                &row.id,
+                crate::LegacyImportSkipReason::MalformedLegacyValue,
+            ));
+        }
         validate_timestamps(
             row.created_at,
             row.updated_at,
@@ -2064,7 +2106,7 @@ fn legacy_crop(
     match (x, y, scale) {
         (None, None, None) => Ok(None),
         (Some(x), Some(y), Some(scale))
-            if x.is_finite() && y.is_finite() && scale.is_finite() && scale > 0.0 =>
+            if scale > 0.0 && Crop::new(x as f32, y as f32, scale as f32).is_ok() =>
         {
             Ok(Some(LegacyCrop { x, y, scale }))
         }

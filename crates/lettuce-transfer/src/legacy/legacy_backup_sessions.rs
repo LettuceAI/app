@@ -334,6 +334,13 @@ fn map_sessions(
                 present
             });
         }
+        if crate::shorten_label(&mut row.title) {
+            skipped.push(crate::legacy_value_skip(
+                "sessions.title",
+                &row.id,
+                crate::LegacyImportSkipReason::MalformedLegacyValue,
+            ));
+        }
         for field in repair_session_settings(&mut row) {
             skipped.push(crate::legacy_value_skip(
                 &format!("sessions.{field}"),
@@ -497,8 +504,11 @@ fn map_messages(
         }
         let mut model_source_id = row.model_id.map(|id| {
             crate::legacy::legacy_backup_configuration::canonical_model_id(
-                &id, notices, &format!("{path}.model_id"),
-            ).to_string()
+                &id,
+                notices,
+                &format!("{path}.model_id"),
+            )
+            .to_string()
         });
         if model_source_id
             .take_if(|id| !model_ids.contains(id))
@@ -534,7 +544,9 @@ fn map_messages(
             .as_ref()
             .is_some_and(|id| !variants.iter().any(|variant| variant.source_id == *id))
         {
-            selected_variant_source_id = variants.iter().rev()
+            selected_variant_source_id = variants
+                .iter()
+                .rev()
                 .find(|variant| variant.content == row.content)
                 .map(|variant| variant.source_id.clone());
             skipped.push(crate::LegacyImportSkip {
@@ -674,7 +686,6 @@ fn repair_session_graph(
         .iter()
         .map(|session| LegacySessionLinks {
             source_id: session.source_id.clone(),
-            owner_source_id: Some(session.character_source_id.clone()),
             parent_session_source_id: session.parent_session_source_id.clone(),
             root_session_source_id: session.root_session_source_id.clone(),
             branched_from_message_source_id: session.branched_from_message_source_id.clone(),
@@ -695,7 +706,6 @@ fn repair_session_graph(
 
 pub(crate) struct LegacySessionLinks {
     pub(crate) source_id: String,
-    pub(crate) owner_source_id: Option<String>,
     pub(crate) parent_session_source_id: Option<String>,
     pub(crate) root_session_source_id: String,
     pub(crate) branched_from_message_source_id: Option<String>,
@@ -703,8 +713,8 @@ pub(crate) struct LegacySessionLinks {
 }
 
 /// Clears branch links that no longer resolve and records each one as a
-/// skip: a parent or root that was deleted or belongs to another owner, a
-/// parent chain that loops, and a branch message missing from the session.
+/// skip: a parent or root that was deleted, a parent chain that loops, and a
+/// branch message missing from the session.
 /// The root becomes the topmost surviving ancestor.
 pub(crate) fn repair_legacy_session_links(
     links: &mut [LegacySessionLinks],
@@ -723,24 +733,19 @@ pub(crate) fn repair_legacy_session_links(
             reason,
         });
     };
-    for position in 0..links.len() {
-        let Some(parent_id) = links[position].parent_session_source_id.clone() else {
+    for link in links.iter_mut() {
+        let Some(parent_id) = &link.parent_session_source_id else {
             continue;
         };
-        let reason = match index.get(&parent_id) {
-            None => Some(crate::LegacyImportSkipReason::MissingSession),
-            Some(&parent) if links[parent].owner_source_id != links[position].owner_source_id => {
-                Some(crate::LegacyImportSkipReason::IncompatibleReference)
-            }
-            Some(_) if parent_id == links[position].source_id => {
-                Some(crate::LegacyImportSkipReason::MalformedLegacyValue)
-            }
-            Some(_) => None,
+        let reason = if !index.contains_key(parent_id) {
+            crate::LegacyImportSkipReason::MissingSession
+        } else if *parent_id == link.source_id {
+            crate::LegacyImportSkipReason::MalformedLegacyValue
+        } else {
+            continue;
         };
-        if let Some(reason) = reason {
-            links[position].parent_session_source_id = None;
-            record("parent_session_id", &links[position].source_id, reason);
-        }
+        link.parent_session_source_id = None;
+        record("parent_session_id", &link.source_id, reason);
     }
     for position in 0..links.len() {
         let mut visited = BTreeSet::from([position]);
@@ -775,9 +780,6 @@ pub(crate) fn repair_legacy_session_links(
         if links[position].root_session_source_id != root_id {
             let reason = match index.get(&links[position].root_session_source_id) {
                 None => crate::LegacyImportSkipReason::MissingSession,
-                Some(&root) if links[root].owner_source_id != links[position].owner_source_id => {
-                    crate::LegacyImportSkipReason::IncompatibleReference
-                }
                 Some(_) => crate::LegacyImportSkipReason::MalformedLegacyValue,
             };
             record("root_session_id", &links[position].source_id, reason);
@@ -1256,11 +1258,13 @@ mod tests {
     fn recovery_preserves_chat_and_other_variants_across_many_damaged_fields() {
         let character = id(1);
         let root = id(2);
-        let mut messages = (10..521).map(|index| {
-            let mut row = message(&id(index), None, None);
-            row["attachments"] = json!("broken");
-            row
-        }).collect::<Vec<_>>();
+        let mut messages = (10..521)
+            .map(|index| {
+                let mut row = message(&id(index), None, None);
+                row["attachments"] = json!("broken");
+                row
+            })
+            .collect::<Vec<_>>();
         messages[0]["memory_refs"] = Value::Null;
         messages[1]["used_lorebook_entries"] = json!(["entry"]);
         let mut reply = message(&id(600), None, Some(&id(601)));
@@ -1268,8 +1272,9 @@ mod tests {
         let mut other = reply["variants"][0].clone();
         other["content"] = json!("Other");
         other["id"] = json!(id(602));
-        reply["variants"].as_array_mut().unwrap().push(other.clone());
-        reply["variants"].as_array_mut().unwrap().push(other);
+        let variants = reply["variants"].as_array_mut().expect("variants");
+        variants.push(other.clone());
+        variants.push(other);
         reply["selected_variant_id"] = json!("deleted");
         messages.push(reply);
         let inventory = LegacyBackupInventory {
@@ -1279,18 +1284,23 @@ mod tests {
             app_version: "legacy".into(),
             source_hash: ContentHash::parse("77".repeat(32)).expect("hash"),
             documents: vec![
-                document(LegacyBackupDocumentKind::Characters, json!([{
-                    "id": character, "name": "Mira", "created_at": 1, "updated_at": 1
-                }])),
-                document(LegacyBackupDocumentKind::Sessions, json!([
-                    session(&root, &character, None, &root, None, messages)
-                ])),
+                document(
+                    LegacyBackupDocumentKind::Characters,
+                    json!([{
+                        "id": character, "name": "Mira", "created_at": 1, "updated_at": 1
+                    }]),
+                ),
+                document(
+                    LegacyBackupDocumentKind::Sessions,
+                    json!([session(&root, &character, None, &root, None, messages)]),
+                ),
             ],
             media: vec![],
         };
         let plan = crate::plan_legacy_backup_recovering(|| {
             Ok::<_, crate::LegacyBackupCompatibilityError>(inventory.clone())
-        }).expect("recovered");
+        })
+        .expect("recovered");
         plan.verify_seal().expect("sealed");
         let messages = &plan.direct_sessions().sessions[0].messages;
         assert_eq!(messages.len(), 512);
@@ -1481,11 +1491,15 @@ mod tests {
         .expect("a deleted parent or a cross-character branch keeps the chat");
         assert_eq!(plan.sessions.len(), 2);
         for session in &plan.sessions {
-            assert_eq!(session.parent_session_source_id, None);
-            assert_eq!(session.root_session_source_id, session.source_id);
+            assert_eq!(session.root_session_source_id, root);
             assert_eq!(session.branched_from_message_source_id, None);
             assert_eq!(session.messages.len(), 1);
         }
+        assert_eq!(plan.sessions[0].parent_session_source_id, None);
+        assert_eq!(
+            plan.sessions[1].parent_session_source_id.as_deref(),
+            Some(root.as_str())
+        );
         let link = |field: &str, id: &str, reason| crate::LegacyImportSkip {
             kind: crate::LegacyImportSkipKind::SessionLink,
             source_key: format!("sessions.{field}:{id}"),
@@ -1506,16 +1520,6 @@ mod tests {
                 "branched_from_message_id",
                 &root,
                 crate::LegacyImportSkipReason::MissingMessage,
-            ),
-            link(
-                "parent_session_id",
-                &cross_branch,
-                crate::LegacyImportSkipReason::IncompatibleReference,
-            ),
-            link(
-                "root_session_id",
-                &cross_branch,
-                crate::LegacyImportSkipReason::IncompatibleReference,
             ),
         ];
         expected.sort();

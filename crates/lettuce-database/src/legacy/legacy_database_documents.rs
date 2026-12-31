@@ -3,7 +3,7 @@ use std::{collections::HashMap, path::Path};
 use lettuce_transfer::{
     LegacyBackupDocument, LegacyBackupDocumentKind, LegacyDatabasePreflightError,
 };
-use rusqlite::{Connection, Row, params};
+use rusqlite::{Connection, RowIndex, params, types::ValueRef};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 use zeroize::Zeroizing;
@@ -176,23 +176,161 @@ fn rows<P, F>(
     connection: &Connection,
     sql: &str,
     params: P,
-    map: F,
+    mut map: F,
 ) -> Result<Vec<Value>, LegacyDatabasePreflightError>
 where
     P: rusqlite::Params,
-    F: FnMut(&Row<'_>) -> rusqlite::Result<Value>,
+    F: FnMut(&LegacyRow<'_>) -> rusqlite::Result<Value>,
 {
-    let mut statement = connection
-        .prepare(sql)
-        .map_err(|_| LegacyDatabasePreflightError::InvalidSchema)?;
+    let mut statement = prepare(connection, sql)?;
     statement
-        .query_map(params, map)
+        .query_map(params, |row| map(&LegacyRow(row)))
         .map_err(|_| LegacyDatabasePreflightError::InvalidSchema)?
         .collect::<Result<Vec<_>, _>>()
         .map_err(|error| {
             tracing::warn!(%error, "a legacy row could not be read");
             LegacyDatabasePreflightError::InvalidSchema
         })
+}
+
+/// Prepares a legacy select; a column the install never got reads as empty.
+fn prepare<'a>(
+    connection: &'a Connection,
+    sql: &str,
+) -> Result<rusqlite::Statement<'a>, LegacyDatabasePreflightError> {
+    let mut sql = sql.to_owned();
+    loop {
+        let error = match connection.prepare(&sql) {
+            Ok(statement) => return Ok(statement),
+            Err(error) => error,
+        };
+        tracing::warn!(%error, "a legacy table could not be read as expected");
+        let message = match &error {
+            rusqlite::Error::SqliteFailure(_, Some(message)) => message.as_str(),
+            rusqlite::Error::SqlInputError { msg, .. } => msg.as_str(),
+            _ => return Err(LegacyDatabasePreflightError::InvalidSchema),
+        };
+        let without = message
+            .split_once("no such column: ")
+            .map(|(_, column)| without_column(&sql, column.trim()))
+            .filter(|without| *without != sql)
+            .ok_or(LegacyDatabasePreflightError::InvalidSchema)?;
+        sql = without;
+    }
+}
+
+fn without_column(sql: &str, column: &str) -> String {
+    let in_name = |character: char| character.is_alphanumeric() || "_.".contains(character);
+    let mut result = String::with_capacity(sql.len());
+    let mut rest = sql;
+    while let Some(start) = rest.find(in_name) {
+        let (before, name) = rest.split_at(start);
+        let (name, after) = name.split_at(name.find(|c| !in_name(c)).unwrap_or(name.len()));
+        result.push_str(before);
+        result.push_str(if name == column { "NULL" } else { name });
+        rest = after;
+    }
+    result.push_str(rest);
+    result
+}
+
+/// A legacy row. SQLite keeps whatever type was written into a column, so a
+/// value of another type is converted, or read as empty when it cannot be.
+struct LegacyRow<'a>(&'a rusqlite::Row<'a>);
+
+impl LegacyRow<'_> {
+    fn get<I: RowIndex, T: LegacyCell>(&self, index: I) -> rusqlite::Result<T> {
+        let index = index.idx(self.0.as_ref())?;
+        let value = self.0.get_ref(index)?;
+        if !T::holds(value) {
+            tracing::warn!(
+                column = self.0.as_ref().column_name(index).unwrap_or("unknown"),
+                stored = %value.data_type(),
+                "a legacy value of another type was converted"
+            );
+        }
+        Ok(T::read(value))
+    }
+
+    fn get_ref(&self, index: usize) -> rusqlite::Result<ValueRef<'_>> {
+        self.0.get_ref(index)
+    }
+}
+
+trait LegacyCell: Sized {
+    fn holds(value: ValueRef<'_>) -> bool;
+    fn read(value: ValueRef<'_>) -> Self;
+}
+
+impl<T: LegacyCell> LegacyCell for Option<T> {
+    fn holds(value: ValueRef<'_>) -> bool {
+        value == ValueRef::Null || T::holds(value)
+    }
+
+    fn read(value: ValueRef<'_>) -> Self {
+        (value != ValueRef::Null).then(|| T::read(value))
+    }
+}
+
+impl LegacyCell for String {
+    fn holds(value: ValueRef<'_>) -> bool {
+        matches!(value, ValueRef::Text(bytes) if std::str::from_utf8(bytes).is_ok())
+    }
+
+    fn read(value: ValueRef<'_>) -> Self {
+        match value {
+            ValueRef::Null => Self::new(),
+            ValueRef::Integer(value) => value.to_string(),
+            ValueRef::Real(value) => value.to_string(),
+            ValueRef::Text(bytes) | ValueRef::Blob(bytes) => {
+                Self::from_utf8_lossy(bytes).into_owned()
+            }
+        }
+    }
+}
+
+impl LegacyCell for i64 {
+    fn holds(value: ValueRef<'_>) -> bool {
+        matches!(value, ValueRef::Integer(_))
+    }
+
+    fn read(value: ValueRef<'_>) -> Self {
+        match value {
+            ValueRef::Integer(value) => value,
+            value => f64::read(value) as Self,
+        }
+    }
+}
+
+impl LegacyCell for f64 {
+    fn holds(value: ValueRef<'_>) -> bool {
+        matches!(value, ValueRef::Integer(_) | ValueRef::Real(_))
+    }
+
+    fn read(value: ValueRef<'_>) -> Self {
+        match value {
+            ValueRef::Integer(value) => value as Self,
+            ValueRef::Real(value) => value,
+            ValueRef::Text(bytes) => std::str::from_utf8(bytes)
+                .ok()
+                .and_then(|text| text.trim().parse().ok())
+                .unwrap_or_default(),
+            ValueRef::Null | ValueRef::Blob(_) => 0.0,
+        }
+    }
+}
+
+impl LegacyCell for Vec<u8> {
+    fn holds(value: ValueRef<'_>) -> bool {
+        matches!(value, ValueRef::Blob(_))
+    }
+
+    fn read(value: ValueRef<'_>) -> Self {
+        match value {
+            ValueRef::Blob(bytes) => bytes.to_vec(),
+            _ => Self::new(),
+        }
+    }
 }
 
 /// Builds a select list for a table whose optional columns an accepted source
@@ -308,7 +446,7 @@ const GROUP_MESSAGE_VARIANT_COLUMNS: &[(&str, Option<&str>)] = &[
     ("usage_json", Some("NULL")),
 ];
 
-fn flag(row: &Row<'_>, index: usize) -> rusqlite::Result<bool> {
+fn flag(row: &LegacyRow<'_>, index: usize) -> rusqlite::Result<bool> {
     Ok(row.get::<_, i64>(index)? != 0)
 }
 
@@ -890,15 +1028,15 @@ fn memory_embedding_owners(
     )?;
     owners
         .into_iter()
+        .filter(|owner| {
+            matches!(
+                owner[1].as_str(),
+                Some("session" | "group_session" | "companion_shared")
+            )
+        })
         .map(|owner| {
             let session_id = owner[0].as_str().unwrap_or_default().to_owned();
             let session_kind = owner[1].as_str().unwrap_or_default().to_owned();
-            if !matches!(
-                session_kind.as_str(),
-                "session" | "group_session" | "companion_shared"
-            ) {
-                return Err(LegacyDatabasePreflightError::InvalidSchema);
-            }
             let memory_embeddings =
                 canonical_embeddings(connection, &session_id, &session_kind, "[]")?;
             Ok(json!({
@@ -918,13 +1056,13 @@ fn canonical_embeddings(
     session_kind: &str,
     legacy_json: &str,
 ) -> Result<String, LegacyDatabasePreflightError> {
-    let mut statement = connection
-        .prepare(
-            "SELECT memory_id, embedding, embedding_model, text, token_count, category, importance_score, persistence_importance, prompt_importance, volatility, is_cold, is_pinned, access_count, fact_signature, fact_polarity, source_role, source_message_id, superseded_by, superseded_at, supersedes_json, canonical_entities_json, observed_at, observed_time_precision, created_at, last_accessed_at FROM memory_embeddings WHERE session_id = ?1 AND session_kind = ?2 ORDER BY created_at ASC",
-        )
-        .map_err(|_| LegacyDatabasePreflightError::InvalidSchema)?;
+    let mut statement = prepare(
+        connection,
+        "SELECT memory_id, embedding, embedding_model, text, token_count, category, importance_score, persistence_importance, prompt_importance, volatility, is_cold, is_pinned, access_count, fact_signature, fact_polarity, source_role, source_message_id, superseded_by, superseded_at, supersedes_json, canonical_entities_json, observed_at, observed_time_precision, created_at, last_accessed_at FROM memory_embeddings WHERE session_id = ?1 AND session_kind = ?2 ORDER BY created_at ASC",
+    )?;
     let memories = statement
-        .query_map(params![session_id, session_kind], |r| {
+        .query_map(params![session_id, session_kind], |row| {
+            let r = LegacyRow(row);
             let blob: Vec<u8> = r.get(1)?;
             let embedding = blob
                 .as_chunks::<4>()
@@ -939,13 +1077,13 @@ fn canonical_embeddings(
                 embedding,
                 created_at: r.get::<_, i64>(23)?,
                 token_count: r.get::<_, i64>(4)? as u32,
-                is_cold: flag(r, 10)?,
+                is_cold: flag(&r, 10)?,
                 last_accessed_at: r.get::<_, i64>(24)?,
                 importance_score: r.get::<_, f64>(6)? as f32,
                 persistence_importance: r.get::<_, f64>(7)? as f32,
                 prompt_importance: r.get::<_, f64>(8)? as f32,
                 volatility: r.get::<_, f64>(9)? as f32,
-                is_pinned: flag(r, 11)?,
+                is_pinned: flag(&r, 11)?,
                 access_count: r.get::<_, i64>(12)? as u32,
                 embedding_source_version: r.get(2)?,
                 embedding_dimensions,
@@ -1042,11 +1180,10 @@ fn message_variants(
         projection(connection, "message_variants", MESSAGE_VARIANT_COLUMNS)?
     );
     let mut variants = HashMap::<String, Vec<Value>>::new();
-    let mut statement = connection
-        .prepare(&sql)
-        .map_err(|_| LegacyDatabasePreflightError::InvalidSchema)?;
+    let mut statement = prepare(connection, &sql)?;
     let found = statement
-        .query_map([], |r| {
+        .query_map([], |row| {
+            let r = LegacyRow(row);
             Ok((
                 r.get::<_, String>(MESSAGE_VARIANT_COLUMNS.len())?,
                 json!({
@@ -1449,12 +1586,10 @@ fn llm_generation_metrics(
 
 fn stored_value(value: rusqlite::types::ValueRef<'_>) -> Value {
     match value {
-        rusqlite::types::ValueRef::Integer(value) => Value::from(value),
-        rusqlite::types::ValueRef::Real(value) => Value::from(value),
-        rusqlite::types::ValueRef::Text(value) => {
-            Value::String(String::from_utf8_lossy(value).into_owned())
-        }
-        rusqlite::types::ValueRef::Null | rusqlite::types::ValueRef::Blob(_) => Value::Null,
+        ValueRef::Integer(value) => Value::from(value),
+        ValueRef::Real(value) => Value::from(value),
+        ValueRef::Text(value) => Value::String(String::from_utf8_lossy(value).into_owned()),
+        ValueRef::Null | ValueRef::Blob(_) => Value::Null,
     }
 }
 
@@ -1658,21 +1793,19 @@ pub fn read_legacy_preserved_rows(
                             .collect::<String>()
                     };
                     let value = match row.get_ref(index)? {
-                        rusqlite::types::ValueRef::Null => Value::Null,
-                        rusqlite::types::ValueRef::Integer(value) => json!(value),
-                        rusqlite::types::ValueRef::Real(value) if value.is_finite() => {
+                        ValueRef::Null => Value::Null,
+                        ValueRef::Integer(value) => json!(value),
+                        ValueRef::Real(value) if value.is_finite() => {
                             json!(value)
                         }
-                        rusqlite::types::ValueRef::Real(value) => {
+                        ValueRef::Real(value) => {
                             json!({ "real": value.to_string() })
                         }
-                        rusqlite::types::ValueRef::Text(bytes) => {
-                            match std::str::from_utf8(bytes) {
-                                Ok(text) => Value::String(text.to_owned()),
-                                Err(_) => json!({ "text_hex": hex(bytes) }),
-                            }
-                        }
-                        rusqlite::types::ValueRef::Blob(bytes) => json!({ "hex": hex(bytes) }),
+                        ValueRef::Text(bytes) => match std::str::from_utf8(bytes) {
+                            Ok(text) => Value::String(text.to_owned()),
+                            Err(_) => json!({ "text_hex": hex(bytes) }),
+                        },
+                        ValueRef::Blob(bytes) => json!({ "hex": hex(bytes) }),
                     };
                     object.insert(column.clone(), value);
                 }
@@ -1681,15 +1814,20 @@ pub fn read_legacy_preserved_rows(
             .map_err(|_| LegacyDatabasePreflightError::InvalidSchema)?
             .collect::<Result<Vec<_>, _>>()
             .map_err(|_| LegacyDatabasePreflightError::InvalidSchema)?;
-        for object in rows {
+        let mut keys = std::collections::BTreeSet::new();
+        for (index, object) in rows.into_iter().enumerate() {
             let source_key = match object.get(key) {
                 Some(Value::String(value)) => value.clone(),
-                Some(Value::Number(value)) => value.to_string(),
                 Some(Value::Object(encoded)) => match encoded.get("text_hex") {
                     Some(Value::String(hex)) => hex.clone(),
-                    _ => return Err(LegacyDatabasePreflightError::InvalidSchema),
+                    _ => Value::Object(encoded.clone()).to_string(),
                 },
-                _ => return Err(LegacyDatabasePreflightError::InvalidSchema),
+                value => value.unwrap_or(&Value::Null).to_string(),
+            };
+            let source_key = if source_key.trim().is_empty() || !keys.insert(source_key.clone()) {
+                format!("{source_key}#{index}")
+            } else {
+                source_key
             };
             preserved.push(lettuce_transfer::LegacyPreservedRow {
                 source_table: table.to_owned(),
@@ -1956,6 +2094,51 @@ mod tests {
             plan.llm_metrics.metrics[1].message_source_id.as_deref(),
             Some("message-1")
         );
+        std::fs::remove_file(path).expect("remove fixture");
+    }
+
+    #[test]
+    fn a_column_holding_another_type_is_converted_instead_of_stopping_the_read() {
+        let path = legacy_database();
+        Connection::open(&path)
+            .expect("open fixture")
+            .execute_batch(
+                "UPDATE messages SET content = CAST(X'48FF69' AS TEXT), created_at = 'soon', prompt_tokens = 'many', tokens_per_second = X'00';
+                 UPDATE characters SET name = 42, created_at = 1.5, avatar_crop_x = 'left';
+                 UPDATE usage_records SET total_cost = 'free';",
+            )
+            .expect("damage fixture");
+        let documents = read_legacy_database_documents(&path).expect("legacy documents");
+        let sessions = document_value(&documents, LegacyBackupDocumentKind::Sessions);
+        let message = &sessions[0]["messages"][0];
+        assert_eq!(message["content"], "H\u{fffd}i");
+        assert_eq!(message["created_at"], 0);
+        assert_eq!(message["prompt_tokens"], 0);
+        let characters = document_value(&documents, LegacyBackupDocumentKind::Characters);
+        assert_eq!(characters[0]["name"], "42");
+        assert_eq!(characters[0]["created_at"], 1);
+        std::fs::remove_file(path).expect("remove fixture");
+    }
+
+    #[test]
+    fn a_table_without_one_of_its_columns_is_read_with_that_column_empty() {
+        let path = legacy_database();
+        Connection::open(&path)
+            .expect("open fixture")
+            .execute_batch(
+                "ALTER TABLE characters DROP COLUMN nickname;
+                 ALTER TABLE characters DROP COLUMN mode;
+                 ALTER TABLE sessions DROP COLUMN author_note;
+                 ALTER TABLE memory_embeddings DROP COLUMN fact_polarity;",
+            )
+            .expect("older schema");
+        let documents = read_legacy_database_documents(&path).expect("legacy documents");
+        let characters = document_value(&documents, LegacyBackupDocumentKind::Characters);
+        assert_eq!(characters[0]["name"], "Ada");
+        assert_eq!(characters[0]["nickname"], Value::Null);
+        assert_eq!(characters[0]["mode"], "roleplay");
+        let sessions = document_value(&documents, LegacyBackupDocumentKind::Sessions);
+        assert_eq!(sessions[0]["messages"][0]["content"], "Hello");
         std::fs::remove_file(path).expect("remove fixture");
     }
 

@@ -609,6 +609,7 @@ impl LegacyImportRepository for Database {
         let audio_assets = completed_asr_audio(&transaction, &request, &assignments)?;
 
         for candidate in &request.asr.vocabulary {
+            let created_at = legacy_timestamp(&transaction, &candidate.created_at)?;
             let term = AsrVocabularyTerm {
                 id: *assignments
                     .asr_vocabulary
@@ -621,8 +622,8 @@ impl LegacyImportRepository for Database {
                 scope: candidate.scope.clone(),
                 priority: candidate.priority,
                 use_count: candidate.use_count,
-                created_at: legacy_timestamp(&transaction, &candidate.created_at)?,
-                updated_at: legacy_timestamp(&transaction, &candidate.updated_at)?,
+                created_at,
+                updated_at: legacy_timestamp(&transaction, &candidate.updated_at)?.max(created_at),
             };
             term.validate()
                 .map_err(|_| LegacyImportRepositoryError::InvalidInput)?;
@@ -635,6 +636,8 @@ impl LegacyImportRepository for Database {
         }
 
         for candidate in &request.asr.corrections {
+            let created_at = legacy_timestamp(&transaction, &candidate.created_at)?;
+            let updated_at = legacy_timestamp(&transaction, &candidate.updated_at)?.max(created_at);
             let correction = AsrCorrectionRule {
                 id: *assignments
                     .asr_corrections
@@ -655,10 +658,11 @@ impl LegacyImportRepository for Database {
                     .last_seen_at
                     .as_deref()
                     .map(|value| legacy_timestamp(&transaction, value))
-                    .transpose()?,
+                    .transpose()?
+                    .map(|value| value.min(updated_at)),
                 user_approved: candidate.user_approved,
-                created_at: legacy_timestamp(&transaction, &candidate.created_at)?,
-                updated_at: legacy_timestamp(&transaction, &candidate.updated_at)?,
+                created_at,
+                updated_at,
             };
             correction
                 .validate()
@@ -672,6 +676,8 @@ impl LegacyImportRepository for Database {
         }
 
         for candidate in &request.asr.ignored_suggestions {
+            let created_at = legacy_timestamp(&transaction, &candidate.created_at)?;
+            let updated_at = legacy_timestamp(&transaction, &candidate.updated_at)?.max(created_at);
             let ignored = AsrIgnoredSuggestion {
                 id: *assignments
                     .asr_ignored
@@ -684,9 +690,10 @@ impl LegacyImportRepository for Database {
                 language: candidate.language.clone(),
                 scope: candidate.scope.clone(),
                 ignored_count: candidate.ignored_count,
-                last_ignored_at: legacy_timestamp(&transaction, &candidate.last_ignored_at)?,
-                created_at: legacy_timestamp(&transaction, &candidate.created_at)?,
-                updated_at: legacy_timestamp(&transaction, &candidate.updated_at)?,
+                last_ignored_at: legacy_timestamp(&transaction, &candidate.last_ignored_at)?
+                    .min(updated_at),
+                created_at,
+                updated_at,
             };
             ignored
                 .validate()
@@ -3165,12 +3172,13 @@ fn legacy_timestamp(
         .query_row("SELECT unixepoch(?1)", [value], |row| {
             row.get::<_, Option<i64>>(0)
         })
-        .map_err(|_| LegacyImportRepositoryError::Storage)?
-        .ok_or(LegacyImportRepositoryError::InvalidInput)?;
-    seconds
-        .checked_mul(1_000)
-        .map(TimestampMillis::new)
-        .ok_or(LegacyImportRepositoryError::InvalidInput)
+        .map_err(|_| LegacyImportRepositoryError::Storage)?;
+    if seconds.is_none() {
+        tracing::warn!("a speech learning date could not be read");
+    }
+    Ok(TimestampMillis::new(
+        seconds.unwrap_or_default().saturating_mul(1_000),
+    ))
 }
 
 fn to_i64(value: u64) -> Result<i64, LegacyImportRepositoryError> {

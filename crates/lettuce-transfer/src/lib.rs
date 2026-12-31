@@ -448,6 +448,17 @@ pub fn legacy_value_skip(
     }
 }
 
+/// Cuts a name legacy did not limit to the longest one every part of the app
+/// accepts.
+pub(crate) fn shorten_label(value: &mut String) -> bool {
+    const MAX_CHARS: usize = lettuce_types::limits::MAX_LABEL_BYTES / 4;
+    let Some((end, _)) = value.char_indices().nth(MAX_CHARS) else {
+        return false;
+    };
+    value.truncate(end);
+    true
+}
+
 /// Reads a legacy JSON column the old settings reader parsed leniently: JSON
 /// `null` is absent, and an unparseable or rejected value is absent and recorded.
 pub fn lenient_legacy_json(

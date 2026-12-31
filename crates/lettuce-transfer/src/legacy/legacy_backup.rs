@@ -2,7 +2,7 @@ use std::{
     collections::BTreeSet,
     io::{Read, SeekFrom},
     path::PathBuf,
-    sync::{Arc, Mutex},
+    sync::{Arc, Mutex, OnceLock},
 };
 
 use base64::{Engine as _, engine::general_purpose};
@@ -55,6 +55,7 @@ pub struct LegacyBackupMedia {
     pub relative_segments: Vec<String>,
     pub byte_len: u64,
     pub content_hash: ContentHash,
+    kind: Arc<OnceLock<Option<lettuce_media::MediaKind>>>,
     source: LegacyMediaSource,
 }
 
@@ -113,6 +114,7 @@ impl LegacyBackupMedia {
             relative_segments,
             byte_len: bytes.len() as u64,
             content_hash: content_hash(&bytes),
+            kind: known_kind(&bytes),
             source: LegacyMediaSource::Memory(Arc::new(bytes)),
         }
     }
@@ -142,6 +144,7 @@ impl LegacyBackupMedia {
             byte_len,
             content_hash: ContentHash::parse(hasher.finalize().to_hex().to_string())
                 .expect("BLAKE3 produces a valid content hash"),
+            kind: Arc::default(),
             source: LegacyMediaSource::File(path),
         })
     }
@@ -177,6 +180,20 @@ impl LegacyBackupMedia {
         }
         Ok(bytes)
     }
+
+    /// The image or audio kind the media store would accept these bytes as,
+    /// or `None` when it would refuse them.
+    pub fn kind(&self) -> Result<Option<lettuce_media::MediaKind>, LegacyMediaReadError> {
+        if let Some(kind) = self.kind.get() {
+            return Ok(*kind);
+        }
+        let kind = lettuce_media::sniff_media_kind(&self.read()?);
+        Ok(*self.kind.get_or_init(|| kind))
+    }
+}
+
+fn known_kind(bytes: &[u8]) -> Arc<OnceLock<Option<lettuce_media::MediaKind>>> {
+    Arc::new(OnceLock::from(lettuce_media::sniff_media_kind(bytes)))
 }
 
 impl PartialEq for LegacyBackupMedia {
@@ -514,6 +531,7 @@ pub fn decode_legacy_backup_inventory(
                 relative_segments,
                 byte_len: decrypted.len() as u64,
                 content_hash: content_hash(&decrypted),
+                kind: known_kind(&decrypted),
                 source: LegacyMediaSource::Archive(Arc::clone(&archive), index),
             }),
         }

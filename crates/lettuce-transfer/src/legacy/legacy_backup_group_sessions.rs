@@ -651,6 +651,13 @@ fn map_sessions(
             }
             true
         });
+        if crate::shorten_label(&mut row.name) {
+            skipped.push(crate::legacy_value_skip(
+                "group_sessions.name",
+                &row.id,
+                crate::LegacyImportSkipReason::MalformedLegacyValue,
+            ));
+        }
         validate_text(&row.name, &format!("{path}.name"))?;
         if row.name.trim().is_empty() {
             return Err(malformed(format!("{path}.name")));
@@ -918,8 +925,11 @@ fn map_messages(
         }
         let mut model_source_id = row.model_id.clone().map(|id| {
             crate::legacy::legacy_backup_configuration::canonical_model_id(
-                &id, notices, &format!("{path}.model_id"),
-            ).to_string()
+                &id,
+                notices,
+                &format!("{path}.model_id"),
+            )
+            .to_string()
         });
         if model_source_id
             .take_if(|id| !model_ids.contains(id))
@@ -984,7 +994,9 @@ fn map_messages(
             .as_ref()
             .is_some_and(|id| !variants.iter().any(|variant| variant.source_id == *id))
         {
-            selected_variant_source_id = variants.iter().rev()
+            selected_variant_source_id = variants
+                .iter()
+                .rev()
                 .find(|variant| variant.content == row.content)
                 .map(|variant| variant.source_id.clone());
             skipped.push(crate::LegacyImportSkip {
@@ -1081,8 +1093,11 @@ fn map_variants(
             }
             let mut model_source_id = row.model_id.clone().map(|id| {
                 crate::legacy::legacy_backup_configuration::canonical_model_id(
-                    &id, notices, &format!("{path}.model_id"),
-                ).to_string()
+                    &id,
+                    notices,
+                    &format!("{path}.model_id"),
+                )
+                .to_string()
             });
             if model_source_id
                 .take_if(|id| !model_ids.contains(id))
@@ -1175,7 +1190,6 @@ fn repair_session_graph(
         .map(
             |session| crate::legacy::legacy_backup_sessions::LegacySessionLinks {
                 source_id: session.source_id.clone(),
-                owner_source_id: session.group_source_id.clone(),
                 parent_session_source_id: session.parent_session_source_id.clone(),
                 root_session_source_id: session.root_session_source_id.clone(),
                 branched_from_message_source_id: session.branched_from_message_source_id.clone(),
@@ -2025,7 +2039,10 @@ mod tests {
         .to_string();
         let session = &plan.sessions[0];
         assert_eq!(session.messages[0].model_source_id.as_ref(), Some(&model));
-        assert_eq!(session.messages[0].variants[0].model_source_id.as_ref(), Some(&model));
+        assert_eq!(
+            session.messages[0].variants[0].model_source_id.as_ref(),
+            Some(&model)
+        );
         assert_eq!(
             session.character_model_overrides,
             BTreeMap::from([

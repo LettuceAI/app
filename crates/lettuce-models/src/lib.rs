@@ -509,7 +509,9 @@ fn validate_secret_headers(
     Ok(())
 }
 
-fn is_dangerous_header_name(name: &HeaderName) -> bool {
+/// Headers a provider account may not set because the client sends its own.
+#[must_use]
+pub fn is_dangerous_header_name(name: &HeaderName) -> bool {
     matches_ignore_ascii_case(
         name.as_str(),
         [

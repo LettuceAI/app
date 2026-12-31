@@ -124,7 +124,7 @@ fn plan_legacy_asr_in(
     let vocabulary = read_asr_vocabulary(connection)?;
     let corrections = read_asr_corrections(connection)?;
     let ignored_suggestions = read_asr_ignored_suggestions(connection)?;
-    let voice_examples = read_asr_voice_examples(connection)?;
+    let mut voice_examples = read_asr_voice_examples(connection)?;
     let term_ids = vocabulary
         .iter()
         .map(|item| item.source_id)
@@ -133,25 +133,13 @@ fn plan_legacy_asr_in(
         .iter()
         .map(|item| item.source_id)
         .collect::<BTreeSet<_>>();
-    for example in &voice_examples {
-        if example
+    for example in &mut voice_examples {
+        example.vocabulary_source_id = example
             .vocabulary_source_id
-            .is_some_and(|id| !term_ids.contains(&id))
-        {
-            return Err(LegacyDatabasePreflightError::OrphanRecord {
-                table: "asr_voice_examples",
-                parent_table: "asr_vocabulary_terms",
-            });
-        }
-        if example
+            .filter(|id| term_ids.contains(id));
+        example.correction_source_id = example
             .correction_source_id
-            .is_some_and(|id| !correction_ids.contains(&id))
-        {
-            return Err(LegacyDatabasePreflightError::OrphanRecord {
-                table: "asr_voice_examples",
-                parent_table: "asr_corrections",
-            });
-        }
+            .filter(|id| correction_ids.contains(id));
     }
     Ok(LegacyAsrPlan {
         vocabulary,
@@ -176,37 +164,40 @@ fn read_asr_vocabulary(
         .next()
         .map_err(|_| LegacyDatabasePreflightError::InvalidSchema)?
     {
-        let candidate = LegacyAsrVocabularyCandidate {
-            source_id: row.get(0).map_err(|_| asr_malformed(table, "id"))?,
-            term: row.get(1).map_err(|_| asr_malformed(table, "term"))?,
-            normalized_term: row
-                .get(2)
-                .map_err(|_| asr_malformed(table, "normalized_term"))?,
-            language: row.get(3).map_err(|_| asr_malformed(table, "language"))?,
-            category: row.get(4).map_err(|_| asr_malformed(table, "category"))?,
-            scope: row.get(5).map_err(|_| asr_malformed(table, "scope"))?,
-            priority: row.get(6).map_err(|_| asr_malformed(table, "priority"))?,
-            use_count: asr_count(row, 7, table, "use_count")?,
-            created_at: row.get(8).map_err(|_| asr_malformed(table, "created_at"))?,
-            updated_at: row.get(9).map_err(|_| asr_malformed(table, "updated_at"))?,
+        let read = || {
+            let candidate = LegacyAsrVocabularyCandidate {
+                source_id: row.get(0).map_err(|_| asr_malformed(table, "id"))?,
+                term: row.get(1).map_err(|_| asr_malformed(table, "term"))?,
+                normalized_term: row
+                    .get(2)
+                    .map_err(|_| asr_malformed(table, "normalized_term"))?,
+                language: row.get(3).map_err(|_| asr_malformed(table, "language"))?,
+                category: row.get(4).map_err(|_| asr_malformed(table, "category"))?,
+                scope: row.get(5).map_err(|_| asr_malformed(table, "scope"))?,
+                priority: row.get(6).map_err(|_| asr_malformed(table, "priority"))?,
+                use_count: asr_count(row, 7, table, "use_count")?,
+                created_at: row.get(8).map_err(|_| asr_malformed(table, "created_at"))?,
+                updated_at: row.get(9).map_err(|_| asr_malformed(table, "updated_at"))?,
+            };
+            validate_asr_common(
+                candidate.source_id,
+                &candidate.term,
+                &candidate.normalized_term,
+                candidate.language.as_deref(),
+                &candidate.scope,
+                (&candidate.created_at, Some(&candidate.updated_at)),
+                table,
+            )?;
+            if candidate
+                .category
+                .as_ref()
+                .is_some_and(|value| value.contains('\0'))
+            {
+                return Err(asr_malformed(table, "category"));
+            }
+            Ok(candidate)
         };
-        validate_asr_common(
-            candidate.source_id,
-            &candidate.term,
-            &candidate.normalized_term,
-            candidate.language.as_deref(),
-            &candidate.scope,
-            (&candidate.created_at, Some(&candidate.updated_at)),
-            table,
-        )?;
-        if candidate
-            .category
-            .as_ref()
-            .is_some_and(|value| value.contains('\0'))
-        {
-            return Err(asr_malformed(table, "category"));
-        }
-        candidates.push(candidate);
+        candidates.extend(readable_asr(read()));
     }
     Ok(candidates)
 }
@@ -226,60 +217,62 @@ fn read_asr_corrections(
         .next()
         .map_err(|_| LegacyDatabasePreflightError::InvalidSchema)?
     {
-        let candidate = LegacyAsrCorrectionCandidate {
-            source_id: row.get(0).map_err(|_| asr_malformed(table, "id"))?,
-            wrong: row.get(1).map_err(|_| asr_malformed(table, "wrong"))?,
-            normalized_wrong: row
-                .get(2)
-                .map_err(|_| asr_malformed(table, "normalized_wrong"))?,
-            correct: row.get(3).map_err(|_| asr_malformed(table, "correct"))?,
-            normalized_correct: row
-                .get(4)
-                .map_err(|_| asr_malformed(table, "normalized_correct"))?,
-            language: row.get(5).map_err(|_| asr_malformed(table, "language"))?,
-            scope: row.get(6).map_err(|_| asr_malformed(table, "scope"))?,
-            confidence: row.get(7).map_err(|_| asr_malformed(table, "confidence"))?,
-            use_count: asr_count(row, 8, table, "use_count")?,
-            accepted_count: asr_count(row, 9, table, "accepted_count")?,
-            rejected_count: asr_count(row, 10, table, "rejected_count")?,
-            seen_count: asr_count(row, 11, table, "seen_count")?,
-            last_seen_at: row
-                .get(12)
-                .map_err(|_| asr_malformed(table, "last_seen_at"))?,
-            user_approved: asr_flag(
-                row.get(13)
-                    .map_err(|_| asr_malformed(table, "user_approved"))?,
+        let read = || {
+            let candidate = LegacyAsrCorrectionCandidate {
+                source_id: row.get(0).map_err(|_| asr_malformed(table, "id"))?,
+                wrong: row.get(1).map_err(|_| asr_malformed(table, "wrong"))?,
+                normalized_wrong: row
+                    .get(2)
+                    .map_err(|_| asr_malformed(table, "normalized_wrong"))?,
+                correct: row.get(3).map_err(|_| asr_malformed(table, "correct"))?,
+                normalized_correct: row
+                    .get(4)
+                    .map_err(|_| asr_malformed(table, "normalized_correct"))?,
+                language: row.get(5).map_err(|_| asr_malformed(table, "language"))?,
+                scope: row.get(6).map_err(|_| asr_malformed(table, "scope"))?,
+                confidence: row.get(7).map_err(|_| asr_malformed(table, "confidence"))?,
+                use_count: asr_count(row, 8, table, "use_count")?,
+                accepted_count: asr_count(row, 9, table, "accepted_count")?,
+                rejected_count: asr_count(row, 10, table, "rejected_count")?,
+                seen_count: asr_count(row, 11, table, "seen_count")?,
+                last_seen_at: row
+                    .get(12)
+                    .map_err(|_| asr_malformed(table, "last_seen_at"))?,
+                user_approved: asr_flag(
+                    row.get(13)
+                        .map_err(|_| asr_malformed(table, "user_approved"))?,
+                    table,
+                    "user_approved",
+                )?,
+                created_at: row
+                    .get(14)
+                    .map_err(|_| asr_malformed(table, "created_at"))?,
+                updated_at: row
+                    .get(15)
+                    .map_err(|_| asr_malformed(table, "updated_at"))?,
+            };
+            validate_asr_common(
+                candidate.source_id,
+                &candidate.wrong,
+                &candidate.normalized_wrong,
+                candidate.language.as_deref(),
+                &candidate.scope,
+                (&candidate.created_at, Some(&candidate.updated_at)),
                 table,
-                "user_approved",
-            )?,
-            created_at: row
-                .get(14)
-                .map_err(|_| asr_malformed(table, "created_at"))?,
-            updated_at: row
-                .get(15)
-                .map_err(|_| asr_malformed(table, "updated_at"))?,
+            )?;
+            validate_asr_pair(&candidate.correct, &candidate.normalized_correct, table)?;
+            if !candidate.confidence.is_finite()
+                || !(0.0..=1.0).contains(&candidate.confidence)
+                || candidate.use_count == 0
+                || candidate.last_seen_at.as_ref().is_some_and(|value| {
+                    !valid_asr_timestamp(value) || value > &candidate.updated_at
+                })
+            {
+                return Err(asr_malformed(table, "metrics"));
+            }
+            Ok(candidate)
         };
-        validate_asr_common(
-            candidate.source_id,
-            &candidate.wrong,
-            &candidate.normalized_wrong,
-            candidate.language.as_deref(),
-            &candidate.scope,
-            (&candidate.created_at, Some(&candidate.updated_at)),
-            table,
-        )?;
-        validate_asr_pair(&candidate.correct, &candidate.normalized_correct, table)?;
-        if !candidate.confidence.is_finite()
-            || !(0.0..=1.0).contains(&candidate.confidence)
-            || candidate.use_count == 0
-            || candidate
-                .last_seen_at
-                .as_ref()
-                .is_some_and(|value| !valid_asr_timestamp(value) || value > &candidate.updated_at)
-        {
-            return Err(asr_malformed(table, "metrics"));
-        }
-        candidates.push(candidate);
+        candidates.extend(readable_asr(read()));
     }
     Ok(candidates)
 }
@@ -299,45 +292,48 @@ fn read_asr_ignored_suggestions(
         .next()
         .map_err(|_| LegacyDatabasePreflightError::InvalidSchema)?
     {
-        let candidate = LegacyAsrIgnoredSuggestionCandidate {
-            source_id: row.get(0).map_err(|_| asr_malformed(table, "id"))?,
-            wrong: row.get(1).map_err(|_| asr_malformed(table, "wrong"))?,
-            normalized_wrong: row
-                .get(2)
-                .map_err(|_| asr_malformed(table, "normalized_wrong"))?,
-            correct: row.get(3).map_err(|_| asr_malformed(table, "correct"))?,
-            normalized_correct: row
-                .get(4)
-                .map_err(|_| asr_malformed(table, "normalized_correct"))?,
-            language: row.get(5).map_err(|_| asr_malformed(table, "language"))?,
-            scope: row.get(6).map_err(|_| asr_malformed(table, "scope"))?,
-            ignored_count: asr_count(row, 7, table, "ignored_count")?,
-            last_ignored_at: row
-                .get(8)
-                .map_err(|_| asr_malformed(table, "last_ignored_at"))?,
-            created_at: row.get(9).map_err(|_| asr_malformed(table, "created_at"))?,
-            updated_at: row
-                .get(10)
-                .map_err(|_| asr_malformed(table, "updated_at"))?,
+        let read = || {
+            let candidate = LegacyAsrIgnoredSuggestionCandidate {
+                source_id: row.get(0).map_err(|_| asr_malformed(table, "id"))?,
+                wrong: row.get(1).map_err(|_| asr_malformed(table, "wrong"))?,
+                normalized_wrong: row
+                    .get(2)
+                    .map_err(|_| asr_malformed(table, "normalized_wrong"))?,
+                correct: row.get(3).map_err(|_| asr_malformed(table, "correct"))?,
+                normalized_correct: row
+                    .get(4)
+                    .map_err(|_| asr_malformed(table, "normalized_correct"))?,
+                language: row.get(5).map_err(|_| asr_malformed(table, "language"))?,
+                scope: row.get(6).map_err(|_| asr_malformed(table, "scope"))?,
+                ignored_count: asr_count(row, 7, table, "ignored_count")?,
+                last_ignored_at: row
+                    .get(8)
+                    .map_err(|_| asr_malformed(table, "last_ignored_at"))?,
+                created_at: row.get(9).map_err(|_| asr_malformed(table, "created_at"))?,
+                updated_at: row
+                    .get(10)
+                    .map_err(|_| asr_malformed(table, "updated_at"))?,
+            };
+            validate_asr_common(
+                candidate.source_id,
+                &candidate.wrong,
+                &candidate.normalized_wrong,
+                candidate.language.as_deref(),
+                &candidate.scope,
+                (&candidate.created_at, Some(&candidate.updated_at)),
+                table,
+            )?;
+            validate_asr_pair(&candidate.correct, &candidate.normalized_correct, table)?;
+            if candidate.normalized_wrong == candidate.normalized_correct
+                || candidate.ignored_count == 0
+                || !valid_asr_timestamp(&candidate.last_ignored_at)
+                || candidate.last_ignored_at > candidate.updated_at
+            {
+                return Err(asr_malformed(table, "ignored_count"));
+            }
+            Ok(candidate)
         };
-        validate_asr_common(
-            candidate.source_id,
-            &candidate.wrong,
-            &candidate.normalized_wrong,
-            candidate.language.as_deref(),
-            &candidate.scope,
-            (&candidate.created_at, Some(&candidate.updated_at)),
-            table,
-        )?;
-        validate_asr_pair(&candidate.correct, &candidate.normalized_correct, table)?;
-        if candidate.normalized_wrong == candidate.normalized_correct
-            || candidate.ignored_count == 0
-            || !valid_asr_timestamp(&candidate.last_ignored_at)
-            || candidate.last_ignored_at > candidate.updated_at
-        {
-            return Err(asr_malformed(table, "ignored_count"));
-        }
-        candidates.push(candidate);
+        candidates.extend(readable_asr(read()));
     }
     Ok(candidates)
 }
@@ -357,54 +353,64 @@ fn read_asr_voice_examples(
         .next()
         .map_err(|_| LegacyDatabasePreflightError::InvalidSchema)?
     {
-        let candidate = LegacyAsrVoiceExampleCandidate {
-            source_id: row.get(0).map_err(|_| asr_malformed(table, "id"))?,
-            audio: LegacyMediaReference {
-                locator: row.get(1).map_err(|_| asr_malformed(table, "audio_path"))?,
-            },
-            expected_text: row
-                .get(2)
-                .map_err(|_| asr_malformed(table, "expected_text"))?,
-            normalized_expected_text: row
-                .get(3)
-                .map_err(|_| asr_malformed(table, "normalized_expected_text"))?,
-            whisper_output: row
-                .get(4)
-                .map_err(|_| asr_malformed(table, "whisper_output"))?,
-            normalized_whisper_output: row
-                .get(5)
-                .map_err(|_| asr_malformed(table, "normalized_whisper_output"))?,
-            language: row.get(6).map_err(|_| asr_malformed(table, "language"))?,
-            scope: row.get(7).map_err(|_| asr_malformed(table, "scope"))?,
-            vocabulary_source_id: row.get(8).map_err(|_| asr_malformed(table, "term_id"))?,
-            correction_source_id: row
-                .get(9)
-                .map_err(|_| asr_malformed(table, "correction_id"))?,
-            created_at: row
-                .get(10)
-                .map_err(|_| asr_malformed(table, "created_at"))?,
+        let read = || {
+            let candidate = LegacyAsrVoiceExampleCandidate {
+                source_id: row.get(0).map_err(|_| asr_malformed(table, "id"))?,
+                audio: LegacyMediaReference {
+                    locator: row.get(1).map_err(|_| asr_malformed(table, "audio_path"))?,
+                },
+                expected_text: row
+                    .get(2)
+                    .map_err(|_| asr_malformed(table, "expected_text"))?,
+                normalized_expected_text: row
+                    .get(3)
+                    .map_err(|_| asr_malformed(table, "normalized_expected_text"))?,
+                whisper_output: row
+                    .get(4)
+                    .map_err(|_| asr_malformed(table, "whisper_output"))?,
+                normalized_whisper_output: row
+                    .get(5)
+                    .map_err(|_| asr_malformed(table, "normalized_whisper_output"))?,
+                language: row.get(6).map_err(|_| asr_malformed(table, "language"))?,
+                scope: row.get(7).map_err(|_| asr_malformed(table, "scope"))?,
+                vocabulary_source_id: row.get(8).map_err(|_| asr_malformed(table, "term_id"))?,
+                correction_source_id: row
+                    .get(9)
+                    .map_err(|_| asr_malformed(table, "correction_id"))?,
+                created_at: row
+                    .get(10)
+                    .map_err(|_| asr_malformed(table, "created_at"))?,
+            };
+            validate_asr_common(
+                candidate.source_id,
+                &candidate.expected_text,
+                &candidate.normalized_expected_text,
+                candidate.language.as_deref(),
+                &candidate.scope,
+                (&candidate.created_at, None),
+                table,
+            )?;
+            if candidate.audio.locator.trim().is_empty()
+                || candidate.audio.locator.contains('\0')
+                || !valid_optional_asr_pair(
+                    candidate.whisper_output.as_deref(),
+                    candidate.normalized_whisper_output.as_deref(),
+                )
+            {
+                return Err(asr_malformed(table, "audio_path"));
+            }
+            Ok(candidate)
         };
-        validate_asr_common(
-            candidate.source_id,
-            &candidate.expected_text,
-            &candidate.normalized_expected_text,
-            candidate.language.as_deref(),
-            &candidate.scope,
-            (&candidate.created_at, None),
-            table,
-        )?;
-        if candidate.audio.locator.trim().is_empty()
-            || candidate.audio.locator.contains('\0')
-            || !valid_optional_asr_pair(
-                candidate.whisper_output.as_deref(),
-                candidate.normalized_whisper_output.as_deref(),
-            )
-        {
-            return Err(asr_malformed(table, "audio_path"));
-        }
-        candidates.push(candidate);
+        candidates.extend(readable_asr(read()));
     }
     Ok(candidates)
+}
+
+/// The row, or nothing when its values are damaged; speech learning is a help
+/// for later transcriptions and never worth stopping an import for.
+fn readable_asr<T>(row: Result<T, LegacyDatabasePreflightError>) -> Option<T> {
+    row.map_err(|error| tracing::warn!(%error, "a damaged speech learning row was left out"))
+        .ok()
 }
 
 fn validate_asr_common(
@@ -3732,7 +3738,7 @@ mod tests {
     }
 
     #[test]
-    fn asr_plan_rejects_malformed_and_orphaned_records() {
+    fn asr_plan_leaves_out_malformed_rows_and_unlinks_missing_parents() {
         let path = legacy_database(i64::from(LEGACY_DATABASE_SCHEMA_VERSION));
         let connection = Connection::open(&path).expect("open legacy database");
         add_asr_schema(&connection);
@@ -3740,26 +3746,19 @@ mod tests {
         connection
             .execute("UPDATE asr_corrections SET user_approved=2 WHERE id=11", [])
             .expect("corrupt flag");
-        assert_eq!(
-            plan_legacy_asr_in(&connection),
-            Err(LegacyDatabasePreflightError::MalformedRecord {
-                table: "asr_corrections",
-                field: "user_approved",
-            })
-        );
+        let plan = plan_legacy_asr_in(&connection).expect("the damaged row is left out");
+        assert!(plan.corrections.is_empty());
+        assert_eq!(plan.vocabulary.len(), 2);
+        assert_eq!(plan.voice_examples[0].correction_source_id, None);
         connection
             .execute("UPDATE asr_corrections SET user_approved=1 WHERE id=11", [])
             .expect("restore flag");
         connection
             .execute("UPDATE asr_voice_examples SET term_id=99 WHERE id=14", [])
             .expect("orphan voice example");
-        assert_eq!(
-            plan_legacy_asr_in(&connection),
-            Err(LegacyDatabasePreflightError::OrphanRecord {
-                table: "asr_voice_examples",
-                parent_table: "asr_vocabulary_terms",
-            })
-        );
+        let plan = plan_legacy_asr_in(&connection).expect("the missing parent is unlinked");
+        assert_eq!(plan.voice_examples[0].vocabulary_source_id, None);
+        assert_eq!(plan.voice_examples[0].correction_source_id, Some(11));
         drop(connection);
         fs::remove_file(path).expect("remove legacy database");
     }

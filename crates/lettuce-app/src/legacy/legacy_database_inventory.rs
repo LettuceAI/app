@@ -1,10 +1,11 @@
 use std::{fs, path::Path};
 
 use lettuce_transfer::{
-    LEGACY_MEDIA_TOTAL_BYTES_LIMIT, LegacyBackupCompatibilityError, LegacyBackupCompatibilityPlan,
-    LegacyBackupDocument, LegacyBackupDocumentKind, LegacyBackupInventory, LegacyBackupMedia,
-    LegacyBackupMediaRoot, LegacyDatabasePreflightError, LegacyImportPlan, LegacyLorebookPlan,
-    LegacyMediaPlan, LegacyPersonaPlan, MAX_BACKUP_ENTRIES, plan_legacy_backup_recovering,
+    LEGACY_MEDIA_TOTAL_BYTES_LIMIT, LegacyAsrPlan, LegacyAsrVoiceExampleCandidate,
+    LegacyBackupCompatibilityError, LegacyBackupCompatibilityPlan, LegacyBackupDocument,
+    LegacyBackupDocumentKind, LegacyBackupInventory, LegacyBackupMedia, LegacyBackupMediaRoot,
+    LegacyDatabasePreflightError, LegacyImportPlan, LegacyLorebookPlan, LegacyMediaPlan,
+    LegacyPersonaPlan, MAX_BACKUP_ENTRIES, plan_legacy_backup_recovering,
 };
 use lettuce_types::ContentHash;
 
@@ -118,10 +119,12 @@ impl MediaWalk {
                 limit: MAX_BACKUP_ENTRIES as u32,
             });
         }
-        let media =
-            LegacyBackupMedia::from_file(root, segments.to_vec(), path.to_owned(), u64::MAX)
-                .map_err(|_| read_failed(root, segments))?;
-        self.media.push(media);
+        match LegacyBackupMedia::from_file(root, segments.to_vec(), path.to_owned(), u64::MAX) {
+            Ok(media) => self.media.push(media),
+            Err(error) => {
+                tracing::warn!(path = %locator(root, segments), %error, "a legacy media file could not be read");
+            }
+        }
         Ok(())
     }
 }
@@ -147,12 +150,6 @@ fn locator(root: LegacyBackupMediaRoot, segments: &[String]) -> String {
         root.to_owned()
     } else {
         format!("{root}/{}", segments.join("/"))
-    }
-}
-
-fn read_failed(root: LegacyBackupMediaRoot, segments: &[String]) -> LegacyDatabasePreflightError {
-    LegacyDatabasePreflightError::MediaReadFailed {
-        locator: locator(root, segments),
     }
 }
 
@@ -241,19 +238,18 @@ pub fn plan_legacy_database_import(
     })?;
     let mut plan = compatibility.legacy_import_plan();
     plan.asr = lettuce_database::plan_legacy_asr(storage_root.join("app.db"))?;
-    let voice_audio = crate::plan_legacy_media(
-        &storage_root,
-        &mut LegacyPersonaPlan {
-            personas: Vec::new(),
-            default_persona_id: None,
-            skipped: Vec::new(),
-        },
-        &mut LegacyLorebookPlan {
-            lorebooks: Vec::new(),
-            skipped: Vec::new(),
-        },
-        &plan.asr,
-    )?;
+    plan.asr.voice_examples.retain(|example| {
+        let usable = usable_voice_example(&storage_root, example);
+        if !usable {
+            plan.media.skipped.push(lettuce_transfer::legacy_value_skip(
+                "asr_voice_examples.audio_path",
+                &example.source_id.to_string(),
+                lettuce_transfer::LegacyImportSkipReason::MissingMediaFile,
+            ));
+        }
+        usable
+    });
+    let voice_audio = plan_voice_audio(&storage_root, &plan.asr)?;
     merge_media(&mut plan.media, voice_audio)?;
     let preserved = lettuce_database::read_legacy_preserved_rows(storage_root.join("app.db"))?;
     let message_conflicts = match &plan.source_fingerprint {
@@ -276,6 +272,43 @@ pub fn plan_legacy_database_import(
         preserved,
         message_conflicts,
     })
+}
+
+fn plan_voice_audio(
+    storage_root: &Path,
+    asr: &LegacyAsrPlan,
+) -> Result<LegacyMediaPlan, LegacyDatabasePreflightError> {
+    crate::plan_legacy_media(
+        storage_root,
+        &mut LegacyPersonaPlan {
+            personas: Vec::new(),
+            default_persona_id: None,
+            skipped: Vec::new(),
+        },
+        &mut LegacyLorebookPlan {
+            lorebooks: Vec::new(),
+            skipped: Vec::new(),
+        },
+        asr,
+    )
+}
+
+fn usable_voice_example(storage_root: &Path, example: &LegacyAsrVoiceExampleCandidate) -> bool {
+    let alone = LegacyAsrPlan {
+        vocabulary: Vec::new(),
+        corrections: Vec::new(),
+        ignored_suggestions: Vec::new(),
+        voice_examples: vec![example.clone()],
+    };
+    plan_voice_audio(storage_root, &alone).is_ok()
+        && LegacyBackupMedia::from_file(
+            LegacyBackupMediaRoot::Attachments,
+            Vec::new(),
+            storage_root.join(&example.audio.locator),
+            u64::MAX,
+        )
+        .and_then(|media| media.kind())
+        .is_ok_and(|kind| kind == Some(lettuce_media::MediaKind::Audio))
 }
 
 fn merge_media(

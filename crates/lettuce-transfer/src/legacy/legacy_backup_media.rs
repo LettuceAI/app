@@ -19,8 +19,6 @@ pub enum LegacyBackupMediaPlanError {
     Unsafe { locator: String },
     #[error("legacy backup media reference is missing")]
     Missing { locator: String },
-    #[error("legacy backup media reference is ambiguous")]
-    Ambiguous { locator: String },
     #[error("legacy backup media reference limit exceeded")]
     ReferenceLimit,
     #[error("legacy backup media object limit exceeded")]
@@ -37,22 +35,29 @@ struct PlannedMedia<'a> {
 pub fn plan_legacy_backup_authored_media(
     mut authored: LegacyBackupAuthoredPlan,
 ) -> Result<LegacyBackupAuthoredMediaPlan, LegacyBackupMediaPlanError> {
+    let mut skipped = Vec::new();
     for character in &mut authored.characters {
         let directory = format!("character-{}", character.id);
-        if exact_media(
+        if let Some(banner) = exact_media(
             &authored.configuration.source.media,
             LegacyBackupMediaRoot::Avatars,
             &[&directory, "avatar_banner.webp"],
-        )
-        .is_some()
-        {
+        ) {
+            if let Some(reason) = unusable_image(Some(banner)) {
+                skipped.push(media_skip(
+                    LegacyImportSkipKind::CharacterMedia,
+                    format!("{}:banner", character.id),
+                    reason,
+                ));
+                continue;
+            }
             character.media.banner = Some(LegacyMediaReference {
                 locator: "avatar_banner.webp".into(),
             });
         }
     }
     inline_data_urls(&mut authored);
-    let skipped = prune_missing_media(&mut authored)?;
+    skipped.extend(prune_unusable_media(&mut authored));
     let mut planned = BTreeMap::<String, PlannedMedia<'_>>::new();
     let mut references = 0_u32;
     for persona in &authored.personas.personas {
@@ -183,7 +188,6 @@ pub fn plan_legacy_backup_authored_media(
         }
     }
 
-    let mut skipped = skipped;
     plan_attachments(&authored, &mut planned, &mut references, &mut skipped)?;
     plan_playground_images(&authored, &mut planned, &mut references, &mut skipped)?;
     plan_session_backgrounds(&authored, &mut planned, &mut references, &mut skipped)?;
@@ -294,29 +298,40 @@ fn image_media<'a>(
         .filter(|media| {
             matches!(media.relative_segments.as_slice(), [filename] if image_stem(filename) == Some(reference.locator.as_str()))
         })
-        .collect::<Vec<_>>();
-    match matches.as_slice() {
-        [media] => Ok(Some(*media)),
-        [] => Ok(None),
-        _ => Err(LegacyBackupMediaPlanError::Ambiguous {
-            locator: reference.locator.clone(),
-        }),
-    }
+        .min_by_key(|media| legacy_extension_rank(media));
+    Ok(matches)
 }
 
-fn prune_missing_media(
-    authored: &mut LegacyBackupAuthoredPlan,
-) -> Result<Vec<LegacyImportSkip>, LegacyBackupMediaPlanError> {
+/// Legacy tried the image extensions in this order and showed the first file
+/// it found.
+fn legacy_extension_rank(media: &LegacyBackupMedia) -> usize {
+    let extension = media
+        .relative_segments
+        .last()
+        .and_then(|name| name.rsplit_once('.'))
+        .map(|(_, extension)| extension.to_ascii_lowercase());
+    ["jpg", "jpeg", "png", "gif", "webp"]
+        .iter()
+        .position(|known| Some(*known) == extension.as_deref())
+        .unwrap_or(usize::MAX)
+}
+
+fn prune_unusable_media(authored: &mut LegacyBackupAuthoredPlan) -> Vec<LegacyImportSkip> {
     let source = &authored.configuration.source.media;
     let mut skipped = Vec::new();
     for persona in &mut authored.personas.personas {
         let persona_id = persona.id;
         if let Some(avatar) = &persona.avatar
-            && avatar_media(source, avatar, &format!("persona-{persona_id}"))?.is_none()
+            && let Some(reason) = unusable_reference(avatar_media(
+                source,
+                avatar,
+                &format!("persona-{persona_id}"),
+            ))
         {
-            skipped.push(missing_skip(
+            skipped.push(media_skip(
                 LegacyImportSkipKind::PersonaAvatar,
                 persona_id.to_string(),
+                reason,
             ));
             persona.avatar = None;
             persona.avatar_crop = None;
@@ -325,57 +340,64 @@ fn prune_missing_media(
             source,
             &mut persona.design_references,
             &mut skipped,
-            |locator| {
-                missing_skip(
+            |locator, reason| {
+                media_skip(
                     LegacyImportSkipKind::PersonaDesignReference,
                     format!("{persona_id}:{locator}"),
+                    reason,
                 )
             },
-        )?;
+        );
     }
     for lorebook in &mut authored.lorebooks.lorebooks {
         if let Some(avatar) = &lorebook.avatar
-            && image_media(source, avatar)?.is_none()
+            && let Some(reason) = unusable_reference(image_media(source, avatar))
         {
-            skipped.push(missing_skip(
+            skipped.push(media_skip(
                 LegacyImportSkipKind::LorebookAvatar,
                 lorebook.id.to_string(),
+                reason,
             ));
             lorebook.avatar = None;
         }
     }
     for character in &mut authored.characters {
         let character_id = character.id;
-        let skip = |slot: String| {
-            missing_skip(
+        let skip = |slot: String, reason| {
+            media_skip(
                 LegacyImportSkipKind::CharacterMedia,
                 format!("{character_id}:{slot}"),
+                reason,
             )
         };
         if let Some(avatar) = &character.media.avatar
-            && avatar_media(source, avatar, &format!("character-{character_id}"))?.is_none()
+            && let Some(reason) = unusable_reference(avatar_media(
+                source,
+                avatar,
+                &format!("character-{character_id}"),
+            ))
         {
-            skipped.push(skip("avatar".into()));
+            skipped.push(skip("avatar".into(), reason));
             character.media.avatar = None;
             character.presentation.avatar_crop = None;
         }
         if let Some(background) = &character.media.background
-            && image_media(source, background)?.is_none()
+            && let Some(reason) = unusable_reference(image_media(source, background))
         {
-            skipped.push(skip("background".into()));
+            skipped.push(skip("background".into(), reason));
             character.media.background = None;
         }
         retain_present(
             source,
             &mut character.media.design_references,
             &mut skipped,
-            |locator| skip(format!("design:{locator}")),
-        )?;
+            |locator, reason| skip(format!("design:{locator}"), reason),
+        );
         for scene in &mut character.scenes {
             if let Some(background) = &scene.background
-                && image_media(source, background)?.is_none()
+                && let Some(reason) = unusable_reference(image_media(source, background))
             {
-                skipped.push(skip(format!("scene:{}", scene.id)));
+                skipped.push(skip(format!("scene:{}", scene.id), reason));
                 scene.background = None;
             }
         }
@@ -383,53 +405,83 @@ fn prune_missing_media(
     for group in &mut authored.groups {
         let group_id = group.id;
         if let Some(background) = &group.background
-            && image_media(source, background)?.is_none()
+            && let Some(reason) = unusable_reference(image_media(source, background))
         {
-            skipped.push(missing_skip(
+            skipped.push(media_skip(
                 LegacyImportSkipKind::GroupMedia,
                 format!("{group_id}:background"),
+                reason,
             ));
             group.background = None;
         }
         if let Some(scene) = &mut group.starting_scene
             && let Some(background) = &scene.background
-            && image_media(source, background)?.is_none()
+            && let Some(reason) = unusable_reference(image_media(source, background))
         {
-            skipped.push(missing_skip(
+            skipped.push(media_skip(
                 LegacyImportSkipKind::GroupMedia,
                 format!("{group_id}:scene:{}", scene.id),
+                reason,
             ));
             scene.background = None;
         }
     }
     skipped.sort();
     skipped.dedup();
-    Ok(skipped)
+    skipped
 }
 
 fn retain_present(
     source: &[LegacyBackupMedia],
     references: &mut Vec<LegacyMediaReference>,
     skipped: &mut Vec<LegacyImportSkip>,
-    skip: impl Fn(&str) -> LegacyImportSkip,
-) -> Result<(), LegacyBackupMediaPlanError> {
+    skip: impl Fn(&str, LegacyImportSkipReason) -> LegacyImportSkip,
+) {
     let mut kept = Vec::with_capacity(references.len());
     for reference in std::mem::take(references) {
-        if image_media(source, &reference)?.is_some() {
-            kept.push(reference);
-        } else {
-            skipped.push(skip(&reference.locator));
+        match unusable_reference(image_media(source, &reference)) {
+            Some(reason) => skipped.push(skip(&reference.locator, reason)),
+            None => kept.push(reference),
         }
     }
     *references = kept;
-    Ok(())
 }
 
-fn missing_skip(kind: LegacyImportSkipKind, source_key: String) -> LegacyImportSkip {
+fn media_skip(
+    kind: LegacyImportSkipKind,
+    source_key: String,
+    reason: LegacyImportSkipReason,
+) -> LegacyImportSkip {
     LegacyImportSkip {
         kind,
         source_key,
-        reason: LegacyImportSkipReason::MissingMediaFile,
+        reason,
+    }
+}
+
+fn unusable_reference(
+    media: Result<Option<&LegacyBackupMedia>, LegacyBackupMediaPlanError>,
+) -> Option<LegacyImportSkipReason> {
+    media.map_or(
+        Some(LegacyImportSkipReason::MalformedLegacyValue),
+        unusable_image,
+    )
+}
+
+fn unusable_image(media: Option<&LegacyBackupMedia>) -> Option<LegacyImportSkipReason> {
+    let Some(media) = media else {
+        return Some(LegacyImportSkipReason::MissingMediaFile);
+    };
+    if media.byte_len > LEGACY_MEDIA_OBJECT_BYTES_LIMIT {
+        return Some(LegacyImportSkipReason::MalformedLegacyValue);
+    }
+    match media.kind() {
+        Ok(Some(lettuce_media::MediaKind::Image)) => None,
+        Ok(_) => Some(LegacyImportSkipReason::MalformedLegacyValue),
+        Err(error) => {
+            tracing::warn!(root = ?media.root, %error, "a legacy image could not be read");
+            Some(LegacyImportSkipReason::MissingMediaFile)
+        }
     }
 }
 
@@ -685,6 +737,10 @@ fn plan_session_backgrounds<'a>(
                 continue;
             }
         };
+        if let Some(reason) = unusable_image(Some(media)) {
+            skipped.push(legacy_value_skip(field, &background.session_id, reason));
+            continue;
+        }
         let media_use = LegacyMediaUse::ConversationBackground {
             session_id: background.session_id.clone(),
             group: background.group,
@@ -816,14 +872,8 @@ fn plan_playground_images<'a>(
                     continue;
                 }
             };
-            let is_image = media.byte_len <= LEGACY_MEDIA_OBJECT_BYTES_LIMIT
-                && media
-                    .read()
-                    .ok()
-                    .and_then(|bytes| lettuce_media::sniff_media_kind(&bytes))
-                    == Some(lettuce_media::MediaKind::Image);
-            if !is_image {
-                skipped.push(skip(LegacyImportSkipReason::MalformedLegacyValue));
+            if let Some(reason) = unusable_image(Some(media)) {
+                skipped.push(skip(reason));
                 continue;
             }
             let media_use = LegacyMediaUse::PlaygroundImage {
@@ -868,10 +918,7 @@ fn plan_attachment<'a>(
         skipped.push(skip(LegacyImportSkipReason::MalformedLegacyValue));
         return Ok(());
     }
-    let kind = media
-        .read()
-        .ok()
-        .and_then(|bytes| lettuce_media::sniff_media_kind(&bytes));
+    let kind = media.kind().ok().flatten();
     let audio = match kind {
         Some(lettuce_media::MediaKind::Image) => false,
         Some(lettuce_media::MediaKind::Audio) => true,
@@ -1031,6 +1078,12 @@ mod tests {
     fn png() -> Vec<u8> {
         let mut bytes = b"\x89PNG\r\n\x1a\n\x00\x00\x00\x0dIHDR".to_vec();
         bytes.extend_from_slice(&[0, 0, 0, 1, 0, 0, 0, 1, 8, 6, 0, 0, 0]);
+        bytes
+    }
+
+    fn image(name: &str) -> Vec<u8> {
+        let mut bytes = png();
+        bytes.extend_from_slice(name.as_bytes());
         bytes
     }
 
@@ -1266,12 +1319,12 @@ mod tests {
             media(
                 LegacyBackupMediaRoot::Avatars,
                 &[&format!("persona-{persona}"), "persona.webp"],
-                b"persona avatar",
+                &image("persona avatar"),
             ),
             media(
                 LegacyBackupMediaRoot::Avatars,
                 &[&format!("character-{first_character}"), "mira.png"],
-                b"character avatar",
+                &image("character avatar"),
             ),
             media(
                 LegacyBackupMediaRoot::Avatars,
@@ -1279,13 +1332,33 @@ mod tests {
                     &format!("character-{first_character}"),
                     "avatar_banner.webp",
                 ],
-                b"character banner",
+                &image("character banner"),
             ),
-            media(LegacyBackupMediaRoot::Images, &["shared.webp"], b"shared"),
-            media(LegacyBackupMediaRoot::Images, &["lorebook.png"], b"book"),
-            media(LegacyBackupMediaRoot::Images, &["design.jpg"], b"design"),
-            media(LegacyBackupMediaRoot::Images, &["scene.webp"], b"scene"),
-            media(LegacyBackupMediaRoot::Images, &["group.png"], b"group"),
+            media(
+                LegacyBackupMediaRoot::Images,
+                &["shared.webp"],
+                &image("shared"),
+            ),
+            media(
+                LegacyBackupMediaRoot::Images,
+                &["lorebook.png"],
+                &image("book"),
+            ),
+            media(
+                LegacyBackupMediaRoot::Images,
+                &["design.jpg"],
+                &image("design"),
+            ),
+            media(
+                LegacyBackupMediaRoot::Images,
+                &["scene.webp"],
+                &image("scene"),
+            ),
+            media(
+                LegacyBackupMediaRoot::Images,
+                &["group.png"],
+                &image("group"),
+            ),
         ];
 
         let plan = plan_legacy_backup_authored_media(authored(documents, source_media))
@@ -1312,7 +1385,7 @@ mod tests {
         );
         assert_eq!(
             shared.content_hash,
-            ContentHash::parse(blake3::hash(b"shared").to_hex().to_string()).expect("hash")
+            ContentHash::parse(blake3::hash(&image("shared")).to_hex().to_string()).expect("hash")
         );
     }
 
@@ -1428,9 +1501,10 @@ mod tests {
         );
         assert!(plan.authored.characters[0].media.background.is_none());
         let mut expected = vec![
-            missing_skip(
+            media_skip(
                 LegacyImportSkipKind::CharacterMedia,
                 format!("{first}:background"),
+                LegacyImportSkipReason::MissingMediaFile,
             ),
             legacy_value_skip(
                 "group_sessions.background_image_path",
@@ -1458,7 +1532,81 @@ mod tests {
     }
 
     #[test]
-    fn missing_authored_media_is_cleared_and_recorded_while_ambiguous_images_fail_closed() {
+    fn files_that_are_not_images_are_left_out_instead_of_stopping_the_import() {
+        let persona = id(60);
+        let character = id(61);
+        let documents = vec![
+            document(
+                LegacyBackupDocumentKind::Personas,
+                json!([{
+                    "id": persona,
+                    "title": "User",
+                    "description": "User profile",
+                    "avatar_path": "persona.webp",
+                    "created_at": 1,
+                    "updated_at": 1
+                }]),
+            ),
+            document(
+                LegacyBackupDocumentKind::Characters,
+                json!([{
+                    "id": character,
+                    "name": "Mira",
+                    "avatar_path": "mira.png",
+                    "background_image_path": "room",
+                    "design_reference_image_ids": "[\"drawing\",\"kept\"]",
+                    "created_at": 1,
+                    "updated_at": 1
+                }]),
+            ),
+            document(
+                LegacyBackupDocumentKind::Sessions,
+                json!([{"id": "session", "background_image_path": "room"}]),
+            ),
+        ];
+        let plan = plan_legacy_backup_authored_media(authored(
+            documents,
+            vec![
+                media(
+                    LegacyBackupMediaRoot::Avatars,
+                    &[&format!("persona-{persona}"), "persona.webp"],
+                    b"",
+                ),
+                media(
+                    LegacyBackupMediaRoot::Avatars,
+                    &[&format!("character-{character}"), "mira.png"],
+                    b"<svg xmlns='http://www.w3.org/2000/svg'/>",
+                ),
+                media(
+                    LegacyBackupMediaRoot::Avatars,
+                    &[&format!("character-{character}"), "avatar_banner.webp"],
+                    b"not an image",
+                ),
+                media(LegacyBackupMediaRoot::Images, &["room.png"], b"BM"),
+                media(LegacyBackupMediaRoot::Images, &["drawing.png"], &wav()),
+                media(LegacyBackupMediaRoot::Images, &["kept.png"], &png()),
+            ],
+        ))
+        .expect("unusable files are left out");
+        assert!(plan.authored.personas.personas[0].avatar.is_none());
+        let imported = &plan.authored.characters[0].media;
+        assert!(imported.avatar.is_none());
+        assert!(imported.banner.is_none());
+        assert!(imported.background.is_none());
+        assert_eq!(imported.design_references.len(), 1);
+        assert_eq!(plan.media.media.len(), 1);
+        assert_eq!(plan.media.media[0].relative_path, "images/kept.png");
+        assert_eq!(plan.media.skipped.len(), 6);
+        assert!(
+            plan.media
+                .skipped
+                .iter()
+                .all(|skip| skip.reason == LegacyImportSkipReason::MalformedLegacyValue)
+        );
+    }
+
+    #[test]
+    fn missing_authored_media_is_cleared_and_recorded_and_the_first_legacy_extension_wins() {
         let persona = id(20);
         let character = id(21);
         let scene = id(22);
@@ -1499,7 +1647,11 @@ mod tests {
         ];
         let plan = plan_legacy_backup_authored_media(authored(
             documents.clone(),
-            vec![media(LegacyBackupMediaRoot::Images, &["kept.png"], b"kept")],
+            vec![media(
+                LegacyBackupMediaRoot::Images,
+                &["kept.png"],
+                &image("kept"),
+            )],
         ))
         .expect("missing media is pruned");
         let persona_plan = &plan.authored.personas.personas[0];
@@ -1546,14 +1698,42 @@ mod tests {
         let ambiguous = plan_legacy_backup_authored_media(authored(
             documents,
             vec![
-                media(LegacyBackupMediaRoot::Images, &["shared.png"], b"one"),
-                media(LegacyBackupMediaRoot::Images, &["shared.webp"], b"two"),
+                media(
+                    LegacyBackupMediaRoot::Images,
+                    &["shared.webp"],
+                    &image("two"),
+                ),
+                media(
+                    LegacyBackupMediaRoot::Images,
+                    &["shared.png"],
+                    &image("one"),
+                ),
             ],
         ))
-        .expect_err("ambiguous image should fail");
-        assert!(matches!(
-            ambiguous,
-            LegacyBackupMediaPlanError::Ambiguous { .. }
-        ));
+        .expect("the image legacy showed is used");
+        assert_eq!(ambiguous.media.media[0].relative_path, "images/shared.png");
+    }
+
+    #[test]
+    fn an_unsafe_image_reference_is_cleared_instead_of_stopping_the_import() {
+        let plan = plan_legacy_backup_authored_media(authored(
+            vec![document(
+                LegacyBackupDocumentKind::Personas,
+                json!([{
+                    "id": id(20),
+                    "title": "User",
+                    "description": "User profile",
+                    "avatar_path": "../../avatar.png",
+                    "design_reference_image_ids": "[\"C:/Users/me/picture.png\"]",
+                    "created_at": 1,
+                    "updated_at": 1
+                }]),
+            )],
+            Vec::new(),
+        ))
+        .expect("the references are cleared");
+        let persona = &plan.authored.personas.personas[0];
+        assert!(persona.avatar.is_none() && persona.design_references.is_empty());
+        assert_eq!(plan.media.skipped.len(), 2);
     }
 }

@@ -10,8 +10,9 @@ use lettuce_context::{
 use lettuce_models::{
     CapabilityEvidence, CapabilityEvidenceSource, CapabilityStatus, CustomAuth, CustomModelList,
     CustomProviderConfig, CustomRoles, CustomToolChoiceMode, JsonPath, ModalityCapabilities,
-    ModelCapabilities, ModelKind, ModelProfileConfig, ParameterSupport, ProviderConfig,
-    ProviderProtocol, QueryParameterName, WireRole,
+    ModelCapabilities, ModelKind, ModelProfileConfig, ParameterSupport, ProviderAccount,
+    ProviderConfig, ProviderConnectionValidationError, ProviderProtocol, QueryParameterName,
+    WireRole, validate_provider_connection,
 };
 use lettuce_settings::{
     CompanionSoulWriterSettings, CreationHelperSettings, CreationHelperToolFallback,
@@ -1565,7 +1566,7 @@ fn map_provider_models(
         .map(|row| row.id.clone())
         .collect::<BTreeSet<_>>();
     let mut source_provider_ids = BTreeMap::new();
-    for (index, row) in provider_rows.into_iter().enumerate() {
+    for (index, mut row) in provider_rows.into_iter().enumerate() {
         if crate::legacy_provider_is_ignored(&row.provider_id) {
             skipped.push(crate::legacy_value_skip(
                 "provider_credentials.provider_id",
@@ -1596,6 +1597,13 @@ fn map_provider_models(
             LegacyBackupDocumentKind::ProviderCredentials,
             "label",
         )?;
+        if crate::shorten_label(&mut row.label) {
+            skipped.push(crate::legacy_value_skip(
+                "provider_credentials.label",
+                &row.id,
+                crate::LegacyImportSkipReason::MalformedLegacyValue,
+            ));
+        }
         let id = canonical_provider_id(
             &row.id,
             notices,
@@ -1673,7 +1681,15 @@ fn map_provider_models(
             },
         )
         .is_some();
-        let headers = parse_headers(row.headers.as_deref().filter(|_| headers_accepted), index)?;
+        let (headers, left_out) =
+            parse_headers(row.headers.as_deref().filter(|_| headers_accepted), index)?;
+        if left_out {
+            skipped.push(crate::legacy_value_skip(
+                "provider_credentials.headers",
+                &row.id,
+                crate::LegacyImportSkipReason::MalformedLegacyValue,
+            ));
+        }
         pending_secrets.extend(
             headers
                 .keys()
@@ -1703,6 +1719,42 @@ fn map_provider_models(
                 format!("[{index}].api_key_ref"),
             ));
         }
+        let written = normalize_option(row.base_url);
+        let endpoint = written.clone().and_then(usable_endpoint);
+        if endpoint != written {
+            skipped.push(crate::legacy_value_skip(
+                "provider_credentials.base_url",
+                &row.id,
+                crate::LegacyImportSkipReason::MalformedLegacyValue,
+            ));
+        }
+        validate_provider_connection(&ProviderAccount {
+            id,
+            secret_owner_id: SecretOwnerId::from_uuid(id.as_uuid()),
+            provider_kind: row.provider_id.clone(),
+            protocol,
+            label: row.label.clone(),
+            endpoint: endpoint.clone(),
+            enabled: true,
+            streaming_enabled,
+            allow_invalid_tls,
+            api_key_ref: None,
+            secret_headers: Vec::new(),
+            config: config.clone(),
+            revision: Revision::INITIAL,
+            created_at: settings.created_at,
+            updated_at: settings.updated_at,
+        })
+        .map_err(|error| {
+            let field = match error {
+                ProviderConnectionValidationError::Endpoint => "base_url",
+                _ => "config",
+            };
+            malformed(
+                LegacyBackupDocumentKind::ProviderCredentials,
+                format!("[{index}].{field}"),
+            )
+        })?;
         providers.push(LegacyProviderAccountCandidate {
             id,
             origin: LegacyProviderAccountOrigin::Stored,
@@ -1710,7 +1762,7 @@ fn map_provider_models(
             provider_kind: row.provider_id,
             protocol,
             label: row.label,
-            endpoint: normalize_option(row.base_url),
+            endpoint,
             enabled: true,
             streaming_enabled,
             allow_invalid_tls,
@@ -1748,7 +1800,7 @@ fn map_provider_models(
         });
     }
     let mut models = Vec::with_capacity(model_rows.len());
-    for (index, row) in model_rows.into_iter().enumerate() {
+    for (index, mut row) in model_rows.into_iter().enumerate() {
         if crate::legacy_provider_is_ignored(&row.provider_id)
             || row
                 .provider_credential_id
@@ -1785,6 +1837,13 @@ fn map_provider_models(
             LegacyBackupDocumentKind::Models,
             "display_name",
         )?;
+        if crate::shorten_label(&mut row.display_name) {
+            skipped.push(crate::legacy_value_skip(
+                "models.display_name",
+                &row.id,
+                crate::LegacyImportSkipReason::MalformedLegacyValue,
+            ));
+        }
         let id = canonical_model_id(&row.id, notices, &format!("[{index}].id"));
         if models
             .iter()
@@ -2016,7 +2075,7 @@ fn map_prompts(
 ) -> Result<LegacyPromptPlan, LegacyBackupConfigurationError> {
     let mut skipped = Vec::new();
     let mut prompts = Vec::with_capacity(rows.len());
-    for (index, row) in rows.into_iter().enumerate() {
+    for (index, mut row) in rows.into_iter().enumerate() {
         report_extra(
             LegacyBackupDocumentKind::PromptTemplates,
             &format!("[{index}]."),
@@ -2025,6 +2084,13 @@ fn map_prompts(
         );
         require_nonblank(&row.id, LegacyBackupDocumentKind::PromptTemplates, "id")?;
         require_nonblank(&row.name, LegacyBackupDocumentKind::PromptTemplates, "name")?;
+        if crate::shorten_label(&mut row.name) {
+            skipped.push(crate::legacy_value_skip(
+                "prompt_templates.name",
+                &row.id,
+                crate::LegacyImportSkipReason::MalformedLegacyValue,
+            ));
+        }
         if prompts
             .iter()
             .any(|prompt: &LegacyPromptCandidate| prompt.source_id == row.id)
@@ -2493,7 +2559,7 @@ fn map_provider_secrets(
             .iter()
             .any(|secret| matches!(secret, LegacyPendingProviderSecret::Header { .. }))
         {
-            parse_headers(row.headers.as_deref(), index)?
+            parse_headers(row.headers.as_deref(), index)?.0
         } else {
             BTreeMap::new()
         };
@@ -2571,7 +2637,7 @@ fn map_chat_templates(
         .map(|prompt| prompt.source_id.as_str())
         .collect::<BTreeSet<_>>();
     let mut result = Vec::new();
-    for (index, row) in rows.into_iter().enumerate() {
+    for (index, mut row) in rows.into_iter().enumerate() {
         report_extra(
             LegacyBackupDocumentKind::ChatTemplates,
             &format!("[{index}]."),
@@ -2584,6 +2650,13 @@ fn map_chat_templates(
             LegacyBackupDocumentKind::ChatTemplates,
             "character_id",
         )?;
+        if crate::shorten_label(&mut row.name) {
+            skipped.push(crate::legacy_value_skip(
+                "chat_templates.name",
+                &row.id,
+                crate::LegacyImportSkipReason::MalformedLegacyValue,
+            ));
+        }
         let name = if row.name.trim().is_empty() {
             skipped.push(crate::legacy_value_skip(
                 "chat_templates.name",
@@ -3147,48 +3220,55 @@ fn report_unused_audio_fields(
     }
 }
 
+/// The usable headers, and whether any other was left out: one without a
+/// value, a repeated one, or one the app does not let an account set.
 fn parse_headers(
     value: Option<&str>,
     index: usize,
-) -> Result<BTreeMap<HeaderName, String>, LegacyBackupConfigurationError> {
+) -> Result<(BTreeMap<HeaderName, String>, bool), LegacyBackupConfigurationError> {
     let Some(value) = value else {
-        return Ok(BTreeMap::new());
+        return Ok((BTreeMap::new(), false));
     };
-    let object: BTreeMap<String, Value> = serde_json::from_str(value).map_err(|_| {
+    let object: BTreeMap<String, String> = serde_json::from_str(value).map_err(|_| {
         malformed(
             LegacyBackupDocumentKind::ProviderCredentials,
             format!("[{index}].headers"),
         )
     })?;
-    let mut result = BTreeMap::new();
+    let count = object.len();
+    let mut headers = BTreeMap::<HeaderName, String>::new();
     for (name, value) in object {
-        let value = value
-            .as_str()
-            .filter(|value| !value.is_empty())
-            .ok_or_else(|| {
-                malformed(
-                    LegacyBackupDocumentKind::ProviderCredentials,
-                    format!("[{index}].headers"),
-                )
-            })?;
-        let name = HeaderName::new(name).map_err(|_| {
-            malformed(
-                LegacyBackupDocumentKind::ProviderCredentials,
-                format!("[{index}].headers"),
-            )
-        })?;
-        if result
+        let Ok(name) = HeaderName::new(name) else {
+            continue;
+        };
+        let repeated = headers
             .keys()
-            .any(|existing: &HeaderName| existing.as_str().eq_ignore_ascii_case(name.as_str()))
-        {
-            return Err(malformed(
-                LegacyBackupDocumentKind::ProviderCredentials,
-                format!("[{index}].headers"),
-            ));
+            .any(|known| known.as_str().eq_ignore_ascii_case(name.as_str()));
+        if !value.is_empty() && !repeated && !lettuce_models::is_dangerous_header_name(&name) {
+            headers.insert(name, value);
         }
-        result.insert(name, value.to_owned());
     }
-    Ok(result)
+    let left_out = headers.len() != count;
+    Ok((headers, left_out))
+}
+
+/// Legacy accepted any text as a provider address. One typed without its
+/// scheme gets it; one that is no address is dropped.
+fn usable_endpoint(value: String) -> Option<String> {
+    if lettuce_models::is_valid_provider_endpoint(&value) {
+        return Some(value);
+    }
+    if value.contains("://") {
+        return None;
+    }
+    let host = value.split(['/', ':']).next().unwrap_or_default();
+    let named = host.contains('.')
+        && !host.ends_with(".local")
+        && host.parse::<std::net::Ipv4Addr>().is_err();
+    let address = format!("{}://{value}", if named { "https" } else { "http" });
+    (host == "localhost" || host.contains('.'))
+        .then_some(address)
+        .filter(|address| lettuce_models::is_valid_provider_endpoint(address))
 }
 
 fn resolve_provider(
@@ -3937,6 +4017,64 @@ mod tests {
 
     use super::*;
     use crate::{LegacyBackupDocument, LegacyBackupMedia};
+
+    #[test]
+    fn provider_addresses_and_headers_the_app_cannot_use_do_not_stop_the_plan() {
+        let provider = |value: u128, address: Value, kind: &str| {
+            json!({
+                "id": Uuid::from_u128(value).to_string(), "provider_id": kind, "label": "Provider",
+                "base_url": address,
+                "headers": r#"{"Content-Type":"application/json","X-Client":"a","X-Empty":"","Bad Name":"b"}"#
+            })
+        };
+        let inventory = LegacyBackupInventory {
+            documents: vec![document(
+                LegacyBackupDocumentKind::ProviderCredentials,
+                json!([
+                    provider(1, json!(" https://openrouter.ai/api/v1 "), "openrouter"),
+                    provider(2, json!("192.168.1.5:11434"), "ollama"),
+                    provider(3, json!("api.example.com/v1"), "openai"),
+                    provider(4, json!("not an address"), "openai"),
+                    provider(5, json!("localhost:1234"), "custom"),
+                    provider(6, Value::Null, "custom")
+                ]),
+            )],
+            warnings: vec![],
+            version: 1,
+            created_at: 1,
+            app_version: "legacy".into(),
+            source_hash: lettuce_types::ContentHash::parse("77".repeat(32)).expect("hash"),
+            media: vec![],
+        };
+        let plan = crate::plan_legacy_backup_recovering(|| {
+            Ok::<_, crate::LegacyBackupCompatibilityError>(inventory.clone())
+        })
+        .expect("plan");
+        let providers = plan.legacy_import_plan().provider_models.provider_accounts;
+        let mut endpoints = providers
+            .iter()
+            .map(|provider| provider.endpoint.as_deref())
+            .collect::<Vec<_>>();
+        endpoints.sort_unstable();
+        assert_eq!(
+            endpoints,
+            [
+                None,
+                Some("http://192.168.1.5:11434"),
+                Some("http://localhost:1234"),
+                Some("https://api.example.com/v1"),
+                Some("https://openrouter.ai/api/v1"),
+            ]
+        );
+        for provider in &providers {
+            assert_eq!(
+                provider.pending_secrets,
+                [LegacyPendingProviderSecret::Header {
+                    name: HeaderName::new("X-Client").expect("header")
+                }]
+            );
+        }
+    }
 
     #[test]
     fn custom_endpoint_paths_are_read_like_legacy_custom_adapter() {
