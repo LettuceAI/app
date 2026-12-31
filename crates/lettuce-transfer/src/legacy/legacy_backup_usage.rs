@@ -138,9 +138,17 @@ fn map_rows(
 ) -> Result<Vec<LegacyBackupUsageRecord>, LegacyBackupUsageError> {
     let mut ids = BTreeSet::new();
     let mut records = Vec::with_capacity(rows.len());
-    for (index, row) in rows.into_iter().enumerate() {
+    for (index, mut row) in rows.into_iter().enumerate() {
         let path = format!("[{index}]");
         report_extra(&path, &row.extra, notices);
+        if let Some(message) = &mut row.error_message
+            && shorten_text(message)
+        {
+            notices.push(notice(
+                LegacyBackupConversionNoticeKind::Lossy,
+                &format!("{path}.error_message"),
+            ));
+        }
         validate_text(&row.id, &format!("{path}.id"), false)?;
         if !ids.insert(row.id.clone()) {
             return Err(malformed(format!("{path}.id")));
@@ -159,7 +167,6 @@ fn map_rows(
         for (field, value) in [
             ("operation_type", row.operation_type.as_deref()),
             ("finish_reason", row.finish_reason.as_deref()),
-            ("error_message", row.error_message.as_deref()),
         ] {
             if let Some(value) = value {
                 validate_text(value, &format!("{path}.{field}"), true)?;
@@ -271,6 +278,15 @@ fn validate_metadata_value(
         return Err(malformed(field));
     }
     Ok(())
+}
+
+fn shorten_text(value: &mut String) -> bool {
+    let length = value.len();
+    value.retain(|character| character != '\0');
+    if let Some((end, _)) = value.char_indices().nth(TEXT_LIMIT) {
+        value.truncate(end);
+    }
+    value.len() != length
 }
 
 fn validate_text(
@@ -434,6 +450,30 @@ mod tests {
                 .len(),
             1
         );
+    }
+
+    #[test]
+    fn long_error_messages_are_shortened_and_every_record_is_kept() {
+        let mut long = record();
+        long["error_message"] = json!(format!("\0{}", "é".repeat(TEXT_LIMIT + 1)));
+        let mut short = record();
+        short["id"] = json!("request-2");
+        short["error_message"] = json!("Rate limited");
+        let plan = plan_legacy_backup_usage(source(vec![document(json!([long, short]))]))
+            .expect("usage plan");
+        assert_eq!(plan.records.len(), 2);
+        assert_eq!(plan.records[0].error_message, Some("é".repeat(TEXT_LIMIT)));
+        assert_eq!(
+            plan.records[1].error_message.as_deref(),
+            Some("Rate limited")
+        );
+        let shortened = plan
+            .notices
+            .iter()
+            .filter(|notice| notice.field.ends_with("error_message"))
+            .map(|notice| notice.field.as_str())
+            .collect::<Vec<_>>();
+        assert_eq!(shortened, ["[0].error_message"]);
     }
 
     #[test]
