@@ -243,8 +243,42 @@ impl<'a> TimelineMessage<'a> {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct BranchOrigin {
+    pub conversation_id: ConversationId,
+    pub message_id: Option<MessageId>,
+}
+
+/// The id, role and time of a legacy message.
+pub(crate) type LegacyMessageKey<'a> = (&'a str, &'a str, i64);
+
+/// Where a legacy branch left its parent chat. Legacy named the copy inside
+/// the branch, so the parent's own message is the one with its role and time.
+pub(crate) fn branch_origin<'a>(
+    scope: LegacyIdScope,
+    parent_source_id: &str,
+    parent: Vec<LegacyMessageKey<'a>>,
+    branch: Vec<LegacyMessageKey<'a>>,
+    branched_from: Option<&str>,
+) -> BranchOrigin {
+    let copy = branch
+        .into_iter()
+        .find(|(id, _, _)| Some(*id) == branched_from);
+    BranchOrigin {
+        conversation_id: ConversationId::from_uuid(scope.source("conversation", parent_source_id)),
+        message_id: copy
+            .and_then(|(_, role, at)| {
+                parent
+                    .into_iter()
+                    .find(|(_, candidate, time)| *candidate == role && *time == at)
+            })
+            .map(|(id, _, _)| MessageId::from_uuid(scope.source("message", id))),
+    }
+}
+
 pub(crate) struct LegacyConversationSource<'a> {
     pub source_id: &'a str,
+    pub origin: Option<BranchOrigin>,
     pub title: String,
     pub kind: ConversationKind,
     pub participants: Vec<ConversationParticipantDraft>,
@@ -341,7 +375,7 @@ where
                 LegacyBackupMemoryOwnerKind::DirectConversation,
                 &session.source_id,
             );
-            mapped.push(self.map_session(session, memory, companions, &context)?);
+            mapped.push(self.map_session(session, sessions, memory, companions, &context)?);
         }
         let mut dynamic_companions = std::collections::BTreeSet::new();
         for (session, (_, pending)) in sessions.iter().zip(&mapped) {
@@ -498,6 +532,7 @@ where
     fn map_session(
         &self,
         session: &LegacyBackupDirectSession,
+        sessions: &[LegacyBackupDirectSession],
         memory: Option<&LegacyBackupMemoryEmbeddingOwner>,
         companions: &[LegacyBackupCompanionSharedMemory],
         context: &ImportContext,
@@ -711,6 +746,20 @@ where
             self.sources,
             LegacyConversationSource {
                 source_id: &session.source_id,
+                origin: sessions
+                    .iter()
+                    .find(|parent| {
+                        session.parent_session_source_id.as_ref() == Some(&parent.source_id)
+                    })
+                    .map(|parent| {
+                        branch_origin(
+                            context.scope,
+                            &parent.source_id,
+                            message_keys(parent),
+                            message_keys(session),
+                            session.branched_from_message_source_id.as_deref(),
+                        )
+                    }),
                 title: plan.title.clone(),
                 kind: plan.kind.clone(),
                 participants: plan.participants.clone(),
@@ -732,6 +781,14 @@ where
         )
         .map(|record| (record, companion))
     }
+}
+
+fn message_keys(session: &LegacyBackupDirectSession) -> Vec<LegacyMessageKey<'_>> {
+    session
+        .messages
+        .iter()
+        .map(|row| (row.source_id.as_str(), row.role.as_str(), row.created_at))
+        .collect()
 }
 
 /// A companion session's state before its continuity episode is placed in the
@@ -1831,10 +1888,22 @@ fn historical_models<S: DirectLaunchSources>(
     use lettuce_models::{ModelProfileRepository, ProviderAccountRepository};
 
     let mut models = BTreeMap::new();
-    for message in source.messages.iter().skip(1).filter(|m| m.role == "assistant") {
-        let ids = message.variants.iter()
+    for message in source
+        .messages
+        .iter()
+        .skip(1)
+        .filter(|m| m.role == "assistant")
+    {
+        let ids = message
+            .variants
+            .iter()
             .map(|variant| variant.model_source_id.or(message.model_source_id))
-            .chain(message.variants.is_empty().then_some(message.model_source_id))
+            .chain(
+                message
+                    .variants
+                    .is_empty()
+                    .then_some(message.model_source_id),
+            )
             .flatten();
         for id in ids.filter_map(|id| id.parse::<ModelProfileId>().ok()) {
             let Some(destination) = context.model_destination(id) else {
@@ -1847,13 +1916,14 @@ fn historical_models<S: DirectLaunchSources>(
                 models.insert(id, model.clone());
                 continue;
             }
-            let Some(profile) = ModelProfileRepository::get(sources, destination)
-                .map_err(|_| Error::Storage)?
+            let Some(profile) =
+                ModelProfileRepository::get(sources, destination).map_err(|_| Error::Storage)?
             else {
                 continue;
             };
-            let Some(account) = ProviderAccountRepository::get(sources, profile.provider_account_id)
-                .map_err(|_| Error::Storage)?
+            let Some(account) =
+                ProviderAccountRepository::get(sources, profile.provider_account_id)
+                    .map_err(|_| Error::Storage)?
             else {
                 continue;
             };
@@ -1946,8 +2016,8 @@ pub(crate) fn conversation_record<S: DirectLaunchSources>(
         );
     }
     let conversation = Conversation {
-        origin_conversation_id: None,
-        origin_message_id: None,
+        origin_conversation_id: source.origin.map(|origin| origin.conversation_id),
+        origin_message_id: source.origin.and_then(|origin| origin.message_id),
         id: conversation_id,
         lifecycle: if source.archived {
             ConversationLifecycle::Archived
@@ -2239,14 +2309,14 @@ impl SessionWriter<'_> {
         let mut active = None;
         let active_index = active_variant_index(legacy);
         for (index, variant) in variants.iter().copied().enumerate() {
-            let model = variant.model_source_id
+            let model = variant
+                .model_source_id
                 .or(legacy.model_source_id)
                 .and_then(|id| id.parse::<ModelProfileId>().ok())
                 .and_then(|id| self.historical_models.get(&id));
-            let key = variant.source_id.map_or_else(
-                || format!("{}.imported", legacy.source_id),
-                str::to_owned,
-            );
+            let key = variant
+                .source_id
+                .map_or_else(|| format!("{}.imported", legacy.source_id), str::to_owned);
             let candidate_id =
                 MessageCandidateId::from_uuid(self.context.scope.source("message_candidate", &key));
             let turn_id = GenerationTurnId::from_uuid(self.context.scope.derived(
@@ -2341,18 +2411,20 @@ impl SessionWriter<'_> {
                 updated_at: at,
             });
             let counters = match (variant.prompt_tokens, variant.completion_tokens) {
-                (Some(input_tokens), Some(output_tokens)) if model.is_some() => UsageCounters::Known(InferenceUsage {
-                    provider_reported_cost: None,
-                    cache_write_tokens: None,
-                    web_search_requests: None,
-                    cached_input_tokens: None,
-                    reasoning_tokens: None,
-                    image_tokens: None,
-                    audio_tokens: None,
-                    total_tokens: variant.total_tokens,
-                    input_tokens,
-                    output_tokens,
-                }),
+                (Some(input_tokens), Some(output_tokens)) if model.is_some() => {
+                    UsageCounters::Known(InferenceUsage {
+                        provider_reported_cost: None,
+                        cache_write_tokens: None,
+                        web_search_requests: None,
+                        cached_input_tokens: None,
+                        reasoning_tokens: None,
+                        image_tokens: None,
+                        audio_tokens: None,
+                        total_tokens: variant.total_tokens,
+                        input_tokens,
+                        output_tokens,
+                    })
+                }
                 _ if imported => UsageCounters::Unavailable(UsageUnavailableReason::Imported),
                 _ => UsageCounters::Unavailable(UsageUnavailableReason::ProviderOmitted),
             };
@@ -2362,7 +2434,9 @@ impl SessionWriter<'_> {
             let has_counts = variant.prompt_tokens.is_some()
                 || variant.completion_tokens.is_some()
                 || variant.total_tokens.is_some();
-            if !speed.is_empty() || (has_counts && matches!(counters, UsageCounters::Unavailable(_))) {
+            if !speed.is_empty()
+                || (has_counts && matches!(counters, UsageCounters::Unavailable(_)))
+            {
                 self.generation_stats
                     .push(lettuce_transfer::LegacyGenerationStats {
                         attempt_id,

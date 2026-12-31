@@ -171,6 +171,7 @@ where
             self.sources,
             LegacyConversationSource {
                 source_id: &source_id,
+                origin: None,
                 title: plan.title.clone(),
                 kind: plan.kind.clone(),
                 participants: plan.participants.clone(),
@@ -460,6 +461,7 @@ where
             self.sources,
             LegacyConversationSource {
                 source_id: &source_id,
+                origin: None,
                 title: plan.title.clone(),
                 kind: plan.kind.clone(),
                 participants: plan.participants.clone(),

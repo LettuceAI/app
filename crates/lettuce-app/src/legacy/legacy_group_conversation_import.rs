@@ -21,10 +21,10 @@ use lettuce_types::{
 
 use crate::launch::documents;
 use crate::legacy::legacy_direct_conversation_import::{
-    ImportContext, LegacyConversationSource, SessionSettingsSource, TimelineMessage, TimelineSpeed,
-    TimelineVariant, committed_stage, companion_souls, conversation_record, import_context,
-    launch_key, legacy_user, memory_owner, parse, persona_selection, selected_model,
-    session_settings,
+    ImportContext, LegacyConversationSource, LegacyMessageKey, SessionSettingsSource,
+    TimelineMessage, TimelineSpeed, TimelineVariant, branch_origin, committed_stage,
+    companion_souls, conversation_record, import_context, launch_key, legacy_user, memory_owner,
+    parse, persona_selection, selected_model, session_settings,
 };
 use crate::{
     ConversationLaunchPlanner, DirectLaunchSources, GROUP_LAUNCH_REQUEST_FORMAT_V1,
@@ -85,7 +85,7 @@ where
                     lettuce_transfer::LegacyBackupMemoryOwnerKind::GroupConversation,
                     &session.source_id,
                 );
-                self.map_session(session, memory, &context, completed_at)
+                self.map_session(session, &sessions, memory, &context, completed_at)
             })
             .collect::<Result<Vec<_>, _>>()?;
         let companion_souls = companion_souls(companions, context.scope, |id| {
@@ -128,6 +128,7 @@ where
     fn map_session(
         &self,
         session: &LegacyBackupGroupSession,
+        sessions: &[&LegacyBackupGroupSession],
         memory: Option<&lettuce_transfer::LegacyBackupMemoryEmbeddingOwner>,
         context: &ImportContext,
         now: TimestampMillis,
@@ -315,6 +316,20 @@ where
             self.sources,
             LegacyConversationSource {
                 source_id: &session.source_id,
+                origin: sessions
+                    .iter()
+                    .find(|parent| {
+                        session.parent_session_source_id.as_ref() == Some(&parent.source_id)
+                    })
+                    .map(|parent| {
+                        branch_origin(
+                            context.scope,
+                            &parent.source_id,
+                            message_keys(parent),
+                            message_keys(session),
+                            session.branched_from_message_source_id.as_deref(),
+                        )
+                    }),
                 title: plan.title.clone(),
                 kind: plan.kind.clone(),
                 participants: plan.participants.clone(),
@@ -339,6 +354,14 @@ where
             context,
         )
     }
+}
+
+fn message_keys(session: &LegacyBackupGroupSession) -> Vec<LegacyMessageKey<'_>> {
+    session
+        .messages
+        .iter()
+        .map(|row| (row.source_id.as_str(), row.role.as_str(), row.created_at))
+        .collect()
 }
 
 /// A launch plan's group cast rewritten to the members of one legacy session:
