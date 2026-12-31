@@ -1916,18 +1916,23 @@ impl<
             Some(first) => {
                 if expected_dispatch.is_some_and(|id| !records.iter().any(|record| record.id == id))
                     || records.iter().any(|record| {
-                        record.job_id != work.job_id
-                            || record.logical_attempt_id != attempt.id
-                            || record.model_profile_id != first.model_profile_id
-                            || record.model_revision != first.model_revision
-                            || record.provider_account_id != first.provider_account_id
-                            || record.provider_account_revision != first.provider_account_revision
+                        record.job_id != work.job_id || record.logical_attempt_id != attempt.id
                     })
                 {
                     return Err(ConversationGenerationDispatchError::InvalidWork {
-                        reason: "usage records differ in provider account",
+                        reason: "a usage record belongs to another job, attempt or dispatch",
                     });
                 }
+                let answering = records
+                    .iter()
+                    .find(|record| expected_dispatch == Some(record.id))
+                    .or_else(|| {
+                        let model = turn.resolved_model.as_ref()?;
+                        records
+                            .iter()
+                            .find(|record| record.model_profile_id == model.source_id)
+                    })
+                    .unwrap_or(first);
                 let usage = if records.iter().any(|record| {
                     matches!(
                         record.result,
@@ -1974,10 +1979,10 @@ impl<
                         .min()
                         .unwrap_or(first.admitted_at),
                     Some((
-                        first.model_profile_id,
-                        first.model_revision,
-                        first.provider_account_id,
-                        first.provider_account_revision,
+                        answering.model_profile_id,
+                        answering.model_revision,
+                        answering.provider_account_id,
+                        answering.provider_account_revision,
                     )),
                 )
             }
@@ -2012,10 +2017,15 @@ impl<
                 None => (None, None, None, None),
             };
         let aggregate = ConversationReader::get(self.conversations, turn.conversation_id)?;
+        let answered = records
+            .iter()
+            .filter(|record| Some(record.model_profile_id) == model_profile_id)
+            .cloned()
+            .collect::<Vec<_>>();
         let snapshot = super::terminal_usage_snapshot::terminal_snapshot(
             turn,
             &aggregate.conversation,
-            &records,
+            &answered,
             outcome,
             error_message,
         );

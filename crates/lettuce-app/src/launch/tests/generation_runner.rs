@@ -7414,6 +7414,80 @@ async fn chat_reply_tool_calls_are_rejected_and_the_turn_fails() {
 }
 
 #[tokio::test]
+async fn a_group_reply_that_ends_early_settles_when_the_speaker_model_differs() {
+    for (port_error, status, outcome) in [
+        (
+            PortError::Cancelled,
+            GenerationTurnStatus::Cancelled,
+            UsageOutcome::Cancelled,
+        ),
+        (
+            PortError::Unavailable,
+            GenerationTurnStatus::Failed,
+            UsageOutcome::Failed,
+        ),
+    ] {
+        let backend = AppBackend::open_in_memory(TimestampMillis::new(1)).expect("backend");
+        let (scenario, speakers) = group_scenario(
+            &backend,
+            "early-end",
+            lettuce_characters::SpeakerSelection::Llm,
+            false,
+        );
+        let database = backend.database();
+        let work = admit_and_claim(database, &scenario, 1_015);
+        let inference = FallibleScriptedInference {
+            outcomes: Mutex::new(VecDeque::from([
+                Ok(call_outcome(
+                    "early-end-selection",
+                    "select_next_speaker",
+                    serde_json::json!({ "character_id": speakers[1] }),
+                    (15, 2),
+                )),
+                Err(port_error),
+            ])),
+            requests: Mutex::new(vec![]),
+        };
+        let engine = ScenarioEmbeddingEngine;
+        let error = backend
+            .prepared_conversation_generation_runner(&engine, &inference, &NoReplyMedia)
+            .run(
+                &work,
+                ConversationGenerationRuntimeInput::default(),
+                TimestampMillis::new(1_020),
+            )
+            .await
+            .expect_err("the reply ended early");
+        let records = database.job_usage(work.handle.id()).expect("job usage");
+        assert_eq!(records.len(), 2);
+        assert_ne!(
+            records[0].provider_account_id,
+            records[1].provider_account_id
+        );
+        ConversationGenerationDispatchCoordinator::new(database, database)
+            .settle(
+                work,
+                Err(error),
+                CancellationReason::User,
+                TimestampMillis::new(1_021),
+            )
+            .expect("settle");
+        let turn = ConversationReader::get_turn(database, scenario.turn_id).expect("turn");
+        assert_eq!(turn.status, status);
+        let usage_event = attempt_usage(database, scenario.turn_id, 0);
+        assert_eq!(usage_event.record.outcome, outcome);
+        assert_eq!(
+            usage_event.record.model_profile_id,
+            Some(scenario.model.source_id)
+        );
+        assert_eq!(
+            usage_event.record.provider_account_id,
+            Some(scenario.model.provider_account_id)
+        );
+    }
+}
+
+#[tokio::test]
 async fn provider_failure_fails_turn_and_job_and_replays_without_redispatch() {
     let database = database();
     let scenario = scenario(&database, false, "unavailable");
