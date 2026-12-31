@@ -301,6 +301,7 @@ impl<'a, S: SecretStore + ?Sized> BackupRestoreCoordinator<'a, S> {
             )
             .map_err(BackupRestoreError::Media)?;
         }
+        drop(workspace);
         let ProviderBackupRestorePlan {
             mut graph,
             secrets,

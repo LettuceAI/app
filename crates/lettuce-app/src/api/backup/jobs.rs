@@ -913,7 +913,10 @@ fn remove_workspace(context: &ApiContext, id: JobId) -> Result<(), ApiError> {
     match std::fs::remove_dir_all(root) {
         Ok(()) => Ok(()),
         Err(failure) if failure.kind() == std::io::ErrorKind::NotFound => Ok(()),
-        Err(_) => Err(unavailable()),
+        Err(failure) => {
+            tracing::warn!(job_id = %id, error = %failure, "the restore workspace could not be removed");
+            Err(unavailable())
+        }
     }
 }
 
