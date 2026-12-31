@@ -2743,6 +2743,16 @@ pub enum PortError {
     Provider(ProviderFailure),
 }
 
+impl PortError {
+    /// Whether `message` is the text this error was recorded with. Builds
+    /// before 3.0.2 recorded provider failures without their status.
+    #[must_use]
+    pub fn matches_recorded_message(&self, message: &str) -> bool {
+        message == self.to_string()
+            || (matches!(self, Self::Provider(_)) && message == "provider request failed")
+    }
+}
+
 /// Redacted failures emitted while assembling provider-neutral context.
 ///
 /// Variants intentionally carry no authored text, provider payload, or
@@ -2893,6 +2903,21 @@ mod tests {
         failure.code = None;
         failure.request_id = None;
         assert_eq!(failure.to_string(), "HTTP 402");
+    }
+
+    #[test]
+    fn provider_failures_recorded_without_their_status_still_match() {
+        let failure = super::PortError::Provider(super::ProviderFailure {
+            kind: super::ProviderFailureKind::Unavailable,
+            status: 503,
+            code: None,
+            message: None,
+            request_id: None,
+        });
+        assert!(failure.matches_recorded_message("provider request failed"));
+        assert!(failure.matches_recorded_message("provider request failed (HTTP 503)"));
+        assert!(!failure.matches_recorded_message("provider request failed (HTTP 402)"));
+        assert!(!super::PortError::Empty.matches_recorded_message("provider request failed"));
     }
 
     #[test]

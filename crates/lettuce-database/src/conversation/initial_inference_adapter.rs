@@ -99,7 +99,10 @@ fn verify_usage(
             },
         ) => {
             cancelled == (*error == lettuce_conversations::PortError::Cancelled)
-                && snapshot.error_message.as_deref() == Some(error.to_string().as_str())
+                && snapshot
+                    .error_message
+                    .as_deref()
+                    .is_some_and(|message| error.matches_recorded_message(message))
         }
         (
             InitialInferenceResult::Failed(lettuce_conversations::PortError::Cancelled),
