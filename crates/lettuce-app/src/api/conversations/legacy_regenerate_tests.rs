@@ -58,7 +58,11 @@ fn message(
     })
 }
 
-async fn restored_harness() -> (crate::api::tests::Harness, Database) {
+fn restored_harness() -> impl Future<Output = (crate::api::tests::Harness, Database)> {
+    Box::pin(restore_with_history(false))
+}
+
+async fn restore_with_history(history: bool) -> (crate::api::tests::Harness, Database) {
     let root = std::env::temp_dir().join(format!("legacy-regenerate-{}", OperationId::new()));
     std::fs::create_dir_all(&root).expect("root");
     let authority = FilesystemAuthority::new(&DirectorySnapshot::new(&root).expect("snapshot"))
@@ -71,6 +75,19 @@ async fn restored_harness() -> (crate::api::tests::Harness, Database) {
     let (provider, model, ada, grace) = (id(1), id(2), id(3), id(4));
     let (session, group, group_session) = (id(5), id(6), id(7));
     let members = serde_json::to_string(&[&ada, &grace]).expect("members");
+    let mut direct = message(&id(11), "assistant", Some(&id(10)), "Imported reply", None);
+    let mut group_reply = message(&id(21), "assistant", Some(&id(20)), "Who said this", None);
+    if history {
+        direct["model_id"] = serde_json::json!(id(80));
+        direct["prompt_tokens"] = serde_json::json!(12);
+        direct["completion_tokens"] = serde_json::json!(7);
+        direct["total_tokens"] = serde_json::json!(19);
+        group_reply["selected_variant_id"] = serde_json::json!("gone");
+        group_reply["variants"] = serde_json::json!([{
+            "id": id(90), "content": "Earlier draft", "created_at": 10,
+            "attachments": "[]", "speaker_character_id": grace, "model_id": id(80)
+        }]);
+    }
     let compatibility = lettuce_transfer::plan_legacy_backup_compatibility(LegacyBackupInventory {
         warnings: Vec::new(),
         version: 1,
@@ -109,6 +126,11 @@ async fn restored_harness() -> (crate::api::tests::Harness, Database) {
                     "provider_credential_id": provider, "provider_label": "Router",
                     "display_name": "GPT-4o", "created_at": 1, "model_type": "chat",
                     "input_scopes": "[\"text\"]", "output_scopes": "[\"text\"]"
+                }, {
+                    "id": id(80), "name": "historical", "provider_id": "openrouter",
+                    "provider_credential_id": provider, "provider_label": "Router",
+                    "display_name": "Historical", "created_at": 1, "model_type": "chat",
+                    "input_scopes": "[\"text\"]", "output_scopes": "[\"text\"]"
                 }]),
             ),
             document(
@@ -127,7 +149,7 @@ async fn restored_harness() -> (crate::api::tests::Harness, Database) {
                 serde_json::json!([
                     {"id": ada, "name": "Ada", "created_at": 1, "updated_at": 1,
                      "voice_config": serde_json::to_string(&serde_json::json!({"source": "provider", "providerId": id(8), "voiceId": "legacy-narrator", "modelId": "server-default", "voiceName": "Narrator"})).expect("voice")},
-                    {"id": grace, "name": "Grace", "created_at": 1, "updated_at": 1}
+                    {"id": grace, "name": if history { "Unknown" } else { "Grace" }, "created_at": 1, "updated_at": 1}
                 ]),
             ),
             document(
@@ -141,7 +163,7 @@ async fn restored_harness() -> (crate::api::tests::Harness, Database) {
                     "created_at": 1, "updated_at": 20,
                     "messages": [
                         message(&id(10), "user", None, "Hello Ada", None),
-                        message(&id(11), "assistant", Some(&id(10)), "Imported reply", None)
+                        direct
                     ]
                 }]),
             ),
@@ -170,7 +192,7 @@ async fn restored_harness() -> (crate::api::tests::Harness, Database) {
                     "participation": [],
                     "messages": [
                         message(&id(20), "user", None, "Hello all", None),
-                        message(&id(21), "assistant", Some(&id(20)), "Who said this", None)
+                        group_reply
                     ]
                 }]),
             ),
@@ -211,6 +233,37 @@ async fn restored_harness() -> (crate::api::tests::Harness, Database) {
     );
     let database = Database::open(&receipt.database_path).expect("database");
     (harness, database)
+}
+
+#[tokio::test]
+async fn legacy_reply_keeps_historical_model_counts_and_speaker_across_restore() {
+    let (_harness, database) = restore_with_history(true).await;
+    let graph = database.read_provider_backup_graph().expect("history");
+    let mut checked = 0;
+    for chat in &graph.conversation_history.conversations {
+        let reply = chat.messages.last().expect("reply");
+        let candidate = &reply.candidates[0];
+        assert_eq!(candidate.model.as_ref().unwrap().external_model_id, "historical");
+        if chat.aggregate.conversation.kind.is_group() {
+            let speaker = chat.aggregate.conversation.participants.iter()
+                .find(|p| p.id == candidate.author_participant_id).unwrap();
+            assert_eq!(speaker.display_name, "Unknown");
+            assert!(speaker.enabled && !speaker.muted);
+            assert_eq!(reply.candidates.len(), 2);
+            assert_eq!(reply.message.active_render_source,
+                lettuce_conversations::MessageRenderSource::Candidate(reply.candidates[1].id));
+            assert!(matches!(&reply.candidates[1].parts[0],
+                lettuce_conversations::MessagePart::Text { text } if text == "Who said this"));
+        } else {
+            let event = graph.conversation_usage.events.iter()
+                .find(|entry| entry.event.record.attempt_id == candidate.attempt_id).unwrap();
+            assert!(matches!(&event.event.record.usage,
+                lettuce_conversations::UsageCounters::Known(usage)
+                    if (usage.input_tokens, usage.output_tokens, usage.total_tokens) == (12, 7, Some(19))));
+        }
+        checked += 1;
+    }
+    assert_eq!(checked, 2);
 }
 
 #[tokio::test]
@@ -293,7 +346,7 @@ async fn regenerate_imported(
     let accepted = conversation_regenerate(&harness.context, request, stream)
         .await
         .expect("regenerate an imported reply");
-    run_generation(harness).await;
+    Box::pin(run_generation(harness)).await;
     let turn = ConversationReader::get_turn(
         harness.context.backend().database(),
         accepted.turn_id.parse().expect("turn id"),

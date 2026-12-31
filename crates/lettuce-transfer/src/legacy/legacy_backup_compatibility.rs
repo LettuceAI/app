@@ -352,7 +352,71 @@ pub fn plan_legacy_backup_compatibility(
     })
 }
 
-const MAX_RECOVERED_VALUES: usize = 500;
+// Repair required JSON columns together. Clearing them to null would make
+// the entire typed sessions document unreadable on the next planning pass.
+fn repair_chat_arrays(
+    inventory: &mut LegacyBackupInventory,
+    skips: &mut Vec<crate::LegacyImportSkip>,
+) {
+    use LegacyBackupDocumentKind::{GroupSessions, Sessions};
+    for document in &mut inventory.documents {
+        if !matches!(document.kind, Sessions | GroupSessions) {
+            continue;
+        }
+        let Ok(mut sessions) = serde_json::from_slice::<Vec<Value>>(&document.bytes) else {
+            continue;
+        };
+        let before = skips.len();
+        let mut repair = |row: &mut Value, table: &str, fields: &[&str]| {
+            let Some(object) = row.as_object_mut() else {
+                return;
+            };
+            for &field in fields {
+                let value = object.get(field);
+                if value.and_then(Value::as_str)
+                    .is_some_and(|raw| serde_json::from_str::<Vec<serde::de::IgnoredAny>>(raw).is_ok())
+                {
+                    continue;
+                }
+                let replacement = value.filter(|v| v.is_array())
+                    .map_or_else(|| "[]".to_owned(), Value::to_string);
+                let id = object.get("id").and_then(Value::as_str).unwrap_or("unknown");
+                skips.push(crate::legacy_value_skip(
+                    &format!("{table}.{field}"), id, crate::LegacyImportSkipReason::MalformedLegacyValue,
+                ));
+                object.insert(field.to_owned(), Value::String(replacement));
+            }
+        };
+        let group = document.kind == GroupSessions;
+        for session in &mut sessions {
+            repair(
+                session,
+                document_name(document.kind),
+                &["memories", "memory_embeddings", "memory_tool_events"],
+            );
+            let Some(messages) = session.get_mut("messages").and_then(Value::as_array_mut) else {
+                continue;
+            };
+            for message in messages {
+                repair(
+                    message,
+                    if group { "group_messages" } else { "messages" },
+                    &["attachments", "memory_refs", "used_lorebook_entries"],
+                );
+                if group && let Some(variants) = message.get_mut("variants").and_then(Value::as_array_mut) {
+                    for variant in variants {
+                        repair(variant, "group_message_variants", &["attachments"]);
+                    }
+                }
+            }
+        }
+        if skips.len() > before {
+            document.bytes = zeroize::Zeroizing::new(
+                serde_json::to_vec(&sessions).expect("JSON values serialize"),
+            );
+        }
+    }
+}
 
 /// Plans a legacy source, and when a damaged record stops the plan, clears the
 /// damaged value or else leaves out its record and plans again. A source that
@@ -362,19 +426,30 @@ pub fn plan_legacy_backup_recovering<E: From<LegacyBackupCompatibilityError>>(
 ) -> Result<LegacyBackupCompatibilityPlan, E> {
     let mut error = match plan_legacy_backup_compatibility(read()?) {
         Ok(plan) => return Ok(plan),
-        Err(error) if damage(&error).is_none() => return Err(error.into()),
+        Err(error) if damage(&error).is_none() && !matches!(
+            error,
+            LegacyBackupCompatibilityError::DirectSessions(_)
+                | LegacyBackupCompatibilityError::GroupSessions(_)
+        ) => return Err(error.into()),
         Err(error) => error,
     };
     let mut inventory = read()?;
     let mut left_out = Vec::new();
-    while let Some(found) = damage(&error) {
-        if left_out.len() >= MAX_RECOVERED_VALUES {
-            break;
+    repair_chat_arrays(&mut inventory, &mut left_out);
+    if !left_out.is_empty() {
+        match plan_legacy_backup_compatibility(inventory.clone()) {
+            Ok(mut plan) => {
+                plan.left_out = left_out;
+                return Ok(plan);
+            }
+            Err(next) => error = next,
         }
+    }
+    // Each retry either clears a non-null scalar or removes a record.
+    while let Some(found) = damage(&error) {
         tracing::warn!(error = ?error, "a damaged legacy record was found");
-        let mut cleared = inventory.clone();
-        if let Some(skip) = clear_value(&mut cleared, &found) {
-            match plan_legacy_backup_compatibility(cleared.clone()) {
+        if let Some(skip) = clear_value(&mut inventory, &found) {
+            match plan_legacy_backup_compatibility(inventory.clone()) {
                 Ok(mut plan) => {
                     left_out.push(skip);
                     plan.left_out = left_out;
@@ -382,14 +457,12 @@ pub fn plan_legacy_backup_recovering<E: From<LegacyBackupCompatibilityError>>(
                 }
                 Err(next) if damage(&next).is_some_and(|next| next != found) => {
                     left_out.push(skip);
-                    inventory = cleared;
                     error = next;
                     continue;
                 }
                 Err(_) => {}
             }
         }
-        drop(cleared);
         let Some(skip) = leave_out_record(&mut inventory, &found) else {
             break;
         };
@@ -455,7 +528,7 @@ fn clear_value(
     inventory: &mut LegacyBackupInventory,
     damage: &Damage,
 ) -> Option<crate::LegacyImportSkip> {
-    if damage.path.is_empty() {
+    if damage.path.is_empty() || damage.path.rsplit('.').next() == Some("id") {
         return None;
     }
     edit_records(inventory, damage, |records| {
@@ -487,6 +560,22 @@ fn leave_out_record(
     damage: &Damage,
 ) -> Option<crate::LegacyImportSkip> {
     edit_records(inventory, damage, |records| {
+        if let Some(path) = damage.path.strip_prefix("messages[") {
+            let (index, rest) = path.split_once(']')?;
+            let messages = records.get_mut(damage.index)?.get_mut("messages")?.as_array_mut()?;
+            let index = index.parse::<usize>().ok()?;
+            let group = damage.document == LegacyBackupDocumentKind::GroupSessions;
+            let (rows, index, table) = if let Some(path) = rest.strip_prefix(".variants[") {
+                let variants = messages.get_mut(index)?.get_mut("variants")?.as_array_mut()?;
+                (variants, path.split_once(']')?.0.parse().ok()?,
+                    if group { "group_message_variants" } else { "message_variants" })
+            } else {
+                (messages, index, if group { "group_messages" } else { "messages" })
+            };
+            let row = (index < rows.len()).then(|| rows.remove(index))?;
+            let id = row.get("id").and_then(Value::as_str).unwrap_or("unknown");
+            return Some(format!("{table}:{id}"));
+        }
         let record = (damage.index < records.len()).then(|| records.remove(damage.index))?;
         Some(record_key(&record, damage))
     })

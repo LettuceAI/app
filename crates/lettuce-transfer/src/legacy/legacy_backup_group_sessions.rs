@@ -893,9 +893,6 @@ fn map_messages(
         .iter()
         .map(|row| row.id.clone())
         .collect::<BTreeSet<_>>();
-    if local_ids.len() != rows.len() {
-        return Err(malformed(format!("{session_path}.messages[].id")));
-    }
     let mut messages = Vec::with_capacity(rows.len());
     let mut ordering_keys = BTreeSet::new();
     for (index, row) in rows.into_iter().enumerate() {
@@ -919,9 +916,13 @@ fn map_messages(
                 reason: crate::LegacyImportSkipReason::MissingCharacter,
             });
         }
-        let mut model_source_id = row.model_id.clone();
+        let mut model_source_id = row.model_id.clone().map(|id| {
+            crate::legacy::legacy_backup_configuration::canonical_model_id(
+                &id, notices, &format!("{path}.model_id"),
+            ).to_string()
+        });
         if model_source_id
-            .take_if(|id| !contains_case_insensitive(model_ids, id))
+            .take_if(|id| !model_ids.contains(id))
             .is_some()
         {
             skipped.push(crate::LegacyImportSkip {
@@ -983,7 +984,9 @@ fn map_messages(
             .as_ref()
             .is_some_and(|id| !variants.iter().any(|variant| variant.source_id == *id))
         {
-            selected_variant_source_id = variants.last().map(|variant| variant.source_id.clone());
+            selected_variant_source_id = variants.iter().rev()
+                .find(|variant| variant.content == row.content)
+                .map(|variant| variant.source_id.clone());
             skipped.push(crate::LegacyImportSkip {
                 kind: crate::LegacyImportSkipKind::MessageVariantReference,
                 source_key: format!("group_messages.selected_variant_id:{}", row.id),
@@ -1076,9 +1079,13 @@ fn map_variants(
                     reason: crate::LegacyImportSkipReason::MissingCharacter,
                 });
             }
-            let mut model_source_id = row.model_id.clone();
+            let mut model_source_id = row.model_id.clone().map(|id| {
+                crate::legacy::legacy_backup_configuration::canonical_model_id(
+                    &id, notices, &format!("{path}.model_id"),
+                ).to_string()
+            });
             if model_source_id
-                .take_if(|id| !contains_case_insensitive(model_ids, id))
+                .take_if(|id| !model_ids.contains(id))
                 .is_some()
             {
                 skipped.push(crate::LegacyImportSkip {
@@ -1965,8 +1972,10 @@ mod tests {
             None,
             &root,
             None,
-            vec![message(&id(96), None, None, None)],
+            vec![message(&id(96), Some(&characters[0]), None, Some(&id(97)))],
         );
+        row["messages"][0]["model_id"] = json!("legacy-gpt");
+        row["messages"][0]["variants"][0]["model_id"] = json!("legacy-gpt");
         set_override(&mut row, "characterIds", json!(characters));
         set_override(
             &mut row,
@@ -2015,6 +2024,8 @@ mod tests {
         )
         .to_string();
         let session = &plan.sessions[0];
+        assert_eq!(session.messages[0].model_source_id.as_ref(), Some(&model));
+        assert_eq!(session.messages[0].variants[0].model_source_id.as_ref(), Some(&model));
         assert_eq!(
             session.character_model_overrides,
             BTreeMap::from([
@@ -2152,10 +2163,7 @@ mod tests {
         let message = &session.messages[0];
         assert_eq!(message.model_source_id, None);
         assert_eq!(message.variants[0].model_source_id, None);
-        assert_eq!(
-            message.selected_variant_source_id.as_deref(),
-            Some(variant_id.as_str())
-        );
+        assert_eq!(message.selected_variant_source_id, None);
         let scene: Value = serde_json::from_str(
             session
                 .starting_scene_json

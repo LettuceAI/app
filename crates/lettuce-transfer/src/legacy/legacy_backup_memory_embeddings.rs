@@ -588,6 +588,10 @@ fn repair_memory(row: &mut MemoryRow) -> Vec<&'static str> {
         repaired.push("is_cold");
     }
     // A memory without an embedding is embedded again after the import.
+    // Older inline embeddings did not store a separate dimension count.
+    if row.embedding_dimensions.is_none() && !row.embedding.is_empty() {
+        row.embedding_dimensions = Some(row.embedding.len());
+    }
     let dimensions = row.embedding_dimensions.unwrap_or_default();
     if dimensions != row.embedding.len()
         || !matches!(dimensions, 0 | 64 | 128 | 256 | 512 | 768)
@@ -1130,6 +1134,8 @@ mod tests {
             LegacyBackupMemoryOwnerKind::DirectConversation
         );
         assert_eq!(plan.owners[0].memories[0].id, "123456");
+        assert_eq!(plan.owners[0].memories[0].embedding_dimensions, Some(64));
+        assert_eq!(plan.owners[0].memories[0].embedding.len(), 64);
         assert_eq!(plan.owners[0].memories[0].text, "The garden gate is blue.");
         assert!(plan.skipped.is_empty());
     }

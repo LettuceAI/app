@@ -468,9 +468,6 @@ fn map_messages(
         .iter()
         .map(|row| row.id.clone())
         .collect::<BTreeSet<_>>();
-    if local_ids.len() != rows.len() {
-        return Err(malformed(format!("{session_path}.messages[].id")));
-    }
     let mut messages = Vec::with_capacity(rows.len());
     let mut tied_timestamps = BTreeSet::new();
     for (index, row) in rows.into_iter().enumerate() {
@@ -498,9 +495,13 @@ fn map_messages(
                 &format!("{path}.parent_message_id"),
             ));
         }
-        let mut model_source_id = row.model_id;
+        let mut model_source_id = row.model_id.map(|id| {
+            crate::legacy::legacy_backup_configuration::canonical_model_id(
+                &id, notices, &format!("{path}.model_id"),
+            ).to_string()
+        });
         if model_source_id
-            .take_if(|id| !contains_case_insensitive(model_ids, id))
+            .take_if(|id| !model_ids.contains(id))
             .is_some()
         {
             skipped.push(crate::LegacyImportSkip {
@@ -533,7 +534,9 @@ fn map_messages(
             .as_ref()
             .is_some_and(|id| !variants.iter().any(|variant| variant.source_id == *id))
         {
-            selected_variant_source_id = variants.last().map(|variant| variant.source_id.clone());
+            selected_variant_source_id = variants.iter().rev()
+                .find(|variant| variant.content == row.content)
+                .map(|variant| variant.source_id.clone());
             skipped.push(crate::LegacyImportSkip {
                 kind: crate::LegacyImportSkipKind::MessageVariantReference,
                 source_key: format!("messages.selected_variant_id:{}", row.id),
@@ -1247,6 +1250,55 @@ mod tests {
             "updated_at": 20,
             "messages": messages
         })
+    }
+
+    #[test]
+    fn recovery_preserves_chat_and_other_variants_across_many_damaged_fields() {
+        let character = id(1);
+        let root = id(2);
+        let mut messages = (10..521).map(|index| {
+            let mut row = message(&id(index), None, None);
+            row["attachments"] = json!("broken");
+            row
+        }).collect::<Vec<_>>();
+        messages[0]["memory_refs"] = Value::Null;
+        messages[1]["used_lorebook_entries"] = json!(["entry"]);
+        let mut reply = message(&id(600), None, Some(&id(601)));
+        reply["variants"][0]["content"] = json!("Hello");
+        let mut other = reply["variants"][0].clone();
+        other["content"] = json!("Other");
+        other["id"] = json!(id(602));
+        reply["variants"].as_array_mut().unwrap().push(other.clone());
+        reply["variants"].as_array_mut().unwrap().push(other);
+        reply["selected_variant_id"] = json!("deleted");
+        messages.push(reply);
+        let inventory = LegacyBackupInventory {
+            warnings: vec![],
+            version: 1,
+            created_at: 1,
+            app_version: "legacy".into(),
+            source_hash: ContentHash::parse("77".repeat(32)).expect("hash"),
+            documents: vec![
+                document(LegacyBackupDocumentKind::Characters, json!([{
+                    "id": character, "name": "Mira", "created_at": 1, "updated_at": 1
+                }])),
+                document(LegacyBackupDocumentKind::Sessions, json!([
+                    session(&root, &character, None, &root, None, messages)
+                ])),
+            ],
+            media: vec![],
+        };
+        let plan = crate::plan_legacy_backup_recovering(|| {
+            Ok::<_, crate::LegacyBackupCompatibilityError>(inventory.clone())
+        }).expect("recovered");
+        plan.verify_seal().expect("sealed");
+        let messages = &plan.direct_sessions().sessions[0].messages;
+        assert_eq!(messages.len(), 512);
+        assert_eq!(messages[0].memory_refs_json, "[]");
+        assert_eq!(messages[1].used_lorebook_entries_json, r#"["entry"]"#);
+        assert_eq!(messages[510].attachments_json, "[]");
+        assert_eq!(messages[511].variants.len(), 2);
+        assert_eq!(messages[511].selected_variant_source_id, Some(id(601)));
     }
 
     #[test]

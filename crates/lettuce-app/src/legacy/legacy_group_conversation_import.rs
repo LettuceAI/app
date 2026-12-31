@@ -267,9 +267,10 @@ where
             let mut variants = Vec::with_capacity(row.variants.len());
             for variant in &row.variants {
                 variants.push(TimelineVariant {
-                    source_id: &variant.source_id,
+                    source_id: Some(&variant.source_id),
                     content: &variant.content,
                     created_at: variant.created_at,
+                    model_source_id: variant.model_source_id.as_deref(),
                     prompt_tokens: variant.usage.prompt_tokens,
                     completion_tokens: variant.usage.completion_tokens,
                     total_tokens: variant.usage.total_tokens,
@@ -294,6 +295,11 @@ where
                 scene_edited: false,
                 author: author(row.speaker_character_source_id.as_ref(), &row.role)?,
                 model_source_id: row.model_source_id.as_deref(),
+                usage: (
+                    row.usage.prompt_tokens,
+                    row.usage.completion_tokens,
+                    row.usage.total_tokens,
+                ),
                 selected_variant_source_id: row.selected_variant_source_id.as_deref(),
                 reasoning: row.reasoning.as_deref(),
                 attachments_json: &row.attachments_json,
@@ -306,6 +312,7 @@ where
             });
         }
         conversation_record(
+            self.sources,
             LegacyConversationSource {
                 source_id: &session.source_id,
                 title: plan.title.clone(),
@@ -406,7 +413,7 @@ fn session_cast<S: DirectLaunchSources>(
             Some(value) => value,
             None => new_member(sources, scope, session, character_id, snapshots)?,
         };
-        let known = participant.display_name != UNKNOWN_NAME;
+        let known = participant.enabled;
         member.ordinal = ordinal;
         member.enabled = known && listed.contains(&character_id);
         member.muted = !known || muted.contains(&character_id);
@@ -553,7 +560,7 @@ fn new_member<S: DirectLaunchSources>(
             nickname,
         },
         ordinal: 0,
-        enabled: true,
+        enabled: character.is_some(),
         muted: false,
         model_override: SnapshotSelection::Disabled,
         lorebooks: SnapshotSelection::Disabled,
@@ -568,7 +575,7 @@ fn new_member<S: DirectLaunchSources>(
         role: ParticipantRole::Character,
         ordinal: 0,
         source: ParticipantSource::Character(character_id),
-        enabled: true,
+        enabled: character.is_some(),
         muted: false,
         display_name: name,
         authored_description: None,

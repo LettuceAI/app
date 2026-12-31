@@ -168,6 +168,7 @@ where
         )?;
         snapshots.extend(settings_snapshots);
         let record = conversation_record(
+            self.sources,
             LegacyConversationSource {
                 source_id: &source_id,
                 title: plan.title.clone(),
@@ -195,14 +196,16 @@ where
                         selected_variant_source_id: line.selected.as_deref(),
                         reasoning: None,
                         attachments_json: "[]",
+                        usage: (None, None, None),
                         speed: TimelineSpeed::default(),
                         variants: line
                             .variants
                             .iter()
                             .map(|(id, content)| TimelineVariant {
-                                source_id: id,
+                                source_id: Some(id),
                                 content,
                                 created_at: line.created_at,
+                                model_source_id: None,
                                 prompt_tokens: None,
                                 completion_tokens: None,
                                 total_tokens: None,
@@ -454,6 +457,7 @@ where
             .map(author)
             .collect::<Vec<_>>();
         let record = conversation_record(
+            self.sources,
             LegacyConversationSource {
                 source_id: &source_id,
                 title: plan.title.clone(),
@@ -482,14 +486,16 @@ where
                         selected_variant_source_id: line.selected.as_deref(),
                         reasoning: None,
                         attachments_json: "[]",
+                        usage: (None, None, None),
                         speed: TimelineSpeed::default(),
                         variants: line
                             .variants
                             .iter()
                             .map(|(id, content)| TimelineVariant {
-                                source_id: id,
+                                source_id: Some(id),
                                 content,
                                 created_at: line.created_at,
+                                model_source_id: None,
                                 prompt_tokens: None,
                                 completion_tokens: None,
                                 total_tokens: None,

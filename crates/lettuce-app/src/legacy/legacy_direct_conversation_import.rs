@@ -152,6 +152,7 @@ pub(crate) struct TimelineMessage<'a> {
     pub scene_edited: bool,
     pub author: Option<ConversationParticipantId>,
     pub model_source_id: Option<&'a str>,
+    pub usage: (Option<u64>, Option<u64>, Option<u64>),
     pub selected_variant_source_id: Option<&'a str>,
     pub reasoning: Option<&'a str>,
     pub attachments_json: &'a str,
@@ -209,9 +210,11 @@ impl TimelineSpeed<'_> {
 }
 
 pub(crate) struct TimelineVariant<'a> {
-    pub source_id: &'a str,
+    /// Absent for the copy of the message row itself.
+    pub source_id: Option<&'a str>,
     pub content: &'a str,
     pub created_at: i64,
+    pub model_source_id: Option<&'a str>,
     pub prompt_tokens: Option<u64>,
     pub completion_tokens: Option<u64>,
     pub total_tokens: Option<u64>,
@@ -220,6 +223,24 @@ pub(crate) struct TimelineVariant<'a> {
     pub attachments_json: Option<&'a str>,
     pub author: Option<ConversationParticipantId>,
     pub speed: TimelineSpeed<'a>,
+}
+
+impl<'a> TimelineMessage<'a> {
+    fn stored_variant(&self) -> TimelineVariant<'a> {
+        TimelineVariant {
+            source_id: None,
+            content: self.content,
+            created_at: self.created_at,
+            model_source_id: self.model_source_id,
+            prompt_tokens: self.usage.0,
+            completion_tokens: self.usage.1,
+            total_tokens: self.usage.2,
+            reasoning: self.reasoning,
+            attachments_json: None,
+            author: self.author,
+            speed: self.speed,
+        }
+    }
 }
 
 pub(crate) struct LegacyConversationSource<'a> {
@@ -650,6 +671,11 @@ where
                 scene_edited: row.scene_edited,
                 author: (row.role == "assistant").then_some(character),
                 model_source_id: row.model_source_id.as_deref(),
+                usage: (
+                    row.usage.prompt_tokens,
+                    row.usage.completion_tokens,
+                    row.usage.total_tokens,
+                ),
                 selected_variant_source_id: row.selected_variant_source_id.as_deref(),
                 reasoning: row.reasoning.as_deref(),
                 attachments_json: &row.attachments_json,
@@ -662,9 +688,10 @@ where
                     .variants
                     .iter()
                     .map(|variant| TimelineVariant {
-                        source_id: &variant.source_id,
+                        source_id: Some(&variant.source_id),
                         content: &variant.content,
                         created_at: variant.created_at,
+                        model_source_id: None,
                         prompt_tokens: variant.usage.prompt_tokens,
                         completion_tokens: variant.usage.completion_tokens,
                         total_tokens: variant.usage.total_tokens,
@@ -681,6 +708,7 @@ where
             })
             .collect();
         conversation_record(
+            self.sources,
             LegacyConversationSource {
                 source_id: &session.source_id,
                 title: plan.title.clone(),
@@ -1793,8 +1821,63 @@ pub(crate) fn selected_model(
     }
 }
 
-pub(crate) fn conversation_record(
-    source: LegacyConversationSource<'_>,
+/// Freeze each referenced model once per conversation. A launch default
+/// alone is not evidence of which model generated a historical reply.
+fn historical_models<S: DirectLaunchSources>(
+    sources: &S,
+    context: &ImportContext,
+    source: &mut LegacyConversationSource<'_>,
+) -> Result<BTreeMap<ModelProfileId, ModelSelectionSnapshot>, Error> {
+    use lettuce_models::{ModelProfileRepository, ProviderAccountRepository};
+
+    let mut models = BTreeMap::new();
+    for message in source.messages.iter().skip(1).filter(|m| m.role == "assistant") {
+        let ids = message.variants.iter()
+            .map(|variant| variant.model_source_id.or(message.model_source_id))
+            .chain(message.variants.is_empty().then_some(message.model_source_id))
+            .flatten();
+        for id in ids.filter_map(|id| id.parse::<ModelProfileId>().ok()) {
+            let Some(destination) = context.model_destination(id) else {
+                continue;
+            };
+            if models.contains_key(&id) {
+                continue;
+            }
+            if let Some(model) = source.model.as_ref().filter(|m| m.source_id == destination) {
+                models.insert(id, model.clone());
+                continue;
+            }
+            let Some(profile) = ModelProfileRepository::get(sources, destination)
+                .map_err(|_| Error::Storage)?
+            else {
+                continue;
+            };
+            let Some(account) = ProviderAccountRepository::get(sources, profile.provider_account_id)
+                .map_err(|_| Error::Storage)?
+            else {
+                continue;
+            };
+            let draft = crate::launch::documents::draft(
+                lettuce_types::SnapshotArtifactId::from_uuid(context.scope.derived(
+                    "snapshot_artifact",
+                    source.source_id,
+                    &format!("history:model:{destination}"),
+                )),
+                profile.revision,
+                crate::launch::documents::model_body(&profile, &account),
+            )
+            .map_err(|_| Error::InvalidInput)?;
+            let snapshot = crate::launch::planner::model_snapshot(&profile, &account, &draft);
+            models.insert(id, snapshot);
+            source.snapshots.push(draft);
+        }
+    }
+    Ok(models)
+}
+
+pub(crate) fn conversation_record<S: DirectLaunchSources>(
+    sources: &S,
+    mut source: LegacyConversationSource<'_>,
     context: &ImportContext,
 ) -> Result<LegacyConversationRecord, Error> {
     let conversation_id =
@@ -1825,11 +1908,22 @@ pub(crate) fn conversation_record(
             .first()
             .map(|message| (message.role, message.content)),
     );
+    // Preserve the saved edit even if its original variant disappeared.
+    for message in &mut source.messages {
+        if !message.variants.is_empty() {
+            let active = &message.variants[active_variant_index(message)];
+            message.author = active.author.or(message.author);
+            if message.selected_variant_source_id.is_none() && active.content != message.content {
+                message.variants.push(message.stored_variant());
+            }
+        }
+    }
+    let historical_models = historical_models(sources, context, &mut source)?;
     let mut writer = SessionWriter {
         conversation_id,
         branch_id,
         user,
-        model: source.model,
+        historical_models,
         context,
         messages: Vec::new(),
         turns: Vec::new(),
@@ -1936,7 +2030,7 @@ struct SessionWriter<'a> {
     conversation_id: ConversationId,
     branch_id: ConversationBranchId,
     user: ConversationParticipantId,
-    model: Option<ModelSelectionSnapshot>,
+    historical_models: BTreeMap<ModelProfileId, ModelSelectionSnapshot>,
     context: &'a ImportContext,
     messages: Vec<BackupMessage>,
     turns: Vec<GenerationTurn>,
@@ -2043,7 +2137,7 @@ impl SessionWriter<'_> {
                 let revision = MessageRevision {
                     id: MessageRevisionId::from_uuid(self.context.scope.derived(
                         "message_revision",
-                        variant.source_id,
+                        variant.source_id.unwrap_or(legacy.source_id),
                         "revision",
                     )),
                     message_id,
@@ -2134,57 +2228,25 @@ impl SessionWriter<'_> {
         candidates: &mut Vec<MessageCandidate>,
     ) -> Result<MessageRenderSource, Error> {
         let (parent_id, parent_role) = parent.ok_or(Error::InvalidInput)?;
-        let model = self.model.clone();
-        let imported_variant = TimelineVariant {
-            source_id: legacy.source_id,
-            content: legacy.content,
-            created_at: legacy.created_at,
-            prompt_tokens: None,
-            completion_tokens: None,
-            total_tokens: None,
-            reasoning: legacy.reasoning,
-            attachments_json: None,
-            author: legacy.author,
-            speed: legacy.speed,
-        };
+        let imported_variant = legacy.stored_variant();
         let imported = legacy.variants.is_empty();
         let variants: Vec<&TimelineVariant<'_>> = if imported {
             vec![&imported_variant]
         } else {
             legacy.variants.iter().collect()
         };
-        let usage_identity = legacy
-            .model_source_id
-            .and_then(|id| id.parse::<ModelProfileId>().ok())
-            .and_then(|id| self.context.models.get(&id))
-            .map(|(model_id, provider_id)| {
-                (
-                    *model_id,
-                    *provider_id,
-                    Revision::INITIAL,
-                    Revision::INITIAL,
-                )
-            })
-            .or_else(|| {
-                model.as_ref().map(|model| {
-                    (
-                        model.source_id,
-                        model.provider_account_id,
-                        model.source_revision,
-                        model.provider_account_revision,
-                    )
-                })
-            })
-            .filter(|_| !imported);
         let mut previous: Option<MessageCandidateId> = None;
         let mut active = None;
         let active_index = active_variant_index(legacy);
         for (index, variant) in variants.iter().copied().enumerate() {
-            let key = if imported {
-                format!("{}.imported", legacy.source_id)
-            } else {
-                variant.source_id.to_owned()
-            };
+            let model = variant.model_source_id
+                .or(legacy.model_source_id)
+                .and_then(|id| id.parse::<ModelProfileId>().ok())
+                .and_then(|id| self.historical_models.get(&id));
+            let key = variant.source_id.map_or_else(
+                || format!("{}.imported", legacy.source_id),
+                str::to_owned,
+            );
             let candidate_id =
                 MessageCandidateId::from_uuid(self.context.scope.source("message_candidate", &key));
             let turn_id = GenerationTurnId::from_uuid(self.context.scope.derived(
@@ -2250,7 +2312,7 @@ impl SessionWriter<'_> {
                 guidance: None,
                 requested_model_override: None,
                 forced_speaker: None,
-                resolved_model: if imported { None } else { model.clone() },
+                resolved_model: model.cloned(),
                 prompt: None,
                 lorebooks: Vec::new(),
                 memory: None,
@@ -2279,7 +2341,7 @@ impl SessionWriter<'_> {
                 updated_at: at,
             });
             let counters = match (variant.prompt_tokens, variant.completion_tokens) {
-                (Some(input_tokens), Some(output_tokens)) => UsageCounters::Known(InferenceUsage {
+                (Some(input_tokens), Some(output_tokens)) if model.is_some() => UsageCounters::Known(InferenceUsage {
                     provider_reported_cost: None,
                     cache_write_tokens: None,
                     web_search_requests: None,
@@ -2295,7 +2357,12 @@ impl SessionWriter<'_> {
                 _ => UsageCounters::Unavailable(UsageUnavailableReason::ProviderOmitted),
             };
             let speed = variant_speed(legacy, variant, index);
-            if !speed.is_empty() {
+            // Known usage requires both model and provider provenance. Preserve
+            // partial counts and counts from deleted models in message metrics.
+            let has_counts = variant.prompt_tokens.is_some()
+                || variant.completion_tokens.is_some()
+                || variant.total_tokens.is_some();
+            if !speed.is_empty() || (has_counts && matches!(counters, UsageCounters::Unavailable(_))) {
                 self.generation_stats
                     .push(lettuce_transfer::LegacyGenerationStats {
                         attempt_id,
@@ -2312,10 +2379,10 @@ impl SessionWriter<'_> {
                     attempt_id,
                     outcome: UsageOutcome::Succeeded,
                     usage: counters,
-                    model_profile_id: usage_identity.map(|identity| identity.0),
-                    model_revision: usage_identity.map(|identity| identity.2),
-                    provider_account_id: usage_identity.map(|identity| identity.1),
-                    provider_account_revision: usage_identity.map(|identity| identity.3),
+                    model_profile_id: model.map(|model| model.source_id),
+                    model_revision: model.map(|model| model.source_revision),
+                    provider_account_id: model.map(|model| model.provider_account_id),
+                    provider_account_revision: model.map(|model| model.provider_account_revision),
                     recorded_at: at,
                 },
             });
@@ -2336,7 +2403,7 @@ impl SessionWriter<'_> {
                         .flatten()),
                     self.variant_attachments(legacy, variant, index == active_index),
                 ),
-                model: if imported { None } else { model.clone() },
+                model: model.cloned(),
                 created_at: at,
                 provider_replay: None,
             });
@@ -2375,7 +2442,7 @@ fn active_variant_index(legacy: &TimelineMessage<'_>) -> usize {
             legacy
                 .variants
                 .iter()
-                .position(|variant| variant.source_id == selected)
+                .position(|variant| variant.source_id == Some(selected))
         })
         .or_else(|| {
             legacy
