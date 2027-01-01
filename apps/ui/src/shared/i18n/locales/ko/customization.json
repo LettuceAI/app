@@ -47,6 +47,8 @@
   "replyDetails": "답장 정보",
   "showUnderReplies": "답장 아래에 표시",
   "modelTokenCountsAndSpeed": "모델, 토큰 수, 속도",
+  "showRegenerateButton": "마지막 답변에 재생성 버튼 표시",
+  "showRegenerateButtonHint": "길게 누르거나 마우스 오른쪽 버튼을 클릭하면 옵션이 더 나옵니다",
   "showMessageButtons": "메시지 옆에 버튼 표시",
   "showMessageButtonsHint": "마우스를 메시지 위에 올리면 나타납니다",
   "fullMenuOnRightClick": "오른쪽 클릭으로 전체 메뉴 열기",

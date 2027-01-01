@@ -47,6 +47,8 @@
   "replyDetails": "รายละเอียดคำตอบ",
   "showUnderReplies": "แสดงใต้คำตอบ",
   "modelTokenCountsAndSpeed": "โมเดล จำนวนโทเค็น และความเร็ว",
+  "showRegenerateButton": "ปุ่มสร้างใหม่ที่คำตอบล่าสุด",
+  "showRegenerateButtonHint": "กดค้างหรือคลิกขวาเพื่อดูตัวเลือกเพิ่มเติม",
   "showMessageButtons": "แสดงปุ่มข้างข้อความ",
   "showMessageButtonsHint": "ปรากฏเมื่อเมาส์อยู่เหนือข้อความ",
   "fullMenuOnRightClick": "คลิกขวาเพื่อเปิดเมนูเต็ม",

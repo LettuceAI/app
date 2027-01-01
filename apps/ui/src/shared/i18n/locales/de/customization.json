@@ -47,6 +47,8 @@
   "replyDetails": "Antwortdetails",
   "showUnderReplies": "Unter Antworten anzeigen",
   "modelTokenCountsAndSpeed": "Modell, Token-Zahlen und Geschwindigkeit",
+  "showRegenerateButton": "Schaltfläche zum Neugenerieren an der letzten Antwort",
+  "showRegenerateButtonHint": "Gedrückt halten oder rechtsklicken für weitere Optionen",
   "showMessageButtons": "Schaltflächen neben Nachrichten anzeigen",
   "showMessageButtonsHint": "Sie erscheinen, wenn die Maus über einer Nachricht ist",
   "fullMenuOnRightClick": "Rechtsklick öffnet das vollständige Menü",

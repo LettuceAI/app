@@ -47,6 +47,8 @@
   "replyDetails": "Детали ответа",
   "showUnderReplies": "Показывать под ответами",
   "modelTokenCountsAndSpeed": "Модель, токены и скорость",
+  "showRegenerateButton": "Кнопка перегенерации у последнего ответа",
+  "showRegenerateButtonHint": "Удерживайте или нажмите правой кнопкой мыши, чтобы открыть параметры",
   "showMessageButtons": "Показывать кнопки рядом с сообщениями",
   "showMessageButtonsHint": "Появляются при наведении мыши на сообщение",
   "fullMenuOnRightClick": "Правый клик открывает полное меню",

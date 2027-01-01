@@ -644,6 +644,9 @@ pub struct LibraryChatAppearanceV1 {
     #[serde(default)]
     #[cfg_attr(feature = "specta", specta(optional))]
     pub message_menu_info: Option<Vec<crate::SettingsUiChatAppearanceSettingsMessageMenuInfo>>,
+    #[serde(default)]
+    #[cfg_attr(feature = "specta", specta(optional))]
+    pub show_regenerate_button: Option<bool>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

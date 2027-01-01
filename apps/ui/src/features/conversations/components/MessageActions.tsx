@@ -1,5 +1,5 @@
 import { Fragment, useContext, useState, type ReactNode } from "react";
-import { ContextMenu, icon, IconButton, MenuItem, MenuSeparator } from "@lettuceai/crisp";
+import { ContextMenu, icon, IconButton, MenuItem, MenuSeparator, useLongPress } from "@lettuceai/crisp";
 import type { TimelineMessage } from "@/api/generated/bindings";
 import { useChatLook } from "@/entities/preferences";
 import { MessageActionsContext, useMouse, useSections, type ActionId } from "./message-actions";
@@ -18,6 +18,35 @@ export function QuickActions({ message }: { message: TimelineMessage }) {
       </IconButton>
     ) : null;
   });
+}
+
+export function RegenerateButton({ message }: { message: TimelineMessage }) {
+  const look = useChatLook();
+  const run = useContext(MessageActionsContext)?.run;
+  const action = useSections(message).flat().find((entry) => entry.id === "regenerate");
+  const { handlers, guardClick } = useLongPress(() => run?.regenerateOptions(message));
+  if (!run || !action || action.disabled || !look.showRegenerateButton) return null;
+  return (
+    <IconButton
+      size="sm"
+      shape="round"
+      variant="overlay"
+      label={action.label}
+      className="absolute -bottom-5 left-[max(calc(100%-2.75rem),12rem)] h-6 min-h-0 w-9 min-w-0"
+      {...handlers}
+      onPointerDown={(event) => {
+        event.stopPropagation();
+        handlers.onPointerDown(event);
+      }}
+      onContextMenu={(event) => {
+        event.stopPropagation();
+        handlers.onContextMenu(event);
+      }}
+      onClick={guardClick(() => run.regenerate(message))}
+    >
+      <action.icon size={icon.sm} />
+    </IconButton>
+  );
 }
 
 /** With a mouse, right-click opens the chosen actions at the pointer. `open` is false when that menu is skipped or empty, and the full menu takes over. */

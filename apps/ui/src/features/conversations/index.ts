@@ -12,7 +12,7 @@ export { ParticipantsBar } from "./components/ParticipantsBar";
 export { useMissingSouls, useMissingSoulWarning } from "./companion/missing-soul";
 export { createActionsPreset, createWidgetNode, type DefaultLabel, type WidgetNode, type WidgetSlots, type WidgetType } from "./widgets/nodes";
 export { actionIcons, MessageActionsContext, useActionLabels, useVersionButtons, type MessageActions } from "./components/message-actions";
-export { PointerMenu, QuickActions } from "./components/MessageActions";
+export { PointerMenu, QuickActions, RegenerateButton } from "./components/MessageActions";
 export { MenuInfo } from "./components/ReplyDetails";
 export { MessageRow } from "./components/MessageRow";
 export { MemoryRow } from "./memory/MemoryItems";

@@ -47,6 +47,8 @@
   "replyDetails": "Λεπτομέρειες απάντησης",
   "showUnderReplies": "Εμφάνιση κάτω από τις απαντήσεις",
   "modelTokenCountsAndSpeed": "Μοντέλο, μετρήσεις tokens και ταχύτητα",
+  "showRegenerateButton": "Κουμπί αναδημιουργίας στην τελευταία απάντηση",
+  "showRegenerateButtonHint": "Κρατήστε το πατημένο ή κάντε δεξί κλικ για περισσότερες επιλογές",
   "showMessageButtons": "Εμφάνιση κουμπιών δίπλα στα μηνύματα",
   "showMessageButtonsHint": "Εμφανίζονται όταν το ποντίκι είναι πάνω σε μήνυμα",
   "fullMenuOnRightClick": "Το δεξί κλικ ανοίγει το πλήρες μενού",

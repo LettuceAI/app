@@ -10,7 +10,7 @@ export const appearanceKey = (key: string) => key.replace(/[A-Z]/g, (letter) => 
 export const appearanceName = (key: string) => key.replace(/_([a-z])/g, (_match, letter: string) => letter.toUpperCase());
 
 /** Fields older presentations lack; the backend sends them as null until they are chosen. */
-const unsetWhenNull = new Set(["show_message_buttons", "message_buttons", "full_menu_on_right_click", "message_menu_actions", "message_menu_info"]);
+const unsetWhenNull = new Set(["show_message_buttons", "message_buttons", "full_menu_on_right_click", "message_menu_actions", "message_menu_info", "show_regenerate_button"]);
 
 export function appearanceFields(draft: AppearanceDraft, preferences: Record<string, unknown>): Set<string> {
   if (draft.presentation_overrides !== null && draft.presentation_overrides !== undefined) return new Set(draft.presentation_overrides);

@@ -16,6 +16,7 @@ export interface ChatLook {
   fullMenuOnRightClick: boolean;
   messageMenuActions: MessageAction[];
   messageMenuInfo: Detail[];
+  showRegenerateButton: boolean;
   messageInfoPlacement: "belowHeader" | "belowHeaderOutside" | "insideBubble" | "belowBubble";
   messageInfoSize: "small" | "medium" | "large";
   messageGap: "tight" | "normal" | "relaxed";
@@ -78,10 +79,11 @@ export const CHAT_DEFAULTS: ChatLook = {
   messageHeaderPlacement: "below",
   details: [],
   showMessageButtons: true,
-  messageButtons: ["versions", "copy", "edit", "regenerate"],
+  messageButtons: ["versions", "copy", "edit"],
   fullMenuOnRightClick: false,
   messageMenuActions: [...MESSAGE_ACTIONS],
   messageMenuInfo: ["model", "input", "output"],
+  showRegenerateButton: true,
   messageInfoPlacement: "belowBubble",
   messageInfoSize: "small",
   messageGap: "relaxed",
@@ -126,6 +128,7 @@ export const HISTORICAL_CHAT_DEFAULTS: ChatLook = {
   showMessageAuthor: false,
   showMessageTimestamp: false,
   bubbleBlur: "none",
+  messageButtons: ["versions", "copy", "edit", "regenerate"],
 };
 
 export const detailFields = {

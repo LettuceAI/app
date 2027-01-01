@@ -47,6 +47,8 @@
   "replyDetails": "Szczegóły odpowiedzi",
   "showUnderReplies": "Pokaż pod odpowiedziami",
   "modelTokenCountsAndSpeed": "Model, liczba tokenów i szybkość",
+  "showRegenerateButton": "Przycisk ponownego generowania przy ostatniej odpowiedzi",
+  "showRegenerateButtonHint": "Przytrzymaj lub kliknij prawym przyciskiem, aby zobaczyć więcej opcji",
   "showMessageButtons": "Pokazuj przyciski obok wiadomości",
   "showMessageButtonsHint": "Pojawiają się po najechaniu myszą na wiadomość",
   "fullMenuOnRightClick": "Prawy przycisk myszy otwiera pełne menu",

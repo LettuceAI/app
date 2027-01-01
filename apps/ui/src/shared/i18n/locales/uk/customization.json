@@ -47,6 +47,8 @@
   "replyDetails": "Деталі відповіді",
   "showUnderReplies": "Показувати під відповідями",
   "modelTokenCountsAndSpeed": "Модель, кількість токенів і швидкість",
+  "showRegenerateButton": "Кнопка повторної генерації біля останньої відповіді",
+  "showRegenerateButtonHint": "Утримуйте або клацніть правою кнопкою миші, щоб побачити більше параметрів",
   "showMessageButtons": "Показувати кнопки поруч із повідомленнями",
   "showMessageButtonsHint": "З'являються, коли миша над повідомленням",
   "fullMenuOnRightClick": "Правий клік відкриває повне меню",

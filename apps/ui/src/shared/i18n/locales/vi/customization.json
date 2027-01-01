@@ -47,6 +47,8 @@
   "replyDetails": "Chi tiết câu trả lời",
   "showUnderReplies": "Hiện dưới câu trả lời",
   "modelTokenCountsAndSpeed": "Mô hình, số token và tốc độ",
+  "showRegenerateButton": "Nút tạo lại ở câu trả lời cuối",
+  "showRegenerateButtonHint": "Nhấn giữ hoặc nhấp chuột phải để xem thêm tùy chọn",
   "showMessageButtons": "Hiện nút bên cạnh tin nhắn",
   "showMessageButtonsHint": "Xuất hiện khi chuột ở trên tin nhắn",
   "fullMenuOnRightClick": "Nhấp chuột phải mở menu đầy đủ",

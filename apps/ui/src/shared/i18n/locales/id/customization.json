@@ -47,6 +47,8 @@
   "replyDetails": "Detail balasan",
   "showUnderReplies": "Tampilkan di bawah balasan",
   "modelTokenCountsAndSpeed": "Model, jumlah token, dan kecepatan",
+  "showRegenerateButton": "Tombol regenerasi pada balasan terakhir",
+  "showRegenerateButtonHint": "Tahan atau klik kanan untuk opsi lainnya",
   "showMessageButtons": "Tampilkan tombol di samping pesan",
   "showMessageButtonsHint": "Muncul saat mouse berada di atas pesan",
   "fullMenuOnRightClick": "Klik kanan membuka menu lengkap",

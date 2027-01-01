@@ -217,6 +217,8 @@ pub struct ChatAppearance {
     pub message_menu_actions: Option<Vec<MessageAction>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub message_menu_info: Option<Vec<MessageMenuInfo>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub show_regenerate_button: Option<bool>,
 }
 
 impl ChatAppearance {
@@ -284,6 +286,7 @@ impl ChatAppearance {
             full_menu_on_right_click: value.full_menu_on_right_click,
             message_menu_actions: value.message_menu_actions.clone(),
             message_menu_info: value.message_menu_info.clone(),
+            show_regenerate_button: value.show_regenerate_button,
         }
     }
 
@@ -351,6 +354,7 @@ impl ChatAppearance {
             full_menu_on_right_click: self.full_menu_on_right_click,
             message_menu_actions: self.message_menu_actions,
             message_menu_info: self.message_menu_info,
+            show_regenerate_button: self.show_regenerate_button,
         }
     }
 }

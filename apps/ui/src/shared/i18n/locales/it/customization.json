@@ -47,6 +47,8 @@
   "replyDetails": "Dettagli risposta",
   "showUnderReplies": "Mostra sotto le risposte",
   "modelTokenCountsAndSpeed": "Modello, conteggio token e velocità",
+  "showRegenerateButton": "Pulsante Rigenera sull'ultima risposta",
+  "showRegenerateButtonHint": "Tienilo premuto o fai clic destro per altre opzioni",
   "showMessageButtons": "Mostra pulsanti accanto ai messaggi",
   "showMessageButtonsHint": "Appaiono quando il mouse è su un messaggio",
   "fullMenuOnRightClick": "Il clic destro apre il menu completo",

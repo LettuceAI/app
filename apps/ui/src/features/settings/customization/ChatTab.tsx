@@ -14,6 +14,7 @@ import {
   MousePointerClick,
   MoveHorizontal,
   Palette,
+  RefreshCw,
   RectangleEllipsis,
   RotateCcw,
   Space,
@@ -54,7 +55,7 @@ import seraAvatar from "@/shared/assets/customization/sera-face.webp";
 import hunterAvatar from "@/shared/assets/customization/hunter-face.webp";
 import { ChatAppearanceProvider, MESSAGE_ACTIONS, MESSAGE_BUTTONS, type MessageAction, type MessageButton } from "@/entities/preferences";
 import type { TimelineMessage } from "@/api/generated/bindings";
-import { actionIcons, MenuInfo, MessageActionsContext, ParticipantsBar, PointerMenu, QuickActions, useActionLabels, useVersionButtons, type MessageActions } from "@/features/conversations";
+import { actionIcons, MenuInfo, MessageActionsContext, ParticipantsBar, PointerMenu, QuickActions, RegenerateButton, useActionLabels, useVersionButtons, type MessageActions } from "@/features/conversations";
 import { DETAILS, opts, type ChatLook, type Detail, type Opt } from "./options";
 import { SettingsControlRow as Row, type SettingOwn } from "@/shared/ui/SettingsControlRow";
 import { SettingsPick as Pick } from "@/shared/ui/SettingsPick";
@@ -173,6 +174,7 @@ export function ChatPreview({
     text: string,
     extra?: ReactNode,
     props?: Partial<MessageProps>,
+    corner?: ReactNode,
   ) => (
     <Message
       key={key}
@@ -184,6 +186,7 @@ export function ChatPreview({
       {...props}
     >
       <InlineMarkdown quotes>{text}</InlineMarkdown>
+      {corner}
     </Message>
   );
 
@@ -222,7 +225,7 @@ export function ChatPreview({
             <ChatAppearanceProvider value={look}>
               <MessageActionsContext.Provider value={previewActions}>
                 <PreviewReply numbers={{ model: samples.model, input: format.format(3812), output: format.format(412), total: format.format(4224), ttft: format.format(0.8), tps: format.format(38), mtp: format.format(71) }}>
-                  {(extra) => message("a3", "assistant", sera, t("previewFollowUp"), undefined, extra)}
+                  {(extra) => message("a3", "assistant", sera, t("previewFollowUp"), undefined, extra, <RegenerateButton message={previewMessage} />)}
                 </PreviewReply>
               </MessageActionsContext.Provider>
             </ChatAppearanceProvider>
@@ -573,25 +576,28 @@ export function ChatSettings({
         {look.details.length > 0 && row("messageInfoSize", t("size"), SIZE3)}
       </ListGroup>
 
-      {!phone && (
-        <ListGroup label={t("controls.messageActions")}>
-          {toggle("showMessageButtons", t("showMessageButtons"), t("showMessageButtonsHint"), <MessageSquare size={icon.lg} />)}
-          {look.showMessageButtons && several("messageButtons", t("messageButtons"), MESSAGE_BUTTONS.map(actionOption), <RectangleEllipsis size={icon.lg} />)}
-          {toggle("fullMenuOnRightClick", t("fullMenuOnRightClick"), t("fullMenuOnRightClickHint"), <SquareMenu size={icon.lg} />)}
-          {!look.fullMenuOnRightClick && (
-            <>
-              {several("messageMenuActions", t("messageMenu"), MESSAGE_ACTIONS.map(actionOption), <MousePointerClick size={icon.lg} />)}
-              {several(
-                "messageMenuInfo",
-                t("messageMenuInfo"),
-                DETAILS.map(({ value }) => ({ value, label: t(`details.${value}`) })),
-                <Info size={icon.lg} />,
-                t("modelTokenCountsAndSpeed"),
-              )}
-            </>
-          )}
-        </ListGroup>
-      )}
+      <ListGroup label={t("controls.messageActions")}>
+        {toggle("showRegenerateButton", t("showRegenerateButton"), t("showRegenerateButtonHint"), <RefreshCw size={icon.lg} />)}
+        {!phone && (
+          <>
+            {toggle("showMessageButtons", t("showMessageButtons"), t("showMessageButtonsHint"), <MessageSquare size={icon.lg} />)}
+            {look.showMessageButtons && several("messageButtons", t("messageButtons"), MESSAGE_BUTTONS.map(actionOption), <RectangleEllipsis size={icon.lg} />)}
+            {toggle("fullMenuOnRightClick", t("fullMenuOnRightClick"), t("fullMenuOnRightClickHint"), <SquareMenu size={icon.lg} />)}
+            {!look.fullMenuOnRightClick && (
+              <>
+                {several("messageMenuActions", t("messageMenu"), MESSAGE_ACTIONS.map(actionOption), <MousePointerClick size={icon.lg} />)}
+                {several(
+                  "messageMenuInfo",
+                  t("messageMenuInfo"),
+                  DETAILS.map(({ value }) => ({ value, label: t(`details.${value}`) })),
+                  <Info size={icon.lg} />,
+                  t("modelTokenCountsAndSpeed"),
+                )}
+              </>
+            )}
+          </>
+        )}
+      </ListGroup>
 
       <ListGroup label={t("layout")}>
         {row("messageGap", t("spaceBetweenMessages"), SPACING3, <Layers size={icon.lg} />)}

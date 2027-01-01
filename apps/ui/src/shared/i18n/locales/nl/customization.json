@@ -47,6 +47,8 @@
   "replyDetails": "Antwoorddetails",
   "showUnderReplies": "Onder antwoorden tonen",
   "modelTokenCountsAndSpeed": "Model, tokenaantallen en snelheid",
+  "showRegenerateButton": "Knop Opnieuw genereren bij het laatste antwoord",
+  "showRegenerateButtonHint": "Houd ingedrukt of klik met rechts voor meer opties",
   "showMessageButtons": "Knoppen naast berichten tonen",
   "showMessageButtonsHint": "Ze verschijnen als de muis op een bericht staat",
   "fullMenuOnRightClick": "Rechtsklikken opent het volledige menu",

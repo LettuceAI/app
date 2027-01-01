@@ -47,6 +47,8 @@
   "replyDetails": "返信の詳細",
   "showUnderReplies": "返信の下に表示",
   "modelTokenCountsAndSpeed": "モデル、トークン数、速度",
+  "showRegenerateButton": "最後の返信に再生成ボタンを表示",
+  "showRegenerateButtonHint": "長押しまたは右クリックでその他のオプション",
   "showMessageButtons": "メッセージの横にボタンを表示",
   "showMessageButtonsHint": "マウスをメッセージに重ねると表示されます",
   "fullMenuOnRightClick": "右クリックで完全なメニューを開く",

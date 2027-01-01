@@ -47,6 +47,8 @@
   "replyDetails": "Mga detalye ng tugon",
   "showUnderReplies": "Ipakita sa ilalim ng mga tugon",
   "modelTokenCountsAndSpeed": "Modelo, bilang ng token at bilis",
+  "showRegenerateButton": "Button na i-regenerate sa huling sagot",
+  "showRegenerateButtonHint": "Pindutin nang matagal o i-right-click para sa higit pang opsyon",
   "showMessageButtons": "Ipakita ang mga button sa tabi ng mga mensahe",
   "showMessageButtonsHint": "Lumalabas kapag nasa mensahe ang mouse",
   "fullMenuOnRightClick": "Binubuksan ng right-click ang buong menu",

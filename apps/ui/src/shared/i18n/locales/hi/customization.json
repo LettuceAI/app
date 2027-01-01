@@ -47,6 +47,8 @@
   "replyDetails": "जवाब का विवरण",
   "showUnderReplies": "जवाबों के नीचे दिखाएँ",
   "modelTokenCountsAndSpeed": "मॉडल, टोकन गिनती और गति",
+  "showRegenerateButton": "आख़िरी जवाब पर फिर से जनरेट करने का बटन",
+  "showRegenerateButtonHint": "और विकल्पों के लिए दबाकर रखें या राइट-क्लिक करें",
   "showMessageButtons": "संदेशों के पास बटन दिखाएँ",
   "showMessageButtonsHint": "माउस संदेश पर होने पर दिखते हैं",
   "fullMenuOnRightClick": "राइट-क्लिक से पूरा मेनू खुले",

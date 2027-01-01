@@ -14,7 +14,7 @@ import {
   type Group,
 } from "../data/messages";
 import { useMouse, useVersionButtons } from "./message-actions";
-import { PointerMenu, QuickActions } from "./MessageActions";
+import { PointerMenu, QuickActions, RegenerateButton } from "./MessageActions";
 import { ReplyDetails } from "./ReplyDetails";
 import { SceneImageStatus } from "../scene-images/SceneImageStatus";
 import { MessageImageViewer } from "./MessageImageViewer";
@@ -202,6 +202,7 @@ function Row({
         )}
         {picturesBelow.length > 0 && <div className="mt-2"><Attached media={picturesBelow} /></div>}
         {message.scene_image && <SceneImageStatus conversationId={conversationId} message={message} onReview={onSceneImage} />}
+        {latest && <RegenerateButton message={message} />}
       </Message>
     </div>
     )}</PointerMenu>

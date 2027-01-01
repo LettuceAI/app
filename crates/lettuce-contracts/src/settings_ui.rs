@@ -809,6 +809,13 @@ pub struct SettingsUiChatAppearanceSettings {
         skip_serializing_if = "Option::is_none",
         deserialize_with = "optional_choice"
     )]
+    #[cfg_attr(feature = "specta", specta(type = bool, optional))]
+    pub show_regenerate_button: Option<bool>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "optional_choice"
+    )]
     #[cfg_attr(feature = "specta", specta(type = SettingsUiChatAppearanceSettingsMessageGap, optional))]
     pub message_gap: Option<SettingsUiChatAppearanceSettingsMessageGap>,
     #[serde(
@@ -1549,6 +1556,7 @@ mod tests {
             "fullMenuOnRightClick": true,
             "messageMenuActions": [],
             "messageMenuInfo": ["model", "tps"],
+            "showRegenerateButton": false,
         });
         let settings: SettingsUiChatAppearanceSettings =
             serde_json::from_value(value.clone()).expect("settings");

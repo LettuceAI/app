@@ -5364,6 +5364,7 @@ export type LibraryChatAppearanceV1_Deserialize = {
 	full_menu_on_right_click?: boolean | null,
 	message_menu_actions?: SettingsUiChatAppearanceSettingsMessageAction[] | null,
 	message_menu_info?: SettingsUiChatAppearanceSettingsMessageMenuInfo[] | null,
+	show_regenerate_button?: boolean | null,
 };
 
 export type LibraryChatAppearanceV1_Serialize = {
@@ -5426,6 +5427,7 @@ export type LibraryChatAppearanceV1_Serialize = {
 	full_menu_on_right_click?: boolean | null,
 	message_menu_actions?: SettingsUiChatAppearanceSettingsMessageAction[] | null,
 	message_menu_info?: SettingsUiChatAppearanceSettingsMessageMenuInfo[] | null,
+	show_regenerate_button?: boolean | null,
 };
 
 export type LibraryChatColumnWidth = "narrow" | "normal" | "wide" | "xl" | "full" | "custom";
@@ -9803,6 +9805,7 @@ export type SettingsUiChatAppearanceSettings_Deserialize = {
 	fullMenuOnRightClick?: boolean,
 	messageMenuActions?: SettingsUiChatAppearanceSettingsMessageAction[],
 	messageMenuInfo?: SettingsUiChatAppearanceSettingsMessageMenuInfo[],
+	showRegenerateButton?: boolean,
 	messageGap?: SettingsUiChatAppearanceSettingsMessageGap,
 	avatarShape?: SettingsUiChatAppearanceSettingsAvatarShape,
 	avatarSize?: SettingsUiChatAppearanceSettingsAvatarSize,

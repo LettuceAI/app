@@ -925,7 +925,7 @@ describe("conversation screen", () => {
     });
     fireEvent.contextMenu(await screen.findByText("Old reply."));
     await screen.findByRole("button", { name: /Copy text/ });
-    expect(screen.queryByRole("button", { name: /Regenerate/ })).toBeNull();
+    expect(within(screen.getByRole("dialog")).queryByRole("button", { name: /Regenerate/ })).toBeNull();
     cleanup();
     await open({
       messages: () => [
@@ -935,7 +935,7 @@ describe("conversation screen", () => {
       ],
     });
     fireEvent.contextMenu(await screen.findByText("New reply."));
-    expect(await screen.findByRole("button", { name: /Regenerate/ })).toBeTruthy();
+    expect(within(await screen.findByRole("dialog")).getByRole("button", { name: /Regenerate/ })).toBeTruthy();
   });
 
   it("regenerates an assistant message from its menu", async () => {
@@ -945,11 +945,38 @@ describe("conversation screen", () => {
     }));
     await open({ streams: { conversationRegenerate: regenerate } });
     fireEvent.contextMenu(await screen.findByText("Sit down."));
-    fireEvent.click(await screen.findByRole("button", { name: /Regenerate/ }));
+    fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: /Regenerate/ }));
     await waitFor(() => expect(regenerate).toHaveBeenCalled());
     expect(regenerate.mock.calls[0]?.[0]).toMatchObject([
       { conversation_id: "c1", message_id: "a1", expected_revision: 4 },
     ]);
+  });
+
+  it("keeps a regenerate button on the latest reply, with the options on right-click", async () => {
+    const regenerate = vi.fn((_args: unknown[]) => ({
+      status: "ok" as const,
+      data: { turn_id: "t3" },
+    }));
+    await open({
+      messages: () => [
+        message("a1", "assistant", "Old reply."),
+        message("u1", "user", "Go on."),
+        message("a2", "assistant", "New reply."),
+      ],
+      streams: { conversationRegenerate: regenerate },
+    });
+    await screen.findByText("New reply.");
+    const button = screen.getByRole("button", { name: "Regenerate" });
+    expect(button.closest("#m-a2")).toBeTruthy();
+    fireEvent.contextMenu(button);
+    expect(await screen.findByText("Regeneration options")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Copy text/ })).toBeNull();
+    expect(regenerate).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    fireEvent.pointerDown(button);
+    fireEvent.click(button);
+    await waitFor(() => expect(regenerate).toHaveBeenCalledTimes(1));
+    expect(regenerate.mock.calls[0]?.[0]).toMatchObject([{ message_id: "a2" }]);
   });
 
   it("locks a companion chat that does not run dynamic memory", async () => {

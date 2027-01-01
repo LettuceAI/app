@@ -59,7 +59,7 @@ describe("group appearance inheritance", () => {
 
   it("does not count message actions that were never chosen as a character's own", () => {
     const draft = { ...make(), presentation_overrides: null };
-    Object.assign(draft.presentation, { show_message_buttons: null, message_buttons: null, full_menu_on_right_click: null, message_menu_actions: null, message_menu_info: null });
+    Object.assign(draft.presentation, { show_message_buttons: null, message_buttons: null, full_menu_on_right_click: null, message_menu_actions: null, message_menu_info: null, show_regenerate_button: null });
     expect([...appearanceFields(draft, {})]).toEqual([]);
   });
 

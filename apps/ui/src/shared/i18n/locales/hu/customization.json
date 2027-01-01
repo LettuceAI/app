@@ -47,6 +47,8 @@
   "replyDetails": "Válasz részletei",
   "showUnderReplies": "Válaszok alatt mutatása",
   "modelTokenCountsAndSpeed": "Modell, tokenszámok és sebesség",
+  "showRegenerateButton": "Újragenerálás gomb az utolsó válaszon",
+  "showRegenerateButtonHint": "További lehetőségekért tartsd lenyomva vagy kattints rá jobb gombbal",
   "showMessageButtons": "Gombok megjelenítése az üzenetek mellett",
   "showMessageButtonsHint": "Akkor jelennek meg, ha az egér egy üzenet fölött van",
   "fullMenuOnRightClick": "A jobb kattintás a teljes menüt nyitja meg",

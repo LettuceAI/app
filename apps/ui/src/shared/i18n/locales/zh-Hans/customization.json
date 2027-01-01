@@ -47,6 +47,8 @@
   "replyDetails": "回复详情",
   "showUnderReplies": "显示在回复下方",
   "modelTokenCountsAndSpeed": "模型、token 数与速度",
+  "showRegenerateButton": "在最后一条回复上显示重新生成按钮",
+  "showRegenerateButtonHint": "长按或右键点击可查看更多选项",
   "showMessageButtons": "在消息旁显示按钮",
   "showMessageButtonsHint": "鼠标悬停在消息上时出现",
   "fullMenuOnRightClick": "右键点击打开完整菜单",

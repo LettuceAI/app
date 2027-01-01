@@ -47,6 +47,8 @@
   "replyDetails": "Yanıt ayrıntıları",
   "showUnderReplies": "Yanıtların altında göster",
   "modelTokenCountsAndSpeed": "Model, token sayıları ve hız",
+  "showRegenerateButton": "Son yanıtta yeniden oluştur butonu",
+  "showRegenerateButtonHint": "Daha fazla seçenek için basılı tut veya sağ tıkla",
   "showMessageButtons": "Mesajların yanında buton göster",
   "showMessageButtonsHint": "Fare bir mesajın üzerindeyken görünür",
   "fullMenuOnRightClick": "Sağ tık tam menüyü açsın",

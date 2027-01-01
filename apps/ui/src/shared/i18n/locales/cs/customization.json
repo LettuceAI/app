@@ -47,6 +47,8 @@
   "replyDetails": "Detaily odpovědi",
   "showUnderReplies": "Zobrazovat pod odpověďmi",
   "modelTokenCountsAndSpeed": "Model, počty tokenů a rychlost",
+  "showRegenerateButton": "Tlačítko regenerace u poslední odpovědi",
+  "showRegenerateButtonHint": "Podržením nebo pravým kliknutím zobrazíte další možnosti",
   "showMessageButtons": "Zobrazit tlačítka vedle zpráv",
   "showMessageButtonsHint": "Objeví se, když je myš nad zprávou",
   "fullMenuOnRightClick": "Pravé tlačítko otevře úplnou nabídku",

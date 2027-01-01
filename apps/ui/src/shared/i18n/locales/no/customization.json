@@ -47,6 +47,8 @@
   "replyDetails": "Svardetaljer",
   "showUnderReplies": "Vis under svar",
   "modelTokenCountsAndSpeed": "Modell, tokenantall og hastighet",
+  "showRegenerateButton": "Knapp for å generere det siste svaret på nytt",
+  "showRegenerateButtonHint": "Hold inne eller høyreklikk for flere alternativer",
   "showMessageButtons": "Vis knapper ved siden av meldinger",
   "showMessageButtonsHint": "De vises når musen er over en melding",
   "fullMenuOnRightClick": "Høyreklikk åpner hele menyen",
