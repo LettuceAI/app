@@ -907,7 +907,9 @@ fn log_job_changes(before: &JobRecords, after: &JobRecords) {
         let (kind, state) = (job.kind, job.state);
         match state {
             JobState::Failed | JobState::Interrupted => {
-                tracing::warn!(job_id = %id, ?kind, ?state, error = ?job.error, "job ended");
+                let code = job.error.as_ref().map(|error| error.code);
+                let reason = job.error.as_ref().map(|error| error.message.as_str());
+                tracing::warn!(job_id = %id, ?kind, ?state, ?code, reason, "job ended");
             }
             JobState::Succeeded | JobState::Cancelled => {
                 tracing::info!(job_id = %id, ?kind, ?state, "job ended");
