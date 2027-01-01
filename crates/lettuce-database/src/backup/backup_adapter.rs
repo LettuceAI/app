@@ -1890,6 +1890,38 @@ fn read_conversation_outbox(
     })
 }
 
+/// Usage cleared on one device never reaches the devices its chats sync to,
+/// so replies there name usage that was not kept.
+fn usage_cleared_elsewhere(
+    transaction: &rusqlite::Transaction<'_>,
+) -> Result<Vec<lettuce_usage::UsageTombstone>, ProviderBackupSourceError> {
+    transaction
+        .prepare(
+            "SELECT attempt.usage_event_id, attempt.conversation_id, attempt.turn_id, attempt.id, attempt.job_id
+             FROM generation_attempts attempt
+             WHERE attempt.usage_event_id IS NOT NULL
+               AND NOT EXISTS (SELECT 1 FROM usage_events event WHERE event.id = attempt.usage_event_id)
+               AND NOT EXISTS (SELECT 1 FROM usage_tombstones proof WHERE proof.ledger = 'conversation' AND proof.event_key = attempt.usage_event_id)",
+        )
+        .and_then(|mut statement| {
+            statement
+                .query_map([], |row| {
+                    Ok(lettuce_usage::UsageTombstone::Conversation {
+                        event_id: parse_id(row.get(0)?)?,
+                        conversation_id: parse_id(row.get(1)?)?,
+                        turn_id: parse_id(row.get(2)?)?,
+                        attempt_id: parse_id(row.get(3)?)?,
+                        job_id: row
+                            .get::<_, Option<String>>(4)?
+                            .map(parse_id)
+                            .transpose()?,
+                    })
+                })?
+                .collect()
+        })
+        .map_err(backup_error)
+}
+
 fn read_conversation_usage(
     transaction: &rusqlite::Transaction<'_>,
     jobs: &JobBackup,
@@ -1941,12 +1973,13 @@ fn read_conversation_usage(
             });
         }
     }
-    let tombstones = crate::usage_clear::tombstones_in(transaction).map_err(|error| {
+    let mut tombstones = crate::usage_clear::tombstones_in(transaction).map_err(|error| {
         tracing::warn!(%error, "read conversation usage failed");
         ProviderBackupSourceError::InvalidData {
             reason: "read conversation usage: a value could not be read or converted",
         }
     })?;
+    tombstones.extend(usage_cleared_elsewhere(transaction)?);
     let mut overlaps = jobs.inference.iter().fold(
         std::collections::BTreeMap::<_, Vec<_>>::new(),
         |mut values, dispatch| {

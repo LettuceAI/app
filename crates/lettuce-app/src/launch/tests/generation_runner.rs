@@ -8493,6 +8493,9 @@ fn assert_rescans_are_empty(databases: &[&Database], at: i64) {
                 .expect("rescan"),
             0
         );
+        if crate::legacy::legacy_damage_tests::can_be_backed_up(&[database]) {
+            crate::legacy::legacy_damage_tests::assert_restorable(database);
+        }
     }
 }
 

@@ -3609,6 +3609,7 @@ mod tests {
         if batch.changes.is_empty() {
             return 0;
         }
+        let complete = crate::backup::restore_writer::tests::can_be_backed_up(&[from, to]);
         let id = lettuce_types::OperationId::new();
         to.stage_incoming_batch(
             lettuce_sync::SyncDeviceId::new(),
@@ -3622,6 +3623,9 @@ mod tests {
             .apply_incoming_batch(id, TimestampMillis::new(at + 1))
             .expect("apply");
         assert_eq!(result.state, lettuce_sync::IncomingBatchState::Committed);
+        if complete {
+            crate::backup::restore_writer::tests::assert_backup_valid(to);
+        }
         batch
             .changes
             .iter()

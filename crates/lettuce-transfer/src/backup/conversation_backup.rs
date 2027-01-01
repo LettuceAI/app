@@ -393,6 +393,8 @@ fn validate_conversation(
     Ok(())
 }
 
+/// Two devices that each started the same empty chat leave it with two first
+/// messages once they sync.
 fn validate_parent_link(
     entry: &BackupMessage,
     messages: &BTreeMap<MessageId, (lettuce_types::ConversationBranchId, u64)>,
@@ -407,11 +409,11 @@ fn validate_parent_link(
         },
     )?;
     let Some(parent_id) = entry.message.parent_message_id else {
-        return if branch.parent_branch_id.is_none() && entry.timeline_ordinal == 1 {
+        return if branch.parent_branch_id.is_none() {
             Ok(())
         } else {
             Err(ConversationHistoryBackupError::InvalidData {
-                reason: "root message is not the first message of a root branch",
+                reason: "message without a parent is not on a root branch",
             })
         };
     };

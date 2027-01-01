@@ -1035,6 +1035,22 @@ pub(crate) mod tests {
         }
     }
 
+    fn backup_of(database: &Database) -> Result<(), String> {
+        let mut graph = database
+            .read_provider_backup_graph()
+            .map_err(|error| error.to_string())?;
+        lettuce_transfer::canonicalize_and_validate(&mut graph).map_err(|error| error.to_string())
+    }
+
+    /// Fixtures that were never complete enough to back up are left alone.
+    pub(crate) fn can_be_backed_up(databases: &[&Database]) -> bool {
+        databases.iter().all(|database| backup_of(database).is_ok())
+    }
+
+    pub(crate) fn assert_backup_valid(database: &Database) {
+        backup_of(database).expect("valid backup");
+    }
+
     /// Exports a database with its protected artifacts, restores it into an
     /// empty one and asserts the restored graph reads back equal.
     pub(crate) fn assert_backup_round_trip(database: &Database) -> ProviderBackupGraph {

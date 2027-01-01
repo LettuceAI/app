@@ -976,6 +976,71 @@ fn receive_fixture_media(database: &lettuce_database::Database, now: TimestampMi
     std::fs::remove_dir_all(&root).expect("remove fixture media");
 }
 
+/// Backs the database up and restores the backup on a fresh device.
+pub(crate) fn assert_restorable(database: &lettuce_database::Database) {
+    valid_backup(database);
+    let root = std::env::temp_dir().join(format!("restorable-{}", OperationId::new()));
+    std::fs::create_dir_all(&root).expect("fixture root");
+    std::thread::scope(|scope| {
+        scope.spawn(|| {
+            tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()
+                .expect("runtime")
+                .block_on(restore_elsewhere(database, &root));
+        });
+    });
+    std::fs::remove_dir_all(&root).expect("remove fixture");
+}
+
+async fn restore_elsewhere(database: &lettuce_database::Database, root: &std::path::Path) {
+    let authority = FilesystemAuthority::new(&DirectorySnapshot::new(root).expect("snapshot"))
+        .expect("filesystem authority");
+    let location = AppDatabaseLocation::new(root.join("private-persistent-v2"), &authority)
+        .expect("database location");
+    let secrets = InMemorySecretStore::new();
+    let media_root = root.join("platform-v2/media-blobs");
+    let media = lettuce_media::LocalSyncMediaStore::open(&media_root, database, database)
+        .expect("media store");
+    let export = crate::ProviderBackupCoordinator::new(database, &secrets, &media, database)
+        .export("1.0", TimestampMillis::new(1_800_000_000_300), "password")
+        .await
+        .expect("backup");
+    drop(media);
+    crate::BackupRestoreCoordinator::new(&location, &root.join("workspace"), &media_root, &secrets)
+        .restore_controlled(
+            OperationId::new(),
+            std::io::Cursor::new(export.output),
+            "password",
+            TimestampMillis::new(1_800_000_000_400),
+            &|_, _| Ok(()),
+        )
+        .await
+        .expect("restored backup");
+}
+
+fn backup_of(
+    database: &lettuce_database::Database,
+) -> Result<lettuce_transfer::ProviderBackupGraph, String> {
+    let mut graph = lettuce_transfer::ProviderBackupSource::read_provider_backup_graph(database)
+        .map_err(|error| error.to_string())?;
+    lettuce_transfer::canonicalize_and_validate(&mut graph).map_err(|error| error.to_string())?;
+    Ok(graph)
+}
+
+fn valid_backup(database: &lettuce_database::Database) -> lettuce_transfer::ProviderBackupGraph {
+    backup_of(database).expect("valid backup")
+}
+
+/// Fixtures that were never complete enough to back up are left alone.
+pub(crate) fn can_be_backed_up(databases: &[&lettuce_database::Database]) -> bool {
+    databases.iter().all(|database| backup_of(database).is_ok())
+}
+
+pub(crate) fn assert_backup_valid(database: &lettuce_database::Database) {
+    valid_backup(database);
+}
+
 fn sync_sources(
     own: LegacyBackupInventory,
     peer: Option<LegacyBackupInventory>,
@@ -1013,11 +1078,8 @@ fn sync_sources(
                 let usage = lettuce_usage::UsageReportRepository::read_usage_report(database)
                     .expect("usage after sync");
                 assert_eq!(usage.len(), 2);
+                let graph = valid_backup(database);
                 if round_trip {
-                    let graph = lettuce_transfer::ProviderBackupSource::read_provider_backup_graph(
-                        database,
-                    )
-                    .expect("backup after sync");
                     assert_eq!(graph.conversation_history.conversations.len(), 4);
                     assert!(
                         graph
@@ -1321,6 +1383,49 @@ fn chats_of_the_same_missing_group_stay_in_one_group() {
             .iter()
             .all(|chat| chat.group_source_id == Some(id(6)))
     );
+}
+
+#[test]
+fn a_device_that_received_chats_without_their_cleared_usage_can_be_backed_up() {
+    use crate::sync::sync_exchange::tests::exchange;
+    tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .expect("runtime")
+        .block_on(async {
+            let own = migrated(inventory(&documents()), 1_700_000_000_100, false).await;
+            let now = TimestampMillis::new(1_700_001_000_000);
+            let cleared = own
+                .commit_api_operation::<u64, lettuce_database::ApiOperationError>(
+                    "usage_clear_before",
+                    "clear",
+                    "all",
+                    now,
+                    |transaction| transaction.clear_usage_before(now),
+                )
+                .expect("cleared");
+            assert!(cleared > 0);
+            let migrated_peer = migrated(inventory(&documents()), 1_700_000_500_100, false).await;
+            for peer in [
+                lettuce_database::Database::open_in_memory().expect("empty"),
+                migrated_peer,
+            ] {
+                for session in [100, 200, 300, 400] {
+                    let outcome = exchange(&own, &peer, session, now).await;
+                    let crate::SyncExchangeOutcome::Complete(report) = outcome else {
+                        panic!("the exchange stopped: {outcome:?}");
+                    };
+                    assert!(session < 400 || (report.sent, report.received) == (0, 0));
+                    if session == 100 {
+                        receive_fixture_media(&peer, now);
+                    }
+                }
+                for database in [&own, &peer] {
+                    let graph = valid_backup(database);
+                    assert_eq!(graph.conversation_history.conversations.len(), 4);
+                }
+            }
+        });
 }
 
 fn reply_speakers(

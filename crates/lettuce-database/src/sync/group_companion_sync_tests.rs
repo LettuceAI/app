@@ -20,6 +20,7 @@ fn sync_to(from: &Database, to: &Database, at: i64) {
             lettuce_sync::MAX_OUTBOUND_PAYLOAD_BYTES,
         )
         .expect("outbound");
+    let complete = crate::backup::restore_writer::tests::can_be_backed_up(&[from, to]);
     let id = lettuce_types::OperationId::new();
     to.stage_incoming_batch(
         lettuce_sync::SyncDeviceId::new(),
@@ -33,6 +34,9 @@ fn sync_to(from: &Database, to: &Database, at: i64) {
         .apply_incoming_batch(id, TimestampMillis::new(at + 1))
         .expect("apply");
     assert_eq!(result.state, lettuce_sync::IncomingBatchState::Committed);
+    if complete {
+        crate::backup::restore_writer::tests::assert_backup_valid(to);
+    }
 }
 
 fn write(database: &Database, work: impl FnOnce(&Transaction<'_>)) {

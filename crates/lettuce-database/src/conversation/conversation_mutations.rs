@@ -20216,6 +20216,7 @@ pub(crate) mod tests {
             if batch.changes.is_empty() {
                 return;
             }
+            let complete = crate::backup::restore_writer::tests::can_be_backed_up(&[from, to]);
             let id = lettuce_types::OperationId::new();
             to.stage_incoming_batch(
                 lettuce_sync::SyncDeviceId::new(),
@@ -20231,6 +20232,9 @@ pub(crate) mod tests {
                     .state,
                 IncomingBatchState::Committed
             );
+            if complete {
+                crate::backup::restore_writer::tests::assert_backup_valid(to);
+            }
         }
     }
 

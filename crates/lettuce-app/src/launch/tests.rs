@@ -16862,6 +16862,8 @@ pub(crate) fn sync_prompts(from: &Database, to: &Database, at: i64) {
     if batch.changes.is_empty() {
         return;
     }
+    use crate::legacy::legacy_damage_tests::{assert_backup_valid, can_be_backed_up};
+    let complete = can_be_backed_up(&[from, to]);
     let id = lettuce_types::OperationId::new();
     to.stage_incoming_batch(
         lettuce_sync::SyncDeviceId::new(),
@@ -16877,6 +16879,9 @@ pub(crate) fn sync_prompts(from: &Database, to: &Database, at: i64) {
             .state,
         IncomingBatchState::Committed
     );
+    if complete {
+        assert_backup_valid(to);
+    }
 }
 
 #[test]
