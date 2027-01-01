@@ -243,20 +243,34 @@ async fn legacy_reply_keeps_historical_model_counts_and_speaker_across_restore()
     for chat in &graph.conversation_history.conversations {
         let reply = chat.messages.last().expect("reply");
         let candidate = &reply.candidates[0];
-        assert_eq!(candidate.model.as_ref().unwrap().external_model_id, "historical");
+        assert_eq!(
+            candidate.model.as_ref().expect("model").external_model_id,
+            "historical"
+        );
         if chat.aggregate.conversation.kind.is_group() {
-            let speaker = chat.aggregate.conversation.participants.iter()
-                .find(|p| p.id == candidate.author_participant_id).unwrap();
+            let speaker = chat
+                .aggregate
+                .conversation
+                .participants
+                .iter()
+                .find(|p| p.id == candidate.author_participant_id)
+                .expect("present");
             assert_eq!(speaker.display_name, "Unknown");
             assert!(speaker.enabled && !speaker.muted);
             assert_eq!(reply.candidates.len(), 2);
-            assert_eq!(reply.message.active_render_source,
-                lettuce_conversations::MessageRenderSource::Candidate(reply.candidates[1].id));
+            assert_eq!(
+                reply.message.active_render_source,
+                lettuce_conversations::MessageRenderSource::Candidate(reply.candidates[1].id)
+            );
             assert!(matches!(&reply.candidates[1].parts[0],
                 lettuce_conversations::MessagePart::Text { text } if text == "Who said this"));
         } else {
-            let event = graph.conversation_usage.events.iter()
-                .find(|entry| entry.event.record.attempt_id == candidate.attempt_id).unwrap();
+            let event = graph
+                .conversation_usage
+                .events
+                .iter()
+                .find(|entry| entry.event.record.attempt_id == candidate.attempt_id)
+                .expect("present");
             assert!(matches!(&event.event.record.usage,
                 lettuce_conversations::UsageCounters::Known(usage)
                     if (usage.input_tokens, usage.output_tokens, usage.total_tokens) == (12, 7, Some(19))));
