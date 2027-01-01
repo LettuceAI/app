@@ -36,6 +36,19 @@ function text(value: unknown, fallback = ""): string {
 function optional(value: unknown, fallback: string): string {
   return value === null ? "" : text(value, fallback);
 }
+const defaultImageRoutes = {
+  generation_path: "/v1/images/generations",
+  edit_path: "/v1/images/edits",
+  edit_format: "multipart",
+  list_path: "data",
+  url_path: "url",
+  b64_path: "b64_json",
+};
+/** The stored account always carries image routes, so only ones that differ from the defaults count as custom. */
+function hasCustomImageRoutes(image: Record<string, unknown>): boolean {
+  return Object.keys(record(image.extra_body)).length > 0
+    || Object.entries(defaultImageRoutes).some(([key, value]) => image[key] !== undefined && image[key] !== value);
+}
 export function customProviderDraft(kind: string, config: Record<string, unknown> = {}): CustomProviderDraft {
   const auth = record(config.auth);
   const list = record(config.model_list);
@@ -44,13 +57,13 @@ export function customProviderDraft(kind: string, config: Record<string, unknown
   const mode = config.auth === "bearer" || config.auth === "none" ? config.auth : "header" in auth ? "header" : "query" in auth ? "query" : kind === "custom-anthropic" ? "header" : "bearer";
   const tool = config.tool_choice_mode;
   return {
-    imageConfigured: config.image !== undefined,
-    imageGenerationPath: text(image.generation_path, "/v1/images/generations"),
-    imageEditPath: optional(image.edit_path, "/v1/images/edits"),
+    imageConfigured: hasCustomImageRoutes(image),
+    imageGenerationPath: text(image.generation_path, defaultImageRoutes.generation_path),
+    imageEditPath: optional(image.edit_path, defaultImageRoutes.edit_path),
     imageEditFormat: image.edit_format === "json_data_urls" ? "json_data_urls" : "multipart",
-    imageListPath: optional(image.list_path, "data"),
-    imageUrlPath: optional(image.url_path, "url"),
-    imageB64Path: optional(image.b64_path, "b64_json"),
+    imageListPath: optional(image.list_path, defaultImageRoutes.list_path),
+    imageUrlPath: optional(image.url_path, defaultImageRoutes.url_path),
+    imageB64Path: optional(image.b64_path, defaultImageRoutes.b64_path),
     imageExtraBody: JSON.stringify(record(image.extra_body), null, 2),
     chatPath: text(config.chat_path, kind === "custom-anthropic" ? "/v1/messages" : "/v1/chat/completions"),
     fetchModels: typeof config.models_path === "string",

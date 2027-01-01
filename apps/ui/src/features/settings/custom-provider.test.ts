@@ -11,6 +11,12 @@ describe("custom provider config mapping", () => {
     expect(parseImageExtraBody("invalid")).toBeNull();
     expect(parseImageExtraBody('{"quality":"high"}')).toEqual({ quality: "high" });
   });
+  it("shows image routes as custom only when they differ from the defaults the account always stores", () => {
+    const defaults = { generation_path: "/v1/images/generations", edit_path: "/v1/images/edits", edit_format: "multipart", list_path: "data", url_path: "url", b64_path: "b64_json", extra_body: {} };
+    expect(customProviderDraft("custom", { image: defaults }).imageConfigured).toBe(false);
+    expect(customProviderDraft("custom", { image: { ...defaults, edit_path: null } }).imageConfigured).toBe(true);
+    expect(customProviderDraft("custom", { image: { ...defaults, extra_body: { quality: "high" } } }).imageConfigured).toBe(true);
+  });
   it("keeps custom Anthropic defaults separate from the OpenAI format", () => {
     expect(customProviderConfig(customProviderDraft("custom"))).toMatchObject({ kind: "custom", chat_path: "/v1/chat/completions", auth: "bearer" });
     expect(customProviderConfig(customProviderDraft("custom-anthropic"))).toMatchObject({ kind: "custom", chat_path: "/v1/messages", auth: { header: { name: "x-api-key" } } });
