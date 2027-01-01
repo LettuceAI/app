@@ -11,7 +11,7 @@ import { createTestI18n } from "@/shared/testing/i18n";
 import { WidgetContext, type WidgetActions } from "./widgets/context";
 import { widgetLayout } from "./widgets/layout";
 import { availableNodes, createActionsPreset, fold, splitFolded, type WidgetNode, type WidgetSlots } from "./widgets/nodes";
-import { DiceWidget, StatTrackerWidget } from "./widgets/InputWidgets";
+import { DiceWidget, ScratchPadWidget, StatTrackerWidget, TimeWidget } from "./widgets/InputWidgets";
 import { effectiveSlots } from "./widgets/use-widget-slots";
 
 vi.mock("@/api/window-controls", () => ({ createWindowController: vi.fn().mockResolvedValue(null) }));
@@ -146,6 +146,37 @@ afterEach(() => {
 });
 
 describe("widget bodies", () => {
+  it("discards the scratch pad draft on Escape without saving on blur", async () => {
+    const updateNode = vi.fn(async () => true);
+    await mountWidget(<ScratchPadWidget node={{ type: "scratch_pad", id: "n1", design: null, title: "Notes", description: null, content: "Original" }} />, { updateNode });
+    const field = screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Notes" });
+    field.focus();
+    fireEvent.change(field, { target: { value: "Discard this" } });
+    fireEvent.keyDown(field, { key: "Escape" });
+    expect(updateNode).not.toHaveBeenCalled();
+    expect(field.value).toBe("Original");
+  });
+
+  it("honours the saved 12-hour clock format", async () => {
+    const anchor = new Date(2026, 4, 2, 15, 15).getTime();
+    const time = { enabled: true, mode: "frozen" as const, anchor_at: anchor, set_at: null, effective_at: anchor };
+    await mountWidget(<TimeWidget node={{ type: "time", id: "t", design: null, title: null, hour_format: "h12", show_seconds: false, show_date: false }} />, { settings: { ...chatSettings, time } });
+    expect(screen.getByText("03")).toBeTruthy();
+    expect(screen.getByText("PM")).toBeTruthy();
+  });
+
+  it.each([600_000, -600_000])("stops the running clock at the displayed time after %i ms", async (elapsed) => {
+    const now = new Date(2026, 4, 2, 15, 15).getTime();
+    vi.spyOn(Date, "now").mockReturnValue(now);
+    const anchor = now - 86_400_000;
+    const time = { enabled: true, mode: "ticking" as const, anchor_at: anchor, set_at: now - elapsed, effective_at: anchor };
+    const setTime = vi.fn(async () => true);
+    await mountWidget(<TimeWidget node={{ type: "time", id: "t", design: null, title: null, hour_format: "h24", show_seconds: false, show_date: false }} />, { settings: { ...chatSettings, time }, setTime });
+    fireEvent.click(screen.getByRole("radio", { name: "Stopped" }));
+    fireEvent.click(screen.getByRole("button", { name: "Apply" }));
+    await waitFor(() => expect(setTime).toHaveBeenCalledWith({ type: "set", mode: "frozen", anchor_at: anchor + Math.max(0, elapsed) }));
+  });
+
   it("draws a stat's bar at its place between min and max and shows value/max", async () => {
     await mountWidget(<StatTrackerWidget node={{ type: "stat_tracker", id: "s", design: null, title: "Stats", description: null, stats: [{ id: "a", label: "HP", value: 25, min: 0, max: 100 }, { id: "b", label: "Gold", value: 7, min: null, max: null }] }} />);
     const bars = screen.getAllByTestId("stat-bar");
@@ -259,6 +290,27 @@ describe("widgets in the chat", () => {
     expect(saved).toMatchObject({ type: "scratch_pad", id: "n1", content: "hello world" });
     expect(save.mock.calls[0]![0]).toMatchObject({ character_id: "ch1", expected_revision: 1 });
     await waitFor(() => expect(within(screen.getByRole("complementary", { name: "right widget area" })).getByRole<HTMLTextAreaElement>("textbox", { name: "Notes" }).value).toBe("hello world"));
+  });
+
+  it("applies a stat increment to the latest values after a revision conflict", async () => {
+    wideRow();
+    const stats = (hp: number, gold: number) => characterDraft({ left: [], right: [{
+      type: "stat_tracker", id: "s", design: null, title: "Stats", description: null,
+      stats: [{ id: "a", label: "HP", value: hp, min: 0, max: 100 }, { id: "b", label: "Gold", value: gold, min: null, max: null }],
+    }] }, ["chat_widget_slots"]);
+    let current = view(1, stats(10, 20));
+    const save = vi.fn<NonNullable<MockCallHandlers["characterSave"]>>((request) => {
+      if (save.mock.calls.length === 1) {
+        current = view(2, stats(12, 25));
+        return { status: "error", error: { code: "conflict", message: "stale", details: null } };
+      }
+      current = view(3, request.draft as CharacterDraft_Serialize);
+      return { status: "ok", data: current };
+    });
+    await mountChat(() => current, { characterSave: save });
+    fireEvent.click(await screen.findByRole("button", { name: "Increase HP" }));
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(2));
+    expect(current.draft.presentation.chat_appearance.chat_widget_slots.right[0]).toMatchObject({ stats: [{ value: 13 }, { value: 25 }] });
   });
 
   it("reloads the character and applies the change once more after a revision conflict", async () => {

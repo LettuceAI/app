@@ -19,8 +19,9 @@ type Node<T extends WidgetNode["type"]> = Extract<WidgetNode, { type: T }>;
 function NoteField({ value, label, placeholder, onSave }: { value: string; label: string; placeholder: string; onSave: (text: string) => Promise<boolean> }) {
   const [draft, setDraft] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const discarding = useRef(false);
   const commit = async () => {
-    if (saving || draft === null) return;
+    if (discarding.current || saving || draft === null) return;
     if (draft === value) {
       setDraft(null);
       return;
@@ -46,7 +47,9 @@ function NoteField({ value, label, placeholder, onSave }: { value: string; label
         if (event.key === "Escape") {
           event.preventDefault();
           setDraft(null);
+          discarding.current = true;
           event.currentTarget.blur();
+          discarding.current = false;
         }
       }}
     />
@@ -88,15 +91,16 @@ export function StatTrackerWidget({ node }: { node: Node<"stat_tracker"> }) {
   const [local, setLocal] = useState<LibraryWidgetStat_Serialize[] | null>(null);
   const pending = useRef(0);
   const stats = local ?? node.stats;
-  const set = (id: string, wanted: number) => {
-    const next = stats.map((stat) => {
+  const adjust = (id: string, delta: number) => {
+    const change = (values: LibraryWidgetStat_Serialize[]) => values.map((stat) => {
       if (stat.id !== id) return stat;
+      const wanted = (stat.value ?? 0) + delta;
       const floor = stat.min === null ? wanted : Math.max(stat.min, wanted);
       return { ...stat, value: stat.max === null ? floor : Math.min(stat.max, floor) };
     });
-    setLocal(next);
+    setLocal(change(stats));
     pending.current += 1;
-    void updateNode(node.id, (current) => (current.type === "stat_tracker" ? { ...current, stats: next } : current)).then(() => {
+    void updateNode(node.id, (current) => (current.type === "stat_tracker" ? { ...current, stats: change(current.stats) } : current)).then(() => {
       pending.current -= 1;
       if (pending.current === 0) setLocal(null);
     });
@@ -115,14 +119,14 @@ export function StatTrackerWidget({ node }: { node: Node<"stat_tracker"> }) {
                 <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5">
                   <span className="min-w-24 flex-1 truncate text-sm text-fg-2">{stat.label}</span>
                   <div className="flex items-center gap-1">
-                    <IconButton label={t("widgets.statTracker.decrease", { label: stat.label })} size="sm" disabled={stat.min !== null && value <= stat.min} onClick={() => set(stat.id, value - 1)}>
+                    <IconButton label={t("widgets.statTracker.decrease", { label: stat.label })} size="sm" disabled={stat.min !== null && value <= stat.min} onClick={() => adjust(stat.id, -1)}>
                       <Minus size={icon.sm} />
                     </IconButton>
                     <span className="min-w-10 text-center text-sm font-semibold tabular-nums text-fg">
                       {value}
                       {cap !== null && <span className="text-2xs font-normal text-fg-3">{cap}</span>}
                     </span>
-                    <IconButton label={t("widgets.statTracker.increase", { label: stat.label })} size="sm" disabled={stat.max !== null && value >= stat.max} onClick={() => set(stat.id, value + 1)}>
+                    <IconButton label={t("widgets.statTracker.increase", { label: stat.label })} size="sm" disabled={stat.max !== null && value >= stat.max} onClick={() => adjust(stat.id, 1)}>
                       <Plus size={icon.sm} />
                     </IconButton>
                   </div>
@@ -255,7 +259,7 @@ export function TimeWidget({ node }: { node: Node<"time"> }) {
     : time.mode === "frozen"
       ? (time.anchor_at ?? time.effective_at)
       : time.mode === "ticking" && time.anchor_at !== null && time.set_at !== null
-        ? time.anchor_at + (now - time.set_at)
+        ? time.anchor_at + Math.max(0, now - time.set_at)
         : time.mode === "live"
           ? now
           : time.effective_at;
@@ -263,7 +267,7 @@ export function TimeWidget({ node }: { node: Node<"time"> }) {
     hour: "2-digit",
     minute: "2-digit",
     second: node.show_seconds ? "2-digit" : undefined,
-    hour12: false,
+    hour12: node.hour_format === "h12",
   });
   const day = new Intl.DateTimeFormat(i18n.language, { weekday: "long", year: "numeric", month: "long", day: "numeric" });
   const run = async (change: TimeChange) => {
@@ -273,9 +277,9 @@ export function TimeWidget({ node }: { node: Node<"time"> }) {
     if (saved) setDraft(null);
   };
   const choose = (mode: TimeMode) => {
-    if (!time) return;
+    if (shown === null) return;
     if (mode === "live") void run({ type: "set", mode, anchor_at: null });
-    else setDraft({ mode, anchor: new Date(time.mode === "ticking" ? time.effective_at : (time.anchor_at ?? time.effective_at)) });
+    else setDraft({ mode, anchor: new Date(shown) });
   };
   const stepFrozen = (unit: "hour" | "minute", delta: number) => {
     if (shown === null) return;
