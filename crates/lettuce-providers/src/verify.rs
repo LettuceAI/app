@@ -256,6 +256,16 @@ pub(crate) fn redact(message: &mut String, secret: &str) {
 }
 
 fn judge(response: &JsonResponse, post: bool) -> KeyVerification {
+    if (200..300).contains(&response.status)
+        && let Some(status) = crate::common::body_error_status(&response.body)
+        && (!post || matches!(status, 401 | 403))
+    {
+        return KeyVerification {
+            valid: false,
+            status: Some(status),
+            error: provider_error(&response.body),
+        };
+    }
     let status = response.status;
     let valid = if post {
         !matches!(status, 401 | 403)
@@ -310,6 +320,16 @@ mod tests {
             request_id: None,
             retry_after: None,
             content_type: None,
+        }
+    }
+
+    #[test]
+    fn openai_compatible_verification_rejects_an_auth_error_inside_a_successful_response() {
+        let reply = response(200, r#"{"error":{"code":401,"message":"Invalid key"}}"#);
+        for post in [false, true] {
+            let result = judge(&reply, post);
+            assert!(!result.valid);
+            assert_eq!(result.error.as_deref(), Some("Invalid key"));
         }
     }
 

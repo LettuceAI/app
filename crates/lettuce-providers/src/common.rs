@@ -197,22 +197,47 @@ impl AdapterError {
     }
 
     pub(crate) fn from_response(response: &lettuce_network::JsonResponse) -> Option<Self> {
-        if (200..300).contains(&response.status) {
-            return None;
-        }
+        let status = if (200..300).contains(&response.status) {
+            body_error_status(&response.body)?
+        } else {
+            response.status
+        };
         let (code, message) = provider_error_details(&response.body);
-        let kind = match response.status {
+        let kind = match status {
             401 | 403 => ProviderFailureKind::CredentialRejected,
             408 | 429 | 500..=599 => ProviderFailureKind::Unavailable,
             _ => ProviderFailureKind::RequestRejected,
         };
         Some(Self::Provider(ProviderFailure {
             kind,
-            status: response.status,
+            status,
             code,
             message,
             request_id: response.request_id.clone(),
         }))
+    }
+}
+
+pub(crate) fn body_error_status(body: &[u8]) -> Option<u16> {
+    #[derive(serde::Deserialize)]
+    struct Envelope {
+        error: Option<serde_json::Value>,
+    }
+    if !std::str::from_utf8(body).ok()?.contains("\"error\"") {
+        return None;
+    }
+    let error = serde_json::from_slice::<Envelope>(body).ok()?.error?;
+    match &error {
+        serde_json::Value::String(text) if !text.trim().is_empty() => Some(500),
+        serde_json::Value::Object(fields) if !fields.is_empty() => Some(
+            fields
+                .get("code")
+                .and_then(value_to_u64)
+                .filter(|code| (400..600).contains(code))
+                .and_then(|code| u16::try_from(code).ok())
+                .unwrap_or(500),
+        ),
+        _ => None,
     }
 }
 

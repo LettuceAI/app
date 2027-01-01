@@ -544,10 +544,16 @@ impl StreamNormalizer {
         }
         let delta = choice.get("delta").or_else(|| choice.get("message"));
         let mut deltas = Vec::new();
-        if let Some(text) = delta
-            .and_then(|delta| delta.get("content"))
-            .and_then(Value::as_str)
-        {
+        if let Some(content) = delta.and_then(|delta| delta.get("content")) {
+            let joined;
+            let text = match content {
+                Value::String(text) => text.as_str(),
+                Value::Array(_) => {
+                    joined = crate::providers::openai_compatible::content_parts_text(content);
+                    &joined
+                }
+                _ => "",
+            };
             let split = self.thinking.feed(text);
             self.append_split(split, &mut deltas)?;
         }
@@ -1483,7 +1489,7 @@ fn provider_error(value: &Value) -> Option<StreamNormalizeError> {
     let error = value.get("error").filter(|error| !error.is_null())?;
     let status = error
         .get("code")
-        .and_then(Value::as_u64)
+        .and_then(crate::common::value_to_u64)
         .and_then(|status| u16::try_from(status).ok());
     let code = error
         .get("type")
@@ -1578,6 +1584,47 @@ mod tests {
             event: Some(event.to_owned()),
             data: data.to_owned(),
         }
+    }
+
+    #[test]
+    fn openai_compatible_stream_accepts_the_same_text_parts_as_buffered_replies() {
+        let mut stream = StreamNormalizer::new(StreamProtocol::OpenAi, None);
+        let deltas = stream
+            .consume(&record(
+                r#"{"choices":[{"delta":{"content":[{"type":"text","text":"Hello "},{"type":"image_url"},{"text":"data:image/png;base64,AAAA"},{"content":"world"}]},"finish_reason":"stop"}]}"#,
+            ))
+            .expect("parts");
+        assert_eq!(deltas, [StreamDelta::Text("Hello world".into())]);
+        assert!(
+            stream
+                .consume(&record(
+                    r#"{"choices":[{"delta":{"content":[{"text":["odd"]}]}}]}"#
+                ))
+                .expect("unreadable parts are skipped")
+                .is_empty()
+        );
+        stream.consume(&record("[DONE]")).expect("done");
+        let (_, outcome) = stream.finish().expect("reply");
+        assert_eq!(
+            outcome.candidates[0].parts,
+            [MessagePart::Text {
+                text: "Hello world".into()
+            }]
+        );
+    }
+
+    #[test]
+    fn openai_compatible_numeric_string_stream_errors_keep_their_status() {
+        let mut stream = StreamNormalizer::new(StreamProtocol::OpenAi, None);
+        assert!(matches!(
+            stream.consume(&record(
+                r#"{"error":{"code":"429","message":"Rate limited"}}"#
+            )),
+            Err(StreamNormalizeError::Provider {
+                status: Some(429),
+                ..
+            })
+        ));
     }
 
     #[test]

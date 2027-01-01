@@ -1073,6 +1073,10 @@ struct ContentPart {
     content: Option<String>,
 }
 
+pub(crate) fn content_parts_text(parts: &serde_json::Value) -> String {
+    MessageContent::deserialize(parts).map_or_else(|_| String::new(), MessageContent::into_text)
+}
+
 impl MessageContent {
     fn into_text(self) -> String {
         let fragments = match self {
@@ -1797,6 +1801,26 @@ mod tests {
             )),
             Err(AdapterError::EmptyResponse)
         );
+    }
+
+    #[test]
+    fn openai_compatible_buffered_chat_and_model_lists_surface_errors_inside_successful_responses()
+    {
+        let mut reply = response(r#"{"error":{"code":"429","message":"Quota exhausted"}}"#);
+        reply.request_id = Some("upstream".into());
+        for error in [
+            crate::common::decode_json(&reply).expect_err("model list error"),
+            parse_response(reply).expect_err("chat error"),
+        ] {
+            let AdapterError::Provider(failure) = error else {
+                panic!("missing provider error");
+            };
+            assert_eq!(failure.status, 429);
+            assert_eq!(failure.message.as_deref(), Some("Quota exhausted"));
+            assert_eq!(failure.request_id.as_deref(), Some("upstream"));
+        }
+        let ok = response(r#"{"error":null,"choices":[{"message":{"content":"ok"}}]}"#);
+        assert!(parse_response(ok).is_ok());
     }
 
     #[test]
