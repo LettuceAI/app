@@ -223,12 +223,10 @@ fn parse_created_at(value: Option<&Value>) -> Option<i64> {
         .map(|time| time.and_utc().timestamp_millis())
 }
 
-/// Reads a transcript; the first line is a header when it has no `mes` but a
-/// `chat_metadata`, `user_name` or `character_name`. A message without a
-/// readable time gets `now`.
 pub fn parse_chat_jsonl(raw: &str, now: i64) -> Result<ChatJsonl, ChatJsonlError> {
+    const CONTENT_KEYS: [&str; 4] = ["mes", "content", "text", "message"];
     let mut entries = Vec::new();
-    for line in raw.lines() {
+    for line in raw.strip_prefix('\u{feff}').unwrap_or(raw).lines() {
         let trimmed = line.trim();
         if trimmed.is_empty() {
             continue;
@@ -244,7 +242,7 @@ pub fn parse_chat_jsonl(raw: &str, now: i64) -> Result<ChatJsonl, ChatJsonlError
         return Err(ChatJsonlError::Empty);
     }
     let first = &entries[0];
-    let metadata = (first.get("mes").is_none()
+    let metadata = (!CONTENT_KEYS.iter().any(|key| first.get(*key).is_some())
         && ["chat_metadata", "user_name", "character_name"]
             .iter()
             .any(|key| first.get(*key).is_some()))
@@ -253,6 +251,19 @@ pub fn parse_chat_jsonl(raw: &str, now: i64) -> Result<ChatJsonl, ChatJsonlError
         .iter()
         .map(|entry| {
             let flag = |key: &str| entry.get(key).and_then(Value::as_bool).unwrap_or(false);
+            let selected = entry.get("swipe_id").and_then(Value::as_u64);
+            let mut swipes = Vec::new();
+            let mut swipe_id = None;
+            if let Some(items) = entry.get("swipes").and_then(Value::as_array) {
+                for (index, item) in items.iter().enumerate() {
+                    if let Some(text) = item.as_str() {
+                        if selected == Some(index as u64) {
+                            swipe_id = Some(swipes.len());
+                        }
+                        swipes.push(text.to_owned());
+                    }
+                }
+            }
             ChatJsonlMessage {
                 role: if flag("is_system") {
                     ChatJsonlRole::System
@@ -262,38 +273,38 @@ pub fn parse_chat_jsonl(raw: &str, now: i64) -> Result<ChatJsonl, ChatJsonlError
                     ChatJsonlRole::Assistant
                 },
                 name: entry.get("name").and_then(Value::as_str).map(str::to_owned),
-                content: ["mes", "content", "text", "message"]
-                    .iter()
-                    .find_map(|key| {
-                        entry
-                            .get(*key)
-                            .and_then(Value::as_str)
-                            .filter(|text| !text.trim().is_empty())
-                            .map(str::to_owned)
-                    }),
+                content: CONTENT_KEYS.iter().find_map(|key| {
+                    entry
+                        .get(*key)
+                        .and_then(Value::as_str)
+                        .filter(|text| !text.trim().is_empty())
+                        .map(str::to_owned)
+                }),
                 created_at: ["send_date", "createdAt", "timestamp", "time"]
                     .iter()
                     .find_map(|key| parse_created_at(entry.get(*key)))
                     .unwrap_or(now),
-                swipes: entry
-                    .get("swipes")
-                    .and_then(Value::as_array)
-                    .map(|swipes| {
-                        swipes
-                            .iter()
-                            .filter_map(Value::as_str)
-                            .map(str::to_owned)
-                            .collect()
-                    })
-                    .unwrap_or_default(),
-                swipe_id: entry
-                    .get("swipe_id")
-                    .and_then(Value::as_u64)
-                    .and_then(|index| usize::try_from(index).ok()),
+                swipes,
+                swipe_id,
             }
         })
         .collect();
-    Ok(ChatJsonl { metadata, messages })
+    let mut chat = ChatJsonl { metadata, messages };
+    let speakers = chat.speakers();
+    if speakers.len() > 1 {
+        let mut unnamed = "Character".to_owned();
+        let mut suffix = 2;
+        while speakers.contains(&unnamed) {
+            unnamed = format!("Character {suffix}");
+            suffix += 1;
+        }
+        for message in &mut chat.messages {
+            if message.role == ChatJsonlRole::Assistant && message.name.is_none() {
+                message.name = Some(unnamed.clone());
+            }
+        }
+    }
+    Ok(chat)
 }
 
 impl ChatJsonl {
@@ -377,6 +388,43 @@ pub enum ChatImportRepositoryError {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_utf8_signature_does_not_hide_the_transcript_header() {
+        let raw = "\u{feff}{\"character_name\":\"Ada\"}\n{\"mes\":\"Hi\"}";
+        let chat = parse_chat_jsonl(raw, 0).expect("transcript");
+        assert_eq!(chat.title(None), "Ada");
+        assert_eq!(chat.messages.len(), 1);
+    }
+
+    #[test]
+    fn a_first_message_with_a_character_name_and_content_is_not_a_header() {
+        let chat =
+            parse_chat_jsonl(r#"{"character_name":"Ada","content":"Hi"}"#, 0).expect("transcript");
+        assert_eq!(chat.messages.len(), 1);
+        assert_eq!(chat.messages[0].content.as_deref(), Some("Hi"));
+    }
+
+    #[test]
+    fn an_unnamed_speaker_does_not_merge_into_a_named_character() {
+        let raw = [
+            r#"{"name":"Character","mes":"One"}"#,
+            r#"{"name":"Ada","mes":"Two"}"#,
+            r#"{"mes":"Three"}"#,
+        ]
+        .join("\n");
+        let chat = parse_chat_jsonl(&raw, 0).expect("transcript");
+        assert_eq!(chat.speakers().len(), 3);
+        assert_eq!(chat.participant_counts()["Character"], 1);
+    }
+
+    #[test]
+    fn missing_swipes_do_not_shift_the_selection_to_another_reply() {
+        let raw = r#"{"mes":"Two","swipes":[null,"Two","Three"],"swipe_id":1}"#;
+        let chat = parse_chat_jsonl(raw, 0).expect("transcript");
+        assert_eq!(chat.messages[0].swipes, ["Two", "Three"]);
+        assert_eq!(chat.messages[0].swipe_id, Some(0));
+    }
 
     #[test]
     fn timestamps_match_sillytavern() {

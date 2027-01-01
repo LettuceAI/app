@@ -534,23 +534,29 @@ fn group_chat_title(chat: &lettuce_transfer::ChatJsonl) -> Option<&str> {
         .filter(|title| !title.is_empty())
 }
 
-/// The transcript's messages that have content, their swipes as variants
-/// with `swipe_id`, else the first, selected.
 fn imported_lines(chat: &lettuce_transfer::ChatJsonl) -> Vec<ImportedLine> {
     chat.messages
         .iter()
         .filter_map(|message| {
             let content = message.content.clone()?;
-            let variants = message
+            let mut variants = message
                 .swipes
                 .iter()
                 .map(|swipe| (Uuid::new_v4().to_string(), swipe.clone()))
                 .collect::<Vec<_>>();
-            let selected = message
-                .swipe_id
-                .and_then(|index| variants.get(index))
-                .or_else(|| variants.first())
-                .map(|(id, _)| id.clone());
+            let selected = if variants.is_empty() {
+                None
+            } else {
+                let index = message
+                    .swipe_id
+                    .filter(|index| *index < variants.len())
+                    .or_else(|| variants.iter().position(|(_, text)| *text == content))
+                    .unwrap_or_else(|| {
+                        variants.push((Uuid::new_v4().to_string(), content.clone()));
+                        variants.len() - 1
+                    });
+                Some(variants[index].0.clone())
+            };
             Some(ImportedLine {
                 source_id: Uuid::new_v4().to_string(),
                 role: match message.role {
@@ -579,6 +585,7 @@ where
     S: lettuce_conversations::ConversationReader
         + lettuce_characters::CharacterRepository
         + lettuce_characters::PersonaRepository
+        + lettuce_characters::GroupRepository
         + ?Sized,
 {
     /// The chat's active branch as a SillyTavern JSONL transcript: the
@@ -649,26 +656,26 @@ where
                 (participant.id, name)
             })
             .collect::<std::collections::BTreeMap<_, _>>();
-        let (persona, group, character) = match &conversation.kind {
+        let (group, character) = match &conversation.kind {
             ConversationKind::Direct(details) => (
-                &details.persona,
                 false,
                 character_name(details.character.source_id, &details.character.name),
             ),
-            ConversationKind::Group(details) => {
-                (&details.group.persona, true, conversation.title.clone())
-            }
+            ConversationKind::Group(_) => (true, conversation.title.clone()),
         };
-        let user_name = match persona {
-            lettuce_conversations::SnapshotSelection::Inherited(persona)
-            | lettuce_conversations::SnapshotSelection::Explicit(persona) => {
-                lettuce_characters::PersonaRepository::get(self.sources, persona.source_id)
-                    .ok()
-                    .flatten()
-                    .map_or_else(|| persona.title.clone(), |stored| stored.title)
-            }
-            lettuce_conversations::SnapshotSelection::Disabled => "User".to_owned(),
-        };
+        let live_group = crate::generation::live_sources::live_group(self.sources, &conversation)
+            .map_err(|_| ChatImportRepositoryError::Storage {
+            reason: "group lookup failed",
+        })?;
+        let user_name = crate::generation::live_sources::live_persona(
+            self.sources,
+            &conversation,
+            live_group.as_ref().and_then(|group| group.profile.as_ref()),
+        )
+        .map_err(|_| ChatImportRepositoryError::Storage {
+            reason: "persona lookup failed",
+        })?
+        .map_or_else(|| "User".to_owned(), |persona| persona.title);
         let mut lines = Vec::with_capacity(items.len());
         for item in &items {
             let message = &item.message;
@@ -696,6 +703,32 @@ where
                         None => break,
                     }
                 }
+                if candidates.len() > 1 {
+                    let mut parts = candidates
+                        .iter_mut()
+                        .map(|candidate| (candidate.id, &mut candidate.parts))
+                        .collect::<std::collections::BTreeMap<_, _>>();
+                    request.cursor = None;
+                    loop {
+                        let page = ConversationReader::page_message_revisions(
+                            self.sources,
+                            message.id,
+                            &request,
+                        )
+                        .map_err(|_| ChatFileError::NotFound)?;
+                        for revision in page.items {
+                            if let Some(id) = revision.supersedes_candidate_id
+                                && let Some(target) = parts.get_mut(&id)
+                            {
+                                **target = revision.parts;
+                            }
+                        }
+                        match page.next_cursor {
+                            Some(cursor) => request.cursor = Some(cursor),
+                            None => break,
+                        }
+                    }
+                }
                 candidates.sort_by_key(|candidate| candidate.ordinal);
                 candidates
             } else {
@@ -704,7 +737,9 @@ where
             let selected = item
                 .active_candidate
                 .as_ref()
-                .map(|candidate| candidate.id.to_string());
+                .map(|candidate| candidate.id)
+                .or_else(|| item.active_revision.as_ref()?.supersedes_candidate_id)
+                .map(|id| id.to_string());
             let (content, swipes) = if candidates.len() < 2 {
                 (shown, None)
             } else if group
@@ -883,6 +918,178 @@ mod tests {
                 reason: "simulated failure",
             })?;
         Ok(id)
+    }
+
+    #[test]
+    fn transcript_uses_the_persona_the_chat_now_follows() {
+        use lettuce_characters::PersonaRepository;
+
+        let now = TimestampMillis::new(100);
+        let backend = crate::AppBackend::open_in_memory(now).expect("backend");
+        let database = backend.database();
+        let model = crate::launch::tests::seed_model(
+            database,
+            lettuce_models::ProviderProtocol::Anthropic,
+            "anthropic",
+        );
+        crate::launch::tests::set_application_default_model(database, model);
+        let files = backend.chat_files();
+        let chat = lettuce_transfer::parse_chat_jsonl(r#"{"is_user":true,"mes":"Hi"}"#, 50)
+            .expect("parse");
+        let id = apply(
+            database,
+            files.prepare_direct(chat, None, Some(character(&backend, false)), now),
+            now,
+        )
+        .expect("import");
+        let persona = crate::launch::tests::seed_persona(database, "Mara");
+        let revision = PersonaRepository::get_default_snapshot(database)
+            .expect("default")
+            .state
+            .revision;
+        PersonaRepository::set_default(database, persona, revision, now).expect("set default");
+        let file = files.export(id, now).expect("export");
+        let parsed = lettuce_transfer::parse_chat_jsonl(&file.content, 0).expect("parse");
+        assert_eq!(parsed.metadata.expect("header")["user_name"], "Mara");
+        assert_eq!(parsed.messages[0].name.as_deref(), Some("Mara"));
+    }
+
+    #[test]
+    fn transcript_exports_each_swipe_as_it_appears_after_editing() {
+        use lettuce_conversations::{
+            ChooseCandidate, ConversationRepository, EditMessage, MessageEditDraft, MessagePart,
+            MessageVisibility,
+        };
+        let now = TimestampMillis::new(100);
+        let backend = crate::AppBackend::open_in_memory(now).expect("backend");
+        let database = backend.database();
+        let model = crate::launch::tests::seed_model(
+            database,
+            lettuce_models::ProviderProtocol::Anthropic,
+            "anthropic",
+        );
+        crate::launch::tests::set_application_default_model(database, model);
+        let raw = [
+            r#"{"is_user":true,"mes":"Hi"}"#,
+            r#"{"mes":"Second","swipes":["First","Second"],"swipe_id":1}"#,
+        ]
+        .join("\n");
+        let files = backend.chat_files();
+        let prepared = files
+            .prepare_direct(
+                lettuce_transfer::parse_chat_jsonl(&raw, 50).expect("parse"),
+                None,
+                Some(character(&backend, false)),
+                now,
+            )
+            .expect("prepare");
+        let reply = &prepared.record.history.messages[1];
+        let message_id = reply.message.id;
+        let candidate_id = reply.candidates[0].id;
+        let conversation_id = apply(database, Ok(prepared), now).expect("import");
+        let revision = || {
+            ConversationReader::get(database, conversation_id)
+                .expect("conversation")
+                .conversation
+                .revision
+        };
+        let operation = |key: &str| {
+            crate::conversation::edit_operation(key.into(), &[key.as_bytes()]).expect("operation")
+        };
+        let edit = |text: &str| {
+            database
+                .edit_message(
+                    &EditMessage {
+                        conversation_id,
+                        message_id,
+                        expected_revision: revision(),
+                        operation: operation(text),
+                        draft: MessageEditDraft {
+                            parts: vec![MessagePart::Text { text: text.into() }],
+                            visibility: MessageVisibility::Visible,
+                            pinned: false,
+                            scene_edited: false,
+                        },
+                    },
+                    now,
+                )
+                .expect("edit");
+        };
+        edit("Revised");
+        edit("Final");
+        database
+            .choose_candidate(
+                &ChooseCandidate {
+                    conversation_id,
+                    message_id,
+                    candidate_id,
+                    expected_revision: revision(),
+                    operation: operation("choose"),
+                },
+                now,
+            )
+            .expect("select first");
+        edit("Updated");
+        let file = files.export(conversation_id, now).expect("export");
+        let chat = lettuce_transfer::parse_chat_jsonl(&file.content, 0).expect("parse");
+        assert_eq!(chat.messages[1].content.as_deref(), Some("Updated"));
+        assert_eq!(chat.messages[1].swipes, ["Updated", "Final"]);
+        assert_eq!(chat.messages[1].swipe_id, Some(0));
+    }
+
+    #[test]
+    fn transcript_keeps_shown_text_when_swipe_selection_is_missing_or_invalid() {
+        let raw = [
+            r#"{"name":"Ada","mes":"Second","swipes":["First","Second"]}"#,
+            r#"{"name":"Ada","mes":"Edited","swipes":["Before"],"swipe_id":4}"#,
+        ]
+        .join("\n");
+        let chat = lettuce_transfer::parse_chat_jsonl(&raw, 40).expect("parse");
+        let lines = imported_lines(&chat);
+        for line in &lines {
+            let selected = line
+                .variants
+                .iter()
+                .find(|(id, _)| Some(id) == line.selected.as_ref());
+            assert_eq!(selected.map(|(_, text)| text), Some(&line.content));
+        }
+        assert_eq!(lines[0].variants.len(), 2);
+        assert_eq!(lines[1].variants[0].1, "Before");
+    }
+
+    #[test]
+    fn unnamed_group_speaker_can_be_mapped_to_a_character() {
+        let backend = crate::AppBackend::open_in_memory(TimestampMillis::new(1)).expect("backend");
+        let model = crate::launch::tests::seed_model(
+            backend.database(),
+            lettuce_models::ProviderProtocol::Anthropic,
+            "anthropic",
+        );
+        crate::launch::tests::set_application_default_model(backend.database(), model);
+        let raw = [
+            r#"{"name":"Ada","mes":"Hi"}"#,
+            r#"{"name":"Ben","mes":"Hey"}"#,
+            r#"{"mes":"Hello both"}"#,
+        ]
+        .join("\n");
+        let chat = lettuce_transfer::parse_chat_jsonl(&raw, 40).expect("parse");
+        let map = std::collections::BTreeMap::from([
+            ("Ada".to_owned(), character(&backend, false)),
+            ("Ben".to_owned(), named(&backend, "Ben", false)),
+            ("Character".to_owned(), named(&backend, "Sam", false)),
+        ]);
+        assert!(chat.speakers().contains("Character"));
+        let files = backend.chat_files();
+        let now = TimestampMillis::new(50);
+        let id = apply(
+            backend.database(),
+            files.prepare_group(chat, &map, now),
+            now,
+        )
+        .expect("import group");
+        let exported = files.export(id, now).expect("export");
+        let parsed = lettuce_transfer::parse_chat_jsonl(&exported.content, 0).expect("parse");
+        assert_eq!(parsed.messages[2].name.as_deref(), Some("Sam"));
     }
 
     #[test]
