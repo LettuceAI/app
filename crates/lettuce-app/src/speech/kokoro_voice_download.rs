@@ -418,8 +418,11 @@ impl<J: JobStore + ?Sized> KokoroVoiceDownloadCoordinator<'_, J> {
                     self.report_progress(work, completed, total, now)?;
                 }
                 KokoroVoicePreparation::Download(mut session) => {
-                    if let Err(error) = self
-                        .download(
+                    let cancellation = work.handle.cancellation_token();
+                    let result = tokio::select! {
+                        biased;
+                        () = cancellation.cancelled(), if !irreversible => Err(KokoroVoiceDownloadError::Cancelled),
+                        result = self.download(
                             work,
                             source,
                             &voice,
@@ -428,9 +431,9 @@ impl<J: JobStore + ?Sized> KokoroVoiceDownloadCoordinator<'_, J> {
                             total,
                             now,
                             !irreversible,
-                        )
-                        .await
-                    {
+                        ) => result,
+                    };
+                    if let Err(error) = result {
                         if !classify_error(&error).1
                             && let Err(discard) = session.discard()
                         {
@@ -590,7 +593,7 @@ impl<J: JobStore + ?Sized> KokoroVoiceDownloadCoordinator<'_, J> {
     ) -> Result<KokoroVoiceDownloadRunResult, KokoroVoiceDownloadError> {
         let at = now.max(work.job.updated_at);
         let (code, retryable, label) = classify_error(&error);
-        if retryable {
+        if retryable && crate::speech_retry_allowed(work.claim.claim.attempt.get()) {
             let job = self
                 .jobs
                 .append_and_transition(JobMutation::RetryScheduled {
@@ -950,6 +953,59 @@ mod tests {
         assert_ne!(replacement.job.id, job_id);
         drop(coordinator);
         drop(database);
+        std::fs::remove_dir_all(root).expect("cleanup");
+    }
+
+    #[tokio::test]
+    async fn cancellation_interrupts_a_stalled_speech_download() {
+        struct Stalled(JobHandle);
+
+        #[async_trait]
+        impl KokoroVoiceDownloadSource for Stalled {
+            async fn open(
+                &self,
+                _: &RemoteKokoroVoice,
+                _: u64,
+            ) -> Result<Box<dyn KokoroVoiceDownloadBody>, KokoroVoiceDownloadSourceError>
+            {
+                self.0.request_cancel();
+                std::future::pending().await
+            }
+        }
+
+        let root = std::env::temp_dir().join(format!("kokoro-voice-stalled-{}", JobId::new()));
+        let database = Database::open_in_memory().expect("database");
+        let installs = KokoroVoiceInstallStore::open(&root).expect("install store");
+        let coordinator = KokoroVoiceDownloadCoordinator::new(&database, installs);
+        let bundle = KokoroVoiceBundle::new(vec![remote("af_heart")]).expect("bundle");
+        let admitted = coordinator.admit(bundle.clone()).expect("admission");
+        let work = coordinator
+            .claim(
+                bundle,
+                admitted.job.id,
+                WorkerId::new(),
+                TimestampMillis::new(10),
+                Duration::from_secs(60),
+                &ResourceAvailability::all(),
+            )
+            .expect("claim")
+            .expect("work");
+        let source = Stalled(work.handle.clone());
+        let result = tokio::time::timeout(
+            Duration::from_secs(2),
+            coordinator.run(
+                work,
+                &source,
+                CancellationReason::User,
+                TimestampMillis::new(11),
+            ),
+        )
+        .await
+        .expect("cancel before the source responds")
+        .expect("run");
+        assert!(
+            matches!(result, KokoroVoiceDownloadRunResult::Cancelled { job, .. } if job.state == JobState::Cancelled)
+        );
         std::fs::remove_dir_all(root).expect("cleanup");
     }
 

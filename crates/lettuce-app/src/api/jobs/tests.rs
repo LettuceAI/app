@@ -358,6 +358,19 @@ impl ArtifactSourceClient for Arc<FakeSources> {
 
 struct Sources(Arc<FakeSources>);
 
+struct OfflineWhisper;
+
+#[async_trait]
+impl WhisperDownloadSource for OfflineWhisper {
+    async fn open(
+        &self,
+        _: &lettuce_model_hub::RemoteWhisperModel,
+        _: u64,
+    ) -> Result<Box<dyn crate::WhisperDownloadBody>, crate::WhisperDownloadSourceError> {
+        Err(crate::WhisperDownloadSourceError::Transport)
+    }
+}
+
 #[async_trait]
 impl InstallSources for Sources {
     async fn artifacts(
@@ -369,7 +382,7 @@ impl InstallSources for Sources {
     }
 
     fn whisper(&self) -> Result<Box<dyn WhisperDownloadSource>, lettuce_contracts::ApiError> {
-        NetworkInstallSources.whisper()
+        Ok(Box::new(OfflineWhisper))
     }
 
     fn kokoro_model(&self) -> Result<Box<dyn KokoroDownloadSource>, lettuce_contracts::ApiError> {
@@ -776,6 +789,84 @@ async fn until_ended(context: &ApiContext, job_id: JobId) -> JobState {
         tokio::time::sleep(Duration::from_millis(10)).await;
     }
     panic!("the install did not end");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_stalled_download_releases_the_queue_on_cancel() {
+    let harness = harness(Reply::Text("Hello."));
+    let context = &harness.context;
+    let root = temp_root("stalled");
+    let (runner, _) = runner(context, b"bytes", Some(Duration::from_secs(60)));
+    let accepted = admit_install(
+        context,
+        InstallWork::Artifact {
+            plan: plan(&root, "stalled", b"bytes"),
+            finish: Box::new(InstallFinish::Files),
+        },
+    )
+    .await
+    .expect("admit");
+    let id = parse(&accepted);
+    assert!(runner.run_once().await.expect("start"));
+    until_running(context, id).await;
+    job_cancel(
+        context,
+        dto::JobCancelRequest {
+            job_id: accepted.job_id,
+        },
+    )
+    .await
+    .expect("cancel");
+    tokio::time::timeout(Duration::from_secs(3), runner.wait_idle())
+        .await
+        .expect("cancel without waiting for another chunk");
+    assert_eq!(state(context, id), JobState::Cancelled);
+    std::fs::remove_dir_all(root).expect("cleanup");
+}
+
+#[tokio::test]
+async fn a_speech_download_retries_with_delays_and_ends_after_repeated_failures() {
+    let clock = Arc::new(lettuce_jobs::FakeClock::new(
+        lettuce_types::TimestampMillis::now().expect("now"),
+    ));
+    let root = temp_root("offline");
+    let harness = harness_in(
+        Reply::Text("Hello."),
+        clock.clone(),
+        None,
+        Some(root.clone()),
+        Arc::new(crate::api::NoModels),
+    );
+    let context = &harness.context;
+    let (runner, _) = runner(context, b"", None);
+    let accepted = admit_install(
+        context,
+        InstallWork::Whisper {
+            model: lettuce_model_hub::RemoteWhisperModel::pinned(
+                "ggml-base.bin",
+                "ab".repeat(20),
+                1,
+                "0".repeat(64),
+            )
+            .expect("model"),
+            install_root: root.clone(),
+        },
+    )
+    .await
+    .expect("admit");
+    let id = parse(&accepted);
+    for attempt in 1..=crate::SPEECH_MAX_ATTEMPTS {
+        assert!(runner.run_once().await.expect("run"), "attempt {attempt}");
+        runner.wait_idle().await;
+        if attempt < crate::SPEECH_MAX_ATTEMPTS {
+            assert_eq!(state(context, id), JobState::Queued);
+            assert!(!runner.run_once().await.expect("not due"));
+            clock.advance(Duration::from_secs(60));
+        }
+    }
+    assert_eq!(state(context, id), JobState::Failed);
+    assert!(!context.jobs().has_install(id));
+    std::fs::remove_dir_all(root).expect("cleanup");
 }
 
 #[tokio::test(flavor = "multi_thread")]

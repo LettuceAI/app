@@ -712,10 +712,13 @@ impl<J: JobStore + ?Sized> ArtifactInstallCoordinator<'_, J> {
                     paths.push(path);
                 }
                 PinnedArtifactPreparation::Download(mut download) => {
-                    if let Err(error) = self
-                        .download(work, source, planned, &mut download, (completed, total), at)
-                        .await
-                    {
+                    let cancellation = work.handle.cancellation_token();
+                    let result = tokio::select! {
+                        biased;
+                        () = cancellation.cancelled() => Err(ArtifactInstallError::Cancelled),
+                        result = self.download(work, source, planned, &mut download, (completed, total), at) => result,
+                    };
+                    if let Err(error) = result {
                         if let Err(discard) = download.discard() {
                             tracing::warn!(error = %discard, "failed to remove a partial download");
                         }

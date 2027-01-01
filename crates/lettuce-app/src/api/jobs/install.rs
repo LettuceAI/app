@@ -584,6 +584,18 @@ impl JobHandler for ArtifactInstallHandler {
         context.jobs().install(job.id).map(|work| work.lane())
     }
 
+    fn not_before(
+        &self,
+        context: &ApiContext,
+        job: &JobSnapshot,
+    ) -> Option<lettuce_types::TimestampMillis> {
+        let due = crate::speech_not_before(job)?;
+        match context.jobs().install(job.id)? {
+            InstallWork::Artifact { .. } => None,
+            _ => Some(due),
+        }
+    }
+
     async fn claim(
         &self,
         context: &ApiContext,
@@ -873,7 +885,10 @@ impl ClaimedJob for ClaimedInstall {
             ClaimedWork::KokoroVoices(work) => work.job.id,
         };
         let repository = work.hugging_face_repository().map(str::to_owned);
-        let result = run_claimed(&context, work, claimed, source).await;
+        let retry_scheduled = run_claimed(&context, work, claimed, source).await;
+        if matches!(retry_scheduled, Ok(true)) {
+            return Ok(());
+        }
         context.jobs().forget_install(job_id);
         if let Some(repository) = repository {
             let recorded = context
@@ -883,7 +898,7 @@ impl ClaimedJob for ClaimedInstall {
                 tracing::warn!(%job_id, message = %error.message, "a refused download's repository could not be recorded");
             }
         }
-        result
+        retry_scheduled.map(|_| ())
     }
 }
 
@@ -892,7 +907,7 @@ async fn run_claimed(
     work: InstallWork,
     claimed: ClaimedWork,
     source: InstallSource,
-) -> Result<(), ApiError> {
+) -> Result<bool, ApiError> {
     let backend = context.backend();
     let database = backend.database();
     let now = context.now();
@@ -946,41 +961,53 @@ async fn run_claimed(
             ClaimedWork::Whisper(claimed),
             InstallSource::Whisper(source),
         ) => {
-            backend
+            let result = backend
                 .whisper_downloads(&install_root)
                 .map_err(internal)?
                 .run(claimed, source.as_ref(), reason, now)
                 .await
                 .map_err(internal)?;
+            return Ok(matches!(
+                result,
+                crate::WhisperDownloadRunResult::RetryScheduled { .. }
+            ));
         }
         (
             InstallWork::KokoroModel { install_root, .. },
             ClaimedWork::KokoroModel(claimed),
             InstallSource::KokoroModel(source),
         ) => {
-            backend
+            let result = backend
                 .kokoro_downloads(KokoroInstallStore::open(&install_root).map_err(internal)?)
                 .run(claimed, source.as_ref(), reason, now)
                 .await
                 .map_err(internal)?;
             context.onnx_model_changed(lettuce_settings::OnnxModelKind::Kokoro);
+            return Ok(matches!(
+                result,
+                crate::KokoroDownloadRunResult::RetryScheduled { .. }
+            ));
         }
         (
             InstallWork::KokoroVoices { install_root, .. },
             ClaimedWork::KokoroVoices(claimed),
             InstallSource::KokoroVoices(source),
         ) => {
-            backend
+            let result = backend
                 .kokoro_voice_downloads(
                     KokoroVoiceInstallStore::open(&install_root).map_err(internal)?,
                 )
                 .run(claimed, source.as_ref(), reason, now)
                 .await
                 .map_err(internal)?;
+            return Ok(matches!(
+                result,
+                crate::KokoroVoiceDownloadRunResult::RetryScheduled { .. }
+            ));
         }
         _ => return Err(internal("install work does not match its claim")),
     }
-    Ok(())
+    Ok(false)
 }
 
 /// Keeps the repository of a download Hugging Face refused or never

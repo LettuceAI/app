@@ -212,7 +212,12 @@ impl<R: WhisperModelRepository + ?Sized, J: JobStore + ?Sized>
                 ),
             )?;
             validate_job(&admitted.job, &model)?;
-            if !admitted.job.state.is_terminal() || admitted.job.state == JobState::Succeeded {
+            let installed = admitted.job.state == JobState::Succeeded
+                && self
+                    .repository
+                    .get_whisper_model(&model.model_id)?
+                    .is_some_and(|manifest| manifest.verify().is_ok());
+            if !admitted.job.state.is_terminal() || installed {
                 return Ok(WhisperDownloadAdmission {
                     model,
                     job: admitted.job,
@@ -344,7 +349,13 @@ impl<R: WhisperModelRepository + ?Sized, J: JobStore + ?Sized>
         let manifest = match preparation {
             WhisperInstallPreparation::Installed(manifest) => manifest,
             WhisperInstallPreparation::Download(mut download) => {
-                if let Err(error) = self.download(work, source, &mut download, now).await {
+                let cancellation = work.handle.cancellation_token();
+                let result = tokio::select! {
+                    biased;
+                    () = cancellation.cancelled() => Err(WhisperDownloadError::Cancelled),
+                    result = self.download(work, source, &mut download, now) => result,
+                };
+                if let Err(error) = result {
                     if abandons_partial(&error, &work.handle)
                         && let Err(discard) = download.discard()
                     {
@@ -496,7 +507,7 @@ impl<R: WhisperModelRepository + ?Sized, J: JobStore + ?Sized>
     ) -> Result<WhisperDownloadRunResult, WhisperDownloadError> {
         let at = now.max(work.job.updated_at);
         let (code, retryable, label) = classify_error(&error);
-        if retryable {
+        if retryable && crate::speech_retry_allowed(work.claim.claim.attempt.get()) {
             let job = self
                 .jobs
                 .append_and_transition(JobMutation::RetryScheduled {
@@ -811,6 +822,65 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn cancellation_interrupts_a_stalled_speech_download() {
+        struct Stalled(JobHandle);
+
+        #[async_trait]
+        impl WhisperDownloadSource for Stalled {
+            async fn open(
+                &self,
+                _: &RemoteWhisperModel,
+                _: u64,
+            ) -> Result<Box<dyn WhisperDownloadBody>, WhisperDownloadSourceError> {
+                self.0.request_cancel();
+                std::future::pending().await
+            }
+        }
+
+        let root = std::env::temp_dir().join(format!("whisper-stalled-{}", JobId::new()));
+        let database = Database::open_in_memory().expect("database");
+        let bytes = b"model".to_vec();
+        let model = RemoteWhisperModel::pinned(
+            "ggml-tiny.bin",
+            "ab".repeat(20),
+            bytes.len() as u64,
+            "9372c470eeadd5ecd9c3c74c2b3cb633f8e2f2fad799250a0f70d652b6b825e4",
+        )
+        .expect("remote model");
+        let coordinator =
+            WhisperDownloadCoordinator::new(&database, &database, &root).expect("coordinator");
+        let admitted = coordinator.admit(model.clone()).expect("admission");
+        let work = coordinator
+            .claim(
+                model,
+                admitted.job.id,
+                WorkerId::new(),
+                TimestampMillis::new(10),
+                Duration::from_secs(60),
+                &ResourceAvailability::all(),
+            )
+            .expect("claim")
+            .expect("work");
+        let source = Stalled(work.handle.clone());
+        let result = tokio::time::timeout(
+            Duration::from_secs(2),
+            coordinator.run(
+                work,
+                &source,
+                CancellationReason::User,
+                TimestampMillis::new(11),
+            ),
+        )
+        .await
+        .expect("cancel before the source responds")
+        .expect("run");
+        assert!(
+            matches!(result, WhisperDownloadRunResult::Cancelled { job, .. } if job.state == JobState::Cancelled)
+        );
+        std::fs::remove_dir_all(root).expect("cleanup");
+    }
+
+    #[tokio::test]
     async fn cancellation_before_transfer_keeps_job_and_install_consistent() {
         let root = std::env::temp_dir().join(format!("whisper-cancel-{}", JobId::new()));
         let database = Database::open_in_memory().expect("database");
@@ -900,6 +970,47 @@ mod tests {
             )
             .await
             .expect("run")
+    }
+
+    #[tokio::test]
+    async fn a_missing_whisper_file_can_be_downloaded_again_at_the_same_revision() {
+        let root = std::env::temp_dir().join(format!("whisper-reinstall-{}", JobId::new()));
+        let database = Database::open_in_memory().expect("database");
+        let coordinator =
+            WhisperDownloadCoordinator::new(&database, &database, &root).expect("coordinator");
+        let source = FixtureSource {
+            bytes: b"downloaded model bytes".to_vec(),
+            fail_after_first_chunk: false,
+            offsets: Mutex::new(Vec::new()),
+        };
+        let model = RemoteWhisperModel::pinned(
+            "ggml-base.bin",
+            "ab".repeat(20),
+            source.bytes.len() as u64,
+            "ed68e1b9289be4deda8384e06007e492ff725196fba29d1c78ea3280bfa9690c",
+        )
+        .expect("model");
+        let WhisperDownloadRunResult::Succeeded(first) =
+            run_to_end(&coordinator, &model, &source).await
+        else {
+            panic!("first install");
+        };
+        assert_eq!(
+            coordinator.admit(model.clone()).expect("replay").job.id,
+            first.job.id
+        );
+        std::fs::remove_file(&first.manifest.model.path).expect("remove");
+        let WhisperDownloadRunResult::Succeeded(second) =
+            run_to_end(&coordinator, &model, &source).await
+        else {
+            panic!("reinstall");
+        };
+        assert_ne!(first.job.id, second.job.id);
+        assert_eq!(
+            std::fs::read(second.manifest.model.path).expect("file"),
+            source.bytes
+        );
+        std::fs::remove_dir_all(root).expect("cleanup");
     }
 
     #[tokio::test]
