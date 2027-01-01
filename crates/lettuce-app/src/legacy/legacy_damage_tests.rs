@@ -1343,6 +1343,66 @@ fn clocks_going_back_keep_the_records_and_the_chats_that_use_them() {
 }
 
 #[test]
+fn migrated_group_overrides_still_control_live_chat_settings() {
+    use lettuce_conversations::{MemoryModeSnapshot, SettingProvenance};
+    let mut source = documents();
+    set(
+        &mut source,
+        Kind::GroupSessions,
+        "/0/config_overrides",
+        text(&json!({"version": 1, "memoryType": "dynamic", "speakerSelectionMethod": "llm"})),
+    );
+    let read = |database: &lettuce_database::Database, _: &std::path::Path| {
+        let graph = valid_backup(database);
+        let chat = |value| {
+            let key = lettuce_transfer::LegacyIdScope::new().source("conversation", &id(value));
+            &graph
+                .conversation_history
+                .conversations
+                .iter()
+                .find(|chat| chat.aggregate.conversation.id.as_uuid() == key)
+                .expect("group chat")
+                .aggregate
+                .conversation
+        };
+        let mode = |value| {
+            crate::generation::live_sources::live_memory(database, chat(value), &Default::default())
+                .expect("live settings")
+                .expect("memory")
+                .mode
+        };
+        assert_eq!(mode(43), MemoryModeSnapshot::Manual);
+        assert_eq!(mode(42), MemoryModeSnapshot::Dynamic);
+        let own = chat(42).current_settings.as_ref().expect("overrides");
+        assert_eq!(
+            own.speaker_selection_provenance,
+            SettingProvenance::CurrentOverride
+        );
+    };
+    tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .expect("runtime")
+        .block_on(restore_and_read(inventory(&source), true, &read))
+        .expect("restore");
+}
+
+#[test]
+fn migrated_group_overrides_keep_member_models_when_config_is_missing() {
+    let mut source = documents();
+    set(
+        &mut source,
+        Kind::GroupSessions,
+        "/0/config_overrides",
+        Value::Null,
+    );
+    let plan =
+        lettuce_transfer::plan_legacy_backup_compatibility(inventory(&source)).expect("plan");
+    let chat = &plan.group_sessions().sessions[0];
+    assert_eq!(chat.character_model_overrides.get(&id(3)), Some(&id(2)));
+}
+
+#[test]
 fn a_chat_from_before_group_overrides_keeps_its_own_members() {
     let mut source = documents();
     set(

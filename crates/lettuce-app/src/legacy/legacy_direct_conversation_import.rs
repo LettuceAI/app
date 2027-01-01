@@ -127,6 +127,7 @@ pub(crate) struct SessionSettingsSource<'a> {
     pub prompt_snapshot_purpose: lettuce_conversations::PromptPurposeSnapshot,
     pub lorebook_source_ids: Option<&'a [String]>,
     pub speaker_selection: Option<lettuce_conversations::GroupSpeakerSelectionSnapshot>,
+    pub memory: Option<lettuce_conversations::MemorySettingsSnapshot>,
     pub model_settings: &'a lettuce_models::ModelSettingsLayer,
     pub background: Option<lettuce_conversations::ConversationBackground>,
     pub companion_clock: Option<lettuce_conversations::ConversationClockSettings>,
@@ -690,6 +691,7 @@ where
                 prompt_snapshot_purpose: lettuce_conversations::PromptPurposeSnapshot::Direct,
                 lorebook_source_ids: session.lorebook_source_ids_override.as_deref(),
                 speaker_selection: None,
+                memory: None,
                 persona_disabled: session.persona_disabled,
                 disable_character_lorebooks: None,
                 participant_overrides: lettuce_conversations::ParticipantOverrides::default(),
@@ -1343,6 +1345,7 @@ pub(crate) fn session_settings<S: DirectLaunchSources>(
         && prompt.is_none()
         && lorebooks_provenance == SettingProvenance::LaunchInherited
         && input.speaker_selection.is_none()
+        && input.memory.is_none()
         && input.model_settings.is_empty()
         && input.background.is_none()
         && input.companion_clock.is_none()
@@ -1360,8 +1363,8 @@ pub(crate) fn session_settings<S: DirectLaunchSources>(
             revision: Revision::INITIAL,
             author_note_provenance: provenance(author_note.is_some()),
             author_note,
-            memory: None,
-            memory_provenance: SettingProvenance::LaunchInherited,
+            memory_provenance: provenance(input.memory.is_some()),
+            memory: input.memory,
             model_override: None,
             model_provenance: SettingProvenance::LaunchInherited,
             voice: None,

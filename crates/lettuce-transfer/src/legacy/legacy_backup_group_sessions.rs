@@ -344,7 +344,7 @@ pub fn plan_legacy_backup_group_sessions(
 /// Chats saved before group overrides existed keep every setting of their own
 /// that differs from the group's, as legacy worked out when it upgraded them.
 pub(super) fn restore_group_overrides(inventory: &mut crate::LegacyBackupInventory) {
-    const SETTINGS: [(&str, &str); 10] = [
+    const SETTINGS: [(&str, &str); 11] = [
         ("character_ids", "characterIds"),
         ("muted_character_ids", "mutedCharacterIds"),
         ("persona_id", "personaId"),
@@ -355,6 +355,7 @@ pub(super) fn restore_group_overrides(inventory: &mut crate::LegacyBackupInvento
         ("disable_character_lorebooks", "disableCharacterLorebooks"),
         ("speaker_selection_method", "speakerSelectionMethod"),
         ("memory_type", "memoryType"),
+        ("character_model_overrides", "characterModelOverrides"),
     ];
     let rows = |inventory: &crate::LegacyBackupInventory, kind| {
         inventory

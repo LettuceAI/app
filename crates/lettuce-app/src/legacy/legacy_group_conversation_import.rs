@@ -220,8 +220,17 @@ where
                 lorebook_source_ids: session
                     .lorebooks_overridden
                     .then_some(session.lorebook_source_ids.as_slice()),
-                speaker_selection: (speaker_selection != details.group.speaker_selection)
-                    .then_some(speaker_selection),
+                speaker_selection: (speaker_selection != details.group.speaker_selection
+                    || session_override(&session.config_overrides_json, "speakerSelectionMethod"))
+                .then_some(speaker_selection),
+                memory: match &details.group.memory {
+                    SnapshotSelection::Inherited(memory) | SnapshotSelection::Explicit(memory)
+                        if session_override(&session.config_overrides_json, "memoryType") =>
+                    {
+                        Some(memory.clone())
+                    }
+                    _ => None,
+                },
                 persona_disabled: session.persona_disabled,
                 disable_character_lorebooks: session_override(
                     &session.config_overrides_json,
