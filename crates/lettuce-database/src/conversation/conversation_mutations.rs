@@ -20289,11 +20289,11 @@ pub(crate) mod tests {
             .connection()
             .expect("connection")
             .execute(
-                "UPDATE media_blobs SET state = 'missing'
+                "UPDATE media_blobs SET state = 'staged'
                  WHERE id = (SELECT blob_id FROM media_assets WHERE id = ?1)",
                 [asset.to_string()],
             )
-            .expect("lose the blob");
+            .expect("unfinished blob");
         let delete = CanonicalChange::new(
             SyncChangeId::new(),
             SyncDeviceId::new(),
@@ -20445,7 +20445,7 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn a_re_journal_waiting_for_lost_media_is_sent_without_it_after_bounded_attempts() {
+    fn a_re_journal_waiting_for_unfinished_media_is_sent_without_it_after_bounded_attempts() {
         use lettuce_sync::LocalChangeJournal;
         let fixture = direct_fixture();
         let asset = stage_media_asset(&fixture.database, "41");
@@ -20470,11 +20470,11 @@ pub(crate) mod tests {
             let connection = fixture.database.connection().expect("connection");
             connection
                 .execute(
-                    "UPDATE media_blobs SET state = 'missing'
+                    "UPDATE media_blobs SET state = 'staged'
                      WHERE id = (SELECT blob_id FROM media_assets WHERE id = ?1)",
                     [asset.to_string()],
                 )
-                .expect("lose the blob");
+                .expect("unfinished blob");
             connection
                 .execute(
                     "INSERT INTO purge_rejournals (entity_kind, entity_id) VALUES ('conversation', ?1)",

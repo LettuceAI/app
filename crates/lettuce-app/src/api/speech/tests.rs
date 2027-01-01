@@ -494,6 +494,13 @@ async fn terminal_synthesis_failures_never_requeue() {
     }
 }
 
+fn lease_left(context: &ApiContext, id: lettuce_types::JobId) -> i64 {
+    let job = lettuce_jobs::JobStore::get(context.backend().database(), id)
+        .expect("job read")
+        .expect("job");
+    job.lease_expires_at.expect("held lease").get() - context.now().get()
+}
+
 #[tokio::test(start_paused = true)]
 async fn a_transcription_past_thirty_minutes_remains_running_and_cancels() {
     let env = env(TtsMode::WaitForCancel, AsrMode::WaitForCancel, None);
@@ -511,6 +518,9 @@ async fn a_transcription_past_thirty_minutes_remains_running_and_cancels() {
     for _ in 0..31 {
         env.clock.advance(Duration::from_secs(60));
         tokio::time::advance(Duration::from_secs(60)).await;
+        while lease_left(&context, transcription.job.id) <= 4 * 60 * 1000 {
+            tokio::time::advance(Duration::from_secs(1)).await;
+        }
         assert_eq!(
             job(&context, transcription.job.id).await.state,
             dto::JobStateDto::Running
