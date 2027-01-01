@@ -117,6 +117,9 @@ opt-level = 3
 [profile.dev.package.blake2]
 opt-level = 3
 
+[profile.dev.package.libsqlite3-sys]
+opt-level = 3
+
 [profile.dev.package.image]
 opt-level = 3
 
