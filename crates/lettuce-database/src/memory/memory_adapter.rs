@@ -973,6 +973,27 @@ pub(crate) fn summary_cursor_in(
     }
 }
 
+pub(crate) fn preserve_summary_cursor_in(
+    transaction: &Transaction<'_>,
+    conversation_id: ConversationId,
+    branch_id: ConversationBranchId,
+    coverage: u64,
+) -> Result<(), MemoryRepositoryError> {
+    if coverage > 0 {
+        transaction.execute(
+            "INSERT INTO memory_synced_cursors (conversation_id,branch_id,window_end) VALUES (?1,?2,?3)
+             ON CONFLICT(conversation_id,branch_id) DO UPDATE SET window_end=max(window_end,excluded.window_end)",
+            params![
+                conversation_id.to_string(),
+                branch_id.to_string(),
+                i64::try_from(coverage).map_err(storage)?
+            ],
+        )
+        .map_err(storage)?;
+    }
+    Ok(())
+}
+
 impl MemoryRepository for Database {
     fn create(
         &self,

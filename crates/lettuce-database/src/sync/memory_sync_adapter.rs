@@ -412,6 +412,18 @@ pub(crate) fn sync_replace_memory_summary(
     if sync_load_memory_summary(transaction, owner)?.as_ref() == Some(summary) {
         return Ok(());
     }
+    if summary.origin == lettuce_memory::MemoryOrigin::User
+        && let Some((conversation_id, branch_id)) = branch_owner(owner)
+    {
+        let coverage =
+            memory_adapter::summary_cursor_in(transaction, space_id, conversation_id, branch_id)?;
+        memory_adapter::preserve_summary_cursor_in(
+            transaction,
+            conversation_id,
+            branch_id,
+            coverage,
+        )?;
+    }
     memory_adapter::replace_summary_in(
         transaction,
         space_id,
@@ -839,6 +851,49 @@ mod tests {
             )
             .expect("branch");
         transaction.commit().expect("commit");
+    }
+
+    #[test]
+    fn a_synced_user_summary_preserves_the_received_model_window() {
+        use crate::memory::dynamic_memory_run_adapter::tests::{
+            conversation_fixture, fixture_branch,
+        };
+        use lettuce_memory::MemoryOrigin;
+
+        let database = Database::open_in_memory().expect("database");
+        let (conversation_id, space_id, messages) = conversation_fixture(&database);
+        let branch_id = fixture_branch(&database, conversation_id);
+        let owner = format!("conversation:{conversation_id}:branch:{branch_id}");
+        let mut connection = database.connection().expect("connection");
+        let tx = connection.transaction().expect("transaction");
+        let mut summary = MemorySummary {
+            origin: MemoryOrigin::Model,
+            space_id: exchanged_space_id(),
+            branch_id,
+            text: "Model summary".into(),
+            token_count: None,
+            window_start: 0,
+            window_end: 2,
+            source_message_ids: messages.iter().map(|message| message.message_id).collect(),
+            updated_at: TimestampMillis::new(10),
+        };
+        let coverage = || {
+            memory_adapter::summary_cursor_in(&tx, space_id, conversation_id, branch_id)
+                .expect("coverage")
+        };
+        sync_replace_memory_summary(&tx, &owner, &summary).expect("model");
+        assert_eq!(coverage(), 2);
+        summary.origin = MemoryOrigin::User;
+        summary.text = "Edited on the other device".into();
+        summary.source_message_ids.clear();
+        summary.window_end = 0;
+        summary.updated_at = TimestampMillis::new(20);
+        sync_replace_memory_summary(&tx, &owner, &summary).expect("edit");
+        assert_eq!(
+            sync_load_memory_summary(&tx, &owner).expect("read"),
+            Some(summary)
+        );
+        assert_eq!(coverage(), 2);
     }
 
     #[test]

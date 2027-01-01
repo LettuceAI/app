@@ -180,6 +180,27 @@ pub(crate) fn seed_branch_space_in(
             params![space_id.to_string(), ids[&item.id].to_string(), seed.id.to_string(), item.id.to_string(), item.text],
         ).map_err(storage)?;
     }
+    if summary
+        .as_ref()
+        .is_none_or(|value| value.origin == lettuce_memory::MemoryOrigin::User)
+    {
+        let cursor = memory_adapter::summary_cursor_in(
+            transaction,
+            parent_space_id,
+            conversation_id,
+            parent_branch_id,
+        )
+        .map_err(storage)?;
+        if cursor <= position {
+            memory_adapter::preserve_summary_cursor_in(
+                transaction,
+                conversation_id,
+                branch_id,
+                cursor,
+            )
+            .map_err(storage)?;
+        }
+    }
     if let Some(mut summary) = summary {
         summary.space_id = space_id;
         summary.branch_id = branch_id;
@@ -787,6 +808,7 @@ fn branch_state_in(
     let mut cut = None;
     let mut cut_time = None;
     let mut summary = None;
+    let mut checkpoint_boundary = None;
     for own in own_runs_in(transaction, conversation_id, branch_id, space_id, cutoff)? {
         if own.run.summary_window.end > position || own.in_flight {
             cut_time = Some(own.run.created_at.get());
@@ -798,6 +820,8 @@ fn branch_state_in(
                 dynamic_memory_run_adapter::load_summary_checkpoint_in(transaction, own.run.id)
                     .map_err(storage)?
         {
+            checkpoint_boundary =
+                Some((checkpoint.resulting_memory_revision, checkpoint.settled_at));
             summary = Some(checkpoint.summary);
         }
     }
@@ -807,6 +831,20 @@ fn branch_state_in(
     let history =
         super::memory_manual_adapter::history_in(transaction, conversation_id, branch_id, space_id)
             .map_err(storage)?;
+    if let Some((revision, at)) = checkpoint_boundary
+        && let Some(edit) = history.iter().find(|edit| {
+            edit.resulting_revision > revision
+                && edit.edit.at >= at
+                && edit.message_position <= position
+                && cutoff.is_none_or(|at| edit.edit.at.get() < at)
+                && matches!(
+                    edit.edit.mutation,
+                    lettuce_memory::MemoryManualMutation::Summary { .. }
+                )
+        })
+    {
+        summary.clone_from(&edit.after_summary);
+    }
     let mut state = match &cut {
         Some(memory) => memory.clone(),
         None => memory_adapter::get_in(transaction, space_id)

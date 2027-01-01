@@ -171,6 +171,7 @@ fn load_receipt(
 pub(crate) fn prior_summary(
     transaction: &Transaction<'_>,
     conversation_id: lettuce_types::ConversationId,
+    branch_id: lettuce_types::ConversationBranchId,
     space_id: lettuce_types::MemorySpaceId,
     invalid_run_id: DynamicMemoryRunId,
     invalid_window_start: u64,
@@ -210,7 +211,7 @@ pub(crate) fn prior_summary(
         .map_err(storage)?
         .map(parse_id)
         .transpose()?;
-    let summary = prior_id
+    let checkpoint = prior_id
         .map(|run_id| {
             dynamic_memory_run_adapter::load_summary_checkpoint_in(transaction, run_id)
                 .map_err(|error| {
@@ -219,13 +220,26 @@ pub(crate) fn prior_summary(
                         reason: "prior summary: a storage step failed",
                     }
                 })?
-                .map(|checkpoint| checkpoint.summary)
                 .ok_or(DynamicMemorySuffixRewindError::Storage {
                     reason: "prior summary: a required value is missing",
                 })
         })
         .transpose()?;
-    Ok((prior_id, summary))
+    let history =
+        super::memory_manual_adapter::history_in(transaction, conversation_id, branch_id, space_id)
+            .map_err(memory_error)?;
+    if let Some(edit) = history.into_iter().find(|edit| {
+        matches!(
+            edit.edit.mutation,
+            lettuce_memory::MemoryManualMutation::Summary { .. }
+        ) && checkpoint.as_ref().is_none_or(|prior| {
+            edit.resulting_revision > prior.resulting_memory_revision
+                && edit.edit.at >= prior.settled_at
+        })
+    }) {
+        return Ok((None, edit.after_summary));
+    }
+    Ok((prior_id, checkpoint.map(|value| value.summary)))
 }
 
 /// Reverts only what the rewound conversation's invalid run and its later
@@ -755,11 +769,12 @@ impl DynamicMemorySuffixRewindRepository for Database {
                 let (prior_run_id, mut summary) = prior_summary(
                     &transaction,
                     rewind.conversation_id,
+                    run.branch_id,
                     space_id,
                     invalid_run_id,
                     run.summary_window.start,
                 )?;
-                if prior_run_id.is_none() {
+                if summary.is_none() {
                     summary = crate::memory::memory_branch_adapter::inherited_summary_in(
                         &transaction,
                         rewind.conversation_id,

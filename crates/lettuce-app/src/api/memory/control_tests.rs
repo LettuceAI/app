@@ -1105,6 +1105,46 @@ async fn set_user_summary(harness: &crate::api::tests::Harness, chat: &str, key:
 }
 
 #[tokio::test]
+async fn a_fork_keeps_the_users_summary_choice_after_a_model_cycle() {
+    for clear in [false, true] {
+        let harness = harness(Reply::Text("reply"));
+        let (chat, reply) = replied_chat(&harness, "summary-choice").await;
+        make_dynamic(&harness, true);
+        recorded_cycle(&harness, &chat, "Model summary", "A fact", 1_000, 0).await;
+        set_user_summary(&harness, &chat, "set").await;
+        if clear {
+            memory_summary_update(
+                &harness.context,
+                dto::MemorySummaryUpdateRequest {
+                    conversation_id: chat.clone(),
+                    summary: dto::MemorySummaryEdit::Clear,
+                    expected_revision: status_of(&harness, &chat).await.revision,
+                    client_operation_id: "clear".into(),
+                },
+            )
+            .await
+            .expect("clear");
+        }
+        let before = status_of(&harness, &chat).await;
+        let conversation = crate::api::conversations::turns_tests::conversation(&harness, &chat);
+        conversation_branch_fork(
+            &harness.context,
+            dto::ConversationBranchForkRequest {
+                conversation_id: chat.clone(),
+                message_id: reply,
+                expected_revision: conversation.revision.get(),
+                client_operation_id: "fork".into(),
+            },
+        )
+        .await
+        .expect("fork");
+        let child = status_of(&harness, &chat).await;
+        assert_eq!(child.summary, before.summary);
+        assert_eq!(child.status.messages_since_last_cycle, 0);
+    }
+}
+
+#[tokio::test]
 async fn a_user_summary_set_or_clear_keeps_the_model_cycle_cursor() {
     let harness = harness(Reply::Text("reply"));
     let (chat, _) = replied_chat(&harness, "cursor-model").await;

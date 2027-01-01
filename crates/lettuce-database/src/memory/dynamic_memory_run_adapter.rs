@@ -307,11 +307,17 @@ fn publish_summary_checkpoint_in(
                    AND rewind.applied_at >= ?3
              ) OR EXISTS(
                 SELECT 1 FROM memory_summaries WHERE space_id = ?2 AND updated_at > ?3
+             ) OR EXISTS(
+                SELECT 1 FROM memory_manual_edits
+                 WHERE space_id = ?2 AND undone_at IS NULL AND created_at >= ?3
+                   AND json_extract(history_json, '$.edit.mutation.type') = 'summary'
+                   AND json_extract(history_json, '$.resulting_revision') > ?4
              )",
             params![
                 run_id.to_string(),
                 checkpoint.summary.space_id.to_string(),
                 checkpoint.settled_at.get(),
+                sql_u64(checkpoint.resulting_memory_revision.get())?,
             ],
             |row| row.get::<_, bool>(0),
         )

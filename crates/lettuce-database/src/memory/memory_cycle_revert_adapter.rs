@@ -351,12 +351,13 @@ impl ApiOperationTransaction<'_, '_> {
             let (prior_run_id, mut prior) = dynamic_memory_rewind_adapter::prior_summary(
                 transaction,
                 run.conversation_id,
+                run.branch_id,
                 space_id,
                 run.id,
                 run.summary_window.start,
             )
             .map_err(rewind_error)?;
-            if prior_run_id.is_none() {
+            if prior.is_none() {
                 prior = memory_branch_adapter::inherited_summary_in(
                     transaction,
                     run.conversation_id,
@@ -755,6 +756,80 @@ mod tests {
                 .expect("kept")
                 .text,
             "Second summary"
+        );
+    }
+
+    #[test]
+    fn reverting_a_cycle_restores_the_user_summary_it_replaced() {
+        let database = Database::open_in_memory().expect("database");
+        let (conversation_id, space_id, messages) = conversation_fixture(&database);
+        let first = checkpointed_window(
+            &database,
+            conversation_id,
+            space_id,
+            &messages,
+            "First",
+            100,
+            0,
+        );
+        finish(&database, &first, true, 110);
+        let branch_id = fixture_branch(&database, conversation_id);
+        let at = TimestampMillis::new(150);
+        let summary = MemorySummary {
+            origin: MemoryOrigin::User,
+            space_id,
+            branch_id,
+            text: "The user's correction".into(),
+            token_count: None,
+            window_start: 0,
+            window_end: 0,
+            source_message_ids: vec![],
+            updated_at: at,
+        };
+        let edit = MemoryManualEdit {
+            id: OperationId::new(),
+            conversation_id,
+            branch_id,
+            conversation_revision: Revision::INITIAL,
+            expected_revision: database
+                .get(space_id)
+                .expect("memory")
+                .expect("space")
+                .revision,
+            space_id,
+            context_revisions: vec![],
+            mutation: MemoryManualMutation::Summary {
+                summary: Some(summary.clone()),
+            },
+            at,
+        };
+        database
+            .commit_api_operation::<MemoryManualHistory, Failure>(
+                "memory_summary_update",
+                "correction",
+                "digest",
+                at,
+                |scope| {
+                    scope
+                        .apply_memory_manual_edit(&edit, None)
+                        .map_err(Failure::from)
+                },
+            )
+            .expect("edit");
+        let second = checkpointed_window(
+            &database,
+            conversation_id,
+            space_id,
+            &messages,
+            "Second",
+            200,
+            2,
+        );
+        finish(&database, &second, true, 210);
+        revert(&database, conversation_id, second.run_id, "undo", 300).expect("revert");
+        assert_eq!(
+            database.get_summary(space_id).expect("summary"),
+            Some(summary)
         );
     }
 

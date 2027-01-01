@@ -99,17 +99,13 @@ impl crate::ApiOperationTransaction<'_, '_> {
         if let Some(summary) = &reduction.summary {
             super::memory_adapter::replace_summary_in(tx, edit.space_id, summary.as_ref())?;
         }
-        if let Some(coverage) = coverage.filter(|coverage| *coverage > 0) {
-            tx.execute(
-                "INSERT INTO memory_synced_cursors (conversation_id,branch_id,window_end) VALUES (?1,?2,?3)
-                 ON CONFLICT(conversation_id,branch_id) DO UPDATE SET window_end=max(window_end,excluded.window_end)",
-                params![
-                    edit.conversation_id.to_string(),
-                    edit.branch_id.to_string(),
-                    i64::try_from(coverage).map_err(storage)?
-                ],
-            )
-            .map_err(storage)?;
+        if let Some(coverage) = coverage {
+            super::memory_adapter::preserve_summary_cursor_in(
+                tx,
+                edit.conversation_id,
+                edit.branch_id,
+                coverage,
+            )?;
         }
         if let Some(projection) = projection {
             if projection.space_id != edit.space_id
@@ -227,6 +223,53 @@ mod tests {
         fn from(_: MemoryRepositoryError) -> Self {
             Self
         }
+    }
+
+    #[test]
+    fn clearing_a_summary_while_tools_run_prevents_republication() {
+        use super::super::dynamic_memory_run_adapter::tests::{
+            checkpointed_window, conversation_fixture, finish, fixture_branch,
+        };
+        use lettuce_memory::MemorySummaryRepository;
+
+        let database = crate::Database::open_in_memory().expect("database");
+        let (conversation_id, space_id, messages) = conversation_fixture(&database);
+        let checkpoint = |text, at| {
+            checkpointed_window(&database, conversation_id, space_id, &messages, text, at, 0)
+        };
+        finish(&database, &checkpoint("First summary", 10), true, 13);
+        let pending = checkpoint("Replacement summary", 20);
+        let edit = MemoryManualEdit {
+            id: OperationId::new(),
+            conversation_id,
+            branch_id: fixture_branch(&database, conversation_id),
+            conversation_revision: Revision::INITIAL,
+            expected_revision: database
+                .get(space_id)
+                .expect("memory")
+                .expect("space")
+                .revision,
+            space_id,
+            context_revisions: vec![],
+            mutation: MemoryManualMutation::Summary { summary: None },
+            at: TimestampMillis::new(23),
+        };
+        database
+            .commit_api_operation(
+                "memory_summary_update",
+                "clear",
+                "digest",
+                edit.at,
+                |scope| {
+                    scope
+                        .apply_memory_manual_edit(&edit, None)
+                        .map_err(Failure::from)
+                },
+            )
+            .expect("clear");
+        assert_eq!(database.get_summary(space_id).expect("cleared"), None);
+        finish(&database, &pending, true, 24);
+        assert_eq!(database.get_summary(space_id).expect("after tools"), None);
     }
 
     #[test]
