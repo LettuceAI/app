@@ -356,6 +356,58 @@ describe("provider settings", () => {
     });
   });
 
+  describe("with Google AI Studio and the Google Cloud voices", () => {
+    const gemini: ProviderDescriptorContract = { ...descriptor, kind: "gemini", display_name: "Google AI Studio (Gemini)", protocol: "gemini" };
+    const geminiAccount: ProviderAccountView = { ...account, provider_kind: "gemini", protocol: "gemini", label: "My Gemini", config: {} };
+    const providerCatalog: NonNullable<MockCallHandlers["providerCatalog"]> = () => ({ status: "ok", data: { providers: [descriptor, gemini] } });
+    const saveAccount = () => vi.fn<NonNullable<MockCallHandlers["providerAccountSave"]>>(() => ({ status: "ok", data: geminiAccount }));
+    const createVoice = () => vi.fn<NonNullable<MockCallHandlers["audioProviderCreate"]>>(() => ({
+      status: "ok",
+      data: { id: "voice", label: "Cloud", configuration: { type: "gemini", project_id: "project", location: "us-central1" }, has_api_key: true, revision: 1 },
+    }));
+
+    it("adds an AI Studio key as a provider account", async () => {
+      const save = saveAccount();
+      const create = createVoice();
+      await mount("providers", { providerCatalog, providerAccountSave: save, audioProviderCreate: create });
+      await click("Add");
+      fireEvent.click(screen.getByRole("button", { name: "Provider type" }));
+      fireEvent.click(await screen.findByRole("radio", { name: /Google AI Studio/ }));
+      expect(screen.queryByLabelText("Project ID")).toBeNull();
+      fireEvent.change(screen.getByLabelText("API key"), { target: { value: "studio-key" } });
+      fireEvent.click(await submitButton());
+      await waitFor(() => expect(save).toHaveBeenCalled());
+      expect(save.mock.calls[0]?.[0]).toMatchObject({ account: { provider_kind: "gemini", label: "Google AI Studio (Gemini)" }, api_key: "studio-key" });
+      expect(create).not.toHaveBeenCalled();
+    });
+
+    it("renames a saved AI Studio account", async () => {
+      const save = saveAccount();
+      const create = createVoice();
+      await mount("providers", { providerCatalog, providerAccountsList: () => ({ status: "ok", data: [geminiAccount] }), providerAccountSave: save, audioProviderCreate: create });
+      await click(/My Gemini/);
+      fireEvent.change(await screen.findByLabelText("Label"), { target: { value: "Renamed" } });
+      await click("Save");
+      await waitFor(() => expect(save).toHaveBeenCalled());
+      expect(save.mock.calls[0]?.[0]).toMatchObject({ account: { id: "account", provider_kind: "gemini", label: "Renamed" }, expected_revision: 7 });
+      expect(create).not.toHaveBeenCalled();
+    });
+
+    it("adds the Google Cloud voices as an audio provider", async () => {
+      const save = saveAccount();
+      const create = createVoice();
+      await mount("providers", { providerCatalog, providerAccountSave: save, audioProviderCreate: create });
+      await click("Add");
+      fireEvent.click(screen.getByRole("button", { name: "Provider type" }));
+      fireEvent.click(await screen.findByRole("radio", { name: /Google Cloud TTS/ }));
+      fireEvent.change(screen.getByLabelText("API key"), { target: { value: "cloud-key" } });
+      fireEvent.click(await submitButton());
+      await waitFor(() => expect(create).toHaveBeenCalled());
+      expect(create.mock.calls[0]?.[0]).toMatchObject({ draft: { configuration: { type: "gemini" }, api_key: "cloud-key" } });
+      expect(save).not.toHaveBeenCalled();
+    });
+  });
+
   it("hides delete and verify connection for the Kokoro audio provider", async () => {
     await mount("providers", {
       audioProvidersList: () => ({

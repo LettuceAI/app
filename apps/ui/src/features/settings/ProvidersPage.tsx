@@ -17,7 +17,7 @@ import { useProviderData, useSettingsAction, useSettingsApi, useSettingsLayout }
 import { ExternalButton } from "./model-browser/ModelBrowserPage";
 
 const audioOnlyKinds = ["elevenlabs", "gemini", "fish_tts", "fish_speech", "open_ai_compatible", "kokoro"] as const;
-const audioOnlyKindSet: ReadonlySet<string> = new Set(audioOnlyKinds);
+const audioOptionId = (kind: string) => `audio:${kind}`;
 const localAudioKinds: ReadonlySet<string> = new Set(["fish_speech", "kokoro"]);
 const linkedAudioKinds: ReadonlySet<string> = new Set(["open_router", "nano_gpt", "gemini_audio"]);
 const hybridProviderKinds: ReadonlySet<string> = new Set(["openrouter", "nanogpt", "gemini", "google", "google-gemini"]);
@@ -222,7 +222,7 @@ function ProviderEditor({ open, editor, catalog, onClose }: { open: boolean; edi
   const { phone } = useSettingsLayout();
   const { t: common } = useTranslation();
   const [kind, setKind] = useState(account?.provider_kind ?? voice?.configuration.type ?? catalog.find((p) => p.kind === "openrouter")?.kind ?? catalog[0]?.kind ?? "");
-  const audio = Boolean(voice) || audioOnlyKindSet.has(kind);
+  const [audio, setAudio] = useState(Boolean(voice));
   const isCustom = !audio && (kind === "custom" || kind === "custom-anthropic");
   const [custom, setCustom] = useState(() => customProviderDraft(kind, account?.config));
   const [allowInvalidTls, setAllowInvalidTls] = useState(account?.allow_invalid_tls ?? false);
@@ -263,12 +263,13 @@ function ProviderEditor({ open, editor, catalog, onClose }: { open: boolean; edi
   const [location, setLocation] = useState(voice?.configuration.type === "gemini" ? voice.configuration.location : "us-central1");
   const descriptor = catalog.find((p) => p.kind === kind);
   const allOptions = [
-    ...catalog.map((p) => ({ value: p.kind, label: p.display_name, audio: false })),
-    ...audioOnlyKinds.map((value) => ({ value, label: t(`providers.audioKinds.${value}`), audio: true })),
+    ...catalog.map((p) => ({ id: p.kind, value: p.kind, label: p.display_name, audio: false })),
+    ...audioOnlyKinds.map((value) => ({ id: audioOptionId(value), value, label: t(`providers.audioKinds.${value}`), audio: true })),
   ];
+  const chosen = allOptions.find((option) => option.value === kind && option.audio === audio);
   const hasSavedKey = Boolean(account?.api_key_set || voice?.has_api_key);
   const needsKey = (audio ? !["kokoro", "fish_speech"].includes(kind) : isCustom ? custom.auth !== "none" : descriptor?.api_key === "required") && !hasSavedKey;
-  const name = label.trim() || allOptions.find((p) => p.value === kind)?.label || kind;
+  const name = label.trim() || chosen?.label || kind;
   const configuration = (): AudioProviderConfiguration => {
     switch (kind) {
       case "gemini": return { type: "gemini", project_id: project.trim() || null, location: location.trim() };
@@ -345,10 +346,10 @@ function ProviderEditor({ open, editor, catalog, onClose }: { open: boolean; edi
     if (sure) remove();
   };
   const providerOptions = allOptions.map((option) => {
-    const provider = catalog.find((p) => p.kind === option.value);
+    const provider = option.audio ? undefined : catalog.find((p) => p.kind === option.value);
     const localSuffix = option.audio && localAudioKinds.has(option.value) ? ` (${common("providerSelect.groups.local")})` : "";
     return {
-      id: option.value,
+      id: option.id,
       name: `${option.label}${localSuffix}`,
       kind: option.value,
       group: option.audio ? t("providers.audio") : provider ? common(`providerSelect.groups.${providerGroup(provider)}`) : t("providers.audio"),
@@ -385,14 +386,16 @@ function ProviderEditor({ open, editor, catalog, onClose }: { open: boolean; edi
         <Field label={t("providers.type")}>
           <ProviderSelect
             providers={providerOptions}
-            value={kind}
+            value={chosen?.id ?? null}
             compact={phone}
             aria-label={t("providers.type")}
             disabled={Boolean(account || voice)}
-            onChange={(value) => {
-              if (value) {
-                setKind(value);
-                setCustom(customProviderDraft(value));
+            onChange={(id) => {
+              const option = allOptions.find((entry) => entry.id === id);
+              if (option) {
+                setKind(option.value);
+                setAudio(option.audio);
+                setCustom(customProviderDraft(option.value));
                 setWorkflows(imageProviderDraft());
                 setVerified(null);
               }
@@ -400,7 +403,7 @@ function ProviderEditor({ open, editor, catalog, onClose }: { open: boolean; edi
           />
         </Field>
         <Field label={t("providers.label")} hint={t("providers.labelHint")}>
-          <Input value={label} onChange={(e) => setLabel(e.target.value)} placeholder={allOptions.find((p) => p.value === kind)?.label} />
+          <Input value={label} onChange={(e) => setLabel(e.target.value)} placeholder={chosen?.label} />
         </Field>
         {showKey && (
           <Field label={t(optionalKey ? "providers.optionalKey" : "providers.key")} hint={hasSavedKey ? t("providers.keepKey") : undefined}>
