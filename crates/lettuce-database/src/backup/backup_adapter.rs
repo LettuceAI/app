@@ -1489,17 +1489,17 @@ impl ProviderBackupSource for Database {
             .map_err(backup_error)?;
         media_blobs
             .retain(|blob| !omitted_blobs.contains(&blob.id) || retained_blobs.contains(&blob.id));
-        let learning = crate::media::speech_learning_adapter::read_all_learning(&transaction)
+        let mut learning = crate::media::speech_learning_adapter::read_all_learning(&transaction)
             .map_err(|error| match error {
-                lettuce_speech::AsrLearningRepositoryError::InvalidData { .. } => {
-                    ProviderBackupSourceError::InvalidData {
-                        reason: "read provider backup graph: a value failed validation",
-                    }
+            lettuce_speech::AsrLearningRepositoryError::InvalidData { .. } => {
+                ProviderBackupSourceError::InvalidData {
+                    reason: "read provider backup graph: a value failed validation",
                 }
-                _ => ProviderBackupSourceError::Storage {
-                    reason: "read provider backup graph: a stored value is not recognised",
-                },
-            })?;
+            }
+            _ => ProviderBackupSourceError::Storage {
+                reason: "read provider backup graph: a stored value is not recognised",
+            },
+        })?;
         let media_assets_by_id = media_assets
             .iter()
             .map(|asset| (asset.id, asset))
@@ -1508,6 +1508,12 @@ impl ProviderBackupSource for Database {
             .iter()
             .map(|blob| (blob.id, blob))
             .collect::<std::collections::BTreeMap<_, _>>();
+        learning.voice_examples.retain(|example| {
+            media_assets_by_id
+                .get(&example.audio_asset_id)
+                .and_then(|asset| media_blobs_by_id.get(&asset.blob_id))
+                .is_none_or(|blob| blob.state != lettuce_media::BlobState::Missing)
+        });
         let audio_assets = learning
             .voice_examples
             .iter()

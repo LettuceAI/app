@@ -120,7 +120,7 @@ where
                 let transferred = offset < asset.blob.byte_size;
                 if transferred && !attempted_hashes.insert(asset.blob.content_hash.to_string()) {
                     self.repository
-                        .keep_unavailable_image(asset)
+                        .keep_unavailable_media(asset)
                         .map_err(SyncMediaExchangeError::Catalog)?;
                     report.unavailable_assets += 1;
                     progress(&report);
@@ -139,7 +139,7 @@ where
                         .map_err(SyncMediaExchangeError::Transport)?;
                     let Some(chunk) = chunk else {
                         self.repository
-                            .keep_unavailable_image(asset)
+                            .keep_unavailable_media(asset)
                             .map_err(SyncMediaExchangeError::Catalog)?;
                         report.unavailable_assets += 1;
                         progress(&report);
@@ -360,7 +360,7 @@ mod tests {
                 .collect())
         }
 
-        fn keep_unavailable_image(
+        fn keep_unavailable_media(
             &self,
             _: &lettuce_sync::CanonicalMediaAsset,
         ) -> Result<(), MediaSyncError> {

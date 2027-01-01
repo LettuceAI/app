@@ -4246,13 +4246,14 @@ fn retry_pending_rejournals(
     Ok(())
 }
 
-/// An image whose file is gone is still announced, so what uses it syncs.
+/// An image or audio asset whose file is gone is still announced, so what uses
+/// it syncs.
 fn sendable_media_asset(
     asset: lettuce_media::MediaAsset,
     mut blob: lettuce_media::MediaBlob,
 ) -> Option<lettuce_media::SyncMediaAsset> {
     use lettuce_media::BlobState;
-    if blob.state == BlobState::Missing && blob.kind == lettuce_media::MediaKind::Image {
+    if blob.state == BlobState::Missing && blob.kind != lettuce_media::MediaKind::Document {
         blob.state = BlobState::Ready;
     }
     (blob.state == BlobState::Ready).then_some(lettuce_media::SyncMediaAsset { asset, blob })

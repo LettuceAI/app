@@ -955,6 +955,98 @@ async fn a_character_arrives_without_its_lost_image_and_gets_it_in_a_later_sessi
     std::fs::remove_dir_all(peer_root).expect("peer cleanup");
 }
 
+#[tokio::test(flavor = "multi_thread")]
+async fn a_voice_example_arrives_without_its_lost_recording_and_can_be_backed_up() {
+    use lettuce_speech::AsrLearningRepository;
+    let (host, host_root) = device();
+    let (peer, peer_root) = device();
+    let wav = {
+        let mut bytes = b"RIFF".to_vec();
+        bytes.extend_from_slice(&38_u32.to_le_bytes());
+        bytes.extend_from_slice(b"WAVEfmt ");
+        bytes.extend_from_slice(&16_u32.to_le_bytes());
+        for value in [1_u16, 1] {
+            bytes.extend_from_slice(&value.to_le_bytes());
+        }
+        for value in [8_000_u32, 16_000] {
+            bytes.extend_from_slice(&value.to_le_bytes());
+        }
+        for value in [2_u16, 16] {
+            bytes.extend_from_slice(&value.to_le_bytes());
+        }
+        bytes.extend_from_slice(b"data");
+        bytes.extend_from_slice(&2_u32.to_le_bytes());
+        bytes.extend_from_slice(&[0, 0]);
+        bytes
+    };
+    let authority = lettuce_platform::FilesystemAuthority::new(
+        &lettuce_platform::DirectorySnapshot::new(&peer_root).expect("snapshot"),
+    )
+    .expect("authority");
+    let database = peer.context.backend().database();
+    let recording = lettuce_media::LocalMediaBlobStore::new(
+        authority.managed_files(),
+        authority
+            .read_capability(lettuce_platform::ManagedRoot::MediaBlobs)
+            .expect("read"),
+        authority
+            .write_capability(lettuce_platform::ManagedRoot::MediaBlobs)
+            .expect("write"),
+        database,
+        database,
+    )
+    .ingest(
+        wav.as_slice(),
+        lettuce_media::IngestRequest::new(
+            lettuce_media::AssetKind::OtherAudio,
+            lettuce_media::AssetOrigin::Upload,
+            lettuce_media::RetentionClass::Persistent,
+            Default::default(),
+        ),
+    )
+    .expect("recording");
+    let now = lettuce_types::TimestampMillis::new(1_700_000_000_000);
+    database
+        .save_voice_example(lettuce_speech::AsrVoiceExample {
+            id: lettuce_types::AsrVoiceExampleId::new(),
+            audio_asset_id: recording.asset.id,
+            expected_text: "Lettuce".into(),
+            normalized_expected_text: "lettuce".into(),
+            whisper_output: None,
+            normalized_whisper_output: None,
+            language: None,
+            scope: "global".into(),
+            vocabulary_term_id: None,
+            correction_id: None,
+            created_at: now,
+            updated_at: now,
+        })
+        .expect("voice example");
+    let hash = recording.blob.content_hash.as_str();
+    std::fs::remove_file(
+        peer_root
+            .join("platform-v2/media-blobs/objects")
+            .join(&hash[..2])
+            .join(&hash[2..4])
+            .join(hash),
+    )
+    .expect("lose the recording");
+    complete(&host.context, &peer.context).await;
+    let received = host.context.backend().database();
+    assert_eq!(
+        received
+            .list_voice_examples(None, &["global".into()])
+            .expect("voice examples")
+            .len(),
+        1
+    );
+    crate::legacy::legacy_damage_tests::assert_backup_valid(received);
+    sync_stop(&host.context).await.expect("host stop");
+    sync_stop(&peer.context).await.expect("peer stop");
+    std::fs::remove_dir_all(host_root).expect("host cleanup");
+    std::fs::remove_dir_all(peer_root).expect("peer cleanup");
+}
+
 struct BlockAfterFirstChunk<'a> {
     media: &'a lettuce_media::LocalSyncMediaStore<
         &'a lettuce_database::Database,

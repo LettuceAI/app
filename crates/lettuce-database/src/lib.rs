@@ -3478,17 +3478,17 @@ impl MediaSyncRepository for Database {
         Ok(assets)
     }
 
-    fn keep_unavailable_image(
+    fn keep_unavailable_media(
         &self,
         value: &lettuce_sync::CanonicalMediaAsset,
     ) -> Result<(), MediaSyncError> {
         fn storage(error: impl std::fmt::Debug) -> MediaSyncError {
-            tracing::warn!(?error, "keep unavailable image failed");
+            tracing::warn!(?error, "keep unavailable media failed");
             MediaSyncError::Storage {
-                reason: "keep unavailable image: a storage step failed",
+                reason: "keep unavailable media: a storage step failed",
             }
         }
-        if value.blob.kind != MediaKind::Image {
+        if value.blob.kind == MediaKind::Document {
             return Ok(());
         }
         let mut connection = self.connection().map_err(storage)?;
