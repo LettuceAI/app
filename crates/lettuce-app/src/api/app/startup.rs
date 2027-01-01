@@ -418,6 +418,10 @@ fn sweep_orphan_media(context: &ApiContext) -> Result<(), ApiError> {
     Ok(())
 }
 
+/// A reply is prepared through deeply nested futures, which overflow the
+/// default 2 MiB.
+const WORKER_STACK_BYTES: usize = 16 * 1024 * 1024;
+
 fn worker_thread(
     name: &str,
     stopped: &tokio::sync::watch::Receiver<bool>,
@@ -427,15 +431,18 @@ fn worker_thread(
 ) -> std::io::Result<JoinHandle<()>> {
     let stopped = stopped.clone();
     let label = name.to_owned();
-    std::thread::Builder::new().name(label).spawn(move || {
-        match tokio::runtime::Builder::new_current_thread()
-            .enable_all()
-            .build()
-        {
-            Ok(runtime) => runtime.block_on(work(stopped)),
-            Err(error) => tracing::error!(%error, "a worker runtime could not start"),
-        }
-    })
+    std::thread::Builder::new()
+        .name(label)
+        .stack_size(WORKER_STACK_BYTES)
+        .spawn(move || {
+            match tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()
+            {
+                Ok(runtime) => runtime.block_on(work(stopped)),
+                Err(error) => tracing::error!(%error, "a worker runtime could not start"),
+            }
+        })
 }
 
 async fn until_stopped(mut stopped: tokio::sync::watch::Receiver<bool>) {
