@@ -678,14 +678,14 @@
     "verified": "Connessione verificata",
     "audioKinds": {
       "elevenlabs": "ElevenLabs",
-      "gemini": "Google Gemini (Vertex AI)",
+      "gemini": "Google Cloud TTS (Vertex AI)",
       "fish_tts": "Fish Audio",
       "fish_speech": "Fish Speech",
       "open_ai_compatible": "Compatibile con OpenAI",
       "kokoro": "Kokoro",
       "open_router": "OpenRouter",
       "nano_gpt": "NanoGPT",
-      "gemini_audio": "Google Gemini Audio"
+      "gemini_audio": "Google AI Studio TTS"
     },
     "verifyFailed": "Impossibile verificare la connessione.",
     "saveBeforeVerify": "Salva le modifiche alla connessione prima di verificare con la chiave salvata.",

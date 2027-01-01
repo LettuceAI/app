@@ -674,14 +674,14 @@
     "verified": "Connection verified",
     "audioKinds": {
       "elevenlabs": "ElevenLabs",
-      "gemini": "Google Gemini (Vertex AI)",
+      "gemini": "Google Cloud TTS (Vertex AI)",
       "fish_tts": "Fish Audio",
       "fish_speech": "Fish Speech",
       "open_ai_compatible": "OpenAI compatible",
       "kokoro": "Kokoro",
       "open_router": "OpenRouter",
       "nano_gpt": "NanoGPT",
-      "gemini_audio": "Google Gemini Audio"
+      "gemini_audio": "Google AI Studio TTS"
     },
     "verifyFailed": "The connection could not be verified.",
     "saveBeforeVerify": "Save the connection changes before verifying with the saved key.",

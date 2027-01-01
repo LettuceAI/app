@@ -48,7 +48,7 @@ export function descriptor(overrides: Partial<ProviderDescriptorContract> & { ki
 
 export const catalog: ProviderDescriptorContract[] = [
   descriptor({ kind: "openrouter", display_name: "OpenRouter" }),
-  descriptor({ kind: "gemini", display_name: "Google (Gemini)" }),
+  descriptor({ kind: "gemini", display_name: "Google AI Studio (Gemini)" }),
   descriptor({ kind: "ollama", display_name: "Ollama (Local)", default_endpoint: "http://127.0.0.1:11434", endpoint_editable: true, api_key: "optional", verifies_key: false }),
   descriptor({ kind: "custom", display_name: "Custom (OpenAI-format)", default_endpoint: null, endpoint_editable: true, api_key: "optional", verifies_key: false, lists_models: false }),
 ];

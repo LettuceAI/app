@@ -670,14 +670,14 @@
     "verified": "연결 확인됨",
     "audioKinds": {
       "elevenlabs": "ElevenLabs",
-      "gemini": "Google Gemini (Vertex AI)",
+      "gemini": "Google Cloud TTS (Vertex AI)",
       "fish_tts": "Fish Audio",
       "fish_speech": "Fish Speech",
       "open_ai_compatible": "OpenAI 호환",
       "kokoro": "Kokoro",
       "open_router": "OpenRouter",
       "nano_gpt": "NanoGPT",
-      "gemini_audio": "Google Gemini Audio"
+      "gemini_audio": "Google AI Studio TTS"
     },
     "verifyFailed": "연결을 확인하지 못했어요.",
     "saveBeforeVerify": "저장된 키로 확인하려면 먼저 연결 변경사항을 저장하세요.",

@@ -674,14 +674,14 @@
     "verified": "Na-verify ang koneksyon",
     "audioKinds": {
       "elevenlabs": "ElevenLabs",
-      "gemini": "Google Gemini (Vertex AI)",
+      "gemini": "Google Cloud TTS (Vertex AI)",
       "fish_tts": "Fish Audio",
       "fish_speech": "Fish Speech",
       "open_ai_compatible": "OpenAI compatible",
       "kokoro": "Kokoro",
       "open_router": "OpenRouter",
       "nano_gpt": "NanoGPT",
-      "gemini_audio": "Google Gemini Audio"
+      "gemini_audio": "Google AI Studio TTS"
     },
     "verifyFailed": "Hindi ma-verify ang koneksyon.",
     "saveBeforeVerify": "I-save ang mga pagbabago sa koneksyon bago mag-verify gamit ang naka-save na key.",

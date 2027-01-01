@@ -674,14 +674,14 @@
     "verified": "कनेक्शन सत्यापित",
     "audioKinds": {
       "elevenlabs": "ElevenLabs",
-      "gemini": "Google Gemini (Vertex AI)",
+      "gemini": "Google Cloud TTS (Vertex AI)",
       "fish_tts": "Fish Audio",
       "fish_speech": "Fish Speech",
       "open_ai_compatible": "OpenAI संगत",
       "kokoro": "Kokoro",
       "open_router": "OpenRouter",
       "nano_gpt": "NanoGPT",
-      "gemini_audio": "Google Gemini Audio"
+      "gemini_audio": "Google AI Studio TTS"
     },
     "verifyFailed": "कनेक्शन सत्यापित नहीं हो सका।",
     "saveBeforeVerify": "सेव कुंजी से जाँचने से पहले कनेक्शन बदलाव सेव करें।",

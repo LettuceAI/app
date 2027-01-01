@@ -674,14 +674,14 @@
     "verified": "Verbinding geverifieerd",
     "audioKinds": {
       "elevenlabs": "ElevenLabs",
-      "gemini": "Google Gemini (Vertex AI)",
+      "gemini": "Google Cloud TTS (Vertex AI)",
       "fish_tts": "Fish Audio",
       "fish_speech": "Fish Speech",
       "open_ai_compatible": "OpenAI-compatibel",
       "kokoro": "Kokoro",
       "open_router": "OpenRouter",
       "nano_gpt": "NanoGPT",
-      "gemini_audio": "Google Gemini Audio"
+      "gemini_audio": "Google AI Studio TTS"
     },
     "verifyFailed": "De verbinding kon niet worden geverifieerd.",
     "saveBeforeVerify": "Sla de verbindingswijzigingen op voordat je met de opgeslagen sleutel controleert.",

@@ -43,10 +43,11 @@ fn linked_audio_provider_spec(account: &ProviderAccount) -> Option<(AudioProvide
             AudioProviderConfig::GeminiAudio {
                 provider_account_id: account.id,
             },
-            if account.label.eq_ignore_ascii_case("gemini")
-                || account.label.eq_ignore_ascii_case("google gemini")
+            if ["gemini", "google gemini", "google ai studio (gemini)"]
+                .iter()
+                .any(|label| account.label.eq_ignore_ascii_case(label))
             {
-                "Google Gemini Audio".to_owned()
+                "Google AI Studio TTS".to_owned()
             } else {
                 account.label.clone()
             },

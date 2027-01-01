@@ -682,14 +682,14 @@
     "verified": "З'єднання перевірено",
     "audioKinds": {
       "elevenlabs": "ElevenLabs",
-      "gemini": "Google Gemini (Vertex AI)",
+      "gemini": "Google Cloud TTS (Vertex AI)",
       "fish_tts": "Fish Audio",
       "fish_speech": "Fish Speech",
       "open_ai_compatible": "Сумісний з OpenAI",
       "kokoro": "Kokoro",
       "open_router": "OpenRouter",
       "nano_gpt": "NanoGPT",
-      "gemini_audio": "Google Gemini Audio"
+      "gemini_audio": "Google AI Studio TTS"
     },
     "verifyFailed": "Не вдалося перевірити з'єднання.",
     "saveBeforeVerify": "Збережіть зміни з'єднання, перш ніж перевіряти збереженим ключем.",

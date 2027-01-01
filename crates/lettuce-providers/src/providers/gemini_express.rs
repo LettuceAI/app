@@ -55,7 +55,7 @@ impl GeminiWireProvider for GeminiExpress {
 
 pub(crate) const DESCRIPTOR: ProviderDescriptor = ProviderDescriptor {
     kind: "gemini-agent-platform-express",
-    display_name: "Gemini Agent Platform (Express)",
+    display_name: "Google Cloud Express (Gemini)",
     protocol: lettuce_models::ProviderProtocol::Gemini,
     aliases: &[],
     default_endpoint: Some("https://aiplatform.googleapis.com"),

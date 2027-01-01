@@ -35,7 +35,7 @@ impl GeminiWireProvider for Gemini {
 
 pub(crate) const DESCRIPTOR: ProviderDescriptor = ProviderDescriptor {
     kind: "gemini",
-    display_name: "Google (Gemini)",
+    display_name: "Google AI Studio (Gemini)",
     protocol: lettuce_models::ProviderProtocol::Gemini,
     aliases: &["google", "google-gemini"],
     default_endpoint: Some("https://generativelanguage.googleapis.com/v1"),
