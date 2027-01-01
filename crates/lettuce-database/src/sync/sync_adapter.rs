@@ -4561,6 +4561,77 @@ fn deferred_before(tx: &Transaction<'_>, change: &CanonicalChange) -> Result<boo
     .map_err(|_| ApplyOneError::Storage)
 }
 
+/// The deferred changes ahead of `change` when it replaces all of them: it was
+/// written with each of them known, and none can apply on this device. `None`
+/// when one is concurrent or only waits for something that may still arrive.
+fn superseded_refusals(
+    tx: &Transaction<'_>,
+    change: &CanonicalChange,
+    now: TimestampMillis,
+) -> Result<Option<Vec<SyncChangeId>>, ApplyOneError> {
+    let earlier: Vec<String> = tx
+        .prepare(
+            "SELECT deferred.change_id FROM sync_deferred_changes deferred
+             JOIN sync_changes earlier ON earlier.change_id = deferred.change_id
+             WHERE deferred.entity_kind = ?1 AND deferred.entity_id = ?2
+               AND earlier.rowid < (SELECT rowid FROM sync_changes WHERE change_id = ?3)
+             ORDER BY earlier.rowid",
+        )
+        .and_then(|mut statement| {
+            statement
+                .query_map(
+                    params![
+                        change.entity().kind(),
+                        change.entity().id(),
+                        change.id().as_uuid().to_string()
+                    ],
+                    |row| row.get(0),
+                )?
+                .collect()
+        })
+        .map_err(|_| ApplyOneError::Storage)?;
+    let mut refused = Vec::with_capacity(earlier.len());
+    for id in earlier {
+        let id = SyncChangeId::from_uuid(Uuid::parse_str(&id).map_err(|_| ApplyOneError::Corrupt)?);
+        let waiting = load_change_by_id(tx, id)
+            .map_err(|_| ApplyOneError::Storage)?
+            .ok_or(ApplyOneError::Corrupt)?;
+        if !change.observes(&waiting) {
+            return Ok(None);
+        }
+        tx.execute_batch("SAVEPOINT sync_probe")
+            .map_err(|_| ApplyOneError::Storage)?;
+        let outcome = settle_change(tx, &waiting, now);
+        tx.execute_batch("ROLLBACK TO sync_probe; RELEASE sync_probe")
+            .map_err(|_| ApplyOneError::Storage)?;
+        match outcome {
+            Err(ApplyOneError::Corrupt | ApplyOneError::Unencodable) => refused.push(id),
+            Err(ApplyOneError::Storage) => return Err(ApplyOneError::Storage),
+            Ok(_) | Err(ApplyOneError::Pending) => return Ok(None),
+        }
+    }
+    Ok(Some(refused))
+}
+
+/// Whether the user was already told about this deferred change, also when
+/// the notice has been dismissed since.
+fn refusal_noticed(tx: &Transaction<'_>, change: &CanonicalChange) -> Result<bool, ApplyOneError> {
+    tx.query_row(
+        "SELECT EXISTS(
+           SELECT 1 FROM purge_notices notice
+           JOIN sync_deferred_changes deferred ON deferred.change_id = ?1
+           WHERE notice.entity_kind = 'sync_entity' AND notice.entity_id = ?2
+             AND notice.reason = 'not_synced' AND notice.recorded_at >= deferred.deferred_at
+         )",
+        params![
+            change.id().as_uuid().to_string(),
+            format!("{}/{}", change.entity().kind(), change.entity().id())
+        ],
+        |row| row.get(0),
+    )
+    .map_err(|_| ApplyOneError::Storage)
+}
+
 /// Whether a change for this entity is deferred here: the entity is on its
 /// way, so a reference to it must wait instead of being cleared.
 pub(crate) fn entity_deferred(
@@ -4596,7 +4667,7 @@ fn defer_change(
 
 /// Settles a journaled change inside a savepoint. A change that contradicts
 /// local data, waits for an entity that is not here yet (its owner, derivation
-/// source or media), or is behind an earlier deferred change of the same entity, is rolled back and
+/// source or media), or is behind an earlier deferred change it does not replace, is rolled back and
 /// queued per entity instead of holding the batch, so the origin's later
 /// changes still apply; deferred changes are settled again after every batch
 /// and media phase.
@@ -4605,21 +4676,30 @@ fn settle_or_defer(
     change: &CanonicalChange,
     now: TimestampMillis,
 ) -> Result<Option<bool>, ApplyOneError> {
-    if deferred_before(tx, change)? {
-        defer_change(tx, change, now)?;
-        return Ok(None);
-    }
+    let superseded = if deferred_before(tx, change)? {
+        match superseded_refusals(tx, change, now)? {
+            Some(refused) => refused,
+            None => {
+                defer_change(tx, change, now)?;
+                return Ok(None);
+            }
+        }
+    } else {
+        Vec::new()
+    };
     tx.execute_batch("SAVEPOINT sync_settle")
         .map_err(|_| ApplyOneError::Storage)?;
     match settle_change(tx, change, now) {
         Ok(conflict) => {
             tx.execute_batch("RELEASE sync_settle")
                 .map_err(|_| ApplyOneError::Storage)?;
-            tx.execute(
-                "DELETE FROM sync_deferred_changes WHERE change_id = ?1",
-                [change.id().as_uuid().to_string()],
-            )
-            .map_err(|_| ApplyOneError::Storage)?;
+            for settled in superseded.iter().chain([&change.id()]) {
+                tx.execute(
+                    "DELETE FROM sync_deferred_changes WHERE change_id = ?1",
+                    [settled.as_uuid().to_string()],
+                )
+                .map_err(|_| ApplyOneError::Storage)?;
+            }
             Ok(Some(conflict))
         }
         Err(
@@ -4636,7 +4716,9 @@ fn settle_or_defer(
                     ?error,
                     "a received change could not be applied and was set aside"
                 );
-                record_not_synced(tx, change.entity().kind(), change.entity().id(), now)?;
+                if !refusal_noticed(tx, change)? {
+                    record_not_synced(tx, change.entity().kind(), change.entity().id(), now)?;
+                }
             }
             Ok(None)
         }

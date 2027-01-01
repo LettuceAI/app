@@ -936,3 +936,134 @@ fn aggregate_resolutions_replace_or_keep_the_chosen_children() {
         }
     }
 }
+
+#[test]
+fn a_later_change_replaces_one_this_device_could_not_apply() {
+    let source = Database::open_in_memory().expect("source");
+    let target = Database::open_in_memory().expect("target");
+    let (id, payload) = fixture(&source, "character");
+    let broken = CanonicalPayload::new(payload.schema(), payload.version(), b"{}".to_vec())
+        .expect("broken payload");
+    let record = |from: &Database, operation, base, value: Option<CanonicalPayload>, at| {
+        from.record_local_change(
+            OperationId::new(),
+            NewCanonicalChange::new(
+                SyncEntity::new("character", &id).expect("entity"),
+                operation,
+                base,
+                value,
+            )
+            .expect("change"),
+            TimestampMillis::new(at),
+        )
+        .expect("record")
+        .change
+    };
+    let apply = |change: &CanonicalChange, at| {
+        let mut connection = target.connection().expect("connection");
+        let tx = connection.transaction().expect("transaction");
+        insert_change(&tx, None, change, TimestampMillis::new(at)).expect("journal");
+        settle_or_defer(&tx, change, TimestampMillis::new(at)).expect("settle");
+        tx.commit().expect("commit");
+    };
+    let send = |operation, base, value: Option<CanonicalPayload>, at| {
+        apply(&record(&source, operation, base, value, at), at);
+    };
+    let state = || {
+        let mut connection = target.connection().expect("connection");
+        let tx = connection.transaction().expect("transaction");
+        let current = (snapshot_codec("character").expect("codec").current)(&tx, &id)
+            .expect("current")
+            .map(|value| value.content_hash().clone());
+        let waiting: i64 = tx
+            .query_row("SELECT COUNT(*) FROM sync_deferred_changes", [], |row| {
+                row.get(0)
+            })
+            .expect("waiting");
+        (current, waiting)
+    };
+
+    send(ChangeOperation::Insert, None, Some(broken.clone()), 10);
+    assert_eq!(state(), (None, 1));
+    let notices = target.purge_notices().expect("notices");
+    assert_eq!(notices.len(), 1);
+    target
+        .dismiss_purge_notice(notices[0].id, TimestampMillis::new(11))
+        .expect("dismiss");
+    {
+        let mut connection = target.connection().expect("connection");
+        let tx = connection.transaction().expect("transaction");
+        assert_eq!(
+            retry_deferred_changes_in(&tx, TimestampMillis::new(12)),
+            Ok(0)
+        );
+        tx.commit().expect("commit");
+    }
+    assert!(target.purge_notices().expect("notices").is_empty());
+
+    send(
+        ChangeOperation::Update,
+        Some(broken.content_hash().clone()),
+        Some(payload.clone()),
+        20,
+    );
+    assert_eq!(state(), (Some(payload.content_hash().clone()), 0));
+
+    send(
+        ChangeOperation::Update,
+        Some(payload.content_hash().clone()),
+        Some(broken.clone()),
+        30,
+    );
+    assert_eq!(state(), (Some(payload.content_hash().clone()), 1));
+    send(
+        ChangeOperation::Delete,
+        Some(broken.content_hash().clone()),
+        None,
+        40,
+    );
+    assert_eq!(state().1, 0);
+    let queued: bool = target
+        .connection()
+        .expect("connection")
+        .query_row(
+            "SELECT EXISTS(SELECT 1 FROM purge_queue WHERE entity_kind = 'character' AND entity_id = ?1)",
+            [&id],
+            |row| row.get(0),
+        )
+        .expect("queue");
+    assert!(queued);
+}
+
+#[test]
+fn a_concurrent_change_waits_behind_one_this_device_could_not_apply() {
+    let database = Database::open_in_memory().expect("database");
+    let (id, payload) = fixture(&database, "character");
+    let broken = CanonicalPayload::new(payload.schema(), payload.version(), b"{}".to_vec())
+        .expect("broken payload");
+    for (value, at) in [(broken, 10), (payload, 20)] {
+        let change = Database::open_in_memory()
+            .expect("peer")
+            .record_local_change(
+                OperationId::new(),
+                NewCanonicalChange::new(
+                    SyncEntity::new("character", &id).expect("entity"),
+                    ChangeOperation::Insert,
+                    None,
+                    Some(value),
+                )
+                .expect("change"),
+                TimestampMillis::new(at),
+            )
+            .expect("record")
+            .change;
+        let mut connection = database.connection().expect("connection");
+        let tx = connection.transaction().expect("transaction");
+        insert_change(&tx, None, &change, TimestampMillis::new(at)).expect("journal");
+        assert!(matches!(
+            settle_or_defer(&tx, &change, TimestampMillis::new(at)),
+            Ok(None)
+        ));
+        tx.commit().expect("commit");
+    }
+}
