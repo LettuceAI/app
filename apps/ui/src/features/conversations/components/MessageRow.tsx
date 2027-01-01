@@ -129,6 +129,9 @@ export interface MessageRowProps {
   onSceneImage: (message: TimelineMessage) => void;
 }
 
+/** The hover buttons line up after the regenerate button. */
+const BESIDE_REGENERATE = "[&:has([data-regenerate=beside])_div.left-full]:ml-10";
+
 function Row({
   message,
   group,
@@ -193,7 +196,7 @@ function Row({
         finished={finished}
         versionButtons={versionButtons}
         held={held || menu.held}
-        className={cn("mt-0! transition-opacity", dimmed && "opacity-25")}
+        className={cn("mt-0! transition-opacity", latest && BESIDE_REGENERATE, dimmed && "opacity-25")}
       >
         {inlineScene ? (
           <SceneBody message={message} participants={participants} query={query} />

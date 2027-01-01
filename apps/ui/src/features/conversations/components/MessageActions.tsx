@@ -1,4 +1,4 @@
-import { Fragment, useContext, useState, type ReactNode } from "react";
+import { Fragment, useContext, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { ContextMenu, icon, IconButton, MenuItem, MenuSeparator, useLongPress } from "@lettuceai/crisp";
 import type { TimelineMessage } from "@/api/generated/bindings";
 import { useChatLook } from "@/entities/preferences";
@@ -20,19 +20,45 @@ export function QuickActions({ message }: { message: TimelineMessage }) {
   });
 }
 
+const GAP = 6;
+/** How far a button may reach past the row, into the padding around the timeline. */
+const OVERHANG = 9;
+
+/** Whether the row has room for the button beside its bubble. */
+function useRoomBeside(shown: boolean) {
+  const ref = useRef<HTMLButtonElement>(null);
+  const [beside, setBeside] = useState(true);
+  useLayoutEffect(() => {
+    const button = ref.current;
+    const bubble = button?.parentElement;
+    const row = bubble?.parentElement;
+    if (!button || !bubble || !row) return;
+    const measure = () => setBeside(bubble.offsetWidth + GAP + button.offsetWidth <= row.getBoundingClientRect().right - bubble.getBoundingClientRect().left + OVERHANG);
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(bubble);
+    observer.observe(row);
+    return () => observer.disconnect();
+  }, [shown]);
+  return { ref, beside };
+}
+
 export function RegenerateButton({ message }: { message: TimelineMessage }) {
   const look = useChatLook();
   const run = useContext(MessageActionsContext)?.run;
   const action = useSections(message).flat().find((entry) => entry.id === "regenerate");
   const { handlers, guardClick } = useLongPress(() => run?.regenerateOptions(message));
-  if (!run || !action || action.disabled || !look.showRegenerateButton) return null;
+  const shown = Boolean(run && action && !action.disabled && look.showRegenerateButton);
+  const { ref, beside } = useRoomBeside(shown);
+  if (!run || !action || !shown) return null;
   return (
     <IconButton
+      ref={ref}
       size="sm"
-      shape="round"
-      variant="overlay"
       label={action.label}
-      className="absolute -bottom-5 left-[max(calc(100%-2.75rem),12rem)] h-6 min-h-0 w-9 min-w-0"
+      data-regenerate={beside ? "beside" : "below"}
+      className={beside ? "absolute bottom-0 left-full ml-1.5" : "absolute top-full right-0 -mt-1"}
       {...handlers}
       onPointerDown={(event) => {
         event.stopPropagation();
