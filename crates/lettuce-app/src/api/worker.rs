@@ -193,7 +193,15 @@ impl ConversationGenerationWorker {
             }
             return Err(super::context::write_fenced_error());
         }
-        if let Some(event) = settled_event(database, next.turn_id)? {
+        let settled = match settled_event(database, next.turn_id) {
+            Err(error) if error.code == lettuce_contracts::ApiErrorCode::NotFound => {
+                Some(dto::GenerationEvent::Cancelled {
+                    turn_id: turn_label.clone(),
+                })
+            }
+            settled => settled?,
+        };
+        if let Some(event) = settled {
             if matches!(&event, dto::GenerationEvent::Completed { .. }) {
                 let conversation_id = next.conversation_id;
                 let turn_id = next.turn_id;
