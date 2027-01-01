@@ -40,6 +40,11 @@ class BackgroundWorkArgs {
   var active: Boolean = false
 }
 
+@InvokeArg
+class LocalNetworkArgs {
+  var offerSettings: Boolean = true
+}
+
 @TauriPlugin(
   permissions = [
     Permission(alias = "microphone", strings = [Manifest.permission.RECORD_AUDIO]),
@@ -152,6 +157,7 @@ class HostPlugin(private val activity: Activity) : Plugin(activity) {
 
   @Command
   fun requestLocalNetworkPermission(invoke: Invoke) {
+    val args = invoke.parseArgs(LocalNetworkArgs::class.java)
     activity.runOnUiThread {
       if (Build.VERSION.SDK_INT < LOCAL_NETWORK_MIN_SDK) {
         invoke.resolve(JSObject().put("granted", true))
@@ -170,6 +176,10 @@ class HostPlugin(private val activity: Activity) : Plugin(activity) {
         if (localNetworkGranted()) {
           finishLocalNetworkPermission(invoke, true)
         } else if (getPermissionState("localNetwork") == PermissionState.DENIED) {
+          if (!args.offerSettings) {
+            finishLocalNetworkPermission(invoke, false)
+            return@runOnUiThread
+          }
           localNetworkDialog = AlertDialog.Builder(activity)
             .setTitle(R.string.local_network_permission_title)
             .setMessage(R.string.local_network_permission_settings)

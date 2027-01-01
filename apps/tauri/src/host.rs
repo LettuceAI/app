@@ -188,8 +188,8 @@ pub(crate) fn plugin<R: Runtime>() -> TauriPlugin<R> {
 
 #[cfg(target_os = "android")]
 pub(crate) use android::{
-    finish_startup, follow_active_work, request_local_network_permission,
-    request_microphone_permission,
+    finish_startup, follow_active_work, offer_local_network, request_local_network_for,
+    request_local_network_permission, request_microphone_permission,
 };
 
 #[cfg(not(target_os = "android"))]
@@ -197,6 +197,16 @@ pub(crate) async fn request_local_network_permission<R: Runtime>(
     _app: &AppHandle<R>,
 ) -> Result<(), lettuce_contracts::ApiError> {
     Ok(())
+}
+
+#[cfg(not(target_os = "android"))]
+pub(crate) async fn offer_local_network<R: Runtime>(_app: &AppHandle<R>) {}
+
+#[cfg(not(target_os = "android"))]
+pub(crate) async fn request_local_network_for<R: Runtime>(
+    _app: &AppHandle<R>,
+    _endpoint: Option<&str>,
+) {
 }
 
 #[cfg(target_os = "android")]
@@ -246,8 +256,45 @@ mod android {
         }
     }
 
+    /// Shows the system prompt when a saved provider is on the local network.
+    /// Stays silent once the user has settled the question.
+    pub(crate) async fn offer_local_network<R: Runtime>(app: &AppHandle<R>) {
+        let Some(context) = app
+            .try_state::<lettuce_app::api::ApiContextSlot>()
+            .and_then(|slot| slot.snapshot().ok())
+        else {
+            return;
+        };
+        if lettuce_app::api::uses_local_network(&context).await
+            && let Err(error) = request_local_network(app, false).await
+        {
+            tracing::warn!(%error, "a local network provider may be unreachable");
+        }
+    }
+
+    /// Asks for local network access when `endpoint` needs it, and leads to
+    /// the app settings after a permanent denial.
+    pub(crate) async fn request_local_network_for<R: Runtime>(
+        app: &AppHandle<R>,
+        endpoint: Option<&str>,
+    ) {
+        if let Some(endpoint) = endpoint
+            && lettuce_app::api::is_local_network_endpoint(endpoint).await
+            && let Err(error) = request_local_network(app, true).await
+        {
+            tracing::warn!(%error, "a local network provider may be unreachable");
+        }
+    }
+
     pub(crate) async fn request_local_network_permission<R: Runtime>(
         app: &AppHandle<R>,
+    ) -> Result<(), lettuce_contracts::ApiError> {
+        request_local_network(app, true).await
+    }
+
+    async fn request_local_network<R: Runtime>(
+        app: &AppHandle<R>,
+        offer_settings: bool,
     ) -> Result<(), lettuce_contracts::ApiError> {
         use lettuce_contracts::{ApiError, ApiErrorCode, ApiErrorDetails, SyncFailure};
 
@@ -263,7 +310,7 @@ mod android {
             .0
             .run_mobile_plugin_async::<PermissionResult>(
                 "requestLocalNetworkPermission",
-                serde_json::json!({}),
+                serde_json::json!({ "offerSettings": offer_settings }),
             )
             .await
             .map_err(|error| {

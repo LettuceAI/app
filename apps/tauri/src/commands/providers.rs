@@ -3,7 +3,7 @@ use lettuce_contracts::{
     ApiError, ProviderAccountView, ProviderCatalogContract, ProviderOpenRouterEndpoint,
     ProviderOpenRouterEndpointsRequest, ProviderVerified, ProviderVerifyRequest,
 };
-use tauri::State;
+use tauri::{AppHandle, Runtime, State};
 
 #[tauri::command]
 #[specta::specta]
@@ -28,11 +28,19 @@ pub async fn provider_accounts_list(
 #[tauri::command]
 #[specta::specta]
 #[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
-pub async fn provider_verify(
+pub async fn provider_verify<R: Runtime>(
+    app: AppHandle<R>,
     context: State<'_, ApiContextSlot>,
     request: ProviderVerifyRequest,
 ) -> Result<ProviderVerified, ApiError> {
     let context = context.snapshot()?;
+    let endpoint = match &request {
+        ProviderVerifyRequest::Saved { account_id } => {
+            api::provider_endpoint(&context, account_id).await?
+        }
+        ProviderVerifyRequest::Draft { draft } => draft.base_url.clone(),
+    };
+    crate::host::request_local_network_for(&app, endpoint.as_deref()).await;
     api::provider_verify(&context, request).await
 }
 
@@ -60,12 +68,15 @@ pub async fn certificates_list(
 #[tauri::command]
 #[specta::specta]
 #[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
-pub async fn provider_account_save(
+pub async fn provider_account_save<R: Runtime>(
+    app: AppHandle<R>,
     context: State<'_, ApiContextSlot>,
     request: lettuce_contracts::ProviderAccountSaveRequest,
 ) -> Result<lettuce_contracts::ProviderAccountView, ApiError> {
     let context = context.snapshot()?;
-    api::provider_account_save(&context, request).await
+    let saved = api::provider_account_save(&context, request).await?;
+    crate::host::request_local_network_for(&app, saved.base_url.as_deref()).await;
+    Ok(saved)
 }
 
 #[tauri::command]
@@ -82,22 +93,28 @@ pub async fn provider_account_delete(
 #[tauri::command]
 #[specta::specta]
 #[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
-pub async fn provider_models(
+pub async fn provider_models<R: Runtime>(
+    app: AppHandle<R>,
     context: State<'_, ApiContextSlot>,
     request: lettuce_contracts::ProviderModelsRequest,
 ) -> Result<Vec<lettuce_contracts::RemoteModelContract>, ApiError> {
     let context = context.snapshot()?;
+    let endpoint = api::provider_endpoint(&context, &request.account_id).await?;
+    crate::host::request_local_network_for(&app, endpoint.as_deref()).await;
     api::provider_models(&context, request).await
 }
 
 #[tauri::command]
 #[specta::specta]
 #[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
-pub async fn provider_model_verify(
+pub async fn provider_model_verify<R: Runtime>(
+    app: AppHandle<R>,
     context: State<'_, ApiContextSlot>,
     request: lettuce_contracts::ProviderModelVerifyRequest,
 ) -> Result<lettuce_contracts::ProviderModelVerified, ApiError> {
     let context = context.snapshot()?;
+    let endpoint = api::provider_endpoint(&context, &request.account_id).await?;
+    crate::host::request_local_network_for(&app, endpoint.as_deref()).await;
     api::provider_model_verify(&context, request).await
 }
 

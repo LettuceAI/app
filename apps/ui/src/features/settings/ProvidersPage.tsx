@@ -122,7 +122,7 @@ export function ProvidersPage() {
                   <div className="grid grid-cols-1 gap-2 @min-[53rem]:grid-cols-2">
                     {members.map((p) => {
                       const kind = catalog.data?.find((d) => d.kind === p.provider_kind);
-                      const needsSetup = kind?.api_key === "required" && !p.api_key_set;
+                      const needsSetup = !p.enabled || (kind?.api_key === "required" && !p.api_key_set);
                       const address = p.base_url ?? kind?.default_endpoint ?? null;
                       const showAddress = address !== null && (group !== "cloud" || (p.base_url !== null && p.base_url !== kind?.default_endpoint));
                       const count = modelCounts.get(p.id) ?? 0;
@@ -278,6 +278,7 @@ function ProviderEditor({ open, editor, catalog, onClose }: { open: boolean; edi
       default: return { type: "elevenlabs" };
     }
   };
+  const correctedAddress = host.trim() !== "" && host.trim() !== account?.base_url;
   const save = () => action.mutate(async () => {
     if (audio) {
       if (voice) {
@@ -290,7 +291,7 @@ function ProviderEditor({ open, editor, catalog, onClose }: { open: boolean; edi
       } else await api.call("audioProviderCreate", { label: name, draft: { configuration: configuration(), api_key: key.trim() || null }, client_operation_id: crypto.randomUUID() });
     } else {
       await api.call("providerAccountSave", {
-        account: { id: account?.id ?? null, provider_kind: kind, label: name, base_url: host.trim() || null, enabled: account?.enabled ?? true, streaming_enabled: isImage ? false : isCustom ? custom.supportsStreaming : streaming, allow_invalid_tls: allowInvalidTls, config },
+        account: { id: account?.id ?? null, provider_kind: kind, label: name, base_url: host.trim() || null, enabled: !account || account.enabled || correctedAddress, streaming_enabled: isImage ? false : isCustom ? custom.supportsStreaming : streaming, allow_invalid_tls: allowInvalidTls, config },
         api_key: isCustom && custom.auth === "none" ? null : key.trim() || null, clear_api_key: false, expected_revision: account?.revision ?? null, client_operation_id: crypto.randomUUID(),
         ...(isOllama && sproutCredential ? { sprout_credential: sproutCredential } : {}),
       });

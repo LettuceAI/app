@@ -1,6 +1,14 @@
 use lettuce_app::api::ApiContextSlot;
 use lettuce_contracts::{self as dto, ApiError};
-use tauri::State;
+use tauri::{AppHandle, Runtime, State};
+
+fn voice_server(provider: &dto::AudioProviderView) -> Option<&str> {
+    match &provider.configuration {
+        dto::AudioProviderConfiguration::FishSpeech { base_url, .. }
+        | dto::AudioProviderConfiguration::OpenAiCompatible { base_url, .. } => base_url.as_deref(),
+        _ => None,
+    }
+}
 
 #[tauri::command]
 #[specta::specta]
@@ -335,12 +343,15 @@ pub async fn audio_providers_list(
 #[tauri::command]
 #[specta::specta]
 #[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
-pub async fn audio_provider_update(
+pub async fn audio_provider_update<R: Runtime>(
+    app: AppHandle<R>,
     context: State<'_, ApiContextSlot>,
     request: dto::AudioProviderUpdateRequest,
 ) -> Result<dto::AudioProviderView, ApiError> {
     let context = context.snapshot()?;
-    lettuce_app::api::audio_provider_update(&context, request).await
+    let saved = lettuce_app::api::audio_provider_update(&context, request).await?;
+    crate::host::request_local_network_for(&app, voice_server(&saved)).await;
+    Ok(saved)
 }
 
 #[tauri::command]
@@ -642,12 +653,15 @@ pub async fn asr_learning_import(
 #[tauri::command]
 #[specta::specta]
 #[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
-pub async fn audio_provider_create(
+pub async fn audio_provider_create<R: Runtime>(
+    app: AppHandle<R>,
     context: State<'_, ApiContextSlot>,
     request: dto::AudioProviderCreateRequest,
 ) -> Result<dto::AudioProviderView, ApiError> {
     let context = context.snapshot()?;
-    lettuce_app::api::audio_provider_create(&context, request).await
+    let saved = lettuce_app::api::audio_provider_create(&context, request).await?;
+    crate::host::request_local_network_for(&app, voice_server(&saved)).await;
+    Ok(saved)
 }
 
 #[tauri::command]

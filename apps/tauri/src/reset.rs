@@ -126,6 +126,12 @@ impl<R: Runtime> AppResetHost for ResetHost<R> {
                 let _ = lettuce_app::api::ApiContextSlot::retire(&original, workers).await;
             }
         }
+        if result.is_ok() {
+            let app = self.0.clone();
+            tauri::async_runtime::spawn(async move {
+                crate::host::offer_local_network(&app).await;
+            });
+        }
         result.map_err(|_| crate::reload_failure())
     }
 

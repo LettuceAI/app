@@ -1,3 +1,4 @@
+pub mod local_network;
 #[cfg(test)]
 mod mutation_tests;
 pub(super) mod mutations;
@@ -118,7 +119,7 @@ pub async fn provider_verify(
 ) -> Result<dto::ProviderVerified, ApiError> {
     match request {
         dto::ProviderVerifyRequest::Saved { account_id } => {
-            let account = account(context, account_id).await?;
+            let account = active_account(context, account_id).await?;
             verified(
                 super::models::ollama::remote_providers(context)?
                     .verify_api_key(&account)
@@ -261,11 +262,32 @@ pub(super) fn certificate_view(
     }
 }
 
+/// The account when it may be contacted. One imported without a usable
+/// address is off until the user sets it up.
+async fn active_account(context: &ApiContext, id: String) -> Result<ProviderAccount, ApiError> {
+    let account = account(context, id).await?;
+    if account.enabled {
+        Ok(account)
+    } else {
+        Err(api_error(
+            ApiErrorCode::InvalidInput,
+            "the provider account is turned off until it is set up",
+        ))
+    }
+}
+
+pub async fn provider_endpoint(
+    context: &ApiContext,
+    account_id: &str,
+) -> Result<Option<String>, ApiError> {
+    Ok(account(context, account_id.to_owned()).await?.endpoint)
+}
+
 pub async fn provider_models(
     context: &ApiContext,
     request: dto::ProviderModelsRequest,
 ) -> Result<Vec<dto::RemoteModelContract>, ApiError> {
-    let account = account(context, request.account_id).await?;
+    let account = active_account(context, request.account_id).await?;
     super::models::ollama::remote_providers(context)?
         .list_models(&account)
         .await
@@ -296,7 +318,7 @@ pub async fn provider_model_verify(
     if request.model.trim().is_empty() {
         return Err(invalid_field("model", "model id is empty"));
     }
-    let account = account(context, request.account_id).await?;
+    let account = active_account(context, request.account_id).await?;
     let requested = request.model.trim();
     let requested = if account.protocol == lettuce_models::ProviderProtocol::Gemini {
         requested.strip_prefix("models/").unwrap_or(requested)

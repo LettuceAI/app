@@ -76,7 +76,10 @@ pub fn run() {
                 #[cfg(target_os = "android")]
                 {
                     let handle = app.handle().clone();
-                    tauri::async_runtime::spawn(async move { host::finish_startup(&handle).await });
+                    tauri::async_runtime::spawn(async move {
+                        host::finish_startup(&handle).await;
+                        host::offer_local_network(&handle).await;
+                    });
                 }
                 result
             })

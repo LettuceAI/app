@@ -199,10 +199,11 @@ pub use providers::{
     provider_verify,
 };
 
+pub use providers::local_network::{is_local_network_endpoint, uses_local_network};
 pub use providers::mutations::{
     certificates_import, certificates_remove, provider_account_delete, provider_account_save,
 };
-pub use providers::{provider_model_verify, provider_models};
+pub use providers::{provider_endpoint, provider_model_verify, provider_models};
 
 pub use models::profiles::{
     model_default_set, model_delete, model_duplicate, model_get, model_save, model_usage,

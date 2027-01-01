@@ -1762,8 +1762,8 @@ fn map_provider_models(
             provider_kind: row.provider_id,
             protocol,
             label: row.label,
+            enabled: written.is_none() || endpoint.is_some(),
             endpoint,
-            enabled: true,
             streaming_enabled,
             allow_invalid_tls,
             default_model: normalize_option(row.default_model),
@@ -4067,6 +4067,7 @@ mod tests {
             ]
         );
         for provider in &providers {
+            assert_eq!(provider.enabled, provider.endpoint.is_some());
             assert_eq!(
                 provider.pending_secrets,
                 [LegacyPendingProviderSecret::Header {
