@@ -2402,8 +2402,7 @@ const CONVERSATION_CODEC: SnapshotCodec = SnapshotCodec {
             crate::conversation::conversation_artifact_adapter::sync_localize_snapshots(tx, root)
                 .map_err(|_| ApplyOneError::Storage)?;
         crate::sync::conversation_sync_adapter::sync_replace_conversation_root(tx, &root)
-            .map_err(conversation_apply_error)?;
-        Ok(true)
+            .map_err(conversation_apply_error)
     },
     ids: Some(|connection| {
         crate::sync::conversation_sync_adapter::sync_conversation_ids(connection)
@@ -4429,6 +4428,25 @@ fn settle_snapshot_change(
             retained.status = lettuce_conversations::BranchStatus::Tombstoned;
             crate::sync::conversation_sync_adapter::sync_insert_branch(tx, &retained)
                 .map_err(conversation_apply_error)?;
+        }
+    }
+    if codec.kind == lettuce_sync::CONVERSATION_SYNC_KIND && !winner_is_incoming {
+        let root: crate::sync::conversation_sync_adapter::SyncConversationRoot =
+            serde_json::from_slice(payload.bytes()).map_err(|_| ApplyOneError::Corrupt)?;
+        if matches!(
+            root.conversation.kind,
+            lettuce_conversations::ConversationKind::Group(_)
+        ) {
+            let root = crate::conversation::conversation_artifact_adapter::sync_localize_snapshots(
+                tx, root,
+            )
+            .map_err(|_| ApplyOneError::Storage)?;
+            crate::sync::conversation_sync_adapter::sync_group_participants(
+                tx,
+                &root.conversation,
+                false,
+            )
+            .map_err(conversation_apply_error)?;
         }
     }
     let mut unmaterialized = false;

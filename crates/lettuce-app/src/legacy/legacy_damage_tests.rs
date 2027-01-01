@@ -462,7 +462,7 @@ async fn restore_at(
     }
     let outcome = match outcome {
         Ok(receipt) if round_trip => {
-            export_and_restore(&root, &location, &secrets, &receipt.database_path).await
+            export_and_restore(&root, &location, &secrets, &receipt.database_path, read).await
         }
         Ok(_) => Ok(()),
         Err(error) => Err(format!("import: {error:?}")),
@@ -491,6 +491,7 @@ async fn export_and_restore(
     location: &AppDatabaseLocation,
     secrets: &InMemorySecretStore,
     database_path: &std::path::Path,
+    read: &dyn Fn(&lettuce_database::Database, &std::path::Path),
 ) -> Result<(), String> {
     let media_root = root.join("platform-v2/media-blobs");
     let media = lettuce_media::LocalSyncMediaStore::open(
@@ -508,7 +509,7 @@ async fn export_and_restore(
     drop(media);
     let workspace = root.join("workspace");
     let left_open = std::sync::atomic::AtomicBool::new(false);
-    crate::BackupRestoreCoordinator::new(location, &workspace, &media_root, secrets)
+    let receipt = crate::BackupRestoreCoordinator::new(location, &workspace, &media_root, secrets)
         .restore_controlled(
             OperationId::new(),
             std::io::Cursor::new(export.output),
@@ -523,6 +524,10 @@ async fn export_and_restore(
         )
         .await
         .map_err(|error| format!("backup restore: {error:?}"))?;
+    read(
+        &lettuce_database::Database::open(&receipt.database_path).expect("round trip"),
+        &receipt.database_path,
+    );
     if left_open.load(Ordering::Relaxed) {
         return Err("the restore workspace is still open at the switch".to_owned());
     }
@@ -911,21 +916,34 @@ fn an_undamaged_source_restores_whole_and_its_backup_restores_again() {
 }
 
 /// Migrates the source and keeps the resulting database.
-async fn migrated(inventory: LegacyBackupInventory, at: i64) -> lettuce_database::Database {
+async fn migrated(
+    inventory: LegacyBackupInventory,
+    at: i64,
+    round_trip: bool,
+) -> lettuce_database::Database {
     let copy = std::env::temp_dir().join(format!("legacy-sync-{}.sqlite3", OperationId::new()));
     let target = copy.clone();
-    restore_at(inventory, false, TimestampMillis::new(at), &|_, path| {
-        for suffix in ["", "-wal"] {
-            let file = |path: &std::path::Path| {
-                let mut name = path.as_os_str().to_owned();
-                name.push(suffix);
-                std::path::PathBuf::from(name)
-            };
-            if file(path).exists() {
-                std::fs::copy(file(path), file(&target)).expect("copy");
+    let before_backup = std::cell::Cell::new(round_trip);
+    restore_at(
+        inventory,
+        round_trip,
+        TimestampMillis::new(at),
+        &|_, path| {
+            if before_backup.replace(false) {
+                return;
             }
-        }
-    })
+            for suffix in ["", "-wal"] {
+                let file = |path: &std::path::Path| {
+                    let mut name = path.as_os_str().to_owned();
+                    name.push(suffix);
+                    std::path::PathBuf::from(name)
+                };
+                if file(path).exists() {
+                    std::fs::copy(file(path), file(&target)).expect("copy");
+                }
+            }
+        },
+    )
     .await
     .expect("restore");
     lettuce_database::Database::open(&copy).expect("migrated database")
@@ -937,6 +955,32 @@ fn sync_migrated(
     own: LegacyBackupInventory,
     peer: Option<LegacyBackupInventory>,
 ) -> std::collections::BTreeSet<String> {
+    sync_sources(own, peer, false)
+}
+
+fn receive_fixture_media(database: &lettuce_database::Database, now: TimestampMillis) {
+    use lettuce_sync::MediaSyncRepository as _;
+    let root = std::env::temp_dir().join(format!("legacy-sync-media-{}", OperationId::new()));
+    let media =
+        lettuce_media::LocalSyncMediaStore::open(&root, database, database).expect("media store");
+    for asset in database.pending_media(None).expect("pending media") {
+        if media.receive_offset(&asset).expect("offset") == 0 {
+            media.append_sync_chunk(&asset, 0, &PNG).expect("PNG");
+        }
+        media.finish_sync_asset(&asset, now).expect("received");
+    }
+    database
+        .retry_deferred_changes(now)
+        .expect("retry after media");
+    drop(media);
+    std::fs::remove_dir_all(&root).expect("remove fixture media");
+}
+
+fn sync_sources(
+    own: LegacyBackupInventory,
+    peer: Option<LegacyBackupInventory>,
+    round_trip: bool,
+) -> std::collections::BTreeSet<String> {
     use crate::sync::sync_exchange::tests::exchange;
     use lettuce_sync::SyncConflictRepository as _;
     tokio::runtime::Builder::new_current_thread()
@@ -944,9 +988,9 @@ fn sync_migrated(
         .build()
         .expect("runtime")
         .block_on(async {
-            let own = migrated(own, 1_700_000_000_100).await;
+            let own = migrated(own, 1_700_000_000_100, round_trip).await;
             let peer = match peer {
-                Some(peer) => migrated(peer, 1_700_000_500_100).await,
+                Some(peer) => migrated(peer, 1_700_000_500_100, false).await,
                 None => lettuce_database::Database::open_in_memory().expect("empty"),
             };
             for session in [100, 200, 300, 400, 500] {
@@ -955,6 +999,10 @@ fn sync_migrated(
                 let crate::SyncExchangeOutcome::Complete(report) = outcome else {
                     panic!("the exchange stopped: {outcome:?}");
                 };
+                if round_trip && session == 100 {
+                    receive_fixture_media(&peer, now);
+                    receive_fixture_media(&own, now);
+                }
                 assert!(report.sent > 0 || session != 100);
                 assert!(
                     session < 400 || (report.sent, report.received) == (0, 0),
@@ -962,6 +1010,23 @@ fn sync_migrated(
                 );
             }
             for database in [&own, &peer] {
+                let usage = lettuce_usage::UsageReportRepository::read_usage_report(database)
+                    .expect("usage after sync");
+                assert_eq!(usage.len(), 2);
+                if round_trip {
+                    let graph = lettuce_transfer::ProviderBackupSource::read_provider_backup_graph(
+                        database,
+                    )
+                    .expect("backup after sync");
+                    assert_eq!(graph.conversation_history.conversations.len(), 4);
+                    assert!(
+                        graph
+                            .conversation_history
+                            .conversations
+                            .iter()
+                            .all(|chat| chat.messages.len() == 2)
+                    );
+                }
                 assert!(
                     database
                         .purge_notices()
@@ -1122,6 +1187,24 @@ fn damaged_media_files_never_stop_a_restore() {
 
 #[test]
 fn branches_stay_linked_to_the_chat_they_left() {
+    let mut source = documents();
+    for (kind, rows) in &mut source {
+        if !matches!(kind, Kind::Sessions | Kind::GroupSessions) {
+            continue;
+        }
+        for (index, row) in rows.as_array_mut().expect("chats").iter_mut().enumerate() {
+            let messages = row["messages"].as_array_mut().expect("messages");
+            let mut earlier = messages[1].clone();
+            earlier["id"] =
+                id(50000 + index as u128 + if *kind == Kind::Sessions { 0 } else { 2 }).into();
+            earlier["variants"] = json!([]);
+            earlier["selected_variant_id"] = Value::Null;
+            if *kind == Kind::Sessions {
+                earlier["content"] = "Earlier reply".into();
+            }
+            messages.insert(1, earlier);
+        }
+    }
     let scope = lettuce_transfer::LegacyIdScope::new();
     let read = |database: &lettuce_database::Database, _: &std::path::Path| {
         for (chat, parent) in [(40, None), (41, Some(40)), (42, None), (43, Some(42))] {
@@ -1149,7 +1232,550 @@ fn branches_stay_linked_to_the_chat_they_left() {
         .enable_all()
         .build()
         .expect("runtime")
-        .block_on(restore_and_read(inventory(&documents()), true, &read))
+        .block_on(restore_and_read(inventory(&source), true, &read))
+        .expect("restore");
+}
+
+#[test]
+fn clocks_going_back_keep_the_records_and_the_chats_that_use_them() {
+    let mut source = documents();
+    for (kind, rows) in &mut source {
+        match kind {
+            Kind::Settings => rows["updated_at"] = 0.into(),
+            Kind::Personas
+            | Kind::Characters
+            | Kind::GroupCharacters
+            | Kind::Sessions
+            | Kind::GroupSessions
+            | Kind::Lorebooks
+            | Kind::AudioProviders
+            | Kind::UserVoices
+            | Kind::PromptTemplates
+            | Kind::Secrets => rows[0]["updated_at"] = 0.into(),
+            _ => {}
+        }
+    }
+    set(&mut source, Kind::Lorebooks, "/0/entries/0/updated_at", 0);
+    let plan =
+        lettuce_transfer::plan_legacy_backup_compatibility(inventory(&source)).expect("clock skew");
+    let authored = plan.authored_plan();
+    let config = &authored.configuration;
+    for time in [
+        authored.personas.personas[0].updated_at,
+        authored.characters[0].updated_at,
+        authored.groups[0].updated_at,
+        authored.lorebooks.lorebooks[0].updated_at,
+        authored.lorebooks.lorebooks[0].entries[0].updated_at,
+        config.settings.updated_at,
+        config.prompts.prompts[0].updated_at,
+        config.audio_providers[0].updated_at,
+        config.user_voices[0].updated_at,
+    ] {
+        assert_eq!(time.get(), 1);
+    }
+    assert_eq!(config.secrets.len(), 3);
+    assert_eq!(plan.direct_sessions().sessions[0].updated_at, 1);
+    assert_eq!(plan.group_sessions().sessions[0].updated_at, 1);
+    assert_eq!(plan.direct_sessions().sessions[0].messages.len(), 2);
+    assert_eq!(plan.group_sessions().sessions[0].messages.len(), 2);
+}
+
+#[test]
+fn a_chat_from_before_group_overrides_keeps_its_own_members() {
+    let mut source = documents();
+    set(
+        &mut source,
+        Kind::GroupSessions,
+        "/0/config_overrides",
+        Value::Null,
+    );
+    set(
+        &mut source,
+        Kind::GroupSessions,
+        "/0/character_ids",
+        text(&json!([id(4)])),
+    );
+    set(
+        &mut source,
+        Kind::GroupSessions,
+        "/0/persona_id",
+        Value::Null,
+    );
+    let plan =
+        lettuce_transfer::plan_legacy_backup_compatibility(inventory(&source)).expect("plan");
+    let chat = &plan.group_sessions().sessions[0];
+    assert_eq!(chat.member_source_ids, [id(4)]);
+    assert!(chat.persona_disabled);
+}
+
+#[test]
+fn chats_of_the_same_missing_group_stay_in_one_group() {
+    let mut source = documents();
+    set(&mut source, Kind::GroupCharacters, "", json!([]));
+    let plan =
+        lettuce_transfer::plan_legacy_backup_compatibility(inventory(&source)).expect("plan");
+    assert_eq!(plan.authored_plan().groups.len(), 1);
+    assert!(
+        plan.group_sessions()
+            .sessions
+            .iter()
+            .all(|chat| chat.group_source_id == Some(id(6)))
+    );
+}
+
+fn reply_speakers(
+    database: &lettuce_database::Database,
+) -> std::collections::BTreeMap<String, Vec<lettuce_conversations::ParticipantSource>> {
+    let graph = lettuce_transfer::ProviderBackupSource::read_provider_backup_graph(database)
+        .expect("backup graph");
+    let mut speakers = std::collections::BTreeMap::new();
+    for chat in &graph.conversation_history.conversations {
+        for message in &chat.messages {
+            if message.message.role != lettuce_conversations::MessageRole::Assistant {
+                continue;
+            }
+            speakers.insert(
+                message.message.id.to_string(),
+                message
+                    .message
+                    .author_participant_id
+                    .into_iter()
+                    .chain(
+                        message
+                            .candidates
+                            .iter()
+                            .map(|candidate| candidate.author_participant_id),
+                    )
+                    .map(|id| {
+                        chat.aggregate
+                            .conversation
+                            .participants
+                            .iter()
+                            .find(|participant| participant.id == id)
+                            .expect("participant")
+                            .source
+                    })
+                    .collect(),
+            );
+        }
+    }
+    speakers
+}
+
+#[test]
+fn a_different_member_order_never_moves_replies_to_another_character() {
+    use crate::sync::sync_exchange::tests::exchange;
+    let own = documents();
+    let mut peer = documents();
+    set(
+        &mut peer,
+        Kind::GroupCharacters,
+        "/0/character_ids",
+        text(&json!([id(4), id(3)])),
+    );
+    let mut later = group_message(42_900, "assistant", Some(&id(42_001)));
+    later["created_at"] = 30.into();
+    peer.iter_mut()
+        .find(|(kind, _)| *kind == Kind::GroupSessions)
+        .expect("group chats")
+        .1[0]["messages"]
+        .as_array_mut()
+        .expect("messages")
+        .push(later);
+    tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .expect("runtime")
+        .block_on(async {
+            let own = migrated(inventory(&own), 1_700_000_000_100, false).await;
+            let peer = migrated(inventory(&peer), 1_700_000_500_100, false).await;
+            let before = [reply_speakers(&own), reply_speakers(&peer)];
+            for session in [100, 200, 300, 400, 500] {
+                let now = TimestampMillis::new(1_700_001_000_000);
+                let outcome = exchange(&own, &peer, session, now).await;
+                let crate::SyncExchangeOutcome::Complete(report) = outcome else {
+                    panic!("the exchange stopped: {outcome:?}");
+                };
+                if session == 100 {
+                    receive_fixture_media(&peer, now);
+                    receive_fixture_media(&own, now);
+                }
+                assert!(session < 400 || (report.sent, report.received) == (0, 0));
+            }
+            for (database, before) in [&own, &peer].into_iter().zip(before) {
+                let after = reply_speakers(database);
+                for (message, speakers) in before {
+                    assert_eq!(after[&message], speakers);
+                }
+                for speakers in after.values() {
+                    assert!(speakers.windows(2).all(|pair| pair[0] == pair[1]));
+                }
+            }
+        });
+}
+
+#[test]
+fn a_group_chat_outlives_its_missing_profile_and_keeps_its_branch() {
+    let mut source = documents();
+    set(&mut source, Kind::GroupCharacters, "", json!([]));
+    let read = |database: &lettuce_database::Database, _: &std::path::Path| {
+        let scope = lettuce_transfer::LegacyIdScope::new();
+        for chat in [42, 43] {
+            let history = lettuce_conversations::ConversationReader::get(
+                database,
+                scope
+                    .source("conversation", &id(chat))
+                    .to_string()
+                    .parse()
+                    .expect("id"),
+            )
+            .expect("group chat");
+            assert_eq!(
+                history
+                    .conversation
+                    .origin_conversation_id
+                    .map(|value| value.as_uuid()),
+                (chat == 43).then(|| scope.source("conversation", &id(42)))
+            );
+        }
+    };
+    tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .expect("runtime")
+        .block_on(restore_and_read(inventory(&source), true, &read))
+        .expect("restore");
+}
+
+#[test]
+fn repaired_history_syncs_from_a_restored_backup() {
+    let mut source = documents();
+    source.retain(|(kind, _)| !matches!(kind, Kind::MemoryEmbeddings | Kind::GroupCharacters));
+    for kind in [Kind::Sessions, Kind::GroupSessions] {
+        set(&mut source, kind, "/0/updated_at", 0);
+        set(&mut source, kind, "/0/memory_summary_token_count", -1);
+        set(&mut source, kind, "/0/messages/1/content", "one\0two");
+        set(
+            &mut source,
+            kind,
+            "/0/messages/1/variants/0/content",
+            "one\0two",
+        );
+    }
+    set(
+        &mut source,
+        Kind::GroupSessions,
+        "/0/character_ids",
+        text(&json!([id(3), id(3)])),
+    );
+    set(&mut source, Kind::Models, "/1/id", "local-model");
+    set(
+        &mut source,
+        Kind::UsageRecords,
+        "/0/model_id",
+        "local-model",
+    );
+    set(&mut source, Kind::UsageRecords, "/0/timestamp", -20);
+    set(
+        &mut source,
+        Kind::UsageRecords,
+        "/0/metadata",
+        json!([{"key":"api_cost","value":"inf"}]),
+    );
+    set(&mut source, Kind::UserVoices, "/0/name", " Calm ");
+    sync_sources(inventory(&source), None, true);
+    assert!(sync_sources(inventory(&source), Some(inventory(&source)), true).is_empty());
+    sync_sources(inventory(&source), Some(inventory(&documents())), true);
+}
+
+#[test]
+fn group_import_keeps_one_member_repeated_members_and_their_messages() {
+    let mut source = documents();
+    set(
+        &mut source,
+        Kind::GroupCharacters,
+        "/0/character_ids",
+        text(&json!([id(3), id(3)])),
+    );
+    set(
+        &mut source,
+        Kind::GroupSessions,
+        "/1/config_overrides",
+        text(&json!({
+            "version": 1, "characterIds": [id(4), id(3), id(4)], "lorebookIds": [id(20), id(20)]
+        })),
+    );
+    for kind in [Kind::Sessions, Kind::GroupSessions] {
+        set(&mut source, kind, "/0/memory_progress_step", -1);
+        set(&mut source, kind, "/0/memory_summary_token_count", -1);
+    }
+    set(
+        &mut source,
+        Kind::Sessions,
+        "/0/lorebook_ids_override",
+        text(&json!(["", id(20), id(20)])),
+    );
+    let plan =
+        lettuce_transfer::plan_legacy_backup_compatibility(inventory(&source)).expect("plan");
+    let groups = &plan.group_sessions().sessions;
+    assert_eq!(groups[0].member_source_ids, [id(3)]);
+    assert_eq!(groups[1].member_source_ids, [id(4), id(3)]);
+    assert_eq!(groups[1].lorebook_source_ids, [id(20)]);
+    assert_eq!(groups[0].memory_progress_step, None);
+    assert_eq!(groups[0].memory_summary_token_count, 0);
+    let direct = &plan.direct_sessions().sessions[0];
+    assert_eq!(direct.lorebook_source_ids_override, Some(vec![id(20)]));
+    assert_eq!(direct.memory_progress_step, None);
+    assert_eq!(direct.memory_summary_token_count, 0);
+    assert_eq!(
+        direct.memory_summary.as_deref(),
+        Some("They met at the lighthouse.")
+    );
+    let read = |database: &lettuce_database::Database, _: &std::path::Path| {
+        let graph = lettuce_transfer::ProviderBackupSource::read_provider_backup_graph(database)
+            .expect("backup graph");
+        assert_eq!(graph.conversation_history.conversations.len(), 4);
+        for chat in &graph.conversation_history.conversations {
+            assert_eq!(chat.messages.len(), 2);
+        }
+    };
+    tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .expect("runtime")
+        .block_on(restore_and_read(inventory(&source), true, &read))
+        .expect("restore");
+}
+
+#[test]
+fn removing_the_last_member_keeps_the_users_messages() {
+    let mut source = documents();
+    set(&mut source, Kind::GroupCharacters, "/0/character_ids", "[]");
+    set(
+        &mut source,
+        Kind::GroupSessions,
+        "/0/messages",
+        json!([group_message(42000, "user", None)]),
+    );
+    set(
+        &mut source,
+        Kind::GroupSessions,
+        "/0/participation",
+        json!([]),
+    );
+    let read = |database: &lettuce_database::Database, _: &std::path::Path| {
+        let graph = lettuce_transfer::ProviderBackupSource::read_provider_backup_graph(database)
+            .expect("backup graph");
+        let chat = graph
+            .conversation_history
+            .conversations
+            .iter()
+            .find(|chat| {
+                chat.aggregate.conversation.id.as_uuid()
+                    == lettuce_transfer::LegacyIdScope::new().source("conversation", &id(42))
+            })
+            .expect("group");
+        assert_eq!(chat.messages.len(), 1);
+        let speaker = &chat.aggregate.conversation.participants[1];
+        assert!(!speaker.enabled);
+        assert!(speaker.muted);
+    };
+    tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .expect("runtime")
+        .block_on(restore_and_read(inventory(&source), true, &read))
+        .expect("restore");
+}
+
+#[test]
+fn chats_from_before_mode_and_group_overrides_keep_their_messages() {
+    let mut source = documents();
+    for (kind, rows) in &mut source {
+        if !matches!(kind, Kind::Sessions | Kind::GroupSessions) {
+            continue;
+        }
+        let row = rows[0].as_object_mut().expect("chat");
+        for field in [
+            "mode",
+            "persona_disabled",
+            "memory_summary_token_count",
+            "config_overrides",
+            "character_model_overrides",
+            "muted_character_ids",
+            "lorebook_ids",
+            "disable_character_lorebooks",
+            "chat_type",
+        ] {
+            row.remove(field);
+        }
+        let message = row["messages"][1].as_object_mut().expect("reply");
+        for field in [
+            "visible_in_chat",
+            "scene_edited",
+            "attachments",
+            "used_lorebook_entries",
+            "memory_refs",
+        ] {
+            message.remove(field);
+        }
+        message["variants"][0]
+            .as_object_mut()
+            .expect("swipe")
+            .remove("attachments");
+    }
+    let plan = lettuce_transfer::plan_legacy_backup_compatibility(inventory(&source))
+        .expect("earlier archive");
+    let direct = &plan.direct_sessions().sessions[0];
+    assert_eq!(direct.mode, "roleplay");
+    assert_eq!(direct.messages.len(), 2);
+    assert!(!direct.messages[1].scene_edited);
+    let group = &plan.group_sessions().sessions[0];
+    assert_eq!(
+        serde_json::from_str::<Value>(&group.config_overrides_json).expect("overrides")["version"],
+        1
+    );
+    assert_eq!(group.messages.len(), 2);
+    assert_eq!(group.messages[1].variants.len(), 1);
+}
+
+#[test]
+fn imported_swipes_and_messages_keep_the_text_around_a_nul() {
+    let mut source = documents();
+    for kind in [Kind::Sessions, Kind::GroupSessions] {
+        set(&mut source, kind, "/0/messages/1/content", "one\0two");
+        set(
+            &mut source,
+            kind,
+            "/0/messages/1/variants/0/content",
+            "one\0two",
+        );
+    }
+    let plan =
+        lettuce_transfer::plan_legacy_backup_compatibility(inventory(&source)).expect("plan");
+    let direct = &plan.direct_sessions().sessions[0].messages[1];
+    let group = &plan.group_sessions().sessions[0].messages[1];
+    for content in [
+        &direct.content,
+        &direct.variants[0].content,
+        &group.content,
+        &group.variants[0].content,
+    ] {
+        assert_eq!(content, "one\u{fffd}two");
+    }
+}
+
+#[test]
+fn long_audio_labels_keep_the_provider_and_its_voices() {
+    let mut source = documents();
+    let limit = lettuce_types::limits::MAX_LABEL_BYTES;
+    set(
+        &mut source,
+        Kind::AudioProviders,
+        "/0/label",
+        format!(" a\0{}é", "a".repeat(limit - 5)),
+    );
+    set(&mut source, Kind::UserVoices, "/0/name", "  Calm  ");
+    let read = |database: &lettuce_database::Database, _: &std::path::Path| {
+        let graph = lettuce_transfer::ProviderBackupSource::read_provider_backup_graph(database)
+            .expect("backup graph");
+        assert_eq!(graph.audio_providers[0].label.len(), limit - 1);
+        assert!(graph.audio_providers[0].label.starts_with("a\u{fffd}"));
+        assert!(graph.audio_providers[0].api_key_ref.is_some());
+        assert_eq!(
+            graph.user_voices[0].provider_id,
+            graph.audio_providers[0].id
+        );
+        assert_eq!(graph.user_voices[0].name, "Calm");
+    };
+    tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .expect("runtime")
+        .block_on(restore_and_read(inventory(&source), true, &read))
+        .expect("restore");
+}
+
+#[test]
+fn historical_model_links_survive_a_second_restore() {
+    let mut source = documents();
+    for (kind, path) in [
+        (Kind::Settings, "/default_model_id"),
+        (Kind::Models, "/1/id"),
+        (Kind::UsageRecords, "/0/model_id"),
+        (Kind::PlaygroundGenerations, "/0/model_id"),
+    ] {
+        set(&mut source, kind, path, "local-model");
+    }
+    for (kind, path) in [
+        (Kind::Settings, "/default_provider_credential_id"),
+        (Kind::ProviderCredentials, "/1/id"),
+        (Kind::Models, "/1/provider_credential_id"),
+    ] {
+        set(&mut source, kind, path, "local-provider");
+    }
+    set(
+        &mut source,
+        Kind::Settings,
+        "/advanced_settings",
+        json!({"summarisationModelId": "local-model"}),
+    );
+    let plan =
+        lettuce_transfer::plan_legacy_backup_compatibility(inventory(&source)).expect("selections");
+    let config = &plan.authored_plan().configuration;
+    assert_eq!(
+        config.settings.default_provider_account_id,
+        Some(
+            config
+                .provider_models
+                .provider_accounts
+                .iter()
+                .find(|account| account.label == "Custom")
+                .expect("provider")
+                .id
+        )
+    );
+    set(&mut source, Kind::Models, "/1/created_at", -1);
+    set(&mut source, Kind::UsageRecords, "/0/timestamp", -5);
+    let personas = source
+        .iter_mut()
+        .find(|(kind, _)| *kind == Kind::Personas)
+        .expect("personas")
+        .1
+        .as_array_mut()
+        .expect("list");
+    personas.push(json!({"id": id(11), "title": "Author", "description": "Writer", "is_default":true, "created_at": 1, "updated_at": 1}));
+    let read = |database: &lettuce_database::Database, _: &std::path::Path| {
+        let graph = lettuce_transfer::ProviderBackupSource::read_provider_backup_graph(database)
+            .expect("backup graph");
+        let model = graph
+            .profiles
+            .iter()
+            .find(|model| model.external_model_id == "local")
+            .expect("historical model");
+        assert_eq!(model.created_at.get(), -1);
+        assert_eq!(graph.selections.default_model_profile_id, Some(model.id));
+        assert_eq!(
+            graph.selections.dynamic_memory_model_profile_id,
+            Some(model.id)
+        );
+        let usage =
+            lettuce_usage::UsageReportRepository::read_usage_report(database).expect("usage");
+        assert_eq!(usage[0].timestamp, -5);
+        assert_eq!(usage[0].model_id, Some(model.id.to_string()));
+        assert_eq!(
+            lettuce_transfer::backup_sql_text(
+                &graph.playground_history.entries[0],
+                "model_profile_id"
+            ),
+            Some(model.id.to_string().as_str())
+        );
+    };
+    tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .expect("runtime")
+        .block_on(restore_and_read(inventory(&source), true, &read))
         .expect("restore");
 }
 

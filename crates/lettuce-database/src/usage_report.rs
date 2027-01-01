@@ -205,6 +205,25 @@ fn read_dispatches(
         .collect()
 }
 
+/// Devices that imported the same 2.x history hold one copy each.
+fn merge_copies(
+    rows: impl Iterator<Item = Result<UsageReportRow, UsageReportError>>,
+) -> Result<Vec<UsageReportRow>, UsageReportError> {
+    let mut merged = BTreeMap::<String, UsageReportRow>::new();
+    for row in rows {
+        let mut row = row?;
+        if let Some(mut stored) = merged.remove(&row.id) {
+            if stored.total_cost.is_none() && row.total_cost.is_some() {
+                std::mem::swap(&mut stored, &mut row);
+            }
+            stored.model_id = stored.model_id.or(row.model_id);
+            row = stored;
+        }
+        merged.insert(row.id.clone(), row);
+    }
+    Ok(merged.into_values().collect())
+}
+
 fn read_legacy(
     transaction: &rusqlite::Transaction<'_>,
 ) -> Result<Vec<UsageReportRow>, UsageReportError> {
@@ -217,9 +236,9 @@ fn read_legacy(
         'memory_tokens',u.memory_tokens,'summary_tokens',u.summary_tokens,'reasoning_tokens',u.reasoning_tokens,
         'image_tokens',u.image_tokens,'audio_tokens',u.audio_tokens,'prompt_cost',u.prompt_cost,
         'completion_cost',u.completion_cost,'total_cost',u.total_cost,'error_message',u.error_message)
-        FROM legacy_usage_records u")
+        FROM legacy_usage_records u ORDER BY u.run_id, u.source_id")
         .map_err(|error| { tracing::warn!(%error, "read legacy failed"); UsageReportError::Storage { reason: "read legacy: a storage step failed" } })?;
-    statement
+    let rows = statement
         .query_map([], |row| {
             Ok((
                 row.get::<_, String>(0)?,
@@ -294,6 +313,6 @@ fn read_legacy(
                 });
             }
             Ok(row)
-        })
-        .collect()
+        });
+    merge_copies(rows)
 }

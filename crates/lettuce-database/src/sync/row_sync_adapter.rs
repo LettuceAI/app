@@ -739,6 +739,62 @@ mod tests {
             Some(bytes)
         );
     }
+
+    #[test]
+    fn independently_imported_usage_is_reported_once_after_sync() {
+        use lettuce_usage::UsageReportRepository as _;
+        let database = Database::open_in_memory().expect("database");
+        let mut connection = database.connection().expect("connection");
+        connection.execute_batch(
+            "INSERT INTO legacy_usage_records
+            (run_id,source_id,recorded_at,session_source_id,character_source_id,character_name,
+            model_source_id,model_name,provider_source_id,provider_label,total_tokens,success,metadata_json)
+            VALUES ('first','request',5,'s','c','Ada','m','Model','p','Provider',14,1,'{}');"
+        ).expect("import");
+        let transaction = connection.transaction().expect("transaction");
+        let bytes = row_current(&transaction, &LEGACY_USAGE_RECORDS, "first:request")
+            .expect("current")
+            .expect("present");
+        let mut priced: serde_json::Value = serde_json::from_slice(&bytes).expect("row");
+        priced["total_cost"] = 0.25.into();
+        assert!(
+            row_materialize(
+                &transaction,
+                &LEGACY_USAGE_RECORDS,
+                "second:request",
+                &serde_json::to_vec(&priced).expect("priced")
+            )
+            .expect("sync")
+        );
+        assert!(
+            row_materialize(
+                &transaction,
+                &LEGACY_USAGE_RECORDS,
+                "second:another",
+                &bytes
+            )
+            .expect("another")
+        );
+        assert_eq!(
+            row_ids(&transaction, &LEGACY_USAGE_RECORDS)
+                .expect("sources")
+                .len(),
+            3
+        );
+        transaction.commit().expect("commit");
+        drop(connection);
+        let rows = database.read_usage_report().expect("report");
+        assert_eq!(rows.len(), 2);
+        assert_ne!(rows[0].id, rows[1].id);
+        assert_eq!(
+            rows.iter()
+                .filter_map(|row| row.total_cost)
+                .collect::<Vec<_>>(),
+            [0.25]
+        );
+        assert!(rows.iter().all(|row| row.total_tokens == Some(14)));
+    }
+
     #[test]
     fn a_cleared_legacy_usage_record_resent_by_sync_stays_cleared() {
         let source = Database::open_in_memory().expect("source");

@@ -7,15 +7,19 @@
 //! times, branch heads, the active branch and timeline ordinals) are left out,
 //! so a new message does not rewrite the root on every device.
 
+use std::collections::BTreeSet;
+
 use lettuce_conversations::{
     BranchStatus, Conversation, ConversationAggregate, ConversationBackground, ConversationBranch,
-    ConversationRepositoryError, GenerationInput, GenerationTarget, GenerationTurn,
-    GenerationTurnStatus, IdempotencyKey, InitialMessageOrigin, Message, MessagePart,
-    MessageRenderSource, MessageRevision, MessageVisibility, OperationToken, ProtectedSnapshotRef,
+    ConversationParticipant, ConversationRepositoryError, GenerationInput, GenerationTarget,
+    GenerationTurn, GenerationTurnStatus, IdempotencyKey, InitialMessageOrigin, Message,
+    MessagePart, MessageRenderSource, MessageRevision, MessageVisibility, OperationToken,
+    ProtectedSnapshotRef,
 };
 use lettuce_transfer::{BackupConversation, BackupMessage};
 use lettuce_types::{
-    AssetId, ConversationBranchId, ConversationId, MessageId, Revision, TimestampMillis,
+    AssetId, ConversationBranchId, ConversationId, ConversationParticipantId, MessageId, Revision,
+    TimestampMillis,
 };
 use lettuce_usage::UsageEvent;
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
@@ -225,15 +229,161 @@ fn root_aggregate(root: &SyncConversationRoot) -> ConversationAggregate {
     }
 }
 
+/// Launch members belong to the local immutable snapshot. A speaker only
+/// present on the peer needs the same snapshot as a member added after launch.
+pub(crate) fn sync_group_participants(
+    transaction: &Transaction<'_>,
+    incoming: &Conversation,
+    incoming_wins: bool,
+) -> Result<bool, ConversationRepositoryError> {
+    use lettuce_conversations::{ConversationKind, ParticipantSource};
+    let ConversationKind::Group(group) = &incoming.kind else {
+        return Ok(true);
+    };
+    incoming.validate()?;
+    let mut local = slice::hydrate_conversation(transaction, incoming.id, || {})?.conversation;
+    if !matches!(local.kind, ConversationKind::Group(_)) {
+        return Ok(false);
+    }
+    let mut changed = false;
+    for participant in &incoming.participants {
+        if let Some(stored) = local
+            .participants
+            .iter_mut()
+            .find(|row| row.id == participant.id)
+        {
+            if stored.source != participant.source {
+                return Ok(false);
+            }
+            if incoming_wins {
+                let mut update = participant.clone();
+                update.ordinal = stored.ordinal;
+                if update.member_snapshot.is_some() != stored.member_snapshot.is_some() {
+                    update.member_snapshot = stored.member_snapshot.take();
+                }
+                *stored = update;
+                changed = true;
+            }
+            continue;
+        }
+        let ParticipantSource::Character(id) = participant.source else {
+            return Ok(false);
+        };
+        if local
+            .participants
+            .iter()
+            .any(|row| row.source == participant.source)
+        {
+            return Ok(false);
+        }
+        let mut addition = participant.clone();
+        addition.ordinal = u32::try_from(local.participants.len()).map_err(storage)?;
+        if addition.member_snapshot.is_none() {
+            let member = group
+                .group
+                .members
+                .iter()
+                .find(|member| member.character.source_id == id)
+                .ok_or(ConversationRepositoryError::Conflict)?;
+            addition.member_snapshot = Some(Box::new(member.clone()));
+        }
+        for reference in addition.snapshot_references() {
+            if !exists(
+                transaction,
+                "SELECT EXISTS(SELECT 1 FROM conversation_snapshot_artifacts WHERE artifact_id = ?1)",
+                [reference.artifact_id.to_string()],
+            )? {
+                return Err(ConversationRepositoryError::NotFound);
+            }
+        }
+        local.participants.push(addition);
+        changed = true;
+    }
+    if changed {
+        local.validate()?;
+        slice::save_participants(transaction, &local)?;
+        for reference in local
+            .participants
+            .iter()
+            .flat_map(ConversationParticipant::snapshot_references)
+        {
+            transaction
+                .execute(
+                    "INSERT OR IGNORE INTO conversation_snapshot_refs (conversation_id, artifact_id) VALUES (?1, ?2)",
+                    params![local.id.to_string(), reference.artifact_id.to_string()],
+                )
+                .map_err(storage)?;
+        }
+        if !incoming_wins {
+            transaction
+                .execute(
+                    "UPDATE conversations SET revision = revision + 1 WHERE id = ?1",
+                    [local.id.to_string()],
+                )
+                .map_err(storage)?;
+        }
+    }
+    Ok(true)
+}
+
+/// Devices that migrated the same group with a different member order use one
+/// participant ID for different characters. Messages naming such an ID wait,
+/// because their author cannot be told apart here.
+fn names_another_speaker(
+    transaction: &Transaction<'_>,
+    conversation_id: ConversationId,
+    participants: &BTreeSet<ConversationParticipantId>,
+) -> Result<bool, ConversationRepositoryError> {
+    let mut statement = transaction
+        .prepare(
+            "SELECT incoming_payload FROM sync_conflicts WHERE entity_kind = ?1 AND entity_id = ?2",
+        )
+        .map_err(storage)?;
+    let payloads = statement
+        .query_map(
+            params![
+                lettuce_sync::CONVERSATION_SYNC_KIND,
+                conversation_id.to_string()
+            ],
+            |row| row.get::<_, Vec<u8>>(0),
+        )
+        .map_err(storage)?;
+    for payload in payloads {
+        let Ok(root) = serde_json::from_slice::<SyncConversationRoot>(&payload.map_err(storage)?)
+        else {
+            continue;
+        };
+        for participant in &root.conversation.participants {
+            let (source_kind, source_id) = slice::source_columns(participant.source);
+            if participants.contains(&participant.id)
+                && exists(
+                    transaction,
+                    "SELECT EXISTS(SELECT 1 FROM conversation_participants WHERE conversation_id = ?1 AND id = ?2 AND (source_kind IS NOT ?3 OR source_id IS NOT ?4))",
+                    params![
+                        conversation_id.to_string(),
+                        participant.id.to_string(),
+                        source_kind,
+                        source_id
+                    ],
+                )?
+            {
+                return Ok(true);
+            }
+        }
+    }
+    Ok(false)
+}
+
 /// Writes a synced conversation root. A new conversation is created with its
 /// root branch, initial messages, launch snapshot references, memory binding
 /// and create operation; an existing one takes the root's title, lifecycle,
 /// participants and settings. Missing snapshot or media dependencies report
-/// `NotFound` so sync can retry the root after they arrive.
+/// `NotFound` so sync can retry the root after they arrive. Returns false if
+/// a participant ID would change the author of existing messages.
 pub(crate) fn sync_replace_conversation_root(
     transaction: &Transaction<'_>,
     root: &SyncConversationRoot,
-) -> Result<(), ConversationRepositoryError> {
+) -> Result<bool, ConversationRepositoryError> {
     let conversation = &root.conversation;
     for reference in root_snapshot_references(root) {
         let present: bool = transaction
@@ -264,6 +414,16 @@ pub(crate) fn sync_replace_conversation_root(
         )
         .map_err(storage)?;
     if present {
+        if matches!(
+            conversation.kind,
+            lettuce_conversations::ConversationKind::Group(_)
+        ) {
+            if !sync_group_participants(transaction, conversation, true)? {
+                return Ok(false);
+            }
+        } else {
+            slice::save_participants(transaction, conversation)?;
+        }
         transaction
             .execute(
                 "UPDATE conversations SET lifecycle = ?2, title = ?3, revision = revision + 1 WHERE id = ?1",
@@ -274,7 +434,6 @@ pub(crate) fn sync_replace_conversation_root(
                 ],
             )
             .map_err(storage)?;
-        slice::save_participants(transaction, conversation)?;
         slice::save_settings(transaction, conversation)?;
         if let Some(settings) = &conversation.current_settings {
             for reference in
@@ -288,7 +447,7 @@ pub(crate) fn sync_replace_conversation_root(
                     .map_err(storage)?;
             }
         }
-        return Ok(());
+        return Ok(true);
     }
     for asset_id in root.initial_media_assets() {
         if !exists(
@@ -371,7 +530,7 @@ pub(crate) fn sync_replace_conversation_root(
         &backups.iter().collect::<Vec<_>>(),
         &token,
     )?;
-    Ok(())
+    Ok(true)
 }
 
 /// One message as sync exchanges it: every revision and candidate, the
@@ -552,7 +711,11 @@ fn require_references(
                     .as_ref()
                     .map(|speaker| speaker.participant_id),
             )
-        }));
+        }))
+        .collect::<BTreeSet<_>>();
+    if names_another_speaker(transaction, message.conversation_id, &participants)? {
+        return Err(ConversationRepositoryError::NotFound);
+    }
     for participant in participants {
         if !exists(
             transaction,
@@ -1848,6 +2011,71 @@ mod tests {
     use lettuce_conversations::{BranchStatus, ConversationBranch};
     use lettuce_types::{ConversationBranchId, Revision, TimestampMillis};
     use rusqlite::TransactionBehavior;
+
+    #[test]
+    fn a_peer_only_speaker_keeps_an_author_without_changing_the_launch_cast() {
+        use crate::backup::restore_writer::tests::launch_group;
+        use lettuce_conversations::ConversationKind;
+        use lettuce_types::CharacterId;
+        let database = crate::Database::open_in_memory().expect("database");
+        let first = CharacterId::new();
+        let second = CharacterId::new();
+        let local = launch_group(&database, &[first]);
+        let peer = launch_group(&database, &[first, second]);
+        let mut connection = database.connection().expect("connection");
+        let tx = connection.transaction().expect("transaction");
+        let mut incoming = slice::hydrate_conversation(&tx, peer.conversation_id, || {})
+            .expect("peer")
+            .conversation;
+        incoming.id = local.conversation_id;
+        incoming.participants[0].id = local.user;
+        incoming.participants[1].id = local.cast[&first];
+        let ConversationKind::Group(details) = &mut incoming.kind else {
+            panic!("group")
+        };
+        details.initial_participant_policy.members[0].participant_id = local.cast[&first];
+        for incoming_wins in [false, true] {
+            assert!(sync_group_participants(&tx, &incoming, incoming_wins).expect("merge"));
+            let saved = slice::hydrate_conversation(&tx, local.conversation_id, || {})
+                .expect("local")
+                .conversation;
+            let ConversationKind::Group(group) = saved.kind else {
+                panic!("group")
+            };
+            assert_eq!(group.group.members.len(), 1);
+            assert_eq!(saved.participants.len(), 3);
+            let added = &saved.participants[2];
+            assert_eq!(added.id, peer.cast[&second]);
+            assert!(added.enabled);
+            assert!(!added.muted);
+            assert!(added.snapshot_references().into_iter().all(|reference| {
+                exists(
+                    &tx,
+                    "SELECT EXISTS(SELECT 1 FROM conversation_snapshot_refs WHERE conversation_id = ?1 AND artifact_id = ?2)",
+                    params![
+                        local.conversation_id.to_string(),
+                        reference.artifact_id.to_string()
+                    ],
+                )
+                .expect("reference")
+            }));
+            assert_eq!(
+                added
+                    .member_snapshot
+                    .as_ref()
+                    .expect("member")
+                    .character
+                    .source_id,
+                second
+            );
+        }
+        incoming.participants[1].id = peer.cast[&second];
+        incoming.participants[2].id = local.cast[&first];
+        assert!(!sync_group_participants(&tx, &incoming, true).expect("conflict"));
+        let saved =
+            slice::hydrate_conversation(&tx, local.conversation_id, || {}).expect("unchanged");
+        assert_eq!(saved.conversation.participants[1].id, local.cast[&first]);
+    }
 
     #[test]
     fn sync_insert_branch_updates_unlabeled_branch_without_null_updated_at() {
