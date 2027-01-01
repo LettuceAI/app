@@ -1212,7 +1212,7 @@ fn message_variants(
 fn sessions(connection: &Connection) -> Result<Vec<Value>, LegacyDatabasePreflightError> {
     let mut sessions = rows(
         connection,
-        "SELECT id, character_id, title, parent_session_id, branched_from_message_id, root_session_id, background_image_path, system_prompt, mode, selected_scene_id, author_note, persona_id, persona_disabled, voice_autoplay, prompt_template_id, lorebook_ids_override, temperature, top_p, max_output_tokens, frequency_penalty, presence_penalty, top_k, advanced_model_settings, companion_state, memories, memory_embeddings, memory_summary, memory_summary_token_count, memory_tool_events, memory_status, memory_error, memory_progress_step, archived, created_at, updated_at FROM sessions",
+        "SELECT id, character_id, title, parent_session_id, branched_from_message_id, root_session_id, background_image_path, system_prompt, COALESCE(mode, 'roleplay'), selected_scene_id, author_note, persona_id, persona_disabled, voice_autoplay, prompt_template_id, lorebook_ids_override, temperature, top_p, max_output_tokens, frequency_penalty, presence_penalty, top_k, advanced_model_settings, companion_state, memories, memory_embeddings, memory_summary, memory_summary_token_count, memory_tool_events, memory_status, memory_error, memory_progress_step, archived, created_at, updated_at FROM sessions",
         [],
         |r| {
             Ok(json!({
@@ -1333,7 +1333,7 @@ fn group_sessions(connection: &Connection) -> Result<Vec<Value>, LegacyDatabaseP
                 "memory_progress_step": r.get::<_, Option<i64>>(22)?,
                 "speaker_selection_method": r.get::<_, Option<String>>(23)?,
                 "memory_type": r.get::<_, Option<String>>(24)?,
-                "config_overrides": r.get::<_, Option<String>>(25)?.unwrap_or_else(|| "{\"version\":1}".to_owned()),
+                "config_overrides": r.get::<_, Option<String>>(25)?,
                 "parent_session_id": r.get::<_, Option<String>>(26)?,
                 "branched_from_message_id": r.get::<_, Option<String>>(27)?,
                 "root_session_id": r.get::<_, Option<String>>(28)?,
@@ -2073,7 +2073,7 @@ mod tests {
         );
         let group_sessions = document_value(&documents, LegacyBackupDocumentKind::GroupSessions);
         assert_eq!(group_sessions[0]["memory_embeddings"], "[]");
-        assert_eq!(group_sessions[0]["config_overrides"], "{\"version\":1}");
+        assert_eq!(group_sessions[0]["config_overrides"], Value::Null);
         assert_eq!(group_sessions[0]["character_model_overrides"], "{}");
 
         let plan = plan_legacy_backup_compatibility(LegacyBackupInventory {
@@ -2129,6 +2129,7 @@ mod tests {
                 "ALTER TABLE characters DROP COLUMN nickname;
                  ALTER TABLE characters DROP COLUMN mode;
                  ALTER TABLE sessions DROP COLUMN author_note;
+                 ALTER TABLE sessions DROP COLUMN mode;
                  ALTER TABLE memory_embeddings DROP COLUMN fact_polarity;",
             )
             .expect("older schema");
@@ -2138,6 +2139,7 @@ mod tests {
         assert_eq!(characters[0]["nickname"], Value::Null);
         assert_eq!(characters[0]["mode"], "roleplay");
         let sessions = document_value(&documents, LegacyBackupDocumentKind::Sessions);
+        assert_eq!(sessions[0]["mode"], "roleplay");
         assert_eq!(sessions[0]["messages"][0]["content"], "Hello");
         std::fs::remove_file(path).expect("remove fixture");
     }

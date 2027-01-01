@@ -1,5 +1,25 @@
 use serde::{Deserialize, Deserializer};
 
+use crate::{
+    LegacyBackupConversionNotice, LegacyBackupConversionNoticeKind, LegacyBackupDocumentKind,
+};
+
+pub(super) fn legacy_updated_at(
+    created: i64,
+    updated: i64,
+    document: LegacyBackupDocumentKind,
+    notices: &mut Vec<LegacyBackupConversionNotice>,
+) -> i64 {
+    if updated < created {
+        notices.push(LegacyBackupConversionNotice {
+            kind: LegacyBackupConversionNoticeKind::Lossy,
+            document,
+            field: "updated_at".to_owned(),
+        });
+    }
+    updated.max(created)
+}
+
 #[derive(Deserialize)]
 #[serde(untagged)]
 enum LegacyTimestamp {

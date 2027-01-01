@@ -249,30 +249,59 @@ pub(crate) struct BranchOrigin {
     pub message_id: Option<MessageId>,
 }
 
-/// The id, role and time of a legacy message.
-pub(crate) type LegacyMessageKey<'a> = (&'a str, &'a str, i64);
+/// The source ID, role, creation time and text of a message.
+pub(crate) type LegacyMessageKey<'a> = (&'a str, &'a str, i64, &'a str);
 
-/// Where a legacy branch left its parent chat. Legacy named the copy inside
-/// the branch, so the parent's own message is the one with its role and time.
+/// The branch names its own copy. For tied timestamps the copied prefix
+/// distinguishes repeated messages with the same text.
 pub(crate) fn branch_origin<'a>(
     scope: LegacyIdScope,
     parent_source_id: &str,
+    branch_source_id: &str,
     parent: Vec<LegacyMessageKey<'a>>,
     branch: Vec<LegacyMessageKey<'a>>,
     branched_from: Option<&str>,
 ) -> BranchOrigin {
-    let copy = branch
-        .into_iter()
-        .find(|(id, _, _)| Some(*id) == branched_from);
+    let message_id = branch
+        .iter()
+        .find(|(id, ..)| Some(*id) == branched_from)
+        .and_then(|&(copy, role, at, content)| {
+            let mut matches = parent
+                .iter()
+                .filter(|&&(_, candidate, time, _)| candidate == role && time == at);
+            if matches.clone().nth(1).is_none() {
+                return matches.next();
+            }
+            if let Ok(copy_id) = uuid::Uuid::parse_str(copy)
+                && let Some(original) = matches.clone().find(|(id, ..)| {
+                    let seed = format!("sync-message-copy\0{branch_source_id}\0{id}");
+                    let mut bytes = [0; 16];
+                    bytes.copy_from_slice(&blake3::hash(seed.as_bytes()).as_bytes()[..16]);
+                    uuid::Builder::from_random_bytes(bytes).into_uuid() == copy_id
+                })
+            {
+                return Some(original);
+            }
+            let earlier = || {
+                branch
+                    .iter()
+                    .take_while(|(id, ..)| Some(*id) != branched_from)
+                    .filter(|&&(_, candidate, time, _)| candidate == role && time == at)
+            };
+            if let Some(original) = matches.clone().nth(earlier().count())
+                && original.3 == content
+            {
+                return Some(original);
+            }
+            let previous = earlier().filter(|(.., text)| *text == content).count();
+            matches
+                .filter(|(_, _, _, text)| *text == content)
+                .nth(previous)
+        })
+        .map(|(id, ..)| MessageId::from_uuid(scope.source("message", id)));
     BranchOrigin {
         conversation_id: ConversationId::from_uuid(scope.source("conversation", parent_source_id)),
-        message_id: copy
-            .and_then(|(_, role, at)| {
-                parent
-                    .into_iter()
-                    .find(|(_, candidate, time)| *candidate == role && *time == at)
-            })
-            .map(|(id, _, _)| MessageId::from_uuid(scope.source("message", id))),
+        message_id,
     }
 }
 
@@ -755,6 +784,7 @@ where
                         branch_origin(
                             context.scope,
                             &parent.source_id,
+                            &session.source_id,
                             message_keys(parent),
                             message_keys(session),
                             session.branched_from_message_source_id.as_deref(),
@@ -787,7 +817,14 @@ fn message_keys(session: &LegacyBackupDirectSession) -> Vec<LegacyMessageKey<'_>
     session
         .messages
         .iter()
-        .map(|row| (row.source_id.as_str(), row.role.as_str(), row.created_at))
+        .map(|row| {
+            (
+                row.source_id.as_str(),
+                row.role.as_str(),
+                row.created_at,
+                row.content.as_str(),
+            )
+        })
         .collect()
 }
 
@@ -2668,6 +2705,55 @@ mod tests {
     use lettuce_conversations::{ConversationClockSettings, ConversationTimeOverride};
 
     use super::*;
+
+    #[test]
+    fn a_sync_branch_identifies_the_original_after_an_edit_at_a_tied_timestamp() {
+        let hash = blake3::hash(b"sync-message-copy\0branch\0second");
+        let mut bytes = [0; 16];
+        bytes.copy_from_slice(&hash.as_bytes()[..16]);
+        bytes[6] = (bytes[6] & 0x0f) | 0x40;
+        bytes[8] = (bytes[8] & 0x3f) | 0x80;
+        let copy = uuid::Uuid::from_bytes(bytes).to_string();
+        let scope = LegacyIdScope::new();
+        let origin = branch_origin(
+            scope,
+            "parent",
+            "branch",
+            vec![
+                ("first", "assistant", 10, "reply"),
+                ("second", "assistant", 10, "edited"),
+            ],
+            vec![(&copy, "assistant", 10, "reply")],
+            Some(&copy),
+        );
+        assert_eq!(
+            origin.message_id.expect("message").as_uuid(),
+            scope.source("message", "second")
+        );
+    }
+
+    #[test]
+    fn a_branch_keeps_its_place_among_equal_replies_after_an_earlier_edit() {
+        let scope = LegacyIdScope::new();
+        let origin = branch_origin(
+            scope,
+            "parent",
+            "branch",
+            vec![
+                ("first", "assistant", 10, "OK"),
+                ("second", "assistant", 10, "OK"),
+            ],
+            vec![
+                ("copy-1", "assistant", 10, "edited"),
+                ("copy-2", "assistant", 10, "OK"),
+            ],
+            Some("copy-2"),
+        );
+        assert_eq!(
+            origin.message_id.expect("message").as_uuid(),
+            scope.source("message", "second")
+        );
+    }
 
     #[test]
     fn signed_companion_runtime_dates_preserve_state_instead_of_falling_back() {

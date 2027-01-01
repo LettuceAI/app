@@ -325,6 +325,7 @@ where
                         branch_origin(
                             context.scope,
                             &parent.source_id,
+                            &session.source_id,
                             message_keys(parent),
                             message_keys(session),
                             session.branched_from_message_source_id.as_deref(),
@@ -360,7 +361,14 @@ fn message_keys(session: &LegacyBackupGroupSession) -> Vec<LegacyMessageKey<'_>>
     session
         .messages
         .iter()
-        .map(|row| (row.source_id.as_str(), row.role.as_str(), row.created_at))
+        .map(|row| {
+            (
+                row.source_id.as_str(),
+                row.role.as_str(),
+                row.created_at,
+                row.content.as_str(),
+            )
+        })
         .collect()
 }
 
@@ -403,7 +411,7 @@ fn session_cast<S: DirectLaunchSources>(
             wanted.push(id);
         }
     }
-    if has_speakerless_reply(session) {
+    if wanted.is_empty() || has_speakerless_reply(session) {
         wanted.push(unknown_speaker(scope, session));
     }
     let listed = session

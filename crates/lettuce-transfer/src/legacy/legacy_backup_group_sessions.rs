@@ -3,6 +3,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::Deserialize;
 use serde_json::Value;
 
+use super::legacy_backup_authored::{default_chat_type, empty_json_array, nullable_bool};
+use super::legacy_backup_sessions::repair_message_content;
+use super::legacy_timestamp::legacy_updated_at;
 use crate::{
     LegacyBackupConversionNotice, LegacyBackupConversionNoticeKind, LegacyBackupDirectSessionPlan,
     LegacyBackupDocumentKind,
@@ -71,7 +74,7 @@ pub struct LegacyBackupGroupParticipation {
     pub character_source_id: String,
     pub speak_count: u64,
     pub last_spoke_turn: Option<u64>,
-    pub last_spoke_at: Option<u64>,
+    pub last_spoke_at: Option<i64>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -134,27 +137,40 @@ pub enum LegacyBackupGroupSessionError {
     Orphan { field: String },
 }
 
+fn default_character_model_overrides() -> String {
+    "{}".to_owned()
+}
+
 #[derive(Deserialize)]
 struct SessionRow {
     id: String,
     group_character_id: Option<String>,
     name: String,
     character_ids: String,
+    #[serde(default = "empty_json_array")]
     muted_character_ids: String,
     persona_id: Option<String>,
     created_at: i64,
     updated_at: i64,
+    #[serde(default, deserialize_with = "nullable_bool")]
     archived: bool,
+    #[serde(default = "default_chat_type")]
     chat_type: String,
     starting_scene: Option<String>,
     background_image_path: Option<String>,
+    #[serde(default = "empty_json_array")]
     lorebook_ids: String,
+    #[serde(default, deserialize_with = "nullable_bool")]
     disable_character_lorebooks: bool,
     author_note: Option<String>,
+    #[serde(default = "empty_json_array")]
     memories: String,
     memory_embeddings: String,
+    #[serde(default)]
     memory_summary: String,
+    #[serde(default)]
     memory_summary_token_count: i64,
+    #[serde(default = "empty_json_array")]
     memory_tool_events: String,
     memory_status: Option<String>,
     memory_error: Option<String>,
@@ -169,6 +185,7 @@ struct SessionRow {
     parent_session_id: Option<String>,
     branched_from_message_id: Option<String>,
     root_session_id: Option<String>,
+    #[serde(default = "default_character_model_overrides")]
     character_model_overrides: String,
     group_chat_prompt_template_id: Option<String>,
     group_chat_roleplay_prompt_template_id: Option<String>,
@@ -210,9 +227,13 @@ struct MessageRow {
     )]
     mtp_stats: Option<String>,
     selected_variant_id: Option<String>,
+    #[serde(default, deserialize_with = "nullable_bool")]
     is_pinned: bool,
+    #[serde(default = "empty_json_array")]
     attachments: String,
+    #[serde(default = "empty_json_array")]
     used_lorebook_entries: String,
+    #[serde(default = "empty_json_array")]
     memory_refs: String,
     reasoning: Option<String>,
     selection_reasoning: Option<String>,
@@ -245,6 +266,7 @@ struct VariantRow {
     reasoning: Option<String>,
     selection_reasoning: Option<String>,
     model_id: Option<String>,
+    #[serde(default = "empty_json_array")]
     attachments: String,
     gemini_content: Option<String>,
     usage_json: Option<String>,
@@ -317,6 +339,71 @@ pub fn plan_legacy_backup_group_sessions(
         notices,
         source,
     })
+}
+
+/// Chats saved before group overrides existed keep every setting of their own
+/// that differs from the group's, as legacy worked out when it upgraded them.
+pub(super) fn restore_group_overrides(inventory: &mut crate::LegacyBackupInventory) {
+    const SETTINGS: [(&str, &str); 10] = [
+        ("character_ids", "characterIds"),
+        ("muted_character_ids", "mutedCharacterIds"),
+        ("persona_id", "personaId"),
+        ("chat_type", "chatType"),
+        ("starting_scene", "startingScene"),
+        ("background_image_path", "backgroundImagePath"),
+        ("lorebook_ids", "lorebookIds"),
+        ("disable_character_lorebooks", "disableCharacterLorebooks"),
+        ("speaker_selection_method", "speakerSelectionMethod"),
+        ("memory_type", "memoryType"),
+    ];
+    let rows = |inventory: &crate::LegacyBackupInventory, kind| {
+        inventory
+            .documents
+            .iter()
+            .find(|document| document.kind == kind)
+            .and_then(|document| serde_json::from_slice::<Vec<Value>>(&document.bytes).ok())
+            .unwrap_or_default()
+    };
+    let mut sessions = rows(inventory, LegacyBackupDocumentKind::GroupSessions);
+    if !sessions
+        .iter()
+        .any(|session| session.is_object() && session["config_overrides"].is_null())
+    {
+        return;
+    }
+    let groups = rows(inventory, LegacyBackupDocumentKind::GroupCharacters);
+    for session in sessions
+        .iter_mut()
+        .filter(|session| session.is_object() && session["config_overrides"].is_null())
+    {
+        let mut overrides = serde_json::Map::from_iter([("version".to_owned(), 1.into())]);
+        if let Some(group) = groups
+            .iter()
+            .find(|group| group["id"].is_string() && group["id"] == session["group_character_id"])
+        {
+            for (column, key) in SETTINGS {
+                let Some(own) = session.get(column).filter(|own| **own != group[column]) else {
+                    continue;
+                };
+                let own = match own.as_str() {
+                    Some(raw) if raw.starts_with(['[', '{']) => {
+                        serde_json::from_str(raw).unwrap_or(Value::Null)
+                    }
+                    _ => own.clone(),
+                };
+                overrides.insert(key.to_owned(), own);
+            }
+        }
+        session["config_overrides"] = Value::Object(overrides).to_string().into();
+    }
+    if let Some(document) = inventory
+        .documents
+        .iter_mut()
+        .find(|document| document.kind == LegacyBackupDocumentKind::GroupSessions)
+        && let Ok(bytes) = serde_json::to_vec(&sessions)
+    {
+        document.bytes = zeroize::Zeroizing::new(bytes);
+    }
 }
 
 /// Legacy `resolve_group_session_config`: a session linked to a group reads
@@ -525,9 +612,6 @@ fn map_sessions(
             });
         }
         let members = string_array(&row.character_ids, &format!("{path}.character_ids"))?;
-        if members.len() < 2 {
-            return Err(malformed(format!("{path}.character_ids")));
-        }
         for member in members
             .iter()
             .filter(|id| !contains_case_insensitive(&character_ids, id))
@@ -538,16 +622,11 @@ fn map_sessions(
                 reason: crate::LegacyImportSkipReason::MissingCharacter,
             });
         }
-        let muted = string_array(
+        let mut muted = string_array(
             &row.muted_character_ids,
             &format!("{path}.muted_character_ids"),
         )?;
-        if muted
-            .iter()
-            .any(|id| !contains_case_insensitive_slice(&members, id))
-        {
-            return Err(orphan(format!("{path}.muted_character_ids")));
-        }
+        muted.retain(|id| contains_case_insensitive_slice(&members, id));
         if row
             .persona_id
             .as_deref()
@@ -740,9 +819,24 @@ fn map_sessions(
             }
         };
         let created_at = timestamp(row.created_at, &format!("{path}.created_at"))?;
-        let updated_at = timestamp(row.updated_at, &format!("{path}.updated_at"))?;
-        if created_at > updated_at || row.memory_summary_token_count < 0 {
-            return Err(malformed(format!("{path}.timestamps_or_memory_count")));
+        let updated_at = legacy_updated_at(
+            created_at,
+            row.updated_at,
+            LegacyBackupDocumentKind::GroupSessions,
+            notices,
+        );
+        if row.memory_summary_token_count < 0 {
+            row.memory_summary_token_count = 0;
+            notices.push(notice(
+                LegacyBackupConversionNoticeKind::Lossy,
+                &format!("{path}.memory_summary_token_count"),
+            ));
+        }
+        if row.memory_progress_step.take_if(|step| *step < 0).is_some() {
+            notices.push(notice(
+                LegacyBackupConversionNoticeKind::Lossy,
+                &format!("{path}.memory_progress_step"),
+            ));
         }
         let participation = map_participation(
             row.participation,
@@ -844,7 +938,6 @@ fn map_participation(
             &format!("{session_path}.participation[].source_order"),
         ));
     }
-    let mut character_ids = BTreeSet::new();
     rows.into_iter()
         .enumerate()
         .map(|(index, row)| {
@@ -861,9 +954,6 @@ fn map_participation(
                     reason: crate::LegacyImportSkipReason::MissingCharacter,
                 });
             }
-            if !character_ids.insert(row.character_id.to_ascii_lowercase()) {
-                return Err(malformed(format!("{path}.character_id")));
-            }
             Ok(LegacyBackupGroupParticipation {
                 source_id: row.id,
                 ordinal: u64::try_from(index).map_err(|_| {
@@ -877,7 +967,7 @@ fn map_participation(
                     row.last_spoke_turn,
                     &format!("{path}.last_spoke_turn"),
                 )?,
-                last_spoke_at: optional_count(row.last_spoke_at, &format!("{path}.last_spoke_at"))?,
+                last_spoke_at: row.last_spoke_at,
             })
         })
         .collect()
@@ -902,7 +992,7 @@ fn map_messages(
         .collect::<BTreeSet<_>>();
     let mut messages = Vec::with_capacity(rows.len());
     let mut ordering_keys = BTreeSet::new();
-    for (index, row) in rows.into_iter().enumerate() {
+    for (index, mut row) in rows.into_iter().enumerate() {
         let path = format!("{session_path}.messages[{index}]");
         report_extra(&path, &row.extra, notices);
         validate_identifier(&row.id, &format!("{path}.id"))?;
@@ -954,6 +1044,12 @@ fn map_messages(
             notices.push(notice(
                 LegacyBackupConversionNoticeKind::Lossy,
                 &format!("{path}.parent_message_id"),
+            ));
+        }
+        if repair_message_content(&mut row.content) {
+            notices.push(notice(
+                LegacyBackupConversionNoticeKind::Lossy,
+                &format!("{path}.content"),
             ));
         }
         validate_text(&row.content, &format!("{path}.content"))?;
@@ -1072,12 +1168,18 @@ fn map_variants(
     }
     rows.into_iter()
         .enumerate()
-        .map(|(index, row)| {
+        .map(|(index, mut row)| {
             let path = format!("{message_path}.variants[{index}]");
             report_extra(&path, &row.extra, notices);
             validate_identifier(&row.id, &format!("{path}.id"))?;
             if !all_ids.insert(row.id.clone()) {
                 return Err(malformed(format!("{path}.id")));
+            }
+            if repair_message_content(&mut row.content) {
+                notices.push(notice(
+                    LegacyBackupConversionNoticeKind::Lossy,
+                    &format!("{path}.content"),
+                ));
             }
             validate_text(&row.content, &format!("{path}.content"))?;
             if row
@@ -1449,14 +1551,12 @@ fn string_array(raw: &str, field: &str) -> Result<Vec<String>, LegacyBackupGroup
             reason: "string array json exceeds the size limit",
         });
     }
-    let values: Vec<String> = serde_json::from_str(raw).map_err(|_| malformed(field))?;
+    let mut values: Vec<String> = serde_json::from_str(raw).map_err(|_| malformed(field))?;
     let mut seen = BTreeSet::new();
     for value in &values {
         validate_identifier(value, field)?;
-        if !seen.insert(value.to_ascii_lowercase()) {
-            return Err(malformed(field));
-        }
     }
+    values.retain(|value| seen.insert(value.to_ascii_lowercase()));
     Ok(values)
 }
 
@@ -1562,11 +1662,6 @@ fn notice(kind: LegacyBackupConversionNoticeKind, field: &str) -> LegacyBackupCo
 
 fn malformed(field: impl Into<String>) -> LegacyBackupGroupSessionError {
     LegacyBackupGroupSessionError::Malformed {
-        field: field.into(),
-    }
-}
-fn orphan(field: impl Into<String>) -> LegacyBackupGroupSessionError {
-    LegacyBackupGroupSessionError::Orphan {
         field: field.into(),
     }
 }
@@ -2303,23 +2398,41 @@ mod tests {
     }
 
     #[test]
-    fn group_sessions_clear_links_to_missing_groups() {
+    fn group_sessions_with_missing_profiles_use_their_saved_settings() {
         let characters = vec![id(90), id(91)];
         let group = id(92);
         let root = id(93);
         let mut row = session(&root, &group, &characters, None, &root, None, Vec::new());
         row["group_character_id"] = json!(id(94));
         let plan = plan_legacy_backup_group_sessions(source(json!([row]), &characters, &group))
-            .expect("a missing group link is cleared");
-        assert_eq!(plan.sessions[0].group_source_id, None);
+            .expect("the group is rebuilt");
+        assert_eq!(plan.sessions[0].group_source_id, Some(id(94)));
+        assert_eq!(plan.sessions[0].speaker_selection, "director_action");
+        assert!(plan.skipped.is_empty());
+    }
+
+    #[test]
+    fn separately_created_participation_records_for_the_same_member_survive() {
+        let characters = vec![id(70), id(71)];
+        let group = id(73);
+        let root = id(74);
+        let mut row = session(&root, &group, &characters, None, &root, None, Vec::new());
+        let mut other = row["participation"][0].clone();
+        other["id"] = json!(id(75));
+        other["last_spoke_at"] = json!(-25);
+        row["participation"]
+            .as_array_mut()
+            .expect("participation")
+            .push(other);
+        let plan = plan_legacy_backup_group_sessions(source(json!([row]), &characters, &group))
+            .expect("participation");
+        let records = &plan.sessions[0].participation;
+        assert_eq!(records.len(), 3);
         assert_eq!(
-            plan.skipped,
-            vec![crate::LegacyImportSkip {
-                kind: crate::LegacyImportSkipKind::GroupReference,
-                source_key: format!("group_sessions.group_character_id:{root}"),
-                reason: crate::LegacyImportSkipReason::MissingGroup,
-            }]
+            records[0].character_source_id,
+            records[2].character_source_id
         );
+        assert_eq!(records[2].last_spoke_at, Some(-25));
     }
 
     #[test]

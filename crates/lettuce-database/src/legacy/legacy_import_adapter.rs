@@ -1154,11 +1154,9 @@ impl LegacyImportRepository for Database {
                 .map_err(|_| LegacyImportRepositoryError::InvalidInput)
         };
         for record in &request.records {
-            let model_profile_id = record
-                .model_id
-                .parse::<ModelProfileId>()
-                .ok()
-                .and_then(|id| assignments.models.get(&id))
+            let model_profile_id = assignments
+                .models
+                .get(&lettuce_transfer::legacy_model_profile_id(&record.model_id))
                 .map(ToString::to_string);
             transaction
                 .execute(
@@ -1166,8 +1164,7 @@ impl LegacyImportRepository for Database {
                     params![
                         request.run_id.to_string(),
                         record.source_id,
-                        i64::try_from(record.timestamp)
-                            .map_err(|_| LegacyImportRepositoryError::InvalidInput)?,
+                        record.timestamp,
                         record.session_id,
                         record.character_id,
                         record.character_name,
@@ -1269,11 +1266,11 @@ impl LegacyImportRepository for Database {
             if entry.assets.len() != generation.images.len() {
                 return Err(LegacyImportRepositoryError::InvalidInput);
             }
-            let model_profile_id = generation
-                .model_id
-                .parse::<ModelProfileId>()
-                .ok()
-                .and_then(|id| assignments.models.get(&id))
+            let model_profile_id = assignments
+                .models
+                .get(&lettuce_transfer::legacy_model_profile_id(
+                    &generation.model_id,
+                ))
                 .map(ToString::to_string);
             transaction
                 .execute(

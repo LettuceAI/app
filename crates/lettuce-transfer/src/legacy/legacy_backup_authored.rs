@@ -17,6 +17,7 @@ use lettuce_types::{
 use serde::Deserialize;
 use serde_json::Value;
 
+use super::legacy_timestamp::legacy_updated_at;
 use crate::{
     BackupLorebookBindings, LegacyBackupConfigurationError, LegacyBackupConfigurationPlan,
     LegacyBackupConversionNotice, LegacyBackupConversionNoticeKind, LegacyBackupDocumentKind,
@@ -403,7 +404,7 @@ struct UnlinkedGroupSessionRow {
 impl UnlinkedGroupSessionRow {
     fn into_group_row(self) -> GroupRow {
         GroupRow {
-            id: self.id,
+            id: self.group_character_id.unwrap_or(self.id),
             name: self.name,
             character_ids: self.character_ids,
             muted_character_ids: self.muted_character_ids,
@@ -470,18 +471,15 @@ pub fn plan_legacy_backup_authored(
         document_rows(&configuration, LegacyBackupDocumentKind::GroupCharacters)?;
     let unlinked_sessions: Vec<UnlinkedGroupSessionRow> =
         document_rows(&configuration, LegacyBackupDocumentKind::GroupSessions)?;
-    let listed_groups = group_rows
+    let mut known_groups = group_rows
         .iter()
         .map(|row| row.id.to_ascii_lowercase())
         .collect::<BTreeSet<_>>();
     group_rows.extend(
         unlinked_sessions
             .into_iter()
-            .filter(|session| {
-                session.group_character_id.is_none()
-                    && !listed_groups.contains(&session.id.to_ascii_lowercase())
-            })
-            .map(UnlinkedGroupSessionRow::into_group_row),
+            .map(UnlinkedGroupSessionRow::into_group_row)
+            .filter(|group| known_groups.insert(group.id.to_ascii_lowercase())),
     );
     let explicit_binding_rows: Option<Vec<CharacterLorebookRow>> =
         optional_rows(&configuration, LegacyBackupDocumentKind::CharacterLorebooks)?;
@@ -573,6 +571,11 @@ fn map_personas(
     let mut skipped = Vec::new();
     let mut personas = Vec::with_capacity(rows.len());
     let mut ids = BTreeSet::new();
+    let default_source_id = rows
+        .iter()
+        .filter(|row| row.is_default)
+        .min_by_key(|row| (row.created_at, &row.id))
+        .map(|row| row.id.clone());
     let mut default_persona_id = None;
     for mut row in rows {
         report_extra(LegacyBackupDocumentKind::Personas, &row.extra, notices);
@@ -593,13 +596,20 @@ fn map_personas(
                 crate::LegacyImportSkipReason::MalformedLegacyValue,
             ));
         }
-        validate_timestamps(
+        row.updated_at = legacy_updated_at(
             row.created_at,
             row.updated_at,
             LegacyBackupDocumentKind::Personas,
-        )?;
-        if row.is_default && default_persona_id.replace(id).is_some() {
-            return Err(malformed(LegacyBackupDocumentKind::Personas, "is_default"));
+            notices,
+        );
+        if row.is_default && default_source_id.as_ref() != Some(&row.id) {
+            skipped.push(crate::legacy_value_skip(
+                "personas.is_default",
+                &row.id,
+                crate::LegacyImportSkipReason::MalformedLegacyValue,
+            ));
+        } else if row.is_default {
+            default_persona_id = Some(id);
         }
         let persona_key = id.to_string();
         let design_references = if row
@@ -701,11 +711,12 @@ pub(crate) fn map_lorebooks(
                 crate::LegacyImportSkipReason::MalformedLegacyValue,
             ));
         }
-        validate_timestamps(
+        row.updated_at = legacy_updated_at(
             row.created_at,
             row.updated_at,
             LegacyBackupDocumentKind::Lorebooks,
-        )?;
+            notices,
+        );
         let detection_policy = match row.keyword_detection_mode.as_str() {
             "recent_message_window" => LegacyLorebookDetectionPolicy::RecentMessageWindow,
             "latest_user_message" => LegacyLorebookDetectionPolicy::LatestUserMessage,
@@ -720,7 +731,7 @@ pub(crate) fn map_lorebooks(
         };
         let mut entry_ids = BTreeSet::new();
         let mut entries = Vec::with_capacity(row.entries.len());
-        for entry in row.entries {
+        for mut entry in row.entries {
             report_extra(LegacyBackupDocumentKind::Lorebooks, &entry.extra, notices);
             let entry_id: lettuce_types::LorebookEntryId =
                 parse_id(&entry.id, LegacyBackupDocumentKind::Lorebooks, "entries.id")?;
@@ -730,11 +741,12 @@ pub(crate) fn map_lorebooks(
                 LegacyBackupDocumentKind::Lorebooks,
                 "entries.id",
             )?;
-            validate_timestamps(
+            entry.updated_at = legacy_updated_at(
                 entry.created_at,
                 entry.updated_at,
                 LegacyBackupDocumentKind::Lorebooks,
-            )?;
+                notices,
+            );
             let keywords =
                 serde_json::from_str::<Vec<String>>(&entry.keywords).unwrap_or_else(|_| {
                     skipped.push(crate::legacy_value_skip(
@@ -898,11 +910,12 @@ pub(crate) fn map_character_row(
             crate::LegacyImportSkipReason::MalformedLegacyValue,
         ));
     }
-    validate_timestamps(
+    row.updated_at = legacy_updated_at(
         row.created_at,
         row.updated_at,
         LegacyBackupDocumentKind::Characters,
-    )?;
+        notices,
+    );
     let profile = CharacterProfile {
         name: row.name,
         nickname: normalize(row.nickname),
@@ -1447,11 +1460,12 @@ fn map_groups(
                 crate::LegacyImportSkipReason::MalformedLegacyValue,
             ));
         }
-        validate_timestamps(
+        row.updated_at = legacy_updated_at(
             row.created_at,
             row.updated_at,
             LegacyBackupDocumentKind::GroupCharacters,
-        )?;
+            notices,
+        );
         let group_key = id.to_string();
         let mut member_ids = id_list::<CharacterId>(
             &row.character_ids,
@@ -2187,19 +2201,20 @@ fn parse_string_vec(
         .map(Option::unwrap_or_default)
 }
 
-fn id_list<T: FromStr + Ord>(
+fn id_list<T: FromStr + Ord + Copy>(
     value: &str,
     document: LegacyBackupDocumentKind,
     field: &str,
 ) -> Result<Vec<T>, LegacyBackupAuthoredError> {
     let values =
         serde_json::from_str::<Vec<String>>(value).map_err(|_| malformed(document, field))?;
-    let ids = values
-        .into_iter()
-        .map(|value| parse_id(&value, document, field))
-        .collect::<Result<Vec<_>, _>>()?;
-    if ids.iter().collect::<BTreeSet<_>>().len() != ids.len() {
-        return Err(malformed(document, field));
+    let mut seen = BTreeSet::new();
+    let mut ids = Vec::new();
+    for value in values {
+        let id = parse_id(&value, document, field)?;
+        if seen.insert(id) {
+            ids.push(id);
+        }
     }
     Ok(ids)
 }
@@ -2272,18 +2287,6 @@ fn require_nonblank(
     }
 }
 
-fn validate_timestamps(
-    created: i64,
-    updated: i64,
-    document: LegacyBackupDocumentKind,
-) -> Result<(), LegacyBackupAuthoredError> {
-    if updated < created {
-        Err(malformed(document, "timestamps"))
-    } else {
-        Ok(())
-    }
-}
-
 fn normalize(value: Option<String>) -> Option<String> {
     value
         .map(|value| value.trim().to_owned())
@@ -2336,7 +2339,7 @@ fn orphan(
 fn limit(document: LegacyBackupDocumentKind) -> LegacyBackupAuthoredError {
     LegacyBackupAuthoredError::LimitExceeded { document }
 }
-fn empty_json_array() -> String {
+pub(super) fn empty_json_array() -> String {
     "[]".to_owned()
 }
 fn default_true() -> bool {
@@ -2354,7 +2357,7 @@ fn default_keyword_match() -> String {
 fn default_card_style() -> String {
     "circle".to_owned()
 }
-fn default_mode() -> String {
+pub(super) fn default_mode() -> String {
     "roleplay".to_owned()
 }
 fn default_memory() -> String {
@@ -2363,7 +2366,7 @@ fn default_memory() -> String {
 fn default_gradient_source() -> String {
     "base".to_owned()
 }
-fn default_chat_type() -> String {
+pub(super) fn default_chat_type() -> String {
     "conversation".to_owned()
 }
 fn default_speaker_selection() -> String {
@@ -2383,7 +2386,9 @@ fn bool_or_integer<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<
     }
 }
 
-fn nullable_bool<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<bool, D::Error> {
+pub(super) fn nullable_bool<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> Result<bool, D::Error> {
     Option::<bool>::deserialize(deserializer).map(Option::unwrap_or_default)
 }
 
@@ -2591,6 +2596,26 @@ mod tests {
         assert!(plan.character_lorebooks[0].bindings[0].enabled);
         assert_eq!(plan.persona_lorebooks[0].bindings.len(), 1);
         assert!(plan.persona_lorebooks[0].bindings[0].enabled);
+    }
+
+    #[test]
+    fn multiple_defaults_keep_all_personas_and_select_the_oldest_like_legacy() {
+        let plan = plan(vec![document(LegacyBackupDocumentKind::Personas, json!([
+            {"id": id(12), "title": "Reader", "description": "First", "is_default": true, "created_at": 2, "updated_at": 2},
+            {"id": id(11), "title": "Author", "description": "Second", "is_default": true, "created_at": 1, "updated_at": 1}
+        ]))]).expect("personas");
+        assert_eq!(plan.personas.personas.len(), 2);
+        assert_eq!(
+            plan.personas
+                .default_persona_id
+                .expect("default")
+                .to_string(),
+            id(11)
+        );
+        assert_eq!(
+            plan.personas.skipped[0].source_key,
+            format!("personas.is_default:{}", id(12))
+        );
     }
 
     #[test]

@@ -39,8 +39,8 @@ pub struct LegacyBackupCompanionSharedMemory {
     pub relationship_states_json: String,
     pub relationship_states: Vec<LegacyBackupRelationshipState>,
     pub episodes: Vec<LegacyBackupCompanionEpisode>,
-    pub created_at: u64,
-    pub updated_at: u64,
+    pub created_at: i64,
+    pub updated_at: i64,
     pub memory_materialization: LegacyBackupCompanionMaterialization,
     pub soul_materialization: LegacyBackupCompanionMaterialization,
     pub relationship_materialization: LegacyBackupCompanionMaterialization,
@@ -325,14 +325,19 @@ fn map_states(
                 LegacyBackupCompanionMaterialization::ExactInitialSnapshot
             };
         }
+        let created_at = row.created_at;
+        let updated_at = super::legacy_timestamp::legacy_updated_at(
+            created_at,
+            row.updated_at,
+            LegacyBackupDocumentKind::CompanionSharedMemory,
+            notices,
+        );
         let mut counted = |value: i64, field: &str| {
             u64::try_from(value).unwrap_or_else(|_| {
                 skip_value(&format!("{path}.{field}"), skipped, notices);
                 0
             })
         };
-        let created_at = counted(row.created_at, "created_at");
-        let updated_at = counted(row.updated_at, "updated_at").max(created_at);
         let memory_summary_token_count =
             counted(row.memory_summary_token_count, "memory_summary_token_count");
         let memory_progress_step = row
@@ -1184,6 +1189,8 @@ mod tests {
                     .expect("relationship JSON"),
             )
             .expect("relationships");
+            row["created_at"] = json!(timestamp);
+            row["updated_at"] = json!(timestamp);
             relationships["__default__"]["lastInteractionAt"] = json!(timestamp);
             let raw = serde_json::to_string(&relationships).expect("relationship JSON");
             row["relationship_states"] = json!(&raw);
@@ -1204,8 +1211,8 @@ mod tests {
                 timestamp
             );
             assert_eq!(shared.relationship_states[0].state.interaction_count, 7);
-            assert_eq!(shared.created_at, 1);
-            assert_eq!(shared.updated_at, 20);
+            assert_eq!(shared.created_at, timestamp);
+            assert_eq!(shared.updated_at, timestamp);
         }
     }
 

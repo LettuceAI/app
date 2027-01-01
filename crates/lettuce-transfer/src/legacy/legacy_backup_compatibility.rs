@@ -317,8 +317,9 @@ pub enum LegacyBackupCompatibilityError {
 }
 
 pub fn plan_legacy_backup_compatibility(
-    inventory: LegacyBackupInventory,
+    mut inventory: LegacyBackupInventory,
 ) -> Result<LegacyBackupCompatibilityPlan, LegacyBackupCompatibilityError> {
+    super::legacy_backup_group_sessions::restore_group_overrides(&mut inventory);
     let coverage = build_coverage(&inventory)?;
     let mut meta_notices = validate_meta(&inventory)?;
     let images = crate::plan_legacy_backup_images(&inventory)?;
@@ -1042,6 +1043,40 @@ mod tests {
             ["usage_records:bad:prompt_tokens", "usage_records:good"]
         );
         assert_eq!(plan.legacy_import_plan().later_skips, plan.left_out);
+    }
+
+    #[test]
+    fn non_finite_cost_metadata_does_not_remove_the_charge_or_other_metadata() {
+        let mut source = inventory();
+        source.documents.push(LegacyBackupDocument {
+            kind: LegacyBackupDocumentKind::UsageRecords,
+            bytes: Zeroizing::new(
+                serde_json::to_vec(&serde_json::json!([{
+                    "id": "request", "timestamp": -1, "session_id": "s", "character_id": "c",
+                    "character_name": "M".repeat(20_000), "model_id": "m", "model_name": "m",
+                    "provider_id": "openai", "provider_label": "OpenAI", "success": true,
+                    "prompt_tokens": 42, "total_cost": 0.5, "metadata": [
+                        {"key":"api_cost","value":"inf"},
+                        {"key":"cost_reasoning","value":"NaN"},
+                        {"key":"cached_prompt_tokens","value":"5"}
+                    ]
+                }]))
+                .expect("usage"),
+            ),
+        });
+        let plan = plan_legacy_backup_recovering(|| {
+            Ok::<_, LegacyBackupCompatibilityError>(source.clone())
+        })
+        .expect("recovery");
+        plan.verify_seal().expect("sealed");
+        let record = &plan.usage_records().records[0];
+        assert_eq!(record.timestamp, -1);
+        assert_eq!(record.character_name.len(), 16_384);
+        assert_eq!(record.prompt_tokens, Some(42));
+        assert_eq!(record.metadata.len(), 1);
+        assert_eq!(record.metadata["cached_prompt_tokens"], "5");
+        assert_eq!(record.total_cost, Some(0.5));
+        assert!(plan.left_out.is_empty());
     }
 
     #[test]

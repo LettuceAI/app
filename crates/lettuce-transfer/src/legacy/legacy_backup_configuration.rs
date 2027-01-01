@@ -30,6 +30,7 @@ use serde::Deserialize;
 use serde_json::{Map, Value};
 use uuid::Uuid;
 
+use super::legacy_timestamp::legacy_updated_at;
 use crate::{
     LegacyBackupDocumentKind, LegacyBackupInventory, LegacyModelProfileCandidate,
     LegacyPendingProviderSecret, LegacyPromptCandidate, LegacyPromptEntryCandidate,
@@ -560,10 +561,12 @@ fn map_settings(
     skipped: &mut Vec<crate::LegacyImportSkip>,
 ) -> Result<LegacyBackupSettingsCandidate, LegacyBackupConfigurationError> {
     let created = row.created_at.unwrap_or(0);
-    let updated = row.updated_at.or(row.created_at).unwrap_or(0);
-    if created < 0 || updated < created {
-        return Err(malformed(LegacyBackupDocumentKind::Settings, "timestamps"));
-    }
+    let updated = legacy_updated_at(
+        created,
+        row.updated_at.unwrap_or(created),
+        LegacyBackupDocumentKind::Settings,
+        notices,
+    );
     let app = object_or_empty(
         parsed_settings_json(Some(&row.app_state), "app_state", skipped).unwrap_or(&Value::Null),
         LegacyBackupDocumentKind::Settings,
@@ -660,16 +663,23 @@ fn map_settings(
             group.structured_fallback_format = format;
         }
     }
-    let default_provider_account_id = parse_optional_id(
-        row.default_provider_credential_id.as_deref(),
-        LegacyBackupDocumentKind::Settings,
-        "default_provider_credential_id",
-    )?;
-    let default_model_profile_id = parse_optional_id(
-        row.default_model_id.as_deref(),
-        LegacyBackupDocumentKind::Settings,
-        "default_model_id",
-    )?;
+    let default_provider_account_id = row
+        .default_provider_credential_id
+        .as_deref()
+        .filter(|id| !id.trim().is_empty())
+        .map(|id| {
+            canonical_provider_id(
+                id,
+                notices,
+                LegacyBackupDocumentKind::Settings,
+                "default_provider_credential_id",
+            )
+        });
+    let default_model_profile_id = row
+        .default_model_id
+        .as_deref()
+        .filter(|id| !id.trim().is_empty())
+        .map(legacy_model_profile_id);
     let generator_model = advanced_id(advanced, "lorebookGeneratorModelId")?;
     let help_me_reply_model = advanced_id(advanced, "helpMeReplyModelId")?;
     let help_me_reply = map_help_me_reply(advanced, notices)?;
@@ -1983,12 +1993,6 @@ fn map_provider_models(
                 ));
             }
         };
-        if row.created_at < 0 {
-            return Err(malformed(
-                LegacyBackupDocumentKind::Models,
-                format!("[{index}].created_at"),
-            ));
-        }
         models.push(LegacyModelProfileCandidate {
             id,
             provider_account_id: provider_id,
@@ -2225,13 +2229,12 @@ fn map_prompts(
             ));
         }
         let created = row.created_at.unwrap_or(0);
-        let updated = row.updated_at.or(row.created_at).unwrap_or(0);
-        if created < 0 || updated < created {
-            return Err(malformed(
-                LegacyBackupDocumentKind::PromptTemplates,
-                format!("[{index}].timestamps"),
-            ));
-        }
+        let updated = legacy_updated_at(
+            created,
+            row.updated_at.unwrap_or(created),
+            LegacyBackupDocumentKind::PromptTemplates,
+            notices,
+        );
         prompts.push(LegacyPromptCandidate {
             source_id: row.id,
             name: row.name,
@@ -2252,6 +2255,19 @@ fn map_prompts(
     })
 }
 
+fn repair_audio_label(value: &mut String) -> bool {
+    let limit = lettuce_types::limits::MAX_LABEL_BYTES;
+    let trimmed = value.trim();
+    if trimmed.len() == value.len() && value.len() <= limit && !value.contains('\0') {
+        return false;
+    }
+    let repaired = trimmed[..trimmed.floor_char_boundary(limit)].replace('\0', "\u{fffd}");
+    *value = repaired[..repaired.floor_char_boundary(limit)]
+        .trim_end()
+        .to_owned();
+    true
+}
+
 fn map_audio(
     rows: Vec<AudioProviderRow>,
     voices: Vec<UserVoiceRow>,
@@ -2260,7 +2276,14 @@ fn map_audio(
     let mut providers = Vec::with_capacity(rows.len());
     let mut source_ids = BTreeMap::new();
     let mut secrets = Vec::new();
-    for (index, row) in rows.into_iter().enumerate() {
+    for (index, mut row) in rows.into_iter().enumerate() {
+        if repair_audio_label(&mut row.label) {
+            notices.push(notice(
+                LegacyBackupConversionNoticeKind::Lossy,
+                LegacyBackupDocumentKind::AudioProviders,
+                format!("[{index}].label"),
+            ));
+        }
         report_extra(
             LegacyBackupDocumentKind::AudioProviders,
             &format!("[{index}]."),
@@ -2273,12 +2296,12 @@ fn map_audio(
             LegacyBackupDocumentKind::AudioProviders,
             "label",
         )?;
-        if row.created_at < 0 || row.updated_at < row.created_at {
-            return Err(malformed(
-                LegacyBackupDocumentKind::AudioProviders,
-                format!("[{index}].timestamps"),
-            ));
-        }
+        let updated = legacy_updated_at(
+            row.created_at,
+            row.updated_at,
+            LegacyBackupDocumentKind::AudioProviders,
+            notices,
+        );
         report_unused_audio_fields(&row, index, notices);
         let id = canonical_audio_provider_id(&row.id, notices, &format!("[{index}].id"));
         if source_ids.insert(row.id, id).is_some()
@@ -2356,7 +2379,7 @@ fn map_audio(
             config,
             revision: Revision::INITIAL,
             created_at: TimestampMillis::new(row.created_at),
-            updated_at: TimestampMillis::new(row.updated_at),
+            updated_at: TimestampMillis::new(updated),
         };
         provider.validate().map_err(|_| {
             malformed(
@@ -2367,7 +2390,14 @@ fn map_audio(
         providers.push(provider);
     }
     let mut mapped_voices = Vec::with_capacity(voices.len());
-    for (index, row) in voices.into_iter().enumerate() {
+    for (index, mut row) in voices.into_iter().enumerate() {
+        if repair_audio_label(&mut row.name) {
+            notices.push(notice(
+                LegacyBackupConversionNoticeKind::Lossy,
+                LegacyBackupDocumentKind::UserVoices,
+                format!("[{index}].name"),
+            ));
+        }
         report_extra(
             LegacyBackupDocumentKind::UserVoices,
             &format!("[{index}]."),
@@ -2380,12 +2410,12 @@ fn map_audio(
                 format!("[{index}].provider_id"),
             )
         })?;
-        if row.created_at < 0 || row.updated_at < row.created_at {
-            return Err(malformed(
-                LegacyBackupDocumentKind::UserVoices,
-                format!("[{index}].timestamps"),
-            ));
-        }
+        let updated = legacy_updated_at(
+            row.created_at,
+            row.updated_at,
+            LegacyBackupDocumentKind::UserVoices,
+            notices,
+        );
         let id = canonical_voice_id(&row.id, notices, &format!("[{index}].id"));
         if mapped_voices.iter().any(|voice: &UserVoice| voice.id == id) {
             return Err(malformed(LegacyBackupDocumentKind::UserVoices, "id"));
@@ -2399,7 +2429,7 @@ fn map_audio(
             prompt: normalize_option(row.prompt),
             revision: Revision::INITIAL,
             created_at: TimestampMillis::new(row.created_at),
-            updated_at: TimestampMillis::new(row.updated_at),
+            updated_at: TimestampMillis::new(updated),
         };
         voice
             .validate()
@@ -2449,16 +2479,6 @@ fn map_provider_secrets(
         );
         require_nonblank(&row.service, LegacyBackupDocumentKind::Secrets, "service")?;
         require_nonblank(&row.account, LegacyBackupDocumentKind::Secrets, "account")?;
-        if row
-            .created_at
-            .zip(row.updated_at)
-            .is_some_and(|(created, updated)| created < 0 || updated < created)
-        {
-            return Err(malformed(
-                LegacyBackupDocumentKind::Secrets,
-                format!("[{index}].timestamps"),
-            ));
-        }
         if row.created_at.is_some() {
             notices.push(notice(
                 LegacyBackupConversionNoticeKind::Unsupported,
@@ -3677,6 +3697,7 @@ fn canonical_provider_id(
         ))
     })
 }
+
 pub(crate) fn canonical_model_id(
     value: &str,
     notices: &mut Vec<LegacyBackupConversionNotice>,
@@ -3688,12 +3709,22 @@ pub(crate) fn canonical_model_id(
             LegacyBackupDocumentKind::Models,
             field,
         ));
-        ModelProfileId::from_uuid(Uuid::new_v5(
-            &LEGACY_ID_NAMESPACE,
-            format!("model:{value}").as_bytes(),
-        ))
+        derived_model_id(value)
     })
 }
+
+#[must_use]
+pub fn legacy_model_profile_id(value: &str) -> ModelProfileId {
+    ModelProfileId::from_str(value).unwrap_or_else(|_| derived_model_id(value))
+}
+
+fn derived_model_id(value: &str) -> ModelProfileId {
+    ModelProfileId::from_uuid(Uuid::new_v5(
+        &LEGACY_ID_NAMESPACE,
+        format!("model:{value}").as_bytes(),
+    ))
+}
+
 fn canonical_audio_provider_id(
     value: &str,
     notices: &mut Vec<LegacyBackupConversionNotice>,
@@ -3841,30 +3872,13 @@ fn deterministic_secret_ref(value: &str) -> SecretRef {
     SecretRef::from_uuid(Uuid::new_v5(&LEGACY_ID_NAMESPACE, value.as_bytes()))
 }
 
-fn parse_optional_id<T: FromStr>(
-    value: Option<&str>,
-    document: LegacyBackupDocumentKind,
-    field: &str,
-) -> Result<Option<T>, LegacyBackupConfigurationError> {
-    value
-        .filter(|value| !value.trim().is_empty())
-        .map(|value| T::from_str(value).map_err(|_| malformed(document, field)))
-        .transpose()
-}
 fn advanced_id(
     object: &Map<String, Value>,
     key: &str,
 ) -> Result<Option<ModelProfileId>, LegacyBackupConfigurationError> {
-    normalized_string(object, key)?
-        .map(|value| {
-            ModelProfileId::from_str(&value).map_err(|_| {
-                malformed(
-                    LegacyBackupDocumentKind::Settings,
-                    format!("advanced_settings.{key}"),
-                )
-            })
-        })
-        .transpose()
+    Ok(normalized_string(object, key)?
+        .as_deref()
+        .map(legacy_model_profile_id))
 }
 fn normalized_string(
     object: &Map<String, Value>,

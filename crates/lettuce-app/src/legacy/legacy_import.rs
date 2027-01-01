@@ -282,7 +282,7 @@ fn validate_plan(
 
 fn legacy_value_skip(skip: &lettuce_transfer::LegacyImportSkip, prefixes: &[&str]) -> bool {
     use lettuce_transfer::LegacyImportSkipReason::{MalformedLegacyValue, UnknownLegacyValue};
-    const FALLBACKS: [(&str, lettuce_transfer::LegacyImportSkipReason); 22] = [
+    const FALLBACKS: [(&str, lettuce_transfer::LegacyImportSkipReason); 23] = [
         ("provider_credentials.config", MalformedLegacyValue),
         (
             "provider_credentials.config.sproutUrl",
@@ -294,6 +294,7 @@ fn legacy_value_skip(skip: &lettuce_transfer::LegacyImportSkip, prefixes: &[&str
         ("models.display_name", MalformedLegacyValue),
         ("prompt_templates.name", MalformedLegacyValue),
         ("personas.title", MalformedLegacyValue),
+        ("personas.is_default", MalformedLegacyValue),
         ("personas.nickname", MalformedLegacyValue),
         ("lorebooks.name", MalformedLegacyValue),
         ("provider_credentials.provider_id", UnknownLegacyValue),

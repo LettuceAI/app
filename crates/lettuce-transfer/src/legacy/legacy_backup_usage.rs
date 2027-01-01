@@ -20,7 +20,7 @@ pub struct LegacyBackupUsagePlan {
 #[derive(Debug, Clone, PartialEq)]
 pub struct LegacyBackupUsageRecord {
     pub source_id: String,
-    pub timestamp: u64,
+    pub timestamp: i64,
     pub session_id: String,
     pub character_id: String,
     pub character_name: String,
@@ -141,13 +141,18 @@ fn map_rows(
     for (index, mut row) in rows.into_iter().enumerate() {
         let path = format!("[{index}]");
         report_extra(&path, &row.extra, notices);
-        if let Some(message) = &mut row.error_message
-            && shorten_text(message)
-        {
-            notices.push(notice(
-                LegacyBackupConversionNoticeKind::Lossy,
-                &format!("{path}.error_message"),
-            ));
+        for (field, value) in [
+            ("character_name", Some(&mut row.character_name)),
+            ("model_name", Some(&mut row.model_name)),
+            ("provider_label", Some(&mut row.provider_label)),
+            ("error_message", row.error_message.as_mut()),
+        ] {
+            if value.is_some_and(shorten_text) {
+                notices.push(notice(
+                    LegacyBackupConversionNoticeKind::Lossy,
+                    &format!("{path}.{field}"),
+                ));
+            }
         }
         validate_text(&row.id, &format!("{path}.id"), false)?;
         if !ids.insert(row.id.clone()) {
@@ -156,11 +161,8 @@ fn map_rows(
         for (field, value) in [
             ("session_id", row.session_id.as_str()),
             ("character_id", row.character_id.as_str()),
-            ("character_name", row.character_name.as_str()),
             ("model_id", row.model_id.as_str()),
-            ("model_name", row.model_name.as_str()),
             ("provider_id", row.provider_id.as_str()),
-            ("provider_label", row.provider_label.as_str()),
         ] {
             validate_text(value, &format!("{path}.{field}"), true)?;
         }
@@ -172,12 +174,10 @@ fn map_rows(
                 validate_text(value, &format!("{path}.{field}"), true)?;
             }
         }
-        let timestamp =
-            u64::try_from(row.timestamp).map_err(|_| malformed(format!("{path}.timestamp")))?;
         let metadata = map_metadata(row.metadata, &path, notices)?;
         records.push(LegacyBackupUsageRecord {
             source_id: row.id,
-            timestamp,
+            timestamp: row.timestamp,
             session_id: row.session_id,
             character_id: row.character_id,
             character_name: row.character_name,
@@ -230,12 +230,36 @@ fn map_metadata(
         report_extra(&item_path, &row.extra, notices);
         validate_text(&row.key, &format!("{item_path}.key"), false)?;
         validate_text(&row.value, &format!("{item_path}.value"), true)?;
+        if is_cost(&row.key) && row.value.parse::<f64>().is_ok_and(|cost| !cost.is_finite()) {
+            notices.push(notice(
+                LegacyBackupConversionNoticeKind::Lossy,
+                &format!("{item_path}.value"),
+            ));
+            continue;
+        }
         validate_metadata_value(&row.key, &row.value, &format!("{item_path}.value"))?;
         if metadata.insert(row.key, row.value).is_some() {
             return Err(malformed(format!("{item_path}.key")));
         }
     }
     Ok(metadata)
+}
+
+fn is_cost(key: &str) -> bool {
+    matches!(
+        key,
+        "api_cost"
+            | "openrouter_api_cost"
+            | "cost_prompt_base"
+            | "cost_cache_read"
+            | "cost_cache_write"
+            | "cost_completion_base"
+            | "cost_reasoning"
+            | "cost_request"
+            | "cost_web_search"
+            | "cost_authoritative_total"
+            | "openrouter_authoritative_total_cost"
+    )
 }
 
 fn validate_metadata_value(
@@ -255,22 +279,8 @@ fn validate_metadata_value(
             | "cost_reasoning_tokens"
             | "cost_web_search_requests"
     );
-    let cost = matches!(
-        key,
-        "api_cost"
-            | "openrouter_api_cost"
-            | "cost_prompt_base"
-            | "cost_cache_read"
-            | "cost_cache_write"
-            | "cost_completion_base"
-            | "cost_reasoning"
-            | "cost_request"
-            | "cost_web_search"
-            | "cost_authoritative_total"
-            | "openrouter_authoritative_total_cost"
-    );
     if counter && value.parse::<u64>().is_err()
-        || cost
+        || is_cost(key)
             && value
                 .parse::<f64>()
                 .map_or(true, |parsed| !parsed.is_finite())

@@ -198,17 +198,14 @@ pub fn plan_legacy_backup_memory_embeddings(
         .find(|document| document.kind == LegacyBackupDocumentKind::MemoryEmbeddings);
     let mut notices = source.notices.clone();
     let mut skipped = Vec::new();
-    let owners = match document {
-        Some(document) => {
-            let rows: Vec<OwnerRow> =
-                serde_json::from_slice(&document.bytes).map_err(|_| malformed("$"))?;
-            map_owners(rows, &source, &mut skipped, &mut notices)?
-        }
+    let rows = match document {
+        Some(document) => serde_json::from_slice(&document.bytes).map_err(|_| malformed("$"))?,
         None => {
             notices.push(notice(LegacyBackupConversionNoticeKind::Absent, "$"));
             Vec::new()
         }
     };
+    let owners = map_owners(rows, &source, &mut skipped, &mut notices)?;
     notices.sort();
     notices.dedup();
     skipped.sort();
@@ -1120,24 +1117,26 @@ mod tests {
             { "id": "123456", "text": "The garden gate is blue.", "embedding": vec![0.25_f32; 64] }
         ]))
         .expect("memory JSON");
-        let plan = plan_legacy_backup_memory_embeddings(source(
-            Some(json!([])),
-            &raw,
-            &character_id,
-            &session_id,
-        ))
-        .expect("embedded memories");
-        assert_eq!(plan.owners.len(), 1);
-        assert_eq!(plan.owners[0].source_id, session_id);
-        assert_eq!(
-            plan.owners[0].kind,
-            LegacyBackupMemoryOwnerKind::DirectConversation
-        );
-        assert_eq!(plan.owners[0].memories[0].id, "123456");
-        assert_eq!(plan.owners[0].memories[0].embedding_dimensions, Some(64));
-        assert_eq!(plan.owners[0].memories[0].embedding.len(), 64);
-        assert_eq!(plan.owners[0].memories[0].text, "The garden gate is blue.");
-        assert!(plan.skipped.is_empty());
+        for standalone in [None, Some(json!([]))] {
+            let plan = plan_legacy_backup_memory_embeddings(source(
+                standalone,
+                &raw,
+                &character_id,
+                &session_id,
+            ))
+            .expect("embedded memories");
+            assert_eq!(plan.owners.len(), 1);
+            assert_eq!(plan.owners[0].source_id, session_id);
+            assert_eq!(
+                plan.owners[0].kind,
+                LegacyBackupMemoryOwnerKind::DirectConversation
+            );
+            assert_eq!(plan.owners[0].memories[0].id, "123456");
+            assert_eq!(plan.owners[0].memories[0].embedding_dimensions, Some(64));
+            assert_eq!(plan.owners[0].memories[0].embedding.len(), 64);
+            assert_eq!(plan.owners[0].memories[0].text, "The garden gate is blue.");
+            assert!(plan.skipped.is_empty());
+        }
     }
 
     #[test]

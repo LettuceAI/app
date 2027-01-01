@@ -3,6 +3,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::Deserialize;
 use serde_json::Value;
 
+use super::legacy_backup_authored::{default_mode, empty_json_array, nullable_bool};
+use super::legacy_timestamp::legacy_updated_at;
 use crate::{
     LegacyBackupConversionNotice, LegacyBackupConversionNoticeKind, LegacyBackupDocumentKind,
     LegacyBackupPricingPlan,
@@ -120,10 +122,12 @@ struct SessionRow {
     root_session_id: Option<String>,
     background_image_path: Option<String>,
     system_prompt: Option<String>,
+    #[serde(default = "default_mode")]
     mode: String,
     selected_scene_id: Option<String>,
     author_note: Option<String>,
     persona_id: Option<String>,
+    #[serde(default, deserialize_with = "nullable_bool")]
     persona_disabled: bool,
     voice_autoplay: Option<bool>,
     prompt_template_id: Option<String>,
@@ -136,14 +140,18 @@ struct SessionRow {
     top_k: Option<i64>,
     advanced_model_settings: Option<String>,
     companion_state: Option<String>,
+    #[serde(default = "empty_json_array")]
     memories: String,
     memory_embeddings: String,
     memory_summary: Option<String>,
+    #[serde(default)]
     memory_summary_token_count: i64,
+    #[serde(default = "empty_json_array")]
     memory_tool_events: String,
     memory_status: Option<String>,
     memory_error: Option<String>,
     memory_progress_step: Option<i64>,
+    #[serde(default, deserialize_with = "nullable_bool")]
     archived: bool,
     created_at: i64,
     updated_at: i64,
@@ -160,7 +168,9 @@ struct MessageRow {
     content: String,
     created_at: i64,
     effective_at: Option<i64>,
+    #[serde(default, deserialize_with = "nullable_bool")]
     visible_in_chat: bool,
+    #[serde(default, deserialize_with = "nullable_bool")]
     scene_edited: bool,
     prompt_tokens: Option<i64>,
     completion_tokens: Option<i64>,
@@ -174,9 +184,13 @@ struct MessageRow {
     mtp_stats: Option<String>,
     model_id: Option<String>,
     selected_variant_id: Option<String>,
+    #[serde(default, deserialize_with = "nullable_bool")]
     is_pinned: bool,
+    #[serde(default = "empty_json_array")]
     memory_refs: String,
+    #[serde(default = "empty_json_array")]
     used_lorebook_entries: String,
+    #[serde(default = "empty_json_array")]
     attachments: String,
     reasoning: Option<String>,
     parent_message_id: Option<String>,
@@ -355,9 +369,24 @@ fn map_sessions(
         validate_session_settings(&row, &path)?;
         let model_settings = session_model_settings(&row, &path, notices);
         let created_at = timestamp(row.created_at, &format!("{path}.created_at"))?;
-        let updated_at = timestamp(row.updated_at, &format!("{path}.updated_at"))?;
-        if created_at > updated_at {
-            return Err(malformed(format!("{path}.updated_at")));
+        let updated_at = legacy_updated_at(
+            created_at,
+            row.updated_at,
+            LegacyBackupDocumentKind::Sessions,
+            notices,
+        );
+        if row.memory_summary_token_count < 0 {
+            row.memory_summary_token_count = 0;
+            notices.push(notice(
+                LegacyBackupConversionNoticeKind::Lossy,
+                &format!("{path}.memory_summary_token_count"),
+            ));
+        }
+        if row.memory_progress_step.take_if(|step| *step < 0).is_some() {
+            notices.push(notice(
+                LegacyBackupConversionNoticeKind::Lossy,
+                &format!("{path}.memory_progress_step"),
+            ));
         }
         for (field, raw, expected) in [
             (
@@ -477,7 +506,7 @@ fn map_messages(
         .collect::<BTreeSet<_>>();
     let mut messages = Vec::with_capacity(rows.len());
     let mut tied_timestamps = BTreeSet::new();
-    for (index, row) in rows.into_iter().enumerate() {
+    for (index, mut row) in rows.into_iter().enumerate() {
         let path = format!("{session_path}.messages[{index}]");
         report_extra(&path, &row.extra, notices);
         validate_identifier(&row.id, &format!("{path}.id"))?;
@@ -519,6 +548,12 @@ fn map_messages(
                 source_key: format!("messages.model_id:{}", row.id),
                 reason: crate::LegacyImportSkipReason::MissingModelProfile,
             });
+        }
+        if repair_message_content(&mut row.content) {
+            notices.push(notice(
+                LegacyBackupConversionNoticeKind::Lossy,
+                &format!("{path}.content"),
+            ));
         }
         validate_text(&row.content, &format!("{path}.content"))?;
         for (field, raw) in [
@@ -621,10 +656,16 @@ fn map_variants(
     }
     rows.into_iter()
         .enumerate()
-        .map(|(index, row)| {
+        .map(|(index, mut row)| {
             let path = format!("{message_path}.variants[{index}]");
             report_extra(&path, &row.extra, notices);
             validate_identifier(&row.id, &format!("{path}.id"))?;
+            if repair_message_content(&mut row.content) {
+                notices.push(notice(
+                    LegacyBackupConversionNoticeKind::Lossy,
+                    &format!("{path}.content"),
+                ));
+            }
             validate_text(&row.content, &format!("{path}.content"))?;
             if !all_variant_ids.insert(row.id.clone()) {
                 return Err(malformed(format!("{path}.id")));
@@ -918,10 +959,6 @@ fn validate_session_settings(row: &SessionRow, path: &str) -> Result<(), LegacyB
     if row.mode.trim().is_empty() || row.mode.chars().any(char::is_control) {
         return Err(malformed(format!("{path}.mode")));
     }
-    if row.memory_summary_token_count < 0 || row.memory_progress_step.is_some_and(|value| value < 0)
-    {
-        return Err(malformed(format!("{path}.memory_settings")));
-    }
     Ok(())
 }
 
@@ -1016,12 +1053,9 @@ fn optional_string_array(
                 reason: "string array json exceeds the size limit",
             });
         }
-        let values: Vec<String> = serde_json::from_str(raw).map_err(|_| malformed(field))?;
-        if values.iter().any(|value| value.trim().is_empty())
-            || values.iter().collect::<BTreeSet<_>>().len() != values.len()
-        {
-            return Err(malformed(field));
-        }
+        let mut values: Vec<String> = serde_json::from_str(raw).map_err(|_| malformed(field))?;
+        let mut seen = BTreeSet::new();
+        values.retain(|value| !value.trim().is_empty() && seen.insert(value.to_ascii_lowercase()));
         Ok(values)
     })
     .transpose()
@@ -1043,6 +1077,14 @@ fn validate_identifier(value: &str, field: &str) -> Result<(), LegacyBackupSessi
     } else {
         Ok(())
     }
+}
+
+pub(super) fn repair_message_content(content: &mut String) -> bool {
+    if !content.contains('\0') {
+        return false;
+    }
+    *content = content.replace('\0', "\u{fffd}");
+    true
 }
 
 fn validate_text(value: &str, field: &str) -> Result<(), LegacyBackupSessionError> {
