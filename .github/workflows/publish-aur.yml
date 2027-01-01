@@ -85,7 +85,7 @@ jobs:
               const pkgname = `lettuceai${cuda ? '-cuda' : ''}${meta.dev ? '-dev' : ''}-bin`;
               const other = `lettuceai${cuda ? '' : '-cuda'}${meta.dev ? '-dev' : ''}-bin`;
               const archive = `LettuceAI_${meta.version}_${target}`;
-              const asset = `${archive}.tar.gz`;
+              const asset = `${archive}.deb`;
               const sha256 = checksums.get(asset);
               const published = assets.find(item => item.name === asset);
               if (!sha256 || !published || published.state !== 'uploaded' || published.size <= 0) throw new Error(`Missing published asset or checksum: ${asset}`);
@@ -97,7 +97,7 @@ jobs:
                 OPTDEPENDS: cuda ? '' : "'vulkan-driver: GPU acceleration for local models'",
                 CONFLICTS: [appname, other, ...(!meta.dev ? ['lettuceai-vulkan-bin'] : [])].map(name => `'${name}'`).join(' '),
                 APPNAME: appname, APP_ID: identifier, DISPLAY_NAME: meta.dev ? 'LettuceAI (Dev)' : 'LettuceAI',
-                ASSET: asset, ARCHIVE_DIR: archive, SHA256: sha256,
+                ASSET: asset, SHA256: sha256,
                 URL: `https://github.com/${context.repo.owner}/${context.repo.repo}/releases/download/${meta.tag}/${asset}`,
               };
               const recipe = template.replace(/@([A-Z0-9_]+)@/g, (_, key) => {
