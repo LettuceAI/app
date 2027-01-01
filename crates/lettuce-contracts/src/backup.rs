@@ -99,6 +99,28 @@ pub enum BackupWarning {
         purpose: String,
         stage: BackupSecretStage,
     },
+    /// Image or audio files that were already gone when the backup was made.
+    MissingFiles {
+        count: u32,
+    },
+    /// Damaged 2.x records or lost 2.x files that did not come over.
+    LeftOut {
+        record: LeftOutRecord,
+        count: u32,
+    },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[serde(rename_all = "snake_case")]
+pub enum LeftOutRecord {
+    Chats,
+    Messages,
+    Characters,
+    Personas,
+    Lorebooks,
+    Files,
+    Other,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

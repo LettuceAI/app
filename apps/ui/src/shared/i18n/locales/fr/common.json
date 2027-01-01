@@ -208,5 +208,18 @@
     "dismiss": "Continuer avec v5",
     "doneAction": "Terminé",
     "footnote": "Vos souvenirs enregistrés restent intacts. Vous pouvez revenir à v5 ou le supprimer à tout moment dans Paramètres → Mémoire."
+  },
+  "backupWarnings": {
+    "missingFiles": "Fichiers image et audio manquants : {{number}}",
+    "leftOut": "Impossible à transférer : {{items}}",
+    "records": {
+      "chats": "Discussions",
+      "messages": "Messages",
+      "characters": "Personnages",
+      "personas": "Personas",
+      "lorebooks": "Lorebooks",
+      "files": "Fichiers",
+      "other": "Autres"
+    }
   }
 }

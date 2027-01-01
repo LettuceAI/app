@@ -204,5 +204,18 @@
     "dismiss": "v5 のまま使う",
     "doneAction": "完了",
     "footnote": "保存済みの記憶はそのまま維持されます。設定 → メモリからいつでも v5 に戻したり削除したりできます。"
+  },
+  "backupWarnings": {
+    "missingFiles": "見つからない画像・音声ファイル: {{number}}",
+    "leftOut": "移行できなかった項目: {{items}}",
+    "records": {
+      "chats": "チャット",
+      "messages": "メッセージ",
+      "characters": "キャラクター",
+      "personas": "ペルソナ",
+      "lorebooks": "ロアブック",
+      "files": "ファイル",
+      "other": "その他"
+    }
   }
 }

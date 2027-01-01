@@ -204,5 +204,18 @@
     "dismiss": "继续使用 v5",
     "doneAction": "完成",
     "footnote": "已保存的记忆不会丢失。你随时可以在 设置 → 记忆 中切回或移除 v5。"
+  },
+  "backupWarnings": {
+    "missingFiles": "缺失的图片和音频文件：{{number}}",
+    "leftOut": "未能迁移：{{items}}",
+    "records": {
+      "chats": "聊天",
+      "messages": "消息",
+      "characters": "角色",
+      "personas": "人设",
+      "lorebooks": "世界书",
+      "files": "文件",
+      "other": "其他"
+    }
   }
 }

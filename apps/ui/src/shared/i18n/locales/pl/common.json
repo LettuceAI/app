@@ -210,5 +210,18 @@
     "dismiss": "Zostań przy v5",
     "doneAction": "Gotowe",
     "footnote": "Zapisane wspomnienia pozostają nienaruszone. W każdej chwili możesz wrócić do v5 lub go usunąć w Ustawienia → Pamięć."
+  },
+  "backupWarnings": {
+    "missingFiles": "Brakujące pliki obrazów i dźwięku: {{number}}",
+    "leftOut": "Nie udało się przenieść: {{items}}",
+    "records": {
+      "chats": "Czaty",
+      "messages": "Wiadomości",
+      "characters": "Postacie",
+      "personas": "Persony",
+      "lorebooks": "Lorebooki",
+      "files": "Pliki",
+      "other": "Inne"
+    }
   }
 }

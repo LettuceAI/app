@@ -206,5 +206,18 @@
     "dismiss": "Maradok a v5-nél",
     "doneAction": "Kész",
     "footnote": "A mentett emlékeid megmaradnak. A Beállítások → Memória menüben bármikor visszaválthatsz a v5-re vagy eltávolíthatod."
+  },
+  "backupWarnings": {
+    "missingFiles": "Hiányzó kép- és hangfájlok: {{number}}",
+    "leftOut": "Nem sikerült áthozni: {{items}}",
+    "records": {
+      "chats": "Csevegések",
+      "messages": "Üzenetek",
+      "characters": "Karakterek",
+      "personas": "Personák",
+      "lorebooks": "Lorebookok",
+      "files": "Fájlok",
+      "other": "Egyéb"
+    }
   }
 }

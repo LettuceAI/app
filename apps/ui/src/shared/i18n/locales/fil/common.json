@@ -206,5 +206,18 @@
     "dismiss": "Manatili sa v5",
     "doneAction": "Tapos na",
     "footnote": "Mananatiling ligtas ang iyong mga naka-save na alaala. Maaari kang bumalik o alisin ang v5 anumang oras sa Settings → Memory."
+  },
+  "backupWarnings": {
+    "missingFiles": "Mga nawawalang larawan at audio file: {{number}}",
+    "leftOut": "Hindi nailipat: {{items}}",
+    "records": {
+      "chats": "Mga chat",
+      "messages": "Mga mensahe",
+      "characters": "Mga karakter",
+      "personas": "Mga persona",
+      "lorebooks": "Mga lorebook",
+      "files": "Mga file",
+      "other": "Iba pa"
+    }
   }
 }

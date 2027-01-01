@@ -206,5 +206,18 @@
     "dismiss": "Fortsett med v5",
     "doneAction": "Ferdig",
     "footnote": "Lagrede minner forblir urørt. Du kan når som helst bytte tilbake til eller fjerne v5 i Innstillinger → Minne."
+  },
+  "backupWarnings": {
+    "missingFiles": "Manglende bilde- og lydfiler: {{number}}",
+    "leftOut": "Kunne ikke overføres: {{items}}",
+    "records": {
+      "chats": "Samtaler",
+      "messages": "Meldinger",
+      "characters": "Karakterer",
+      "personas": "Personas",
+      "lorebooks": "Lorebooks",
+      "files": "Filer",
+      "other": "Annet"
+    }
   }
 }

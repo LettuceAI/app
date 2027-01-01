@@ -41,11 +41,13 @@ where
 
 /// A finished backup and the account secrets it could not include because
 /// the secret store no longer holds their values. Those accounts restore
-/// without the value and need it entered again.
+/// without the value and need it entered again. `missing_files` counts the
+/// image and audio files that were already gone.
 #[derive(Debug, PartialEq, Eq)]
 pub struct ProviderBackupExport<W> {
     pub output: W,
     pub missing_secrets: Vec<ProviderBackupMissingSecret>,
+    pub missing_files: u32,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -141,6 +143,7 @@ where
             tracing::warn!(?error, "backup export: reading the backup graph failed")
         })?;
         self.mark_lost_media(&mut graph);
+        let missing_files = lost_files_in_use(&graph);
         tracing::info!("backup export: graph read");
         let requirements = provider_backup_secret_requirements(&graph).inspect_err(|error| {
             tracing::warn!(?error, "backup export: listing the required secrets failed")
@@ -320,6 +323,7 @@ where
                 )
             })?,
             missing_secrets,
+            missing_files,
         })
     }
 
@@ -528,6 +532,23 @@ pub enum ProviderBackupError {
     MediaIncomplete,
     #[error("protected conversation artifact export failed: {0}")]
     Artifact(#[from] ArtifactTransferError),
+}
+
+/// A file nothing uses any more is marked missing when it is cleaned up, so
+/// only the ones an asset still names count.
+fn lost_files_in_use(graph: &lettuce_transfer::ProviderBackupGraph) -> u32 {
+    let used = graph
+        .authored
+        .media_assets
+        .iter()
+        .map(|asset| asset.blob_id)
+        .collect::<std::collections::BTreeSet<_>>();
+    let lost = graph.authored.media_blobs.iter().filter(|blob| {
+        blob.state == lettuce_media::BlobState::Missing
+            && !lettuce_media::is_removed_image(&blob.content_hash)
+            && used.contains(&blob.id)
+    });
+    u32::try_from(lost.count()).unwrap_or(u32::MAX)
 }
 
 #[cfg(test)]
@@ -3059,6 +3080,7 @@ mod tests {
             .export("1.0.0", TimestampMillis::new(5), "backup password")
             .await
             .expect("a lost image does not stop the backup");
+        assert_eq!(export.missing_files, 1);
         let sections = open_backup(&export.output, "backup password").expect("open backup");
         assert!(
             !sections

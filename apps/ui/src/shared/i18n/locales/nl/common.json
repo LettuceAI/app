@@ -206,5 +206,18 @@
     "dismiss": "Blijf v5 gebruiken",
     "doneAction": "Klaar",
     "footnote": "Je opgeslagen herinneringen blijven behouden. Je kunt v5 altijd weer kiezen of verwijderen via Instellingen → Geheugen."
+  },
+  "backupWarnings": {
+    "missingFiles": "Ontbrekende afbeeldings- en audiobestanden: {{number}}",
+    "leftOut": "Kon niet worden overgezet: {{items}}",
+    "records": {
+      "chats": "Chats",
+      "messages": "Berichten",
+      "characters": "Personages",
+      "personas": "Persona's",
+      "lorebooks": "Lorebooks",
+      "files": "Bestanden",
+      "other": "Overig"
+    }
   }
 }

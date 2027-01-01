@@ -204,5 +204,18 @@
     "dismiss": "Tetap gunakan v5",
     "doneAction": "Selesai",
     "footnote": "Memori tersimpan Anda tetap aman. Anda dapat beralih kembali atau menghapus v5 kapan saja di Pengaturan → Memori."
+  },
+  "backupWarnings": {
+    "missingFiles": "File gambar dan audio yang hilang: {{number}}",
+    "leftOut": "Tidak dapat dipindahkan: {{items}}",
+    "records": {
+      "chats": "Obrolan",
+      "messages": "Pesan",
+      "characters": "Karakter",
+      "personas": "Persona",
+      "lorebooks": "Lorebook",
+      "files": "File",
+      "other": "Lainnya"
+    }
   }
 }

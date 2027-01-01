@@ -254,6 +254,8 @@ impl<'a, S: SecretStore + ?Sized> LegacyRestoreCoordinator<'a, S> {
             .location
             .active_path()
             .map_err(LegacyRestoreError::Location)?;
+        let mut warnings = import.compatibility.warnings().to_vec();
+        warnings.extend(lettuce_transfer::legacy_left_out_warnings(&import.plan));
         let name = format!("{}{DATABASE_EXTENSION}", OperationId::new());
         let database_path = self
             .location
@@ -315,11 +317,7 @@ impl<'a, S: SecretStore + ?Sized> LegacyRestoreCoordinator<'a, S> {
                 .map_err(LegacyRestoreError::Admission)?;
             check(
                 "switch",
-                Some((
-                    backend.database(),
-                    &database_path,
-                    import.compatibility.warnings(),
-                )),
+                Some((backend.database(), &database_path, &warnings)),
             )?;
             lifecycle
                 .finish_cutover(&name)
@@ -347,7 +345,7 @@ impl<'a, S: SecretStore + ?Sized> LegacyRestoreCoordinator<'a, S> {
             }
         };
         Ok(LegacyRestoreReceipt {
-            warnings: import.compatibility.warnings().to_vec(),
+            warnings,
             database_path,
             previous_database_path,
             run_id,

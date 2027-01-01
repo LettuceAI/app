@@ -208,5 +208,18 @@
     "dismiss": "Continuar usando v5",
     "doneAction": "Concluído",
     "footnote": "Suas memórias salvas permanecem intactas. Você pode voltar para o v5 ou removê-lo a qualquer momento em Configurações → Memória."
+  },
+  "backupWarnings": {
+    "missingFiles": "Arquivos de imagem e áudio ausentes: {{number}}",
+    "leftOut": "Não foi possível trazer: {{items}}",
+    "records": {
+      "chats": "Conversas",
+      "messages": "Mensagens",
+      "characters": "Personagens",
+      "personas": "Personas",
+      "lorebooks": "Lorebooks",
+      "files": "Arquivos",
+      "other": "Outros"
+    }
   }
 }

@@ -13,6 +13,7 @@ import { Backdrop } from "./components/Backdrop";
 import { StatusList, type StatusRow } from "./components/StatusList";
 import { finishedStages, migrationStages, stageCompletion, useLegacyMigration } from "./data/migration";
 import { DownloadCard } from "@/entities/download";
+import { useBackupWarningText } from "@/entities/job";
 import { modelsNeededAfterMove, useModelInstalls } from "./data/models";
 import { IntroFlow, type IntroPage } from "./intro/IntroFlow";
 import { listenForStepRequests, takeRequestedStep, type ReachableStep } from "./step-request";
@@ -107,6 +108,7 @@ export function WelcomeBackPage() {
 
   const kinds = needed.length > 1 ? "both" : needed[0] === "emotion" ? "emotion" : "memory";
   const finished = finishedStages(migration.state.job);
+  const leftOut = useBackupWarningText()(migration.state.job);
   const failed = migration.state.phase === "failed";
 
   const center = (children: ReactNode) => (
@@ -233,7 +235,7 @@ export function WelcomeBackPage() {
           </motion.span>
         </span>
         <div className="mt-7">{title(t("done.title"), "hero")}</div>
-        <p className="mt-4 text-lg text-fg-2">{t("done.body")}</p>
+        {leftOut ? <p className="mt-4 max-w-md whitespace-pre-line text-lg text-fg-2">{leftOut}</p> : <p className="mt-4 text-lg text-fg-2">{t("done.body")}</p>}
       </>,
     ),
     upgrade: center(

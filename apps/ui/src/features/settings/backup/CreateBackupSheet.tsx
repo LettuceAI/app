@@ -5,7 +5,7 @@ import { Alert, Button, Field, Progress, SecretInput, Sheet, Text, toast } from 
 import type { ApiClient } from "@/api/client";
 import type { JobView } from "@/api/generated/bindings";
 import { queryKeys } from "@/api/query-keys";
-import { watchJob } from "@/entities/job";
+import { useBackupWarningText, watchJob } from "@/entities/job";
 import { minPasswordLength, useBackupFailureText } from "./backup-data";
 
 function suggestedName(now: Date) {
@@ -17,6 +17,7 @@ export function CreateBackupSheet({ api, open, onClose }: { api: ApiClient; open
   const { t } = useTranslation("settings");
   const { t: common } = useTranslation();
   const failureText = useBackupFailureText();
+  const warningText = useBackupWarningText();
   const queryClient = useQueryClient();
   const [password, setPassword] = useState("");
   const [confirmation, setConfirmation] = useState("");
@@ -34,7 +35,7 @@ export function CreateBackupSheet({ api, open, onClose }: { api: ApiClient; open
   const finish = async (view: JobView) => {
     await queryClient.invalidateQueries({ queryKey: queryKeys.backups.all });
     const warnings = view.result?.type === "backup_exported" ? view.result.warnings.length : 0;
-    if (warnings > 0) toast.warning(t("backup.create.warnings", { count: warnings }));
+    if (warnings > 0) toast.warning(t("backup.create.warnings", { count: warnings }), warningText(view), { duration: 15_000 });
     else toast.success(t("backup.create.done"));
     onClose();
   };

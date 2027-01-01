@@ -395,7 +395,7 @@ impl ClaimedJob for Work {
             self.detail.size = Some(context.files().describe(&uri).map_err(file_error)?.size);
             let mut input = context.files().open(&uri).map_err(file_error)?;
             self.detail.publication_header = Some(lettuce_transfer::read_backup_header_bytes(&mut input).map_err(super::failed())?.1);
-            self.detail.warnings = export.missing_secrets.into_iter().map(|missing| dto::BackupWarning::MissingSecret { owner: format!("{:?}", missing.owner), purpose: format!("{:?}", missing.purpose) }).collect();
+            self.detail.warnings = export.missing_secrets.into_iter().map(|missing| dto::BackupWarning::MissingSecret { owner: format!("{:?}", missing.owner), purpose: format!("{:?}", missing.purpose) }).chain((export.missing_files > 0).then_some(dto::BackupWarning::MissingFiles { count: export.missing_files })).collect();
             if self.cancellation.is_cancelled() { return Err(error(ApiErrorCode::Cancelled, dto::BackupFailureReason::Cancelled)); }
             checkpoint(&context, &self.claim, &self.detail, "publish", true)?;
             let uri = context.files().publish_backup(&uri, self.detail.target.as_deref(), &self.detail.final_name, &protected).map_err(file_error)?;

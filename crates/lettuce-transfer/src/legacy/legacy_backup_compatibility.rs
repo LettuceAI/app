@@ -665,13 +665,15 @@ fn validate_meta(
     let mut notices = inventory
         .warnings
         .iter()
-        .map(|warning| {
-            let crate::LegacyBackupWarning::UnknownEntry { name } = warning;
-            LegacyBackupConversionNotice {
+        .filter_map(|warning| {
+            let crate::LegacyBackupWarning::UnknownEntry { name } = warning else {
+                return None;
+            };
+            Some(LegacyBackupConversionNotice {
                 kind: crate::LegacyBackupConversionNoticeKind::Unsupported,
                 document: LegacyBackupDocumentKind::Meta,
                 field: format!("archive:{name}"),
-            }
+            })
         })
         .collect::<Vec<_>>();
     let Some(document) = inventory
@@ -1043,6 +1045,7 @@ mod tests {
             ["usage_records:bad:prompt_tokens", "usage_records:good"]
         );
         assert_eq!(plan.legacy_import_plan().later_skips, plan.left_out);
+        assert!(crate::legacy_left_out_warnings(&plan.legacy_import_plan()).is_empty());
     }
 
     #[test]

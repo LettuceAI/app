@@ -184,6 +184,25 @@ pub async fn legacy_backup_restore(
     .await
 }
 
+fn legacy_warning(warning: lettuce_transfer::LegacyBackupWarning) -> dto::BackupWarning {
+    use lettuce_transfer::{LegacyBackupWarning as Warning, LegacyLeftOut as Record};
+    match warning {
+        Warning::UnknownEntry { name } => dto::BackupWarning::UnknownArchiveEntry { name },
+        Warning::LeftOut { record, count } => dto::BackupWarning::LeftOut {
+            record: match record {
+                Record::Chats => dto::LeftOutRecord::Chats,
+                Record::Messages => dto::LeftOutRecord::Messages,
+                Record::Characters => dto::LeftOutRecord::Characters,
+                Record::Personas => dto::LeftOutRecord::Personas,
+                Record::Lorebooks => dto::LeftOutRecord::Lorebooks,
+                Record::Files => dto::LeftOutRecord::Files,
+                Record::Other => dto::LeftOutRecord::Other,
+            },
+            count,
+        },
+    }
+}
+
 pub async fn legacy_database_import(
     context: &ApiContext,
     request: dto::LegacyDatabaseImportRequest,
@@ -653,15 +672,7 @@ impl Work {
             remove_workspace(context, self.claim.job_id)?;
             let mut detail = self.detail.clone();
             detail.target = Some(path.to_owned());
-            detail.warnings = warnings
-                .iter()
-                .cloned()
-                .map(|warning| match warning {
-                    lettuce_transfer::LegacyBackupWarning::UnknownEntry { name } => {
-                        dto::BackupWarning::UnknownArchiveEntry { name }
-                    }
-                })
-                .collect();
+            detail.warnings = warnings.iter().cloned().map(legacy_warning).collect();
             database
                 .admit_job_with_detail_and_id(
                     spec(&detail)?,
@@ -843,7 +854,7 @@ impl Work {
                         )
                         .await
                 };
-                receipt.map(|receipt| receipt.warnings.into_iter().map(|warning| match warning { lettuce_transfer::LegacyBackupWarning::UnknownEntry { name } => dto::BackupWarning::UnknownArchiveEntry { name } }).collect())
+                receipt.map(|receipt| receipt.warnings.into_iter().map(legacy_warning).collect())
                     .map_err(|failure| { tracing::warn!(job_id = %self.claim.job_id, error = ?failure, "the legacy restore failed"); legacy_restore_failure_label(failure) })
             }
         };

@@ -1094,7 +1094,11 @@ export type BackupRestoreRequest = {
 
 export type BackupSecretStage = "status" | "store";
 
-export type BackupWarning = { type: "unknown_archive_entry"; name: string } | { type: "missing_secret"; owner: string; purpose: string } | { type: "app_secret_unavailable"; purpose: string; stage: BackupSecretStage };
+export type BackupWarning = { type: "unknown_archive_entry"; name: string } | { type: "missing_secret"; owner: string; purpose: string } | { type: "app_secret_unavailable"; purpose: string; stage: BackupSecretStage } |
+/**  Image or audio files that were already gone when the backup was made. */
+{ type: "missing_files"; count: number } |
+/**  Damaged 2.x records or lost 2.x files that did not come over. */
+{ type: "left_out"; record: LeftOutRecord; count: number };
 
 /**
  *  Why a branch cannot be deleted: it is the conversation's first branch or
@@ -5129,6 +5133,8 @@ export type LaunchGroupRequest = {
 export type LaunchGroupResponse = {
 	conversation_id: string,
 };
+
+export type LeftOutRecord = "chats" | "messages" | "characters" | "personas" | "lorebooks" | "files" | "other";
 
 export type LegacyConflictCurrent = { type: "value"; value: unknown } | { type: "not_mapped" };
 

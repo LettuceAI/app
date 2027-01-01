@@ -204,5 +204,18 @@
     "dismiss": "v5 계속 사용",
     "doneAction": "완료",
     "footnote": "저장된 기억은 그대로 유지됩니다. 설정 → 메모리에서 언제든 v5로 되돌리거나 삭제할 수 있습니다."
+  },
+  "backupWarnings": {
+    "missingFiles": "누락된 이미지 및 오디오 파일: {{number}}",
+    "leftOut": "가져오지 못한 항목: {{items}}",
+    "records": {
+      "chats": "채팅",
+      "messages": "메시지",
+      "characters": "캐릭터",
+      "personas": "페르소나",
+      "lorebooks": "로어북",
+      "files": "파일",
+      "other": "기타"
+    }
   }
 }

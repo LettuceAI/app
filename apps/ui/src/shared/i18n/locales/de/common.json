@@ -206,5 +206,18 @@
     "dismiss": "Weiterhin v5 nutzen",
     "doneAction": "Fertig",
     "footnote": "Deine gespeicherten Erinnerungen bleiben erhalten. Du kannst v5 jederzeit unter Einstellungen → Speicher wieder wählen oder entfernen."
+  },
+  "backupWarnings": {
+    "missingFiles": "Fehlende Bild- und Audiodateien: {{number}}",
+    "leftOut": "Konnte nicht übernommen werden: {{items}}",
+    "records": {
+      "chats": "Chats",
+      "messages": "Nachrichten",
+      "characters": "Charaktere",
+      "personas": "Personas",
+      "lorebooks": "Lorebooks",
+      "files": "Dateien",
+      "other": "Sonstiges"
+    }
   }
 }

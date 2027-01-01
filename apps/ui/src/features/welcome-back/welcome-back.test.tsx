@@ -32,7 +32,7 @@ const importJob: JobView_Serialize = {
   result: null,
 };
 
-async function reachDone() {
+async function reachDone(job = importJob) {
   const updates: AppUiStateUpdateRequest[] = [];
   const transport = createMockTransport({
     calls: {
@@ -46,7 +46,7 @@ async function reachDone() {
       embeddingStatus: () => ok([]),
       conversationsList: () => ok({ items: [], next_cursor: null }),
     },
-    streams: { jobWatch: () => ok(importJob) },
+    streams: { jobWatch: () => ok(job) },
   });
   const runtime = await createAppRuntime({
     transport,
@@ -129,6 +129,22 @@ describe("welcome after Welcome back", () => {
     press("Open LettuceAI");
     await waitFor(() => expect(updates).toHaveLength(2));
     expect(updates[1]!.patch).toMatchObject({ onboarding: { completed: true } });
+  }, 20_000);
+
+  it("names what could not be brought over", async () => {
+    await reachDone({
+      ...importJob,
+      result: {
+        type: "backup_restored",
+        kept_file: "old.db",
+        warnings: [
+          { type: "left_out", record: "chats", count: 2 },
+          { type: "left_out", record: "files", count: 5 },
+        ],
+      },
+    });
+    expect(screen.getByText("Could not be brought over: Chats: 2, Files: 5")).toBeTruthy();
+    expect(screen.queryByText("Everything is where you left it.")).toBeNull();
   }, 20_000);
 });
 

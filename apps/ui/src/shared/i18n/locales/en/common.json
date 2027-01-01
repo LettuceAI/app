@@ -206,5 +206,18 @@
       "onDevice": "On device",
       "providerOff": "Provider turned off"
     }
+  },
+  "backupWarnings": {
+    "missingFiles": "Missing image and audio files: {{number}}",
+    "leftOut": "Could not be brought over: {{items}}",
+    "records": {
+      "chats": "Chats",
+      "messages": "Messages",
+      "characters": "Characters",
+      "personas": "Personas",
+      "lorebooks": "Lorebooks",
+      "files": "Files",
+      "other": "Other items"
+    }
   }
 }

@@ -210,5 +210,18 @@
     "dismiss": "Zůstat u v5",
     "doneAction": "Hotovo",
     "footnote": "Uložené vzpomínky zůstanou zachovány. K v5 se můžete kdykoli vrátit nebo jej odebrat v Nastavení → Paměť."
+  },
+  "backupWarnings": {
+    "missingFiles": "Chybějící obrázky a zvukové soubory: {{number}}",
+    "leftOut": "Nepodařilo se přenést: {{items}}",
+    "records": {
+      "chats": "Chaty",
+      "messages": "Zprávy",
+      "characters": "Postavy",
+      "personas": "Persony",
+      "lorebooks": "Lorebooky",
+      "files": "Soubory",
+      "other": "Ostatní"
+    }
   }
 }

@@ -6,7 +6,7 @@ import { Alert, Button, confirm, Field, KeyValue, Progress, SecretInput, Sheet, 
 import { isApiFailure, type ApiClient } from "@/api/client";
 import type { BackupHeaderView, FileSource, JobView } from "@/api/generated/bindings";
 import { queryKeys } from "@/api/query-keys";
-import { jobFailureDetails, watchJob } from "@/entities/job";
+import { jobFailureDetails, useBackupWarningText, watchJob } from "@/entities/job";
 import { checkRestoredModels } from "./restored-models";
 
 const STAGES = { current: ["decode", "stage", "write", "verify", "switch"], legacy: ["decode", "stage", "write", "switch"] } as const;
@@ -20,6 +20,7 @@ function elapsedText(seconds: number) {
 export function RestoreSheet({ api, source, header, onClose }: { api: ApiClient; source: FileSource; header: BackupHeaderView; onClose: () => void }) {
   const { t, i18n } = useTranslation("opened-files");
   const { t: common } = useTranslation();
+  const warningText = useBackupWarningText();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const [password, setPassword] = useState("");
@@ -66,7 +67,7 @@ export function RestoreSheet({ api, source, header, onClose }: { api: ApiClient;
     await queryClient.invalidateQueries();
     await navigate({ to: "/", replace: true });
     const warnings = view.result?.type === "backup_restored" ? view.result.warnings.length : 0;
-    if (warnings > 0) toast.warning(t("restore.warnings", { count: warnings }));
+    if (warnings > 0) toast.warning(t("restore.warnings", { count: warnings }), warningText(view), { duration: 15_000 });
     else toast.success(t("restore.done"));
     checkRestoredModels();
   };

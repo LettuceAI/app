@@ -204,5 +204,18 @@
     "dismiss": "Tiếp tục dùng v5",
     "doneAction": "Xong",
     "footnote": "Ký ức đã lưu vẫn được giữ nguyên. Bạn có thể chuyển lại hoặc xóa v5 bất cứ lúc nào trong Cài đặt → Bộ nhớ."
+  },
+  "backupWarnings": {
+    "missingFiles": "Tệp hình ảnh và âm thanh bị thiếu: {{number}}",
+    "leftOut": "Không thể chuyển sang: {{items}}",
+    "records": {
+      "chats": "Cuộc trò chuyện",
+      "messages": "Tin nhắn",
+      "characters": "Nhân vật",
+      "personas": "Persona",
+      "lorebooks": "Lorebook",
+      "files": "Tệp",
+      "other": "Mục khác"
+    }
   }
 }

@@ -206,5 +206,18 @@
       "onDevice": "Cihazda",
       "providerOff": "Sağlayıcı kapalı"
     }
+  },
+  "backupWarnings": {
+    "missingFiles": "Eksik görsel ve ses dosyaları: {{number}}",
+    "leftOut": "Taşınamayanlar: {{items}}",
+    "records": {
+      "chats": "Sohbetler",
+      "messages": "Mesajlar",
+      "characters": "Karakterler",
+      "personas": "Personalar",
+      "lorebooks": "Lorebook'lar",
+      "files": "Dosyalar",
+      "other": "Diğer"
+    }
   }
 }

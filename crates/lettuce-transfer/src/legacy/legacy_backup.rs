@@ -39,6 +39,93 @@ pub struct LegacyBackupInventory {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum LegacyBackupWarning {
     UnknownEntry { name: String },
+    LeftOut { record: LegacyLeftOut, count: u32 },
+}
+
+/// What a 2.x import could not bring over, as counted for the user.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+pub enum LegacyLeftOut {
+    Chats,
+    Messages,
+    Characters,
+    Personas,
+    Lorebooks,
+    Files,
+    Other,
+}
+
+/// Counts the whole records and files an import left out. Repaired values and
+/// usage statistics are not counted.
+#[must_use]
+pub fn legacy_left_out_warnings(plan: &crate::LegacyImportPlan) -> Vec<LegacyBackupWarning> {
+    let mut counts = std::collections::BTreeMap::<LegacyLeftOut, u32>::new();
+    for skip in [
+        &plan.provider_models.skipped,
+        &plan.prompts.skipped,
+        &plan.personas.skipped,
+        &plan.lorebooks.skipped,
+        &plan.media.skipped,
+        &plan.later_skips,
+    ]
+    .into_iter()
+    .flatten()
+    {
+        if let Some(record) = left_out_record(skip) {
+            *counts.entry(record).or_default() += 1;
+        }
+    }
+    counts
+        .into_iter()
+        .map(|(record, count)| LegacyBackupWarning::LeftOut { record, count })
+        .collect()
+}
+
+fn left_out_record(skip: &crate::LegacyImportSkip) -> Option<LegacyLeftOut> {
+    use crate::{LegacyImportSkipKind as Kind, LegacyImportSkipReason as Reason};
+    if skip.reason == Reason::MissingMediaFile {
+        return Some(LegacyLeftOut::Files);
+    }
+    match skip.kind {
+        Kind::ModelProfile | Kind::GroupProfile => return Some(LegacyLeftOut::Other),
+        Kind::LegacyValue => {}
+        _ => return None,
+    }
+    let path = skip.source_key.split(':').collect::<Vec<_>>();
+    match path.as_slice() {
+        ["sessions" | "group_sessions", _] => Some(LegacyLeftOut::Chats),
+        [
+            "messages" | "group_messages" | "message_variants" | "group_message_variants",
+            _,
+        ]
+        | ["sessions" | "group_sessions", _, "messages", _]
+        | [
+            "sessions" | "group_sessions",
+            _,
+            "messages",
+            _,
+            "variants",
+            _,
+        ] => Some(LegacyLeftOut::Messages),
+        ["characters", _] => Some(LegacyLeftOut::Characters),
+        ["personas", _] => Some(LegacyLeftOut::Personas),
+        ["lorebooks", _] => Some(LegacyLeftOut::Lorebooks),
+        [
+            "provider_credentials"
+            | "models"
+            | "audio_providers"
+            | "user_voices"
+            | "prompt_templates"
+            | "chat_templates"
+            | "group_characters"
+            | "companion_scheduled_notes"
+            | "companion_shared_memory"
+            | "memory_embeddings"
+            | "playground_generations"
+            | "image_loras",
+            _,
+        ] => Some(LegacyLeftOut::Other),
+        _ => None,
+    }
 }
 
 #[derive(Clone, PartialEq, Eq)]
@@ -992,5 +1079,41 @@ mod tests {
                 name: "data/unknown.json.enc".into()
             }
         );
+    }
+    #[test]
+    fn whole_records_and_files_count_as_left_out_but_repaired_values_do_not() {
+        use crate::{
+            LegacyImportSkip, LegacyImportSkipKind, LegacyImportSkipReason, LegacyLeftOut,
+        };
+        let skip = |key: &str, reason| LegacyImportSkip {
+            kind: LegacyImportSkipKind::LegacyValue,
+            source_key: key.into(),
+            reason,
+        };
+        let damaged = LegacyImportSkipReason::MalformedLegacyValue;
+        for (skip, expected) in [
+            (skip("sessions:a", damaged), Some(LegacyLeftOut::Chats)),
+            (skip("sessions:a:title", damaged), None),
+            (skip("messages:a", damaged), Some(LegacyLeftOut::Messages)),
+            (
+                skip("group_sessions:a:messages:b", damaged),
+                Some(LegacyLeftOut::Messages),
+            ),
+            (skip("messages.attachments:a", damaged), None),
+            (
+                skip("characters:a", damaged),
+                Some(LegacyLeftOut::Characters),
+            ),
+            (skip("usage_records:a", damaged), None),
+            (
+                skip(
+                    "sessions.background_image_path:a",
+                    LegacyImportSkipReason::MissingMediaFile,
+                ),
+                Some(LegacyLeftOut::Files),
+            ),
+        ] {
+            assert_eq!(left_out_record(&skip), expected, "{}", skip.source_key);
+        }
     }
 }
