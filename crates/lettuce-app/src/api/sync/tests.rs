@@ -40,7 +40,12 @@ async fn wait_status(
         }
     })
     .await
-    .expect("state reached")
+    .unwrap_or_else(|_| {
+        panic!(
+            "stopped at {:?}",
+            *context.sync_state().subscribe().borrow()
+        )
+    })
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -894,7 +899,7 @@ async fn seed_media(
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn completed_reports_unavailable_assets_and_the_deferred_character_retries_next_session() {
+async fn a_character_arrives_without_its_lost_image_and_gets_it_in_a_later_session() {
     let (host, host_root) = device();
     let (peer, peer_root) = device();
     let asset = seed_media(&peer.context, peer.character_id, 128).await;
@@ -916,8 +921,8 @@ async fn completed_reports_unavailable_assets_and_the_deferred_character_retries
             host.context.backend().database(),
             peer.character_id
         )
-        .expect("deferred character")
-        .is_none()
+        .expect("character without its image")
+        .is_some()
     );
     assert_eq!(
         lettuce_sync::MediaSyncRepository::pending_media(host.context.backend().database(), None)
@@ -925,6 +930,7 @@ async fn completed_reports_unavailable_assets_and_the_deferred_character_retries
             .len(),
         1
     );
+    crate::legacy::legacy_damage_tests::assert_backup_valid(host.context.backend().database());
     std::fs::rename(&held, &file).expect("restore peer blob");
     complete(&host.context, &peer.context).await;
     assert!(

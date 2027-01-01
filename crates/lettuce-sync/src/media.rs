@@ -61,6 +61,10 @@ pub trait MediaSyncRepository: Send + Sync {
         after: Option<AssetId>,
     ) -> Result<Vec<CanonicalMediaAsset>, MediaSyncError>;
 
+    /// Records an image no peer could send, so what uses it arrives without
+    /// it. The image stays pending and is asked for again in later sessions.
+    fn keep_unavailable_image(&self, asset: &CanonicalMediaAsset) -> Result<(), MediaSyncError>;
+
     /// Settles deferred changes again once media arrived.
     fn retry_deferred_changes(
         &self,

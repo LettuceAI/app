@@ -432,7 +432,13 @@ where
                     .ok_or(MediaStoreError::CatalogFailure {
                         reason: "asset is missing after registration",
                     })?;
-                if existing != asset {
+                let removed = self
+                    .blobs
+                    .get(existing.blob_id)
+                    .ok()
+                    .flatten()
+                    .is_some_and(|blob| crate::is_removed_image(&blob.content_hash));
+                if existing != asset && !removed {
                     return Err(MediaStoreError::CatalogFailure {
                         reason: "existing asset differs from the synced asset",
                     });

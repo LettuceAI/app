@@ -4985,29 +4985,30 @@ mod smoke_tests {
 
     #[test]
     fn characters_wait_for_their_media_to_be_ready_before_they_are_journaled() {
-        use lettuce_sync::LocalChangeJournal;
-        let a = Database::open_in_memory().expect("a");
-        let (plan, _, _, _) = graph_fixture(&a);
-        let connection = a.connection().expect("a");
-        connection
-            .execute(
-                "UPDATE media_assets SET provenance_json=?1",
-                [
-                    serde_json::to_string(&lettuce_media::AssetProvenanceV1::default())
-                        .expect("provenance"),
-                ],
-            )
-            .expect("valid provenance");
-        drop(connection);
-        let created = CharacterRepository::create(&a, plan).expect("create graph");
-        a.connection()
-            .expect("a")
-            .execute("UPDATE media_blobs SET state='staged'", [])
-            .expect("staged blobs");
-        a.journal_current_state(TimestampMillis::new(10))
-            .expect("scan while staged");
-        let character_changes = |database: &Database| -> i64 {
-            database
+        for settled in ["ready", "missing"] {
+            use lettuce_sync::LocalChangeJournal;
+            let a = Database::open_in_memory().expect("a");
+            let (plan, _, _, _) = graph_fixture(&a);
+            let connection = a.connection().expect("a");
+            connection
+                .execute(
+                    "UPDATE media_assets SET provenance_json=?1",
+                    [
+                        serde_json::to_string(&lettuce_media::AssetProvenanceV1::default())
+                            .expect("provenance"),
+                    ],
+                )
+                .expect("valid provenance");
+            drop(connection);
+            let created = CharacterRepository::create(&a, plan).expect("create graph");
+            a.connection()
+                .expect("a")
+                .execute("UPDATE media_blobs SET state='staged'", [])
+                .expect("staged blobs");
+            a.journal_current_state(TimestampMillis::new(10))
+                .expect("scan while staged");
+            let character_changes = |database: &Database| -> i64 {
+                database
                 .connection()
                 .expect("connection")
                 .query_row(
@@ -5016,15 +5017,16 @@ mod smoke_tests {
                     |row| row.get(0),
                 )
                 .expect("count")
-        };
-        assert_eq!(character_changes(&a), 0);
-        a.connection()
-            .expect("a")
-            .execute("UPDATE media_blobs SET state='ready'", [])
-            .expect("ready blobs");
-        a.journal_current_state(TimestampMillis::new(20))
-            .expect("scan when ready");
-        assert_eq!(character_changes(&a), 1);
+            };
+            assert_eq!(character_changes(&a), 0);
+            a.connection()
+                .expect("a")
+                .execute("UPDATE media_blobs SET state=?1", [settled])
+                .expect("settled blobs");
+            a.journal_current_state(TimestampMillis::new(20))
+                .expect("scan when settled");
+            assert_eq!(character_changes(&a), 1);
+        }
     }
 
     #[test]

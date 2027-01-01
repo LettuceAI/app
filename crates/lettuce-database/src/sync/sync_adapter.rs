@@ -3394,12 +3394,10 @@ fn journal_referenced_media(
                 crate::media_from_row,
             )
             .map_err(storage)?;
-        if blob.state != lettuce_media::BlobState::Ready {
+        let Some(value) = sendable_media_asset(asset, blob) else {
             continue;
-        }
-        let request =
-            lettuce_sync::media_asset_insert_change(&lettuce_media::SyncMediaAsset { asset, blob })
-                .map_err(corrupt)?;
+        };
+        let request = lettuce_sync::media_asset_insert_change(&value).map_err(corrupt)?;
         record_local_change_in(
             tx,
             lettuce_sync::media_asset_create_operation(asset_id),
@@ -4248,6 +4246,18 @@ fn retry_pending_rejournals(
     Ok(())
 }
 
+/// An image whose file is gone is still announced, so what uses it syncs.
+fn sendable_media_asset(
+    asset: lettuce_media::MediaAsset,
+    mut blob: lettuce_media::MediaBlob,
+) -> Option<lettuce_media::SyncMediaAsset> {
+    use lettuce_media::BlobState;
+    if blob.state == BlobState::Missing && blob.kind == lettuce_media::MediaKind::Image {
+        blob.state = BlobState::Ready;
+    }
+    (blob.state == BlobState::Ready).then_some(lettuce_media::SyncMediaAsset { asset, blob })
+}
+
 /// The insert change of a referenced asset whose blob is ready here.
 fn ready_media_asset(
     tx: &Transaction<'_>,
@@ -4271,10 +4281,10 @@ fn ready_media_asset(
             crate::media_from_row,
         )
         .map_err(|_| ApplyOneError::Storage)?;
-    if blob.state != lettuce_media::BlobState::Ready {
+    let Some(value) = sendable_media_asset(asset, blob) else {
         return Ok(None);
-    }
-    lettuce_sync::media_asset_insert_change(&lettuce_media::SyncMediaAsset { asset, blob })
+    };
+    lettuce_sync::media_asset_insert_change(&value)
         .map(Some)
         .map_err(|_| ApplyOneError::Corrupt)
 }
@@ -4521,6 +4531,9 @@ fn settle_media_asset_change(
         || lettuce_media::is_removed_image(&incoming.blob.content_hash)
     {
         return Ok(false);
+    }
+    if blob.state == lettuce_media::BlobState::Missing {
+        return Err(ApplyOneError::Pending);
     }
     if blob.content_hash != incoming.blob.content_hash {
         tracing::warn!(asset_id = %id, "a synced image differs from the local one and was not replaced");

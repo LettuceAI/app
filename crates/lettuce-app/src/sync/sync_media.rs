@@ -119,6 +119,9 @@ where
                     .map_err(SyncMediaExchangeError::Media)?;
                 let transferred = offset < asset.blob.byte_size;
                 if transferred && !attempted_hashes.insert(asset.blob.content_hash.to_string()) {
+                    self.repository
+                        .keep_unavailable_image(asset)
+                        .map_err(SyncMediaExchangeError::Catalog)?;
                     report.unavailable_assets += 1;
                     progress(&report);
                     continue 'assets;
@@ -135,6 +138,9 @@ where
                         .await
                         .map_err(SyncMediaExchangeError::Transport)?;
                     let Some(chunk) = chunk else {
+                        self.repository
+                            .keep_unavailable_image(asset)
+                            .map_err(SyncMediaExchangeError::Catalog)?;
                         report.unavailable_assets += 1;
                         progress(&report);
                         continue 'assets;
@@ -352,6 +358,13 @@ mod tests {
                 .take(lettuce_sync::MAX_SYNC_MEDIA_ASSETS)
                 .cloned()
                 .collect())
+        }
+
+        fn keep_unavailable_image(
+            &self,
+            _: &lettuce_sync::CanonicalMediaAsset,
+        ) -> Result<(), MediaSyncError> {
+            Ok(())
         }
 
         fn retry_deferred_changes(&self, _: TimestampMillis) -> Result<usize, MediaSyncError> {

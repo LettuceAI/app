@@ -3478,6 +3478,59 @@ impl MediaSyncRepository for Database {
         Ok(assets)
     }
 
+    fn keep_unavailable_image(
+        &self,
+        value: &lettuce_sync::CanonicalMediaAsset,
+    ) -> Result<(), MediaSyncError> {
+        fn storage(error: impl std::fmt::Debug) -> MediaSyncError {
+            tracing::warn!(?error, "keep unavailable image failed");
+            MediaSyncError::Storage {
+                reason: "keep unavailable image: a storage step failed",
+            }
+        }
+        if value.blob.kind != MediaKind::Image {
+            return Ok(());
+        }
+        let mut connection = self.connection().map_err(storage)?;
+        let transaction = connection
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(storage)?;
+        if load_asset_with_blob(&transaction, value.asset.id)
+            .map_err(storage)?
+            .is_some()
+        {
+            return Ok(());
+        }
+        let known = transaction
+            .query_row(
+                &format!("SELECT {MEDIA_BLOB_COLUMNS} FROM media_blobs WHERE content_hash = ?1"),
+                [value.blob.content_hash.as_str()],
+                media_from_row,
+            )
+            .optional()
+            .map_err(storage)?;
+        let mark = |id: MediaBlobId, state: BlobState| {
+            transaction
+                .execute(
+                    "UPDATE media_blobs SET state = ?2 WHERE id = ?1",
+                    params![id.to_string(), blob_state_name(state)],
+                )
+                .map_err(storage)
+        };
+        let mut asset = value.asset.clone();
+        match known {
+            Some(blob) if blob.state == BlobState::Missing => {
+                asset.blob_id = blob.id;
+                mark(blob.id, BlobState::Ready)?;
+            }
+            Some(_) => return Ok(()),
+            None => insert_media_blob_row(&transaction, &value.blob).map_err(storage)?,
+        }
+        insert_media_asset_row(&transaction, &asset).map_err(storage)?;
+        mark(asset.blob_id, BlobState::Missing)?;
+        transaction.commit().map_err(storage)
+    }
+
     fn retry_deferred_changes(&self, now: TimestampMillis) -> Result<usize, MediaSyncError> {
         let mut connection = self.connection().map_err(|error| {
             tracing::warn!(%error, "retry deferred changes failed");
