@@ -806,6 +806,9 @@ where
         };
         let mut timeline = self.timeline(work.conversation_id, turn.branch_id)?;
         retain_source_ancestry(&mut timeline.items, source_message_id)?;
+        timeline.items.retain(|item| {
+            item.message.visibility == lettuce_conversations::MessageVisibility::Visible
+        });
         let prior_speaker = timeline.items.iter().rev().find_map(|item| {
             (item.message.role == MessageRole::Assistant)
                 .then_some(item.message.author_participant_id)
@@ -1234,6 +1237,9 @@ where
         let mut items = self
             .timeline(conversation_id, conversation.active_branch_id)?
             .items;
+        items.retain(|item| {
+            item.message.visibility == lettuce_conversations::MessageVisibility::Visible
+        });
         if let Some(text) = user_message.map(str::trim).filter(|text| !text.is_empty()) {
             let user = conversation
                 .participants

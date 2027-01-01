@@ -98,6 +98,31 @@ async fn deleting_a_chat_while_it_streams_cancels_the_reply_first() {
         .expect("deleting a deleted chat succeeds");
 }
 
+#[tokio::test]
+async fn a_chat_deleted_between_completion_and_follow_ups_ends_as_cancelled() {
+    let harness = harness(Reply::Text("A reply."));
+    let chat = launch(&harness, "delete-completed").await;
+    let accepted = send(
+        &harness,
+        &chat,
+        "delete-completed-send",
+        "Hi",
+        Arc::new(RecordingStream::default()),
+    )
+    .await
+    .expect("send");
+    super::turns_tests::run_generation(&harness).await;
+    let id = accepted.turn_id.parse().expect("turn");
+    let event = crate::api::worker::settled_event(harness.context.backend().database(), id)
+        .expect("settled")
+        .expect("event");
+    assert!(matches!(event, GenerationEvent::Completed { .. }));
+    delete(&harness, &chat).await.expect("delete");
+    let event = crate::api::worker::completed_follow_ups(&harness.context, id, event)
+        .expect("deleted turn needs no follow-ups");
+    assert!(matches!(event, GenerationEvent::Cancelled { turn_id } if turn_id == accepted.turn_id));
+}
+
 /// A delete of a chat whose reply is still queued settles the reply at once.
 #[tokio::test(flavor = "multi_thread")]
 async fn deleting_a_chat_with_a_queued_reply_settles_it_and_deletes() {

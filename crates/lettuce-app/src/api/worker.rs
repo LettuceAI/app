@@ -201,30 +201,11 @@ impl ConversationGenerationWorker {
             }
             settled => settled?,
         };
-        if let Some(event) = settled {
+        if let Some(mut event) = settled {
             if matches!(&event, dto::GenerationEvent::Completed { .. }) {
-                let conversation_id = next.conversation_id;
                 let turn_id = next.turn_id;
-                context
-                    .blocking(move |context| {
-                        let turn =
-                            ConversationReader::get_turn(context.backend().database(), turn_id)
-                                .map_err(IntoApiError::into_api_error)?;
-                        if turn.operation != lettuce_conversations::GenerationOperation::Regenerate
-                        {
-                            context
-                                .memory_work()
-                                .enqueue(conversation_id, turn.branch_id);
-                        }
-                        for candidate_id in turn.candidate_ids {
-                            super::conversations::scenes::start_auto(
-                                context,
-                                conversation_id,
-                                lettuce_conversations::SceneFollowUpTarget::Candidate(candidate_id),
-                            )?;
-                        }
-                        Ok(())
-                    })
+                event = context
+                    .blocking(move |context| completed_follow_ups(context, turn_id, event))
                     .await?;
             }
             if ran {
@@ -245,6 +226,35 @@ impl ConversationGenerationWorker {
         })?;
         Ok(ran)
     }
+}
+
+pub(super) fn completed_follow_ups(
+    context: &ApiContext,
+    turn_id: GenerationTurnId,
+    event: dto::GenerationEvent,
+) -> Result<dto::GenerationEvent, ApiError> {
+    let turn = match ConversationReader::get_turn(context.backend().database(), turn_id) {
+        Ok(turn) => turn,
+        Err(lettuce_conversations::ConversationRepositoryError::NotFound) => {
+            return Ok(dto::GenerationEvent::Cancelled {
+                turn_id: turn_id.to_string(),
+            });
+        }
+        Err(error) => return Err(error.into_api_error()),
+    };
+    if turn.operation != lettuce_conversations::GenerationOperation::Regenerate {
+        context
+            .memory_work()
+            .enqueue(turn.conversation_id, turn.branch_id);
+    }
+    for candidate_id in turn.candidate_ids {
+        super::conversations::scenes::start_auto(
+            context,
+            turn.conversation_id,
+            lettuce_conversations::SceneFollowUpTarget::Candidate(candidate_id),
+        )?;
+    }
+    Ok(event)
 }
 
 pub(super) const RETRY_MIN: Duration = Duration::from_millis(250);

@@ -1027,6 +1027,74 @@ pub(in crate::api) fn author_of(view: &dto::ConversationView, message: &str) -> 
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_group_ignores_deleted_replies_when_selecting_the_next_speaker() {
+    let harness = harness(Reply::Text("Deleted line."));
+    let cast = group_cast(&harness, "deleted-speaker").await;
+    let preview = || {
+        conversation_speaker_selection_preview(
+            &harness.context,
+            dto::SpeakerSelectionPreviewRequest {
+                conversation_id: cast.chat.clone(),
+                user_message: None,
+            },
+        )
+    };
+    for key in ["before", "after"] {
+        send(
+            &harness,
+            &cast.chat,
+            key,
+            "Hi all",
+            Arc::new(RecordingStream::default()),
+        )
+        .await
+        .expect("send");
+        run_generation(&harness).await;
+        let view = open(&harness, &cast.chat).await;
+        let reply = view.messages.items.last().expect("reply");
+        assert_eq!(reply.author_participant_id, Some(cast.ada.to_string()));
+        if key == "before" {
+            assert!(
+                preview()
+                    .await
+                    .expect("preview")
+                    .prompt
+                    .contains("Deleted line.")
+            );
+            let appended = conversation_add_user_message(
+                &harness.context,
+                dto::ConversationAddUserMessageRequest {
+                    conversation_id: cast.chat.clone(),
+                    text: "Another line".into(),
+                    expected_revision: view.revision,
+                    client_operation_id: "append-line".into(),
+                },
+            )
+            .await
+            .expect("append");
+            message_delete(
+                &harness.context,
+                dto::MessageDeleteRequest {
+                    conversation_id: cast.chat.clone(),
+                    message_id: reply.id.clone(),
+                    expected_revision: appended.revision,
+                    client_operation_id: "delete-speaker".into(),
+                },
+            )
+            .await
+            .expect("delete reply");
+            assert!(
+                !preview()
+                    .await
+                    .expect("preview")
+                    .prompt
+                    .contains("Deleted line.")
+            );
+        }
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn a_group_reply_regenerates_with_its_speaker_or_a_forced_one() {
     let harness = harness(Reply::Text("Hello."));
     let cast = group_cast(&harness, "group-regen").await;
