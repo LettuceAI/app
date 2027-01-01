@@ -58,6 +58,8 @@ jobs:
         run: cargo check --workspace --all-targets --locked
       - name: Test workspace
         run: cargo test --workspace --locked
+        env:
+          RUST_MIN_STACK: 16777216
       - name: Lint workspace
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - name: Check Vulkan build
