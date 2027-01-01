@@ -134,6 +134,80 @@ afterEach(() => {
 });
 
 describe("provider settings", () => {
+  it("clears the previous connection when changing provider type", async () => {
+    await mount("providers", {
+      providerCatalog: () => ({ status: "ok", data: { providers: [
+        { ...descriptor, kind: "ollama", display_name: "Ollama", protocol: "ollama", api_key: "optional", default_endpoint: "http://localhost:11434", verifies_key: false },
+        { ...descriptor, kind: "groq", display_name: "Groq", endpoint_editable: false },
+      ] } }),
+    });
+    await click("Add");
+    fireEvent.change(screen.getByLabelText("Base URL"), { target: { value: "https://previous.test" } });
+    fireEvent.change(screen.getByLabelText("API key (optional)"), { target: { value: "previous" } });
+    fireEvent.click(screen.getByRole("button", { name: "Provider type" }));
+    fireEvent.click(await screen.findByRole("radio", { name: /Groq/ }));
+    expect(screen.getByLabelText<HTMLInputElement>("Base URL").value).toBe("");
+    expect(screen.getByLabelText<HTMLInputElement>("API key").value).toBe("");
+    expect((await submitButton()).hasAttribute("disabled")).toBe(true);
+  });
+
+  it("does not verify the saved audio provider after its configuration changes", async () => {
+    const verify = vi.fn<NonNullable<MockCallHandlers["audioProviderVerify"]>>(() => ({ status: "ok", data: true }));
+    await mount("providers", {
+      audioProvidersList: () => ({ status: "ok", data: [{
+        id: "voice", label: "Cloud voice", has_api_key: true, revision: 1,
+        configuration: { type: "gemini", project_id: "first", location: "us-central1" },
+      }] }),
+      audioProviderVerify: verify,
+    });
+    await click(/Cloud voice/);
+    await click("Verify connection");
+    await screen.findByRole("button", { name: "Connection verified" });
+    fireEvent.change(screen.getByLabelText("Project ID"), { target: { value: "second" } });
+    expect(screen.getByRole("button", { name: "Verify connection" }).hasAttribute("disabled")).toBe(true);
+    fireEvent.change(screen.getByLabelText("API key"), { target: { value: "replacement" } });
+    await click("Verify connection");
+    await waitFor(() => expect(verify).toHaveBeenLastCalledWith({
+      type: "draft", draft: { configuration: { type: "gemini", project_id: "second", location: "us-central1" }, api_key: "replacement" },
+    }));
+  });
+
+  it("ignores a verification result that arrives after the API key changes", async () => {
+    let release!: () => void;
+    const pending = new Promise<void>((resolve) => { release = resolve; });
+    const verify = vi.fn<NonNullable<MockCallHandlers["providerVerify"]>>(async () => {
+      await pending;
+      return { status: "ok", data: { valid: true, status: 200 } };
+    });
+    await mount("providers", { providerVerify: verify });
+    await click("Add");
+    fireEvent.change(screen.getByLabelText("API key"), { target: { value: "first" } });
+    await click("Verify connection");
+    await waitFor(() => expect(verify).toHaveBeenCalledOnce());
+    fireEvent.change(screen.getByLabelText("API key"), { target: { value: "second" } });
+    release();
+    await waitFor(() => expect(screen.getByRole("button", { name: "Verify connection" }).hasAttribute("disabled")).toBe(false));
+    expect(screen.queryByText("Connection verified")).toBeNull();
+  });
+
+  it("adds a first key to an existing local speech provider with its edits", async () => {
+    const voice = {
+      id: "voice", label: "My speech server", has_api_key: false, revision: 3,
+      configuration: { type: "fish_speech" as const, base_url: "http://localhost:8080", request_path: null },
+    };
+    const update = vi.fn<NonNullable<MockCallHandlers["audioProviderUpdate"]>>(() => ({ status: "ok", data: voice }));
+    await mount("providers", {
+      audioProvidersList: () => ({ status: "ok", data: [voice] }),
+      audioProviderUpdate: update,
+    });
+    await click(/My speech server/);
+    fireEvent.change(screen.getByLabelText(/API key/), { target: { value: "first-key" } });
+    await click("Save");
+    await waitFor(() => expect(update).toHaveBeenCalledWith(expect.objectContaining({
+      provider_id: voice.id, expected_revision: 3, initial_api_key: "first-key",
+    })));
+  });
+
   it("accepts an optional Ollama key and shows that it is saved when reopened", async () => {
     const ollama = { ...account, provider_kind: "ollama", protocol: "ollama" as const, label: "My Ollama", api_key_set: true, config: { kind: "ollama", sprout: null } };
     let accounts: ProviderAccountView[] = [];

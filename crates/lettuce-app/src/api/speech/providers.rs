@@ -644,15 +644,24 @@ pub async fn audio_provider_update(
     let expected = revision(request.expected_revision)?;
     context
         .blocking(move |context| {
-            context
-                .backend()
-                .tts_configuration(context.secret_store().as_ref())
-                .update_audio_provider(
-                    id,
-                    expected,
-                    request.label,
-                    configuration(request.configuration)?,
-                    context.now(),
+            let key = request
+                .initial_api_key
+                .map(SecretValue::new)
+                .transpose()
+                .map_err(|_| invalid_field("initial_api_key", "the API key is empty"))?;
+            tokio::runtime::Handle::current()
+                .block_on(
+                    context
+                        .backend()
+                        .tts_configuration(context.secret_store().as_ref())
+                        .update_audio_provider(
+                            id,
+                            expected,
+                            request.label,
+                            configuration(request.configuration)?,
+                            key,
+                            context.now(),
+                        ),
                 )
                 .map(provider_view)
                 .map_err(IntoApiError::into_api_error)
@@ -885,12 +894,6 @@ pub async fn audio_provider_api_key_rotate(
     request: dto::AudioProviderApiKeyRotateRequest,
 ) -> Result<dto::AudioProviderCredentialStatus, ApiError> {
     let id = parse_id(&request.provider_id, "provider_id")?;
-    if request.expected_generation == 0 {
-        return Err(invalid_field(
-            "expected_generation",
-            "the credential generation must be positive",
-        ));
-    }
     let value = SecretValue::new(request.api_key)
         .map_err(|_| invalid_field("api_key", "the API key is empty"))?;
     context

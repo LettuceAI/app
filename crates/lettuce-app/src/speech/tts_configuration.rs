@@ -91,10 +91,37 @@ where
         api_key: Option<SecretValue>,
         now: TimestampMillis,
     ) -> Result<AudioProvider, TtsConfigurationCoordinatorError> {
-        validate_secret_choice(&config, api_key.is_some())?;
-        let owner = SecretOwnerId::new();
+        let provider = AudioProvider {
+            id: AudioProviderId::new(),
+            secret_owner_id: SecretOwnerId::new(),
+            label,
+            api_key_ref: None,
+            config,
+            revision: Revision::INITIAL,
+            created_at: now,
+            updated_at: now,
+        };
+        self.save_provider(provider, None, api_key).await
+    }
+
+    async fn save_provider(
+        &self,
+        mut provider: AudioProvider,
+        expected_revision: Option<Revision>,
+        api_key: Option<SecretValue>,
+    ) -> Result<AudioProvider, TtsConfigurationCoordinatorError> {
+        if api_key.is_some() && provider.api_key_ref.is_some() {
+            return Err(TtsConfigurationCoordinatorError::InvalidInput {
+                reason: "the provider already has an API key",
+            });
+        }
+        validate_secret_choice(
+            &provider.config,
+            provider.api_key_ref.is_some() || api_key.is_some(),
+        )?;
+        let owner = provider.secret_owner_id;
         let mut cleanup = None;
-        let api_key_ref = if let Some(value) = api_key {
+        if let Some(value) = api_key {
             let reference = SecretRef::new();
             let status = self
                 .secret_store
@@ -110,21 +137,12 @@ where
                 owner,
                 generation: status.generation,
             });
-            Some(reference)
-        } else {
-            None
-        };
-        let provider = AudioProvider {
-            id: AudioProviderId::new(),
-            secret_owner_id: owner,
-            label,
-            api_key_ref,
-            config,
-            revision: Revision::INITIAL,
-            created_at: now,
-            updated_at: now,
-        };
-        match self.repository.upsert_audio_provider(provider, None) {
+            provider.api_key_ref = Some(reference);
+        }
+        match self
+            .repository
+            .upsert_audio_provider(provider, expected_revision)
+        {
             Ok(provider) => Ok(provider),
             Err(repository) => {
                 if let Some(cleanup) = cleanup
@@ -141,12 +159,13 @@ where
         }
     }
 
-    pub fn update_audio_provider(
+    pub async fn update_audio_provider(
         &self,
         id: AudioProviderId,
         expected_revision: Revision,
         label: String,
         config: AudioProviderConfig,
+        initial_api_key: Option<SecretValue>,
         now: TimestampMillis,
     ) -> Result<AudioProvider, TtsConfigurationCoordinatorError> {
         let mut provider = self
@@ -161,13 +180,11 @@ where
                 TtsConfigurationRepositoryError::StaleRevision,
             ));
         }
-        validate_secret_choice(&config, provider.api_key_ref.is_some())?;
         provider.label = label;
         provider.config = config;
         provider.updated_at = now.max(provider.updated_at);
-        self.repository
-            .upsert_audio_provider(provider, Some(expected_revision))
-            .map_err(TtsConfigurationCoordinatorError::Repository)
+        self.save_provider(provider, Some(expected_revision), initial_api_key)
+            .await
     }
 
     #[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
@@ -194,7 +211,7 @@ where
             .put(
                 SecretRecord::new(reference, audio_purpose(provider.secret_owner_id)),
                 value,
-                Some(expected_generation),
+                (expected_generation != 0).then_some(expected_generation),
             )
             .await
             .map(|status| status.generation)
@@ -495,8 +512,10 @@ mod tests {
                 provider.revision,
                 "ElevenLabs".into(),
                 AudioProviderConfig::Elevenlabs,
+                None,
                 TimestampMillis::new(3),
             )
+            .await
             .expect("edit type");
         assert_eq!(updated.config, AudioProviderConfig::Elevenlabs);
         assert_eq!(updated.api_key_ref, provider.api_key_ref);
@@ -508,13 +527,16 @@ mod tests {
                 .is_empty()
         );
         assert!(matches!(
-            coordinator.update_audio_provider(
-                provider.id,
-                provider.revision,
-                "stale".into(),
-                remote_config(),
-                TimestampMillis::new(4)
-            ),
+            coordinator
+                .update_audio_provider(
+                    provider.id,
+                    provider.revision,
+                    "stale".into(),
+                    remote_config(),
+                    None,
+                    TimestampMillis::new(4)
+                )
+                .await,
             Err(TtsConfigurationCoordinatorError::Repository(
                 TtsConfigurationRepositoryError::StaleRevision
             ))

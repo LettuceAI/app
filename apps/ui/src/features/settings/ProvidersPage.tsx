@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { Cpu, EthernetPort, ExternalLink, Plus, Volume2 } from "lucide-react";
@@ -259,6 +259,11 @@ function ProviderEditor({ open, editor, catalog, onClose }: { open: boolean; edi
   const [host, setHost] = useState(account?.base_url ?? (voice && "base_url" in voice.configuration ? voice.configuration.base_url : "") ?? "");
   const [streaming, setStreaming] = useState(account?.streaming_enabled ?? true);
   const [verified, setVerified] = useState<boolean | null>(null);
+  const connectionRevision = useRef(0);
+  const connectionChanged = () => {
+    connectionRevision.current += 1;
+    setVerified(null);
+  };
   const [project, setProject] = useState(voice?.configuration.type === "gemini" ? voice.configuration.project_id ?? "" : "");
   const [location, setLocation] = useState(voice?.configuration.type === "gemini" ? voice.configuration.location : "us-central1");
   const descriptor = catalog.find((p) => p.kind === kind);
@@ -283,12 +288,15 @@ function ProviderEditor({ open, editor, catalog, onClose }: { open: boolean; edi
   const save = () => action.mutate(async () => {
     if (audio) {
       if (voice) {
-        if (key.trim()) {
+        if (key.trim() && voice.has_api_key) {
           const status = await api.call("audioProviderCredentialStatus", { provider_id: voice.id });
           await api.call("audioProviderApiKeyRotate", { provider_id: voice.id, api_key: key.trim(), expected_generation: status.generation });
           setKey("");
         }
-        await api.call("audioProviderUpdate", { provider_id: voice.id, expected_revision: voice.revision, label: name, configuration: configuration() });
+        await api.call("audioProviderUpdate", {
+          provider_id: voice.id, expected_revision: voice.revision, label: name, configuration: configuration(),
+          ...(!voice.has_api_key && key.trim() ? { initial_api_key: key.trim() } : {}),
+        });
       } else await api.call("audioProviderCreate", { label: name, draft: { configuration: configuration(), api_key: key.trim() || null }, client_operation_id: crypto.randomUUID() });
     } else {
       await api.call("providerAccountSave", {
@@ -324,15 +332,26 @@ function ProviderEditor({ open, editor, catalog, onClose }: { open: boolean; edi
     }
     onClose();
   });
-  const changedEndpoint = Boolean(account && (host.trim() !== (account.base_url ?? "") || allowInvalidTls !== account.allow_invalid_tls || (isCustom && JSON.stringify(custom) !== JSON.stringify(customProviderDraft(kind, account.config)))));
+  const changedVoice = voice?.configuration.type === "gemini"
+    ? project.trim() !== (voice.configuration.project_id ?? "") || location.trim() !== voice.configuration.location
+    : voice && "base_url" in voice.configuration && host.trim() !== (voice.configuration.base_url ?? "");
+  const changedEndpoint = voice
+    ? voice.has_api_key && changedVoice
+    : account && (
+        host.trim() !== (account.base_url ?? "") ||
+        allowInvalidTls !== account.allow_invalid_tls ||
+        (isCustom && JSON.stringify(custom) !== JSON.stringify(customProviderDraft(kind, account.config)))
+      );
   const customIncomplete = isCustom && ((custom.imageConfigured && (!custom.imageGenerationPath.trim() || (!custom.imageUrlPath.trim() && !custom.imageB64Path.trim()) || !parseImageExtraBody(custom.imageExtraBody))) || !host.trim() || !custom.chatPath.trim() || (custom.fetchModels && (!custom.modelsPath.trim() || !custom.listPath.trim() || !custom.idPath.trim())) || (custom.auth === "header" && !custom.headerName.trim()) || (custom.auth === "query" && !custom.queryName.trim()));
   const verify = () => action.mutate(async () => {
+    const revision = connectionRevision.current;
+    setVerified(null);
     if (audio) {
-      const valid = await api.call("audioProviderVerify", voice && !key.trim() ? { type: "saved", provider_id: voice.id } : { type: "draft", draft: { configuration: configuration(), api_key: key.trim() || null } });
-      setVerified(valid);
+      const valid = await api.call("audioProviderVerify", voice?.has_api_key && !key.trim() ? { type: "saved", provider_id: voice.id } : { type: "draft", draft: { configuration: configuration(), api_key: key.trim() || null } });
+      if (revision === connectionRevision.current) setVerified(valid);
     } else {
       await api.call("providerVerify", account && !key.trim() ? { type: "saved", account_id: account.id } : { type: "draft", draft: { provider_kind: kind, base_url: host.trim() || null, api_key: key.trim() || null, config } });
-      setVerified(true);
+      if (revision === connectionRevision.current) setVerified(true);
     }
   });
   const askDelete = async () => {
@@ -357,7 +376,7 @@ function ProviderEditor({ open, editor, catalog, onClose }: { open: boolean; edi
   });
   const isKokoro = audio && kind === "kokoro";
   const showKey = (audio ? !isKokoro : descriptor?.api_key !== "not_used") && (!isCustom || custom.auth !== "none");
-  const optionalKey = isImage || (!audio && !isCustom && descriptor?.api_key === "optional");
+  const optionalKey = isImage || (audio ? kind === "fish_speech" : !isCustom && descriptor?.api_key === "optional");
   const showUrl = !audio || kind === "fish_speech" || kind === "open_ai_compatible";
   const canDelete = Boolean(account || (voice && !isKokoro));
   const canVerify = Boolean((audio && !isKokoro) || isOllama || descriptor?.verifies_key);
@@ -392,12 +411,16 @@ function ProviderEditor({ open, editor, catalog, onClose }: { open: boolean; edi
             disabled={Boolean(account || voice)}
             onChange={(id) => {
               const option = allOptions.find((entry) => entry.id === id);
-              if (option) {
+              if (option && option.id !== chosen?.id) {
+                setKey("");
+                setHost("");
+                setAllowInvalidTls(false);
+                setStreaming(true);
                 setKind(option.value);
                 setAudio(option.audio);
                 setCustom(customProviderDraft(option.value));
                 setWorkflows(imageProviderDraft());
-                setVerified(null);
+                connectionChanged();
               }
             }}
           />
@@ -411,7 +434,7 @@ function ProviderEditor({ open, editor, catalog, onClose }: { open: boolean; edi
               type="password"
               autoComplete="new-password"
               value={key}
-              onChange={(e) => { setKey(e.target.value); setVerified(null); }}
+              onChange={(e) => { setKey(e.target.value); connectionChanged(); }}
               placeholder={hasSavedKey ? "••••••••" : t(kind === "automatic1111" ? "providers.webUiCredentials" : "providers.keyPlaceholder")}
             />
           </Field>
@@ -421,7 +444,7 @@ function ProviderEditor({ open, editor, catalog, onClose }: { open: boolean; edi
             <Input
               value={host}
               disabled={!audio && descriptor?.endpoint_editable === false}
-              onChange={(e) => { setHost(e.target.value); setVerified(null); }}
+              onChange={(e) => { setHost(e.target.value); connectionChanged(); }}
               placeholder={descriptor?.default_endpoint ?? "https://"}
             />
           </Field>
@@ -462,8 +485,8 @@ function ProviderEditor({ open, editor, catalog, onClose }: { open: boolean; edi
         )}
         {audio && kind === "gemini" && (
           <>
-            <Field label={t("providers.project")}><Input value={project} onChange={(e) => setProject(e.target.value)} /></Field>
-            <Field label={t("providers.location")}><Input value={location} onChange={(e) => setLocation(e.target.value)} /></Field>
+            <Field label={t("providers.project")}><Input value={project} onChange={(e) => { setProject(e.target.value); connectionChanged(); }} /></Field>
+            <Field label={t("providers.location")}><Input value={location} onChange={(e) => { setLocation(e.target.value); connectionChanged(); }} /></Field>
           </>
         )}
         {isCustom && (

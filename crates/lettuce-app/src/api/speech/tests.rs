@@ -1421,6 +1421,7 @@ async fn provider_and_user_voice_api_updates_use_revisions_and_keep_secrets_priv
     assert_eq!(listed.len(), 1);
     assert!(!listed[0].has_api_key);
     let update = || dto::AudioProviderUpdateRequest {
+        initial_api_key: None,
         provider_id: provider.id.to_string(),
         expected_revision: 1,
         label: "Local service".into(),
@@ -2013,6 +2014,96 @@ async fn message_playback_resolves_live_provider_voice_and_reuses_frozen_audio()
 }
 
 #[tokio::test]
+async fn audio_credential_can_be_added_once_to_an_existing_fish_server() {
+    use lettuce_speech::TtsConfigurationRepository;
+    let env = env(TtsMode::Speak, AsrMode::Text("text"), None);
+    let provider = synthesis_request("metadata").provider;
+    env.context
+        .backend()
+        .database()
+        .upsert_audio_provider(provider.clone(), None)
+        .expect("provider");
+    let request = |expected_revision| dto::AudioProviderUpdateRequest {
+        provider_id: provider.id.to_string(),
+        expected_revision,
+        label: "Private Fish".into(),
+        configuration: dto::AudioProviderConfiguration::FishSpeech {
+            base_url: Some("http://localhost:9000".into()),
+            request_path: None,
+        },
+        initial_api_key: Some("first-key-canary".into()),
+    };
+    assert!(!format!("{:?}", request(1)).contains("first-key-canary"));
+    let saved = super::audio_provider_update(&env.context, request(1))
+        .await
+        .expect("add key");
+    assert!(saved.has_api_key);
+    assert_eq!(saved.revision, 2);
+    assert_eq!(saved.label, "Private Fish");
+    assert!(
+        super::audio_provider_update(&env.context, request(2))
+            .await
+            .is_err()
+    );
+    let status = super::audio_provider_credential_status(
+        &env.context,
+        dto::AudioProviderRequest {
+            provider_id: saved.id,
+        },
+    )
+    .await
+    .expect("credential");
+    assert!(status.available);
+    assert_eq!(status.generation, 1);
+}
+
+#[tokio::test]
+async fn audio_credential_can_be_recovered_after_an_interrupted_key_write() {
+    let env = env(TtsMode::Speak, AsrMode::Text("text"), None);
+    let context = env
+        .context
+        .with_secret_store(Arc::new(FailingPutSecretStore {
+            store: env.context.secret_store().clone(),
+            refuse: Arc::new(AtomicBool::new(true)),
+        }));
+    super::audio_provider_create(&context, provider_create_request("key-interrupted"))
+        .await
+        .expect_err("interrupted");
+    let provider = super::audio_providers_list(&env.context)
+        .await
+        .expect("providers")
+        .remove(0);
+    assert!(provider.has_api_key);
+    let status = super::audio_provider_credential_status(
+        &env.context,
+        dto::AudioProviderRequest {
+            provider_id: provider.id.clone(),
+        },
+    )
+    .await
+    .expect("credential");
+    assert!(!status.available);
+    assert_eq!(status.generation, 0);
+    let request = || dto::AudioProviderApiKeyRotateRequest {
+        provider_id: provider.id.clone(),
+        api_key: "replacement".into(),
+        expected_generation: status.generation,
+    };
+    let saved = super::audio_provider_api_key_rotate(&env.context, request())
+        .await
+        .expect("supply missing key");
+    assert!(saved.available);
+    assert_eq!(saved.generation, 1);
+    assert_eq!(
+        super::audio_provider_api_key_rotate(&env.context, request())
+            .await
+            .expect_err("already recovered")
+            .code,
+        ApiErrorCode::Conflict
+    );
+}
+
+#[tokio::test]
 async fn audio_credential_rotation_uses_generation_cas_and_returns_no_secret() {
     use lettuce_settings::SecretPurpose;
     let env = env(TtsMode::Speak, AsrMode::Text("unused"), None);
@@ -2109,6 +2200,7 @@ async fn retained_audio_from_a_previous_provider_configuration_is_not_reused() {
     super::audio_provider_update(
         &env.context,
         dto::AudioProviderUpdateRequest {
+            initial_api_key: None,
             provider_id: provider_id.to_string(),
             expected_revision: 1,
             label: "Changed server".into(),
@@ -2779,6 +2871,7 @@ async fn provider_receipts_replay_current_metadata_and_keep_only_identity_in_bac
     let changed = super::audio_provider_update(
         context,
         dto::AudioProviderUpdateRequest {
+            initial_api_key: None,
             provider_id: created.id.clone(),
             expected_revision: created.revision,
             label: "Changed private label".into(),
@@ -4151,6 +4244,7 @@ async fn linked_audio_provider_lifecycle_is_deterministic_and_preserves_sync_saf
     let renamed = super::audio_provider_update(
         &env.context,
         dto::AudioProviderUpdateRequest {
+            initial_api_key: None,
             provider_id: linked.id.clone(),
             expected_revision: linked.revision,
             label: "My Custom Audio Label".into(),

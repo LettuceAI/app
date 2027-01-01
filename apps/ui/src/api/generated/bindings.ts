@@ -358,7 +358,7 @@ export const commands = {
 	kokoroPhonemize: (request: KokoroPhonemizeRequest) => typedError<KokoroPhonemizationView, ApiError_Serialize>(__TAURI_INVOKE("kokoro_phonemize", { request })),
 	kokoroTokenizePreview: (request: KokoroTokenizePreviewRequest) => typedError<KokoroPhonemizationView, ApiError_Serialize>(__TAURI_INVOKE("kokoro_tokenize_preview", { request })),
 	audioProvidersList: () => typedError<AudioProviderView[], ApiError_Serialize>(__TAURI_INVOKE("audio_providers_list")),
-	audioProviderUpdate: (request: AudioProviderUpdateRequest) => typedError<AudioProviderView, ApiError_Serialize>(__TAURI_INVOKE("audio_provider_update", { request })),
+	audioProviderUpdate: (request: AudioProviderUpdateRequest_Deserialize) => typedError<AudioProviderView, ApiError_Serialize>(__TAURI_INVOKE("audio_provider_update", { request })),
 	audioProviderDelete: (request: AudioProviderDeleteRequest) => typedError<null, ApiError_Serialize>(__TAURI_INVOKE("audio_provider_delete", { request })),
 	userVoicesList: () => typedError<UserVoiceView[], ApiError_Serialize>(__TAURI_INVOKE("user_voices_list")),
 	userVoiceUpdate: (request: UserVoiceUpdateRequest) => typedError<UserVoiceView, ApiError_Serialize>(__TAURI_INVOKE("user_voice_update", { request })),
@@ -968,11 +968,22 @@ export type AudioProviderRequest = {
 
 export type AudioProviderType = "gemini" | "elevenlabs" | "fish_tts" | "fish_speech" | "open_ai_compatible" | "open_router" | "nano_gpt" | "gemini_audio" | "kokoro";
 
-export type AudioProviderUpdateRequest = {
+export type AudioProviderUpdateRequest = AudioProviderUpdateRequest_Serialize | AudioProviderUpdateRequest_Deserialize;
+
+export type AudioProviderUpdateRequest_Deserialize = {
 	provider_id: string,
 	expected_revision: number,
 	label: string,
 	configuration: AudioProviderConfiguration,
+	initial_api_key?: string | null,
+};
+
+export type AudioProviderUpdateRequest_Serialize = {
+	provider_id: string,
+	expected_revision: number,
+	label: string,
+	configuration: AudioProviderConfiguration,
+	initial_api_key?: string,
 };
 
 export type AudioProviderVerifyRequest = { type: "saved"; provider_id: string } | { type: "draft"; draft: AudioProviderDraft };
