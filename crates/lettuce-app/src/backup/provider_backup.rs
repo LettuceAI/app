@@ -127,7 +127,7 @@ where
         check: &(dyn Fn() -> Result<(), ProviderBackupError> + Send + Sync),
     ) -> Result<ProviderBackupExport<W>, ProviderBackupError> {
         check()?;
-        let (graph, _media_pin) = lettuce_media::pin_media_objects(|| {
+        let (mut graph, _media_pin) = lettuce_media::pin_media_objects(|| {
             let graph = self.source.read_provider_backup_graph()?;
             let hashes = graph
                 .authored
@@ -140,6 +140,7 @@ where
         .inspect_err(|error| {
             tracing::warn!(?error, "backup export: reading the backup graph failed")
         })?;
+        self.mark_lost_media(&mut graph);
         tracing::info!("backup export: graph read");
         let requirements = provider_backup_secret_requirements(&graph).inspect_err(|error| {
             tracing::warn!(?error, "backup export: listing the required secrets failed")
@@ -320,6 +321,43 @@ where
             })?,
             missing_secrets,
         })
+    }
+
+    /// A media file that is gone or cut short is backed up as missing, as its
+    /// record already allows, instead of stopping the backup.
+    fn mark_lost_media(&self, graph: &mut lettuce_transfer::ProviderBackupGraph) {
+        let mut lost = std::collections::BTreeSet::new();
+        for blob in &mut graph.authored.media_blobs {
+            if blob.state != lettuce_media::BlobState::Ready {
+                continue;
+            }
+            let last = self.media.read_backup_chunk(
+                &blob.content_hash,
+                blob.byte_size.saturating_sub(1),
+                1,
+            );
+            if matches!(
+                last,
+                Err(lettuce_media::MediaStoreError::ObjectMissing
+                    | lettuce_media::MediaStoreError::InputRead { .. })
+            ) {
+                tracing::warn!(content_hash = %blob.content_hash, "backup export: a media file is missing");
+                blob.state = lettuce_media::BlobState::Missing;
+                lost.insert(blob.content_hash.clone());
+            }
+        }
+        let learning = &mut graph.asr_learning;
+        learning
+            .audio_assets
+            .retain(|audio| !lost.contains(&audio.content_hash));
+        let kept = learning
+            .audio_assets
+            .iter()
+            .map(|audio| audio.asset_id)
+            .collect::<std::collections::BTreeSet<_>>();
+        learning
+            .voice_examples
+            .retain(|example| kept.contains(&example.audio_asset_id));
     }
 
     async fn read_present_secret(
@@ -3016,14 +3054,19 @@ mod tests {
                 .join(hash),
         )
         .expect("remove media fixture");
-        assert!(matches!(
-            reopened
-                .provider_backup(secret_store.as_ref(), &media)
-                .export("1.0.0", TimestampMillis::new(5), "backup password")
-                .await,
-            Err(ProviderBackupError::Media(
-                lettuce_media::MediaStoreError::ObjectMissing
-            ))
+        let export = reopened
+            .provider_backup(secret_store.as_ref(), &media)
+            .export("1.0.0", TimestampMillis::new(5), "backup password")
+            .await
+            .expect("a lost image does not stop the backup");
+        let sections = open_backup(&export.output, "backup password").expect("open backup");
+        assert!(
+            !sections
+                .iter()
+                .any(|section| section.name == format!("media/blobs/{hash}"))
+        );
+        assert!(sections.iter().any(
+            |section| section.name == format!("media/blobs/{}", voice_audio.blob.content_hash)
         ));
 
         let changing = ChangingSecretStore {

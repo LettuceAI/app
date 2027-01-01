@@ -1428,6 +1428,26 @@ fn a_device_that_received_chats_without_their_cleared_usage_can_be_backed_up() {
         });
 }
 
+#[test]
+fn chats_whose_image_files_are_not_here_can_be_backed_up() {
+    use crate::sync::sync_exchange::tests::exchange;
+    let (own, peer) = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .expect("runtime")
+        .block_on(async {
+            let own = migrated(inventory(&documents()), 1_700_000_000_100, false).await;
+            let peer = lettuce_database::Database::open_in_memory().expect("empty");
+            let now = TimestampMillis::new(1_700_001_000_000);
+            exchange(&own, &peer, 100, now).await;
+            (own, peer)
+        });
+    for (name, database) in [("files lost", &own), ("files on their way", &peer)] {
+        eprintln!("{name}");
+        assert_restorable(database);
+    }
+}
+
 fn reply_speakers(
     database: &lettuce_database::Database,
 ) -> std::collections::BTreeMap<String, Vec<lettuce_conversations::ParticipantSource>> {
