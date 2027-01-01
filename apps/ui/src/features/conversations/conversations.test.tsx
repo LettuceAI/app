@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } from "@testing-library/react";
 import { createMemoryHistory } from "@tanstack/react-router";
 import { toast } from "@lettuceai/crisp";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -18,12 +18,13 @@ import {
   type MockCallHandlers,
   type MockStreamHandlers,
 } from "@/api/mock-transport";
-import { QueryClient } from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { App } from "@/app/bootstrap/App";
 import { createAppRuntime } from "@/app/bootstrap/runtime";
 import { createTestI18n } from "@/shared/testing/i18n";
 import { selectCandidate, selectScene } from "./data/actions";
 import { GenerationStore } from "./data/generation-store";
+import { useTimeline } from "./data/use-timeline";
 import { groupOf, statsOf } from "./data/messages";
 
 vi.mock("@/api/window-controls", () => ({
@@ -188,6 +189,68 @@ afterEach(() => {
   toast.dismiss();
   cleanup();
   localStorage.removeItem("lettuce.chat.systemSendConfirmationDisabled");
+});
+
+describe("search window pagination", () => {
+  async function windowedChat(load: NonNullable<MockCallHandlers["conversationMessages"]>) {
+    const queryClient = new QueryClient();
+    const anchor = message("anchor", "user", "Here");
+    let revision = 1;
+    const api = createApiClient(createMockTransport({ calls: {
+      conversationOpen: () => ({ status: "ok", data: view([], { revision }) }),
+      conversationMessagesAround: () => ({
+        status: "ok",
+        data: { items: [anchor], before_cursor: "older", after_cursor: "newer" },
+      }),
+      conversationMessages: load,
+    } }));
+    const { result } = renderHook(() => useTimeline(api, "c1"), {
+      wrapper: ({ children }) => <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>,
+    });
+    act(() => result.current.jumpTo(anchor.id));
+    await waitFor(() => expect(result.current.windowed).toBe(true));
+    return {
+      result,
+      refresh: async () => {
+        revision += 1;
+        await act(() => queryClient.invalidateQueries({ queryKey: queryKeys.conversations.detail("c1") }));
+        await waitFor(() => expect(result.current.view?.revision).toBe(revision));
+      },
+    };
+  }
+
+  it("drops deleted messages from extended search pages and reopens the cursor", async () => {
+    const { result, refresh } = await windowedChat(() => ({
+      status: "ok", data: { items: [message("old", "user", "Removed")], next_cursor: null },
+    }));
+    act(() => result.current.loadOlder());
+    await waitFor(() => expect(result.current.messages).toHaveLength(2));
+    await refresh();
+    expect(result.current.messages.map((item) => item.id)).toEqual(["anchor"]);
+    expect(result.current.hasOlder).toBe(true);
+  });
+
+  it("ignores a late search page from before the conversation changed", async () => {
+    let release!: () => void;
+    const page = new Promise<void>((resolve) => { release = resolve; });
+    const { result, refresh } = await windowedChat(async () => {
+      await page;
+      return { status: "ok", data: { items: [message("old", "user", "Removed")], next_cursor: null } };
+    });
+    act(() => result.current.loadOlder());
+    await refresh();
+    release();
+    await waitFor(() => expect(result.current.loadingOlder).toBe(false));
+    expect(result.current.messages.map((item) => item.id)).toEqual(["anchor"]);
+  });
+
+  it("reports a failed window extension through the chat error handler", async () => {
+    const { result } = await windowedChat(() => ({
+      status: "error", error: { code: "conflict", message: "Stale cursor", details: null },
+    }));
+    act(() => result.current.loadNewer());
+    await waitFor(() => expect(result.current.windowError).toMatchObject({ code: "conflict" }));
+  });
 });
 
 it("waits for the first timeline page before resolving mobile chat navigation", async () => {
@@ -773,6 +836,39 @@ describe("conversation screen", () => {
     );
     expect(screen.getAllByText("Hello")).toHaveLength(1);
     expect(screen.getAllByText("Hi")).toHaveLength(1);
+  });
+
+  it("ends generation when the refreshed branch no longer contains the completed reply", async () => {
+    let changed = false;
+    let emitEvent: (event: GenerationEvent) => void = () => {};
+    await open({
+      calls: {
+        conversationOpen: () => ({
+          status: "ok",
+          data: changed
+            ? view([message("other", "assistant", "Other branch")], {
+                revision: 7,
+                branch: { branch_id: "new-branch", head_message_id: "other" },
+              })
+            : view([message("a1", "assistant", "Sit down.")]),
+        }),
+      },
+      streams: {
+        conversationSend: (_args, emit) => {
+          emitEvent = emit;
+          emit({ type: "started", turn_id: "t1" });
+          return accepted;
+        },
+      },
+    });
+    await typeAndSend("Hi");
+    await screen.findByRole("button", { name: "Stop generating" });
+    changed = true;
+    await act(async () => {
+      emitEvent({ type: "completed", turn_id: "t1", message_id: "a2" });
+    });
+    expect(await screen.findByText("Other branch")).toBeTruthy();
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Stop generating" })).toBeNull());
   });
 
   it("refreshes a changed branch and keeps the draft when a stale send conflicts", async () => {

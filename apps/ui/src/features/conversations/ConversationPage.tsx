@@ -398,7 +398,6 @@ function ConversationScreen({ conversationId }: { conversationId: string }) {
   if (landing !== null && (search.open || windowError)) setLanding(null);
   useEffect(() => {
     if (!windowError) return;
-    lastJump.current = null;
     jumpToLatest();
     fail(windowError);
   }, [windowError, jumpToLatest, fail]);

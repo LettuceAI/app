@@ -8,6 +8,8 @@ import { timelineQuery, windowQuery } from "./queries";
 interface Extension {
   anchorId: string;
   base: MessageWindow;
+  revision: number | undefined;
+  error: unknown;
   older: TimelineMessage[];
   olderCursor: string | null;
   newer: TimelineMessage[];
@@ -43,10 +45,17 @@ export function useTimeline(api: ApiClient, conversationId: string): Timeline {
 
   if (anchorId === null && extension !== null) setExtension(null);
   if (anchorId !== null && around.data) {
-    if (extension === null || extension.anchorId !== anchorId) {
-      setExtension({ anchorId, base: around.data, older: [], olderCursor: around.data.before_cursor, newer: [], newerCursor: around.data.after_cursor });
-    } else if (extension.base !== around.data) {
-      setExtension({ ...extension, base: around.data });
+    if (extension?.anchorId !== anchorId || extension.base !== around.data || extension.revision !== view?.revision) {
+      setExtension({
+        anchorId,
+        base: around.data,
+        revision: view?.revision,
+        error: null,
+        older: [],
+        olderCursor: around.data.before_cursor,
+        newer: [],
+        newerCursor: around.data.after_cursor,
+      });
     }
   }
 
@@ -64,7 +73,7 @@ export function useTimeline(api: ApiClient, conversationId: string): Timeline {
 
   const loadWindowEdge = useCallback(
     async (direction: "older" | "newer") => {
-      if (!extension || loadingMore) return;
+      if (!extension || extension.error || loadingMore) return;
       const cursor = direction === "older" ? extension.olderCursor : extension.newerCursor;
       if (cursor === null) return;
       setLoadingMore(true);
@@ -76,11 +85,13 @@ export function useTimeline(api: ApiClient, conversationId: string): Timeline {
           limit: null,
         });
         setExtension((current) => {
-          if (!current || current.anchorId !== extension.anchorId) return current;
+          if (current !== extension) return current;
           return direction === "older"
             ? { ...current, older: [...page.items, ...current.older], olderCursor: page.next_cursor }
             : { ...current, newer: [...current.newer, ...page.items], newerCursor: page.next_cursor };
         });
+      } catch (error) {
+        setExtension((current) => current === extension ? { ...current, error } : current);
       } finally {
         setLoadingMore(false);
       }
@@ -99,7 +110,7 @@ export function useTimeline(api: ApiClient, conversationId: string): Timeline {
     messages: windowMessages ?? mainMessages,
     pending: main.isPending,
     error: main.error,
-    windowError: anchorId !== null ? around.error : null,
+    windowError: anchorId !== null ? around.error ?? extension?.error ?? null : null,
     refetch: () => void main.refetch(),
     hasOlder: windowed ? extension?.olderCursor != null : (main.hasNextPage ?? false),
     loadingOlder: windowed ? loadingMore : main.isFetchingNextPage,

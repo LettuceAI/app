@@ -1453,6 +1453,22 @@ async fn search_matches_only_the_shown_variant_and_variants_can_be_chosen() {
         hit_texts(&search(&harness, conversation_id, "harbor", None, None).await),
         vec!["A quiet harbor."]
     );
+    let edited = edit(
+        &harness,
+        conversation_id,
+        reply_id,
+        "edit-second-variant",
+        "At the pier.",
+        Vec::new(),
+    )
+    .await
+    .expect("edit second reply");
+    assert_eq!(edited.message.candidate_count, 2);
+    assert_eq!(edited.message.candidate_index, Some(1));
+    let reopened = open(&harness, conversation_id).await;
+    let shown = reopened.messages.items.last().expect("edited reply");
+    assert_eq!(text_of(shown), "At the pier.");
+    assert_eq!(shown.candidate_index, Some(1));
     let chosen = message_candidate_select(
         &harness.context,
         dto::MessageCandidateSelectRequest {

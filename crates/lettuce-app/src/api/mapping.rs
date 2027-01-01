@@ -5,8 +5,9 @@ use std::collections::HashMap;
 use lettuce_characters::{Character, CharacterMediaSlot, CharacterRepository};
 use lettuce_contracts as dto;
 use lettuce_conversations::{
-    ConversationKind, ConversationKindTag, ConversationParticipant, MediaAssetRole, MessagePart,
-    MessageRenderSource, MessageRole, ParticipantRole, ParticipantSource, TimelineItem,
+    ConversationKind, ConversationKindTag, ConversationParticipant, ConversationReader,
+    MediaAssetRole, MessagePart, MessageRenderSource, MessageRole, ParticipantRole,
+    ParticipantSource, TimelineItem,
 };
 use lettuce_types::{AssetId, CharacterId, MessageId, PageLimit};
 
@@ -274,6 +275,27 @@ pub(crate) fn timeline_message(
     scene_images: &HashMap<MessageId, dto::SceneImageView>,
 ) -> dto::TimelineMessage {
     let (parts, reasoning) = part_views(context, shown_parts(item));
+    let candidate_count = candidate_counts
+        .get(&item.message.id)
+        .copied()
+        .unwrap_or_default();
+    let candidate_index = item
+        .active_candidate
+        .as_ref()
+        .map(|candidate| candidate.ordinal)
+        .or_else(|| {
+            let id = item.active_revision.as_ref()?.supersedes_candidate_id?;
+            if candidate_count < 2 {
+                return None;
+            }
+            ConversationReader::get_candidate(context.backend().database(), id)
+                .inspect_err(
+                    |error| tracing::warn!(%error, "the edited reply's variant could not be read"),
+                )
+                .ok()
+                .filter(|candidate| candidate.message_id == item.message.id)
+                .map(|candidate| candidate.ordinal)
+        });
     dto::TimelineMessage {
         id: item.message.id.to_string(),
         role: message_role(item.message.role),
@@ -282,14 +304,8 @@ pub(crate) fn timeline_message(
         reasoning,
         created_at: item.message.created_at.get(),
         effective_time: item.message.effective_time.get(),
-        candidate_index: item
-            .active_candidate
-            .as_ref()
-            .map(|candidate| candidate.ordinal),
-        candidate_count: candidate_counts
-            .get(&item.message.id)
-            .copied()
-            .unwrap_or_default(),
+        candidate_index,
+        candidate_count,
         pinned: item.message.pinned,
         scene_image: scene_images.get(&item.message.id).cloned(),
     }

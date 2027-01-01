@@ -47,7 +47,7 @@ function untilShown(
   const key = queryKeys.conversations.messages(conversationId);
   const shown = () => {
     const state = queryClient.getQueryState<InfiniteData<TimelinePage, string | null>>(key);
-    if (!state?.data || state.status === "error") return true;
+    if (!state?.data || state.status === "error" || state.fetchStatus === "idle") return true;
     return (
       state.dataUpdatedAt >= since &&
       state.data.pages.some((entry) => entry.page.items.some((message) => message.id === messageId))
