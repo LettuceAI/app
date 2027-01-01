@@ -123,7 +123,7 @@ function EditFlow({ loaded, dynamicMemory }: { loaded: LoadedGroup; dynamicMemor
     working.current = true; setBusy("reload");
     try {
       const next = applyLoaded(await loadGroupEdit(api, stored.id));
-      setForm(keepEdits ? rebaseGroup(form, stored.form, next.form) : next.form); setStored(next);
+      setForm(keepEdits ? rebaseGroup(form, stored.form, next.form, preferences.value) : next.form); setStored(next);
       setConflict(false); setSaveError(null); setPartial(false); attempt.current = null;
       toast.success(t(keepEdits ? "edit.reloaded" : "edit.discarded"));
     } catch (error) { fail(error); }

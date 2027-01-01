@@ -155,6 +155,29 @@ describe("group home and creator", () => {
 
 
 describe("group editor", () => {
+  it("keeps unrelated appearance changes when reloading a conflict", async () => {
+    let current = savedGroup;
+    const save = vi.fn<NonNullable<MockCallHandlers["groupSave"]>>((request) => {
+      if (current.revision === 1) {
+        current = { ...current, revision: 2, draft: { ...current.draft, presentation: { ...current.draft.presentation, font_size: "large" }, presentation_overrides: ["font_size"] } };
+        return { status: "error", error: { code: "conflict", message: "stale", details: null } };
+      }
+      current = { ...current, draft: request.draft, revision: 3 };
+      return { status: "ok", data: current };
+    });
+    await renderGroups("/groups/g1/edit?section=appearance", { groupSave: save, groupGet: () => ({ status: "ok", data: current }) });
+    fireEvent.click(await screen.findByRole("switch", { name: "Show names" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Reload" }));
+    await waitFor(() => expect(screen.queryByText("This group changed somewhere else")).toBeNull());
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(2));
+    expect(save.mock.calls[1]![0]).toMatchObject({
+      expected_revision: 2,
+      draft: { presentation: { show_message_author: false, font_size: "large" }, presentation_overrides: ["font_size", "show_message_author"] },
+    });
+  });
+
   it("edits group appearance with explicit field inheritance and persists only on Save", async () => {
     let current = savedGroup;
     const save = vi.fn<NonNullable<MockCallHandlers["groupSave"]>>((request) => {
