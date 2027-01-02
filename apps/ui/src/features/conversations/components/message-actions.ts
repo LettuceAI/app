@@ -1,12 +1,15 @@
 import { createContext, useContext, useSyncExternalStore } from "react";
-import { Bug, Copy, GitBranch, History, Image, Info, Pencil, Pin, PinOff, RefreshCw, ScrollText, SlidersHorizontal, Trash2, type LucideIcon } from "lucide-react";
+import { Bug, Copy, GitBranch, History, Image, Info, Pencil, Pin, PinOff, RefreshCw, ScrollText, SlidersHorizontal, Square, Trash2, Volume2, type LucideIcon } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { TimelineMessage } from "@/api/generated/bindings";
 import { useChatLook, type MessageAction } from "@/entities/preferences";
+import type { MessageAudio, MessageAudioPhase } from "../data/message-audio";
 import { mediaOf } from "../data/messages";
 
-/** `debug` depends on developer mode alone, so it is not among the actions Customization can hide. */
-export type ActionId = MessageAction | "debug";
+/** `debug` depends on developer mode and `speak` on the character's voice, so neither is among the actions Customization can hide. */
+export type ActionId = MessageAction | "debug" | "speak";
+
+export const isFixedAction = (id: ActionId): id is "debug" | "speak" => id === "debug" || id === "speak";
 
 export interface MessageActions {
   run: Record<ActionId, (message: TimelineMessage) => void>;
@@ -17,9 +20,22 @@ export interface MessageActions {
   tailOnly: boolean;
   direct: boolean;
   developer: boolean;
+  speech: { audio: MessageAudio; canSpeak: (message: TimelineMessage) => boolean } | null;
 }
 
 export const MessageActionsContext = createContext<MessageActions | null>(null);
+
+const silent = () => () => undefined;
+
+/** What the chat's audio is doing with this message, or null when it is not its turn. */
+export function useSpeechPhase(messageId: string, audio?: MessageAudio): MessageAudioPhase | null {
+  const at = useContext(MessageActionsContext);
+  const player = audio ?? at?.speech?.audio ?? null;
+  return useSyncExternalStore(player?.subscribe ?? silent, () => {
+    const state = player?.getState() ?? null;
+    return state?.messageId === messageId ? state.phase : null;
+  });
+}
 
 const MOUSE_QUERY = "(hover: hover) and (pointer: fine)";
 const subscribeMouse = (notify: () => void) => {
@@ -59,6 +75,7 @@ export function useSections(message: TimelineMessage): Action[][] {
   const { t: debug } = useTranslation("message-debug");
   const labels = useActionLabels();
   const at = useContext(MessageActionsContext);
+  const phase = useSpeechPhase(message.id);
   if (!at) return [];
   const reply = message.role === "assistant";
   const last = at.lastId === message.id;
@@ -69,6 +86,7 @@ export function useSections(message: TimelineMessage): Action[][] {
   return [
     [
       ...some(true, "copy"),
+      ...(at.speech?.canSpeak(message) ? [{ id: "speak" as const, icon: phase === null ? Volume2 : Square, label: t(phase === "loading" ? "audio.cancel" : phase === "playing" ? "audio.stop" : "audio.play") }] : []),
       ...some(message.role !== "user" || at.lastUserId === message.id || locked, "edit", { disabled: locked }),
       ...some(true, "pin", message.pinned ? { icon: PinOff, label: t("menu.unpin") } : {}),
     ],

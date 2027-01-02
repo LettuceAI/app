@@ -16,6 +16,7 @@ import {
 import { useMouse, useVersionButtons } from "./message-actions";
 import { PointerMenu, QuickActions, RegenerateButton } from "./MessageActions";
 import { ReplyDetails } from "./ReplyDetails";
+import { SpeakButton, useSpeakRowClass } from "./SpeakButton";
 import { SceneImageStatus } from "../scene-images/SceneImageStatus";
 import { MessageImageViewer } from "./MessageImageViewer";
 import { useOverlayBack } from "@/shared/hooks/useOverlayBack";
@@ -158,9 +159,10 @@ function Row({
   const index = message.candidate_index;
   const fine = useMouse();
   const versionButtons = useVersionButtons();
+  const speakRow = useSpeakRowClass(message, group);
   return (
     <PointerMenu message={message}>{(menu) => (
-    <div id={`m-${message.id}`} className={spacing(group, look.messageGap)}>
+    <div id={`m-${message.id}`} className={cn(spacing(group, look.messageGap), "relative", speakRow)}>
       <Message
         appearance={appearance}
         {...(message.role === "assistant" && look.details.length
@@ -207,6 +209,7 @@ function Row({
         {message.scene_image && <SceneImageStatus conversationId={conversationId} message={message} onReview={onSceneImage} />}
         {latest && <RegenerateButton message={message} />}
       </Message>
+      <SpeakButton message={message} group={group} />
     </div>
     )}</PointerMenu>
   );

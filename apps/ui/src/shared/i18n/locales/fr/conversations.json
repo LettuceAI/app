@@ -354,6 +354,21 @@
     "loaded": "{{model}} est prêt",
     "failed": "Impossible de charger {{model}}"
   },
+  "audio": {
+    "play": "Lire l'audio",
+    "stop": "Arrêter l'audio",
+    "cancel": "Annuler la génération audio",
+    "error": {
+      "noModel": "Téléchargez d'abord un modèle vocal dans les paramètres.",
+      "noKey": "Le fournisseur de voix n'a pas de clé API valide. Vérifiez-la dans les paramètres.",
+      "noVoice": "Cette voix n'existe plus. Choisissez-en une autre pour le personnage.",
+      "noRuntime": "Un composant nécessaire à la voix est manquant. Installez-le dans les paramètres.",
+      "offline": "Impossible de joindre le fournisseur de voix. Vérifiez votre connexion.",
+      "unavailable": "Le fournisseur de voix n'est pas disponible pour le moment. Réessayez plus tard.",
+      "failed": "Impossible de lire ce message.",
+      "refused": "Le fournisseur de voix a refusé la requête (HTTP {{status}}). Vérifiez votre clé API et vos crédits restants."
+    }
+  },
   "notice": {
     "mtp_disabled_for_vision": "Le décodage plus rapide est désactivé tant que des images sont dans la discussion.",
     "kv_cache_moved_to_ram": "Le cache de contexte ne tenait pas dans la mémoire vidéo et a été déplacé vers la mémoire système."

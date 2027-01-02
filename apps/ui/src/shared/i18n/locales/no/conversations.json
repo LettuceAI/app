@@ -351,6 +351,21 @@
     "loaded": "{{model}} er klar",
     "failed": "Kunne ikke laste {{model}}"
   },
+  "audio": {
+    "play": "Spill lyd",
+    "stop": "Stopp lyd",
+    "cancel": "Avbryt lydgenerering",
+    "error": {
+      "noModel": "Last først ned en talemodell i innstillingene.",
+      "noKey": "Stemmeleverandøren har ingen gyldig API-nøkkel. Sjekk den i innstillingene.",
+      "noVoice": "Denne stemmen finnes ikke lenger. Velg en annen for karakteren.",
+      "noRuntime": "En komponent som trengs for tale mangler. Installer den i innstillingene.",
+      "offline": "Fikk ikke kontakt med stemmeleverandøren. Sjekk tilkoblingen.",
+      "unavailable": "Stemmeleverandøren er ikke tilgjengelig nå. Prøv igjen senere.",
+      "failed": "Kunne ikke spille av denne meldingen.",
+      "refused": "Stemmeleverandøren avviste forespørselen (HTTP {{status}}). Sjekk API-nøkkelen og gjenværende kreditt."
+    }
+  },
   "notice": {
     "mtp_disabled_for_vision": "Raskere dekoding er av mens det er bilder i samtalen.",
     "kv_cache_moved_to_ram": "Kontekstbufferen fikk ikke plass i videominne og flyttet til systemminne."

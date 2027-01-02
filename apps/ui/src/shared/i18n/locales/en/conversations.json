@@ -351,6 +351,21 @@
     "loaded": "{{model}} is ready",
     "failed": "Couldn't load {{model}}"
   },
+  "audio": {
+    "play": "Play audio",
+    "stop": "Stop audio",
+    "cancel": "Cancel audio generation",
+    "error": {
+      "noModel": "Download a speech model in Settings first.",
+      "noKey": "The voice provider has no working API key. Check it in Settings.",
+      "noVoice": "This voice no longer exists. Pick another one for the character.",
+      "noRuntime": "A component needed for speech is missing. Install it in Settings.",
+      "offline": "Couldn't reach the voice provider. Check your connection.",
+      "unavailable": "The voice provider is not available right now. Try again later.",
+      "failed": "Couldn't play this message.",
+      "refused": "The voice provider refused the request (HTTP {{status}}). Check your API key and remaining credits."
+    }
+  },
   "notice": {
     "mtp_disabled_for_vision": "Faster decoding is off while images are in the chat.",
     "kv_cache_moved_to_ram": "The context cache didn't fit in video memory and moved to system memory."

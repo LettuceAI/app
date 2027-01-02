@@ -87,6 +87,7 @@ import { currentRevision, useGeneration } from "./data/use-generation";
 import { UNDO_MS, useRemoval } from "./data/use-removal";
 import { useSearch } from "./data/use-search";
 import { useTimeline } from "./data/use-timeline";
+import { useMessageAudio } from "./data/use-message-audio";
 import { useInlineAuthorNote } from "./data/use-inline-author-note";
 import { WidgetContext, useStableActions, type WidgetActions, type WidgetPerson } from "./widgets/context";
 import { useAreaWidth, widgetLayout } from "./widgets/layout";
@@ -267,6 +268,7 @@ function ConversationScreen({ conversationId }: { conversationId: string }) {
   });
   const { store } = generation;
   const meta = useSyncExternalStore(store.subscribeMeta, store.getMeta);
+  const { audio, canSpeak } = useMessageAudio({ api, view, messages, windowed: timeline.windowed, finishedId: meta.finishedId, swap });
 
   const run = useCallback(
     async (task: () => Promise<void>): Promise<boolean> => {
@@ -771,6 +773,7 @@ function ConversationScreen({ conversationId }: { conversationId: string }) {
   const openDebug = (message: TimelineMessage) => void navigate({ to: "/chat/$conversationId/debug/$messageId", params: { conversationId, messageId: message.id } });
   const messageHandlers = useStableActions({
     copy: (message: TimelineMessage) => void copy(message),
+    speak: (message: TimelineMessage) => audio.toggle(message.id, swap),
     edit: (message: TimelineMessage) => setEditing(message),
     pin: togglePin,
     regenerate: (message: TimelineMessage) => {
@@ -796,8 +799,8 @@ function ConversationScreen({ conversationId }: { conversationId: string }) {
   const direct = directCharacterId !== null;
   const developer = useDeveloperMode();
   const messageActions = useMemo<MessageActions>(
-    () => ({ run: messageHandlers, lastId: lastMessageId, lastUserId, busy: sending, tailOnly: companionPage, direct, developer }),
-    [messageHandlers, lastMessageId, lastUserId, sending, companionPage, direct, developer],
+    () => ({ run: messageHandlers, lastId: lastMessageId, lastUserId, busy: sending, tailOnly: companionPage, direct, developer, speech: { audio, canSpeak } }),
+    [messageHandlers, lastMessageId, lastUserId, sending, companionPage, direct, developer, audio, canSpeak],
   );
   const memories = memoryOn ? (memory.data?.items ?? noMemories) : noMemories;
   const widgets = useMemo<WidgetActions>(
@@ -1034,6 +1037,7 @@ function ConversationScreen({ conversationId }: { conversationId: string }) {
                 shownMenu.id === messages[messages.length - 1]?.id
               }
               onCopy={() => void copy(shownMenu)}
+              {...(canSpeak(shownMenu) ? { speech: { audio, onToggle: () => { setMenuId(null); audio.toggle(shownMenu.id, swap); } } } : {})}
               onEdit={() => {
                 setMenuId(null);
                 setEditing(shownMenu);

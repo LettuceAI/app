@@ -351,6 +351,21 @@
     "loaded": "Handa na ang {{model}}",
     "failed": "Hindi ma-load ang {{model}}"
   },
+  "audio": {
+    "play": "I-play ang audio",
+    "stop": "Ihinto ang audio",
+    "cancel": "Kanselahin ang paggawa ng audio",
+    "error": {
+      "noModel": "Mag-download muna ng speech model sa Settings.",
+      "noKey": "Walang gumaganang API key ang voice provider. Tingnan ito sa Settings.",
+      "noVoice": "Wala na ang boses na ito. Pumili ng iba para sa karakter.",
+      "noRuntime": "May kulang na bahagi para sa pagsasalita. I-install ito sa Settings.",
+      "offline": "Hindi maabot ang voice provider. Tingnan ang iyong koneksyon.",
+      "unavailable": "Hindi available ang voice provider ngayon. Subukan muli mamaya.",
+      "failed": "Hindi ma-play ang mensaheng ito.",
+      "refused": "Tinanggihan ng voice provider ang kahilingan (HTTP {{status}}). Tingnan ang iyong API key at natitirang credits."
+    }
+  },
   "notice": {
     "mtp_disabled_for_vision": "Naka-off ang faster decoding habang may mga larawan sa chat.",
     "kv_cache_moved_to_ram": "Hindi kasya ang context cache sa video memory at lumipat sa system memory."

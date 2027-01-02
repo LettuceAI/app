@@ -354,6 +354,21 @@
     "loaded": "{{model}} está listo",
     "failed": "No se pudo cargar {{model}}"
   },
+  "audio": {
+    "play": "Reproducir audio",
+    "stop": "Detener audio",
+    "cancel": "Cancelar generación de audio",
+    "error": {
+      "noModel": "Primero descarga un modelo de voz en Ajustes.",
+      "noKey": "El proveedor de voz no tiene una clave API válida. Revísala en Ajustes.",
+      "noVoice": "Esta voz ya no existe. Elige otra para el personaje.",
+      "noRuntime": "Falta un componente necesario para la voz. Instálalo en Ajustes.",
+      "offline": "No se pudo contactar con el proveedor de voz. Revisa tu conexión.",
+      "unavailable": "El proveedor de voz no está disponible ahora. Inténtalo más tarde.",
+      "failed": "No se pudo reproducir este mensaje.",
+      "refused": "El proveedor de voz rechazó la solicitud (HTTP {{status}}). Revisa tu clave API y tus créditos."
+    }
+  },
   "notice": {
     "mtp_disabled_for_vision": "La decodificación rápida está desactivada mientras hay imágenes en el chat.",
     "kv_cache_moved_to_ram": "La caché de contexto no cabía en la memoria de vídeo y se movió a la memoria del sistema."

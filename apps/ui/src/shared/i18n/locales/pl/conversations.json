@@ -357,6 +357,21 @@
     "loaded": "{{model}} jest gotowy",
     "failed": "Nie udało się załadować {{model}}"
   },
+  "audio": {
+    "play": "Odtwórz audio",
+    "stop": "Zatrzymaj audio",
+    "cancel": "Anuluj generowanie audio",
+    "error": {
+      "noModel": "Najpierw pobierz model mowy w ustawieniach.",
+      "noKey": "Dostawca głosu nie ma prawidłowego klucza API. Sprawdź go w ustawieniach.",
+      "noVoice": "Ten głos już nie istnieje. Wybierz inny dla postaci.",
+      "noRuntime": "Brakuje składnika potrzebnego do mowy. Zainstaluj go w ustawieniach.",
+      "offline": "Nie można połączyć się z dostawcą głosu. Sprawdź połączenie.",
+      "unavailable": "Dostawca głosu jest teraz niedostępny. Spróbuj ponownie później.",
+      "failed": "Nie udało się odtworzyć tej wiadomości.",
+      "refused": "Dostawca głosu odrzucił żądanie (HTTP {{status}}). Sprawdź klucz API i pozostałe środki."
+    }
+  },
   "notice": {
     "mtp_disabled_for_vision": "Szybsze dekodowanie jest wyłączone, gdy w czacie są obrazy.",
     "kv_cache_moved_to_ram": "Pamięć podręczna kontekstu nie zmieściła się w pamięci wideo i przeniosła się do pamięci systemowej."

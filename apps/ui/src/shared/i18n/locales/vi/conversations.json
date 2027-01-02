@@ -348,6 +348,21 @@
     "loaded": "{{model}} đã sẵn sàng",
     "failed": "Không thể tải {{model}}"
   },
+  "audio": {
+    "play": "Phát âm thanh",
+    "stop": "Dừng âm thanh",
+    "cancel": "Hủy tạo âm thanh",
+    "error": {
+      "noModel": "Trước tiên hãy tải mô hình giọng nói trong Cài đặt.",
+      "noKey": "Nhà cung cấp giọng nói không có khóa API hợp lệ. Hãy kiểm tra trong Cài đặt.",
+      "noVoice": "Giọng này không còn tồn tại. Hãy chọn giọng khác cho nhân vật.",
+      "noRuntime": "Thiếu thành phần cần cho giọng nói. Hãy cài đặt trong Cài đặt.",
+      "offline": "Không thể kết nối với nhà cung cấp giọng nói. Hãy kiểm tra kết nối.",
+      "unavailable": "Nhà cung cấp giọng nói hiện không khả dụng. Hãy thử lại sau.",
+      "failed": "Không thể phát tin nhắn này.",
+      "refused": "Nhà cung cấp giọng nói từ chối yêu cầu (HTTP {{status}}). Hãy kiểm tra khóa API và số tín dụng còn lại."
+    }
+  },
   "notice": {
     "mtp_disabled_for_vision": "Giải mã nhanh bị tắt khi có hình ảnh trong cuộc trò chuyện.",
     "kv_cache_moved_to_ram": "Bộ nhớ đệm ngữ cảnh không vừa bộ nhớ đồ họa nên đã chuyển sang bộ nhớ hệ thống."

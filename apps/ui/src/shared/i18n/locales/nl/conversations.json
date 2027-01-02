@@ -351,6 +351,21 @@
     "loaded": "{{model}} is klaar",
     "failed": "Kon {{model}} niet laden"
   },
+  "audio": {
+    "play": "Audio afspelen",
+    "stop": "Audio stoppen",
+    "cancel": "Audiogeneratie annuleren",
+    "error": {
+      "noModel": "Download eerst een spraakmodel in Instellingen.",
+      "noKey": "De stemaanbieder heeft geen geldige API-sleutel. Controleer die in Instellingen.",
+      "noVoice": "Deze stem bestaat niet meer. Kies een andere voor het personage.",
+      "noRuntime": "Een onderdeel dat nodig is voor spraak ontbreekt. Installeer het in Instellingen.",
+      "offline": "De stemaanbieder is niet bereikbaar. Controleer je verbinding.",
+      "unavailable": "De stemaanbieder is nu niet beschikbaar. Probeer het later opnieuw.",
+      "failed": "Dit bericht kon niet worden afgespeeld.",
+      "refused": "De stemaanbieder weigerde het verzoek (HTTP {{status}}). Controleer je API-sleutel en resterende tegoed."
+    }
+  },
   "notice": {
     "mtp_disabled_for_vision": "Sneller decoderen staat uit zolang er afbeeldingen in de chat zijn.",
     "kv_cache_moved_to_ram": "De contextcache paste niet in videogeheugen en is naar systeemgeheugen verplaatst."

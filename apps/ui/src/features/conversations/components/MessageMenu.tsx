@@ -9,6 +9,8 @@ import { mediaOf, statsOf } from "../data/messages";
 import { metricsQuery, usageQuery } from "../data/queries";
 import { PromptDetailsRow, SpeakerSelectionReason } from "./MessagePromptDetails";
 import { MessageSources } from "./MessageSources";
+import { SpeakRow } from "./SpeakButton";
+import type { MessageAudio } from "../data/message-audio";
 import { CompanionEffectRow } from "../companion/EffectSheet";
 import { GroupEffectRow } from "../companion/GroupEffectSheet";
 import { AudienceRow } from "../companion/AudienceSheet";
@@ -42,6 +44,7 @@ export interface MessageMenuProps {
   groupBranch?: boolean;
   onDelete: () => void;
   onSceneImage?: () => void;
+  speech?: { audio: MessageAudio; onToggle: () => void };
 }
 
 export function MessageStats({ api, conversationId, message }: { api: ApiClient; conversationId: string; message: TimelineMessage }) {
@@ -102,7 +105,7 @@ export function MessageStats({ api, conversationId, message }: { api: ApiClient;
   );
 }
 
-export function MessageMenu({ api, conversationId, message, after, busy, canEdit, canRegenerate, onCopy, onEdit, onRegenerate, onRegenerateOptions, onPin, onRewind, onBranch, onBranchCharacter, onBranchGroup, groupBranch = false, onDelete, companion = false, companionTailOnly = false, groupCompanion = false, onCompanionEffect, onAudience, onPromptDetails, onDebug, onSceneImage }: MessageMenuProps) {
+export function MessageMenu({ api, conversationId, message, after, busy, canEdit, canRegenerate, onCopy, onEdit, onRegenerate, onRegenerateOptions, onPin, onRewind, onBranch, onBranchCharacter, onBranchGroup, groupBranch = false, onDelete, companion = false, companionTailOnly = false, groupCompanion = false, onCompanionEffect, onAudience, onPromptDetails, onDebug, onSceneImage, speech }: MessageMenuProps) {
   const { t } = useTranslation("conversations");
   const scene = message.role === "scene";
   return (
@@ -115,6 +118,7 @@ export function MessageMenu({ api, conversationId, message, after, busy, canEdit
       {message.role === "assistant" && <MessageSources key={message.id} api={api} conversationId={conversationId} messageId={message.id} />}
       <ListGroup>
         {!scene && <ListRowButton icon={<Copy size={icon.lg} />} title={t("menu.copy")} chevron={false} onClick={onCopy} />}
+        {speech && <SpeakRow audio={speech.audio} message={message} onToggle={speech.onToggle} />}
         {onSceneImage && <ListRowButton icon={<Image size={icon.lg} />} title={t(mediaOf(message).some((item) => item.kind === "image") ? "sceneImage.regenerate" : "sceneImage.title")} description={busy ? t("menu.regenerateBusy") : t("sceneImage.hint")} disabled={busy} onClick={onSceneImage} />}
         {(canEdit || companionTailOnly) && (
           <ListRowButton

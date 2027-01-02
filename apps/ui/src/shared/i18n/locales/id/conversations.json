@@ -348,6 +348,21 @@
     "loaded": "{{model}} siap",
     "failed": "Tidak dapat memuat {{model}}"
   },
+  "audio": {
+    "play": "Putar audio",
+    "stop": "Hentikan audio",
+    "cancel": "Batalkan pembuatan audio",
+    "error": {
+      "noModel": "Unduh model suara di Pengaturan terlebih dahulu.",
+      "noKey": "Penyedia suara tidak memiliki kunci API yang valid. Periksa di Pengaturan.",
+      "noVoice": "Suara ini sudah tidak ada. Pilih yang lain untuk karakter ini.",
+      "noRuntime": "Komponen yang diperlukan untuk suara tidak ada. Pasang di Pengaturan.",
+      "offline": "Tidak dapat menghubungi penyedia suara. Periksa koneksi Anda.",
+      "unavailable": "Penyedia suara sedang tidak tersedia. Coba lagi nanti.",
+      "failed": "Pesan ini tidak dapat diputar.",
+      "refused": "Penyedia suara menolak permintaan (HTTP {{status}}). Periksa kunci API dan sisa kredit Anda."
+    }
+  },
   "notice": {
     "mtp_disabled_for_vision": "Decoding lebih cepat nonaktif saat ada gambar dalam obrolan.",
     "kv_cache_moved_to_ram": "Cache konteks tidak muat di memori video dan dipindahkan ke memori sistem."

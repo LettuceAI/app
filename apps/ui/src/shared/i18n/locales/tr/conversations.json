@@ -351,6 +351,21 @@
     "loaded": "{{model}} hazır",
     "failed": "{{model}} yüklenemedi"
   },
+  "audio": {
+    "play": "Sesi çal",
+    "stop": "Sesi durdur",
+    "cancel": "Ses oluşturmayı iptal et",
+    "error": {
+      "noModel": "Önce Ayarlar’dan bir konuşma modeli indir.",
+      "noKey": "Ses sağlayıcısının çalışan bir API anahtarı yok. Ayarlar’dan kontrol et.",
+      "noVoice": "Bu ses artık yok. Karakter için başka bir ses seç.",
+      "noRuntime": "Konuşma için gereken bir bileşen eksik. Ayarlar’dan kur.",
+      "offline": "Ses sağlayıcısına ulaşılamadı. Bağlantını kontrol et.",
+      "unavailable": "Ses sağlayıcısı şu anda kullanılamıyor. Daha sonra tekrar dene.",
+      "failed": "Bu mesaj çalınamadı.",
+      "refused": "Ses sağlayıcısı isteği reddetti (HTTP {{status}}). API anahtarını ve kalan kredini kontrol et."
+    }
+  },
   "notice": {
     "mtp_disabled_for_vision": "Sohbette görseller varken daha hızlı kod çözme kapalı.",
     "kv_cache_moved_to_ram": "Bağlam önbelleği video belleğine sığmadı ve sistem belleğine taşındı."

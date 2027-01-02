@@ -351,6 +351,21 @@
     "loaded": "{{model}} ist bereit",
     "failed": "{{model}} konnte nicht geladen werden"
   },
+  "audio": {
+    "play": "Audio abspielen",
+    "stop": "Audio stoppen",
+    "cancel": "Audiogenerierung abbrechen",
+    "error": {
+      "noModel": "Lade zuerst in den Einstellungen ein Sprachmodell herunter.",
+      "noKey": "Der Stimmanbieter hat keinen gültigen API-Schlüssel. Prüfe ihn in den Einstellungen.",
+      "noVoice": "Diese Stimme gibt es nicht mehr. Wähle eine andere für den Charakter.",
+      "noRuntime": "Eine für die Sprachausgabe nötige Komponente fehlt. Installiere sie in den Einstellungen.",
+      "offline": "Der Stimmanbieter ist nicht erreichbar. Prüfe deine Verbindung.",
+      "unavailable": "Der Stimmanbieter ist gerade nicht verfügbar. Versuche es später erneut.",
+      "failed": "Diese Nachricht konnte nicht abgespielt werden.",
+      "refused": "Der Stimmanbieter hat die Anfrage abgelehnt (HTTP {{status}}). Prüfe deinen API-Schlüssel und dein Guthaben."
+    }
+  },
   "notice": {
     "mtp_disabled_for_vision": "Schnelleres Dekodieren ist aus, solange Bilder im Chat sind.",
     "kv_cache_moved_to_ram": "Der Kontext-Cache passte nicht in den Videospeicher und wurde in den Arbeitsspeicher verschoben."

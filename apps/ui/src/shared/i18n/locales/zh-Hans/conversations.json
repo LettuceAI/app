@@ -348,6 +348,21 @@
     "loaded": "{{model}} 已就绪",
     "failed": "无法加载 {{model}}"
   },
+  "audio": {
+    "play": "播放音频",
+    "stop": "停止音频",
+    "cancel": "取消音频生成",
+    "error": {
+      "noModel": "请先在设置中下载语音模型。",
+      "noKey": "语音提供商没有可用的 API 密钥。请在设置中检查。",
+      "noVoice": "此声音已不存在。请为角色选择其他声音。",
+      "noRuntime": "缺少语音所需的组件。请在设置中安装。",
+      "offline": "无法连接语音提供商。请检查网络连接。",
+      "unavailable": "语音提供商当前不可用。请稍后重试。",
+      "failed": "无法播放此消息。",
+      "refused": "语音提供商拒绝了请求 (HTTP {{status}})。请检查 API 密钥和剩余额度。"
+    }
+  },
   "notice": {
     "mtp_disabled_for_vision": "聊天中有图片时会关闭更快的解码。",
     "kv_cache_moved_to_ram": "上下文缓存无法放入显存，已转移到系统内存。"

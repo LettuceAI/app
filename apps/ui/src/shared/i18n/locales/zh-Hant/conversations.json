@@ -348,6 +348,21 @@
     "loaded": "{{model}} 已就緒",
     "failed": "無法載入 {{model}}"
   },
+  "audio": {
+    "play": "播放音訊",
+    "stop": "停止音訊",
+    "cancel": "取消音訊生成",
+    "error": {
+      "noModel": "請先在設定中下載語音模型。",
+      "noKey": "語音供應商沒有可用的 API 金鑰。請在設定中檢查。",
+      "noVoice": "此聲音已不存在。請為角色選擇其他聲音。",
+      "noRuntime": "缺少語音所需的元件。請在設定中安裝。",
+      "offline": "無法連線至語音供應商。請檢查網路連線。",
+      "unavailable": "語音供應商目前無法使用。請稍後再試。",
+      "failed": "無法播放此訊息。",
+      "refused": "語音供應商拒絕了請求 (HTTP {{status}})。請檢查 API 金鑰和剩餘額度。"
+    }
+  },
   "notice": {
     "mtp_disabled_for_vision": "對話中有圖片時會關閉較快的解碼。",
     "kv_cache_moved_to_ram": "上下文快取無法放入顯示記憶體，已移至系統記憶體。"

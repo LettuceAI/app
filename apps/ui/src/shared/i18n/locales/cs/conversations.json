@@ -357,6 +357,21 @@
     "loaded": "{{model}} je připraven",
     "failed": "Nepodařilo se načíst {{model}}"
   },
+  "audio": {
+    "play": "Přehrát zvuk",
+    "stop": "Zastavit zvuk",
+    "cancel": "Zrušit generování zvuku",
+    "error": {
+      "noModel": "Nejprve si v nastavení stáhněte hlasový model.",
+      "noKey": "Poskytovatel hlasu nemá platný klíč API. Zkontrolujte ho v nastavení.",
+      "noVoice": "Tento hlas už neexistuje. Vyberte pro postavu jiný.",
+      "noRuntime": "Chybí součást potřebná pro řeč. Nainstalujte ji v nastavení.",
+      "offline": "Poskytovatel hlasu není dosažitelný. Zkontrolujte připojení.",
+      "unavailable": "Poskytovatel hlasu teď není dostupný. Zkuste to později.",
+      "failed": "Tuto zprávu se nepodařilo přehrát.",
+      "refused": "Poskytovatel hlasu požadavek odmítl (HTTP {{status}}). Zkontrolujte klíč API a zbývající kredit."
+    }
+  },
   "notice": {
     "mtp_disabled_for_vision": "Rychlejší dekódování je vypnuté, dokud jsou v chatu obrázky.",
     "kv_cache_moved_to_ram": "Mezipaměť kontextu se nevešla do video paměti a přesunula se do systémové paměti."

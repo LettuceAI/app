@@ -2,7 +2,7 @@ import { Fragment, useContext, useLayoutEffect, useRef, useState, type ReactNode
 import { ContextMenu, icon, IconButton, MenuItem, MenuSeparator, useLongPress } from "@lettuceai/crisp";
 import type { TimelineMessage } from "@/api/generated/bindings";
 import { useChatLook } from "@/entities/preferences";
-import { MessageActionsContext, useMouse, useSections, type ActionId } from "./message-actions";
+import { isFixedAction, MessageActionsContext, useMouse, useSections, type ActionId } from "./message-actions";
 import { RecordedMenuInfo } from "./ReplyDetails";
 
 export function QuickActions({ message }: { message: TimelineMessage }) {
@@ -79,10 +79,10 @@ export function RegenerateButton({ message }: { message: TimelineMessage }) {
 export function PointerMenu({ message, info, children }: { message: TimelineMessage; info?: ReactNode; children: (menu: { held: boolean; open: boolean }) => ReactNode }) {
   const look = useChatLook();
   const run = useContext(MessageActionsContext)?.run;
-  const chosen = (id: ActionId) => id !== "debug" && look.messageMenuActions.includes(id);
+  const chosen = (id: ActionId) => !isFixedAction(id) && look.messageMenuActions.includes(id);
   const available = useSections(message);
   const sections = (available.flat().some((action) => chosen(action.id)) ? available : [])
-    .map((section) => section.filter((action) => action.id === "debug" || chosen(action.id)))
+    .map((section) => section.filter((action) => isFixedAction(action.id) || chosen(action.id)))
     .filter((section) => section.length > 0);
   const [held, setHeld] = useState(false);
   const fine = useMouse();

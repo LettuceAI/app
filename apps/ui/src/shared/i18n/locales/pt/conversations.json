@@ -354,6 +354,21 @@
     "loaded": "{{model}} está pronto",
     "failed": "Não foi possível carregar {{model}}"
   },
+  "audio": {
+    "play": "Reproduzir áudio",
+    "stop": "Parar áudio",
+    "cancel": "Cancelar geração de áudio",
+    "error": {
+      "noModel": "Baixe primeiro um modelo de voz nas configurações.",
+      "noKey": "O provedor de voz não tem uma chave de API válida. Verifique nas configurações.",
+      "noVoice": "Esta voz não existe mais. Escolha outra para o personagem.",
+      "noRuntime": "Falta um componente necessário para a voz. Instale-o nas configurações.",
+      "offline": "Não foi possível acessar o provedor de voz. Verifique sua conexão.",
+      "unavailable": "O provedor de voz não está disponível agora. Tente novamente mais tarde.",
+      "failed": "Não foi possível reproduzir esta mensagem.",
+      "refused": "O provedor de voz recusou a solicitação (HTTP {{status}}). Verifique sua chave de API e seus créditos."
+    }
+  },
   "notice": {
     "mtp_disabled_for_vision": "A decodificação mais rápida está desativada enquanto há imagens na conversa.",
     "kv_cache_moved_to_ram": "O cache de contexto não coube na memória de vídeo e passou para a memória do sistema."

@@ -10028,7 +10028,7 @@ export type SpeechCloudModelsRequest = {
  *  Why a speech call or job failed, where the user can act on it. Every
  *  variant but `RetriesExhausted` is terminal at once: retrying cannot fix it.
  */
-export type SpeechFailure = { type: "model_required"; model: SpeechModelKind } | { type: "voice_creation_outcome_unknown" } | { type: "voice_creation_provider_rejected"; status: number } | { type: "secret_missing" } | { type: "secret_store_unavailable" } | { type: "voice_missing" } | { type: "runtime_missing"; runtime: SpeechRuntimeKind } | { type: "retries_exhausted"; cause: SpeechTransientFailure } | { type: "microphone_permission_denied" } | { type: "no_microphone" } | { type: "no_audio_captured" };
+export type SpeechFailure = { type: "model_required"; model: SpeechModelKind } | { type: "voice_creation_outcome_unknown" } | { type: "voice_creation_provider_rejected"; status: number } | { type: "provider_rejected"; status: number } | { type: "secret_missing" } | { type: "secret_store_unavailable" } | { type: "voice_missing" } | { type: "runtime_missing"; runtime: SpeechRuntimeKind } | { type: "retries_exhausted"; cause: SpeechTransientFailure } | { type: "microphone_permission_denied" } | { type: "no_microphone" } | { type: "no_audio_captured" };
 
 /**  The local speech model a job or call needs installed. */
 export type SpeechModelKind = "whisper" | "kokoro";

@@ -351,6 +351,21 @@
     "loaded": "{{model}} kész",
     "failed": "Nem sikerült betölteni: {{model}}"
   },
+  "audio": {
+    "play": "Hang lejátszása",
+    "stop": "Hang leállítása",
+    "cancel": "Hanggenerálás megszakítása",
+    "error": {
+      "noModel": "Előbb tölts le egy beszédmodellt a beállításokban.",
+      "noKey": "A hangszolgáltatónak nincs érvényes API-kulcsa. Ellenőrizd a beállításokban.",
+      "noVoice": "Ez a hang már nem létezik. Válassz másikat a karakternek.",
+      "noRuntime": "Hiányzik egy beszédhez szükséges összetevő. Telepítsd a beállításokban.",
+      "offline": "A hangszolgáltató nem érhető el. Ellenőrizd a kapcsolatot.",
+      "unavailable": "A hangszolgáltató most nem érhető el. Próbáld újra később.",
+      "failed": "Ezt az üzenetet nem sikerült lejátszani.",
+      "refused": "A hangszolgáltató elutasította a kérést (HTTP {{status}}). Ellenőrizd az API-kulcsot és a megmaradt egyenleget."
+    }
+  },
   "notice": {
     "mtp_disabled_for_vision": "A gyorsabb dekódolás ki van kapcsolva, amíg képek vannak a beszélgetésben.",
     "kv_cache_moved_to_ram": "A kontextus-gyorsítótár nem fért el a videomemóriában, ezért a rendszermemóriába került."

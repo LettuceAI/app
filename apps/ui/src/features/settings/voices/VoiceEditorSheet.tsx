@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from "react";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { Play, RotateCcw } from "lucide-react";
 import { Button, confirm, Field, icon, IconButton, Input, Segmented, SelectMenu, Sheet, Textarea } from "@lettuceai/crisp";
-import type { ApiClient } from "@/api/client";
+import { ApiFailure, type ApiClient } from "@/api/client";
 import type { AudioProviderView, AudioVoiceView, UserVoiceView } from "@/api/generated/bindings";
 import { queryKeys } from "@/api/query-keys";
 import { watchJob } from "@/entities/job";
@@ -24,6 +24,7 @@ export function VoiceEditorSheet({ api, open, providers, voice, prefill, onClose
   const { t, i18n } = useTranslation("settings");
   const { t: common } = useTranslation();
   const invalidate = useInvalidate();
+  const queryClient = useQueryClient();
   const [draft, setDraft] = useState({ name: voice?.name ?? prefill?.name ?? "", providerId: voice?.provider_id ?? prefill?.providerId ?? providers[0]!.id, modelId: voice?.model_id ?? "", voiceId: voice?.voice_id ?? prefill?.voiceId ?? "", prompt: voice?.prompt ?? "" });
   const [sample, setSample] = useState(() => t("voices.editor.defaultSample"));
   const [problem, setProblem] = useState<{ field: FieldKey; message: string } | null>(null);
@@ -36,7 +37,7 @@ export function VoiceEditorSheet({ api, open, providers, voice, prefill, onClose
   const designing = canDesign && source === "design";
   const listsVoices = type === "elevenlabs" || type === "fish_tts" || type === "gemini" || isCloudLinked;
   const picksModel = type !== "open_ai_compatible";
-  const models = useQuery({ ...ttsModelsQuery(api, type, designing, isCloudLinked ? provider.id : undefined), enabled: picksModel });
+  const models = useQuery({ ...ttsModelsQuery(api, type, designing, provider.id), retry: false });
   const voices = useQuery({ ...providerVoicesQuery(api, provider.id), enabled: listsVoices && !designing });
   const synthesis = useSynthesis(api);
   const controller = useRef(new AbortController());
@@ -53,7 +54,7 @@ export function VoiceEditorSheet({ api, open, providers, voice, prefill, onClose
     }
   }, [type, isCloudLinked, designing, voices.isSuccess, voices.data, provider.id, refreshVoices]);
   const modelList = models.data ?? [];
-  const model = picksModel ? modelList.some((entry) => entry.id === draft.modelId) ? draft.modelId : modelList[0]?.id ?? "" : draft.modelId;
+  const model = picksModel && models.data ? modelList.some((entry) => entry.id === draft.modelId) ? draft.modelId : modelList[0]?.id ?? "" : draft.modelId;
   const allVoices = voices.data ?? [];
   const voiceList = isCloudLinked
     ? model
@@ -96,13 +97,19 @@ export function VoiceEditorSheet({ api, open, providers, voice, prefill, onClose
       const name = draft.name.trim();
       const prompt = draft.prompt.trim() || null;
       let stored = voiceId;
+      let speechModel = model;
+      if (designing) {
+        const first = (await queryClient.fetchQuery(ttsModelsQuery(api, type, false, provider.id)))[0];
+        if (!first) throw new ApiFailure("unavailable", "the provider lists no speech models", null);
+        speechModel = first.id;
+      }
       if (designing && design) {
         const accepted = await api.call("voiceDesignCreate", { client_operation_id: designOperationId({ design: design.id, name, prompt }), provider_id: provider.id, generated_voice_id: design.id, name, description: draft.prompt });
         const job = await watchJob(api, accepted.job_id, () => undefined, controller.current.signal);
         if (job.state !== "succeeded" || job.result?.type !== "voice_created") throw new Error("voice design did not create a voice");
         stored = job.result.voice_id;
       }
-      const fields = { provider_id: provider.id, name, model_id: model, voice_id: stored, prompt };
+      const fields = { provider_id: provider.id, name, model_id: speechModel, voice_id: stored, prompt };
       if (voice) await api.call("userVoiceUpdate", { ...fields, id: voice.id, expected_revision: voice.revision });
       else await api.call("userVoiceCreate", { ...fields, client_operation_id: saveOperationId(fields) });
       await invalidate(queryKeys.voices.user());
@@ -162,7 +169,7 @@ export function VoiceEditorSheet({ api, open, providers, voice, prefill, onClose
           <Segmented<"existing" | "design"> block aria-label={t("voices.editor.source")} value={source} onChange={changeSource}
             options={[{ value: "existing", label: t("voices.editor.sourceExisting") }, { value: "design", label: t("voices.editor.sourceDesign") }]} />
         )}
-        {picksModel ? (
+        {picksModel ? !(designing && models.data?.length === 0) && (
           <Field label={t("voices.editor.model")}>
             <SelectMenu options={modelList.map((entry) => ({ value: entry.id, label: entry.name }))} value={model || null} onChange={(value) => edit({ modelId: value ?? "" })} disabled={models.isPending} />
           </Field>
@@ -171,7 +178,12 @@ export function VoiceEditorSheet({ api, open, providers, voice, prefill, onClose
             <Input value={draft.modelId} placeholder={t("voices.editor.modelIdPlaceholder")} onChange={(event) => edit({ modelId: event.target.value })} />
           </Field>
         )}
-        {models.isError && <FailureState error={models.error} size="sm" onRetry={() => void models.refetch()} />}
+        {!picksModel && modelList.length > 0 && (
+          <Field label={t("voices.editor.model")}>
+            <SelectMenu options={modelList.map((entry) => ({ value: entry.id, label: entry.name }))} value={modelList.some((entry) => entry.id === draft.modelId) ? draft.modelId : null} onChange={(value) => edit({ modelId: value ?? "" })} />
+          </Field>
+        )}
+        {picksModel && models.isError && <FailureState error={models.error} size="sm" onRetry={() => void models.refetch()} />}
         {(type === "elevenlabs" && !designing || type === "fish_tts") && (
           <Field label={<span className="flex items-center justify-between gap-2">{t(type === "elevenlabs" ? "voices.editor.elevenlabsVoice" : "voices.editor.fishVoice")}{refreshButton}</span>} hint={t(type === "elevenlabs" ? "voices.editor.elevenlabsVoiceHint" : "voices.editor.fishVoiceHint")} {...(type === "elevenlabs" && error("voice") ? { error: error("voice") } : {})}>
             <SelectMenu options={voiceOptions} value={voiceOptions.some((entry) => entry.value === draft.voiceId) ? draft.voiceId : null} onChange={pickVoice} disabled={voices.isPending} />
