@@ -929,6 +929,22 @@ mod tests {
     }
 
     #[test]
+    fn card_export_leaves_out_a_scenario_removed_from_the_definition() {
+        let mut package = card_package(&json!({
+            "name": "Mira", "description": "Keeper", "scenario": "At sea"
+        }));
+        package.character.definition = Some("Keeper".into());
+        for format in [
+            crate::CharacterFileFormat::CharaCardV2,
+            crate::CharacterFileFormat::CharaCardV3,
+        ] {
+            let json = crate::export_character_file(&package, format, "id", 1, 2).expect("export");
+            let value = serde_json::from_str::<serde_json::Value>(&json).expect("json");
+            assert_eq!(value["data"]["scenario"], "");
+        }
+    }
+
+    #[test]
     fn card_export_opens_with_the_selected_version_of_the_default_scene() {
         let mut package = card_package(&json!({
             "name": "Mira", "first_mes": "Harbour", "alternate_greetings": ["Market", "Tower"]

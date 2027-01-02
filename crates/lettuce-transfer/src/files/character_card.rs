@@ -623,10 +623,9 @@ fn export_fields(source: &CharacterCardSource) -> ExportFields {
     } else {
         sections.base.clone()
     };
-    let scenario = if sections.scenario.is_empty() {
-        source.scenario.clone().unwrap_or_default()
-    } else {
-        sections.scenario.clone()
+    let scenario = match source.definition.as_deref() {
+        Some(definition) if !definition.trim().is_empty() => sections.scenario.clone(),
+        _ => source.scenario.clone().unwrap_or_default(),
     };
     let first_mes = source.scene_contents.first().cloned().unwrap_or_default();
     let alternate_greetings = source
