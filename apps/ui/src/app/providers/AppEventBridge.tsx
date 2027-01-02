@@ -26,7 +26,12 @@ export function AppEventBridge({ api, queryClient, onDatabaseReload }: AppEventB
     let unsubscribe: (() => void) | undefined;
     api
       .subscribe((event) => {
-        if (event.type === "database_reloaded") onDatabaseReload?.();
+        if (event.type === "database_reloaded") {
+          queryClient.removeQueries({ queryKey: queryKeys.conversations.drafts });
+          onDatabaseReload?.();
+        }
+        if (event.type === "conversation_removed")
+          queryClient.removeQueries({ queryKey: queryKeys.conversations.draft(event.conversation_id) });
         if (event.type === "onnx_models_unloaded") {
           const names = { eidos: "Eidos", thymos: "Thymos", kokoro: "Kokoro" };
           toast.warning(

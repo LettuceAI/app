@@ -56,6 +56,19 @@ async function setup() {
 }
 
 describe("AppEventBridge", () => {
+  it("drops the removed chat's draft and clears all drafts when the database is replaced", async () => {
+    const { transport, queryClient } = await setup();
+    const first = queryKeys.conversations.draft("c1");
+    const second = queryKeys.conversations.draft("c2");
+    queryClient.setQueryData(first, { text: "One" });
+    queryClient.setQueryData(second, { text: "Two" });
+    await act(async () => transport.emitAppEvent({ type: "conversation_removed", conversation_id: "c1" }));
+    expect(queryClient.getQueryData(first)).toBeUndefined();
+    expect(queryClient.getQueryData(second)).toEqual({ text: "Two" });
+    await act(async () => transport.emitAppEvent({ type: "database_reloaded" }));
+    expect(queryClient.getQueryData(second)).toBeUndefined();
+  });
+
   it("warns when idle ONNX models were released without changing settings", async () => {
     const warning = vi.spyOn(toast, "warning").mockReturnValue("warning");
     const { transport, queryClient } = await setup();

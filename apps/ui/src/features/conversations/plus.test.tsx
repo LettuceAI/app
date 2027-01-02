@@ -373,6 +373,34 @@ describe("chat plus menu and microphone", () => {
     expect(screen.queryByRole("button", { name: /Upload audio/ })).toBeNull();
   });
 
+  it("keeps unfinished text and attachments in their own chat across navigation until sent", async () => {
+    const send = vi.fn((_args: unknown[]) => sent);
+    const { router } = await open({
+      platform: "android",
+      calls: {
+        modelsList: () => visionModels, ...imagePick,
+        conversationOpen: ({ conversation_id }) => ({ status: "ok", data: view([], { id: conversation_id }) }),
+      },
+      streams: { conversationSend: send },
+    });
+    const visit = async (conversationId: string) => {
+      await act(async () => { await router.navigate({ to: "/chat/$conversationId", params: { conversationId } }); });
+      return screen.findByPlaceholderText("Message Cassian…");
+    };
+    fireEvent.change(await screen.findByPlaceholderText("Message Cassian…"), { target: { value: "My picture" } });
+    await attachImage();
+    expect(await visit("c2")).toHaveProperty("value", "");
+    expect(screen.queryByRole("button", { name: "Remove cat.png" })).toBeNull();
+    expect(await visit("c1")).toHaveProperty("value", "My picture");
+    expect(screen.getByRole("button", { name: "Remove cat.png" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Send message" }));
+    await waitFor(() => expect(send).toHaveBeenCalledOnce());
+    expect(send.mock.calls[0]?.[0]).toMatchObject([{ conversation_id: "c1", text: "My picture", media: ["as1"] }]);
+    await visit("c2");
+    expect(await visit("c1")).toHaveProperty("value", "");
+    expect(screen.queryByRole("button", { name: "Remove cat.png" })).toBeNull();
+  });
+
   it("sends an attachment without text, then clears it", async () => {
     const send = vi.fn((_args: unknown[]) => sent);
     await open({ calls: { modelsList: () => visionModels, ...imagePick }, streams: { conversationSend: send } });

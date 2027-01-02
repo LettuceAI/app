@@ -1,4 +1,5 @@
 import { QueryClient } from "@tanstack/react-query";
+import { queryKeys } from "@/api/query-keys";
 
 /**
  * Cached data stays fresh until a mutation or a backend event (see `AppEventBridge`) invalidates it;
@@ -6,7 +7,7 @@ import { QueryClient } from "@tanstack/react-query";
  * blindly.
  */
 export function createQueryClient(): QueryClient {
-  return new QueryClient({
+  const client = new QueryClient({
     defaultOptions: {
       queries: {
         // These calls go to the local backend over IPC, even when the WebView is offline.
@@ -22,4 +23,6 @@ export function createQueryClient(): QueryClient {
       },
     },
   });
+  client.setQueryDefaults(queryKeys.conversations.drafts, { gcTime: Infinity });
+  return client;
 }

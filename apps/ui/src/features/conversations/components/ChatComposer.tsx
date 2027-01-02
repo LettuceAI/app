@@ -1,5 +1,6 @@
 import { useEffect, useImperativeHandle, useMemo, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode, type Ref } from "react";
 import { useBlocker, useNavigate } from "@tanstack/react-router";
+import { useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import {
   Banner,
@@ -12,6 +13,7 @@ import {
 } from "@lettuceai/crisp";
 import { useChatLook } from "@/entities/preferences";
 import { ApiFailure, type ApiClient } from "@/api/client";
+import { queryKeys } from "@/api/query-keys";
 import { dictationErrorKey, useDictation } from "../data/use-dictation";
 import { useDictationLearning } from "../data/use-dictation-learning";
 import { DictationCorrections } from "./DictationCorrections";
@@ -156,10 +158,17 @@ export function ChatComposer({
   const { t } = useTranslation("conversations");
   const { t: common } = useTranslation("common");
   const phone = useCompactLayout();
-  const [draft, setDraft] = useState("");
+  const client = useQueryClient();
+  const [saved] = useState(() => client.getQueryData<{ text: string; attachments: ComposerAttachment[] }>(queryKeys.conversations.draft(conversationId)));
+  const [draft, setDraft] = useState(saved?.text ?? "");
   const learning = useDictationLearning(api, conversationId, draft);
   const clearLearning = learning.clear;
-  const [attachments, setAttachments] = useState<ComposerAttachment[]>([]);
+  const [attachments, setAttachments] = useState<ComposerAttachment[]>(saved?.attachments ?? []);
+  useEffect(() => {
+    const queryKey = queryKeys.conversations.draft(conversationId);
+    if (draft || attachments.length) client.setQueryData(queryKey, { text: draft, attachments });
+    else client.removeQueries({ queryKey });
+  }, [client, conversationId, draft, attachments]);
   const [systemMenu, setSystemMenu] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const submitBusy = useRef(false);
