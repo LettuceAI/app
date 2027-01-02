@@ -30,14 +30,14 @@ function voicesOf(results: UseQueryResult<CharacterView>[]): Record<string, bool
 
 export function useMessageAudio({ api, view, messages, windowed, finishedId, swap }: Options) {
   const { t } = useTranslation("conversations");
-  const report = useRef<(error: unknown) => void>(() => undefined);
-  useEffect(() => {
-    report.current = (error) => {
+  const [audio] = useState(() => new MessageAudio(api));
+  useEffect(
+    () => audio.subscribeErrors((error) => {
       const problem = messageAudioProblem(error);
       toast.error(problem.key === "refused" ? t("audio.error.refused", { status: problem.status }) : t(`audio.error.${problem.key}`), undefined, { id: "message-audio" });
-    };
-  }, [t]);
-  const [audio] = useState(() => new MessageAudio(api, (error) => report.current(error)));
+    }),
+    [audio, t],
+  );
   useEffect(() => audio.stop, [audio]);
 
   const directId = view?.source.type === "direct" ? view.source.character_id : null;

@@ -39,15 +39,6 @@ export function SpeakButton({ message, group }: { message: TimelineMessage; grou
   );
 }
 
-/** The height a row needs so the button under the avatar stays inside it. */
-export function useSpeakRowClass(message: TimelineMessage, group: Group): string | null {
-  const look = useChatLook();
-  const at = useContext(MessageActionsContext);
-  if (!at?.speech?.canSpeak(message) || look.avatarShape === "hidden") return null;
-  if (group !== "only" && group !== "start") return "min-h-7";
-  return { small: "min-h-14", medium: "min-h-16", large: "min-h-18" }[look.avatarSize];
-}
-
 export function SpeakRow({ audio, message, onToggle }: { audio: MessageAudio; message: TimelineMessage; onToggle: () => void }) {
   const { t } = useTranslation("conversations");
   const phase = useSpeechPhase(message.id, audio);

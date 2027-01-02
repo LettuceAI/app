@@ -16,7 +16,8 @@ import {
 import { useMouse, useVersionButtons } from "./message-actions";
 import { PointerMenu, QuickActions, RegenerateButton } from "./MessageActions";
 import { ReplyDetails } from "./ReplyDetails";
-import { SpeakButton, useSpeakRowClass } from "./SpeakButton";
+import { SpeakButton } from "./SpeakButton";
+import { useSpeakRowClass } from "./use-speak-row-class";
 import { SceneImageStatus } from "../scene-images/SceneImageStatus";
 import { MessageImageViewer } from "./MessageImageViewer";
 import { useOverlayBack } from "@/shared/hooks/useOverlayBack";

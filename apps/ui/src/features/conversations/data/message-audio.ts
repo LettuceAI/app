@@ -46,19 +46,23 @@ export function messageAudioProblem(error: unknown): MessageAudioProblem {
 /** Speaks one chat message at a time; starting another stops the one before. */
 export class MessageAudio {
   private readonly api: ApiClient;
-  private readonly onError: (error: unknown) => void;
+  private readonly errorListeners = new Set<(error: unknown) => void>();
   private readonly listeners = new Set<() => void>();
   private state: MessageAudioState = null;
   private stopCurrent: (() => void) | null = null;
 
-  constructor(api: ApiClient, onError: (error: unknown) => void) {
+  constructor(api: ApiClient) {
     this.api = api;
-    this.onError = onError;
   }
 
   readonly subscribe = (listener: () => void) => {
     this.listeners.add(listener);
     return () => { this.listeners.delete(listener); };
+  };
+
+  readonly subscribeErrors = (listener: (error: unknown) => void) => {
+    this.errorListeners.add(listener);
+    return () => { this.errorListeners.delete(listener); };
   };
 
   readonly getState = () => this.state;
@@ -101,7 +105,7 @@ export class MessageAudio {
     const finish = (error?: unknown) => {
       if (signal.aborted) return;
       this.stop();
-      if (error !== undefined) this.onError(error);
+      if (error !== undefined) for (const listener of this.errorListeners) listener(error);
     };
     this.stopCurrent = stop;
     this.set({ messageId, phase: "loading" });

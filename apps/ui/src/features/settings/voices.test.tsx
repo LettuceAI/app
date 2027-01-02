@@ -140,6 +140,7 @@ describe("voices settings", () => {
       path: "/settings/voices?voiceEditor=new",
       calls: {
         audioProvidersList: () => ok([eleven]),
+        ttsModels: () => ok([{ id: "eleven_v3", name: "Eleven v3" }]),
         ttsVoiceDesignModels: () => ok([{ id: "design1", name: "Design model" }]),
         voiceDesignPreview: preview,
         voiceDesignCreate: designCreate,
@@ -162,7 +163,7 @@ describe("voices settings", () => {
     await click("Save");
     await waitFor(() => expect(create).toHaveBeenCalledTimes(1));
     expect(designCreate.mock.calls[0]?.[0]).toMatchObject({ provider_id: "eleven", generated_voice_id: "generated1", name: "Aria", description: "A warm narrator" });
-    expect(create.mock.calls[0]?.[0]).toMatchObject({ provider_id: "eleven", name: "Aria", voice_id: "eleven-voice", model_id: "design1" });
+    expect(create.mock.calls[0]?.[0]).toMatchObject({ provider_id: "eleven", name: "Aria", voice_id: "eleven-voice", model_id: "eleven_v3" });
   });
 
   it("fetches the ElevenLabs account voices for a new voice and saves the picked one", async () => {
