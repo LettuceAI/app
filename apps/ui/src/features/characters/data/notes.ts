@@ -29,7 +29,7 @@ export function noteToDraft(note: CharacterNoteView): NoteDraft {
     availableAt: new Date(note.available_at),
     expiresAt: note.expires_at === null ? null : new Date(note.expires_at),
     recurrence: note.recurrence,
-    windowHours: note.recurrence_window_ms ? String(Math.round(note.recurrence_window_ms / hourMs)) : "",
+    windowHours: note.recurrence_window_ms ? String(note.recurrence_window_ms / hourMs) : "",
     enabled: note.enabled,
   };
 }

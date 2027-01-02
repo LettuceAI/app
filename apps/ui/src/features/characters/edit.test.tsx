@@ -302,6 +302,52 @@ describe("character edit page", () => {
     expect(saveButton()).toBeTruthy();
   });
 
+  it("retries a name change on the fresh revision without reverting the other device's edits", async () => {
+    const initial = roleplay();
+    const fresh = roleplay();
+    fresh.revision = 7;
+    fresh.draft.profile.definition = "A travelling king";
+    fresh.draft.presentation.chat_appearance.font_size = "large";
+    fresh.draft.presentation.chat_appearance_overrides = ["font_size"];
+    fresh.draft.media = [{ slot: "banner", asset_id: "new-banner", ordinal: 0 }];
+    fresh.assets = [{ asset_id: "new-banner", url: "asset://new-banner", preview_url: null }];
+    let changed = false;
+    const unbind = vi.fn();
+    const save = vi.fn((request: CharacterSaveRequest_Deserialize) => {
+      if (changed) return ok(saved(request, 8));
+      changed = true;
+      return { status: "error" as const, error: { code: "conflict" as const, message: "stale revision", details: null } };
+    });
+    await renderEdit(initial, {
+      characterGet: () => ok(changed ? fresh : initial),
+      characterLorebooksList: () => ok(changed ? [binding("b", 0)] : []),
+      characterLorebooksUnbind: unbind,
+      characterSave: save,
+    });
+    fireEvent.change(nameInput(), { target: { value: "Cass" } });
+    fireEvent.click(tab("Chat style"));
+    fireEvent.click(await screen.findByRole("switch", { name: "Show names" }));
+    fireEvent.click(tab("Profile"));
+    await screen.findByDisplayValue("Cass");
+    fireEvent.click(await screen.findByRole("button", { name: "Save" }));
+    expect(await screen.findByDisplayValue("A travelling king")).toBeTruthy();
+    expect(nameInput().value).toBe("Cass");
+    fireEvent.click(saveButton()!);
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(2));
+    expect(save.mock.calls[1]![0]).toMatchObject({
+      expected_revision: 7,
+      draft: {
+        profile: { name: "Cass", definition: "A travelling king" },
+        media: fresh.draft.media,
+        presentation: {
+          chat_appearance: { show_message_author: false, font_size: "large" },
+          chat_appearance_overrides: ["font_size", "show_message_author"],
+        },
+      },
+    });
+    expect(unbind).not.toHaveBeenCalled();
+  });
+
   it("cannot save without a name or a definition", async () => {
     await renderEdit(roleplay());
     fireEvent.change(nameInput(), { target: { value: " " } });
@@ -926,6 +972,15 @@ describe("scheduled notes", () => {
     const draft = { ...newNoteDraft(0), content: "x", availableAt: new Date(60000) };
     expect(noteProblem({ ...draft, expiresAt: new Date(60000) })).toBe("end");
     expect(noteProblem({ ...draft, expiresAt: new Date(120000) })).toBeNull();
+  });
+
+  it("preserves short and fractional recurring windows when only the label changes", () => {
+    for (const milliseconds of [60_000, 30 * 60_000, 90 * 60_000]) {
+      const draft = noteToDraft(noteOf({ recurrence_window_ms: milliseconds }));
+      draft.label = "New label";
+      expect(noteProblem(draft)).toBeNull();
+      expect(draftToUpsert("c1", "n1", draft, "op").recurrence_window_ms).toBe(milliseconds);
+    }
   });
 
   it("sends a picked local date and time as exact epoch milliseconds and shows it back unchanged", () => {

@@ -16,7 +16,7 @@ import { EditSaveBar } from "@/shared/ui/EditSaveBar";
 import { FailureState } from "@/shared/ui/FailureState";
 import { useSelectedTabInView } from "@/shared/ui/use-selected-tab-in-view";
 import { archiveCharacter, duplicateCharacter, restoreCharacter, saveCharacterEdits, type EditBaseline } from "./data/actions";
-import { editTabs, formFromView, isDirty, lorebookIds, type EditTab } from "./data/edit";
+import { editTabs, formFromView, isDirty, lorebookIds, rebaseCharacter, type EditTab } from "./data/edit";
 import { draftToSave, wordCount, type CharacterForm } from "./data/form";
 import { characterEditQuery } from "./data/queries";
 import { ScenesStep } from "./components/ScenesStep";
@@ -133,6 +133,20 @@ function EditFlow({ characterId, view, lorebooks }: { characterId: string; view:
     else leave();
   };
 
+  const reloadAfterConflict = async (error: unknown) => {
+    fail(error);
+    if (!isApiFailure(error) || error.code !== "conflict") return;
+    try {
+      const fresh = await queryClient.fetchQuery({ ...characterEditQuery(api, characterId), staleTime: 0 });
+      const next = storedFrom(fresh.view, lorebookIds(fresh.bindings));
+      const old = latest.current.form;
+      apply(next);
+      setDraft((current) => rebaseCharacter(current, old, next.form, preferences.value));
+    } catch (failure) {
+      fail(failure);
+    }
+  };
+
   const save = async () => {
     if (!canSave || busy.current) return;
     const payload = JSON.stringify([draftToSave(draft), draft.lorebookIds, stored.revision]);
@@ -149,7 +163,7 @@ function EditFlow({ characterId, view, lorebooks }: { characterId: string; view:
       else toast.success(t("edit.saved"));
       await refreshLibrary(queryClient);
     } catch (error) {
-      fail(error);
+      await reloadAfterConflict(error);
     } finally {
       busy.current = false;
       setSaving(false);
@@ -169,7 +183,7 @@ function EditFlow({ characterId, view, lorebooks }: { characterId: string; view:
     try {
       await task();
     } catch (error) {
-      fail(error);
+      await reloadAfterConflict(error);
     } finally {
       busy.current = false;
       setActing(false);
