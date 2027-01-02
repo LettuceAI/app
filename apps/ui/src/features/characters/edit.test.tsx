@@ -178,6 +178,24 @@ describe("character edit page", () => {
     expect(crop).toHaveBeenCalledTimes(1);
   });
 
+  it("repositions the current avatar without choosing a new picture", async () => {
+    mockAvatarCropImages();
+    const view = roleplay();
+    view.draft.media = [{ asset_id: "avatar-current", slot: "avatar_original", ordinal: 0 }];
+    view.assets = [{ asset_id: "avatar-current", url: "asset://avatar-current" }];
+    const crop = vi.fn(mockAvatarCrop);
+    const save = vi.fn((request: CharacterSaveRequest_Deserialize) => ok(saved(request)));
+    await renderEdit(view, { assetsCropAvatar: crop, characterSave: save });
+    fireEvent.click(await screen.findByRole("button", { name: "Position avatar" }));
+    await screen.findByRole("dialog", { name: "Position avatar" });
+    await confirmAvatarCrop();
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(crop.mock.calls[0]![0]).toMatchObject({ asset_id: "avatar-current" });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
+    expect(save.mock.calls[0]![0].draft.media).toContainEqual({ asset_id: "avatar-current-cropped", slot: "avatar_original", ordinal: 0 });
+  });
+
   it.each([
     { slot: null, hinted: true },
     { slot: "avatar_original" as const, hinted: false },

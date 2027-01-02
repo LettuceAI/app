@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 import { Avatar, Button, Field, icon, IconButton, Input, toast } from "@lettuceai/crisp";
 import { isApiFailure } from "@/api/client";
 import type { AssetRef } from "@/api/generated/bindings";
-import { AvatarGeneration, AvatarLibraryButton, pickImage, useAvatarCrop, useAvatarLibrary } from "@/entities/image-input";
+import { AvatarGeneration, AvatarLibraryButton, AvatarPositionButton, pickImage, useAvatarCrop, useAvatarLibrary } from "@/entities/image-input";
 import { withAvatar } from "../data/form";
 import { PersonaDescription } from "./PersonaDescription";
 import type { StepProps } from "./step-props";
@@ -31,6 +31,19 @@ export function IdentityFields({ api, form, update, disabled = false, autoFocus 
       onBusyChange?.(false);
     }
   };
+  const repositionAvatar = async () => {
+    const current = form.avatar;
+    if (busy || !current) return;
+    setPicking(true);
+    onBusyChange?.(true);
+    try {
+      const asset = await crop.choose(current);
+      if (asset) update((latest) => withAvatar(latest, asset));
+    } finally {
+      setPicking(false);
+      onBusyChange?.(false);
+    }
+  };
   const library = useAvatarLibrary(api, (asset) => void chooseAvatar(asset));
   const setDraft = (patch: Partial<typeof draft>) => update((current) => ({ ...current, draft: { ...current.draft, ...patch } }));
 
@@ -44,6 +57,7 @@ export function IdentityFields({ api, form, update, disabled = false, autoFocus 
           <span className="absolute -right-1 -bottom-1 flex h-9 w-9 items-center justify-center rounded-full border border-line-2 bg-surface-2 text-fg shadow-raised"><Camera size={icon.md} /></span>
         </IconButton>
         <AvatarLibraryButton disabled={busy} onClick={() => library.show()} />
+        {form.avatar && <AvatarPositionButton disabled={busy} onClick={() => void repositionAvatar()} />}
         <AvatarGeneration
           api={api}
           disabled={busy}

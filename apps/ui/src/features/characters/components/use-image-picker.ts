@@ -39,9 +39,18 @@ export function useImagePicker(api: ApiClient, update: FormProps["update"], form
       if (selection) update((current) => withBanner(current, selection));
     } finally { setPicking(false); }
   };
+  const repositionAvatar = async () => {
+    const current = form.images.avatar_original;
+    if (picking || !current) return;
+    setPicking(true);
+    try {
+      const asset = await crop.choose(current);
+      if (asset) update((latest) => withImage(latest, "avatar_original", asset));
+    } finally { setPicking(false); }
+  };
   const library = useAvatarLibrary(api, (asset, target) => void choose(target === "banner" ? "banner" : "avatar_original", asset));
   return {
-    picking, choose, repositionBanner,
+    picking, choose, repositionAvatar, repositionBanner,
     chooseFromLibrary: library.show,
     cropEditor: crop.editor, libraryPicker: library.sheet,
   };

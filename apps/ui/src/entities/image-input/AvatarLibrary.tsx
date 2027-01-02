@@ -12,6 +12,11 @@ export function AvatarLibraryButton({ onClick, disabled, banner = false, variant
   return <Button size="sm" variant={variant} disabled={disabled} onClick={onClick}>{t(banner ? "chooseBannerFromLibrary" : "chooseFromLibrary")}</Button>;
 }
 
+export function AvatarPositionButton({ onClick, disabled }: { onClick: () => void; disabled: boolean }) {
+  const { t } = useTranslation("image-input");
+  return <Button size="sm" variant="ghost" disabled={disabled} onClick={onClick}>{t("crop.title")}</Button>;
+}
+
 function LibraryImages({ api, onPick }: { api: ApiClient; onPick: (asset: AssetRef) => void }) {
   const { t } = useTranslation("library");
   const [query, setQuery] = useState("");
