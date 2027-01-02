@@ -33,7 +33,7 @@ export function SoulTab({ api, form, update }: StepProps) {
     <ListGroup>
       <ListRow icon={<Sparkles size={icon.lg} />} title={t("generateSoul.title")} description={missing ? t(missing) : t("generateSoul.body")} trailing={<Button size="sm" variant="tonal" disabled={missing !== null} onClick={() => setGenerating(true)}>{t("generateSoul.generate")}</Button>} />
     </ListGroup>
-    <GenerateSoulSheet api={api} open={generating} form={form} onClose={() => setGenerating(false)} onApply={(next) => change(() => next)} />
+    <GenerateSoulSheet api={api} open={generating} form={form} config={config} onClose={() => setGenerating(false)} onApply={(next) => change(() => next)} />
     <section className="space-y-4">
       <h2 className="text-base font-semibold text-fg">{t("soul.identity")}</h2>
       <div className="grid gap-x-10 gap-y-5 @4xl:grid-cols-2">

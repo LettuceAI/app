@@ -775,6 +775,38 @@ describe("soul generation", () => {
     expect(soul.relationship_defaults.closeness).toBe(0.8);
   });
 
+  it("generates for a character that has no Soul stored yet", async () => {
+    const view = viewOf(defaultDraft);
+    view.draft.defaults.companion_soul = null;
+    const run = vi.fn(() => ok({ job_id: "j1" }));
+    const save = vi.fn((request: CharacterSaveRequest_Deserialize) => ok(saved(request)));
+    await renderEdit(view, { companionSoulWriterRun: run, characterSave: save }, {
+      jobWatch: () => ok(jobView({ result: { type: "companion_soul_draft", draft: proposalOf(companion()) } })),
+    });
+    await openGenerate();
+    fireEvent.click(withinSheet().getByRole("button", { name: "Generate" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Apply" }));
+    expect(run).toHaveBeenCalledTimes(1);
+    fireEvent.click(await screen.findByRole("button", { name: "Save" }));
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
+    expect(save.mock.calls[0]![0].draft.defaults.companion_soul!.soul.essence).toBe("Calm king");
+  });
+
+  it("keeps the draft under review when regenerating fails", async () => {
+    const view = soulCompanion();
+    let fail = false;
+    await renderEdit(view, { companionSoulWriterRun: () => ok({ job_id: "j1" }) }, {
+      jobWatch: () => ok(fail ? jobView({ state: "failed" }) : jobView({ result: { type: "companion_soul_draft", draft: proposalOf(view) } })),
+    });
+    await openGenerate();
+    fireEvent.click(withinSheet().getByRole("button", { name: "Generate" }));
+    const again = await screen.findByRole("button", { name: "Regenerate" });
+    fail = true;
+    fireEvent.click(again);
+    expect(await screen.findByText("The soul could not be generated.")).toBeTruthy();
+    expect((withinSheet().getByRole("textbox", { name: "Essence" }) as HTMLTextAreaElement).value).toBe("Calm king");
+  });
+
   it("leaves the draft untouched on discard", async () => {
     const view = soulCompanion();
     await renderEdit(view, { companionSoulWriterRun: () => ok({ job_id: "j1" }) }, {
