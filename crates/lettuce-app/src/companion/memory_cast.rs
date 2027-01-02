@@ -1,5 +1,5 @@
 use lettuce_characters::{CharacterRepository, GroupRepository, PersonaRepository};
-use lettuce_context::{PromptDocument, PromptRenderValues, missing_required_placeholders};
+use lettuce_context::{PromptDocument, PromptRenderValues};
 use lettuce_conversations::{
     Conversation, ConversationKind, MessageRole, ParticipantRole, ParticipantSource,
     ProviderContextPart, ProviderNeutralMessage,
@@ -231,15 +231,12 @@ pub(crate) fn lacks_identity(
     rendered: impl Iterator<Item = PromptEntryId>,
 ) -> bool {
     let rendered = rendered.collect::<Vec<_>>();
-    let entries = prompt
-        .entries
-        .iter()
-        .filter(|entry| rendered.contains(&entry.id))
-        .cloned()
-        .collect::<Vec<_>>();
-    missing_required_placeholders(prompt.purpose, &entries)
-        .iter()
-        .any(|placeholder| IDENTITY_PLACEHOLDERS.contains(placeholder))
+    IDENTITY_PLACEHOLDERS.iter().any(|placeholder| {
+        !prompt
+            .entries
+            .iter()
+            .any(|entry| rendered.contains(&entry.id) && entry.content.contains(placeholder))
+    })
 }
 
 /// Adds the people text to the leading system message: strict chat templates reject a system message anywhere else.

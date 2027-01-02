@@ -250,20 +250,8 @@ fn required(purpose: PromptPurpose) -> &'static [&'static str] {
             "{{context_summary}}",
             "{{key_memories}}",
         ],
-        Purpose::DynamicMemorySummarizer => &[
-            "{{prev_summary}}",
-            "{{char.name}}",
-            "{{char.desc}}",
-            "{{persona.name}}",
-            "{{persona.desc}}",
-        ],
-        Purpose::DynamicMemoryManager => &[
-            "{{max_entries}}",
-            "{{char.name}}",
-            "{{char.desc}}",
-            "{{persona.name}}",
-            "{{persona.desc}}",
-        ],
+        Purpose::DynamicMemorySummarizer => &["{{prev_summary}}"],
+        Purpose::DynamicMemoryManager => &["{{max_entries}}"],
         Purpose::ReplyHelperRoleplay | Purpose::ReplyHelperConversational => &[
             "{{char.name}}",
             "{{char.desc}}",
@@ -443,6 +431,22 @@ mod tests {
                 .allowed
                 .contains(&"{{entry_rationale}}")
         );
+    }
+
+    #[test]
+    fn memory_prompts_may_leave_out_the_people() {
+        for (purpose, content) in [
+            (PromptPurpose::DynamicMemorySummarizer, "{{prev_summary}}"),
+            (PromptPurpose::DynamicMemoryManager, "{{max_entries}}"),
+        ] {
+            assert!(
+                missing_required_placeholders(purpose, &[entry(content, true, false)]).is_empty()
+            );
+            assert_eq!(
+                missing_required_placeholders(purpose, &[entry("Remember.", true, false)]),
+                vec![content]
+            );
+        }
     }
 
     #[test]
