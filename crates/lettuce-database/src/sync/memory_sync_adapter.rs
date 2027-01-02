@@ -412,17 +412,8 @@ pub(crate) fn sync_replace_memory_summary(
     if sync_load_memory_summary(transaction, owner)?.as_ref() == Some(summary) {
         return Ok(());
     }
-    if summary.origin == lettuce_memory::MemoryOrigin::User
-        && let Some((conversation_id, branch_id)) = branch_owner(owner)
-    {
-        let coverage =
-            memory_adapter::summary_cursor_in(transaction, space_id, conversation_id, branch_id)?;
-        memory_adapter::preserve_summary_cursor_in(
-            transaction,
-            conversation_id,
-            branch_id,
-            coverage,
-        )?;
+    if summary.origin == lettuce_memory::MemoryOrigin::User {
+        preserve_summary_coverage(transaction, owner, space_id)?;
     }
     memory_adapter::replace_summary_in(
         transaction,
@@ -435,6 +426,24 @@ pub(crate) fn sync_replace_memory_summary(
     bump_revision(transaction, space_id)
 }
 
+fn preserve_summary_coverage(
+    transaction: &Transaction<'_>,
+    owner: &str,
+    space_id: MemorySpaceId,
+) -> Result<(), MemoryRepositoryError> {
+    if let Some((conversation_id, branch_id)) = branch_owner(owner) {
+        let coverage =
+            memory_adapter::summary_cursor_in(transaction, space_id, conversation_id, branch_id)?;
+        memory_adapter::preserve_summary_cursor_in(
+            transaction,
+            conversation_id,
+            branch_id,
+            coverage,
+        )?;
+    }
+    Ok(())
+}
+
 pub(crate) fn sync_delete_memory_summary(
     transaction: &Transaction<'_>,
     owner: &str,
@@ -443,6 +452,7 @@ pub(crate) fn sync_delete_memory_summary(
         return Ok(true);
     };
     if memory_adapter::get_summary_in(transaction, space_id)?.is_some() {
+        preserve_summary_coverage(transaction, owner, space_id)?;
         memory_adapter::replace_summary_in(transaction, space_id, None)?;
         bump_revision(transaction, space_id)?;
     }
@@ -855,6 +865,15 @@ mod tests {
 
     #[test]
     fn a_synced_user_summary_preserves_the_received_model_window() {
+        check_synced_summary_coverage(false);
+    }
+
+    #[test]
+    fn a_synced_summary_clear_preserves_the_received_model_window() {
+        check_synced_summary_coverage(true);
+    }
+
+    fn check_synced_summary_coverage(clear: bool) {
         use crate::memory::dynamic_memory_run_adapter::tests::{
             conversation_fixture, fixture_branch,
         };
@@ -883,6 +902,12 @@ mod tests {
         };
         sync_replace_memory_summary(&tx, &owner, &summary).expect("model");
         assert_eq!(coverage(), 2);
+        if clear {
+            sync_delete_memory_summary(&tx, &owner).expect("clear");
+            assert_eq!(sync_load_memory_summary(&tx, &owner).expect("read"), None);
+            assert_eq!(coverage(), 2);
+            return;
+        }
         summary.origin = MemoryOrigin::User;
         summary.text = "Edited on the other device".into();
         summary.source_message_ids.clear();
