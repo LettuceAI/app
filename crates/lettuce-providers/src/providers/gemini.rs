@@ -18,11 +18,7 @@ impl GeminiWireProvider for Gemini {
     }
 
     fn api_base<'a>(&self, endpoint: &'a str) -> Cow<'a, str> {
-        let trimmed = endpoint.trim_end_matches('/');
-        match trimmed.strip_suffix("/v1") {
-            Some(prefix) => Cow::Owned(format!("{prefix}/v1beta")),
-            None => Cow::Borrowed(trimmed),
-        }
+        versioned_endpoint(endpoint)
     }
 
     fn generate_path(&self, model: &str) -> Result<String, AdapterError> {
@@ -30,6 +26,14 @@ impl GeminiWireProvider for Gemini {
             "/models/{}:generateContent",
             validate_model_id(model)?
         ))
+    }
+}
+
+pub(crate) fn versioned_endpoint(endpoint: &str) -> Cow<'_, str> {
+    let trimmed = endpoint.trim_end_matches('/');
+    match trimmed.strip_suffix("/v1") {
+        Some(prefix) => Cow::Owned(format!("{prefix}/v1beta")),
+        None => Cow::Borrowed(trimmed),
     }
 }
 

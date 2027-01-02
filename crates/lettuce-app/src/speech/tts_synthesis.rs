@@ -15,8 +15,9 @@ use lettuce_speech::{
 use lettuce_types::{JobId, TimestampMillis};
 
 use super::speech_failure::{
-    SPEECH_ESPEAK_MISSING, SPEECH_MODEL_REQUIRED_KOKORO, SPEECH_RETRIES_EXHAUSTED,
-    SPEECH_SECRET_MISSING, SPEECH_VOICE_MISSING, SpeechJobError, speech_retry_allowed,
+    SPEECH_ESPEAK_MISSING, SPEECH_MODEL_REQUIRED_KOKORO, SPEECH_PROVIDER_REJECTED,
+    SPEECH_RETRIES_EXHAUSTED, SPEECH_SECRET_MISSING, SPEECH_VOICE_MISSING, SpeechJobError,
+    speech_retry_allowed,
 };
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -434,6 +435,10 @@ impl<R: SynthesisRepository + ?Sized, J: JobStore + ?Sized> TtsSynthesisCoordina
                 }
                 _ => SPEECH_RETRIES_EXHAUSTED.to_owned(),
             }
+        } else if let TtsSynthesisError::Runtime(TtsRuntimeError::ProviderRejected { status }) =
+            &error
+        {
+            format!("{SPEECH_PROVIDER_REJECTED}-{status}")
         } else {
             message.to_owned()
         };
@@ -518,6 +523,9 @@ fn classify_error(error: &TtsSynthesisError) -> SpeechJobError {
             false,
             "TTS synthesis input or output is invalid",
         ),
+        TtsSynthesisError::Runtime(TtsRuntimeError::ProviderRejected { .. }) => {
+            (JobErrorCode::InvalidInput, false, SPEECH_PROVIDER_REJECTED)
+        }
         TtsSynthesisError::Runtime(TtsRuntimeError::Cancelled) => (
             JobErrorCode::Cancelled,
             false,

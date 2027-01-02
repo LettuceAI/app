@@ -45,6 +45,24 @@ pub fn provider_descriptor(kind: &str) -> Option<&'static ProviderDescriptor> {
     })
 }
 
+/// The address requests to this provider kind go to: the configured one, or
+/// the provider's own.
+#[must_use]
+pub fn provider_endpoint(kind: &str, configured: Option<&str>) -> Option<String> {
+    let descriptor = provider_descriptor(kind)?;
+    let endpoint = configured
+        .map(str::trim)
+        .filter(|endpoint| !endpoint.is_empty())
+        .or(descriptor.default_endpoint)?;
+    Some(
+        if descriptor.kind == crate::providers::gemini::DESCRIPTOR.kind {
+            crate::providers::gemini::versioned_endpoint(endpoint).into_owned()
+        } else {
+            endpoint.trim_end_matches('/').to_owned()
+        },
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

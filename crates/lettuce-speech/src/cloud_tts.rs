@@ -14,10 +14,6 @@ use crate::{
     tts_catalog_voices,
 };
 
-pub const OPENROUTER_DEFAULT_ENDPOINT: &str = "https://openrouter.ai/api/v1";
-pub const NANOGPT_DEFAULT_ENDPOINT: &str = "https://api.nano-gpt.com/api/v1";
-pub const GEMINI_DEFAULT_ENDPOINT: &str = "https://generativelanguage.googleapis.com";
-
 const OPENROUTER_HEADERS: [JsonStaticHeader; 2] = [
     JsonStaticHeader {
         name: "X-OpenRouter-Title",
@@ -71,11 +67,11 @@ impl CloudTtsRuntime {
 
     pub async fn verify(
         &self,
-        endpoint: Option<&str>,
+        endpoint: &str,
         kind: AudioProviderKind,
         credential: &SecretValue,
     ) -> Result<bool, VoiceDiscoveryError> {
-        let base = resolved_endpoint(endpoint, kind)?;
+        let base = endpoint.trim_end_matches('/');
         let path = catalog_path(base, kind)?;
         let auth = auth_for(kind, credential)?;
         let headers = catalog_headers(kind);
@@ -97,11 +93,11 @@ impl CloudTtsRuntime {
 
     pub async fn fetch_catalog(
         &self,
-        endpoint: Option<&str>,
+        endpoint: &str,
         kind: AudioProviderKind,
         credential: &SecretValue,
     ) -> Result<Vec<CloudTtsModel>, VoiceDiscoveryError> {
-        let base = resolved_endpoint(endpoint, kind)?;
+        let base = endpoint.trim_end_matches('/');
         let path = catalog_path(base, kind)?;
         let auth = auth_for(kind, credential)?;
         let headers = catalog_headers(kind);
@@ -137,11 +133,11 @@ impl CloudTtsRuntime {
 
     async fn cached_or_fetch_catalog(
         &self,
-        endpoint: Option<&str>,
+        endpoint: &str,
         kind: AudioProviderKind,
         credential: &SecretValue,
     ) -> Option<Vec<CloudTtsModel>> {
-        let base = resolved_endpoint(endpoint, kind).ok()?;
+        let base = endpoint.trim_end_matches('/');
         if let Some(models) = self
             .catalog_cache
             .read()
@@ -155,7 +151,7 @@ impl CloudTtsRuntime {
 
     pub async fn synthesize(
         &self,
-        endpoint: Option<&str>,
+        endpoint: &str,
         kind: AudioProviderKind,
         request: &SynthesisRequest,
         directed_text: Option<&str>,
@@ -170,9 +166,7 @@ impl CloudTtsRuntime {
                 .synthesize_gemini(endpoint, request, directed_text, credential, cancellation)
                 .await;
         }
-        let base = resolved_endpoint(endpoint, kind).map_err(|_| TtsRuntimeError::Rejected {
-            reason: "unsupported cloud tts provider kind",
-        })?;
+        let base = endpoint.trim_end_matches('/');
         let path = speech_path(base);
         let auth = credential
             .with(|value| SecretValue::new(value.to_owned()))
@@ -239,8 +233,8 @@ impl CloudTtsRuntime {
                 408 | 429 | 500..=599 => TtsRuntimeError::ProviderUnavailable {
                     status: response.status,
                 },
-                _ => TtsRuntimeError::Rejected {
-                    reason: "provider returned a non-retryable http status",
+                _ => TtsRuntimeError::ProviderRejected {
+                    status: response.status,
                 },
             });
         }
@@ -277,17 +271,13 @@ impl CloudTtsRuntime {
 
     async fn synthesize_gemini(
         &self,
-        endpoint: Option<&str>,
+        endpoint: &str,
         request: &SynthesisRequest,
         directed_text: Option<&str>,
         credential: &SecretValue,
         cancellation: &CancellationToken,
     ) -> Result<RuntimeSynthesis, TtsRuntimeError> {
-        let base = resolved_endpoint(endpoint, AudioProviderKind::GeminiAudio).map_err(|_| {
-            TtsRuntimeError::Rejected {
-                reason: "invalid gemini endpoint",
-            }
-        })?;
+        let base = endpoint.trim_end_matches('/');
         let voice_name = request.voice_id.trim();
         if voice_name.is_empty() || voice_name.eq_ignore_ascii_case("default") {
             return Err(TtsRuntimeError::VoiceRequired);
@@ -690,25 +680,6 @@ fn parse_voice_list(
     out
 }
 
-fn resolved_endpoint(
-    endpoint: Option<&str>,
-    kind: AudioProviderKind,
-) -> Result<&str, VoiceDiscoveryError> {
-    let custom = endpoint.map(str::trim).filter(|value| !value.is_empty());
-    let base = match (custom, kind) {
-        (Some(url), _) => url,
-        (None, AudioProviderKind::OpenRouterTts) => OPENROUTER_DEFAULT_ENDPOINT,
-        (None, AudioProviderKind::NanoGptTts) => NANOGPT_DEFAULT_ENDPOINT,
-        (None, AudioProviderKind::GeminiAudio) => GEMINI_DEFAULT_ENDPOINT,
-        (None, _) => {
-            return Err(VoiceDiscoveryError::InvalidData {
-                reason: "unsupported cloud tts provider kind",
-            });
-        }
-    };
-    Ok(base.trim_end_matches('/'))
-}
-
 fn speech_path(base: &str) -> &'static str {
     if base.ends_with("/v1") {
         "/audio/speech"
@@ -902,8 +873,7 @@ mod tests {
     }
 
     #[test]
-    fn resolves_paths_with_and_without_v1_suffix_and_uses_documented_nanogpt_endpoint() {
-        assert_eq!(NANOGPT_DEFAULT_ENDPOINT, "https://api.nano-gpt.com/api/v1");
+    fn resolves_paths_with_and_without_v1_suffix() {
         assert_eq!(speech_path("https://openrouter.ai/api/v1"), "/audio/speech");
         assert_eq!(
             speech_path("https://api.nano-gpt.com/api/v1"),

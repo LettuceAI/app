@@ -153,8 +153,8 @@ impl TtsRuntime for OpenAiCompatibleTtsRuntime {
                 408 | 429 | 500..=599 => TtsRuntimeError::ProviderUnavailable {
                     status: response.status,
                 },
-                _ => TtsRuntimeError::Rejected {
-                    reason: "provider returned a non-retryable http status",
+                _ => TtsRuntimeError::ProviderRejected {
+                    status: response.status,
                 },
             });
         }
@@ -354,7 +354,7 @@ mod tests {
             runtime
                 .synthesize(&request, Some(&credential), &CancellationToken::new())
                 .await,
-            Err(TtsRuntimeError::Rejected { .. })
+            Err(TtsRuntimeError::ProviderRejected { status: 400 })
         ));
         let cancellation = CancellationToken::new();
         cancellation.cancel();

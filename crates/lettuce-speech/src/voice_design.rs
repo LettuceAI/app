@@ -55,13 +55,10 @@ impl VoiceDesignRequest {
             });
         }
         if let Some(model_id) = &self.model_id
-            && !matches!(
-                model_id.as_str(),
-                "eleven_multilingual_ttv_v2" | "eleven_ttv_v3"
-            )
+            && !valid_identifier(model_id)
         {
             return Err(VoiceDesignValidationError::InvalidRequest {
-                reason: "model id is not a supported voice design model",
+                reason: "model id is not valid",
             });
         }
         Ok(())

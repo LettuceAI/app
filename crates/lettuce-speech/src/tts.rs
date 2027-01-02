@@ -77,6 +77,32 @@ impl AudioProviderConfig {
         }
     }
 
+    /// Where this provider's API lives. Linked providers use the address of
+    /// their account and the local engine has none.
+    #[must_use]
+    pub fn endpoint(&self) -> Option<String> {
+        match self {
+            Self::Elevenlabs => Some("https://api.elevenlabs.io".to_owned()),
+            Self::FishTts => Some("https://api.fish.audio".to_owned()),
+            Self::Gemini { location, .. } if location == "global" => {
+                Some("https://aiplatform.googleapis.com".to_owned())
+            }
+            Self::Gemini { location, .. } => {
+                Some(format!("https://{location}-aiplatform.googleapis.com"))
+            }
+            Self::FishSpeech { base_url, .. } => Some(
+                base_url
+                    .clone()
+                    .unwrap_or_else(|| "http://127.0.0.1:8080".to_owned()),
+            ),
+            Self::OpenAiCompatible { base_url, .. } => base_url.clone(),
+            Self::OpenRouter { .. }
+            | Self::NanoGpt { .. }
+            | Self::GeminiAudio { .. }
+            | Self::Kokoro { .. } => None,
+        }
+    }
+
     #[must_use]
     pub const fn linked_provider_account_id(&self) -> Option<ProviderAccountId> {
         match self {
@@ -553,6 +579,8 @@ pub enum TtsRuntimeError {
     NetworkUnavailable { reason: &'static str },
     #[error("TTS provider returned HTTP {status}")]
     ProviderUnavailable { status: u16 },
+    #[error("TTS provider rejected the request with HTTP {status}")]
+    ProviderRejected { status: u16 },
     #[error("TTS synthesis was cancelled")]
     Cancelled,
     #[error("TTS runtime is unavailable: {reason}")]

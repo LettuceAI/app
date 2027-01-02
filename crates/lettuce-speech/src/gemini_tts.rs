@@ -12,6 +12,8 @@ use crate::{
     RuntimeSynthesis, SynthesisRequest, TtsRuntime, TtsRuntimeError,
 };
 
+pub(crate) const VERTEX_MODELS_PATH: &str = "/v1beta1/publishers/google/models";
+
 #[derive(Debug, Clone)]
 pub struct GeminiTtsRuntime {
     network: Arc<JsonClient>,
@@ -230,14 +232,13 @@ impl AudioProviderVerifier for GeminiTtsRuntime {
         let endpoint = self
             .endpoint_override
             .clone()
-            .unwrap_or_else(|| format!("https://{location}-aiplatform.googleapis.com"));
-        let path =
-            format!("/v1beta1/projects/{project_id}/locations/{location}/publishers/google/models");
+            .or_else(|| provider.config.endpoint())
+            .unwrap_or_default();
         let response = self
             .network
             .get_json(
                 &endpoint,
-                &path,
+                VERTEX_MODELS_PATH,
                 &[],
                 JsonAuth::Bearer(auth),
                 vec![JsonSecretHeader {
@@ -318,8 +319,8 @@ pub(crate) async fn synthesize_gemini_generate_content(
             408 | 429 | 500..=599 => TtsRuntimeError::ProviderUnavailable {
                 status: response.status,
             },
-            _ => TtsRuntimeError::Rejected {
-                reason: "provider returned a non-retryable http status",
+            _ => TtsRuntimeError::ProviderRejected {
+                status: response.status,
             },
         });
     }
@@ -425,7 +426,8 @@ impl TtsRuntime for GeminiTtsRuntime {
         let endpoint = self
             .endpoint_override
             .clone()
-            .unwrap_or_else(|| format!("https://{location}-aiplatform.googleapis.com"));
+            .or_else(|| request.provider.config.endpoint())
+            .unwrap_or_default();
         let path = format!(
             "/v1beta1/projects/{project_id}/locations/{location}/publishers/google/models/{}:generateContent",
             request.model_id
@@ -712,7 +714,7 @@ mod tests {
                     &CancellationToken::new(),
                 )
                 .await,
-            Err(TtsRuntimeError::Rejected { .. })
+            Err(TtsRuntimeError::ProviderRejected { status: 400 })
         ));
         let cancellation = CancellationToken::new();
         cancellation.cancel();
@@ -748,9 +750,7 @@ mod tests {
         {
             let captured = captured.lock().expect("captured request");
             let headers = String::from_utf8_lossy(&captured);
-            assert!(headers.starts_with(
-                "GET /v1beta1/projects/project-canary/locations/europe-west4/publishers/google/models HTTP/1.1"
-            ));
+            assert!(headers.starts_with("GET /v1beta1/publishers/google/models HTTP/1.1"));
             let headers = headers.to_ascii_lowercase();
             assert!(headers.contains("authorization: bearer access-token-canary"));
             assert!(headers.contains("x-goog-user-project: project-canary"));

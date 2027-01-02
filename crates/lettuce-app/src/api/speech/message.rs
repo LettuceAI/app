@@ -139,25 +139,23 @@ pub async fn message_speak(
                 .get_audio_provider(provider_id)
                 .map_err(IntoApiError::into_api_error)?
                 .ok_or_else(missing_voice)?;
-            let model_id = model_id
-                .or_else(|| {
-                    if let AudioProviderConfig::Kokoro { variant } = &provider.config {
-                        variant.clone()
-                    } else {
-                        None
-                    }
-                })
-                .or_else(|| {
-                    lettuce_speech::tts_catalog_models(provider.config.provider_kind())
-                        .first()
-                        .map(|model| model.id.to_owned())
-                })
-                .ok_or_else(|| {
-                    api_error(
-                        ApiErrorCode::Unavailable,
-                        "the provider has no speech models",
-                    )
-                })?;
+            let configured = model_id.or_else(|| match &provider.config {
+                AudioProviderConfig::Kokoro { variant } => variant.clone(),
+                _ => None,
+            });
+            let model_id = match configured {
+                Some(model_id) => model_id,
+                None => super::providers::speech_models(context, &provider)?
+                    .into_iter()
+                    .next()
+                    .map(|model| model.id)
+                    .ok_or_else(|| {
+                        api_error(
+                            ApiErrorCode::Unavailable,
+                            "the provider has no speech models",
+                        )
+                    })?,
+            };
             let group = crate::generation::live_sources::live_group(database, &conversation)
                 .map_err(IntoApiError::into_api_error)?;
             let persona = crate::generation::live_sources::live_persona(

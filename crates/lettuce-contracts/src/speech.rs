@@ -27,6 +27,7 @@ pub enum SpeechFailure {
     ModelRequired { model: SpeechModelKind },
     VoiceCreationOutcomeUnknown,
     VoiceCreationProviderRejected { status: u16 },
+    ProviderRejected { status: u16 },
     SecretMissing,
     SecretStoreUnavailable,
     VoiceMissing,

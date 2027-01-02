@@ -8,10 +8,7 @@ use lettuce_network::{
 use lettuce_settings::{HeaderName, SecretValue};
 use serde::{Deserialize, Serialize};
 
-use crate::{
-    AsrRuntimeError, GEMINI_DEFAULT_ENDPOINT, NANOGPT_DEFAULT_ENDPOINT,
-    OPENROUTER_DEFAULT_ENDPOINT, RuntimeTranscription, TranscriptionOptions, TranscriptionSegment,
-};
+use crate::{AsrRuntimeError, RuntimeTranscription, TranscriptionOptions, TranscriptionSegment};
 
 pub const OPENROUTER_MAX_AUDIO_BYTES: usize = 25 * 1024 * 1024;
 pub const GEMINI_MAX_INLINE_AUDIO_BYTES: usize = 20 * 1024 * 1024;
@@ -89,11 +86,11 @@ impl CloudAsrRuntime {
 
     pub async fn fetch_models(
         &self,
-        endpoint: Option<&str>,
+        endpoint: &str,
         kind: CloudAsrProviderKind,
         credential: &SecretValue,
     ) -> Result<Vec<CloudAsrModel>, AsrRuntimeError> {
-        let base = resolved_endpoint(endpoint, kind);
+        let base = endpoint.trim_end_matches('/');
         let path = models_path(base, kind);
         let auth = auth_for(kind, credential)?;
         let headers = match kind {
@@ -122,7 +119,7 @@ impl CloudAsrRuntime {
     #[allow(clippy::too_many_arguments)]
     pub async fn transcribe(
         &self,
-        endpoint: Option<&str>,
+        endpoint: &str,
         kind: CloudAsrProviderKind,
         model_id: &str,
         mono_16khz: &[f32],
@@ -135,7 +132,7 @@ impl CloudAsrRuntime {
         if cancellation.is_cancelled() {
             return Err(AsrRuntimeError::Cancelled);
         }
-        let base = resolved_endpoint(endpoint, kind);
+        let base = endpoint.trim_end_matches('/');
         let wav = encode_wav_pcm16(mono_16khz);
         let language = options
             .language
@@ -597,17 +594,6 @@ fn seconds_to_ms(seconds: f64) -> u64 {
         return 0;
     }
     (seconds * 1000.0).round() as u64
-}
-
-fn resolved_endpoint(endpoint: Option<&str>, kind: CloudAsrProviderKind) -> &str {
-    let custom = endpoint.map(str::trim).filter(|value| !value.is_empty());
-    let base = match (custom, kind) {
-        (Some(url), _) => url,
-        (None, CloudAsrProviderKind::OpenRouter) => OPENROUTER_DEFAULT_ENDPOINT,
-        (None, CloudAsrProviderKind::NanoGpt) => NANOGPT_DEFAULT_ENDPOINT,
-        (None, CloudAsrProviderKind::Gemini) => GEMINI_DEFAULT_ENDPOINT,
-    };
-    base.trim_end_matches('/')
 }
 
 fn transcriptions_path(base: &str) -> &'static str {

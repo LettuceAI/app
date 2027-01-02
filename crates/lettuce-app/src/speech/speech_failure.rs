@@ -14,6 +14,7 @@ pub const SPEECH_SECRET_MISSING: &str = "speech-secret-missing";
 pub const SPEECH_VOICE_MISSING: &str = "speech-voice-missing";
 pub const SPEECH_ONNX_MISSING: &str = "speech-runtime-missing-onnx";
 pub const SPEECH_ESPEAK_MISSING: &str = "speech-runtime-missing-espeak";
+pub const SPEECH_PROVIDER_REJECTED: &str = "speech-provider-rejected";
 pub const SPEECH_RETRIES_EXHAUSTED: &str = "speech-retries-exhausted";
 
 /// The job error a speech job ends with: its code, whether it is worth

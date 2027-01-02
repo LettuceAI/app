@@ -11,7 +11,7 @@ mod providers;
 mod streaming;
 mod verify;
 
-pub use catalog::{provider_descriptor, provider_descriptors};
+pub use catalog::{provider_descriptor, provider_descriptors, provider_endpoint};
 pub use descriptor::{
     ApiKeyRequirement, KeyVerification, ParameterFlags, PromptCachingSupport, ProviderDescriptor,
     ProviderRequestError, ReasoningSupport, RemoteModel,

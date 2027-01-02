@@ -119,6 +119,16 @@ impl AppLinkedProviderCredentials {
     }
 }
 
+pub(super) fn linked_endpoint(
+    account: &lettuce_models::ProviderAccount,
+) -> Result<String, TtsRuntimeError> {
+    lettuce_providers::provider_endpoint(&account.provider_kind, account.endpoint.as_deref()).ok_or(
+        TtsRuntimeError::Rejected {
+            reason: "linked provider account has no address",
+        },
+    )
+}
+
 #[async_trait]
 impl LinkedProviderCredentials for AppLinkedProviderCredentials {
     async fn resolve_linked_provider(
@@ -127,7 +137,7 @@ impl LinkedProviderCredentials for AppLinkedProviderCredentials {
     ) -> Result<ResolvedLinkedProvider, TtsRuntimeError> {
         let (account, api_key) = self.resolve_account(account_id).await?;
         Ok(ResolvedLinkedProvider {
-            endpoint: account.endpoint,
+            endpoint: linked_endpoint(&account)?,
             api_key,
         })
     }
@@ -242,7 +252,7 @@ impl AsrRuntime for BackendWhisper {
                 )?;
                 runtime
                     .transcribe(
-                        resolved.endpoint.as_deref(),
+                        &resolved.endpoint,
                         kind,
                         &model_id,
                         mono_16khz,

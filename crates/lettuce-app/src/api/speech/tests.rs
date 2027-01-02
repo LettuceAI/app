@@ -465,6 +465,10 @@ async fn terminal_synthesis_failures_never_requeue() {
     for (error, expected) in [
         (TtsRuntimeError::VoiceMissing, SpeechFailure::VoiceMissing),
         (
+            TtsRuntimeError::ProviderRejected { status: 402 },
+            SpeechFailure::ProviderRejected { status: 402 },
+        ),
+        (
             TtsRuntimeError::ModelMissing,
             SpeechFailure::ModelRequired {
                 model: SpeechModelKind::Kokoro,

@@ -14,12 +14,10 @@ use crate::{
     VoiceDiscovery, VoiceDiscoveryError,
 };
 
-const ENDPOINT: &str = "https://api.fish.audio";
-
 #[derive(Debug, Clone)]
 pub struct FishTtsRuntime {
     network: Arc<JsonClient>,
-    endpoint: String,
+    endpoint_override: Option<String>,
 }
 
 impl FishTtsRuntime {
@@ -27,13 +25,23 @@ impl FishTtsRuntime {
     pub fn new(network: Arc<JsonClient>) -> Self {
         Self {
             network,
-            endpoint: ENDPOINT.to_owned(),
+            endpoint_override: None,
         }
+    }
+
+    fn endpoint(&self, provider: &AudioProvider) -> String {
+        self.endpoint_override
+            .clone()
+            .or_else(|| provider.config.endpoint())
+            .unwrap_or_default()
     }
 
     #[cfg(test)]
     fn with_endpoint(network: Arc<JsonClient>, endpoint: String) -> Self {
-        Self { network, endpoint }
+        Self {
+            network,
+            endpoint_override: Some(endpoint),
+        }
     }
 }
 
@@ -107,7 +115,7 @@ impl AudioProviderVerifier for FishTtsRuntime {
         let response = self
             .network
             .get_json_with_query(
-                &self.endpoint,
+                &self.endpoint(provider),
                 "/model",
                 &[
                     JsonQueryParameter {
@@ -156,7 +164,7 @@ impl VoiceDiscovery for FishTtsRuntime {
         let response = self
             .network
             .get_json_with_query(
-                &self.endpoint,
+                &self.endpoint(provider),
                 "/model",
                 &[
                     JsonQueryParameter {
@@ -291,9 +299,10 @@ impl TtsRuntime for FishTtsRuntime {
         if cancellation.is_cancelled() {
             return Err(TtsRuntimeError::Cancelled);
         }
+        let endpoint = self.endpoint(&request.provider);
         let response = tokio::select! {
             response = self.network.post_json(
-                &self.endpoint,
+                &endpoint,
                 "/v1/tts",
                 body,
                 &[],
@@ -311,8 +320,8 @@ impl TtsRuntime for FishTtsRuntime {
                 408 | 429 | 500..=599 => TtsRuntimeError::ProviderUnavailable {
                     status: response.status,
                 },
-                _ => TtsRuntimeError::Rejected {
-                    reason: "provider returned a non-retryable http status",
+                _ => TtsRuntimeError::ProviderRejected {
+                    status: response.status,
                 },
             });
         }
@@ -505,7 +514,7 @@ mod tests {
             runtime
                 .synthesize(&request(None), Some(&credential), &CancellationToken::new(),)
                 .await,
-            Err(TtsRuntimeError::Rejected { .. })
+            Err(TtsRuntimeError::ProviderRejected { status: 400 })
         ));
         let cancellation = CancellationToken::new();
         cancellation.cancel();

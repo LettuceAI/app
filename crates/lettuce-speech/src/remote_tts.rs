@@ -16,7 +16,7 @@ use crate::{
 
 #[derive(Debug)]
 pub struct ResolvedLinkedProvider {
-    pub endpoint: Option<String>,
+    pub endpoint: String,
     pub api_key: SecretValue,
 }
 
@@ -177,7 +177,7 @@ impl TtsRuntime for RemoteTtsRuntime {
                 return self
                     .cloud
                     .synthesize(
-                        resolved.endpoint.as_deref(),
+                        &resolved.endpoint,
                         kind,
                         request,
                         directed_text.as_deref(),

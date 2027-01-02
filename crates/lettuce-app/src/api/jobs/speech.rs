@@ -20,9 +20,9 @@ use crate::api::ApiContext;
 use crate::api::error::IntoApiError;
 use crate::{
     SPEECH_ESPEAK_MISSING, SPEECH_MODEL_REQUIRED_KOKORO, SPEECH_MODEL_REQUIRED_WHISPER,
-    SPEECH_RETRIES_EXHAUSTED, SPEECH_SECRET_MISSING, SPEECH_VOICE_MISSING,
-    SpeechTranscriptionClaimedWork, SpeechTranscriptionError, TtsSynthesisClaimedWork,
-    TtsSynthesisError, speech_not_before,
+    SPEECH_PROVIDER_REJECTED, SPEECH_RETRIES_EXHAUSTED, SPEECH_SECRET_MISSING,
+    SPEECH_VOICE_MISSING, SpeechTranscriptionClaimedWork, SpeechTranscriptionError,
+    TtsSynthesisClaimedWork, TtsSynthesisError, speech_not_before,
 };
 
 /// A running speech job renews its claim at a third of this.
@@ -49,6 +49,13 @@ pub(crate) fn speech_failure(label: &str) -> Option<SpeechFailure> {
             dto::SpeechTransientFailure::Unavailable
         };
         return Some(SpeechFailure::RetriesExhausted { cause });
+    }
+    if let Some(status) = label
+        .strip_prefix(SPEECH_PROVIDER_REJECTED)
+        .and_then(|rest| rest.strip_prefix('-'))
+        .and_then(|status| status.parse::<u16>().ok())
+    {
+        return Some(SpeechFailure::ProviderRejected { status });
     }
     Some(match label {
         SPEECH_MODEL_REQUIRED_WHISPER => SpeechFailure::ModelRequired {

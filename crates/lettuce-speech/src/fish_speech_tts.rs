@@ -11,7 +11,6 @@ use crate::{
     RuntimeSynthesis, SynthesisRequest, TtsRuntime, TtsRuntimeError,
 };
 
-const DEFAULT_ENDPOINT: &str = "http://127.0.0.1:8080";
 const DEFAULT_REQUEST_PATH: &str = "/v1/tts";
 const HEALTH_PATH: &str = "/v1/health";
 
@@ -47,11 +46,11 @@ impl AudioProviderVerifier for FishSpeechTtsRuntime {
                 reason: "provider configuration is invalid",
             }
         })?;
-        let AudioProviderConfig::FishSpeech { base_url, .. } = &provider.config else {
+        if !matches!(provider.config, AudioProviderConfig::FishSpeech { .. }) {
             return Err(AudioProviderVerificationError::InvalidInput {
                 reason: "provider config is not the fish speech kind",
             });
-        };
+        }
         let auth = match credential {
             Some(credential) => JsonAuth::Bearer(
                 credential
@@ -65,7 +64,7 @@ impl AudioProviderVerifier for FishSpeechTtsRuntime {
         let response = self
             .network
             .get_json(
-                base_url.as_deref().unwrap_or(DEFAULT_ENDPOINT),
+                &provider.config.endpoint().unwrap_or_default(),
                 HEALTH_PATH,
                 &[],
                 auth,
@@ -92,16 +91,12 @@ impl TtsRuntime for FishSpeechTtsRuntime {
                 reason: "request failed validation",
             }
         })?;
-        let AudioProviderConfig::FishSpeech {
-            base_url,
-            request_path,
-        } = &request.provider.config
-        else {
+        let AudioProviderConfig::FishSpeech { request_path, .. } = &request.provider.config else {
             return Err(TtsRuntimeError::Rejected {
                 reason: "request provider config is not the fish speech kind",
             });
         };
-        let endpoint = base_url.as_deref().unwrap_or(DEFAULT_ENDPOINT);
+        let endpoint = request.provider.config.endpoint().unwrap_or_default();
         let path = normalized_path(request_path.as_deref());
         let auth = match credential {
             Some(credential) => JsonAuth::Bearer(
@@ -129,7 +124,7 @@ impl TtsRuntime for FishSpeechTtsRuntime {
         }
         let response = tokio::select! {
             response = self.network.post_json(
-                endpoint,
+                &endpoint,
                 &path,
                 body,
                 &[],
@@ -144,8 +139,8 @@ impl TtsRuntime for FishSpeechTtsRuntime {
                 408 | 429 | 500..=599 => TtsRuntimeError::ProviderUnavailable {
                     status: response.status,
                 },
-                _ => TtsRuntimeError::Rejected {
-                    reason: "provider returned a non-retryable http status",
+                _ => TtsRuntimeError::ProviderRejected {
+                    status: response.status,
                 },
             });
         }
@@ -319,7 +314,7 @@ mod tests {
             runtime
                 .synthesize(&request(endpoint, false), None, &CancellationToken::new(),)
                 .await,
-            Err(TtsRuntimeError::Rejected { .. })
+            Err(TtsRuntimeError::ProviderRejected { status: 400 })
         ));
         {
             let captured = captured.lock().expect("captured request");

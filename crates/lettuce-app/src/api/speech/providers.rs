@@ -3,7 +3,7 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use lettuce_contracts::{self as dto, ApiError, ApiErrorCode};
 use lettuce_network::JsonClient;
-use lettuce_settings::SecretValue;
+use lettuce_settings::{SecretPurpose, SecretStoreError, SecretValue};
 use lettuce_speech::{
     AudioProvider, AudioProviderConfig, AudioProviderKind, AudioProviderVerificationError,
     AudioProviderVerifier, DiscoveredVoiceDraft, TtsConfigurationRepository, VoiceDiscovery,
@@ -144,7 +144,7 @@ impl AudioProviderVerifier for Control {
                 })?;
                 lettuce_speech::CloudTtsRuntime::new(self.network.clone())
                     .verify(
-                        resolved.endpoint.as_deref(),
+                        &resolved.endpoint,
                         provider.config.provider_kind(),
                         &resolved.api_key,
                     )
@@ -204,7 +204,11 @@ impl VoiceDiscovery for Control {
                         })?;
                 let catalog = lettuce_speech::CloudTtsRuntime::new(self.network.clone())
                     .fetch_catalog(
-                        account.endpoint.as_deref(),
+                        &super::host::linked_endpoint(&account).map_err(|_| {
+                            VoiceDiscoveryError::InvalidData {
+                                reason: "linked provider account has no address",
+                            }
+                        })?,
                         provider.config.provider_kind(),
                         credential,
                     )
@@ -408,96 +412,155 @@ pub async fn audio_provider_voices(
         .await
 }
 
-pub async fn tts_models(
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum ModelUse {
+    Speech,
+    VoiceDesign,
+}
+
+pub(super) fn speech_models(
     context: &ApiContext,
-    request: dto::TtsModelsRequest,
+    provider: &AudioProvider,
 ) -> Result<Vec<dto::TtsModelView>, ApiError> {
-    let kind = provider_kind(request.provider_type);
+    provider_models(context, provider, ModelUse::Speech)
+}
+
+fn provider_models(
+    context: &ApiContext,
+    provider: &AudioProvider,
+    model_use: ModelUse,
+) -> Result<Vec<dto::TtsModelView>, ApiError> {
+    let kind = provider.config.provider_kind();
     if matches!(
         kind,
         AudioProviderKind::OpenRouterTts
             | AudioProviderKind::NanoGptTts
             | AudioProviderKind::GeminiAudio
     ) {
-        let Some(provider_id) = request.provider_id else {
-            return Ok(Vec::new());
-        };
-        let id: AudioProviderId = parse_id(&provider_id, "provider_id")?;
-        return context
-            .blocking(move |context| {
-                let provider = context
-                    .backend()
-                    .database()
-                    .get_audio_provider(id)
-                    .map_err(IntoApiError::into_api_error)?
-                    .ok_or_else(|| {
-                        api_error(ApiErrorCode::NotFound, "the audio provider was not found")
-                    })?;
-                let control = Control::new(context)?;
-                let account_id = provider
-                    .config
-                    .linked_provider_account_id()
-                    .ok_or_else(|| {
-                        api_error(
-                            ApiErrorCode::InvalidInput,
-                            "provider has no linked provider account",
-                        )
-                    })?;
-                let catalog = tokio::runtime::Handle::current()
-                    .block_on(async {
-                        let resolved =
-                            lettuce_speech::LinkedProviderCredentials::resolve_linked_provider(
-                                &control.linked,
-                                account_id,
-                            )
-                            .await
-                            .map_err(|error| VoiceDiscoveryError::Unavailable {
-                                reason: match error {
-                                    lettuce_speech::TtsRuntimeError::Unauthorized { reason }
-                                    | lettuce_speech::TtsRuntimeError::Rejected { reason }
-                                    | lettuce_speech::TtsRuntimeError::Unavailable { reason } => {
-                                        reason
-                                    }
-                                    _ => "linked provider account is unavailable",
-                                },
-                            })?;
-                        lettuce_speech::CloudTtsRuntime::new(control.network.clone())
-                            .fetch_catalog(resolved.endpoint.as_deref(), kind, &resolved.api_key)
-                            .await
-                    })
-                    .map_err(|error| api_error(ApiErrorCode::Unavailable, error.to_string()))?;
-                Ok(catalog
-                    .into_iter()
-                    .map(|model| dto::TtsModelView {
-                        id: model.id,
-                        name: model.name,
-                    })
-                    .collect())
+        let control = Control::new(context)?;
+        let account_id = provider
+            .config
+            .linked_provider_account_id()
+            .ok_or_else(|| {
+                api_error(
+                    ApiErrorCode::InvalidInput,
+                    "provider has no linked provider account",
+                )
+            })?;
+        let catalog = tokio::runtime::Handle::current()
+            .block_on(async {
+                let resolved = lettuce_speech::LinkedProviderCredentials::resolve_linked_provider(
+                    &control.linked,
+                    account_id,
+                )
+                .await
+                .map_err(|error| VoiceDiscoveryError::Unavailable {
+                    reason: match error {
+                        lettuce_speech::TtsRuntimeError::Unauthorized { reason }
+                        | lettuce_speech::TtsRuntimeError::Rejected { reason }
+                        | lettuce_speech::TtsRuntimeError::Unavailable { reason } => reason,
+                        _ => "linked provider account is unavailable",
+                    },
+                })?;
+                lettuce_speech::CloudTtsRuntime::new(control.network.clone())
+                    .fetch_catalog(&resolved.endpoint, kind, &resolved.api_key)
+                    .await
             })
-            .await;
+            .map_err(|error| api_error(ApiErrorCode::Unavailable, error.to_string()))?;
+        return Ok(catalog
+            .into_iter()
+            .map(|model| dto::TtsModelView {
+                id: model.id,
+                name: model.name,
+            })
+            .collect());
     }
-    Ok(lettuce_speech::tts_catalog_models(kind)
-        .into_iter()
-        .map(|model| dto::TtsModelView {
-            id: model.id.to_owned(),
-            name: model.name.to_owned(),
+    let network = Control::new(context)?.network;
+    tokio::runtime::Handle::current().block_on(async {
+        let credential = match &provider.api_key_ref {
+            Some(reference) => Some(
+                context
+                    .secret_store()
+                    .load(
+                        reference,
+                        &SecretPurpose::AudioApiKey {
+                            owner: provider.secret_owner_id,
+                        },
+                    )
+                    .await
+                    .map_err(|error| match error {
+                        SecretStoreError::Missing => super::errors::secret_missing(),
+                        error => api_error(ApiErrorCode::Unavailable, error.to_string()),
+                    })?,
+            ),
+            None => None,
+        };
+        match model_use {
+            ModelUse::Speech => {
+                lettuce_speech::fetch_speech_models(&network, provider, credential.as_ref()).await
+            }
+            ModelUse::VoiceDesign => {
+                lettuce_speech::fetch_voice_design_models(&network, provider, credential.as_ref())
+                    .await
+            }
+        }
+        .map(|models| {
+            models
+                .into_iter()
+                .map(|model| dto::TtsModelView {
+                    id: model.id,
+                    name: model.name,
+                })
+                .collect()
         })
-        .collect())
+        .map_err(|error| api_error(ApiErrorCode::Unavailable, error.to_string()))
+    })
+}
+
+async fn requested_models(
+    context: &ApiContext,
+    request: dto::TtsModelsRequest,
+    model_use: ModelUse,
+) -> Result<Vec<dto::TtsModelView>, ApiError> {
+    let Some(provider_id) = request.provider_id else {
+        return Ok(
+            lettuce_speech::tts_catalog_models(provider_kind(request.provider_type))
+                .into_iter()
+                .map(|model| dto::TtsModelView {
+                    id: model.id.to_owned(),
+                    name: model.name.to_owned(),
+                })
+                .collect(),
+        );
+    };
+    let id: AudioProviderId = parse_id(&provider_id, "provider_id")?;
+    context
+        .blocking(move |context| {
+            let provider = context
+                .backend()
+                .database()
+                .get_audio_provider(id)
+                .map_err(IntoApiError::into_api_error)?
+                .ok_or_else(|| {
+                    api_error(ApiErrorCode::NotFound, "the audio provider was not found")
+                })?;
+            provider_models(context, &provider, model_use)
+        })
+        .await
+}
+
+pub async fn tts_models(
+    context: &ApiContext,
+    request: dto::TtsModelsRequest,
+) -> Result<Vec<dto::TtsModelView>, ApiError> {
+    requested_models(context, request, ModelUse::Speech).await
 }
 
 pub async fn tts_voice_design_models(
-    _context: &ApiContext,
+    context: &ApiContext,
     request: dto::TtsModelsRequest,
 ) -> Result<Vec<dto::TtsModelView>, ApiError> {
-    Ok(
-        lettuce_speech::tts_voice_design_models(provider_kind(request.provider_type))
-            .into_iter()
-            .map(|model| dto::TtsModelView {
-                id: model.id.to_owned(),
-                name: model.name.to_owned(),
-            })
-            .collect(),
-    )
+    requested_models(context, request, ModelUse::VoiceDesign).await
 }
 
 pub async fn tts_cache_stats(context: &ApiContext) -> Result<dto::TtsCacheStats, ApiError> {

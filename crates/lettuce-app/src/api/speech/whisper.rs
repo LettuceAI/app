@@ -472,8 +472,10 @@ pub async fn speech_cloud_models(
                         "only OpenRouter, NanoGPT and Gemini accounts support cloud speech recognition",
                     )
                 })?;
+                let endpoint = super::host::linked_endpoint(&account)
+                    .map_err(|error| api_error(ApiErrorCode::Unavailable, error.to_string()))?;
                 lettuce_speech::CloudAsrRuntime::new(client)
-                    .fetch_models(account.endpoint.as_deref(), kind, &credential)
+                    .fetch_models(&endpoint, kind, &credential)
                     .await
                     .map_err(|error| api_error(ApiErrorCode::Unavailable, error.to_string()))
             })?;
