@@ -15,6 +15,7 @@ import type {
 import { createMockTransport, mockAppStatus, type MockCallHandlers } from "@/api/mock-transport";
 import { App } from "@/app/bootstrap/App";
 import { createAppRuntime } from "@/app/bootstrap/runtime";
+import { confirmAvatarCrop, mockAvatarCrop, mockAvatarCropImages } from "@/shared/testing/avatar-crop";
 import { createTestI18n } from "@/shared/testing/i18n";
 import { newCharacterDraft, newPersonaDraft } from "./data/defaults";
 import { exportEntry, importEntry } from "./data/actions";
@@ -797,6 +798,51 @@ describe("bounded library loading", () => {
     fireEvent.click(tile);
     expect(await screen.findByRole("button", { name: "Use as Cassian's avatar" })).toBeTruthy();
     expect(references).toHaveBeenCalledExactlyOnceWith({ asset_id: image.asset.asset_id });
+  });
+
+  it("offers the avatar action for an owner beyond the loaded page", async () => {
+    const view: PersonaView_Serialize = {
+      id: "unloaded", archived: false, draft: newPersonaDraft("Sam", "Traveller"),
+      assets: [], revision: 3, created_at: 1, updated_at: 1,
+    };
+    await setup({
+      mediaReferences: () => ok([{ kind: "persona", owner_id: view.id }]),
+      personaGet: () => ok(view),
+    });
+    await screen.findByText("Cassian");
+    fireEvent.click(screen.getByRole("radio", { name: /Images/ }));
+    fireEvent.click(await screen.findByRole("button", { name: /Throne room/ }));
+    expect(await screen.findByRole("button", { name: "Use as Sam's avatar" })).toBeTruthy();
+  });
+
+  it("uses a separate crop for an avatar when the picture is already the character's background", async () => {
+    mockAvatarCropImages();
+    const draft = newCharacterDraft(character.name, "");
+    draft.media = [{ asset_id: image.asset.asset_id, slot: "background", ordinal: 0 }];
+    const view: CharacterView_Serialize = {
+      id: character.id, archived: false, draft, assets: [image.asset], revision: 7, created_at: 1, updated_at: 1,
+    };
+    const set = vi.fn(() => ok(view));
+    const { runtime } = await setup({
+      mediaReferences: () => ok([{ kind: "character", owner_id: character.id }]),
+      characterGet: () => ok(view),
+      assetsCropAvatar: mockAvatarCrop,
+      characterMediaSet: set,
+    });
+    await screen.findByText("Cassian");
+    fireEvent.click(screen.getByRole("radio", { name: /Images/ }));
+    fireEvent.click(await screen.findByRole("button", { name: /Throne room/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "Use as Cassian's avatar" }));
+    await screen.findByRole("dialog", { name: "Position avatar" });
+    await act(async () => runtime.router.history.back());
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Position avatar" })).toBeNull());
+    expect(set).not.toHaveBeenCalled();
+    fireEvent.click(await screen.findByRole("button", { name: "Use as Cassian's avatar" }));
+    await confirmAvatarCrop();
+    await waitFor(() => expect(set).toHaveBeenCalledWith(expect.objectContaining({
+      input: { kind: "asset", asset_id: "img1-cropped" }, slot: "avatar_original", expected_revision: 7,
+    })));
+    await waitFor(() => expect(runtime.router.state.location.search.media).toBeUndefined());
   });
 
   it("mounts only visible rows even with thousands of already cached entries", async () => {

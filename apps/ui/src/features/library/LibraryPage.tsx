@@ -305,6 +305,7 @@ export function LibraryPage() {
         }
       : undefined);
   const activeMedia = pictures.find((item) => item.asset.asset_id === search.media);
+  const mediaSession = useClosingValue(activeMedia?.asset.asset_id ?? null).session;
   const active = search.create
     ? { key: routeKey, type: "create" as const, kind: search.create }
     : activeEntry
@@ -508,7 +509,7 @@ export function LibraryPage() {
       )}
       {retained?.type === "media" && (
         <MediaMenu
-          key={retained.key}
+          key={mediaSession}
           api={api}
           item={retained.item}
           entries={cachedEntries}

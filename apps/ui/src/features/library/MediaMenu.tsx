@@ -15,6 +15,7 @@ import {
 import { isApiFailure, type ApiClient } from "@/api/client";
 import type { MediaLibraryItem } from "@/api/generated/bindings";
 import { queryKeys } from "@/api/query-keys";
+import { useAvatarCrop } from "@/entities/image-input";
 import { FailureState } from "@/shared/ui/FailureState";
 import { applyAvatar, mediaName, refreshLibrary, saveMedia } from "./data/actions";
 import type { Entry } from "./data/queries";
@@ -38,21 +39,38 @@ export function MediaMenu({
   const [deleting, setDeleting] = useState(false);
   const [operationId] = useState(() => crypto.randomUUID());
   const name = mediaName(item);
+  const crop = useAvatarCrop(api);
   const references = useQuery({
-    queryKey: [...queryKeys.media.library(), "references", item.asset.asset_id],
-    queryFn: () => api.call("mediaReferences", { asset_id: item.asset.asset_id }),
+    queryKey: [...queryKeys.media.library(), "avatarOwners", item.asset.asset_id],
+    queryFn: async () => {
+      const refs = await api.call("mediaReferences", { asset_id: item.asset.asset_id });
+      const owners: Pick<Entry, "id" | "kind" | "name">[] = [];
+      for (const { kind, owner_id: id } of refs) {
+        if (kind !== "character" && kind !== "persona") continue;
+        const cached = entries.find((entry) => entry.kind === kind && entry.id === id);
+        if (cached) {
+          owners.push(cached);
+          continue;
+        }
+        try {
+          if (kind === "character") {
+            const view = await api.call("characterGet", { character_id: id });
+            if (!view.archived) owners.push({ kind, id, name: view.draft.profile.name });
+          } else {
+            const view = await api.call("personaGet", { persona_id: id });
+            if (!view.archived) owners.push({ kind, id, name: view.draft.title });
+          }
+        } catch (error) {
+          if (!isApiFailure(error) || error.code !== "not_found") throw error;
+        }
+      }
+      return owners;
+    },
     enabled: open && item.role === "image",
   });
-  const owners = entries.filter(
-    (entry) =>
-      entry.kind !== "lorebook" &&
-      references.data?.some(
-        (reference) => reference.kind === entry.kind && reference.owner_id === entry.id,
-      ),
-  );
   const mutation = useMutation({
     mutationFn: async (
-      action: { type: "save" } | { type: "delete" } | { type: "avatar"; entry: Entry },
+      action: { type: "save" } | { type: "delete" } | { type: "avatar"; entry: Pick<Entry, "id" | "kind"> },
     ) => {
       if (action.type === "save") {
         if (!(await saveMedia(api, item))) return false;
@@ -64,7 +82,9 @@ export function MediaMenu({
         });
         toast.success(t("toast.deleted", { name }));
       } else if (action.entry.kind !== "lorebook") {
-        await applyAvatar(api, item, { kind: action.entry.kind, id: action.entry.id });
+        const asset = await crop.choose(item.asset);
+        if (!asset) return false;
+        await applyAvatar(api, { ...item, asset }, { kind: action.entry.kind, id: action.entry.id });
         toast.success(t("toast.avatar"));
       }
       return true;
@@ -139,7 +159,7 @@ export function MediaMenu({
           )}
           <ListGroup>
             {item.role === "image" &&
-              owners.map((entry) => (
+              references.data?.map((entry) => (
                 <ListRowButton
                   key={`${entry.kind}:${entry.id}`}
                   icon={entry.kind === "persona" ? <UserRound size={icon.lg} /> : <User size={icon.lg} />}
@@ -174,6 +194,7 @@ export function MediaMenu({
           {common(`errors.code.${isApiFailure(mutation.error) ? mutation.error.code : "internal"}`)}
         </p>
       )}
+      {crop.editor}
     </Sheet>
   );
 }

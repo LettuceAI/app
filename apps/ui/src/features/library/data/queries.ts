@@ -134,6 +134,7 @@ export type LibrarySearch = {
   item?: string;
   kind?: EntryKind;
   media?: string;
+  avatarCrop?: true;
   draft?: string;
 };
 export function validateLibrarySearch(search: Record<string, unknown>): LibrarySearch {
@@ -143,7 +144,8 @@ export function validateLibrarySearch(search: Record<string, unknown>): LibraryS
   if (kind(search.create)) return { create: search.create };
   if (typeof search.item === "string" && kind(search.kind))
     return { item: search.item, kind: search.kind };
-  if (typeof search.media === "string") return { media: search.media };
+  if (typeof search.media === "string")
+    return { media: search.media, ...(search.avatarCrop === true ? { avatarCrop: true } : {}) };
   return {};
 }
 
