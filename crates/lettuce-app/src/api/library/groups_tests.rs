@@ -128,6 +128,56 @@ async fn group_editor_get_save_replays_and_rejects_changed_or_stale_writes() {
 }
 
 #[tokio::test]
+async fn a_group_keeps_its_prompt_when_something_else_is_saved() {
+    let harness = harness(Reply::Text("reply"));
+    let mut draft = draft(&harness.context, harness.character_id.to_string()).await;
+    let prompt = lettuce_types::PromptDocumentId::new().to_string();
+    draft.group_roleplay_prompt_id = Some(prompt.clone());
+    let created = group_save(
+        &harness.context,
+        dto::GroupSaveRequest {
+            group_id: None,
+            draft,
+            expected_revision: None,
+            client_operation_id: "group-with-prompt".into(),
+        },
+    )
+    .await
+    .expect("create with a prompt");
+    assert_eq!(created.draft.group_roleplay_prompt_id, Some(prompt.clone()));
+
+    let mut renamed = created.draft.clone();
+    renamed.name = "Renamed".into();
+    let renamed = group_save(
+        &harness.context,
+        dto::GroupSaveRequest {
+            group_id: Some(created.id.clone()),
+            draft: renamed,
+            expected_revision: Some(created.revision),
+            client_operation_id: "rename-group".into(),
+        },
+    )
+    .await
+    .expect("rename");
+    assert_eq!(renamed.draft.group_roleplay_prompt_id, Some(prompt));
+
+    let mut cleared = renamed.draft.clone();
+    cleared.group_roleplay_prompt_id = None;
+    let cleared = group_save(
+        &harness.context,
+        dto::GroupSaveRequest {
+            group_id: Some(renamed.id),
+            draft: cleared,
+            expected_revision: Some(renamed.revision),
+            client_operation_id: "clear-group-prompt".into(),
+        },
+    )
+    .await
+    .expect("clear");
+    assert_eq!(cleared.draft.group_roleplay_prompt_id, None);
+}
+
+#[tokio::test]
 async fn group_editor_shutdown_does_not_write_a_graph_or_receipt() {
     let harness = harness(Reply::Text("reply"));
     let draft = draft(&harness.context, harness.character_id.to_string()).await;
