@@ -19,6 +19,7 @@ import { FieldSkeleton, FormSkeleton, GroupsSkeleton, TabsSkeleton } from "@/sha
 import { usePageLayout } from "@/shared/hooks/usePageLayout";
 import { BackgroundGroup, MemoryGroup, ModeGroup, SpeakerGroup } from "./components/GroupFields";
 import { EditMembersTab, type EditorMember } from "./components/EditMembersTab";
+import { PromptGroup } from "./components/PromptGroup";
 import { SceneStep } from "./components/SceneStep";
 import { AppearanceEditor } from "./components/AppearanceEditor";
 import { AppearancePreviewOverlay, AppearancePreviewPanel } from "./components/AppearancePreview";
@@ -179,7 +180,7 @@ function EditFlow({ loaded, dynamicMemory }: { loaded: LoadedGroup; dynamicMemor
         <div className="min-w-0 space-y-6"><BackgroundGroup {...props} /></div>
       </div> : section === "members" ? <EditMembersTab {...props} cast={allCast} phone={phone} /> : section === "scene" ? <SceneStep {...props} autoFocus={false} /> : section === "appearance" ? <AppearanceEditor draft={form.draft} onChange={(draft) => setForm((current) => ({ ...current, draft }))} phone={phone} preview={!phone && look ? <AppearancePreviewPanel look={look} image={previewImage} onImage={setPreviewImage} /> : undefined} /> : <div className="space-y-6">
         <p className="text-base text-fg-2">{t("edit.chatFollow")}</p>
-        <div className="grid grid-cols-1 gap-6 @4xl:grid-cols-2 @4xl:gap-x-10"><div className="min-w-0 space-y-6"><ModeGroup {...props} editable /><SpeakerGroup {...props} /><MemoryGroup {...props} dynamicMemory={dynamicMemory} /></div><div className="min-w-0 space-y-6"><ExtrasStep {...props} libraryOnly saved={{ id: stored.id, memberIds: stored.form.draft.members.map((member) => member.character_id) }} /></div></div>
+        <div className="grid grid-cols-1 gap-6 @4xl:grid-cols-2 @4xl:gap-x-10"><div className="min-w-0 space-y-6"><ModeGroup {...props} editable /><PromptGroup {...props} /><SpeakerGroup {...props} /><MemoryGroup {...props} dynamicMemory={dynamicMemory} /></div><div className="min-w-0 space-y-6"><ExtrasStep {...props} libraryOnly saved={{ id: stored.id, memberIds: stored.form.draft.members.map((member) => member.character_id) }} /></div></div>
       </div>}
       </motion.div>
     </fieldset>

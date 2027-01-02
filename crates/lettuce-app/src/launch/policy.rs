@@ -178,11 +178,23 @@ pub(crate) fn direct_prompt_with_source<S: PromptRepository + ?Sized>(
         .map(|document| (document, PromptSource::AppDefault)))
 }
 
+/// The group's own prompt, else the speaking member's, else the built-in one.
 pub(crate) fn group_prompt<S: PromptRepository + ?Sized>(
     sources: &S,
+    group: Option<PromptDocumentId>,
     member: Option<PromptDocumentId>,
 ) -> Result<Option<PromptDocument>, PromptRepositoryError> {
-    Ok(group_prompt_with_source(sources, member)?.map(|(document, _)| document))
+    for prompt_id in [group, member].into_iter().flatten() {
+        if let PromptLookupResult::Available { document } =
+            sources.lookup_exact(prompt_id, PromptPurpose::GroupChatRoleplay)?
+        {
+            return Ok(Some(document));
+        }
+    }
+    crate::generation::built_in_prompts::active_built_in_prompt(
+        sources,
+        crate::BuiltInPromptId::GroupChatRoleplay,
+    )
 }
 
 /// The prompt of a group chat in companion mode; a member's own group prompt is not used.
@@ -193,23 +205,6 @@ pub(crate) fn group_companion_prompt<S: PromptRepository + ?Sized>(
         sources,
         crate::BuiltInPromptId::GroupCompanion,
     )
-}
-
-pub(crate) fn group_prompt_with_source<S: PromptRepository + ?Sized>(
-    sources: &S,
-    member: Option<PromptDocumentId>,
-) -> Result<Option<(PromptDocument, PromptSource)>, PromptRepositoryError> {
-    if let Some(prompt_id) = member
-        && let PromptLookupResult::Available { document } =
-            sources.lookup_exact(prompt_id, PromptPurpose::GroupChatRoleplay)?
-    {
-        return Ok(Some((document, PromptSource::Character)));
-    }
-    Ok(crate::generation::built_in_prompts::active_built_in_prompt(
-        sources,
-        crate::BuiltInPromptId::GroupChatRoleplay,
-    )?
-    .map(|document| (document, PromptSource::AppDefault)))
 }
 
 /// The tail of the direct-chat chain: the app default prompt when it is an

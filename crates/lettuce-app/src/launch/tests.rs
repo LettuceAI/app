@@ -8687,6 +8687,20 @@ async fn a_group_turn_reads_its_prompt_and_lorebooks_live() {
         });
         request
     };
+    let member_prompt = prompt_with_text(
+        &database,
+        "Member",
+        PromptPurpose::GroupChatRoleplay,
+        "Member voice",
+    );
+    let ada = CharacterRepository::get(&database, first)
+        .expect("character")
+        .expect("exists")
+        .character;
+    let mut defaults = ada.defaults;
+    defaults.group_roleplay_prompt_id = Some(member_prompt);
+    CharacterRepository::update_defaults(&database, first, ada.revision, defaults, NOW)
+        .expect("give the member its own prompt");
     rewrite_prompt(&database, group_prompt, "Group voice, edited");
     let (prompt, text) = assembled_prompt_with_text(&database, turn()).await;
     assert_eq!(prompt.map(|(id, _)| id), Some(group_prompt));
@@ -8713,7 +8727,7 @@ async fn a_group_turn_reads_its_prompt_and_lorebooks_live() {
     CharacterLorebookBindingRepository::bind_character_lorebook(
         &database,
         first,
-        Revision::INITIAL,
+        ada.revision.next().expect("revision"),
         LorebookBindingCreate {
             lorebook_id: speaker_book,
             target: BindingInsertionTarget::Append,
@@ -15502,7 +15516,7 @@ fn the_roleplay_built_in_prompt_is_used_when_the_group_sets_none() {
 }
 
 #[test]
-fn legacy_group_prompt_defaults_are_ignored_even_when_active() {
+fn a_new_group_chat_starts_with_the_prompt_of_its_group() {
     let backend = backend();
     let database = backend.database();
     let authored = seed_prompt(database, "Group prompt", PromptPurpose::GroupChatRoleplay);
@@ -15516,13 +15530,8 @@ fn legacy_group_prompt_defaults_are_ignored_even_when_active() {
     );
     let plan = group_plan_for(database, &group_request(group_id, "group-prompt-authored"));
     match &group_details(&plan).group.prompt {
-        SnapshotSelection::Inherited(prompt) => assert_eq!(
-            prompt.source_id,
-            backend
-                .built_in_prompt_ids()
-                .get(BuiltInPromptId::GroupChatRoleplay)
-        ),
-        other => panic!("expected the built-in fallback, got {other:?}"),
+        SnapshotSelection::Inherited(prompt) => assert_eq!(prompt.source_id, authored),
+        other => panic!("expected the group's own prompt, got {other:?}"),
     }
 
     PromptRepository::archive(database, authored, Revision::INITIAL, NOW).expect("archive prompt");
@@ -16780,6 +16789,26 @@ fn changing_a_member_prompt_conflicts_on_the_same_operation_key() {
 }
 
 #[test]
+fn a_group_prompt_comes_before_the_members_and_the_built_in_one() {
+    let backend = backend();
+    let database = backend.database();
+    let group = seed_prompt(database, "Group", PromptPurpose::GroupChatRoleplay);
+    let member = seed_prompt(database, "Member", PromptPurpose::GroupChatRoleplay);
+    let built_in = backend
+        .built_in_prompt_ids()
+        .get(BuiltInPromptId::GroupChatRoleplay);
+    let chosen = |group, member| {
+        crate::launch::policy::group_prompt(database, group, member)
+            .expect("lookup")
+            .expect("prompt")
+            .id
+    };
+    assert_eq!(chosen(Some(group), Some(member)), group);
+    assert_eq!(chosen(None, Some(member)), member);
+    assert_eq!(chosen(None, None), built_in);
+}
+
+#[test]
 fn a_group_conversation_with_member_prompts_hydrates_from_the_database() {
     let backend = backend();
     let database = backend.database();
@@ -16819,13 +16848,8 @@ fn a_group_conversation_with_member_prompts_hydrates_from_the_database() {
     }
     assert_eq!(details.group.members[1].prompt, SnapshotSelection::Disabled);
     match &details.group.prompt {
-        SnapshotSelection::Inherited(prompt) => assert_eq!(
-            prompt.source_id,
-            backend
-                .built_in_prompt_ids()
-                .get(BuiltInPromptId::GroupChatRoleplay)
-        ),
-        other => panic!("expected the built-in fallback, got {other:?}"),
+        SnapshotSelection::Inherited(prompt) => assert_eq!(prompt.source_id, group_prompt),
+        other => panic!("expected the group's own prompt, got {other:?}"),
     }
 }
 

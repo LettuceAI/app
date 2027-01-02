@@ -45,7 +45,6 @@ use super::request::{
     DIRECT_LAUNCH_REQUEST_FORMAT_V1, DirectConversationLaunchRequest,
     GROUP_LAUNCH_REQUEST_FORMAT_V1, GroupConversationLaunchRequest, LaunchSelection,
 };
-use crate::BuiltInPromptId;
 
 const MAX_DISPLAY_BYTES: usize = lettuce_types::limits::MAX_LABEL_BYTES;
 
@@ -754,19 +753,6 @@ where
             .map_or(Selected::Disabled, Selected::Inherited))
     }
 
-    /// Scans the purpose-filtered library for the bundled document, which is
-    /// identified by its stored provenance key rather than by a caller-supplied
-    /// identity.
-    fn built_in_prompt(
-        &self,
-        built_in: BuiltInPromptId,
-        purpose: PromptPurpose,
-    ) -> Result<PromptDocument, ConversationLaunchError> {
-        crate::generation::built_in_prompts::active_built_in_prompt(self.sources, built_in)
-            .map_err(LaunchSourceError::Prompt)?
-            .ok_or(ConversationLaunchError::BuiltInPromptMissing { purpose })
-    }
-
     /// Books reached through bindings mirror context resolution and drop out
     /// when archived; a book a starter names explicitly does not.
     fn load_lorebooks(
@@ -987,7 +973,10 @@ where
         let scene_parts = scene
             .value()
             .and_then(|value| policy::resolve_group_scene_parts(value, variants));
-        let prompt = self.resolve_group_prompt(group.group.companion_mode)?;
+        let prompt = self.resolve_group_prompt(
+            group.group.companion_mode,
+            group.group.group_roleplay_prompt_id,
+        )?;
         let member_prompts = self.resolve_member_prompts(&characters)?;
 
         let group_bindings = if new_group {
@@ -1429,19 +1418,19 @@ where
     fn resolve_group_prompt(
         &self,
         companion: bool,
+        group: Option<PromptDocumentId>,
     ) -> Result<Selected<PromptDocument>, ConversationLaunchError> {
-        if companion {
-            return policy::group_companion_prompt(self.sources)
-                .map_err(LaunchSourceError::Prompt)?
-                .map(Selected::Inherited)
-                .ok_or(ConversationLaunchError::BuiltInPromptMissing {
-                    purpose: PromptPurpose::GroupChatRoleplay,
-                });
-        }
-        Ok(Selected::Inherited(self.built_in_prompt(
-            BuiltInPromptId::GroupChatRoleplay,
-            PromptPurpose::GroupChatRoleplay,
-        )?))
+        let prompt = if companion {
+            policy::group_companion_prompt(self.sources)
+        } else {
+            policy::group_prompt(self.sources, group, None)
+        };
+        prompt
+            .map_err(LaunchSourceError::Prompt)?
+            .map(Selected::Inherited)
+            .ok_or(ConversationLaunchError::BuiltInPromptMissing {
+                purpose: PromptPurpose::GroupChatRoleplay,
+            })
     }
 
     fn resolve_member_prompts(

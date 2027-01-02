@@ -200,7 +200,14 @@ where
         snapshot.persona = persona.as_ref().map(crate::launch::documents::persona_body);
         let live_prompt = match &live_group {
             None => self.live_direct_prompt(&aggregate.conversation)?,
-            Some(_) => self.live_group_prompt(&aggregate.conversation, speaker_character)?,
+            Some(group) => self.live_group_prompt(
+                &aggregate.conversation,
+                group
+                    .profile
+                    .as_ref()
+                    .and_then(|profile| profile.group_roleplay_prompt_id),
+                speaker_character,
+            )?,
         };
         let live_prompt = match &self.preview {
             Some(preview) => Some((preview.prompt.clone(), preview.name.clone())),
@@ -1101,6 +1108,7 @@ where
     fn live_group_prompt(
         &self,
         conversation: &lettuce_conversations::Conversation,
+        group: Option<lettuce_types::PromptDocumentId>,
         speaker: Option<CharacterId>,
     ) -> Result<Option<(PromptSnapshot, String)>, ContextAssemblyError> {
         let unavailable = || ContextAssemblyError::ConversationUnavailable;
@@ -1117,7 +1125,8 @@ where
                 .map_err(|_| unavailable())?
                 .flatten()
                 .and_then(|character| character.character.defaults.group_roleplay_prompt_id);
-            crate::launch::policy::group_prompt(self.sources, member).map_err(|_| unavailable())?
+            crate::launch::policy::group_prompt(self.sources, group, member)
+                .map_err(|_| unavailable())?
         };
         document
             .map(|document| {

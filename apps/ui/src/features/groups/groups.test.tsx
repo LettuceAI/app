@@ -389,6 +389,24 @@ describe("group time awareness and notes", () => {
     expect(save.mock.calls[0]![0].draft).toMatchObject({ time_awareness: true, disable_character_notes: true });
   });
 
+  it("saves the prompt the group chooses and hides it in companion mode", async () => {
+    const save = vi.fn<NonNullable<MockCallHandlers["groupSave"]>>((request) => ({ status: "ok", data: { ...savedGroup, draft: request.draft, revision: 2 } }));
+    await renderGroups("/groups/g1/edit?section=chat", {
+      groupSave: save,
+      promptsList: () => ({ status: "ok", data: { items: [{ id: "p1", name: "Harbor voice", kind: "group_chat_roleplay", origin: { type: "user" }, app_default: false } as never], next_cursor: null } }),
+    });
+    const row = await screen.findByRole("button", { name: /Group prompt/ });
+    await waitFor(() => expect(row.textContent).toContain("Each character's own prompt"));
+    fireEvent.click(row);
+    fireEvent.click(await within(await screen.findByRole("dialog")).findByText("Harbor voice"));
+    await waitFor(() => expect(screen.getByRole("button", { name: /Group prompt/ }).textContent).toContain("Harbor voice"));
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
+    expect(save.mock.calls[0]![0].draft).toMatchObject({ group_roleplay_prompt_id: "p1" });
+    fireEvent.click(await screen.findByRole("radio", { name: /^Companion/ }));
+    await waitFor(() => expect(screen.queryByRole("button", { name: /Group prompt/ })).toBeNull());
+  });
+
   it("saves companion mode with the group and names members without a Soul when it is switched on", async () => {
     const withSoul = { ...characterDraft.defaults, companion_soul: { ...companionFixture.defaults.companion_soul, soul: { ...companionFixture.defaults.companion_soul.soul, essence: "Calm and watchful." }, authored_facts: [] } };
     let current = savedGroup;
