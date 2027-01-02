@@ -437,8 +437,14 @@ fn character_book_row(
             );
             let title = Some(text(item.get("name")))
                 .filter(|title| !title.is_empty())
+                .or_else(|| Some(text(item.get("comment"))).filter(|comment| !comment.is_empty()))
                 .or_else(|| keywords.first().cloned())
                 .unwrap_or_else(|| format!("Entry {}", index + 1));
+            let case_sensitive = item.get("case_sensitive") == Some(&Value::Bool(true));
+            let regex = item.get("use_regex") == Some(&Value::Bool(true))
+                && keywords.iter().chain(&secondary_keywords).all(|key| {
+                    lettuce_context::validate_regex_keyword(key, case_sensitive).is_ok()
+                });
             let number = |field: &str| {
                 item.get(field)
                     .and_then(Value::as_i64)
@@ -452,8 +458,8 @@ fn character_book_row(
                 "keywords": serde_json::to_string(&keywords).unwrap_or_else(|_| "[]".to_owned()),
                 "secondary_keywords": serde_json::to_string(&secondary_keywords).unwrap_or_else(|_| "[]".to_owned()),
                 "secondary_logic": secondary_logic_name(secondary_logic),
-                "case_sensitive": item.get("case_sensitive") == Some(&Value::Bool(true)),
-                "keyword_match_mode": "literal",
+                "case_sensitive": case_sensitive,
+                "keyword_match_mode": if regex { "regex" } else { "literal" },
                 "content": text(item.get("content")),
                 "priority": number("priority").unwrap_or(0),
                 "display_order": number("insertion_order")
@@ -878,6 +884,96 @@ mod tests {
         })
         .expect("card")
         .0
+    }
+
+    #[test]
+    fn card_export_keeps_the_definition_and_custom_sections_over_the_list_intro() {
+        let mut package = card_package(&json!({"name": "Mira", "description": "Short intro"}));
+        let definition =
+            "Keeper of the lighthouse.\n\n[History]\nBorn at sea.\n\n[Personality]\nWarm";
+        package.character.definition = Some(definition.into());
+        for format in [
+            crate::CharacterFileFormat::CharaCardV2,
+            crate::CharacterFileFormat::CharaCardV3,
+        ] {
+            let json = crate::export_character_file(&package, format, "id", 1, 2).expect("export");
+            let value = serde_json::from_str(&json).expect("json");
+            let draft = crate::parse_character_card(&value)
+                .expect("read")
+                .expect("card");
+            assert_eq!(draft.definition.as_deref(), Some(definition));
+        }
+    }
+
+    #[test]
+    fn card_export_keeps_edits_to_the_imported_scenario() {
+        let mut package = card_package(&json!({
+            "name": "Mira", "description": "Keeper", "scenario": "At sea"
+        }));
+        assert_eq!(package.character.scenario.as_deref(), Some("At sea"));
+        let definition = "Keeper\n\n[Scenario]\nIn the harbour";
+        package.character.definition = Some(definition.into());
+        let json = crate::export_character_file(
+            &package,
+            crate::CharacterFileFormat::CharaCardV2,
+            "id",
+            1,
+            2,
+        )
+        .expect("export");
+        let value = serde_json::from_str(&json).expect("json");
+        let draft = crate::parse_character_card(&value)
+            .expect("read")
+            .expect("card");
+        assert_eq!(draft.definition.as_deref(), Some(definition));
+    }
+
+    #[test]
+    fn card_export_opens_with_the_selected_version_of_the_default_scene() {
+        let mut package = card_package(&json!({
+            "name": "Mira", "first_mes": "Harbour", "alternate_greetings": ["Market", "Tower"]
+        }));
+        let scene = &mut package.character.scenes[1];
+        scene.variants.push(crate::SceneVariantPackage {
+            id: "rain".into(),
+            content: "Rainy market".into(),
+            direction: None,
+            created_at: None,
+        });
+        scene.selected_variant_id = Some("rain".into());
+        package.character.default_scene_id = Some(scene.id.clone());
+        let json = crate::export_character_file(
+            &package,
+            crate::CharacterFileFormat::CharaCardV3,
+            "id",
+            1,
+            2,
+        )
+        .expect("export");
+        let value = serde_json::from_str(&json).expect("json");
+        let draft = crate::parse_character_card(&value)
+            .expect("read")
+            .expect("card");
+        assert_eq!(draft.greetings, ["Rainy market", "Harbour", "Tower"]);
+    }
+
+    #[test]
+    fn card_import_keeps_embedded_regex_triggers_and_entry_comments() {
+        let package = card_package(&json!({
+            "name": "Mira", "character_book": {"entries": [
+                {"keys": ["ships?"], "use_regex": true, "comment": "Fleet", "content": "Ships", "enabled": true, "insertion_order": 1},
+                {"keys": ["["], "use_regex": true, "content": "Bracket", "enabled": true, "insertion_order": 2}
+            ]}
+        }));
+        let plan = plan_character_file(&package, &CharacterFileReferences::default(), 50, ids())
+            .expect("plan");
+        let entry = &plan.lorebooks[0].entries[0];
+        assert_eq!(entry.match_mode, crate::LegacyKeywordMatchMode::Regex);
+        assert_eq!(entry.title, "Fleet");
+        assert_eq!(
+            plan.lorebooks[0].entries[1].match_mode,
+            crate::LegacyKeywordMatchMode::Literal
+        );
     }
 
     #[test]

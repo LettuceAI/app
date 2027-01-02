@@ -103,6 +103,9 @@ fn read_file(
     }
     progress(completed)?;
     let digest = hasher.finalize().to_hex().to_string();
+    if kind != dto::FileKind::ChatJsonl && bytes.starts_with(b"\xef\xbb\xbf") {
+        bytes.drain(..3);
+    }
     Ok(ImportFile {
         name: description.name,
         kind,
@@ -1587,6 +1590,31 @@ pub async fn import_commit(
                     ));
                 }
             };
+            if uec3.is_some() && matches!(plan, WritePlan::Character3(_) | WritePlan::Persona(_)) {
+                let mut linked = books
+                    .values()
+                    .filter_map(|book| book.book.icon_asset_id)
+                    .collect::<std::collections::BTreeSet<_>>();
+                match &plan {
+                    WritePlan::Character3(import) => {
+                        let character = &import.character.character;
+                        linked.extend(character.presentation.referenced_asset_ids());
+                        linked.extend(character.media.links.iter().map(|link| link.asset_id));
+                        linked.extend(
+                            import
+                                .character
+                                .scenes
+                                .iter()
+                                .flat_map(|scene| scene.assets.iter().map(|link| link.asset_id)),
+                        );
+                    }
+                    WritePlan::Persona(import) => {
+                        linked.extend(import.persona.media.links.iter().map(|link| link.asset_id));
+                    }
+                    _ => {}
+                }
+                uploads.retain(|upload| linked.contains(&upload.asset.id));
+            }
             database
                 .commit_api_operation(
                     "import_commit",

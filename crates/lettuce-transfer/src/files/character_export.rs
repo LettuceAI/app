@@ -341,12 +341,22 @@ pub fn export_character_file(
         creator_notes_multilingual: package.character.creator_notes_multilingual.clone(),
         source: package.character.source.clone(),
         tags: package.character.tags.clone(),
-        scene_contents: package
-            .character
-            .scenes
-            .iter()
-            .map(|scene| scene.content.clone())
-            .collect(),
+        scene_contents: {
+            let mut scenes = package.character.scenes.iter().collect::<Vec<_>>();
+            let default = package.character.default_scene_id.as_ref();
+            scenes.sort_by_key(|scene| Some(&scene.id) != default);
+            scenes
+                .into_iter()
+                .map(|scene| {
+                    scene
+                        .variants
+                        .iter()
+                        .find(|variant| Some(&variant.id) == scene.selected_variant_id.as_ref())
+                        .filter(|variant| !variant.content.trim().is_empty())
+                        .map_or_else(|| scene.content.clone(), |variant| variant.content.clone())
+                })
+                .collect()
+        },
         avatar: package.avatar_data.clone(),
         created_at: Some(created_at),
         updated_at: Some(updated_at),

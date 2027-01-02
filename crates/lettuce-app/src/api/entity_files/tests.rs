@@ -2041,6 +2041,31 @@ async fn disabled_avatar_downloads_make_no_network_requests() {
 }
 
 #[tokio::test]
+async fn character_card_with_a_utf8_bom_previews_and_imports_with_its_original_digest() {
+    let (root, harness) = setup();
+    let card = json!({"spec":"chara_card_v2","data":{"name":"Mira","description":"Keeper"}});
+    let bytes = format!("\u{feff}{card}");
+    let path = root.join("mira.json");
+    std::fs::write(&path, &bytes).expect("card");
+    let source = dto::FileSource {
+        uri: path.display().to_string(),
+    };
+    let p = preview(&harness.context, source.clone()).await;
+    assert_eq!(p.kind, dto::FileKind::CharacterCard);
+    assert_eq!(
+        p.digest,
+        blake3::hash(bytes.as_bytes()).to_hex().to_string()
+    );
+    crate::api::import_commit(
+        &harness.context,
+        commit_request(source, p.digest, json!({}), "bom-card"),
+    )
+    .await
+    .expect("import");
+    std::fs::remove_dir_all(root).expect("folder");
+}
+
+#[tokio::test]
 async fn png_cards_and_charx_agree_with_file_inspection() {
     use base64::Engine;
     let (root, harness) = setup();
@@ -4744,6 +4769,27 @@ async fn uec3_commit_reads_and_stages_each_asset_once() {
     assert_eq!(assets.len(), 2);
     assert_eq!(uploads.len(), 2);
     assert_eq!(pins.len(), 2);
+    let result = crate::api::import_commit(
+        &harness.context,
+        commit_request(source, file.digest, json!({}), "two-assets"),
+    )
+    .await
+    .expect("import");
+    assert!(matches!(result, dto::ImportCommitResult::Imported { .. }));
+    let page = crate::api::media_library_list(
+        &harness.context,
+        dto::MediaLibraryListRequest {
+            kind: None,
+            cursor: None,
+            limit: None,
+            query: None,
+            include_references: Some(true),
+        },
+    )
+    .await
+    .expect("gallery");
+    assert_eq!(page.items.len(), 2);
+    assert!(page.items.iter().all(|item| !item.references.is_empty()));
     std::fs::remove_dir_all(root).expect("cleanup");
 }
 

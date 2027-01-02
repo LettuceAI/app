@@ -139,7 +139,7 @@ struct CharaCardV3Data {
     alternate_greetings: Vec<String>,
     #[serde(default)]
     character_book: Option<CharaCardCharacterBook>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_null_as_empty_vec")]
     tags: Vec<String>,
     #[serde(default)]
     creator: String,
@@ -157,7 +157,7 @@ struct CharaCardV3Data {
     source: Option<Vec<String>>,
     #[serde(default)]
     avatar: Option<String>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_null_as_empty_vec")]
     group_only_greetings: Vec<String>,
     #[serde(default)]
     creation_date: Option<i64>,
@@ -197,11 +197,11 @@ struct CharaCardV2Data {
     system_prompt: String,
     #[serde(default)]
     post_history_instructions: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_null_as_empty_vec")]
     alternate_greetings: Vec<String>,
     #[serde(default)]
     character_book: Option<CharaCardCharacterBook>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_null_as_empty_vec")]
     tags: Vec<String>,
     #[serde(default)]
     creator: String,
@@ -254,6 +254,8 @@ pub struct CharaCardCharacterBookEntry {
     pub insertion_order: i64,
     #[serde(default)]
     pub case_sensitive: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub use_regex: Option<bool>,
     #[serde(default)]
     pub name: Option<String>,
     #[serde(default)]
@@ -410,10 +412,16 @@ pub fn parse_character_card(
                     &data.mes_example,
                 ),
                 greetings: greetings(&data.first_mes, &data.alternate_greetings),
-                avatar: data
-                    .avatar
-                    .filter(|value| !value.trim().is_empty())
-                    .or_else(|| icon.filter(|value| !value.trim().is_empty())),
+                avatar: match (data.avatar.and_then(non_blank), icon.and_then(non_blank)) {
+                    (Some(avatar), Some(icon))
+                        if icon.starts_with("data:image/")
+                            && (avatar == "none"
+                                || (avatar.contains('.') && !avatar.contains(':'))) =>
+                    {
+                        Some(icon)
+                    }
+                    (avatar, icon) => avatar.or(icon),
+                },
                 name: data.name,
                 description: non_blank(data.description),
                 scenario: non_blank(data.scenario),
@@ -566,19 +574,19 @@ fn parse_definition_sections(definition: &str) -> DefinitionSections {
         std::collections::HashMap::new();
     for line in without_examples.lines() {
         let trimmed = line.trim();
-        if trimmed.starts_with('[') && trimmed.ends_with(']') && trimmed.len() > 2 {
-            current = Some(
-                trimmed
-                    .trim_start_matches('[')
-                    .trim_end_matches(']')
-                    .trim()
-                    .to_owned(),
-            );
-            continue;
+        if let Some(label) = trimmed.strip_prefix('[').and_then(|s| s.strip_suffix(']')) {
+            let label = label.trim().to_ascii_lowercase();
+            if matches!(
+                label.as_str(),
+                "personality" | "scenario" | "system prompt" | "post history instructions"
+            ) {
+                current = Some(label);
+                continue;
+            }
         }
         match current.as_deref() {
             Some(label) => sections
-                .entry(label.to_ascii_lowercase())
+                .entry(label.to_owned())
                 .or_default()
                 .push(line.to_owned()),
             None => base.push(line.to_owned()),
@@ -610,14 +618,16 @@ struct ExportFields {
 
 fn export_fields(source: &CharacterCardSource) -> ExportFields {
     let sections = parse_definition_sections(source.definition.as_deref().unwrap_or_default());
-    let description = match source.description.as_deref() {
-        Some(description) if !description.trim().is_empty() => description.to_owned(),
-        _ => sections.base.clone(),
+    let description = if sections.base.is_empty() {
+        source.description.clone().unwrap_or_default()
+    } else {
+        sections.base.clone()
     };
-    let scenario = source
-        .scenario
-        .clone()
-        .unwrap_or_else(|| sections.scenario.clone());
+    let scenario = if sections.scenario.is_empty() {
+        source.scenario.clone().unwrap_or_default()
+    } else {
+        sections.scenario.clone()
+    };
     let first_mes = source.scene_contents.first().cloned().unwrap_or_default();
     let alternate_greetings = source
         .scene_contents
@@ -698,6 +708,11 @@ pub fn export_chara_card_v3(source: &CharacterCardSource) -> Result<String, Char
     .map_err(|_| CharacterCardError::InvalidJson)
 }
 
+fn is_card_json(text: &str) -> bool {
+    serde_json::from_str::<Value>(text)
+        .is_ok_and(|value| crate::detect_character_format(&value).is_some())
+}
+
 fn decode_base64_json_candidate(candidate: &str) -> Option<String> {
     use base64::engine::general_purpose;
     [
@@ -709,7 +724,7 @@ fn decode_base64_json_candidate(candidate: &str) -> Option<String> {
     .into_iter()
     .find_map(|engine| {
         let text = String::from_utf8(engine.decode(candidate).ok()?).ok()?;
-        serde_json::from_str::<Value>(&text).is_ok().then_some(text)
+        is_card_json(&text).then_some(text)
     })
 }
 
@@ -718,7 +733,7 @@ fn try_parse_character_json(candidate: &str) -> Option<String> {
     if trimmed.is_empty() {
         return None;
     }
-    if serde_json::from_str::<Value>(trimmed).is_ok() {
+    if is_card_json(trimmed) {
         return Some(trimmed.to_owned());
     }
     decode_base64_json_candidate(trimmed)
@@ -876,6 +891,51 @@ mod tests {
             export_definition(Some("[System Prompt]\nX"), Some("D")).as_deref(),
             Some("D")
         );
+    }
+
+    #[test]
+    fn card_import_treats_null_optional_lists_like_missing_lists() {
+        for spec in ["chara_card_v2", "chara_card_v3"] {
+            let draft = parse_character_card(&json!({
+                "spec": spec, "data": {
+                    "name": "Mira", "first_mes": "Hi", "alternate_greetings": null,
+                    "tags": null, "group_only_greetings": null
+                }
+            }))
+            .expect("parse")
+            .expect("card");
+            assert_eq!(draft.greetings, ["Hi"]);
+            assert_eq!(draft.tags, None);
+            assert!(
+                parse_character_card(&json!({
+                    "spec": spec, "data": {"name": "Mira", "alternate_greetings": 4}
+                }))
+                .is_err()
+            );
+        }
+    }
+
+    #[test]
+    fn card_import_uses_the_main_icon_when_avatar_is_a_filename() {
+        let draft = parse_character_card(&json!({
+            "spec": "chara_card_v3", "data": {
+                "name": "Mira", "avatar": "Mira.png",
+                "assets": [{"type":"icon","name":"main","uri":"data:image/png;base64,AA=="}]
+            }
+        }))
+        .expect("parse")
+        .expect("card");
+        assert_eq!(draft.avatar.as_deref(), Some("data:image/png;base64,AA=="));
+    }
+
+    #[test]
+    fn card_png_skips_unrelated_json_before_the_card() {
+        let mut png = b"\x89PNG\r\n\x1a\n".to_vec();
+        png.extend(chunk(b"tEXt", b"parameters\0{}"));
+        let card = json!({"spec":"chara_card_v2","data":{"name":"Ada"}}).to_string();
+        png.extend(chunk(b"tEXt", format!("Comment\0{card}").as_bytes()));
+        png.extend(chunk(b"IEND", &[]));
+        assert_eq!(character_import_json("card.png", &png).expect("read"), card);
     }
 
     #[test]
