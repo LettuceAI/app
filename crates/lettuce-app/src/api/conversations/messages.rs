@@ -135,9 +135,10 @@ fn timeline_messages(
     .into_iter()
     .collect::<HashMap<_, _>>();
     let scene_images = super::scenes::views(context, conversation_id, items)?;
+    let mut avatars = mapping::AvatarLookup::default();
     Ok(items
         .iter()
-        .map(|item| mapping::timeline_message(context, item, &counts, &scene_images))
+        .map(|item| mapping::timeline_message(context, &mut avatars, item, &counts, &scene_images))
         .collect())
 }
 
@@ -920,12 +921,14 @@ pub async fn message_revisions(
                 },
             )
             .map_err(|error| cursor_field(error, "cursor"))?;
+            let mut avatars = mapping::AvatarLookup::default();
             Ok(dto::MessageRevisionPage {
                 items: page
                     .items
                     .iter()
                     .map(|revision| {
-                        let (parts, reasoning) = mapping::part_views(context, &revision.parts);
+                        let (parts, reasoning) =
+                            mapping::part_views(context, &mut avatars, &revision.parts);
                         dto::MessageRevisionView {
                             id: revision.id.to_string(),
                             sequence: revision.sequence.get(),
@@ -961,12 +964,14 @@ pub async fn message_candidates(
                 },
             )
             .map_err(|error| cursor_field(error, "cursor"))?;
+            let mut avatars = mapping::AvatarLookup::default();
             Ok(dto::MessageCandidatePage {
                 items: page
                     .items
                     .iter()
                     .map(|candidate| {
-                        let (parts, reasoning) = mapping::part_views(context, &candidate.parts);
+                        let (parts, reasoning) =
+                            mapping::part_views(context, &mut avatars, &candidate.parts);
                         dto::MessageCandidateView {
                             id: candidate.id.to_string(),
                             index: candidate.ordinal,

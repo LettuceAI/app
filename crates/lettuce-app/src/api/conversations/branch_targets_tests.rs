@@ -232,9 +232,9 @@ async fn branch_targets_preserve_historical_speakers_through_group_and_character
         .iter()
         .flat_map(|message| message.parts.iter())
         .filter_map(|part| match part {
-            dto::MessagePartView::HistoricalSpeaker { character_id, name } => {
-                Some((character_id.as_str(), name.as_str()))
-            }
+            dto::MessagePartView::HistoricalSpeaker {
+                character_id, name, ..
+            } => Some((character_id.as_str(), name.as_str())),
             _ => None,
         })
         .collect();

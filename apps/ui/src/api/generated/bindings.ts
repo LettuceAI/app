@@ -7312,11 +7312,11 @@ export type MessagePage_Serialize = {
 
 export type MessagePartView = MessagePartView_Serialize | MessagePartView_Deserialize;
 
-export type MessagePartView_Deserialize = { type: "historical_speaker"; character_id: string; name: string } | { type: "text"; text: string } |
+export type MessagePartView_Deserialize = { type: "historical_speaker"; character_id: string; name: string; avatar: AssetRef_Deserialize | null } | { type: "text"; text: string } |
 /**  `kind` is what the asset holds; none when the asset row is gone. */
 { type: "media"; asset: AssetRef_Deserialize; role: MediaRole; kind: MediaPartKind | null };
 
-export type MessagePartView_Serialize = { type: "historical_speaker"; character_id: string; name: string } | { type: "text"; text: string } |
+export type MessagePartView_Serialize = { type: "historical_speaker"; character_id: string; name: string; avatar: AssetRef_Serialize | null } | { type: "text"; text: string } |
 /**  `kind` is what the asset holds; none when the asset row is gone. */
 { type: "media"; asset: AssetRef_Serialize; role: MediaRole; kind: MediaPartKind | null };
 

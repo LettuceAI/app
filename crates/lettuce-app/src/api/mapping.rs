@@ -228,6 +228,7 @@ fn media_part_kind(
 /// The text and media parts a message shows, and its reasoning.
 pub(crate) fn part_views(
     context: &ApiContext,
+    avatars: &mut AvatarLookup,
     source: &[MessagePart],
 ) -> (Vec<dto::MessagePartView>, Option<String>) {
     let mut parts = Vec::new();
@@ -257,6 +258,14 @@ pub(crate) fn part_views(
                     parts.push(dto::MessagePartView::HistoricalSpeaker {
                         character_id: character_id.to_string(),
                         name: name.clone(),
+                        avatar: avatars
+                            .avatar(context.backend().database(), *character_id)
+                            .inspect_err(
+                                |error| tracing::warn!(%error, "a copied message's avatar could not be read"),
+                            )
+                            .ok()
+                            .flatten()
+                            .map(|asset_id| context.asset_ref(asset_id)),
                     });
                 }
             }
@@ -270,11 +279,12 @@ pub(crate) fn part_views(
 
 pub(crate) fn timeline_message(
     context: &ApiContext,
+    avatars: &mut AvatarLookup,
     item: &TimelineItem,
     candidate_counts: &HashMap<MessageId, u32>,
     scene_images: &HashMap<MessageId, dto::SceneImageView>,
 ) -> dto::TimelineMessage {
-    let (parts, reasoning) = part_views(context, shown_parts(item));
+    let (parts, reasoning) = part_views(context, avatars, shown_parts(item));
     let candidate_count = candidate_counts
         .get(&item.message.id)
         .copied()

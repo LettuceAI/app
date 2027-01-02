@@ -495,11 +495,14 @@ fn message_page(
             .into_iter()
             .collect::<HashMap<_, _>>();
     let scene_images = self::scenes::views(context, conversation_id, &visible)?;
+    let mut avatars = AvatarLookup::default();
     Ok(dto::MessagePage {
         items: visible
             .iter()
             .rev()
-            .map(|item| mapping::timeline_message(context, item, &counts, &scene_images))
+            .map(|item| {
+                mapping::timeline_message(context, &mut avatars, item, &counts, &scene_images)
+            })
             .collect(),
         next_cursor: page.next_cursor,
     })

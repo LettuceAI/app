@@ -106,7 +106,7 @@ export function authorOf(
 ): Author | undefined {
   if (message.role === "scene" || message.role === "system") return undefined;
   const historical = message.parts.find((part) => part.type === "historical_speaker");
-  if (historical?.type === "historical_speaker") return { name: historical.name, avatar: null };
+  if (historical?.type === "historical_speaker") return { name: historical.name, avatar: historical.avatar?.url ?? null };
   const found =
     (message.author_participant_id
       ? participants.find((participant) => participant.id === message.author_participant_id)

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ParticipantView, TimelineMessage } from "@/api/generated/bindings";
-import { displayTextOf, resolveScenePlaceholders } from "./messages";
+import { authorOf, displayTextOf, resolveScenePlaceholders } from "./messages";
 
 const directParticipants: ParticipantView[] = [
   { id: "pc", role: "character", name: "Cassian", character_id: "ch1", avatar: null },
@@ -25,6 +25,14 @@ const msg = (role: TimelineMessage["role"], text: string): TimelineMessage => ({
   candidate_count: 1,
   pinned: false,
   scene_image: null,
+});
+
+describe("authorOf", () => {
+  it("keeps the picture of the character who spoke in a copied message", () => {
+    const copied = msg("assistant", "Hello");
+    copied.parts.push({ type: "historical_speaker", character_id: "ch9", name: "Cleo", avatar: { asset_id: "cleo", url: "asset://cleo" } });
+    expect(authorOf(directParticipants, copied)).toEqual({ name: "Cleo", avatar: "asset://cleo" });
+  });
 });
 
 describe("resolveScenePlaceholders", () => {

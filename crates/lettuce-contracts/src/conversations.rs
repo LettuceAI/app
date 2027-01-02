@@ -497,6 +497,7 @@ pub enum MessagePartView {
     HistoricalSpeaker {
         character_id: String,
         name: String,
+        avatar: Option<AssetRef>,
     },
     Text {
         text: String,
