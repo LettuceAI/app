@@ -82,10 +82,12 @@ export function rowLine(row: UsageRow, locale: string, t: TFunction<"usage">) {
   return [
     timestamp(row.timestamp, locale),
     row.model_name ?? t("unknownModel"),
-    row.prompt_tokens === null
-      ? t("noTokenCounts")
+    row.prompt_tokens === null && row.completion_tokens === null
+      ? row.total_tokens === null
+        ? t("noTokenCounts")
+        : t("tokenCount", { value: number(row.total_tokens, locale, true) })
       : t("rowTokens", {
-          input: number(row.prompt_tokens, locale, true),
+          input: row.prompt_tokens === null ? t("notReported") : number(row.prompt_tokens, locale, true),
           output:
             row.completion_tokens === null
               ? t("notReported")

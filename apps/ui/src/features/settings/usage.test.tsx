@@ -177,6 +177,25 @@ describe("Usage settings", () => {
     expect(screen.getByText("By model")).toBeTruthy();
     expect(screen.queryByRole("tab", { name: "NanoGPT" })).toBeNull();
   });
+  it("shows migrated output or total counts when the input count was not recorded", async () => {
+    const partial = { prompt_tokens: null, cached_prompt_tokens: null, cache_write_tokens: null };
+    await mount({
+      path: "/settings/usage?usageTab=requests",
+      calls: {
+        usageQuery: () => ok({
+          items: [
+            usageRow({ ...partial, completion_tokens: 17, total_tokens: null }),
+            usageRow({ ...partial, id: "usage-2", completion_tokens: null, total_tokens: 85 }),
+          ],
+          next_cursor: null,
+        }),
+      },
+    });
+    expect(await screen.findByText(/Not reported in · 17 out/)).toBeTruthy();
+    expect(screen.getByText(/85 tokens/)).toBeTruthy();
+    expect(screen.queryByText(/No token counts/)).toBeNull();
+  });
+
   it("keeps native cursor pagination and filter state", async () => {
     const query = vi.fn((request) =>
       ok({
